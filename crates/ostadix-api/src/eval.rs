@@ -8387,7 +8387,8 @@ mod tests {
             OValue::Request { fingerprint, .. } => fingerprint.clone(),
             _ => unreachable!(),
         };
-        e.eval_cache.insert(fp.clone(), OValue::str_("seeded impure cache"));
+        e.eval_cache
+            .insert(fp.clone(), OValue::str_("seeded impure cache"));
         let before = e.eval_cache.len();
 
         let err = e.force_request(&forged).unwrap_err().to_string();
