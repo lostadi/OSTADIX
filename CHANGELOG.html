@@ -532,6 +532,12 @@ output.</p>
 </ul>
 <h3>Fixed</h3>
 <ul>
+<li><p>A cacheable <code>Eval</code> request for an impure backend is rejected when it is
+forced, not only when it is created. A request that reaches evaluation
+through scope, such as an import, a host binding or a wire value, can no
+longer skip the creation-time purity check, so an impure result is never
+memoized in the eval cache.</p>
+</li>
 <li><p>A <code>setsid</code> job of a plain bash block no longer survives SIGINT or SIGTERM
 to O, or a SIGKILL of O. The helper gets SIGTERM, on a cancel and through
 its parent death signal, and stops its shell and every job before it
