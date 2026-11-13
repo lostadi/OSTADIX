@@ -2064,6 +2064,17 @@ impl Evaluator {
         };
 
         let backend = BackendRegistry::global().interface_for(&lang);
+        // A cacheable Eval can only be created for a pure backend, but a
+        // Request can also arrive through scope (imports, host bindings,
+        // wire values) without passing that creation check. Re-check here so
+        // an impure backend is never memoized in `eval_cache`.
+        if cacheable && !backend.pure {
+            bail!(
+                "cacheable Eval request for `{}` is invalid because it is not a \
+                 pure backend; refusing to force or cache it",
+                backend.canonical
+            );
+        }
         let sandbox = self.backend_sandbox_policy_from_permissions(&backend, &permissions);
         match authority.as_deref() {
             Some(identity) => self
@@ -8330,6 +8341,79 @@ mod tests {
             forced,
             OValue::int(7),
             "now() / force_request must return the cached value"
+        );
+    }
+
+    /// A cacheable Eval Request for an impure backend can reach force through
+    /// scope without the creation-time purity check. Forcing it must fail
+    /// closed: no cache read, no execution, no cache write.
+    #[test]
+    fn scope_carried_cacheable_eval_on_impure_backend_is_rejected() {
+        let mut e = Evaluator::new("/tmp".into());
+        let scope = HashMap::new();
+        let block = ONode::TypedExpr {
+            lang: "python".into(),
+            env_id: u32::MAX,
+            attr: Some("defer".into()),
+            body: vec![ONode::RawText("1".into())],
+        };
+        let req = e.eval_node(&block, &scope).unwrap();
+        let forged = match req {
+            OValue::Request {
+                kind:
+                    RequestKind::Eval {
+                        lang,
+                        env_id,
+                        authority,
+                        permissions,
+                        ..
+                    },
+                source,
+                fingerprint,
+            } => OValue::Request {
+                kind: RequestKind::Eval {
+                    lang,
+                    env_id,
+                    cacheable: true,
+                    authority,
+                    permissions,
+                },
+                source,
+                fingerprint,
+            },
+            other => panic!("expected Eval Request, got {}", other.type_name()),
+        };
+        let fp = match &forged {
+            OValue::Request { fingerprint, .. } => fingerprint.clone(),
+            _ => unreachable!(),
+        };
+        e.eval_cache.insert(fp.clone(), OValue::str_("seeded impure cache"));
+        let before = e.eval_cache.len();
+
+        let err = e.force_request(&forged).unwrap_err().to_string();
+        assert!(
+            err.contains("not a pure backend"),
+            "impure cacheable Eval must be rejected, got: {}",
+            err
+        );
+        assert_eq!(e.eval_cache.len(), before);
+        assert_eq!(
+            e.eval_cache.get(&fp),
+            Some(&OValue::str_("seeded impure cache")),
+            "rejection must not touch the cache"
+        );
+
+        let mut scope = HashMap::new();
+        scope.insert("r".to_string(), forged);
+        let call = ONode::Call {
+            fn_name: "now".into(),
+            args: vec![ONode::VarRef("r".into())],
+        };
+        let err = e.eval_node(&call, &scope).unwrap_err().to_string();
+        assert!(
+            err.contains("not a pure backend"),
+            "forcing from scope must hit the same check, got: {}",
+            err
         );
     }
 
