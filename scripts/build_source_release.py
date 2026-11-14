@@ -2,9 +2,10 @@
 """Build and verify deterministic Ostadix-lang source-release ZIP files.
 
 Release contents are read from Git objects at a resolved commit, never from
-the working tree.  The explicit allowlist below defines the public source
-surface; generated output and local development debris remain excluded even
-when they were accidentally committed.
+the working tree.  The explicit allowlist below defines a selected public-code
+and declared-fixture surface, not every tracked data file or all Git history.
+Generated output, local debris and the declared private capture paths remain
+excluded even when committed. This is a path policy, not a general secret scan.
 """
 
 from __future__ import annotations
@@ -232,9 +233,78 @@ REAL_WORLD_BENCHMARK_RELEASE_PATHS = REAL_WORLD_BENCHMARK_PATHS | frozenset(
         "tests/test_benchmark_concurrent_baseline.py",
     }
 )
+# Complete source surface of the serialized INSTALL observation and its existing
+# TLS consumer carrier. The original seven-object codec manifest is an external,
+# independently verified execution prerequisite, not a supplied source stub.
+NATIVE_INSTALL_OBSERVATION_RELEASE_PATHS = frozenset(
+    {
+        "docs/NATIVE_INSTALL_OBSERVATION.md",
+        "docs/NATIVE_INSTALL_OBSERVATION.html",
+        "scripts/okernel_native_codec.py",
+        "tests/test_install_observation.py",
+        "tests/fixtures/thread-6390-before-install-observation.oc.txt",
+        "tests/test_process_current_identity.py",
+        "tests/test_thread_frame_contents.py",
+        "tests/test_linux_tls.py",
+        "tests/test_posix_file_syscalls.py",
+        "tests/test_posix_namespace_files.py",
+        *(
+            f"tools/ocore-runtime/u9fs/{name}"
+            for name in (
+                "README.md", "NATIVE_PEER.md", "build_native.py", "build_component.py",
+                "test_build_native.py", "verify_component.c",
+                "carrier-x86_64.S", "carrier-aarch64.S",
+                "x86_64.codecs.recipe.json", "x86_64.memory.recipe.json",
+                "aarch64.codecs.recipe.json", "aarch64.memory.recipe.json",
+            )
+        ),
+        *(
+            f"ocore/runtime/x86_64/{name}.oc"
+            for name in (
+                "native_abi", "personality", "domain", "capability", "pages",
+                "memory_object", "mapping", "elf_loader", "address_space", "process", "thread",
+                "domain_namespace", "image_vfs_storage_m7", "image_vfs", "user_memory",
+                "posix_file_syscalls", "linux_tls_syscalls",
+            )
+        ),
+        *(
+            f"ocore/runtime/common/{name}.oc"
+            for name in ("namespace_store", "u9fs_codec", "posix_namespace_files")
+        ),
+    }
+)
+# Complete source/configuration inputs for the mandatory bounded scalar-FP lane.
+# Supplied SDK/parser/musl executables and sources are separately pinned prerequisites;
+# including this contract does not claim full-libc or cross-ISA execution support.
+CONSTRAINED_FP_RELEASE_PATHS = frozenset(
+    {
+        ".github/workflows/ci.yml",
+        "ci/llvm-22.1.6-LICENSE.TXT",
+        "ci/llvm-22.1.6-linux-x64.json",
+        "ci/required-jobs.toml",
+        "ci/test-suites.toml",
+        "crates/ostadix-api/src/ocore/native_codegen.rs",
+        "crates/ostadix-api/src/ocore/native_floating_codegen.rs",
+        "crates/ostadix-api/src/ocore/native_floating_helpers.rs",
+        "crates/ostadix-api/src/ocore/native_interpret.rs",
+        "crates/ostadix-api/src/ocore/native_ir.rs",
+        "crates/ostadix-api/src/ocore/native_verify.rs",
+        "docs/CI_POSTURE.md",
+        "docs/OCORE.md",
+        "scripts/ocore_llvm_import.py",
+        "scripts/prepare_ci_llvm_profile.py",
+        "src/bin/olangc/native_runtime.rs",
+        "src/bin/olangc/native_runtime/floating_helper_tests.rs",
+        "src/bin/olangc/native_runtime/source_inventory.py",
+        "tests/ocore_llvm_source_inventory.py",
+        "tests/test_ocore_native_constrained_fmul.py",
+        "tests/test_prepare_ci_llvm_profile.py",
+    }
+)
 NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
     {
         "scripts/ocore_runtime_capture.py",
+        "scripts/ocore_native_copy.py",
         "scripts/ocore_producer_registry.json",
         "tools/ocore-runtime/libc/README.md",
         "tools/ocore-runtime/libc/build_inventory.py",
@@ -246,6 +316,7 @@ NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
         "tools/ocore-runtime/libc/test_inventory_recipe_worker_contract.py",
         "tests/test_process_current_identity.py",
         "tests/test_thread_frame_contents.py",
+        "tests/test_ocore_native_copy.py",
         *(
             f"ocore/runtime/x86_64/{name}.oc"
             for name in (
@@ -254,7 +325,7 @@ NATIVE_FOUNDATION_RELEASE_PATHS = frozenset(
             )
         ),
     }
-)
+) | NATIVE_INSTALL_OBSERVATION_RELEASE_PATHS
 # Required inputs for the mandatory O10 component CI lane. This guards the
 # monitor source set, original protocol, host helpers and every discovered
 # component test; it does not admit full guest execution or native M0 itself.
@@ -263,9 +334,12 @@ O10_COMPONENT_RELEASE_PATHS = frozenset(
         "scripts/o10.py",
         "scripts/verify_o10_journal.py",
         "scripts/verify_o10_live.py",
+        "scripts/verify_o10_linux_restart.py",
         "scripts/verify_o10_m0.py",
         "scripts/verify_o10_m1.py",
         "scripts/verify_o10_m1_regressions.py",
+        "scripts/verify_o10_m2.py",
+        "scripts/verify_o10_m2_regressions.py",
         "scripts/verify_o10_resident.py",
         "scripts/verify_o10_hostile_mmio.py",
         "scripts/verify_o10_regressions.py",
@@ -283,15 +357,24 @@ O10_COMPONENT_RELEASE_PATHS = frozenset(
         "scripts/fork_okernel_state.py",
         "ocore/guest/plan9/unified/protocol.py",
         "ci/language-sources.json",
+        "tests/test_namespace_store_dotu.py",
+        # Exact historical AST inputs referenced by the language-source manifest.
+        # Their inclusion preserves source completeness, without a runtime claim.
+        "evidence/o10-m2-20261112/historical-wire-before/artifacts/baseline.oc",
+        "evidence/o10-m2-20261112/historical-wire-semantic-r1/artifacts/baseline.oc",
+        "evidence/o10-m2-20261112/integration-check/profile.oc",
+        "evidence/o10-m2-20261112/pinned-abi-final/historical-artifacts/baseline.oc",
         *(
             f"tests/test_o10_{name}.py"
-            for name in ("codec", "live", "m0", "m1", "m1_regressions", "native", "platform",
-                         "regressions", "runner", "resident", "resident_native", "hostile_mmio")
+            for name in ("codec", "live", "m0", "m1", "m1_regressions", "m2", "m2_regressions", "native", "platform",
+                         "regressions", "runner", "resident", "resident_native", "hostile_mmio",
+                         "linux_profile", "linux_reset_native", "linux_restart_native",
+                         "linux_runner", "linux_restart", "linux_witness", "linux_witness_native")
         ),
         *(
             f"ocore/runtime/aarch64/{name}.oc"
             for name in (
-                "unified_world", "unified_gic", "kernel_world_monitor",
+                "unified_world", "unified_gic", "kernel_world_monitor", "linux_domain_images", "linux_restart_witness",
                 "kernel_world_virtio", "kernel_world_virtio_selftest",
                 "kernel_world_net_host", "kernel_world_net", "kernel_world_9p",
                 "plan9_namespace_uart", "coordinator_uart",
@@ -596,6 +679,23 @@ EXCLUDED_EXACT_PATHS = frozenset(
     }
 )
 
+# Reviewed data captures are not portable implementation or fixture inputs.
+# Apply this policy before all allowlist exceptions, in both the Git selector
+# and archive verifier. Keep the boundaries exact: neighboring source, tests,
+# synthetic VM evidence and licensed resources remain eligible. No caller or
+# manifest field can choose a broader publication policy.
+PUBLIC_SOURCE_CAPTURE_PREFIXES = (
+    "apps/iphone16-pro/evidence/",
+    "evidence/o10-m0-20261112/isa-coordination-rv-online/",
+)
+PUBLIC_SOURCE_CAPTURE_PATHS = frozenset(
+    {
+        "evidence/o10-m0-20261112/isa-coordination.json",
+        "tools/nano-local-loader/evidence/initialization-system-environment.json",
+        "evidence/compiler_expansion_oversight_20261020.json",
+    }
+)
+
 EXCLUDED_BASENAMES = frozenset({".DS_Store", "Thumbs.db"})
 # HTML is normally generated output. These reviewed browser inputs and exact
 # public-document companions are exceptions; other generated HTML stays out.
@@ -607,7 +707,7 @@ ALLOWED_HTML_PATHS = frozenset(
         "apps/browser-chat-pdf/preview.html",
         "apps/browser-chat-pdf/tests/fixtures/generic-chat.html",
     }
-) | PUBLIC_BOUNDARY_OPTIONAL_HTML_PATHS
+) | PUBLIC_BOUNDARY_OPTIONAL_HTML_PATHS | frozenset({"docs/NATIVE_INSTALL_OBSERVATION.html"})
 EXCLUDED_SUFFIXES = (
     ".a",
     ".d",
@@ -1227,6 +1327,7 @@ REQUIRED_RELEASE_PATHS = frozenset(
     HOSTED_HGRAPH_BENCHMARK_RELEASE_PATHS
     | REAL_WORLD_BENCHMARK_RELEASE_PATHS
     | NATIVE_FOUNDATION_RELEASE_PATHS
+    | CONSTRAINED_FP_RELEASE_PATHS
     | O10_COMPONENT_RELEASE_PATHS
     | PUBLIC_BOUNDARY_CONTRACT_RELEASE_PATHS
     | OSTADIX_API_RELEASE_PATHS
@@ -1545,7 +1646,7 @@ def assert_clean_worktree(repo: Path, *, allow_dirty: bool) -> None:
 
 
 def _validate_release_path(path: str) -> PurePosixPath:
-    if not path or "\x00" in path or "\n" in path or "\r" in path:
+    if not path or "\\" in path or "\x00" in path or "\n" in path or "\r" in path:
         raise ReleaseError(f"unsafe release path: {path!r}")
     pure = PurePosixPath(path)
     if pure.is_absolute() or any(part in {"", ".", ".."} for part in pure.parts):
@@ -1565,6 +1666,11 @@ CLI_MODULE_PATHS = {
 
 def is_allowed_release_path(path: str) -> bool:
     pure = _validate_release_path(path)
+    if path in PUBLIC_SOURCE_CAPTURE_PATHS or any(
+        path == prefix.removesuffix("/") or path.startswith(prefix)
+        for prefix in PUBLIC_SOURCE_CAPTURE_PREFIXES
+    ):
+        return False
     parts = pure.parts
     top = parts[0]
     if top == "src" and not (
@@ -4522,6 +4628,7 @@ def _canonical_json(value: object) -> bytes:
 
 
 def _manifest_bytes(commit: str, prefix: str, entries: Sequence[SourceEntry]) -> bytes:
+    """Inventory selected public code/fixtures, without claiming all tracked data."""
     manifest = {
         "commit": commit,
         "file_count": len(entries),
@@ -4715,6 +4822,8 @@ def verify_archive(path: Path | str) -> dict[str, object]:
                 raise ReleaseError("SOURCE-MANIFEST.json is not canonical JSON") from error
             if not isinstance(manifest, dict) or _canonical_json(manifest) != manifest_bytes:
                 raise ReleaseError("SOURCE-MANIFEST.json is not canonical JSON")
+            if set(manifest) != {"commit", "file_count", "files", "prefix", "schema"}:
+                raise ReleaseError("source-release manifest has an invalid root shape")
             if manifest.get("schema") != SCHEMA:
                 raise ReleaseError("unsupported source-release manifest schema")
             if manifest.get("prefix") != prefix:
@@ -4867,7 +4976,7 @@ def build_release(
 
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Build or verify a deterministic allowlist-driven source release"
+        description="Build or verify a deterministic selected public-code source release"
     )
     parser.add_argument("--repo", default=".", help="repository path (default: current directory)")
     parser.add_argument("--ref", default="HEAD", help="committed Git ref to archive")

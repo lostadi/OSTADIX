@@ -340,14 +340,14 @@ The two records remain distinct.
 
 
 def fixture_public_boundary_link_targets() -> dict[str, bytes]:
-    """Close real new document links inside the otherwise synthetic tree.
+    """Close real boundary/required-FP links inside the otherwise synthetic tree.
 
     These existing targets need only inert fixture payloads here. The public
     boundary files themselves retain their actual bytes, and the actual-tree
     archive test separately validates the complete real source tree.
     """
     targets = {}
-    for source in release.PUBLIC_BOUNDARY_CONTRACT_RELEASE_PATHS:
+    for source in release.PUBLIC_BOUNDARY_CONTRACT_RELEASE_PATHS | release.CONSTRAINED_FP_RELEASE_PATHS:
         if not source.endswith(".md"):
             continue
         for destination in release._markdown_destinations((PROJECT_ROOT / source).read_text()):
@@ -1028,6 +1028,130 @@ class SourceReleaseTests(unittest.TestCase):
                    if not release.is_allowed_release_path(path)),
             [],
         )
+
+    def test_public_source_policy_omits_git_tracked_capture_bytes(self) -> None:
+        marker = b"private capture fixture, not implementation\x00"
+        captures = {
+            "apps/iphone16-pro/evidence/crash/tracked-capture.json",
+            "evidence/o10-m0-20261112/isa-coordination-rv-online/tracked-capture.json",
+            "evidence/o10-m0-20261112/isa-coordination.json",
+            "tools/nano-local-loader/evidence/initialization-system-environment.json",
+            "evidence/compiler_expansion_oversight_20261020.json",
+        }
+        retained = {
+            "apps/iphone16-pro/recon.O": "python^(1)_python\n",
+            "apps/iphone16-pro/evidence-review/source.O": "python^(2)_python\n",
+            "evidence/public-source-fixture/synthetic-network.json": (
+                '{"guest":"10.0.2.15","mac":"52:54:00:12:34:56"}\n'
+            ),
+            "tools/nano-local-loader/evidence/synthetic-probe.json": (
+                '{"fixture":true,"operation":"source test"}\n'
+            ),
+        }
+        commit = self._commit({**dict.fromkeys(captures, marker), **retained})
+        # Force-add/commit above makes this a tracked-data policy regression;
+        # ignored/untracked files alone cannot establish the exclusion.
+        self.assertEqual(set(self._git("ls-files", "--error-unmatch", *sorted(captures)).splitlines()), captures)
+        result = self._build("public-capture-policy.zip")
+        manifest = release.verify_archive(result.output)
+        self.assertEqual(set(manifest), {"commit", "file_count", "files", "prefix", "schema"})
+        self.assertEqual(manifest["commit"], commit)
+        packaged = {item["path"] for item in manifest["files"]}
+        self.assertFalse(captures & packaged)
+        self.assertTrue(set(retained) <= packaged)
+        self.assertTrue(release.NATIVE_FOUNDATION_RELEASE_PATHS <= packaged)
+        self.assertTrue(release.O10_COMPONENT_RELEASE_PATHS <= packaged)
+        with zipfile.ZipFile(result.output) as archive:
+            for name in archive.namelist():
+                self.assertNotIn(marker, archive.read(name), name)
+            for path, text in retained.items():
+                self.assertEqual(archive.read(f"{manifest['prefix']}/{path}"), text.encode())
+        # Packaging does not delete or rewrite the original captures/history.
+        for path in captures:
+            self.assertEqual((self.repo / path).read_bytes(), marker)
+            self.assertEqual(self._git("show", f"{commit}:{path}"), marker.decode().strip())
+
+    def test_public_capture_policy_keeps_exact_boundaries_and_required_sources(self) -> None:
+        blocked = {
+            "apps/iphone16-pro/evidence",
+            "apps/iphone16-pro/evidence/crash/capture.ips",
+            "evidence/o10-m0-20261112/isa-coordination-rv-online",
+            "evidence/o10-m0-20261112/isa-coordination-rv-online/nested/capture.json",
+            "evidence/o10-m0-20261112/isa-coordination.json",
+            "tools/nano-local-loader/evidence/initialization-system-environment.json",
+            "evidence/compiler_expansion_oversight_20261020.json",
+        }
+        allowed = {
+            "apps/iphone16-pro/recon.O",
+            "apps/iphone16-pro/evidence-review/source.O",
+            "evidence/o10-m0-20261112/isa-coordination-rv-online-tools/review.py",
+            "evidence/o10-m0-20261112/isa-coordination.json.schema",
+            "tools/nano-local-loader/evidence/initialization-native-path.json",
+            "evidence/compiler_expansion_oversight_20261020.notes.md",
+        }
+        for path in blocked:
+            with self.subTest(blocked=path):
+                self.assertFalse(release.is_allowed_release_path(path))
+        for path in allowed | release.NATIVE_FOUNDATION_RELEASE_PATHS | release.O10_COMPONENT_RELEASE_PATHS | release.CONSTRAINED_FP_RELEASE_PATHS:
+            with self.subTest(retained=path):
+                self.assertTrue(release.is_allowed_release_path(path))
+
+    def test_archive_verifier_refuses_self_consistent_private_capture(self) -> None:
+        result = self._build("before-capture-injection.zip", ref=self._commit())
+        manifest = release.verify_archive(result.output)
+        with zipfile.ZipFile(result.output) as archive:
+            original = [release.SourceEntry(item["path"], item["mode"], archive.read(f"{manifest['prefix']}/{item['path']}"))
+                        for item in manifest["files"]]
+        for index, path in enumerate((
+            "apps/iphone16-pro/evidence/crash/forged.json",
+            "evidence/o10-m0-20261112/isa-coordination-rv-online/forged.json",
+            "evidence/o10-m0-20261112/isa-coordination.json",
+            "tools/nano-local-loader/evidence/initialization-system-environment.json",
+            "evidence/compiler_expansion_oversight_20261020.json",
+        )):
+            with self.subTest(path=path):
+                entries = sorted([*original, release.SourceEntry(path, "100644", b"fixture capture\n")], key=lambda e: e.path.encode())
+                changed = release._manifest_bytes(manifest["commit"], manifest["prefix"], entries)
+                forged = self.root / f"forged-capture-{index}.zip"
+                release._write_archive(forged, manifest["prefix"], entries, changed, release._checksums_bytes(entries, changed))
+                with self.assertRaisesRegex(release.ReleaseError, "non-allowlisted path"):
+                    release.verify_archive(forged)
+
+    def test_archive_manifest_cannot_choose_an_alternative_public_policy(self) -> None:
+        result = self._build("before-policy-injection.zip", ref=self._commit())
+        manifest = release.verify_archive(result.output)
+        with zipfile.ZipFile(result.output) as archive:
+            entries = [release.SourceEntry(item["path"], item["mode"], archive.read(f"{manifest['prefix']}/{item['path']}"))
+                       for item in manifest["files"]]
+        manifest["selection_policy"] = {"exclude": [], "capture": "fixture private capture"}
+        changed = release._canonical_json(manifest)
+        forged = self.root / "alternative-policy.zip"
+        release._write_archive(forged, manifest["prefix"], entries, changed, release._checksums_bytes(entries, changed))
+        with self.assertRaisesRegex(release.ReleaseError, "manifest.*root shape"):
+            release.verify_archive(forged)
+
+    def test_allowlist_or_required_path_cannot_override_public_capture_policy(self) -> None:
+        path = "apps/iphone16-pro/evidence/capture.json"
+        with mock.patch.object(release, "ALLOWED_EXACT_PATHS", release.ALLOWED_EXACT_PATHS | {path}):
+            self.assertFalse(release.is_allowed_release_path(path))
+        self._commit({path: b"fixture capture\n"})
+        output = self.root / "required-private-capture.zip"
+        with mock.patch.object(release, "REQUIRED_RELEASE_PATHS", release.REQUIRED_RELEASE_PATHS | {path}):
+            with self.assertRaisesRegex(release.ReleaseError, "missing required path.*apps/iphone16-pro/evidence/capture.json"):
+                self._build(output.name)
+        self.assertFalse(output.exists())
+
+    def test_public_capture_paths_reject_separator_and_traversal_aliases(self) -> None:
+        for path in (
+            "apps/iphone16-pro/evidence/../recon.O",
+            "apps/iphone16-pro//evidence/capture.json",
+            "apps/iphone16-pro/./evidence/capture.json",
+            "apps/iphone16-pro/evidence\\capture.json",
+            "apps/iphone16-pro\\evidence/capture.json",
+        ):
+            with self.subTest(path=path):
+                with self.assertRaises(release.ReleaseError):
+                    release.is_allowed_release_path(path)
 
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
@@ -1791,7 +1915,7 @@ class SourceReleaseTests(unittest.TestCase):
         for path in release.HUMAN_LLM_INTERFACE_RELEASE_PATHS:
             contents.setdefault(path, b"fixture human and LLM interface source\n")
         contents.update(fixture_setup_sources())
-        for path in release.NATIVE_FOUNDATION_RELEASE_PATHS | release.O10_COMPONENT_RELEASE_PATHS:
+        for path in release.NATIVE_FOUNDATION_RELEASE_PATHS | release.O10_COMPONENT_RELEASE_PATHS | release.CONSTRAINED_FP_RELEASE_PATHS:
             contents[path] = (PROJECT_ROOT / path).read_bytes()
         if files:
             contents.update(files)
@@ -2541,6 +2665,7 @@ class SourceReleaseTests(unittest.TestCase):
             included.update(release.OKERNEL_PACKAGE_BOOT_RELEASE_PATHS)
             included.update(release.HUMAN_LLM_INTERFACE_RELEASE_PATHS)
             included.update(release.NATIVE_FOUNDATION_RELEASE_PATHS)
+            included.update(release.CONSTRAINED_FP_RELEASE_PATHS)
             included.update(release.O10_COMPONENT_RELEASE_PATHS)
             included.update(fixture_setup_sources())
             excluded = {
@@ -2748,7 +2873,11 @@ class SourceReleaseTests(unittest.TestCase):
                 "docs/browser-chat-pdf.html",
             }
         )
-        allowed = browser_allowed | release.PUBLIC_BOUNDARY_OPTIONAL_HTML_PATHS
+        allowed = (
+            browser_allowed
+            | release.PUBLIC_BOUNDARY_OPTIONAL_HTML_PATHS
+            | {"docs/NATIVE_INSTALL_OBSERVATION.html"}
+        )
         self.assertEqual(release.ALLOWED_HTML_PATHS, allowed)
         for path in allowed:
             self.assertTrue(release.is_allowed_release_path(path), path)
@@ -4115,6 +4244,31 @@ class SourceReleaseTests(unittest.TestCase):
         self._git("rm", *paths)
         self._git("commit", "-q", "-m", "remove native registry and source inventory closure")
         self._assert_missing_required_paths("missing-native-foundation.zip", paths)
+
+    def test_install_observation_and_tls_consumer_inputs_are_required(self) -> None:
+        paths = (
+            "tests/test_install_observation.py",
+            "tests/fixtures/thread-6390-before-install-observation.oc.txt",
+            "tests/test_linux_tls.py",
+            "scripts/okernel_native_codec.py",
+            "tools/ocore-runtime/u9fs/build_component.py",
+        )
+        self.assertTrue(set(paths) <= release.NATIVE_INSTALL_OBSERVATION_RELEASE_PATHS)
+        self.assertTrue(
+            release.NATIVE_INSTALL_OBSERVATION_RELEASE_PATHS
+            <= release.NATIVE_FOUNDATION_RELEASE_PATHS
+        )
+        self._commit()
+        self._git("rm", *paths)
+        self._git("commit", "-q", "-m", "remove install observation and TLS carrier inputs")
+        self._assert_missing_required_paths("missing-install-observation.zip", paths)
+
+    def test_constrained_fp_provisioning_and_full_source_closure_are_required(self) -> None:
+        paths = sorted(release.CONSTRAINED_FP_RELEASE_PATHS)
+        self._commit()
+        self._git("rm", *paths)
+        self._git("commit", "-q", "-m", "remove mandatory exact-LLVM scalar FP source closure")
+        self._assert_missing_required_paths("missing-constrained-fp.zip", paths)
 
     def test_o10_component_source_closure_is_required(self) -> None:
         paths = sorted(release.O10_COMPONENT_RELEASE_PATHS)
