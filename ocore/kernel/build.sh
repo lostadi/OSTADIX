@@ -31,9 +31,9 @@ if (( PROBE_MODE == 0 || PROBE_MODE == 15 || PROBE_MODE == 17 || PROBE_MODE == 2
     || PROBE_MODE == 30 || PROBE_MODE == 32 || PROBE_MODE == 16 || PROBE_MODE == 23 \
     || PROBE_MODE == 27 || PROBE_MODE == 28 || PROBE_MODE == 29 || PROBE_MODE == 33 || PROBE_MODE == 34 || PROBE_MODE == 35 )); then
   # These probes carry the largest kernels, including Mode 17's full semantics
-  # corpus. Preserve the fixed bootstrap
-  # reserve by letting linker reachability discard unreferenced functions and
-  # statics. All source inputs and explicit source link sections remain intact.
+  # corpus. Stay within the 4 MiB bootstrap mapping ceiling by letting linker
+  # reachability discard unreferenced functions and statics. All source inputs
+  # and explicit source link sections remain intact.
   LINK_GC_FLAGS=(--gc-sections)
   OCOREC_FUNCTION_SECTION_FLAGS=(--function-sections --data-sections)
 fi
@@ -289,8 +289,8 @@ fi
 if (( PROBE_MODE == 23 )); then
   KERNEL_WORLD_DEVICE_SOURCE="$ROOT/ocore/runtime/x86_64/kernel_world_device.oc"
   KERNEL_WORLD_EXECUTION_SOURCE="$ROOT/ocore/runtime/x86_64/kernel_world_execution.oc"
-  # Keep the portable execution/device oracle within the bootstrap's fixed
-  # 512 KiB reserve without weakening the linker assertion or inflating the
+  # Keep the portable execution/device oracle within the 4 MiB bootstrap
+  # mapping ceiling without weakening the linker assertion or inflating the
   # historical Modes 20-22 contract harness.
   KERNEL_WORLD_SEMANTICS_SOURCE="$KERNEL_DIR/kernel_world_execution_device_semantics.oc"
 fi
@@ -425,8 +425,8 @@ fi
 if (( PROBE_MODE == 18 || PROBE_MODE == 25 || PROBE_MODE == 26 || PROBE_MODE == 28 || PROBE_MODE == 29 || PROBE_MODE == 30 || PROBE_MODE == 31 || PROBE_MODE == 32 || PROBE_MODE == 35 )); then
   # Modes 18, 25, 26, and 31 enter only kernel::m6, while Modes 28--30 and 32
   # enter only their World codec oracles. Keep historical probes fail-closed
-  # without linking their unreachable harness bodies, preserving the hard
-  # bootstrap headroom assertion. Live scheduler behavior is checked by the
+  # without linking their unreachable harness bodies, preserving the 4 MiB
+  # bootstrap mapping ceiling assertion. Live scheduler behavior is checked by the
   # mode-specific lifecycle gates after unreachable code is discarded.
   M1_SOURCE="$KERNEL_DIR/m1_mode25_stub.oc"
   M2_SOURCE="$KERNEL_DIR/m2_mode25_stub.oc"

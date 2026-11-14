@@ -4,15 +4,10 @@
 #define OCORE_PROBE_MODE 0
 #endif
 
-// All historical probes retain the 512 KiB kernel-growth reserve. Modes 26
-// and 31 use larger verified OVFS backing stores with an explicit 448 KiB
-// reserve while remaining below the same 4 MiB bootstrap mapping ceiling.
+// The bootstrap maps 0..4 MiB with 4 KiB kernel leaf tables. The legacy PVH
+// page allocator starts at 0x00400000 and the kernel image must not overlap it.
 .globl ocore_kernel_end_limit
-#if OCORE_PROBE_MODE == 26 || OCORE_PROBE_MODE == 31
-.set ocore_kernel_end_limit, 0x00390000
-#else
-.set ocore_kernel_end_limit, 0x00380000
-#endif
+.set ocore_kernel_end_limit, 0x00400000
 
 .section .note.Xen,"a",@note
 .balign 4

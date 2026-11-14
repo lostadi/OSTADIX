@@ -9,6 +9,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Changed
 
+- The O-core bootstrap kernel size check no longer keeps a 512 KiB growth
+  reserve (or the tighter 448 KiB Mode 26/31 exception). The linker still
+  refuses any kernel image that would grow past the real 4 MiB bootstrap
+  mapping ceiling at `0x00400000`, where the legacy PVH page allocator starts.
 - Foreign value splices now use the receiving backend's declared data renderer.
   Ordinary holes inside guest strings, comments, unsupported nested syntax or
   adjacent identifiers are rejected before evaluation. SQL templates use
