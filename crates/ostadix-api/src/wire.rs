@@ -35,6 +35,14 @@ where
 }
 
 pub(crate) fn write_frame_payload<W: Write>(writer: &mut W, payload: &[u8]) -> Result<()> {
+    // The reader on the other end refuses anything past MAX_FRAME_LEN, so a
+    // larger frame can only kill the peer. Refuse it here, before any byte goes out.
+    if payload.len() > MAX_FRAME_LEN {
+        bail!(
+            "wire frame length {} exceeds maximum {MAX_FRAME_LEN}",
+            payload.len()
+        );
+    }
     let len: u32 = payload
         .len()
         .try_into()
@@ -166,6 +174,37 @@ mod tests {
             header_only.is_empty(),
             "only the length prefix was consumed"
         );
+    }
+
+    #[test]
+    fn default_write_refuses_a_frame_the_reader_would_reject() {
+        let oversized = vec![0_u8; MAX_FRAME_LEN + 1];
+        let mut frame = Vec::new();
+
+        let error = write_frame_payload(&mut frame, &oversized).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "wire frame length {} exceeds maximum {MAX_FRAME_LEN}",
+                MAX_FRAME_LEN + 1
+            )
+        );
+        assert!(frame.is_empty(), "nothing is written for a refused frame");
+    }
+
+    #[test]
+    fn default_write_accepts_a_frame_exactly_at_the_limit() {
+        let at_limit = vec![0_u8; MAX_FRAME_LEN];
+        let mut frame = Vec::new();
+
+        write_frame_payload(&mut frame, &at_limit).unwrap();
+
+        assert_eq!(frame.len(), 4 + MAX_FRAME_LEN);
+        let payload = read_frame_payload(&mut frame.as_slice(), MAX_FRAME_LEN)
+            .unwrap()
+            .unwrap();
+        assert_eq!(payload.len(), MAX_FRAME_LEN);
     }
 
     #[test]

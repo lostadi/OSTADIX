@@ -6,9 +6,18 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
-<li>Raw ELF CIE decoding rejects unresolved relocations over an FDE&#39;s length or
+<li><p>The O wire writers now refuse a frame larger than the 128 MiB cap the
+readers already enforce. Rust <code>write_frame</code> and the Python shim&#39;s
+<code>write_wire_message</code> used to send it anyway, so the peer rejected the length
+and the backend died; now the sender reports the error and writes nothing.
+C17 already checked on write. A parity test fails if the Rust, C17 and both
+Python copies of the cap disagree, or if the two <code>o_shim_common.py</code> copies
+diverge.</p>
+</li>
+<li><p>Raw ELF CIE decoding rejects unresolved relocations over an FDE&#39;s length or
 CIE backreference before adapting its initial rules. Raw bytes and relocation
-diagnostics are retained; initial-PC relocations remain a separate concern.</li>
+diagnostics are retained; initial-PC relocations remain a separate concern.</p>
+</li>
 </ul>
 <h3>Changed</h3>
 <ul>

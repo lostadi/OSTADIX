@@ -9,6 +9,14 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- The O wire writers now refuse a frame larger than the 128 MiB cap the
+  readers already enforce. Rust `write_frame` and the Python shim's
+  `write_wire_message` used to send it anyway, so the peer rejected the length
+  and the backend died; now the sender reports the error and writes nothing.
+  C17 already checked on write. A parity test fails if the Rust, C17 and both
+  Python copies of the cap disagree, or if the two `o_shim_common.py` copies
+  diverge.
+
 - Raw ELF CIE decoding rejects unresolved relocations over an FDE's length or
   CIE backreference before adapting its initial rules. Raw bytes and relocation
   diagnostics are retained; initial-PC relocations remain a separate concern.
