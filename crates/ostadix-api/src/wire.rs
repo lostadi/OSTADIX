@@ -195,16 +195,24 @@ mod tests {
 
     #[test]
     fn default_write_accepts_a_frame_exactly_at_the_limit() {
+        // Count the bytes instead of buffering them so the test holds one
+        // MAX_FRAME_LEN payload, not a second copy of the frame.
+        struct CountingWriter(usize);
+        impl Write for CountingWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0 += buf.len();
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
         let at_limit = vec![0_u8; MAX_FRAME_LEN];
-        let mut frame = Vec::new();
+        let mut counter = CountingWriter(0);
 
-        write_frame_payload(&mut frame, &at_limit).unwrap();
+        write_frame_payload(&mut counter, &at_limit).unwrap();
 
-        assert_eq!(frame.len(), 4 + MAX_FRAME_LEN);
-        let payload = read_frame_payload(&mut frame.as_slice(), MAX_FRAME_LEN)
-            .unwrap()
-            .unwrap();
-        assert_eq!(payload.len(), MAX_FRAME_LEN);
+        assert_eq!(counter.0, 4 + MAX_FRAME_LEN);
     }
 
     #[test]
