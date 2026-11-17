@@ -109,7 +109,7 @@ Options:
   --check                     Non-installing capability check for selected profiles
   --deps-only                 Install dependencies/env only; skip Ostadix builds
   --no-system-packages        Use installed OS packages; still check capabilities before building
-  --env-file PATH             Managed environment file (default: ~/.config/ostadix/env.sh); ~/ and relative paths as for --prefix
+  --env-file PATH             Managed environment file (default: ~/.config/ostadix/env.sh); a leading ~/ is your home directory, ~user is refused
   --no-env                    Do not create the managed environment file
   --persist-env               Idempotently source the env file from the current shell rc
   --prefix DIR                Install native commands in DIR/bin (default: ~/.local/bin); a leading ~/ is your home directory,
@@ -219,11 +219,13 @@ if $MINIMAL && $FULL; then
 fi
 
 # Resolve a user-supplied path the way an interactive shell would for its first
-# word: a leading ~ or ~/ is $HOME, ~user is refused (bash does not expand it
-# after --opt=), and a relative path starts from the directory the command was
-# run in, not from the repository root this script changes into.
+# word: a leading ~ or ~/ is $HOME, and ~user is refused (bash does not expand
+# it after --opt=). A relative path starts from the directory the command was
+# run in when the third argument is "invocation", which --prefix uses; other
+# callers keep the historical meaning of a relative path, which is relative to
+# the repository root this script changes into.
 absolute_user_path() {
-  local option="$1" value="$2"
+  local option="$1" value="$2" base="${3:-}"
   case "$value" in
     "~") printf '%s\n' "$HOME" ;;
     "~/"*) printf '%s\n' "$HOME/${value#"~/"}" ;;
@@ -232,7 +234,13 @@ absolute_user_path() {
       return 2
       ;;
     /*) printf '%s\n' "$value" ;;
-    *) printf '%s\n' "$INVOCATION_DIR/$value" ;;
+    *)
+      if [[ "$base" == invocation ]]; then
+        printf '%s\n' "$INVOCATION_DIR/$value"
+      else
+        printf '%s\n' "$value"
+      fi
+      ;;
   esac
 }
 
@@ -250,7 +258,7 @@ if [[ -n "$PREFIX" ]]; then
     echo "Error: --prefix cannot be combined with --no-local-bins or --no-wrappers" >&2
     exit 2
   fi
-  PREFIX="$(absolute_user_path --prefix "$PREFIX")" || exit 2
+  PREFIX="$(absolute_user_path --prefix "$PREFIX" invocation)" || exit 2
   while [[ "$PREFIX" != "/" && "$PREFIX" == */ ]]; do PREFIX="${PREFIX%/}"; done
   if [[ -e "$PREFIX" && ! -d "$PREFIX" ]]; then
     echo "Error: --prefix is not a directory: $PREFIX" >&2

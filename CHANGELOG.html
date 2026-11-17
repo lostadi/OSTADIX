@@ -44,8 +44,9 @@ managed environment&#39;s <code>PATH</code> entry under <code>DIR/bin</code>; <c
 existing <code>~/.local/bin</code> default. A relative prefix is resolved from the
 invoking directory, and a leading <code>~</code> or <code>~/</code> means the home directory even
 after <code>--prefix=</code>, where the shell leaves it unexpanded; <code>~name</code> is refused.
-<code>--env-file</code> follows the same rules, and absolute paths are unchanged. An
-empty or flag-like value, an existing file, or a combination with
+<code>--env-file</code> likewise expands a leading <code>~</code> or <code>~/</code> and refuses <code>~name</code>;
+its other values, including relative paths, resolve as before. An
+empty or flag-like prefix value, an existing file, or a combination with
 <code>--no-local-bins</code> or <code>--user</code> fails before any planning.
 A mistyped profile now names the valid profiles. Every existing
 <code>./setup.sh</code> form behaves as before, and tests compare the two entry points.</p>

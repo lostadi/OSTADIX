@@ -876,13 +876,22 @@ class SetupScriptTests(unittest.TestCase):
             self.assertIn(f"{home}/zz/bin", spaced.stdout)
             for argument, expected in (
                 ("--env-file=~/e.sh", home / "e.sh"),
-                ("--env-file=relenv.sh", elsewhere / "relenv.sh"),
+                ("--env-file=relenv.sh", "relenv.sh"),
+                ("--env-file=sub/relenv.sh", "sub/relenv.sh"),
                 (f"--env-file={root}/abs-env.sh", root / "abs-env.sh"),
             ):
                 with self.subTest(argument=argument):
                     result = plan(argument)
                     self.assertEqual(result.returncode, 0, self.combined_output(result))
                     self.assertIn(f"[DRY] write managed environment file: {expected}\n", result.stdout)
+            from_home = self.run_setup("minimal", "--dry-run", "--env-file", "relenv.sh", home=home,
+                                       entrypoint=PROJECT_ROOT / "install")
+            self.assertEqual(plan("--env-file", "relenv.sh").stdout, from_home.stdout)
+            # A relative --env-file keeps its historical meaning: the value is kept
+            # as written and, because setup runs from the repository root, resolves there.
+            source = SETUP.read_text(encoding="utf-8")
+            self.assertIn('absolute_user_path --env-file "$ENV_FILE")', source)
+            self.assertNotIn('absolute_user_path --env-file "$ENV_FILE" invocation', source)
             separate = plan("--env-file", "~/split.sh")
             self.assertIn(f"managed environment file: {home}/split.sh\n", separate.stdout)
             self.assertEqual(sorted(path.name for path in home.iterdir()), [])
