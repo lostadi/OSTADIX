@@ -50,7 +50,11 @@ Package SemVer is only one of the independent coordinates documented in
   `--env-file` likewise expands a leading `~` or `~/` and refuses `~name`;
   its other values, including relative paths, resolve as before. An
   empty or flag-like prefix value, an existing file, or a combination with
-  `--no-local-bins` or `--user` fails before any planning.
+  `--no-local-bins` or `--user` fails before any planning, as does a prefix
+  that cannot be created or written, even under `--dry-run`. The plan states
+  that `--prefix` leaves the `~/.cargo/bin` refresh in place. `make` reads
+  `PROFILE`, `PREFIX` and `ARGS` only from its command line and passes them as
+  single-quoted words that are never evaluated; `ARGS` splits on whitespace.
   A mistyped profile now names the valid profiles. Every existing
   `./setup.sh` form behaves as before, and tests compare the two entry points.
 - An experimental configured-assembly machine-unit route preserves selected

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import platform
 import shlex
@@ -947,28 +948,32 @@ class SetupScriptTests(unittest.TestCase):
             self.assertIn("bash is required", result.stderr)
             self.assertEqual(result.stdout, "")
 
-    def test_make_targets_forward_to_the_installer_unchanged(self) -> None:
+    def make_runner(self, home: Path, extra_env: dict[str, str] | None = None):
         make = shutil.which("make", path=SYSTEM_PATH)
         if make is None:
             self.skipTest("make is not installed")
-        with tempfile.TemporaryDirectory(prefix="installer make ") as temp_dir:
+        env = {"HOME": str(home), "PATH": SYSTEM_PATH, "LANG": "C", "LC_ALL": "C",
+               "OSTADIX_SETUP_TEST_OVERRIDES": "1", "OSTADIX_SETUP_PLATFORM": "linux",
+               "OSTADIX_SETUP_DISTRO": "debian", "TMPDIR": str(home), **(extra_env or {})}
+
+        def run_make(*arguments: str) -> subprocess.CompletedProcess[str]:
+            return subprocess.run([make, "-s", "-C", str(PROJECT_ROOT), *arguments], env=env, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60)
+
+        return run_make, env
+
+    def test_make_targets_forward_to_the_installer_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer-make-") as temp_dir:
             home = Path(temp_dir).resolve()
-            env = {"HOME": str(home), "PATH": SYSTEM_PATH, "LANG": "C", "LC_ALL": "C",
-                   "OSTADIX_SETUP_TEST_OVERRIDES": "1", "OSTADIX_SETUP_PLATFORM": "linux",
-                   "OSTADIX_SETUP_DISTRO": "debian", "TMPDIR": str(home)}
-
-            def run_make(*arguments: str) -> subprocess.CompletedProcess[str]:
-                return subprocess.run([make, "-s", "-C", str(PROJECT_ROOT), *arguments], env=env, text=True,
-                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60)
-
+            run_make, env = self.make_runner(home)
             bare = run_make()
             helped = run_make("help")
             direct_help = self.run_setup("--help", home=home, entrypoint=PROJECT_ROOT / "install")
             self.assertEqual((bare.returncode, bare.stdout), (0, direct_help.stdout))
             self.assertEqual((helped.returncode, helped.stdout), (0, direct_help.stdout))
             prefix = home / "make prefix"
-            env_file = home / "make env.sh"
-            made = run_make("dry-run", "PROFILE=minimal", f"PREFIX={prefix}", f"ARGS=--env-file {shlex.quote(str(env_file))}")
+            env_file = home / "make-env.sh"
+            made = run_make("dry-run", "PROFILE=minimal", f"PREFIX={prefix}", f"ARGS=--env-file {env_file}")
             direct = subprocess.run(
                 [str(PROJECT_ROOT / "install"), "minimal", "--prefix", str(prefix), "--env-file", str(env_file), "--dry-run"],
                 env=env, cwd=PROJECT_ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60)
@@ -978,8 +983,131 @@ class SetupScriptTests(unittest.TestCase):
             failed = run_make("install", "PROFILE=minmal", "ARGS=--dry-run")
             self.assertEqual(failed.returncode, 2)
             self.assertIn("Unknown option: minmal", failed.stderr)
-            planned = run_make("-n", "install", "PROFILE=runtime", "PREFIX=a b", "ARGS=-y")
-            self.assertEqual(planned.stdout.strip(), './install runtime --prefix "a b" -y')
+            planned = run_make("-n", "install", "PROFILE=runtime", "PREFIX=a b", "ARGS=-y --verify")
+            self.assertEqual(planned.stdout.strip(), "./install 'runtime' --prefix='a b' '-y' '--verify'")
+
+    def test_make_reads_profile_prefix_and_args_only_from_the_command_line(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer make env ") as temp_dir:
+            home = Path(temp_dir).resolve()
+            run_make, env = self.make_runner(home, {"PREFIX": str(home / "env prefix"), "PROFILE": "full",
+                                                    "ARGS": "--runtime-only --verify"})
+            plain = {key: value for key, value in env.items() if key not in {"PREFIX", "PROFILE", "ARGS"}}
+            direct = subprocess.run([str(PROJECT_ROOT / "install"), "--dry-run"], env=plain, cwd=PROJECT_ROOT,
+                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=60)
+            self.assertEqual(direct.returncode, 0, self.combined_output(direct))
+            made = run_make("dry-run")
+            self.assertEqual((made.returncode, made.stdout), (0, direct.stdout))
+            self.assertNotIn("env prefix", made.stdout)
+            self.assertNotIn("prefix=", made.stdout)
+            self.assertEqual(run_make("-n", "install").stdout.strip(), "./install")
+            # A command-line value still wins over an exported one.
+            override = run_make("-n", "install", "PREFIX=/command/line")
+            self.assertEqual(override.stdout.split(), ["./install", "--prefix='/command/line'"])
+
+    def test_make_variable_text_is_never_evaluated_by_make_or_the_shell(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer-inject-") as temp_dir:
+            home = Path(temp_dir).resolve()
+            canary = home / "canary"
+            run_make, _ = self.make_runner(home)
+            root_entries = sorted(os.listdir(PROJECT_ROOT))
+            payloads = (
+                f'x"; touch {canary}; "',
+                f"x'; touch {canary}; '",
+                f"$(touch {canary})",
+                f"$(shell touch {canary})",
+                f"`touch {canary}`",
+                f";touch {canary}",
+                f"x && touch {canary}",
+                "$(info BOOM)",
+                f"$(shell touch {canary})$(info BOOM)",
+            )
+            for payload in payloads:
+                for variable in ("PREFIX", "PROFILE", "ARGS"):
+                    with self.subTest(variable=variable, payload=payload):
+                        for target in ("dry-run", "install", "check"):
+                            ran = run_make(target, f"{variable}={payload}", *(["ARGS=--dry-run"] if target == "install" and variable != "ARGS" else []))
+                            self.assertNotIn("BOOM", ran.stdout.splitlines() + ran.stderr.splitlines())
+                        self.assertFalse(canary.exists(), "make evaluated variable text")
+                        self.assertEqual(sorted(os.listdir(PROJECT_ROOT)), root_entries)
+                        planned = run_make("-n", "dry-run", f"{variable}={payload}")
+                        self.assertEqual(planned.returncode, 0, self.combined_output(planned))
+                        # Every character of the value is inside single-quoted words.
+                        words = shlex.split(planned.stdout.strip())
+                        self.assertEqual(words[0], "./install")
+                        self.assertEqual(words[-1], "--dry-run")
+                        rebuilt = " ".join(words[1:-1])
+                        if variable == "ARGS":
+                            self.assertEqual(rebuilt, " ".join(payload.split()))
+                        elif variable == "PROFILE":
+                            self.assertEqual(words[1:-1], [payload])
+                        else:
+                            self.assertEqual(words[1:-1], [f"--prefix={payload}"])
+
+    def test_install_rejects_an_unwritable_prefix_before_any_build(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer writable ") as temp_dir:
+            home = Path(temp_dir)
+            (home / "file").write_text("x")
+            cases = [(["--prefix", str(home / "file" / "sub")], "nearest existing path")]
+            readonly = home / "readonly"
+            readonly.mkdir()
+            readonly.chmod(0o500)
+            try:
+                if not os.access(readonly, os.W_OK):
+                    cases.append((["--prefix", str(readonly / "inner" / "deep")], "--prefix cannot be created or written"))
+                for arguments, message in cases:
+                    with self.subTest(arguments=arguments):
+                        for mode in ("--dry-run", "--check"):
+                            result = self.run_setup("minimal", mode, *arguments, home=home,
+                                                    entrypoint=PROJECT_ROOT / "install")
+                            self.assertEqual(result.returncode, 2, self.combined_output(result))
+                            self.assertIn("--prefix cannot be created or written", result.stderr)
+                            self.assertIn(message, result.stderr)
+                            self.assertNotIn("=== O-lang cross-platform setup ===", result.stdout)
+                ok = self.run_setup("minimal", "--dry-run", "--prefix", str(home / "new" / "deep"),
+                                    home=home, entrypoint=PROJECT_ROOT / "install")
+                self.assertEqual(ok.returncode, 0, self.combined_output(ok))
+                self.assertFalse((home / "new").exists())
+                self.assertIn("--prefix does not move this step", ok.stdout)
+                self.assertIn(f"Installing native Rust binaries in {home}/cargo/bin", ok.stdout)
+            finally:
+                readonly.chmod(0o700)
+
+    def test_prefix_install_stage_lands_commands_in_the_prefix_and_the_cargo_bin_copy(self) -> None:
+        source = SETUP.read_text(encoding="utf-8")
+        bodies = {name: source.split(f"\n{name}() {{\n", 1)[1].split("\n}\n", 1)[0]
+                  for name in ("refresh_cargo_bin_binaries", "install_local_binaries")}
+        with tempfile.TemporaryDirectory(prefix="prefix stage ") as temp_dir:
+            root = Path(temp_dir).resolve()
+            home, prefix, project = root / "home", root / "pre fix", root / "project"
+            (project / "scripts").mkdir(parents=True)
+            home.mkdir()
+            shutil.copy2(PROJECT_ROOT / "scripts/install_native_binaries.py", project / "scripts")
+            release = project / "target/release"
+            release.mkdir(parents=True)
+            for name in ("O", "o-cli", "olangc", "ocorec"):
+                tool = release / name
+                tool.write_bytes(b"\x7fELF" + name.encode() + b"\n")
+                tool.chmod(0o755)
+            script = ("set -euo pipefail\n" + "".join(f"{name}() {{\n{body}\n}}\n{name}\n"
+                                                      for name, body in bodies.items()))
+            environment = {
+                "HOME": str(home), "PATH": SYSTEM_PATH, "PROJECT_ROOT": str(project),
+                "CARGO_BIN_DIR": str(home / "cargo-bin"), "LOCAL_BIN_DIR": str(prefix / "bin"),
+                "LOCAL_BIN_LABEL": str(prefix / "bin"), "PREFIX": str(prefix), "RUNTIME_ONLY": "true",
+                "DRY_RUN": "false", "INSTALL_NOTEBOOK": "false", "BUILD_WORKSPACE_TOOLS": "false",
+                "INSTALL_LOCAL_BINS": "true",
+            }
+            result = subprocess.run([str(BASH), "-c", script], cwd=root, env=environment, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
+            self.assertEqual(result.returncode, 0, self.combined_output(result))
+            expected = {"O", "o-cli", "olangc", "ocorec", "o", "ostadix-evaluator", "ostadix-install.json"}
+            self.assertEqual({path.name for path in (prefix / "bin").iterdir()}, expected)
+            self.assertEqual({path.name for path in (home / "cargo-bin").iterdir()}, expected)
+            self.assertEqual((prefix / "bin/O").read_bytes(), (release / "O").read_bytes())
+            self.assertEqual((home / "cargo-bin/o-cli").read_bytes(), (release / "o-cli").read_bytes())
+            self.assertEqual(sorted(path.name for path in home.iterdir()), ["cargo-bin"])
+            self.assertIn("--prefix does not move this step", result.stdout)
+            self.assertFalse((home / ".local").exists())
 
     def test_macos_ocore_media_profile_is_explicit_and_composable(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

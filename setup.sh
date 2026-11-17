@@ -268,6 +268,16 @@ if [[ -n "$PREFIX" ]]; then
     echo "Error: --prefix bin path is not a directory: $PREFIX/bin" >&2
     exit 2
   fi
+  # Fail before any build: the nearest existing ancestor must be a directory
+  # this user can create entries in.
+  prefix_ancestor="$PREFIX/bin"
+  while [[ ! -e "$prefix_ancestor" && "$prefix_ancestor" != "/" ]]; do
+    prefix_ancestor="$(dirname "$prefix_ancestor")"
+  done
+  if [[ ! -d "$prefix_ancestor" || ! -w "$prefix_ancestor" || ! -x "$prefix_ancestor" ]]; then
+    echo "Error: --prefix cannot be created or written: $PREFIX/bin (nearest existing path $prefix_ancestor is not a writable directory)" >&2
+    exit 2
+  fi
   LOCAL_BIN_DIR="$PREFIX/bin"
   LOCAL_BIN_LABEL="$LOCAL_BIN_DIR"
 fi
@@ -535,6 +545,9 @@ clean_rust_release_binaries() {
 
 refresh_cargo_bin_binaries() {
   echo ">>> Installing native Rust binaries in $CARGO_BIN_DIR..."
+  if [[ -n "${PREFIX:-}" ]]; then
+    echo "  (--prefix does not move this step: the Cargo bin copy stays in place and is what --verify exercises)"
+  fi
   # Bash 3.2 treats an empty array expansion as unset under `set -u`.
   local options=(--repo-root "$PROJECT_ROOT" --bin-dir "$CARGO_BIN_DIR")
   if ${RUNTIME_ONLY:-false}; then options+=(--runtime-only); fi
