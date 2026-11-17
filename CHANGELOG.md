@@ -39,6 +39,16 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `./install` (and `make install`) is the short installer entry point. It
+  accepts the `minimal`, `runtime` and `full` profiles, `help`, and every
+  existing `setup.sh` flag, and it follows symlinks and refuses to run without
+  `bash`. `--prefix DIR` installs the native commands, the MCP server and the
+  managed environment's `PATH` entry under `DIR/bin`; `--user` names the
+  existing `~/.local/bin` default. A relative prefix is resolved from the
+  invoking directory, and an empty or flag-like value, an existing file, or a
+  combination with `--no-local-bins` or `--user` fails before any planning.
+  A mistyped profile now names the valid profiles. Every existing
+  `./setup.sh` form behaves as before, and tests compare the two entry points.
 - An experimental configured-assembly machine-unit route preserves selected
   source/configuration and rejects unsupported RV64 bodies or profiles. It is
   not a linked runtime artifact; see

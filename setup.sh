@@ -19,6 +19,7 @@
 
 set -euo pipefail
 
+INVOCATION_DIR="$PWD"
 PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$PROJECT_ROOT"
 
@@ -29,6 +30,10 @@ FULL=false
 YES=false
 VERIFY=false
 INSTALL_LOCAL_BINS=true
+LOCAL_BIN_DIR="$HOME/.local/bin"
+LOCAL_BIN_LABEL="~/.local/bin"
+PREFIX=""
+USER_INSTALL=false
 INSTALL_MCP=true
 INSTALL_EDITOR_SUPPORT=true
 INSTALL_APPS=true
@@ -73,6 +78,15 @@ O-lang setup script
 Usage:
   ./install [minimal|runtime|full] [OPTIONS]
   ./setup.sh [OPTIONS]
+  make install [PROFILE=minimal|runtime|full] [PREFIX=DIR] [ARGS="OPTIONS"]
+
+Quick forms:
+  ./install minimal             Core hosted tools (smallest useful setup)
+  ./install runtime             O, o-cli, olangc, ocorec and the MCP server
+  ./install full                Everything the host supports, including O-core tools
+  ./install --dry-run           Print the exact plan for any form; change nothing
+  ./install --prefix DIR        Put commands in DIR/bin instead of ~/.local/bin
+  ./install --user              Say explicitly that commands go to ~/.local/bin (default)
 
 Options:
   -h, --help                  Show this help
@@ -97,6 +111,9 @@ Options:
   --env-file PATH             Managed environment file (default: ~/.config/ostadix/env.sh)
   --no-env                    Do not create the managed environment file
   --persist-env               Idempotently source the env file from the current shell rc
+  --prefix DIR                Install native commands in DIR/bin (default: ~/.local/bin);
+                              the Cargo bin copy that --verify exercises is still refreshed
+  --user                      Install native commands in ~/.local/bin (the default; excludes --prefix)
   --no-local-bins             Do not install native commands in ~/.local/bin
   --no-wrappers               Compatibility alias for --no-local-bins
   --no-mcp                    Do not build the ostadix-mcp server
@@ -109,6 +126,8 @@ Options:
   --dry-run                   Print exact planned commands; make no changes
 
 Examples:
+  ./install minimal --dry-run
+  ./install runtime --prefix "$HOME/ostadix" -y
   ./setup.sh
   ./setup.sh --minimal --verify
   ./setup.sh --full -y
@@ -133,7 +152,7 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -h|--help) usage 0 ;;
+    -h|--help|help) usage 0 ;;
     minimal|-m|--minimal) MINIMAL=true; shift ;;
     runtime|--runtime-only) RUNTIME_ONLY=true; shift ;;
     full|-f|--full) FULL=true; shift ;;
@@ -160,6 +179,13 @@ while [[ $# -gt 0 ]]; do
     --env-file=*) ENV_FILE="${1#*=}"; [[ -n "$ENV_FILE" ]] || usage 2; shift ;;
     --no-env) WRITE_ENV=false; shift ;;
     --persist-env) PERSIST_ENV=true; shift ;;
+    --prefix)
+      [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "Error: --prefix requires a directory (use ./-name or --prefix=-name for a name that starts with a dash)" >&2; usage 2; }
+      PREFIX="$2"
+      shift 2
+      ;;
+    --prefix=*) PREFIX="${1#*=}"; [[ -n "$PREFIX" ]] || { echo "Error: --prefix requires a directory" >&2; usage 2; }; shift ;;
+    --user) USER_INSTALL=true; shift ;;
     --no-local-bins|--no-wrappers) INSTALL_LOCAL_BINS=false; shift ;;
     --no-mcp) INSTALL_MCP=false; shift ;;
     --no-editor-support|--no-syntax) INSTALL_EDITOR_SUPPORT=false; shift ;;
@@ -169,7 +195,14 @@ while [[ $# -gt 0 ]]; do
     --no-ocore) SKIP_OCORE=true; WITH_OCORE=false; shift ;;
     --no-hosted-runtimes) SKIP_HOSTED_RUNTIMES=true; WITH_HOSTED_RUNTIMES=false; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
-    *) echo "Unknown option: $1" >&2; usage 2 ;;
+    *)
+      echo "Unknown option: $1" >&2
+      case "$1" in
+        -*) ;;
+        *) echo "Profiles are minimal, runtime and full; run ./install --help for every option." >&2 ;;
+      esac
+      usage 2
+      ;;
   esac
 done
 
@@ -181,6 +214,33 @@ fi
 if $MINIMAL && $FULL; then
   echo "Error: --minimal and --full are mutually exclusive"
   exit 2
+fi
+
+if $USER_INSTALL && [[ -n "$PREFIX" ]]; then
+  echo "Error: --user and --prefix are mutually exclusive" >&2
+  exit 2
+fi
+
+if [[ -n "$PREFIX" ]]; then
+  if ! $INSTALL_LOCAL_BINS; then
+    echo "Error: --prefix cannot be combined with --no-local-bins or --no-wrappers" >&2
+    exit 2
+  fi
+  case "$PREFIX" in
+    /*) ;;
+    *) PREFIX="$INVOCATION_DIR/$PREFIX" ;;
+  esac
+  while [[ "$PREFIX" != "/" && "$PREFIX" == */ ]]; do PREFIX="${PREFIX%/}"; done
+  if [[ -e "$PREFIX" && ! -d "$PREFIX" ]]; then
+    echo "Error: --prefix is not a directory: $PREFIX" >&2
+    exit 2
+  fi
+  if [[ -e "$PREFIX/bin" && ! -d "$PREFIX/bin" ]]; then
+    echo "Error: --prefix bin path is not a directory: $PREFIX/bin" >&2
+    exit 2
+  fi
+  LOCAL_BIN_DIR="$PREFIX/bin"
+  LOCAL_BIN_LABEL="$LOCAL_BIN_DIR"
 fi
 
 if $CHECK_ONLY && $DRY_RUN; then
@@ -330,7 +390,7 @@ if [[ "$PLATFORM" == "windows" ]]; then
   echo "  [skip] workspace ostadix command: Unix-only source; use WSL for this component"
 fi
 
-echo "Options: minimal=$MINIMAL runtime_only=$RUNTIME_ONLY full=$FULL yes=$YES verify=$VERIFY nix=$WITH_NIX ocore=$WITH_OCORE ocore_media=$WITH_OCORE_MEDIA hosted_runtimes=$WITH_HOSTED_RUNTIMES linux_kernel_tools=$WITH_LINUX_KERNEL_TOOLS guest_tools=$WITH_GUEST_TOOLS ubuntu_vm=$WITH_UBUNTU_VM verify_ocore=$VERIFY_OCORE check=$CHECK_ONLY deps_only=$DEPS_ONLY env=$WRITE_ENV persist_env=$PERSIST_ENV local_bins=$INSTALL_LOCAL_BINS mcp=$INSTALL_MCP editor_support=$INSTALL_EDITOR_SUPPORT notebook=$INSTALL_NOTEBOOK apps=$INSTALL_APPS jni=$INSTALL_JNI dry_run=$DRY_RUN"
+echo "Options: minimal=$MINIMAL runtime_only=$RUNTIME_ONLY full=$FULL yes=$YES verify=$VERIFY nix=$WITH_NIX ocore=$WITH_OCORE ocore_media=$WITH_OCORE_MEDIA hosted_runtimes=$WITH_HOSTED_RUNTIMES linux_kernel_tools=$WITH_LINUX_KERNEL_TOOLS guest_tools=$WITH_GUEST_TOOLS ubuntu_vm=$WITH_UBUNTU_VM verify_ocore=$VERIFY_OCORE check=$CHECK_ONLY deps_only=$DEPS_ONLY env=$WRITE_ENV persist_env=$PERSIST_ENV local_bins=$INSTALL_LOCAL_BINS mcp=$INSTALL_MCP editor_support=$INSTALL_EDITOR_SUPPORT notebook=$INSTALL_NOTEBOOK apps=$INSTALL_APPS jni=$INSTALL_JNI dry_run=$DRY_RUN${PREFIX:+ prefix=$PREFIX}"
 
 if $WITH_NIX && [[ "$PLATFORM" != "macos" && "$PLATFORM" != "linux" ]]; then
   if $FULL && ! $NIX_EXPLICIT; then
@@ -1020,21 +1080,21 @@ build_mcp_server() {
   if $INSTALL_LOCAL_BINS && ! $DRY_RUN; then
     local mcp_bin="$mcp_dir/target/release/$mcp_native_name"
     if [[ -f "$mcp_bin" ]]; then
-      mkdir -p "$HOME/.local/bin"
-      local mcp_temporary="$HOME/.local/bin/.ostadix-mcp.$$"
+      mkdir -p "${LOCAL_BIN_DIR:-$HOME/.local/bin}"
+      local mcp_temporary="${LOCAL_BIN_DIR:-$HOME/.local/bin}/.ostadix-mcp.$$"
       cp "$mcp_bin" "$mcp_temporary"
       chmod +x "$mcp_temporary"
-      mv -f "$mcp_temporary" "$HOME/.local/bin/$mcp_native_name"
-      echo "  native server → $HOME/.local/bin/$mcp_native_name"
-      remove_managed_file "$HOME/.local/bin/ostadix-mcp-client"
-      cp "$PROJECT_ROOT/scripts/ostadix_mcp_client.py" "$HOME/.local/bin/ostadix-mcp-client"
-      chmod +x "$HOME/.local/bin/ostadix-mcp-client"
-      echo "  client → $HOME/.local/bin/ostadix-mcp-client"
+      mv -f "$mcp_temporary" "${LOCAL_BIN_DIR:-$HOME/.local/bin}/$mcp_native_name"
+      echo "  native server → ${LOCAL_BIN_LABEL:-~/.local/bin}/$mcp_native_name"
+      remove_managed_file "${LOCAL_BIN_DIR:-$HOME/.local/bin}/ostadix-mcp-client"
+      cp "$PROJECT_ROOT/scripts/ostadix_mcp_client.py" "${LOCAL_BIN_DIR:-$HOME/.local/bin}/ostadix-mcp-client"
+      chmod +x "${LOCAL_BIN_DIR:-$HOME/.local/bin}/ostadix-mcp-client"
+      echo "  client → ${LOCAL_BIN_LABEL:-~/.local/bin}/ostadix-mcp-client"
     fi
   fi
   local gemini_mcp_bin="$mcp_dir/target/release/$mcp_native_name"
   if $INSTALL_LOCAL_BINS; then
-    gemini_mcp_bin="$HOME/.local/bin/$mcp_native_name"
+    gemini_mcp_bin="${LOCAL_BIN_DIR:-$HOME/.local/bin}/$mcp_native_name"
   fi
   if $DRY_RUN; then
     echo "[DRY] if $HOME/.gemini exists, register ostadix in its settings.json using $gemini_mcp_bin"
@@ -1090,6 +1150,7 @@ setup_host_components() {
     options+=(--no-kernel)
   fi
   if ! $INSTALL_LOCAL_BINS; then options+=(--no-local-bins); fi
+  if [[ -n "${PREFIX:-}" ]]; then options+=(--local-bin-dir "${LOCAL_BIN_DIR:-$HOME/.local/bin}"); fi
   if $CHECK_ONLY || $DEPS_ONLY; then
     options+=(--check)
   elif $DRY_RUN; then
@@ -1137,14 +1198,18 @@ setup_python() {
 
 install_local_binaries() {
   if ! $INSTALL_LOCAL_BINS; then return; fi
-  echo ">>> Installing native commands in ~/.local/bin..."
-  local options=(--repo-root "$PROJECT_ROOT" --bin-dir "$HOME/.local/bin")
+  echo ">>> Installing native commands in ${LOCAL_BIN_LABEL:-~/.local/bin}..."
+  local options=(--repo-root "$PROJECT_ROOT" --bin-dir "${LOCAL_BIN_DIR:-$HOME/.local/bin}")
   if ${RUNTIME_ONLY:-false}; then options+=(--runtime-only); else options+=(--include-c); fi
   if $DRY_RUN; then options+=(--dry-run); fi
   if $INSTALL_NOTEBOOK; then options+=(--include-notebook); fi
   if $BUILD_WORKSPACE_TOOLS; then options+=(--include-workspace-tools); fi
   python3 "$PROJECT_ROOT/scripts/install_native_binaries.py" "${options[@]}"
-  echo 'Add to PATH if needed: export PATH="$HOME/.local/bin:$PATH"'
+  if [[ -n "${PREFIX:-}" ]]; then
+    printf 'Add to PATH if needed: export PATH=%q:"$PATH"\n' "${LOCAL_BIN_DIR:-$HOME/.local/bin}"
+  else
+    echo 'Add to PATH if needed: export PATH="$HOME/.local/bin:$PATH"'
+  fi
 }
 
 find_tool_path() {
@@ -1501,6 +1566,11 @@ _ostadix_prepend_path() {
 _ostadix_prepend_path "$O_LANG_ROOT/target/release"
 _ostadix_prepend_path "${CARGO_HOME:-$HOME/.cargo}/bin"
 _ostadix_prepend_path "$HOME/.local/bin"
+EOF
+  if [[ -n "${PREFIX:-}" ]]; then
+    printf '_ostadix_prepend_path %q\n' "${LOCAL_BIN_DIR:-$HOME/.local/bin}"
+  fi
+  cat <<'EOF'
 _ostadix_python_command="$(command -v python3 2>/dev/null || true)"
 _ostadix_python_default=true
 case "$_ostadix_python_command" in

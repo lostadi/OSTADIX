@@ -36,6 +36,17 @@ retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p><code>./install</code> (and <code>make install</code>) is the short installer entry point. It
+accepts the <code>minimal</code>, <code>runtime</code> and <code>full</code> profiles, <code>help</code>, and every
+existing <code>setup.sh</code> flag, and it follows symlinks and refuses to run without
+<code>bash</code>. <code>--prefix DIR</code> installs the native commands, the MCP server and the
+managed environment&#39;s <code>PATH</code> entry under <code>DIR/bin</code>; <code>--user</code> names the
+existing <code>~/.local/bin</code> default. A relative prefix is resolved from the
+invoking directory, and an empty or flag-like value, an existing file, or a
+combination with <code>--no-local-bins</code> or <code>--user</code> fails before any planning.
+A mistyped profile now names the valid profiles. Every existing
+<code>./setup.sh</code> form behaves as before, and tests compare the two entry points.</p>
+</li>
 <li><p>An experimental configured-assembly machine-unit route preserves selected
 source/configuration and rejects unsupported RV64 bodies or profiles. It is
 not a linked runtime artifact; see

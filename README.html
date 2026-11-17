@@ -75,6 +75,10 @@
 </tbody></table>
 <h2>Run a document</h2>
 <p>From the checkout, install the minimal hosted tools and run the example.</p>
+<p>In one line:</p>
+<pre><code class="language-sh">git clone https://github.com/lostadi/OSTADIX.git &amp;&amp; cd OSTADIX &amp;&amp; ./install minimal
+</code></pre>
+<p>Add <code>--dry-run</code> to any <code>./install</code> form to preview it, or <code>--prefix DIR</code> to place the commands in <code>DIR/bin</code>. <code>make install PROFILE=minimal</code> is equivalent, and <code>./setup.sh</code> accepts every option too.</p>
 <pre><code class="language-sh">./install minimal
 . &quot;$HOME/.config/ostadix/env.sh&quot;
 o check examples/literate_report.O
