@@ -330,6 +330,7 @@ class SetupScriptTests(unittest.TestCase):
         distro: str = "debian",
         extra_env: dict[str, str] | None = None,
         entrypoint: Path = SETUP,
+        cwd: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = {
             "HOME": str(home),
@@ -351,7 +352,7 @@ class SetupScriptTests(unittest.TestCase):
             env.update(extra_env)
         return subprocess.run(
             [str(entrypoint), *arguments],
-            cwd=home,
+            cwd=cwd or home,
             env=env,
             text=True,
             stdout=subprocess.PIPE,
@@ -843,6 +844,61 @@ class SetupScriptTests(unittest.TestCase):
                     self.assertIn(message, result.stderr)
                     self.assertNotIn("=== O-lang cross-platform setup ===", result.stdout)
                     self.assertFalse((home / "p").exists())
+
+    def test_install_expands_a_leading_tilde_in_prefix_and_env_file_values(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer tilde ") as temp_dir:
+            root = Path(temp_dir).resolve()
+            home = root / "home dir"
+            elsewhere = root / "elsewhere"
+            home.mkdir()
+            elsewhere.mkdir()
+
+            def plan(*arguments: str) -> subprocess.CompletedProcess[str]:
+                return self.run_setup("minimal", "--dry-run", *arguments, home=home,
+                                      entrypoint=PROJECT_ROOT / "install", cwd=elsewhere)
+
+            for argument, expected in (
+                ("--prefix=~/zz", home / "zz"),
+                ("--prefix=~/zz/", home / "zz"),
+                ("--prefix=~", home),
+                ("--prefix=~/", home),
+                ("--prefix=./~literal", f"{elsewhere}/./~literal"),
+                ("--prefix=rel/tree", elsewhere / "rel/tree"),
+                (f"--prefix={root}/abs", root / "abs"),
+            ):
+                with self.subTest(argument=argument):
+                    result = plan(argument, "--env-file", str(root / "env.sh"))
+                    self.assertEqual(result.returncode, 0, self.combined_output(result))
+                    self.assertIn(f">>> Installing native commands in {expected}/bin...", result.stdout)
+                    self.assertNotIn(f"{elsewhere}/~/", result.stdout)
+            spaced = plan("--prefix", "~/zz")
+            self.assertEqual(spaced.returncode, 0, self.combined_output(spaced))
+            self.assertIn(f"{home}/zz/bin", spaced.stdout)
+            for argument, expected in (
+                ("--env-file=~/e.sh", home / "e.sh"),
+                ("--env-file=relenv.sh", elsewhere / "relenv.sh"),
+                (f"--env-file={root}/abs-env.sh", root / "abs-env.sh"),
+            ):
+                with self.subTest(argument=argument):
+                    result = plan(argument)
+                    self.assertEqual(result.returncode, 0, self.combined_output(result))
+                    self.assertIn(f"[DRY] write managed environment file: {expected}\n", result.stdout)
+            separate = plan("--env-file", "~/split.sh")
+            self.assertIn(f"managed environment file: {home}/split.sh\n", separate.stdout)
+            self.assertEqual(sorted(path.name for path in home.iterdir()), [])
+            self.assertEqual(sorted(path.name for path in elsewhere.iterdir()), [])
+
+    def test_install_refuses_another_users_tilde_before_planning(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer tilde user ") as temp_dir:
+            home = Path(temp_dir)
+            for arguments in (["--prefix=~root/x"], ["--prefix", "~someone"], ["--env-file=~root/env.sh"],
+                              ["--env-file", "~someone/env.sh"]):
+                with self.subTest(arguments=arguments):
+                    result = self.run_setup("minimal", "--dry-run", *arguments, home=home,
+                                            entrypoint=PROJECT_ROOT / "install")
+                    self.assertEqual(result.returncode, 2, self.combined_output(result))
+                    self.assertIn("does not expand ~", result.stderr)
+                    self.assertNotIn("=== O-lang cross-platform setup ===", result.stdout)
 
     def test_install_names_the_profiles_for_a_mistyped_profile_only(self) -> None:
         with tempfile.TemporaryDirectory(prefix="installer typo ") as temp_dir:

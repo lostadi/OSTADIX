@@ -45,8 +45,11 @@ Package SemVer is only one of the independent coordinates documented in
   `bash`. `--prefix DIR` installs the native commands, the MCP server and the
   managed environment's `PATH` entry under `DIR/bin`; `--user` names the
   existing `~/.local/bin` default. A relative prefix is resolved from the
-  invoking directory, and an empty or flag-like value, an existing file, or a
-  combination with `--no-local-bins` or `--user` fails before any planning.
+  invoking directory, and a leading `~` or `~/` means the home directory even
+  after `--prefix=`, where the shell leaves it unexpanded; `~name` is refused.
+  `--env-file` follows the same rules, and absolute paths are unchanged. An
+  empty or flag-like value, an existing file, or a combination with
+  `--no-local-bins` or `--user` fails before any planning.
   A mistyped profile now names the valid profiles. Every existing
   `./setup.sh` form behaves as before, and tests compare the two entry points.
 - An experimental configured-assembly machine-unit route preserves selected

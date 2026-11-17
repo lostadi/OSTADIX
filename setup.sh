@@ -61,6 +61,7 @@ DEPS_ONLY=false
 SKIP_SYSTEM_PACKAGES=false
 WINDOWS_RERUN_REQUIRED=false
 ENV_FILE="${OSTADIX_ENV_FILE:-$HOME/.config/ostadix/env.sh}"
+ENV_FILE_GIVEN=false
 GUESTS_DIR="${OSTADIX_GUESTS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/ostadix/guests}"
 PYTHON_ENV="${OSTADIX_PYTHON_ENV:-${XDG_DATA_HOME:-$HOME/.local/share}/ostadix/python}"
 
@@ -108,10 +109,11 @@ Options:
   --check                     Non-installing capability check for selected profiles
   --deps-only                 Install dependencies/env only; skip Ostadix builds
   --no-system-packages        Use installed OS packages; still check capabilities before building
-  --env-file PATH             Managed environment file (default: ~/.config/ostadix/env.sh)
+  --env-file PATH             Managed environment file (default: ~/.config/ostadix/env.sh); ~/ and relative paths as for --prefix
   --no-env                    Do not create the managed environment file
   --persist-env               Idempotently source the env file from the current shell rc
-  --prefix DIR                Install native commands in DIR/bin (default: ~/.local/bin);
+  --prefix DIR                Install native commands in DIR/bin (default: ~/.local/bin); a leading ~/ is your home directory,
+                              ~user is refused, a relative DIR starts from the current directory;
                               the Cargo bin copy that --verify exercises is still refreshed
   --user                      Install native commands in ~/.local/bin (the default; excludes --prefix)
   --no-local-bins             Do not install native commands in ~/.local/bin
@@ -173,10 +175,10 @@ while [[ $# -gt 0 ]]; do
     --no-system-packages) SKIP_SYSTEM_PACKAGES=true; shift ;;
     --env-file)
       [[ $# -ge 2 && -n "$2" ]] || { echo "Error: --env-file requires a path" >&2; usage 2; }
-      ENV_FILE="$2"
+      ENV_FILE="$2"; ENV_FILE_GIVEN=true
       shift 2
       ;;
-    --env-file=*) ENV_FILE="${1#*=}"; [[ -n "$ENV_FILE" ]] || usage 2; shift ;;
+    --env-file=*) ENV_FILE="${1#*=}"; [[ -n "$ENV_FILE" ]] || usage 2; ENV_FILE_GIVEN=true; shift ;;
     --no-env) WRITE_ENV=false; shift ;;
     --persist-env) PERSIST_ENV=true; shift ;;
     --prefix)
@@ -216,6 +218,28 @@ if $MINIMAL && $FULL; then
   exit 2
 fi
 
+# Resolve a user-supplied path the way an interactive shell would for its first
+# word: a leading ~ or ~/ is $HOME, ~user is refused (bash does not expand it
+# after --opt=), and a relative path starts from the directory the command was
+# run in, not from the repository root this script changes into.
+absolute_user_path() {
+  local option="$1" value="$2"
+  case "$value" in
+    "~") printf '%s\n' "$HOME" ;;
+    "~/"*) printf '%s\n' "$HOME/${value#"~/"}" ;;
+    "~"*)
+      echo "Error: $option does not expand $value; write the absolute path or use ~/..." >&2
+      return 2
+      ;;
+    /*) printf '%s\n' "$value" ;;
+    *) printf '%s\n' "$INVOCATION_DIR/$value" ;;
+  esac
+}
+
+if $ENV_FILE_GIVEN; then
+  ENV_FILE="$(absolute_user_path --env-file "$ENV_FILE")" || exit 2
+fi
+
 if $USER_INSTALL && [[ -n "$PREFIX" ]]; then
   echo "Error: --user and --prefix are mutually exclusive" >&2
   exit 2
@@ -226,10 +250,7 @@ if [[ -n "$PREFIX" ]]; then
     echo "Error: --prefix cannot be combined with --no-local-bins or --no-wrappers" >&2
     exit 2
   fi
-  case "$PREFIX" in
-    /*) ;;
-    *) PREFIX="$INVOCATION_DIR/$PREFIX" ;;
-  esac
+  PREFIX="$(absolute_user_path --prefix "$PREFIX")" || exit 2
   while [[ "$PREFIX" != "/" && "$PREFIX" == */ ]]; do PREFIX="${PREFIX%/}"; done
   if [[ -e "$PREFIX" && ! -d "$PREFIX" ]]; then
     echo "Error: --prefix is not a directory: $PREFIX" >&2
