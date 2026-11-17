@@ -1,5 +1,7 @@
 """Adversarial archive/mandatory-prerequisite controls, using inert tiny inputs."""
+import ast
 import copy
+import contextlib
 import hashlib
 import io
 import json
@@ -10,6 +12,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import tomllib
 import unittest
 from unittest import mock
@@ -168,14 +171,20 @@ class LlvmProfileTests(unittest.TestCase):
         source = self.root / "source"
         source.mkdir()
         (source / "configure").touch()
-        for key in ("OCORE_TEST_CLANG", "OCORE_TEST_LLVM_LIBRARY", "OCORE_MUSL_SOURCE"):
-            environment = dict(os.environ, **tools, OCORE_MUSL_SOURCE=str(source), OCORE_CONSTRAINED_FP_REQUIRED="1", PYTHONDONTWRITEBYTECODE="1")
-            environment[key] = str(self.root / "missing")
-            result = subprocess.run([sys.executable, "-B", "-m", "unittest", "-v", "tests.test_ocore_native_constrained_fmul"], cwd=ROOT, env=environment, capture_output=True, timeout=30)
-            with self.subTest(key=key):
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(b"mandatory constrained FP prerequisites are missing", result.stderr)
-                self.assertNotIn(b"skipped=", result.stderr)
+        for module, required, message in (
+                ("tests.test_ocore_native_constrained_fmul", "OCORE_CONSTRAINED_FP_REQUIRED",
+                 b"mandatory constrained FP prerequisites are missing"),
+                ("tests.test_ocore_native_fp_register_barrier", "OCORE_FP_REGISTER_BARRIER_REQUIRED",
+                 b"mandatory FP register barrier prerequisites are missing")):
+            for key in ("OCORE_TEST_CLANG", "OCORE_TEST_LLVM_LIBRARY", "OCORE_MUSL_SOURCE"):
+                environment = dict(os.environ, **tools, OCORE_MUSL_SOURCE=str(source),
+                                   PYTHONDONTWRITEBYTECODE="1", **{required: "1"})
+                environment[key] = str(self.root / "missing")
+                result = subprocess.run([sys.executable, "-B", "-m", "unittest", "-v", module], cwd=ROOT, env=environment, capture_output=True, timeout=30)
+                with self.subTest(module=module, key=key):
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    self.assertNotIn(b"skipped=", result.stderr)
 
     def test_provision_failure_retains_red_receipt_and_no_environment(self):
         archive = self.root / "invalid.tar.xz"
@@ -320,6 +329,72 @@ class LlvmProfileTests(unittest.TestCase):
 
 
 class RequiredFpContractTests(unittest.TestCase):
+    def test_actual_workflow_controller_requires_both_complete_suites(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("result.testsRun < 29", workflow[:workflow.index("  ocore-constrained-fp:\n")])
+        start = workflow.index("          import hashlib, json, os, pathlib, unittest\n")
+        stop = workflow.index("          PYCODE\n", start)
+        controller = compile(textwrap.dedent(workflow[start:stop]), "required-fp-workflow", "exec")
+        modules = ("tests.test_ocore_native_constrained_fmul", "tests.test_ocore_native_fp_register_barrier")
+        for variant in ("complete", "first-skip", "second-xfail", "first-empty", "second-mutation"):
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory(prefix="fp-workflow-control-") as directory:
+                root = Path(directory)
+                evidence = root / "target/ocore-constrained-fp"
+                (evidence / "setup").mkdir(parents=True)
+                compiler = evidence / "inert-compiler"
+                compiler.write_bytes(b"inert compiler input: never executed\n")
+                (evidence / "compiler-pin.json").write_text(json.dumps({"path": str(compiler), "sha256": hashlib.sha256(compiler.read_bytes()).hexdigest()}))
+                (evidence / "setup/environment.json").write_text(json.dumps({"OCORE_TEST_CLANG": str(root / "not-executed/clang")}))
+                seen = []
+
+                def load(module):
+                    self.assertIn(module, modules)
+                    seen.append(module)
+                    second = module == modules[1]
+                    if variant == "first-empty" and not second:
+                        return unittest.TestSuite()
+                    cases = [unittest.FunctionTestCase(lambda: None) for _ in range(8)]
+                    if variant == "second-xfail" and second:
+                        class Unmet(unittest.TestCase):
+                            @unittest.expectedFailure
+                            def runTest(self):
+                                self.fail("required profile unsupported")
+                        return unittest.TestSuite(cases + [Unmet()])
+                    if variant == "first-skip" and not second:
+                        def last():
+                            raise unittest.SkipTest("required input absent")
+                    elif variant == "second-mutation" and second:
+                        def last():
+                            compiler.write_bytes(b"changed compiler")
+                    else:
+                        def last():
+                            pass
+                    cases.append(unittest.FunctionTestCase(last))
+                    return unittest.TestSuite(cases)
+
+                with mock.patch.dict(os.environ, {"GITHUB_WORKSPACE": str(root), "RUNNER_TEMP": str(root)}), \
+                        mock.patch.object(unittest.defaultTestLoader, "loadTestsFromName", side_effect=load), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    if variant == "complete":
+                        exec(controller, {"__name__": "__main__"})
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "both required scalar FP suites"):
+                            exec(controller, {"__name__": "__main__"})
+                self.assertEqual(seen, list(modules))
+                combined = json.loads((evidence / "required-suites-result.json").read_text())
+                self.assertEqual(set(combined["suites"]), set(modules))
+                self.assertEqual(combined["passed"], variant == "complete")
+                if variant == "first-skip":
+                    self.assertEqual(combined["suites"][modules[0]]["skipped"], 1)
+                elif variant == "second-xfail":
+                    self.assertEqual(combined["suites"][modules[1]]["expected_failures"], 1)
+                elif variant == "first-empty":
+                    self.assertEqual(combined["suites"][modules[0]]["executed"], 0)
+                elif variant == "second-mutation":
+                    self.assertFalse(combined["suites"][modules[1]]["compiler_unchanged"])
+                self.assertTrue((evidence / "test-result.json").is_file())
+                self.assertTrue((evidence / "register-barrier-test-result.json").is_file())
+
     def test_no_missing_zero_skipped_error_or_changed_compiler_can_pass(self):
         for discovered, executed, skipped, errors, failures, unchanged in (
                 (0, 0, 0, 0, 0, True), (9, 0, 0, 1, 0, True),
@@ -372,7 +447,12 @@ class RequiredFpContractTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", job)
         self.assertNotIn("if sdk is None", job)
         self.assertIn('OCORE_CONSTRAINED_FP_REQUIRED="1"', job)
+        self.assertIn('OCORE_FP_REGISTER_BARRIER_REQUIRED="1"', job)
+        self.assertIn('(\"tests.test_ocore_native_constrained_fmul\", \"test-result.json\")', job)
+        self.assertIn('(\"tests.test_ocore_native_fp_register_barrier\", \"register-barrier-test-result.json\")', job)
         self.assertIn("required_test_report(discovered, result, unchanged)", job)
+        self.assertIn('"passed": all(report["passed"] for report in reports.values())', job)
+        self.assertIn('"required-suites-result.json"', job)
         self.assertIn("if: always()", job)
         self.assertIn("if-no-files-found: error", job)
         required = tomllib.loads((ROOT / "ci/required-jobs.toml").read_text())["required_jobs"]
@@ -384,9 +464,141 @@ class RequiredFpContractTests(unittest.TestCase):
         self.assertIn("needs.ocore-constrained-fp.result", aggregate)
         self.assertIn(" OCORE_CONSTRAINED_FP ", aggregate)
 
-    def test_current_suite_has_nine_real_test_methods(self):
-        suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_ocore_native_constrained_fmul")
-        self.assertEqual(suite.countTestCases(), 9)
+    def test_each_required_suite_has_nine_real_test_methods(self):
+        for module in ("tests.test_ocore_native_constrained_fmul", "tests.test_ocore_native_fp_register_barrier"):
+            with self.subTest(module=module):
+                suite = unittest.defaultTestLoader.loadTestsFromName(module)
+                self.assertEqual(suite.countTestCases(), 9)
+
+
+    def test_actual_rejected_source_controller_refuses_incomplete_or_mutated_runs(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        marker = "          # Required rejected-source diagnostic controller: distinct from scalar FP reports.\n"
+        start = workflow.index(marker)
+        stop = workflow.index("          PYCODE\n", start)
+        controller = compile(textwrap.dedent(workflow[start:stop]), "required-rejected-source-workflow", "exec")
+        module = "tests.test_ocore_llvm_failure_srcloc_diagnostics"
+        variants = ("complete", "empty", "short", "extra", "skip", "xfail", "unexpected-success",
+                    "failure", "error", "compiler-mutation", "parser-mutation", "bad-initial-parser")
+        for variant in variants:
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory(prefix="rejected-source-controller-") as directory:
+                root = Path(directory)
+                evidence = root / "target/ocore-constrained-fp"
+                (evidence / "setup").mkdir(parents=True)
+                compiler, parser = evidence / "inert-compiler", evidence / "inert-parser"
+                compiler.write_bytes(b"inert compiler: never executed\n")
+                parser.write_bytes(b"inert parser: never loaded\n")
+                (evidence / "compiler-pin.json").write_text(json.dumps({"path": str(compiler), "sha256": hashlib.sha256(compiler.read_bytes()).hexdigest()}))
+                (evidence / "setup/environment.json").write_text(json.dumps({
+                    "OCORE_TEST_LLVM_LIBRARY": str(parser),
+                    "OCORE_TEST_LLVM_SHA256": hashlib.sha256(parser.read_bytes()).hexdigest()}))
+                if variant == "bad-initial-parser":
+                    parser.write_bytes(b"not the declared parser")
+                seen = []
+
+                def load(name):
+                    self.assertEqual(name, module)
+                    seen.append(name)
+                    self.assertEqual(os.environ["OCORE_FAILURE_SRCLOC_REQUIRED"], "1")
+                    self.assertEqual(os.environ["OCORE_LLVM_LIBRARY"], str(parser))
+                    self.assertEqual(os.environ["OCORE_LLVM_SHA256"], hashlib.sha256(parser.read_bytes()).hexdigest())
+                    self.assertEqual(os.environ["OCORE_FAILURE_SRCLOC_OUTPUT"], str(evidence / "failure-srcloc-suite"))
+                    if variant == "empty":
+                        return unittest.TestSuite()
+                    count = 11 if variant == "short" else 13 if variant == "extra" else 12
+                    cases = [unittest.FunctionTestCase(lambda: None) for _ in range(count)]
+                    if variant in ("xfail", "unexpected-success"):
+                        class Expected(unittest.TestCase):
+                            @unittest.expectedFailure
+                            def runTest(self):
+                                if variant == "xfail":
+                                    self.fail("deliberately unmet diagnostic contract")
+                        cases.append(Expected())
+                    else:
+                        def last():
+                            if variant == "skip":
+                                raise unittest.SkipTest("required input absent")
+                            if variant == "failure":
+                                self.fail("declared diagnostic mismatch")
+                            if variant == "error":
+                                raise RuntimeError("diagnostic exception")
+                            if variant == "compiler-mutation":
+                                compiler.write_bytes(b"changed compiler")
+                            if variant == "parser-mutation":
+                                parser.write_bytes(b"changed parser")
+                        cases.append(unittest.FunctionTestCase(last))
+                    return unittest.TestSuite(cases)
+
+                with mock.patch.dict(os.environ, {"GITHUB_WORKSPACE": str(root)}), \
+                        mock.patch.object(unittest.defaultTestLoader, "loadTestsFromName", side_effect=load), \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    if variant == "complete":
+                        exec(controller, {"__name__": "__main__"})
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "pin mismatch before tests" if variant == "bad-initial-parser" else "all13 rejected-source diagnostic tests"):
+                            exec(controller, {"__name__": "__main__"})
+                report_path = evidence / "failure-srcloc-tests-result.json"
+                if variant == "bad-initial-parser":
+                    self.assertEqual(seen, [])
+                    self.assertFalse(report_path.exists())
+                    continue
+                self.assertEqual(seen, [module])
+                report = json.loads(report_path.read_text())
+                self.assertEqual(report["passed"], variant == "complete")
+                self.assertEqual(report["test_module"], module)
+                if variant == "compiler-mutation":
+                    self.assertFalse(report["compiler_unchanged"])
+                if variant == "parser-mutation":
+                    self.assertFalse(report["parser_unchanged"])
+                if variant == "empty":
+                    self.assertEqual(report["executed"], 0)
+
+    def test_rejected_source_suite_membership_and_separate_result_contract(self):
+        source = ROOT / "tests/test_ocore_llvm_failure_srcloc_diagnostics.py"
+        parsed = ast.parse(source.read_text(), filename=str(source))
+        methods = [node.name for group in parsed.body if isinstance(group, ast.ClassDef)
+                   for node in group.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                   and node.name.startswith("test_")]
+        self.assertEqual(len(methods), 13)
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        job = workflow[workflow.index("  ocore-constrained-fp:\n"):workflow.index("\n  boundary-contract:")]
+        self.assertIn("discovered == 13 and result.testsRun == 13", job)
+        self.assertIn("failure-srcloc-tests-result.json", job)
+        self.assertIn('"ocorec_or_olangc_public_flag": False', job)
+        self.assertIn("result.testsRun < 29", workflow[:workflow.index("  ocore-constrained-fp:\n")])
+        # The existing two-suite scalar-FP result has its own unchanged checker.
+        self.assertIn('"schema": "ostadix.ci-required-scalar-fp-suites/v1"', job)
+        self.assertIn('from scripts.prepare_ci_llvm_profile import required_test_report', job)
+        marker = "          # Required embedded-provider source closure controller: no LLVM execution.\n"
+        start = workflow.index(marker)
+        stop = workflow.index("          PYCODE\n", start)
+        controller = compile(textwrap.dedent(workflow[start:stop]), "required-provider-source-closure-workflow", "exec")
+        for variant in ("complete", "empty", "skip", "xfail"):
+            with self.subTest(provider_variant=variant):
+                if variant == "empty":
+                    suite = unittest.TestSuite()
+                else:
+                    cases = [unittest.FunctionTestCase(lambda: None) for _ in range(4)]
+                    if variant == "xfail":
+                        class Expected(unittest.TestCase):
+                            @unittest.expectedFailure
+                            def runTest(self):
+                                self.fail("missing declared source closure")
+                        cases.append(Expected())
+                    else:
+                        def last():
+                            if variant == "skip":
+                                raise unittest.SkipTest("missing required source")
+                        cases.append(unittest.FunctionTestCase(last))
+                    suite = unittest.TestSuite(cases)
+                with mock.patch.object(unittest.defaultTestLoader, "loadTestsFromName", return_value=suite) as loader, \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    if variant == "complete":
+                        exec(controller, {"__name__": "__main__"})
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "all5 embedded-provider source closure tests"):
+                            exec(controller, {"__name__": "__main__"})
+                    loader.assert_called_once_with("tests.test_ocore_provider_group_source_closure")
 
 
 if __name__ == "__main__":

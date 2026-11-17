@@ -654,8 +654,25 @@ musl 1.2.5 units (`scalbn`, `scalbnf`, `__math_xflow`, `__math_xflowf`) from com
 `0784374d561435f7c787a555aeab8ede699ed298` using Clang 22.1.6 and its configured
 headers/build commands. Its x86-64 comparison covers 10,368 raw result and
 floating-environment pairs, and its target checks preserve explicit refusals.
-Original AArch64 `__math_xflow{,f}` still contain unsupported ordered inline
-assembly; long-double and complete musl dependency closure remain unqualified.
+The separate `scalar_dynamic_mul_register_barrier_v1` profile also admits
+the original AArch64 empty, side-effecting scalar `=w,0` inline assembly as an
+ordered bit-preserving operation. It requires the exact f32/f64 operand and
+result contract, strict-FP scope and source metadata; unsupported assembly
+shapes, fast-math flags and foreign-target realizations are rejected.
+It preserves the evaluation of its input even when the result is unused;
+arithmetic copying is not a substitute for bit identity. The existing
+`scalar_dynamic_mul_v1` profile is unchanged.
+
+`tests/test_ocore_native_fp_register_barrier.py` independently inventories the
+original LLVM assembly, checks malformed contracts and source substitution,
+and tests wrappers around the original force/barrier helpers with signed zero, NaNs,
+rounding modes and accrued flags. Its native-host run uses that host's actual
+upstream headers. On x86-64 and RV64, those headers use volatile memory;
+their passing wrapper tests do not qualify a realization of the new
+AArch64-only operation. AArch64 object emission likewise does not establish
+execution on that ISA. The interpreter and pure `ocore_i64` graph leaf
+explicitly refuse the ordered floating-point operation.
+Long-double and complete musl dependency closure remain unqualified.
 Target-local equality does not establish identical NaN payloads across ISAs:
 RV arithmetic canonicalizes NaNs in cases where the x86-64 and AArch64 reference
 profiles retain payloads. The exact cross-ISA raw-bit comparison therefore
@@ -1366,6 +1383,28 @@ executes imported Rust scalar functions on the OSTADIX supervisor bootstrap
 under OpenSBI, without Linux services. It is a native compiler proof with an
 independent oracle and corruption controls; it does not qualify Rust std,
 rustc, CPython, or OpenJDK as complete native runtimes.
+
+### Rejected-source metadata diagnostics
+
+The Python importer worker has a separate opt-in
+`--failure-srcloc-diagnostics PATH` diagnostic channel. It does not add an
+`ocorec` or `olangc` flag. Python callers may instead pass an empty dictionary
+as `import_module(..., failure_srcloc_diagnostics=diagnostics)`.
+
+On a rejected import, this versioned record distinguishes input/parser
+availability, LLVM parsing and verification, and the original-site diagnostic
+survey. Valid rejected input is reparsed from its exact original bytes in a
+disposable context so importer normalization cannot hide original symbols.
+The survey resolves `srcloc` by context name, preserves typed integer tuple
+order, sharing and storage, and records unsupported owners or payloads as
+rejections. The independent source reader checks this diagnostic contract.
+
+Successful imports report `not_applicable_success` without a diagnostic
+survey; their NativeModule and existing raw metadata sidecar remain unchanged.
+A secondary diagnostic error preserves the primary import error. This channel
+publishes no partial native module, grants no assembly/provider authority and
+does not implement another source unit, ABI or runtime. Existing whole-unit
+refusals remain refusals. Only the direct Python worker exposes this option.
 
 ### Imported execution profiles and cross-ISA equivalence
 
