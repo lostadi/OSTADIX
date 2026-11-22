@@ -117,6 +117,41 @@ spelling. `scripts/o-cli.sh` and `o-node-quickstart.sh` remain compatibility ent
 points for existing callers. Build, kernel, capacity and backend workflows
 continue to call their authoritative implementations.
 
+### Install location and the make wrapper
+
+`./install` and `./setup.sh` accept the same flags. Add `--dry-run` to preview
+any form without changes. `--prefix DIR` installs the commands, the MCP server,
+and the environment file's `PATH` entry under `DIR/bin` instead of
+`~/.local/bin`; `--user` names that default explicitly. A relative prefix is
+resolved from the directory where you run the installer, and a leading `~` or
+`~/` means your home directory even after `--prefix=`, where the shell does not
+expand it. `~name` is refused with exit status 2; write the absolute path
+instead. `--env-file` also expands a leading `~` or `~/` and refuses `~name`;
+its other values keep their historical meaning, so a relative `--env-file` is
+still relative to the repository root.
+
+```sh
+./install minimal --prefix "$HOME/ostadix"     # commands in $HOME/ostadix/bin
+./setup.sh --prefix "$HOME/ostadix"            # the same through the legacy entry point
+make install PROFILE=minimal PREFIX="$HOME/ostadix" ARGS="-y"
+```
+
+`make install`, `make help`, `make dry-run`, and `make check` forward to
+`./install`. `make` reads `PROFILE`, `PREFIX` and `ARGS` only from its command
+line and ignores variables of those names in the environment. Their text is
+passed to `./install` as single-quoted words and is never evaluated, so quotes,
+`$`, backticks and `;` arrive as ordinary characters. `PROFILE` and `PREFIX`
+are one argument each; `ARGS` is split on whitespace only, so a value
+containing spaces needs `./install` itself.
+
+`--prefix` keeps the Cargo bin copy in place: the plan still shows the
+`~/.cargo/bin` refresh, because `--verify` exercises that copy, and the
+commands are installed in `DIR/bin` in addition. The prefix is checked before
+any build, including under `--dry-run`: if neither it nor an ancestor can be
+created and written, the installer exits with status 2. An empty or
+dash-prefixed prefix, an existing file, or `--prefix` with `--no-local-bins` or
+`--user` also fails before anything is planned.
+
 An older terminal kit may define an `o()` shell function that shadows the native
 command. Check `type -a o` (or `whence -a o` in zsh). Remove or rename that legacy
 function in the shell configuration and start a fresh shell; `unfunction o` also

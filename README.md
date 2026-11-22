@@ -40,7 +40,7 @@ In one line:
 git clone https://github.com/lostadi/OSTADIX.git && cd OSTADIX && ./install minimal
 ```
 
-Add `--dry-run` to any `./install` form to preview it, or `--prefix DIR` to place the commands in `DIR/bin`. `make install PROFILE=minimal` is equivalent, and `./setup.sh` accepts every option too.
+Add `--dry-run` to any `./install` form to preview it, or `--prefix DIR` to place the commands in `DIR/bin`. `make install PROFILE=minimal` is equivalent, and `./setup.sh` accepts every option too. The [developer guide](DEVELOPMENT.md#install-location-and-the-make-wrapper) covers install locations and the make wrapper.
 
 ```sh
 ./install minimal
