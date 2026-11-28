@@ -43,7 +43,7 @@ REGISTERED_CARGO_OBSERVER_SHA256 = "518ad7b62e4e3735919cf43f5e048b53dde0723a52eb
 RUST_EMBEDDED_POLICY = "rust-embedded-bc-v1"
 REGISTERED_RUST_PAYLOAD_SHA256 = "0190404305ffa887b60d5f23e9af64029c1fe770ce6c705d19a65ee3a89d6767"
 PRODUCER_REGISTRY_FILE = "ocore_producer_registry.json"
-REGISTERED_PRODUCER_REGISTRY_SHA256 = "abc0b5063264ffcbc58b29a4d58e9df721c5c8874f438b81bf77d498277ce962"
+REGISTERED_PRODUCER_REGISTRY_SHA256 = '210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48'
 # These are implemented by this trusted worker, not recipe-selected modules.
 BUILTIN_CAPTURE_ADAPTERS = frozenset({"clang", "rustc"})
 NATIVE_TOOL_KINDS = {"ld": "linker", "ld.lld": "linker", "ld.bfd": "linker",
@@ -3323,6 +3323,8 @@ def captured_unit_target(unit):
 
 
 def capture_report_schema(recipe):
+    if isinstance(recipe, dict) and isinstance(recipe.get("toolchain"), dict) and recipe["toolchain"].get("clang_owned_cpp_assembly") is not None:
+        return "ocore-runtime-capture-v2"
     return MIXED_REPORT_SCHEMA if recipe.get("toolchain", {}).get("clang_assembly_capture") is not None else REPORT_SCHEMA
 
 
@@ -3647,8 +3649,1077 @@ def verify_identity_assembly_unit(event, session, directory, unit):
             "target_abi_profile_admitted": False, "import_available": False, "admission": False, "runtime_complete": False}
 
 
+def _owned_cpp_hash(raw):
+    import hashlib
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _owned_cpp_native(info):
+    return {'device': info.st_dev, 'inode': info.st_ino, 'mode': info.st_mode,
+            'uid': info.st_uid, 'gid': info.st_gid, 'nlink': info.st_nlink,
+            'bytes': info.st_size, 'mtime_ns': info.st_mtime_ns,
+            'ctime_ns': info.st_ctime_ns}
+
+
+def _owned_cpp_expected(pin):
+    import re
+    if not isinstance(pin, dict) or set(pin) != {'path', 'bytes', 'sha256'}:
+        raise RuntimeError('invalid owned CPP pin shape')
+    if not isinstance(pin['path'], str) or not pin['path'] or type(pin['bytes']) is not int or pin['bytes'] < 0:
+        raise RuntimeError('invalid owned CPP path/length')
+    if not isinstance(pin['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', pin['sha256']):
+        raise RuntimeError('invalid owned CPP digest')
+    return pin
+
+
+def _owned_cpp_pin(path):
+    import stat
+    path = Path(path)
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise RuntimeError('owned CPP operand is not physical regular')
+    raw = path.read_bytes()
+    return {'path': str(path), 'bytes': len(raw), 'sha256': _owned_cpp_hash(raw)}
+
+
+def _owned_cpp_fd_bytes(fd):
+    import os
+    os.lseek(fd, 0, os.SEEK_SET)
+    chunks = []
+    while True:
+        raw = os.read(fd, 1048576)
+        if not raw:
+            return b''.join(chunks)
+        chunks.append(raw)
+
+
+def _owned_cpp_blob(root, raw):
+    import os
+    root.mkdir(mode=0o700, exist_ok=True)
+    if root.is_symlink() or not root.is_dir():
+        raise RuntimeError('owned CPP blob root is not physical')
+    path = root / _owned_cpp_hash(raw)
+    try:
+        with path.open('xb') as stream:
+            stream.write(raw); stream.flush(); os.fsync(stream.fileno())
+    except FileExistsError:
+        if path.is_symlink() or path.read_bytes() != raw:
+            raise RuntimeError('owned CPP blob conflict')
+    return _owned_cpp_pin(path)
+
+
+def _owned_cpp_root(value):
+    import stat
+    path = Path(value)
+    info = path.lstat()
+    if stat.S_ISREG(info.st_mode):
+        return path.resolve(strict=True).parent
+    if stat.S_ISDIR(info.st_mode):
+        return path.resolve(strict=True)
+    raise RuntimeError('owned CPP session is not physical file/directory')
+
+
+OWNED_CPP_POLICY = 'clang-owned-cpp-assembly-v1'
+OWNED_CPP_FORMAT = 'configured-assembly-preprocessed-source-v1'
+
+
+def owned_cpp_policy(recipe, registry=None):
+    import re
+    toolchain = recipe.get('toolchain') if isinstance(recipe, dict) else None
+    policy = toolchain.get('clang_owned_cpp_assembly') if isinstance(toolchain, dict) else None
+    if policy is None:
+        return None
+    keys = {'schema', 'policy', 'compiler', 'source_root', 'target_triple',
+            'march', 'mabi', 'source_files', 'input_files'}
+    if not isinstance(policy, dict) or set(policy) != keys or policy['schema'] != 'ocore-clang-owned-cpp-assembly-policy-v1' or policy['policy'] != OWNED_CPP_POLICY:
+        raise RuntimeError('unsupported owned CPP policy')
+    selected = registered_producer('clang', registry=registry)['capture']['policies'].get(OWNED_CPP_POLICY)
+    if not _identity_record_equal(selected, {'format': OWNED_CPP_FORMAT, 'frontend_replay': True, 'import_available': False}):
+        raise RuntimeError('owned CPP registry policy differs')
+    root = Path(policy['source_root'])
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir() or root.resolve(strict=True) != root:
+        raise RuntimeError('owned CPP source root is not physical')
+    if not isinstance(policy['target_triple'], str) or not re.fullmatch(r'riscv64[^ /]*', policy['target_triple']):
+        raise RuntimeError('owned CPP first profile requires original RV64 target')
+    if not isinstance(policy['march'], str) or not re.fullmatch(r'rv64[a-z0-9_]+', policy['march']) or policy['mabi'] not in ('lp64', 'lp64d'):
+        raise RuntimeError('unsupported owned CPP ISA/ABI profile')
+    compiler = policy['compiler']
+    if not isinstance(compiler, dict) or set(compiler) != {'path', 'invoked_path', 'bytes', 'sha256'}:
+        raise RuntimeError('invalid owned CPP compiler selection')
+    _owned_cpp_expected({key: compiler[key] for key in ('path', 'bytes', 'sha256')})
+    if not Path(compiler['path']).is_absolute() or not Path(compiler['invoked_path']).is_absolute() or Path(compiler['invoked_path']).resolve(strict=True) != Path(compiler['path']):
+        raise RuntimeError('owned CPP compiler alias differs')
+    seen = set()
+    if not isinstance(policy['source_files'], list) or not policy['source_files'] or not isinstance(policy['input_files'], list):
+        raise RuntimeError('owned CPP source/include selection absent')
+    for pin in policy['source_files']:
+        _owned_cpp_expected(pin)
+        path = Path(pin['path'])
+        if path.is_absolute() or '..' in path.parts or path.suffix != '.S' or pin['path'] in seen:
+            raise RuntimeError('invalid/duplicate original CPP source')
+        seen.add(pin['path'])
+    for pin in policy['input_files']:
+        _owned_cpp_expected(pin)
+        if not Path(pin['path']).is_absolute() or pin['path'] in seen:
+            raise RuntimeError('invalid/duplicate original CPP closure input')
+        seen.add(pin['path'])
+    return policy
+
+
+def _registered_assembly_report_policy(recipe, registry=None):
+    original = identity_assembly_policy(recipe, registry)
+    return original if original is not None else owned_cpp_policy(recipe, registry)
+
+
+def _owned_cpp_arguments(args, source, directory, policy, dependency):
+    if not isinstance(args, list) or any(not isinstance(arg, str) for arg in args):
+        raise RuntimeError('owned CPP original argv is not a string array')
+    cwd = Path(directory).resolve(strict=True)
+    selected = Path(source)
+    if not selected.is_absolute():
+        selected = cwd / selected
+    selected = selected.resolve(strict=True)
+    output = []
+    dispositions = []
+    seen_source = seen_compile = seen_output = 0
+    profiles = {'target_triple': [], 'march': [], 'mabi': []}
+    pairs = {'-I', '-D', '-U', '-isystem', '-iquote', '-idirafter',
+             '-include', '-imacros', '--sysroot', '-isysroot', '-MT', '-MQ'}
+    plain = {'-nostdinc', '-nostdinc++', '-undef', '-pthread', '-pipe',
+             '-w', '-Wall', '-Wextra', '-Werror', '-g', '-g0', '-O0',
+             '-O1', '-O2', '-O3', '-Os', '-Oz', '--no-default-config'}
+    index = 0
+    while index < len(args):
+        start = index
+        arg = args[index]
+        index += 1
+        disposition = 'preserved-for-new-cpp'
+        if arg == '-c':
+            seen_compile += 1
+            disposition = 'original-compile-mode-replaced-in-new-action'
+        elif arg == '-o':
+            if index == len(args) or not args[index] or args[index] == '-':
+                raise RuntimeError('owned CPP original output is absent/stdout')
+            index += 1
+            seen_output += 1
+            disposition = 'original-object-output-not-used-by-new-action'
+        elif arg in ('-MD', '-MMD', '-MP'):
+            disposition = 'original-dependency-mode-replaced-in-new-action'
+        elif arg == '-MF':
+            if index == len(args) or not args[index] or args[index] == '-':
+                raise RuntimeError('owned CPP original dependency output invalid')
+            index += 1
+            disposition = 'original-dependency-output-not-used-by-new-action'
+        elif arg in ('--target', '-target', '-march', '-mabi'):
+            if index == len(args) or not args[index]:
+                raise RuntimeError('owned CPP target operand absent')
+            value = args[index]
+            index += 1
+            key = {'--target': 'target_triple', '-target': 'target_triple',
+                   '-march': 'march', '-mabi': 'mabi'}[arg]
+            profiles[key].append(value)
+            output.extend((arg, value))
+        elif arg.startswith(('--target=', '-target=', '-march=', '-mabi=')):
+            name, value = arg.split('=', 1)
+            if not value:
+                raise RuntimeError('owned CPP target value absent')
+            key = {'--target': 'target_triple', '-target': 'target_triple',
+                   '-march': 'march', '-mabi': 'mabi'}[name]
+            profiles[key].append(value)
+            output.append(arg)
+        elif arg == '-x':
+            if index == len(args) or args[index] != 'assembler-with-cpp':
+                raise RuntimeError('owned CPP requires original assembler-with-cpp')
+            output.extend((arg, args[index]))
+            index += 1
+        elif arg in pairs:
+            if index == len(args) or not args[index]:
+                raise RuntimeError('owned CPP original flag operand absent')
+            value = args[index]
+            index += 1
+            if arg in ('-include', '-imacros') and value == '-':
+                raise RuntimeError('owned CPP cannot consume an unheld stdin include')
+            output.extend((arg, value))
+        elif (arg.startswith(('-I', '-D', '-U')) and len(arg) > 2):
+            output.append(arg)
+        elif arg.startswith('--sysroot=') and len(arg) > len('--sysroot='):
+            output.append(arg)
+        elif arg in plain:
+            output.append(arg)
+        elif not arg.startswith('-') and arg:
+            candidate = Path(arg)
+            if not candidate.is_absolute():
+                candidate = cwd / candidate
+            if candidate.resolve(strict=True) != selected:
+                raise RuntimeError('owned CPP has another positional input')
+            seen_source += 1
+            output.append(arg)
+        else:
+            raise RuntimeError('unsupported original flag in owned CPP action: ' + arg)
+        dispositions.append({'index': start, 'argv': args[start:index],
+                             'disposition': disposition})
+    if (seen_source, seen_compile, seen_output) != (1, 1, 1):
+        raise RuntimeError('owned CPP requires one original source/-c/-o')
+    for key, values in profiles.items():
+        if values != [policy[key]]:
+            raise RuntimeError('owned CPP original target selection differs: ' + key)
+    output.extend(('-E', '-MD', '-MF', str(dependency)))
+    return output, dispositions
+
+
+def _owned_cpp_environment(environment):
+    if not isinstance(environment, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in environment.items()):
+        raise RuntimeError('owned CPP effective environment is not a string map')
+    forbidden = ('CCC_OVERRIDE_OPTIONS', 'DEPENDENCIES_OUTPUT',
+                 'SUNPRO_DEPENDENCIES', 'CC_PRINT_OPTIONS',
+                 'CC_PRINT_OPTIONS_FILE', 'LD_PRELOAD',
+                 'DYLD_INSERT_LIBRARIES', 'DYLD_FORCE_FLAT_NAMESPACE')
+    if any(environment.get(key) for key in forbidden):
+        raise RuntimeError('unsupported effectful owned CPP environment option')
+    return dict(environment)
+
+
+"""Owned CPP action body; source fragment only, never an old-assembler witness.
+
+Insert after the pinned worker-policy.py and worker-arguments.py fragments.
+Those two fragments supply OWNED_CPP_POLICY, OWNED_CPP_FORMAT, the pin helpers,
+owned_cpp_policy(), _owned_cpp_arguments(), and _owned_cpp_environment().
+The prior status/child fragments are deliberately not selected by this revision.
+"""
+
+_OWNED_CPP_PENDING_OWNERS = {}
+
+
+def _owned_cpp_same(actual, expected, message):
+    if not _identity_record_equal(actual, expected):
+        raise ValueError(message)
+
+
+def _owned_cpp_false_qualifications():
+    return dict.fromkeys((
+        "source_consumption_authority", "old_assembler_consumption", "abi",
+        "provider_closure", "native_module_verified", "runtime_complete",
+        "native_execution_qualified", "all_isa_qualified"), False)
+
+
+def _owned_cpp_issue(owner, message):
+    owner.record["issues"].append(str(message))
+
+
+def _owned_cpp_park_unknown(owner, reason):
+    # A numeric PID is never retried after an uncertain wait/constructor.  The
+    # original owner, Child and held descriptors stay in this non-resuming slot.
+    import json
+    import os
+    try:
+        owner.pending_unknown = True
+        owner.transport_known = False
+        owner.record["execution"]["state"] = "pending-UNKNOWN-refused"
+        _owned_cpp_issue(owner, reason)
+        _OWNED_CPP_PENDING_OWNERS.setdefault(id(owner), owner)
+        try:
+            owner._post_inputs("pending_unknown_input_postguards")
+        except BaseException as error:
+            _owned_cpp_issue(owner, "pending input postguard failed: " + str(error))
+        try:
+            if owner.directory is not None:
+                raw = json.dumps(owner.record, sort_keys=True, separators=(",", ":"),
+                                 ensure_ascii=False).encode("utf-8")
+                path = owner.directory / "pending-unknown.json"
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                             getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                try:
+                    _owned_cpp_write(fd, raw)
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+        except BaseException as error:
+            _owned_cpp_issue(owner, "pending receipt publication failed: " + str(error))
+    finally:
+        # This latch is created before Popen; nobody signals it to resume the
+        # pipeline.  No timeout, signal, output read or unrelated-child adoption.
+        while True:
+            try:
+                owner.park_latch.wait()
+            except BaseException:
+                pass
+
+
+def _owned_cpp_wait(owner):
+    import os
+    execution = owner.record["execution"]
+    child = owner.child
+    if owner.pending_unknown:
+        _owned_cpp_park_unknown(owner, "attempted to resume a pending UNKNOWN owner")
+    if execution["wait_status_observed"] is True:
+        if (child is None or execution["reaped"] is not True or
+                type(execution["exit_code"]) is not int or
+                type(child.returncode) is not int or
+                child.returncode != execution["exit_code"] or
+                execution["state"] != "known-reaped"):
+            _owned_cpp_park_unknown(owner, "inconsistent committed original wait status")
+        return execution["exit_code"]
+    if child is None or execution["wait_attempt_active"] is True or child.returncode is not None:
+        _owned_cpp_park_unknown(owner, "original child status unavailable before exclusive wait")
+    execution["state"] = "waiting-original-child"
+    execution["wait_attempt_active"] = True
+    try:
+        observed_pid, status = os.waitpid(child.pid, 0)
+    except BaseException as error:
+        # Includes ECHILD and an escaping EINTR.  Either may have lost the only
+        # trustworthy status; neither becomes exit 0 or another numeric-PID wait.
+        _owned_cpp_park_unknown(owner, "exclusive wait status UNKNOWN: " + str(error))
+    execution["wait_status"] = status
+    if (observed_pid != child.pid or type(status) is not int or
+            not (os.WIFEXITED(status) or os.WIFSIGNALED(status))):
+        _owned_cpp_park_unknown(owner, "exclusive wait did not return the original terminal status")
+    code = os.waitstatus_to_exitcode(status)
+    child.returncode = code
+    execution["exit_code"] = code
+    execution["reaped"] = True
+    execution["wait_status_observed"] = True
+    execution["wait_attempt_active"] = False
+    execution["state"] = "known-reaped"
+    return code
+
+
+def _owned_cpp_write(fd, raw):
+    import os
+    offset = 0
+    while offset < len(raw):
+        count = os.write(fd, raw[offset:])
+        if count <= 0:
+            raise OSError("owned CPP spool made no write progress")
+        offset += count
+
+
+def _owned_cpp_invoke(owner, reference_code):
+    import os
+    import selectors
+    import signal
+    import subprocess
+    execution = owner.record["execution"]
+    owner.record["reference_exit_code"] = reference_code if type(reference_code) is int else None
+    if type(reference_code) is not int or reference_code != 0:
+        _owned_cpp_issue(owner, "new CPP refused: original reference did not finish with known exit 0")
+    if owner.record["issues"]:
+        return
+    owner._post_inputs("new_cpp_prelaunch_guards")
+    if owner.record["issues"]:
+        return
+    if (owner.park_latch is None or signal.getsignal(signal.SIGCHLD) != signal.SIG_DFL or
+            not hasattr(os, "waitpid") or not hasattr(os, "waitstatus_to_exitcode")):
+        _owned_cpp_issue(owner, "exclusive original-child wait prerequisites unavailable")
+        return
+    execution["constructor_entered"] = True
+    execution["state"] = "constructor-entered-UNKNOWN"
+    try:
+        owner.child = subprocess.Popen(
+            [owner.program, *owner.arguments], cwd=owner.cwd, env=owner.environment,
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except BaseException as error:
+        _owned_cpp_park_unknown(owner, "Popen entered without a returned owned handle: " + str(error))
+    execution["handle_returned"] = True
+    execution["pid"] = owner.child.pid
+    execution["state"] = "owned-running"
+    streams = {"stdout": {"bytes": 0, "eof": False},
+               "stderr": {"bytes": 0, "eof": False}}
+    owner.record["streams"] = streams
+    selector = selectors.DefaultSelector()
+    read_handles = []
+    try:
+        for name, pipe, spool_fd in (("stdout", owner.child.stdout, owner.output_fd),
+                                     ("stderr", owner.child.stderr, owner.stderr_fd)):
+            if pipe is None:
+                raise RuntimeError("owned CPP did not return both original output pipes")
+            read_handles.append(pipe)
+            os.set_blocking(pipe.fileno(), False)
+            selector.register(pipe, selectors.EVENT_READ, (name, spool_fd))
+        while selector.get_map():
+            for key, _mask in selector.select():
+                name, spool_fd = key.data
+                try:
+                    chunk = os.read(key.fileobj.fileno(), 65536)
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    streams[name]["eof"] = True
+                    selector.unregister(key.fileobj)
+                    key.fileobj.close()
+                    continue
+                streams[name]["bytes"] += len(chunk)
+                if spool_fd is not None:
+                    try:
+                        _owned_cpp_write(spool_fd, chunk)
+                    except BaseException as error:
+                        _owned_cpp_issue(owner, name + " spool refused: " + str(error))
+                        # Continue draining the actual pipe without consuming the
+                        # failed file as a result.  A refusal is permanent.
+                        selector.modify(key.fileobj, selectors.EVENT_READ, (name, None))
+    except BaseException as error:
+        _owned_cpp_issue(owner, "owned CPP pipe transport refused: " + str(error))
+    finally:
+        selector.close()
+        for pipe in read_handles:
+            try:
+                pipe.close()
+            except BaseException as error:
+                _owned_cpp_issue(owner, "owned pipe close failed: " + str(error))
+        code = _owned_cpp_wait(owner)
+    owner.transport_known = (execution["wait_status_observed"] is True and
+                             execution["state"] == "known-reaped" and
+                             not owner.record["issues"] and
+                             all(row["eof"] is True for row in streams.values()))
+    if code != 0:
+        _owned_cpp_issue(owner, "new CPP original child exited " + str(code))
+
+
+def _owned_cpp_post_inputs(owner, field):
+    import os
+    import stat
+    rows = {}
+    for row in owner.record["inputs"]:
+        path = row["pin"]["path"]
+        if path in rows:
+            _owned_cpp_issue(owner, "duplicate held CPP input row: " + path)
+        else:
+            rows[path] = row
+    evidence = []
+    for path, fd in owner.fds:
+        result = {"pin": None, "checked": False, "native_after": None,
+                  "observed": None, "error": None}
+        try:
+            row = rows.get(path)
+            if row is None:
+                raise ValueError("opened input has no complete original seal")
+            result["pin"] = row["pin"]
+            before = os.fstat(fd)
+            raw = _owned_cpp_fd_bytes(fd)
+            after = os.fstat(fd)
+            named = Path(path).lstat()
+            result["native_after"] = _owned_cpp_native(after)
+            result["observed"] = {"bytes": len(raw), "sha256": _owned_cpp_hash(raw)}
+            row["native_after"] = result["native_after"]
+            if not stat.S_ISREG(named.st_mode):
+                raise ValueError("named input no longer denotes a regular file")
+            for native in (_owned_cpp_native(before), _owned_cpp_native(after),
+                           _owned_cpp_native(named)):
+                _owned_cpp_same(native, row["native_before"], "held CPP input native identity changed")
+            _owned_cpp_same(result["observed"],
+                            {"bytes": row["pin"]["bytes"], "sha256": row["pin"]["sha256"]},
+                            "held CPP input bytes changed")
+            result["checked"] = True
+        except BaseException as error:
+            result["error"] = str(error)
+            _owned_cpp_issue(owner, field + ": " + path + ": " + str(error))
+        evidence.append(result)
+    owner.record[field] = evidence
+    alias = {"checked": False, "invoked_path": None, "physical_path": None, "error": None}
+    try:
+        if owner.policy is None:
+            raise ValueError("original compiler policy was not sealed")
+        compiler = owner.policy["compiler"]
+        alias["invoked_path"] = compiler["invoked_path"]
+        alias["physical_path"] = compiler["path"]
+        row = rows.get(compiler["path"])
+        if row is None:
+            raise ValueError("original compiler descriptor was not sealed")
+        invoked, physical = Path(compiler["invoked_path"]), Path(compiler["path"])
+        if invoked.resolve(strict=True) != physical or not invoked.samefile(physical):
+            raise ValueError("original compiler alias changed")
+        _owned_cpp_same(_owned_cpp_native(physical.lstat()), row["native_before"],
+                        "original compiler physical identity changed")
+        alias["checked"] = True
+    except BaseException as error:
+        alias["error"] = str(error)
+        _owned_cpp_issue(owner, field + " compiler alias: " + str(error))
+    owner.record[field + "_compiler_alias"] = alias
+
+
+class _OwnedCppAction:
+    def __init__(self, session_path, session, event, args, sources, environment, program):
+        import json
+        import os
+        import stat
+        import threading
+        import uuid
+        self.child = None
+        self.park_latch = threading.Event()  # Before any Popen constructor entry.
+        self.pending_unknown = False
+        self.transport_known = False
+        self.finished = False
+        self.output_fd = self.stderr_fd = None
+        self.fds = []
+        self.environment = {}
+        self.policy = self.directory = None
+        self.expected_paths = set()
+        self.record = {
+            "schema": "ocore-owned-cpp-action-v1", "policy": OWNED_CPP_POLICY,
+            "reference_event_id": event.get("id"), "original_argv": list(args),
+            "original_directory": event.get("cwd"), "directory": None,
+            "spool_directory": None, "inputs": [], "closes": [], "output_closes": [],
+            "issues": [], "configuration": None, "policy_sha256": None,
+            "argv": [], "argument_dispositions": [], "output": None, "stderr": None,
+            "dependency_file": None, "dependencies": [], "reference_exit_code": None,
+            "execution": {"constructor_entered": False, "handle_returned": False,
+                          "reaped": False, "pid": None, "exit_code": None,
+                          "wait_status_observed": False, "wait_attempt_active": False,
+                          "state": "not-dispatched"},
+            "qualifications": _owned_cpp_false_qualifications()}
+        event["owned_cpp_action"] = self.record
+        try:
+            self.policy = owned_cpp_policy(session["recipe"])
+            if self.policy is None:
+                raise ValueError("owned CPP policy was not independently selected")
+            if len(sources) != 1:
+                raise ValueError("owned CPP first profile requires exactly one original source")
+            self.cwd = Path(event["cwd"]).resolve(strict=True)
+            self.environment = _owned_cpp_environment(environment)
+            source = Path(sources[0])
+            source = (source if source.is_absolute() else self.cwd / source).resolve(strict=True)
+            if source.suffix != ".S":
+                raise ValueError("owned CPP profile requires original uppercase .S")
+            relative = source.relative_to(Path(self.policy["source_root"])).as_posix()
+            selected = [pin for pin in self.policy["source_files"] if pin["path"] == relative]
+            if len(selected) != 1:
+                raise ValueError("original source is missing or ambiguous in held source policy")
+            compiler = self.policy["compiler"]
+            if str(program) != compiler["invoked_path"] or Path(program).resolve(strict=True) != Path(compiler["path"]):
+                raise ValueError("new CPP must use the actual original selected Clang driver")
+            namespace = _owned_cpp_root(session_path) / "owned-cpp"
+            namespace.mkdir(mode=0o700, exist_ok=True)
+            if namespace.resolve(strict=True) != namespace:
+                raise ValueError("owned CPP namespace is not physical")
+            self.directory = namespace / uuid.uuid4().hex
+            self.directory.mkdir(mode=0o700)
+            dependency = self.directory / "configured.d"
+            output, stderr = self.directory / "configured.s", self.directory / "stderr"
+            self.arguments, dispositions = _owned_cpp_arguments(args, source, self.cwd, self.policy, dependency)
+            raw_policy = json.dumps(self.policy, sort_keys=True, separators=(",", ":"),
+                                    ensure_ascii=False).encode("utf-8")
+            configuration = _owned_cpp_blob(namespace / "blobs", raw_policy)
+            self.record.update(directory=str(self.cwd), spool_directory=str(self.directory),
+                               output_path=str(output), stderr_path=str(stderr), dependency_path=str(dependency),
+                               argv=[str(program), *self.arguments], argument_dispositions=dispositions,
+                               configuration=configuration, policy_sha256=_owned_cpp_hash(raw_policy))
+            main = dict(selected[0], path=str(source))
+            expected = [("compiler", {key: compiler[key] for key in ("path", "bytes", "sha256")}),
+                        ("original_source", main)]
+            expected.extend(("input", pin) for pin in self.policy["input_files"])
+            seen = set()
+            for role, pin in expected:
+                _owned_cpp_expected(pin)
+                path = Path(pin["path"])
+                if str(path) in seen or not path.is_absolute() or path.resolve(strict=True) != path:
+                    raise ValueError("duplicate or nonphysical held original CPP input")
+                seen.add(str(path))
+                fd = os.open(path, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0))
+                self.fds.append((str(path), fd))
+                before = os.fstat(fd)
+                raw = _owned_cpp_fd_bytes(fd)
+                after, named = os.fstat(fd), path.lstat()
+                if not stat.S_ISREG(before.st_mode):
+                    raise ValueError("held original CPP input is not regular")
+                _owned_cpp_same({"path": str(path), "bytes": len(raw), "sha256": _owned_cpp_hash(raw)},
+                                pin, "original CPP input does not match held raw pin")
+                for native in (_owned_cpp_native(after), _owned_cpp_native(named)):
+                    _owned_cpp_same(native, _owned_cpp_native(before), "original CPP input changed during seal")
+                retained = None if role == "compiler" else _owned_cpp_blob(namespace / "blobs", raw)
+                self.record["inputs"].append({"role": role, "pin": pin,
+                                              "native_before": _owned_cpp_native(before),
+                                              "native_after": None, "retained": retained})
+                if role != "compiler":
+                    self.expected_paths.add(str(path))
+            flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+            self.output_fd = os.open(output, flags, 0o600)
+            self.stderr_fd = os.open(stderr, flags, 0o600)
+            self.program = str(program)
+        except BaseException as error:
+            _owned_cpp_issue(self, "owned CPP preparation refused: " + str(error))
+
+    def _post_inputs(self, field="input_postguards"):
+        _owned_cpp_post_inputs(self, field)
+
+    def finish(self, reference_code):
+        if self.finished:
+            return
+        try:
+            _owned_cpp_finish(self, reference_code)
+        finally:
+            self.finished = True
+
+
+def _owned_cpp_snapshot_fd(fd, path):
+    import os
+    import stat
+    before = os.fstat(fd)
+    raw = _owned_cpp_fd_bytes(fd)
+    after, named = os.fstat(fd), Path(path).lstat()
+    if not stat.S_ISREG(before.st_mode) or not stat.S_ISREG(named.st_mode):
+        raise ValueError("owned CPP result is not a regular file")
+    _owned_cpp_same(_owned_cpp_native(before), _owned_cpp_native(after), "owned CPP result changed during read")
+    _owned_cpp_same(_owned_cpp_native(before), _owned_cpp_native(named), "owned CPP result alias changed")
+    pin = {"path": str(path), "bytes": len(raw), "sha256": _owned_cpp_hash(raw)}
+    _owned_cpp_same(_owned_cpp_pin(Path(path)), pin, "owned CPP result postcheck changed bytes")
+    return raw, pin
+
+
+def _owned_cpp_dependency_names(raw):
+    import os
+    if not isinstance(raw, bytes) or not raw or b"\0" in raw or b"\r" in raw or not raw.endswith(b"\n"):
+        raise ValueError("unsupported or incomplete owned CPP dependency stream")
+    parts, token, side, finished = [[], []], bytearray(), 0, False
+    def emit():
+        if token:
+            parts[side].append(bytes(token))
+            token.clear()
+    index = 0
+    while index < len(raw):
+        byte = raw[index]
+        if byte == 92:
+            index += 1
+            if index == len(raw):
+                raise ValueError("unfinished Make escape")
+            escaped = raw[index]
+            if escaped == 10:
+                emit()
+            elif escaped in (9, 32, 35, 36, 58, 92):
+                token.append(escaped)
+            else:
+                raise ValueError("unsupported Make escape")
+        elif byte == 36:
+            if index + 1 >= len(raw) or raw[index + 1] != 36:
+                raise ValueError("Make expansion is not an original dependency filename")
+            token.append(36)
+            index += 1
+        elif byte == 58:
+            emit()
+            if side != 0 or not parts[0]:
+                raise ValueError("unsupported dependency rule delimiter")
+            side = 1
+        elif byte in (9, 32):
+            emit()
+        elif byte == 10:
+            emit()
+            if index != len(raw) - 1:
+                raise ValueError("multiple dependency rules are outside this profile")
+            finished = True
+        elif byte in b"#*;?[]|%=":
+            raise ValueError("unsupported Make dependency operator")
+        else:
+            token.append(byte)
+        index += 1
+    if not finished or side != 1 or not parts[0] or not parts[1]:
+        raise ValueError("dependency stream has no complete target/input rule")
+    return [os.fsdecode(value) for value in parts[1]]
+
+
+def _owned_cpp_finish(owner, reference_code):
+    import os
+    try:
+        _owned_cpp_invoke(owner, reference_code)
+        owner._post_inputs("after_cpp_input_guards")
+        execution = owner.record["execution"]
+        # Known nonzero status may retain stderr diagnostics.  UNKNOWN never
+        # reaches this path and no UNKNOWN output file is consumed.
+        if owner.transport_known and execution["state"] == "known-reaped" and owner.stderr_fd is not None:
+            os.fsync(owner.stderr_fd)
+            _raw, pin = _owned_cpp_snapshot_fd(owner.stderr_fd, owner.record["stderr_path"])
+            if pin["bytes"] != owner.record["streams"]["stderr"]["bytes"]:
+                raise ValueError("stderr spool does not contain the full observed pipe stream")
+            owner.record["stderr"] = pin
+        if owner.record["issues"]:
+            return
+        if (not owner.transport_known or execution["state"] != "known-reaped" or
+                type(execution["exit_code"]) is not int or execution["exit_code"] != 0):
+            raise ValueError("new CPP output has no known successful owned transport")
+        dependency = Path(owner.record["dependency_path"])
+        fd = os.open(dependency, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            raw, pin = _owned_cpp_snapshot_fd(fd, dependency)
+        finally:
+            os.close(fd)
+        owner.record["dependency_file"] = pin
+        names = _owned_cpp_dependency_names(raw)
+        dependencies = []
+        for name in names:
+            path = Path(name)
+            path = (path if path.is_absolute() else owner.cwd / path).resolve(strict=True)
+            if str(path) not in owner.expected_paths:
+                raise ValueError("actual CPP dependency was absent from preheld original closure: " + str(path))
+            dependencies.append(str(path))
+        mains = [row["pin"]["path"] for row in owner.record["inputs"] if row["role"] == "original_source"]
+        if len(mains) != 1 or mains[0] not in dependencies:
+            raise ValueError("actual CPP dependency stream omits the held original source")
+        owner.record["dependencies"] = dependencies
+        os.fsync(owner.output_fd)
+        _raw, output = _owned_cpp_snapshot_fd(owner.output_fd, owner.record["output_path"])
+        if output["bytes"] != owner.record["streams"]["stdout"]["bytes"]:
+            raise ValueError("assembly spool does not contain the full observed pipe stream")
+        owner.record["output"] = output
+    except BaseException as error:
+        _owned_cpp_issue(owner, "owned CPP finish refused: " + str(error))
+    finally:
+        if owner.child is not None:
+            for pipe in (owner.child.stdout, owner.child.stderr):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except BaseException as error:
+                        _owned_cpp_issue(owner, "final pipe close failed: " + str(error))
+            _owned_cpp_wait(owner)
+        elif owner.record["execution"]["constructor_entered"] is True:
+            _owned_cpp_park_unknown(owner, "constructor entered but no original handle was returned")
+        owner._post_inputs("input_postguards")
+        for path, fd in owner.fds:
+            close = {"path": path, "known": False}
+            try:
+                os.close(fd)
+                close["known"] = True
+            except BaseException as error:
+                close["error"] = str(error)
+                _owned_cpp_issue(owner, "held original descriptor close failed: " + str(error))
+            owner.record["closes"].append(close)
+        owner.fds.clear()
+        for role in ("output_fd", "stderr_fd"):
+            fd = getattr(owner, role)
+            if fd is None:
+                continue
+            close = {"role": role, "known": False}
+            try:
+                os.close(fd)
+                close["known"] = True
+            except BaseException as error:
+                close["error"] = str(error)
+                _owned_cpp_issue(owner, "owned result descriptor close failed: " + str(error))
+            owner.record["output_closes"].append(close)
+            setattr(owner, role, None)
+        owner.environment.clear()
+
+
+def _owned_cpp_before(session_path, session, event, args, sources, environment, program):
+    try:
+        toolchain = session["recipe"].get("toolchain")
+        if not isinstance(toolchain, dict) or toolchain.get("clang_owned_cpp_assembly") is None:
+            return None
+        if _owned_cpp_is_query(event):
+            return None
+        if not any(Path(source).suffix == ".S" for source in sources):
+            return None
+        if event.get("producer") != registered_producer("clang")["id"]:
+            raise ValueError("owned CPP profile requires the actual original registered Clang adapter")
+        return _OwnedCppAction(session_path, session, event, args, sources, environment, program)
+    except BaseException as error:
+        event["capture_errors"].append("owned CPP preseal refused: " + str(error))
+        return None
+
+
+def _owned_cpp_after(owner, reference_code):
+    if owner is not None:
+        owner.finish(reference_code)
+
+
+def is_owned_cpp_assembly_unit(unit):
+    # Classification retains failed new-policy rows too; this grants no witness.
+    return isinstance(unit, dict) and unit.get("capture_policy") == OWNED_CPP_POLICY
+
+
+def _owned_cpp_frame(event, session, directory, source, index, require_finished, reference_code):
+    import json
+    import os
+    import re
+    policy = owned_cpp_policy(session["recipe"])
+    if policy is None or event.get("producer") != registered_producer("clang")["id"]:
+        raise ValueError("not the selected original Clang CPP action")
+    sources = event.get("sources")
+    if type(index) is not int or index < 0 or not isinstance(sources, list) or len(sources) != 1 or index >= len(sources):
+        raise ValueError("original source occurrence is missing or ambiguous")
+    source_row = sources[index]
+    if not isinstance(source_row, dict) or not isinstance(source_row.get("path"), str):
+        raise ValueError("original source has no genuine full file record")
+    cwd = Path(event["cwd"]).resolve(strict=True)
+    original = Path(source_row["path"])
+    original = (original if original.is_absolute() else cwd / original).resolve(strict=True)
+    supplied = Path(source)
+    supplied = (supplied if supplied.is_absolute() else cwd / supplied).resolve(strict=True)
+    if original != supplied or original.suffix != ".S" or event.get("translation_required") is not True:
+        raise ValueError("not the required original uppercase assembly occurrence")
+    if require_finished is True:
+        if event.get("state") != "finished":
+            raise ValueError("detached reference event is not finished")
+        code = event.get("exit_code")
+    elif require_finished is False:
+        code = reference_code
+    else:
+        raise ValueError("invalid reference-finality mode")
+    if type(code) is not int or code != 0:
+        raise ValueError("original reference outcome is not known exit 0")
+    action = event.get("owned_cpp_action")
+    if not isinstance(action, dict) or action.get("schema") != "ocore-owned-cpp-action-v1" or action.get("policy") != OWNED_CPP_POLICY:
+        raise ValueError("original event has no owned CPP action record")
+    _owned_cpp_same(action.get("issues"), [], "owned CPP action retained a refusal")
+    _owned_cpp_same(action.get("reference_event_id"), event.get("id"), "CPP action belongs to another event")
+    if type(action.get("reference_exit_code")) is not int or action["reference_exit_code"] != code:
+        raise ValueError("CPP action reference status differs")
+    execution = action.get("execution")
+    if not isinstance(execution, dict) or execution.get("state") != "known-reaped":
+        raise ValueError("CPP execution is not known reaped")
+    for flag in ("constructor_entered", "handle_returned", "reaped", "wait_status_observed"):
+        if execution.get(flag) is not True:
+            raise ValueError("CPP execution lacks " + flag)
+    if execution.get("wait_attempt_active") is not False:
+        raise ValueError("CPP wait is still active or malformed")
+    if type(execution.get("pid")) is not int or execution["pid"] <= 0:
+        raise ValueError("CPP execution has no actual positive PID")
+    status, exit_code = execution.get("wait_status"), execution.get("exit_code")
+    if (type(status) is not int or type(exit_code) is not int or exit_code != 0 or
+            not os.WIFEXITED(status) or os.waitstatus_to_exitcode(status) != 0):
+        raise ValueError("CPP execution has no exact successful wait status")
+    namespace = _owned_cpp_root(directory) / "owned-cpp"
+    spool = Path(action.get("spool_directory", ""))
+    if (not spool.is_absolute() or spool.parent != namespace or
+            re.fullmatch(r"[0-9a-f]{32}", spool.name) is None or
+            spool.resolve(strict=True) != spool or not spool.is_dir()):
+        raise ValueError("CPP output is outside its physical owned namespace")
+    compiler = policy["compiler"]
+    _owned_cpp_same(event.get("compiler"), compiler["invoked_path"], "CPP uses another original compiler")
+    _owned_cpp_same(action.get("original_argv"), event.get("argv"), "CPP original argv differs")
+    _owned_cpp_same(action.get("original_directory"), event.get("cwd"), "CPP original cwd differs")
+    _owned_cpp_same(action.get("directory"), str(cwd), "CPP effective cwd differs")
+    arguments, dispositions = _owned_cpp_arguments(event["argv"], original, cwd, policy, spool / "configured.d")
+    _owned_cpp_same(action.get("argv"), [compiler["invoked_path"], *arguments], "CPP derived argv differs")
+    _owned_cpp_same(action.get("argument_dispositions"), dispositions, "CPP flag dispositions differ")
+    raw_policy = json.dumps(policy, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    configuration = {"path": str(namespace / "blobs" / _owned_cpp_hash(raw_policy)),
+                     "bytes": len(raw_policy), "sha256": _owned_cpp_hash(raw_policy)}
+    _owned_cpp_expected(configuration)
+    _owned_cpp_same(action.get("configuration"), configuration, "CPP configuration pin differs")
+    _owned_cpp_same(action.get("policy_sha256"), configuration["sha256"], "CPP policy digest differs")
+    _owned_cpp_same(_owned_cpp_pin(Path(configuration["path"])), configuration, "CPP configuration bytes changed")
+    relative = original.relative_to(Path(policy["source_root"])).as_posix()
+    selected = [pin for pin in policy["source_files"] if pin["path"] == relative]
+    if len(selected) != 1:
+        raise ValueError("original source policy selection is missing or ambiguous")
+    expected = [("compiler", {key: compiler[key] for key in ("path", "bytes", "sha256")}),
+                ("original_source", dict(selected[0], path=str(original)))]
+    expected.extend(("input", pin) for pin in policy["input_files"])
+    return policy, action, spool, cwd, expected
+
+
+def _owned_cpp_checked_inputs(policy, action, spool, expected):
+    rows = action.get("inputs")
+    if not isinstance(rows, list) or len(rows) != len(expected):
+        raise ValueError("owned CPP input inventory is incomplete")
+    _owned_cpp_same(action.get("qualifications"), _owned_cpp_false_qualifications(),
+                    "CPP action cannot grant source/ABI/native qualification")
+    seen = set()
+    for row, (role, pin) in zip(rows, expected):
+        _owned_cpp_expected(pin)
+        if not isinstance(row, dict):
+            raise ValueError("malformed CPP original input row")
+        _owned_cpp_expected(row.get("pin"))
+        _owned_cpp_same(row.get("role"), role, "CPP input role differs")
+        _owned_cpp_same(row.get("pin"), pin, "CPP original input pin differs")
+        path = Path(pin["path"])
+        if pin["path"] in seen or not path.is_absolute() or path.resolve(strict=True) != path:
+            raise ValueError("duplicate or nonphysical CPP original input")
+        seen.add(pin["path"])
+        native = _owned_cpp_native(path.lstat())
+        _owned_cpp_same(row.get("native_before"), native, "CPP original input native identity changed")
+        _owned_cpp_same(row.get("native_after"), native, "CPP original input lacks exact postguard")
+        _owned_cpp_same(_owned_cpp_pin(path), pin, "CPP original input bytes changed")
+        if role == "compiler":
+            if row.get("retained") is not None:
+                raise ValueError("CPP compiler is not an embedded original-source buffer")
+        else:
+            retained = {"path": str(spool.parent / "blobs" / pin["sha256"]),
+                        "bytes": pin["bytes"], "sha256": pin["sha256"]}
+            _owned_cpp_expected(row.get("retained"))
+            _owned_cpp_same(row["retained"], retained, "CPP retained input pin differs")
+            _owned_cpp_same(_owned_cpp_pin(Path(retained["path"])), retained, "CPP retained input bytes changed")
+    compiler = policy["compiler"]
+    invoked, physical = Path(compiler["invoked_path"]), Path(compiler["path"])
+    if invoked.resolve(strict=True) != physical or not invoked.samefile(physical):
+        raise ValueError("CPP compiler alias changed")
+    for phase in ("new_cpp_prelaunch_guards", "after_cpp_input_guards", "input_postguards"):
+        guards = action.get(phase)
+        if not isinstance(guards, list) or len(guards) != len(expected):
+            raise ValueError("CPP input guard phase is missing occurrences")
+        for guard, row, (_role, pin) in zip(guards, rows, expected):
+            if not isinstance(guard, dict) or guard.get("checked") is not True or guard.get("error") is not None:
+                raise ValueError("CPP input guard retained a refusal")
+            _owned_cpp_same(guard.get("pin"), pin, "CPP guard pin differs")
+            _owned_cpp_same(guard.get("native_after"), row["native_before"], "CPP guard native identity differs")
+            _owned_cpp_same(guard.get("observed"), {"bytes": pin["bytes"], "sha256": pin["sha256"]},
+                            "CPP guard observed bytes differ")
+        alias = action.get(phase + "_compiler_alias")
+        _owned_cpp_same(alias, {"checked": True, "invoked_path": compiler["invoked_path"],
+                                "physical_path": compiler["path"], "error": None},
+                        "CPP compiler alias guard differs")
+    _owned_cpp_same(action.get("closes"), [{"path": pin["path"], "known": True} for _role, pin in expected],
+                    "CPP original input descriptor closes are incomplete")
+    _owned_cpp_same(action.get("output_closes"), [{"role": role, "known": True} for role in ("output_fd", "stderr_fd")],
+                    "CPP result descriptor closes are incomplete")
+    return rows
+
+
+def _owned_cpp_checked_outputs(action, spool, cwd, expected):
+    import os
+    paths = {"output": spool / "configured.s", "stderr": spool / "stderr",
+             "dependency_file": spool / "configured.d"}
+    for key, path in paths.items():
+        path_field = {"output": "output_path", "stderr": "stderr_path", "dependency_file": "dependency_path"}[key]
+        _owned_cpp_same(action.get(path_field), str(path), "CPP result path differs")
+        pin = action.get(key)
+        _owned_cpp_expected(pin)
+        if pin["path"] != str(path):
+            raise ValueError("CPP result pin names another owned file")
+        _owned_cpp_same(_owned_cpp_pin(path), pin, "CPP result bytes changed")
+    streams = action.get("streams")
+    if not isinstance(streams, dict) or set(streams) != {"stdout", "stderr"}:
+        raise ValueError("CPP stream transport inventory differs")
+    for name, key in (("stdout", "output"), ("stderr", "stderr")):
+        row = streams[name]
+        if (not isinstance(row, dict) or set(row) != {"bytes", "eof"} or row.get("eof") is not True or
+                type(row.get("bytes")) is not int or row["bytes"] < 0 or row["bytes"] != action[key]["bytes"]):
+            raise ValueError("CPP complete pipe transport differs from owned result bytes")
+    dependency = paths["dependency_file"]
+    fd = os.open(dependency, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        raw, pin = _owned_cpp_snapshot_fd(fd, dependency)
+    finally:
+        os.close(fd)
+    _owned_cpp_same(pin, action["dependency_file"], "CPP dependency bytes changed during reconstruction")
+    allowed = {pin["path"] for role, pin in expected if role != "compiler"}
+    dependencies = []
+    for name in _owned_cpp_dependency_names(raw):
+        path = Path(name)
+        path = (path if path.is_absolute() else cwd / path).resolve(strict=True)
+        if str(path) not in allowed:
+            raise ValueError("CPP dependency was not preheld before the new invocation")
+        dependencies.append(str(path))
+    mains = [pin["path"] for role, pin in expected if role == "original_source"]
+    if len(mains) != 1 or mains[0] not in dependencies:
+        raise ValueError("CPP dependencies omit the selected original source")
+    _owned_cpp_same(action.get("dependencies"), dependencies, "CPP dependency occurrence order differs")
+    return action["output"]
+
+
+def reconstruct_owned_cpp_unit(event, session, directory, source, index,
+                               require_finished=True, reference_code=None):
+    import copy
+    sources = event.get("sources")
+    source_row = (copy.deepcopy(sources[index]) if isinstance(sources, list) and type(index) is int
+                  and 0 <= index < len(sources) else None)
+    payload = {"format": OWNED_CPP_FORMAT, "target_triple": None, "march": None, "mabi": None,
+               "configured": None, "configuration": None, "frontend_event": None,
+               "inputs": [], "dependencies": [], "capture_complete": False, "issues": [],
+               "qualifications": _owned_cpp_false_qualifications()}
+    unit = {"id": str(event.get("id")) + ":" + str(index), "kind": event.get("kind"),
+            "producer": event.get("producer"), "source": source_row,
+            "representation": "configured-assembly", "capture_policy": OWNED_CPP_POLICY,
+            "configured_assembly": payload}
+    try:
+        policy, action, spool, cwd, expected = _owned_cpp_frame(
+            event, session, directory, source, index, require_finished, reference_code)
+        payload.update(target_triple=policy["target_triple"], march=policy["march"], mabi=policy["mabi"])
+        rows = _owned_cpp_checked_inputs(policy, action, spool, expected)
+        configured = _owned_cpp_checked_outputs(action, spool, cwd, expected)
+        payload.update(configured=configured, configuration=action["configuration"],
+                       frontend_event=copy.deepcopy(action), inputs=copy.deepcopy(rows),
+                       dependencies=list(action["dependencies"]), capture_complete=True)
+    except BaseException as error:
+        payload["issues"].append("owned CPP reconstruction refused: " + str(error))
+    return unit
+
+
+def reconstruct_registered_assembly_unit(event, session, directory, source, index,
+                                        require_finished=True, reference_code=None):
+    toolchain = session["recipe"].get("toolchain")
+    if (isinstance(toolchain, dict) and toolchain.get("clang_owned_cpp_assembly") is not None
+            and Path(source).suffix == ".S"):
+        return reconstruct_owned_cpp_unit(event, session, directory, source, index,
+                                          require_finished=require_finished, reference_code=reference_code)
+    return reconstruct_identity_assembly_unit(event, session, directory, source, index,
+                                              require_finished=require_finished)
+
+
+def _verify_owned_cpp_assembly_unit(event, session, directory, unit):
+    if is_owned_cpp_assembly_unit(unit):
+        sources = event.get("sources")
+        if not isinstance(sources, list):
+            raise ValueError("owned CPP event has no full original source inventory")
+        selected = [(index, row) for index, row in enumerate(sources)
+                    if _identity_record_equal(row, unit.get("source"))]
+        if len(selected) != 1 or not isinstance(selected[0][1], dict) or not isinstance(selected[0][1].get("path"), str):
+            raise ValueError("owned CPP original source ownership is missing or ambiguous")
+        index, row = selected[0]
+        expected = reconstruct_owned_cpp_unit(event, session, directory, Path(row["path"]), index)
+        _owned_cpp_same(unit, expected, "owned CPP unit differs from genuine event reconstruction")
+        if expected["configured_assembly"]["capture_complete"] is not True:
+            raise ValueError("owned CPP unit retained a required reconstruction refusal")
+        return
+    return verify_identity_assembly_unit(event, session, directory, unit)
+
+
+def verify_registered_assembly_unit(event, session, directory, unit):
+    if is_owned_cpp_assembly_unit(unit):
+        try:
+            return _verify_owned_cpp_assembly_unit(event, session, directory, unit)
+        except RuntimeError as error:
+            raise CaptureError('owned CPP unit refused: ' + str(error)) from error
+    return verify_identity_assembly_unit(event, session, directory, unit)
+
+
+def _owned_cpp_is_query(event):
+    args = event.get('expanded_argv', event.get('argv'))
+    return isinstance(args, list) and all(isinstance(arg, str) for arg in args) and any(
+        arg in {'-E', '-M', '-MM', '-fsyntax-only', '--version', '-V', '-vV', '-###'}
+        or arg.startswith(('--print', '-print', '-dump')) for arg in args)
+
+
+def retain_owned_cpp_refusal_units(event, session, directory):
+    toolchain = session.get('recipe', {}).get('toolchain')
+    if not isinstance(toolchain, dict) or toolchain.get('clang_owned_cpp_assembly') is None:
+        return
+    if event.get('kind') != 'clang':
+        return
+    if event.get('translation_required') is False or _owned_cpp_is_query(event):
+        return
+    sources = event.get('sources')
+    if not isinstance(sources, list):
+        event['capture_errors'].append('owned CPP required-source inventory absent')
+        return
+    for index, source in enumerate(sources):
+        if not isinstance(source, dict) or not isinstance(source.get('path'), str):
+            event['capture_errors'].append('owned CPP original source has no full file record')
+            continue
+        if Path(source['path']).suffix != '.S':
+            continue
+        expected_id = str(event.get('id')) + ':' + str(index)
+        same_id = [unit for unit in event['units'] if isinstance(unit, dict)
+                   and _identity_record_equal(unit.get('id'), expected_id)]
+        matches = [unit for unit in same_id if is_owned_cpp_assembly_unit(unit)
+                   and _identity_record_equal(unit.get('source'), source)]
+        if len(same_id) == 1 and len(matches) == 1:
+            continue
+        unit = reconstruct_owned_cpp_unit(event, session, directory, Path(source['path']), index)
+        if same_id:
+            reason = 'owned CPP required occurrence has ambiguous/conflicting existing id: ' + expected_id
+            event['capture_errors'].append(reason)
+            unit['configured_assembly']['issues'].append(reason)
+            unit['configured_assembly']['capture_complete'] = False
+        # Keep every pre-existing row. A conflicting ID is a retained refusal,
+        # never an overwrite or permission to omit this original occurrence.
+        event['units'].append(unit)
+        event['capture_errors'].extend('owned CPP ' + unit['id'] + ': ' + reason
+                                      for reason in unit['configured_assembly']['issues'])
+
+
 def compiler(session_path: Path, kind: str, original_args: list[str], *,
              expected_cargo_observer_sha256: str | None = None) -> int:
+    _owned_cpp_owner = None
     session = read_json(session_path / "session.json")
     # The original command's adapter comes only from independently registered
     # file bytes. Verify the session's worker claim in the guarded provenance
@@ -3806,6 +4877,7 @@ def compiler(session_path: Path, kind: str, original_args: list[str], *,
                 event["selected_linker"] = tool_info(links[0][0], "native-tool")
                 native_environment["OCORE_CAPTURE_LINKER_IDENTITY"] = json.dumps(event["selected_linker"])
                 write_json(event_path, event)
+        _owned_cpp_owner = _owned_cpp_before(session_path, session, event, original_args, inputs, native_environment, program)
         _assembly_action_capture = _assembly_capture_only_before(session_path, event, args, inputs, cwd, kind, header_compile)
         _identity_action_capture = (_identity_before(session, event, args, inputs, cwd, native_environment)
                                     if kind == "clang" else None)
@@ -3823,6 +4895,7 @@ def compiler(session_path: Path, kind: str, original_args: list[str], *,
                 _assembly_capture_only_after(_assembly_action_capture, _assembly_native_status, event)
             finally:
                 _identity_after(_identity_action_capture, _assembly_native_status)
+        _owned_cpp_after(_owned_cpp_owner, native_code)
         event["exit_code"] = native_code
         query = any(arg in {"-E", "-M", "-MM", "-fsyntax-only", "--version", "-V", "-vV", "-###"}
                     or arg.startswith(("--print", "-print", "-dump")) for arg in args)
@@ -3879,7 +4952,13 @@ def compiler(session_path: Path, kind: str, original_args: list[str], *,
                         event["capture_errors"].append("stdin LLVM replay requires an explicit supported C-family language")
                         continue
                     if source.suffix in ASM_SUFFIXES:
-                        if session["recipe"].get("toolchain", {}).get("clang_assembly_capture") is None:
+                        if source.suffix == ".S" and session["recipe"].get("toolchain", {}).get("clang_owned_cpp_assembly") is not None:
+                            item = reconstruct_registered_assembly_unit(event, session, session_path,
+                                source, index, require_finished=False, reference_code=native_code)
+                            event["units"].append(item)
+                            event["capture_errors"].extend(f"owned CPP {item['id']}: {reason}"
+                                for reason in item["configured_assembly"]["issues"])
+                        elif session["recipe"].get("toolchain", {}).get("clang_assembly_capture") is None:
                             event["capture_errors"].append(f"assembly translation unit requires an explicit target-specific importer: {source}")
                         else:
                             item = reconstruct_identity_assembly_unit(event, session, session_path,
@@ -3921,6 +5000,7 @@ def compiler(session_path: Path, kind: str, original_args: list[str], *,
     except (CaptureError, OSError, ValueError) as error:
         event["capture_errors"].append(str(error))
     finally:
+        _owned_cpp_after(_owned_cpp_owner, None)
         event["exit_code"] = native_code
         event["state"] = "finished"
         event["finished_ns"] = time.time_ns()
@@ -3929,6 +5009,10 @@ def compiler(session_path: Path, kind: str, original_args: list[str], *,
         except Exception as error:
             # Capture accounting must not replace the original child outcome.
             event["capture_errors"].append("identity assembly required refusal accounting: " + str(error))
+        try:
+            retain_owned_cpp_refusal_units(event, session, session_path)
+        except Exception as error:
+            event["capture_errors"].append("owned CPP required refusal accounting: " + str(error))
         for unit in event["units"]:
             unit["producer"] = producer["id"]
         write_json(event_path, event)
@@ -4857,7 +5941,7 @@ def make_report(directory: Path, persist: bool = True, expected_worker_sha256: s
                 owners = unit_owners.get(unit["id"], [])
                 if len(owners) != 1 or "ir" in unit:
                     raise CaptureError("configured assembly owner/representation is not unique")
-                verify_identity_assembly_unit(owners[0], session, directory, unit)
+                verify_registered_assembly_unit(owners[0], session, directory, unit)
                 checked = True
                 continue
             if unit.get("representation") not in {None, "llvm"}:
@@ -5378,7 +6462,7 @@ def verify_report(report: dict, expected_worker_sha256: str | None = None) -> di
             payload = unit.get("configured_assembly", {})
             if not isinstance(payload, dict) or payload.get("capture_complete") is not True or not isinstance(payload.get("configured"), dict):
                 raise CaptureError("required identity assembly refusal retained; capture incomplete")
-            path, namespace = Path(payload["configured"]["path"]), "assembly-capture-only"
+            path, namespace = Path(payload["configured"]["path"]), ("owned-cpp" if is_owned_cpp_assembly_unit(unit) else "assembly-capture-only")
         else:
             if "ir" not in unit:
                 raise CaptureError("required producer has no verified representation; refusal retained")
