@@ -1,0 +1,281 @@
+{
+ "schema": "ostadix.ocore-mir-file-independent-review/v1",
+ "recorded": "2026-12-01",
+ "code_commit": "be4efa5329f96a0ff432e1aae95efa3ad573b0a9",
+ "scope": "A separate reviewer agent that did not write the change read the diff and experimented with the built compiler. It edited nothing and did not run cargo. This is a review of code and of the compiler's behavior on documents. It is not execution evidence for compiled programs.",
+ "rounds": [
+  {
+   "round": 1,
+   "reviewed": "the working tree before commit, on base 321bfad9",
+   "compiler_sha256": "d5c972a186232668b3288c5672c8c36d34ec01608ae0486956512f796b1f1ebd",
+   "method": [
+    "read mir_file.rs, the x86-64 backend in full and the other two backends in part",
+    "about 170 targeted tamperings of type tables, statics, declarations, attributes and magnitudes",
+    "268,000 structure-aware mutants of 7 base documents on the release compiler; 86,589 passed --check and each went through all three backends and a mir-file round trip",
+    "78,000 mutants on a debug compiler; 25,346 accepted",
+    "5,621 random control-flow graphs against a brute-force dominance oracle; 0 mismatches",
+    "41 raw-byte cases against the canonical-encoding check",
+    "an audit of every unordered container on the way to an output"
+   ],
+   "result": "No backend panic on a verified document. No defect found in the canonical-encoding check, the dominator computation, the determinism fix, output before verification or the driver refactor. Findings A-1 to F8."
+  },
+  {
+   "round": 2,
+   "reviewed": "the tree as first committed, before the main commit was amended",
+   "compiler_sha256": "65846be7c982a1d64ad14c7119239f6eb50391bb3a42c4e63e27b232ea8f8d83",
+   "method": [
+    "re-ran its saved cases, regenerated for the new schema",
+    "regression probes: 36 lowering shapes, attribute-heavy sources, externs repeated across modules, function-pointer statics, transparent wrappers, and all 378 tracked units with nothing excluded",
+    "125,000 mutants on the release compiler (35,653 accepted) and 28,000 on a debug compiler (7,911 accepted); each accepted mutant through all three backends and a round trip"
+   ],
+   "result": "Every round-1 finding resolved except those kept by decision. No regression and no abnormal termination. New findings N-1 to N-4."
+  },
+  {
+   "round": 3,
+   "reviewed": "code_commit",
+   "compiler_sha256": "67bfcc1ec42d8d43f13b25267670918e403564faafe32d65e0e87b2eb8172539",
+   "method": [
+    "re-ran its N-1, N-3 and N-4 documents",
+    "11,430 random control-flow graphs against its dominance oracle; 0 mismatches. Against the round-1 compiler only verdicts for a phi in the entry block changed",
+    "14,351 single-cast documents over about 5,000 random type tables, comparing this compiler, the round-2 compiler and an independent reimplementation of the wrapper walk; no disagreement",
+    "50,000 mutants on the release compiler (14,308 accepted) and 15,000 on a debug compiler (4,309 accepted), each accepted mutant through all three backends and a round trip",
+    "regression sources and all 378 tracked units with nothing excluded"
+   ],
+   "result": "N-1, N-3 and N-4 resolved. The interval-based dominance check and the one-pass wrapper reach agree with their references. No regression and no abnormal termination. One new finding, N-5."
+  }
+ ],
+ "findings": [
+  {
+   "id": "A-1",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "The verifier did not return on an 11 KB document: an unmemoized layout walk cost 2^depth on struct types that share members.",
+   "resolution": "The verifier computes every layout once and no longer calls the unmemoized walk over the table. A type may expand by value to at most 65,536 types, which also bounds the existing walks the backends use.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-2a",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "Stack overflow in the verifier's own layout recursion on a 30,000-deep struct chain.",
+   "resolution": "A type nests arrays, structs and enums at most 64 levels by value.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-2b",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "Stack overflow in the existing layout walk on 80,000 nested arrays.",
+   "resolution": "The same nesting bound keeps that walk shallow on every accepted table.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-2c",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "Stack overflow in the wrapper walk on 100,000 chained function types.",
+   "resolution": "TypeContext::contains_transparent_integer uses an explicit work list.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-3",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "A verified 1.7 KB document with a 2^40-element repeated initializer exhausts memory in every backend. The same source does the same.",
+   "resolution": "Not changed. Emission of repeated data is element by element on both routes; the documentation states that verification bounds its own work, not emission.",
+   "status": "kept by decision"
+  },
+  {
+   "id": "B-1",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "The writer published documents the reader refused, for initializers nested beyond the decoder's depth limit.",
+   "resolution": "The writer reads its own bytes back before publishing, and an initializer nests at most 32 aggregate levels, so the refusal is a stated limit.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-4",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "A phi in the entry block was accepted although the entry edge supplies no input.",
+   "resolution": "A phi in the entry block is refused, and phi inputs must have the phi's type.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-5",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "Static initializers were not checked against their types; a function constant of another signature was accepted by every backend.",
+   "resolution": "Each initializer must have the shape of the type it initializes, and a function constant must have exactly the stored function type. Integer magnitude is not range-checked; emission truncates to the type's width as it does for source.",
+   "status": "resolved, magnitude kept by decision"
+  },
+  {
+   "id": "A-6",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "Symbols and attributes were taken as given and printed verbatim, including empty symbols, symbols carrying assembler directives and alignments source cannot request.",
+   "resolution": "Item names must be module::item identifiers, the link symbol must equal the one the checker derives, attributes go through the checker's own function-attribute rules, alignments are powers of two up to 4096 and section names are plain.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-7",
+   "round": 1,
+   "severity": "minor",
+   "finding": "A syscall intrinsic with more than six arguments was accepted.",
+   "resolution": "Refused by the verifier.",
+   "status": "resolved"
+  },
+  {
+   "id": "A-8",
+   "round": 1,
+   "severity": "minor",
+   "finding": "Function-attribute invariants of the checker were not re-applied.",
+   "resolution": "The verifier calls the checker's validate_function_attrs. The converse found in round 2 is N-3.",
+   "status": "resolved"
+  },
+  {
+   "id": "D-1",
+   "round": 1,
+   "severity": "minor",
+   "finding": "Document refusals advised editing .oc source and suggested a parse-only command.",
+   "resolution": "Document refusals have their own diagnostic.",
+   "status": "resolved"
+  },
+  {
+   "id": "D-2",
+   "round": 1,
+   "severity": "minor",
+   "finding": "The same-file guard missed hard links and the kept assembly file.",
+   "resolution": "The guard compares device and inode and covers the kept assembly file.",
+   "status": "resolved"
+  },
+  {
+   "id": "D-3",
+   "round": 1,
+   "severity": "minor",
+   "finding": "Flags that do not apply to a document are accepted silently.",
+   "resolution": "Not changed; the same flags are accepted silently for .oc inputs.",
+   "status": "kept by decision"
+  },
+  {
+   "id": "D-4",
+   "round": 1,
+   "severity": "minor",
+   "finding": "A document passed without --input-kind got only a parser message.",
+   "resolution": "The front end names the input kind to pass.",
+   "status": "resolved"
+  },
+  {
+   "id": "E-1",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "The corpus script counted a crash on both routes as an identical rejection.",
+   "resolution": "An orderly refusal is exit status 1 with a cause line. Any other failure, a missing output or an empty output fails the unit.",
+   "status": "resolved"
+  },
+  {
+   "id": "E-2",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "The script's tests did not pin that a failed unit fails the run.",
+   "resolution": "Each violation is planted in one unit of a two-unit corpus; disabling the failure exit fails 16 cases.",
+   "status": "resolved"
+  },
+  {
+   "id": "E-3",
+   "round": 1,
+   "severity": "minor",
+   "finding": "No negative control for text determinism, refusal equality, section flags, text-only mode or exclusions.",
+   "resolution": "Added.",
+   "status": "resolved"
+  },
+  {
+   "id": "E-4",
+   "round": 1,
+   "severity": "minor",
+   "finding": "A repeat loop accepted every repeat failing identically.",
+   "resolution": "A failed repeat fails the unit.",
+   "status": "resolved"
+  },
+  {
+   "id": "E-6",
+   "round": 1,
+   "severity": "minor",
+   "finding": "The report was not uploaded by CI and had no modified-tree flag.",
+   "resolution": "CI retains target/ocore-mir-file/ and the report records source_tree_modified.",
+   "status": "resolved"
+  },
+  {
+   "id": "E-7",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "Targets were hard-coded in the script.",
+   "resolution": "Targets come from the compiler's own catalog; a target added there is checked without a script change, and an unreadable catalog is an error.",
+   "status": "resolved"
+  },
+  {
+   "id": "F1-F8",
+   "round": 1,
+   "severity": "should-fix",
+   "finding": "Documentation overclaims: target independence, the corpus described as every tracked unit, identical assembly without the refusal case, the verified and unverified lists, and the changelog wording.",
+   "resolution": "The section and the changelog entries were rewritten.",
+   "status": "resolved"
+  },
+  {
+   "id": "data-model",
+   "round": 1,
+   "severity": "suspected",
+   "finding": "Target independence holds only because all three targets are LP64.",
+   "resolution": "A document states its data model, lp64-little-endian, and the reader refuses any other.",
+   "status": "resolved"
+  },
+  {
+   "id": "N-1",
+   "round": 2,
+   "severity": "should-fix",
+   "finding": "--check time grew with chain length times casts: one walk of the function-type graph per cast, 50 s for a 6 MB document.",
+   "resolution": "The verifier computes the wrapper reach of every type once per document. The backends still walk per cast.",
+   "status": "resolved for --check; confirmed in round 3 (50.3 s before, 0.21 s after on the reviewer's document)"
+  },
+  {
+   "id": "N-2",
+   "round": 2,
+   "severity": "minor",
+   "finding": "Per-place layout walks stay unmemoized: 16 s to check 20,000 places over a type that expands to 49,151 types.",
+   "resolution": "Not changed. The cost is linear in places and bounded per place by the expansion limit.",
+   "status": "kept by decision"
+  },
+  {
+   "id": "N-3",
+   "round": 2,
+   "severity": "minor",
+   "finding": "The interrupt convention without @interrupt was accepted; source cannot produce it.",
+   "resolution": "Refused by the verifier.",
+   "status": "resolved; confirmed in round 3"
+  },
+  {
+   "id": "N-4",
+   "round": 2,
+   "severity": "nit",
+   "finding": "Item-name segments could be reserved words.",
+   "resolution": "A segment must be an identifier that is not a keyword; the lexer's keyword table is shared.",
+   "status": "resolved; confirmed in round 3"
+  },
+  {
+   "id": "N-5",
+   "round": 3,
+   "severity": "minor",
+   "finding": "Dominator construction is quadratic on one shape, a chain whose every block also branches to one join block: 13.5 s to check 80,000 blocks in a 12 MB document.",
+   "resolution": "Not changed. The construction is the Cooper-Harvey-Kennedy iteration, which is quadratic in the worst case; dominance queries after it are constant time.",
+   "status": "kept by decision"
+  }
+ ],
+ "not_examined_by_the_reviewer": [
+  "the Rust unit tests and the CLI integration test, because the reviewer did not run cargo; they were run separately and are in validation.json",
+  "the aarch64 and riscv64 backends in full",
+  "--emit obj under fuzzing",
+  "the reach differential on the aarch64 and riscv64 backends",
+  "the lexer change by reading; it was checked by behavior",
+  "this evidence packet, the documentation as finally committed and the regenerated HTML in round 3"
+ ]
+}

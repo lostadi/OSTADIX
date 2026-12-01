@@ -1,0 +1,77 @@
+warning: unnecessary parentheses around function argument
+   --> crates/ostadix-api/src/ocore/native_machine_emit_rv64.rs:990:9
+    |
+990 |         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+    |         ^                                                                                   ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+990 -         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+990 +         body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT,
+    |
+
+warning: `ostadix-api` (lib) generated 1 warning (run `cargo fix --lib -p ostadix-api` to apply 1 suggestion)
+   Compiling o-lang v0.4.0 (<worktree>)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.13s
+     Running unittests src/bin/o-cli.rs (<work>/target/debug/deps/o_cli-8ab8d238db85e91d)
+
+running 43 tests
+test command_catalog::tests::arbitrary_programs_and_path_inputs_never_resolve ... ok
+test command_catalog::tests::catalog_ids_are_unique_and_all_guides_exist ... ok
+test command_catalog::tests::every_declared_cargo_binary_has_exact_catalog_coverage ... ok
+test native_dispatch::tests::checkout_root_is_found_from_binary_location_without_build_path ... ok
+test native_dispatch::tests::evaluator_recursion_recognizes_hardlinks ... ok
+test native_dispatch::tests::installed_metadata_and_explicit_root_override_are_self_relative ... ok
+test command_catalog::tests::task_recipes_share_guides_and_cover_the_operation_lifecycle ... ok
+test command_catalog::tests::evaluator_prefers_stable_installed_alias_without_losing_repository_selection ... ok
+test tests::boot_object_list_prefix_respects_path_component_boundaries ... ok
+test tests::optimize_json_envelope_is_versioned_and_nullable_before_execution ... ok
+test tests::optimize_json_envelope_nulls_a_non_utf8_receipt_export_path ... ok
+test tests::optimize_progress_does_not_count_infrastructure_failure_as_settled ... ok
+test command_catalog::tests::native_front_door_precedes_legacy_script_and_fallback_preserves_spaces ... ok
+test tests::optimize_command_is_closed_sugar_for_durable_validated_selection ... ok
+test tests::computation_command_requires_explicit_artifact_and_binary_paths ... ok
+test tests::mesh_tuning_requires_mesh_or_parallel_auto ... ok
+test command_catalog::tests::discovery_searches_descriptions_without_case_sensitivity ... ok
+test command_catalog::tests::discovery_is_explicitly_source_backed_and_never_probes_services ... ok
+test tests::project_auto_and_explicit_mesh_are_rejected_before_filesystem_access ... ok
+test tests::route_policies_are_checked_and_closed_registry_alias_is_public ... ok
+test tests::optimize_route_ids_are_terminal_safe_and_route_guidance_is_shell_safe ... ok
+test tests::boot_object_commands_are_read_only_and_accept_a_global_store ... ok
+test tests::ordinary_auto_run_selects_the_local_graph_without_mesh ... ok
+test tests::run_include_result_requires_json ... ok
+test tests::run_options_are_accepted_before_and_after_the_target ... ok
+test tests::terminal_stream_budget_overflow_refuses_finalization ... ok
+test tests::optimize_requires_a_route_and_hides_general_run_policy_knobs ... ok
+test tests::terminal_stream_observation_caps_prefix_but_hashes_every_chunk ... ok
+test tests::routes_command_accepts_only_read_only_catalog_inputs ... ok
+test tests::terminal_stream_observation_retains_exact_boundary_across_chunks ... ok
+test tests::terminal_stream_observation_uses_run_store_byte_limit ... ok
+test tests::terminal_stream_observation_zero_budget_distinguishes_empty_and_nonempty ... ok
+test tests::terminal_stream_stderr_budget_overflow_is_not_a_complete_record ... ok
+test tests::verification_actual_byte_budget_is_exhausted_before_record_decoding ... ok
+test tests::operation_validation_diagnostics_are_escaped_and_bounded ... ok
+test tests::optimize_render_is_compact_ordered_and_explicit_about_its_boundary ... ok
+test tests::terminal_stream_drain_keeps_observing_after_replay_failure ... ok
+test tests::static_and_live_ordinary_plans_use_direct_intent_views ... ok
+test tests::help_is_unified_and_missing_run_target_is_a_usage_error ... ok
+test tests::selected_route_reuse_accepts_only_an_exact_closed_run_intent ... ok
+test tests::terminal_stream_drain_replays_full_output_after_retention_overflow ... ok
+test tests::operation_artifact_profile_does_not_claim_indirect_route_loading ... ok
+test tests::original_operation_records_validate_semantic_ids_and_target_observations ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running unittests src/bin/ocorec.rs (<work>/target/debug/deps/ocorec-2c41ee5521e39a39)
+
+running 6 tests
+test tests::machine_readable_catalog_is_derived_from_every_canonical_target ... ok
+test configured_assembly_cli_tests::configured_cli_has_a_reachable_separate_typed_artifact_route ... ok
+test configured_assembly_cli_tests::configured_cli_refuses_ordinary_native_options_before_driver_entry ... ok
+test tests::target_catalog_needs_no_fake_source_and_preserves_input_requirements ... ok
+test tests::embedded_llvm_worker_streams_source_and_literal_paths_before_library_admission ... ok
+test tests::embedded_whole_llvm_import_streams_large_workers_and_literal_path_arguments ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.69s
+
