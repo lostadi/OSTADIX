@@ -248,6 +248,10 @@ impl MixedIncompleteImportedCohort {
             "native_module_minted":false,"full_session_quiescence_qualified":false})
     }
 
+    #[expect(
+        dead_code,
+        reason = "staged ahead of its caller: no consumer borrows the diagnostic module yet"
+    )]
     pub(crate) fn with_diagnostic_module<T>(
         &self,
         occurrence: usize,

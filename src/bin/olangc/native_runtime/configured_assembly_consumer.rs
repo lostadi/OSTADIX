@@ -102,6 +102,10 @@ impl<'f> RequiredOriginalFunctionCfi<'f> {
 
 /// One row per actual constructed body, in the constructed unit's order.
 /// A relation index refers to the original held vector, never a fresh selector.
+#[allow(
+    clippy::large_enum_variant,
+    reason = "boxing the verified FDE selection and CFI program would change this staged result's data layout"
+)]
 pub(crate) enum ConfiguredOriginalFunctionCfiBodyResult {
     NotRequired {
         body_index: usize,

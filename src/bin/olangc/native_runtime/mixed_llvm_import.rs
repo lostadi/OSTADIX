@@ -249,7 +249,15 @@ struct UnitPhases {
 enum PhaseKind {
     Import,
     Structural,
+    #[expect(
+        dead_code,
+        reason = "staged ahead of its caller: no importer marks this phase active yet"
+    )]
     Control,
+    #[expect(
+        dead_code,
+        reason = "staged ahead of its caller: no importer marks this phase active yet"
+    )]
     Floating,
     SourceInventory,
 }
@@ -586,6 +594,10 @@ pub(crate) struct MixedImportedCohort {
 }
 
 // Shared structural import/verification/inventory only; caller-specific capability construction is separate.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "both importers pass every held input, pin, profile and per-unit record explicitly; regrouping them needs a redesign"
+)]
 fn held_llvm_phases<S>(
     unit: &Value,
     held_path: &Path,
@@ -884,6 +896,10 @@ impl MixedImportedCohort {
     }
     /// Structural-only view, including units whose separate inventory failed.
     /// The Arc and mutable module never escape; fresh custody gates both sides.
+    #[expect(
+        dead_code,
+        reason = "staged ahead of its caller: no consumer borrows the verified module yet"
+    )]
     pub(crate) fn with_verified_module<T>(
         &self,
         occurrence: usize,
@@ -1286,18 +1302,18 @@ impl MixedImportedCohort {
                 bail!("mixed stage original member index/order is not dense and exact");
             }
             let tag = self.stage.original_representation(index);
-            let relation = match (tag, unit.representation()) {
+            let relation = matches!(
+                (tag, unit.representation()),
                 (Some("llvm"), MixedUnitRepresentation::LlvmInput { .. })
-                | (
-                    Some("configured-assembly"),
-                    MixedUnitRepresentation::ConfiguredAssemblyInput { .. },
-                )
-                | (
-                    Some("llvm" | "configured-assembly" | "unsupported"),
-                    MixedUnitRepresentation::Refused { .. },
-                ) => true,
-                _ => false,
-            };
+                    | (
+                        Some("configured-assembly"),
+                        MixedUnitRepresentation::ConfiguredAssemblyInput { .. },
+                    )
+                    | (
+                        Some("llvm" | "configured-assembly" | "unsupported"),
+                        MixedUnitRepresentation::Refused { .. },
+                    )
+            );
             if !relation {
                 self.classification_issues.push(format!(
                     "original member {index} tag/staging relation unsupported: {tag:?}"

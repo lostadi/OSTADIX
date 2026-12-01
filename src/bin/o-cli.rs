@@ -7213,10 +7213,9 @@ mod tests {
         observation.observe(b"abcd");
         let stream = observation.finish();
         let mut finalized = false;
-        let result = require_complete_terminal_streams(&stream, &CapturedStreamV1::default())
-            .and_then(|()| {
+        let result =
+            require_complete_terminal_streams(&stream, &CapturedStreamV1::default()).map(|()| {
                 finalized = true;
-                Ok(())
             });
         assert!(!finalized);
         let error = result.unwrap_err().to_string();

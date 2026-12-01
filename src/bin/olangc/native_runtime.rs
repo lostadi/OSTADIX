@@ -3318,6 +3318,10 @@ pub(super) fn observe_held_mixed_capture_with_python(
 /// Reconstruct and stage a complete mixed cohort under separately held policy.
 /// This returns representation input buffers and retained refusals, never a
 /// StagedComponent, AdmittedCapture, NativeModule or completed artifact.
+#[expect(
+    dead_code,
+    reason = "staged ahead of its caller: complete mixed-cohort staging is not dispatched yet"
+)]
 pub(super) fn stage_held_mixed_capture_with_python(
     report: &Path,
     held_report_bytes: &[u8],

@@ -18,10 +18,8 @@ const FORMAT: &str = "ocore-source-action-unit-lineage-v1";
 #[path = "checked_mixed_capture.rs"]
 mod checked_mixed_capture;
 pub(super) use checked_mixed_capture::{
-    CheckedMixedCapture, IncompleteMixedCapture, IncompleteMixedInvocation, IncompleteMixedUnit,
-    MixedCaptureOutcome, MixedCapturePolicy, MixedCaptureStage, MixedDiagnosticInputResult,
-    MixedDiagnosticLlvmInput, MixedDiagnosticSession, MixedInputPin, MixedUnitRepresentation,
-    MixedUnitStage,
+    CheckedMixedCapture, MixedCaptureOutcome, MixedCapturePolicy, MixedCaptureStage,
+    MixedDiagnosticInputResult, MixedDiagnosticSession, MixedInputPin, MixedUnitRepresentation,
 };
 
 pub(super) fn preflight_mixed_capture(
@@ -74,33 +72,41 @@ pub(super) fn import_mixed_llvm_stage(
 }
 
 // Separate MachineUnit handoff: existing admitted LLVM lineage is unchanged.
+#[expect(
+    dead_code,
+    reason = "staged ahead of its caller: no capture path seals a configured-assembly commitment yet"
+)]
 #[path = "configured_assembly_consumer.rs"]
 mod configured_assembly_consumer;
 pub(super) use configured_assembly_consumer::{
-    ConfiguredAssemblyCommitment, ConfiguredOriginalFunctionCfiBodyResult,
-    ConfiguredOriginalFunctionCfiReport, ConfiguredOutputObservation, ConfiguredOutputResult,
-    RequiredConfiguredOutput, RequiredOriginalFunctionCfi, UnadmittedConfiguredAction,
-    WholeOutputSelector,
+    ConfiguredAssemblyCommitment, RequiredConfiguredOutput, WholeOutputSelector,
 };
 
 // Compiler preparation only; existing admitted LLVM capture is unchanged.
+#[expect(
+    dead_code,
+    reason = "staged ahead of its caller: identity-assembly preparation is not wired into capture yet"
+)]
 #[path = "configured_assembly_producer.rs"]
 mod configured_assembly_producer;
 pub(super) use configured_assembly_producer::{
-    IdentityAssemblyCommitment, IdentityAssemblyFunctionPolicy, IdentityAssemblyIssue,
-    IdentityAssemblyObservation,
+    IdentityAssemblyCommitment, IdentityAssemblyFunctionPolicy, IdentityAssemblyObservation,
 };
 
 // Distinct fixed-C leaf ABI preparation, not an admission or JSON reader.
+#[expect(
+    dead_code,
+    reason = "staged ahead of its caller: fixed-C ABI preparation is not wired into capture yet"
+)]
 #[path = "identity_assembly_abi.rs"]
 mod identity_assembly_abi;
-pub(super) use identity_assembly_abi::{
-    IdentityAssemblyAbiCommitment, IdentityAssemblyAbiFunction, IdentityAssemblyAbiFunctionOutcome,
-    IdentityAssemblyAbiObservation, IdentityAssemblyAbiPreparation, SelectedLineageDeclaration,
-};
 
 /// Seal caller-held original outputs/order/floors before current observations.
 /// The actual compiled registry is context, never a packaged admission token.
+#[expect(
+    dead_code,
+    reason = "staged ahead of its caller: the configured-assembly handoff entry point is not called yet"
+)]
 pub(super) fn hold_configured_assembly_action<'f>(
     producer: &str,
     action_selector: String,

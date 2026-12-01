@@ -359,6 +359,10 @@ fn guard(lineage: &UnitLineage) -> Result<(), String> {
     Ok(())
 }
 impl<'a> IdentityAssemblyAbiCommitment<'a> {
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each caller-held input stays a separate explicit parameter; grouping them would redesign the staged contract"
+    )]
     pub(crate) fn hold(
         lineages: Vec<&'a UnitLineage>,
         source: SourceWitness,

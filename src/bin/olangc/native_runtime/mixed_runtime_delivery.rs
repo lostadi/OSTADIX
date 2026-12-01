@@ -373,6 +373,10 @@ impl HeldRequest {
 }
 enum OwnedDisposition {
     Imported(source_action::MixedImportedCohort),
+    #[expect(
+        dead_code,
+        reason = "staged ahead of its caller: no delivery path constructs this disposition yet"
+    )]
     Incomplete(source_action::MixedCaptureOutcome),
     IncompleteImported(source_action::MixedIncompleteImportedCohort),
 }
@@ -605,7 +609,6 @@ impl MixedDiagnosticDelivery {
                 .join("mixed-diagnostic-publication-failure.json");
             let saved = failure
                 .and_then(Self::finalization_failure_index_bytes)
-                .map_err(anyhow::Error::from)
                 .and_then(|bytes| save_exclusive(&failure_path, &bytes));
             match saved {
                 Ok(()) => bail!("{message}; failure index {}", failure_path.display()),
@@ -634,7 +637,6 @@ impl MixedDiagnosticDelivery {
                 .join("mixed-diagnostic-finalization-failure.json");
             let saved = failure
                 .and_then(Self::finalization_failure_index_bytes)
-                .map_err(anyhow::Error::from)
                 .and_then(|bytes| save_exclusive(&failure_path, &bytes));
             match saved {
                 Ok(()) => bail!("{message}; failure index {}", failure_path.display()),

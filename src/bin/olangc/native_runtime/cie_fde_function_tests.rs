@@ -28,6 +28,10 @@ fn fixture(
         machine, functions, paired, range, fde_count, implicit, 16, false,
     )
 }
+#[allow(
+    clippy::too_many_arguments,
+    reason = "authored test fixture; every argument is an independent object/CFI dimension the cases vary"
+)]
 fn fixture_with_profile(
     machine: u16,
     functions: &[(u16, u64, u64)],

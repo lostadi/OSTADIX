@@ -515,15 +515,16 @@ impl IdentityAssemblyObservation {
             if let Some(declarations) = &observed.declarations {
                 let mut kinds = BTreeMap::new();
                 for symbol in &declarations.symbols {
-                    if kinds.contains_key(&symbol.id) {
+                    if let std::collections::btree_map::Entry::Vacant(slot) = kinds.entry(symbol.id)
+                    {
+                        slot.insert(symbol.kind);
+                    } else {
                         self.issues.push(problem(
                             None,
                             None,
                             "source-functions",
                             "duplicate decoded symbol ID",
                         ));
-                    } else {
-                        kinds.insert(symbol.id, symbol.kind);
                     }
                 }
                 for body in &observed.bodies {

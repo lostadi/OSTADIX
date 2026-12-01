@@ -175,6 +175,10 @@ impl MixedInputPin {
             },
         })
     }
+    #[expect(
+        dead_code,
+        reason = "staged ahead of its caller: no caller pins a held buffer yet"
+    )]
     pub(crate) fn from_held(path: &Path, raw: &[u8]) -> Result<Self> {
         Self::declared(path.to_owned(), u64::try_from(raw.len())?, digest(raw))
     }
@@ -277,6 +281,10 @@ pub(crate) enum MixedUnitRepresentation {
     },
     /// Source bytes only; separately selected complete floors/commitment,
     /// original source/object authority and actual consumer lowering are needed.
+    #[expect(
+        dead_code,
+        reason = "staged ahead of its caller: no consumer lowers configured-assembly input yet"
+    )]
     ConfiguredAssemblyInput {
         path: PathBuf,
         bytes: Vec<u8>,
@@ -312,9 +320,11 @@ impl MixedCaptureStage {
     pub(crate) fn raw_context(&self) -> &[u8] {
         &self.owner.policy.context_raw
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn receipt(&self) -> &Value {
         &self.owner.receipt
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn capture(&self) -> &Value {
         &self.owner.capture
     }
@@ -335,9 +345,11 @@ impl MixedCaptureStage {
             .get(index)
             .map(|member| member.representation.as_str())
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn unit_index(&self, id: &str) -> Option<usize> {
         self.owner.member_index.get(id).copied()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn action_index(&self, id: &str) -> Option<usize> {
         self.owner.action_index.get(id).copied()
     }
@@ -433,12 +445,15 @@ pub(crate) struct IncompleteMixedInvocation<'a> {
     status: &'a Value,
 }
 impl<'a> IncompleteMixedInvocation<'a> {
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn index(&self) -> usize {
         self.index
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn raw(&self) -> &'a Value {
         self.raw
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn status(&self) -> &'a Value {
         self.status
     }
@@ -476,6 +491,7 @@ impl IncompleteMixedCapture {
     pub(crate) fn receipt(&self) -> &Value {
         &self.receipt
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn diagnostics(&self) -> &Value {
         &self.receipt["diagnostics"]
     }
@@ -485,6 +501,7 @@ impl IncompleteMixedCapture {
     pub(crate) fn original_order_policy(&self) -> &[u8] {
         &self.policy.original_order_policy_raw
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn held_required_members(&self) -> &BTreeSet<String> {
         &self.policy.required_members
     }
@@ -849,8 +866,8 @@ impl IncompleteMixedCapture {
     }
 }
 
-/// Private terminal evidence; only the actual child wait result supplies code.
-/// The raw stdout is retained unchanged, separate from its parsed receipt.
+// Private terminal evidence; only the actual child wait result supplies code.
+// The raw stdout is retained unchanged, separate from its parsed receipt.
 
 // Exit-2 observations remain incomplete. This session owns the original
 // observation and only lends scoped, original LLVM buffers to diagnostics.
@@ -890,6 +907,7 @@ impl MixedDiagnosticLlvmInput<'_> {
     pub(crate) fn index(&self) -> usize {
         self.index
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn id(&self) -> &str {
         self.id
     }
@@ -902,15 +920,19 @@ impl MixedDiagnosticLlvmInput<'_> {
     pub(crate) fn original_unit(&self) -> &Value {
         self.unit
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn original_action(&self) -> &Value {
         self.action
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn target_triple(&self) -> &str {
         self.target_triple
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn member_policy(&self) -> &[u8] {
         self.member_policy
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn original_order_policy(&self) -> &[u8] {
         self.original_order_policy
     }
@@ -1332,35 +1354,43 @@ impl MixedDiagnosticSession {
         (members, actions, missing_required)
     }
 
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn raw_report(&self) -> &[u8] {
         self.owner.raw_report()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn raw_context(&self) -> &[u8] {
         self.owner.raw_context()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn raw_receipt(&self) -> &[u8] {
         self.owner.raw_receipt()
     }
     pub(crate) fn capture(&self) -> &Value {
         self.owner.capture()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn receipt(&self) -> &Value {
         self.owner.receipt()
     }
     pub(crate) fn original_units(&self) -> impl ExactSizeIterator<Item = IncompleteMixedUnit<'_>> {
         self.owner.units()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn original_invocations(
         &self,
     ) -> impl ExactSizeIterator<Item = IncompleteMixedInvocation<'_>> {
         self.owner.invocations()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn evidence_paths(&self) -> impl ExactSizeIterator<Item = &Path> {
         self.owner.evidence_paths()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn member_policy(&self) -> &[u8] {
         self.owner.member_policy()
     }
+    #[expect(dead_code, reason = "staged ahead of its caller: no consumer yet")]
     pub(crate) fn original_order_policy(&self) -> &[u8] {
         self.owner.original_order_policy()
     }
