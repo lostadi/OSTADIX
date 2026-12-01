@@ -18,14 +18,17 @@ const FORMAT: &str = "ocore-source-action-unit-lineage-v1";
 #[path = "checked_mixed_capture.rs"]
 mod checked_mixed_capture;
 pub(super) use checked_mixed_capture::{
-    CheckedMixedCapture, MixedCapturePolicy, MixedCaptureStage, MixedInputPin,
-    IncompleteMixedCapture, IncompleteMixedInvocation, IncompleteMixedUnit, MixedCaptureOutcome,
-    MixedUnitRepresentation, MixedUnitStage,
-    MixedDiagnosticSession, MixedDiagnosticLlvmInput, MixedDiagnosticInputResult,
+    CheckedMixedCapture, IncompleteMixedCapture, IncompleteMixedInvocation, IncompleteMixedUnit,
+    MixedCaptureOutcome, MixedCapturePolicy, MixedCaptureStage, MixedDiagnosticInputResult,
+    MixedDiagnosticLlvmInput, MixedDiagnosticSession, MixedInputPin, MixedUnitRepresentation,
+    MixedUnitStage,
 };
 
 pub(super) fn preflight_mixed_capture(
-    report: &Path, raw_report: &[u8], output: &Path, python: &Path,
+    report: &Path,
+    raw_report: &[u8],
+    output: &Path,
+    python: &Path,
     policy: Option<MixedCapturePolicy>,
 ) -> Result<Option<CheckedMixedCapture>> {
     checked_mixed_capture::preflight(report, raw_report, output, python, policy)
@@ -33,10 +36,13 @@ pub(super) fn preflight_mixed_capture(
 
 /// Typed actual-terminal observation; incomplete cohorts retain diagnostics only.
 pub(super) fn observe_mixed_capture(
-    report: &Path, raw_report: &[u8], output: &Path, python: &Path,
+    report: &Path,
+    raw_report: &[u8],
+    output: &Path,
+    python: &Path,
     policy: MixedCapturePolicy,
 ) -> Result<MixedCaptureOutcome> {
-    checked_mixed_capture::observe(report,raw_report,output,python,policy)
+    checked_mixed_capture::observe(report, raw_report, output, python, policy)
 }
 
 // Structural LLVM import is a distinct operation-local owner, never AdmittedCapture.
@@ -57,7 +63,13 @@ pub(super) fn import_mixed_llvm_stage(
     inventory_library: &provider_group::Pin,
 ) -> MixedImportedCohort {
     mixed_llvm_import::import_stage(
-        stage, target, output, import_options, compiler, inventory_python, inventory_library,
+        stage,
+        target,
+        output,
+        import_options,
+        compiler,
+        inventory_python,
+        inventory_library,
     )
 }
 
@@ -65,27 +77,26 @@ pub(super) fn import_mixed_llvm_stage(
 #[path = "configured_assembly_consumer.rs"]
 mod configured_assembly_consumer;
 pub(super) use configured_assembly_consumer::{
-    ConfiguredOriginalFunctionCfiBodyResult, ConfiguredOriginalFunctionCfiReport,
-    RequiredOriginalFunctionCfi,
-    ConfiguredAssemblyCommitment, ConfiguredOutputObservation, ConfiguredOutputResult,
-    RequiredConfiguredOutput, UnadmittedConfiguredAction, WholeOutputSelector,
+    ConfiguredAssemblyCommitment, ConfiguredOriginalFunctionCfiBodyResult,
+    ConfiguredOriginalFunctionCfiReport, ConfiguredOutputObservation, ConfiguredOutputResult,
+    RequiredConfiguredOutput, RequiredOriginalFunctionCfi, UnadmittedConfiguredAction,
+    WholeOutputSelector,
 };
 
 // Compiler preparation only; existing admitted LLVM capture is unchanged.
 #[path = "configured_assembly_producer.rs"]
 mod configured_assembly_producer;
 pub(super) use configured_assembly_producer::{
-    IdentityAssemblyCommitment, IdentityAssemblyFunctionPolicy,
-    IdentityAssemblyIssue, IdentityAssemblyObservation,
+    IdentityAssemblyCommitment, IdentityAssemblyFunctionPolicy, IdentityAssemblyIssue,
+    IdentityAssemblyObservation,
 };
 
 // Distinct fixed-C leaf ABI preparation, not an admission or JSON reader.
 #[path = "identity_assembly_abi.rs"]
 mod identity_assembly_abi;
 pub(super) use identity_assembly_abi::{
-    IdentityAssemblyAbiCommitment, IdentityAssemblyAbiPreparation,
-    IdentityAssemblyAbiObservation, IdentityAssemblyAbiFunction,
-    IdentityAssemblyAbiFunctionOutcome, SelectedLineageDeclaration,
+    IdentityAssemblyAbiCommitment, IdentityAssemblyAbiFunction, IdentityAssemblyAbiFunctionOutcome,
+    IdentityAssemblyAbiObservation, IdentityAssemblyAbiPreparation, SelectedLineageDeclaration,
 };
 
 /// Seal caller-held original outputs/order/floors before current observations.
@@ -99,8 +110,13 @@ pub(super) fn hold_configured_assembly_action<'f>(
     target: o_lang::ocore::Target,
 ) -> std::result::Result<ConfiguredAssemblyCommitment<'f>, String> {
     ConfiguredAssemblyCommitment::seal(
-        source_recipe::order_producer_registry().as_bytes(), producer, action_selector,
-        original_action, required, occurrences, target,
+        source_recipe::order_producer_registry().as_bytes(),
+        producer,
+        action_selector,
+        original_action,
+        required,
+        occurrences,
+        target,
     )
 }
 
@@ -945,7 +961,6 @@ struct VerifiedLineageModule {
     mir_sha256: String,
 }
 
-
 impl VerifiedLineageModule {
     // Private typed retention, shared by the legacy lineage and distinct mixed
     // structural cohort. This does not construct source/ABI admission.
@@ -955,7 +970,10 @@ impl VerifiedLineageModule {
         if serde_json::to_value(&decoded)? != serde_json::to_value(module)? {
             bail!("retained parsed module differs from exact verified lineage MIR");
         }
-        Ok(Self { module: module.clone(), mir_sha256: digest(mir) })
+        Ok(Self {
+            module: module.clone(),
+            mir_sha256: digest(mir),
+        })
     }
 }
 
@@ -2140,7 +2158,8 @@ pub(crate) use mixed_runtime_delivery::compile_runtime_mixed_diagnostic;
 
 pub(super) use mixed_llvm_import::MixedIncompleteImportedCohort;
 pub(super) fn prepare_incomplete_mixed_llvm(
-    session:MixedDiagnosticSession,output:&std::path::Path,
-)->MixedIncompleteImportedCohort {
-    mixed_llvm_import::prepare_diagnostic_session(session,output)
+    session: MixedDiagnosticSession,
+    output: &std::path::Path,
+) -> MixedIncompleteImportedCohort {
+    mixed_llvm_import::prepare_diagnostic_session(session, output)
 }

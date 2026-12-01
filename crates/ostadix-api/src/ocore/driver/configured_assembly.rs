@@ -202,7 +202,6 @@ pub fn construct_configured_assembly(
     })
 }
 
-
 /// Construct through the same held-input boundary as machine-unit output, then
 /// plan the exact constructed unit without serializing and reopening it.
 ///
@@ -233,7 +232,6 @@ pub fn plan_configured_assembly(
     })
 }
 
-
 /// Plan the same constructed unit with independently caller-held typed initial
 /// CIE facts. They are forwarded to the existing explicit-CIE planner without
 /// defaults or derivation from fresh output. Its complete body/map/profile
@@ -253,9 +251,7 @@ pub fn plan_configured_assembly_with_initial_cies(
     >,
 ) -> Result<crate::ocore::native_machine_emit::MachineAssemblyPlan, Diagnostic> {
     #[cfg(unix)]
-    let result = native::plan_with_initial_cies(
-        configured, descriptor, sha, target, initial_cies,
-    );
+    let result = native::plan_with_initial_cies(configured, descriptor, sha, target, initial_cies);
     #[cfg(not(unix))]
     let result: Result<crate::ocore::native_machine_emit::MachineAssemblyPlan, String> = {
         let _ = (configured, descriptor, sha, target, initial_cies);
@@ -687,12 +683,16 @@ mod native {
                 &held.inputs[checked.inventory].raw,
                 &held.inputs[checked.configured].raw,
                 target,
-            ).map_err(|failure| serde_json::json!({
-                "format":"ocore-configured-machine-unit-plan-failure-v1",
-                "qualification":false,
-                "source_or_native_admission":false,
-                "failure":failure,
-            }).to_string())
+            )
+            .map_err(|failure| {
+                serde_json::json!({
+                    "format":"ocore-configured-machine-unit-plan-failure-v1",
+                    "qualification":false,
+                    "source_or_native_admission":false,
+                    "failure":failure,
+                })
+                .to_string()
+            })
         })
     }
 
@@ -714,12 +714,16 @@ mod native {
                 &held.inputs[checked.configured].raw,
                 target,
                 initial_cies,
-            ).map_err(|failure| serde_json::json!({
-                "format":"ocore-configured-machine-unit-plan-failure-v1",
-                "qualification":false,
-                "source_or_native_admission":false,
-                "failure":failure,
-            }).to_string())
+            )
+            .map_err(|failure| {
+                serde_json::json!({
+                    "format":"ocore-configured-machine-unit-plan-failure-v1",
+                    "qualification":false,
+                    "source_or_native_admission":false,
+                    "failure":failure,
+                })
+                .to_string()
+            })
         })
     }
 
@@ -737,12 +741,16 @@ mod native {
                 &held.inputs[checked.inventory].raw,
                 &held.inputs[checked.configured].raw,
                 target,
-            ).map_err(|failure| serde_json::json!({
-                "format":"ocore-configured-machine-unit-plan-failure-v1",
-                "qualification":false,
-                "source_or_native_admission":false,
-                "failure":failure,
-            }).to_string())?;
+            )
+            .map_err(|failure| {
+                serde_json::json!({
+                    "format":"ocore-configured-machine-unit-plan-failure-v1",
+                    "qualification":false,
+                    "source_or_native_admission":false,
+                    "failure":failure,
+                })
+                .to_string()
+            })?;
             let errors = held.guards();
             if !errors.is_empty() {
                 return Err(errors.join("; "));
@@ -884,14 +892,17 @@ mod native {
                 configured_assembly:&held.inputs[ci].raw,syntax_selection:syntax_floor.selection(),syntax_inventory_json:syntax_floor.inventory_json(),
                 unit_selection:&unit_selection,unit_inventory_json:&held.inputs[ui].raw,body_floors:&floors,target,
             }).map_err(|failure|{let f=*failure;serde_json::json!({"format":"ocore-configured-machine-unit-construction-failure-v1","qualification":false,"inputs":f.inputs,"records":f.records,"bodies":f.bodies,"issues":f.issues}).to_string()})?;
-            consume(&mut held, ConstructedAssembly {
-                selected,
-                syntax_floor,
-                configured: ci,
-                inventory: ui,
-                selection: unit_selection,
-                constructed,
-            })
+            consume(
+                &mut held,
+                ConstructedAssembly {
+                    selected,
+                    syntax_floor,
+                    configured: ci,
+                    inventory: ui,
+                    selection: unit_selection,
+                    constructed,
+                },
+            )
         })();
         let mut errors = vec![];
         if let Err(e) = &body {
