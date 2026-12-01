@@ -14,13 +14,14 @@ pub mod driver;
 pub mod hir;
 pub mod lexer;
 pub mod mir;
+pub mod mir_file;
 pub mod native_interpret;
 pub mod parser;
 pub mod typeck;
 
 pub use driver::{
-    compile, compile_with_function_sections, compile_with_object_sections, CompileOptions,
-    CompileOutput, EmitKind,
+    compile, compile_mir_file, compile_with_function_sections, compile_with_object_sections,
+    CompileOptions, CompileOutput, EmitKind,
 };
 
 include!("native_core.rs");

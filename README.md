@@ -28,11 +28,10 @@ The first two are [recorded semantic witnesses](benchmarks/fidelity/README.md), 
 | Boot the development system | [Boot guide](boot/README.md), [qualified package profile](docs/OKERNEL_PACKAGE_BOOT.md) |
 | Inspect validation | [CI posture](docs/CI_POSTURE.md), [test/reference guide](docs/REFERENCE.md#running-the-tests), [historical results](docs/REFERENCE.md#validation-at-the-historical-audited-master) |
 | Evaluate the research | [New focused note](docs/research/fidelity-boundaries.md), [existing technical whitepaper](Ostadix-lang_Technical_Whitepaper.pdf), [whitepaper source](docs/Ostadix-lang_Technical_Whitepaper.tex) |
-| Understand development and credit | [AI-assisted development disclosure](docs/AI_ASSISTED_DEVELOPMENT.md), [contribution policy](CONTRIBUTING.md), [development credit](docs/COMMIT_AUTHORS.md) |
 
 ## Run a document
 
-From the checkout, install the minimal hosted tools and run the example. See the [quickstart](docs/REFERENCE.md#quickstart) for other installation profiles.
+From the checkout, install the minimal hosted tools and run the example.
 
 ```sh
 ./install minimal
@@ -41,6 +40,8 @@ o check examples/literate_report.O
 o plan examples/literate_report.O --json
 O examples/literate_report.O "$PWD/backends" > report.md
 ```
+
+Use `./install runtime --verify` for the four core commands and the MCP server. Preview the full installation with `./install full --dry-run`. Both entry points accept the existing flags, including `./setup.sh -y --minimal`. Run `./install --help` for the complete list.
 
 Checking parses; planning inspects; the final command executes. The example requires Python 3. Use `o capabilities` and `o guide` for the compiled command catalog; an advertised command or installed executable is not proof of runtime health or execution admission.
 
@@ -57,6 +58,42 @@ Public validation claims are scoped to named commands, source identities, enviro
 
 The canonical repository is [lostadi/OSTADIX](https://github.com/lostadi/OSTADIX); [lostadi/ostadix-BM](https://github.com/lostadi/ostadix-BM) is another development line of the same system. Identify artifacts by repository and exact commit, not package version alone. Maintainer: Lee Daghlar Ostadi.
 
+## Typed identities in O-core
+
+O-core can distinguish values that share the same integer representation.
+`@transparent` lets a one-field integer structure pass through internal calls;
+`@opaque` keeps construction and field access in its defining module. The
+structure retains its identity through copies, storage and callbacks. External
+C, syscall, assembly and wire adapters keep primitive signatures. Runtime
+checks still decide whether an object is live, belongs to the caller and grants
+the requested rights.
+
+The compiler corpus runs x86-64 code on Linux and executes AArch64 and RV64GC
+code through user-mode QEMU. The
+[language reference](docs/OCORE.md) defines the rules; the
+[implementation guide](docs/OCORE_TYPED_LIFECYCLE_PLAN.md) tracks the O10,
+capability and memory-view migrations, their execution evidence and remaining
+guest qualification. Array-bounds checking is a separate language change.
+
+Ordinary array indexing now checks bounds before access. It also checks an
+assignment target before evaluating the right-hand side, and evaluates the
+base and index once. Negative indices, address overflow and one-past array
+addresses trap. Unsafe raw-pointer indexing keeps its existing behavior. The
+[array receipts](evidence/ocore-typed-lifecycle-20261118/arrays/README.md)
+separate native checks from kernel and guest qualification.
+
+Checks in explicitly placed functions stay in that function's executable
+section. The native gate maps the shared helper without execute permission
+and requires the placed function to return or take its own bounds trap.
+
+The runtime pilot separates O10 domain generations from namespace transport
+and session epochs. Capability transfer and request-bound memory views use
+owner-defined handle types at internal operation boundaries. The independent
+O10/namespace corpus executes production policy on all three ISAs; transfer
+and view gates run in the x86-64 QEMU kernel. Fresh AArch64 guest acceptance
+still needs its private fixtures. The [runtime receipts](evidence/ocore-typed-lifecycle-20261118/runtime/README.md)
+record that distinction and the tested source identities.
+
 ## License and citation
 
 The project uses the GNU Lesser General Public License v2.1 only (`LGPL-2.1-only`); see [LICENSE](LICENSE). Generated AOT build crates are `publish = false`. Their component-scoped Cargo metadata identifies the embedded Ostadix runtime as LGPL-2.1-only while marking embedded user or project inputs as retaining the licensing attached to their source; it does not declare one license for the mixed generated package.
@@ -65,7 +102,7 @@ The project uses the GNU Lesser General Public License v2.1 only (`LGPL-2.1-only
 
 DOI `10.5281/zenodo.21544345` identifies that existing preprint/package record ([Zenodo](https://doi.org/10.5281/zenodo.21544345)); it is not an archive of a tagged Ostadix-lang source release. Cite source separately: Version 0.4.0. Commit: `FULL_COMMIT_SHA_USED`. Repository: https://github.com/lostadi/OSTADIX.
 
-[CITATION.cff](CITATION.cff) keeps these objects distinct: the existing preprint/package DOI remains under `preferred-citation`; a separate DOI for a future tagged source release belongs in its top-level `doi` field. [Development and credit](docs/AI_ASSISTED_DEVELOPMENT.md) explains AI assistance and maintainer publication identity.
+[CITATION.cff](CITATION.cff) keeps these objects distinct: the existing preprint/package DOI remains under `preferred-citation`; a separate DOI for a future tagged source release belongs in its top-level `doi` field.
 
 <details>
 <summary>Compatibility links for the former full README</summary>

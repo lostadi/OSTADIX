@@ -50,6 +50,26 @@
       ]
     },
     {
+      "id": "benchmark-graalvm_compare",
+      "category": "benchmark",
+      "reason": "Benchmark semantics and evaluator requirements are owned by the named benchmark harness.",
+      "coverage": [
+        {
+          "path": "benchmarks/graalvm_compare/run.py",
+          "kind": "runtime",
+          "conditions": "Python and Node backends plus a GraalVM JDK required; results are preliminary and w5_nan records a known NaN crossing failure, not a parser failure."
+        }
+      ],
+      "sources": [
+        "benchmarks/graalvm_compare/ostadix/w1_handoff.O",
+        "benchmarks/graalvm_compare/ostadix/w2_compute.O",
+        "benchmarks/graalvm_compare/ostadix/w3_data.O",
+        "benchmarks/graalvm_compare/ostadix/w4_fidelity.O",
+        "benchmarks/graalvm_compare/ostadix/w5_nan.O",
+        "benchmarks/graalvm_compare/pack.O"
+      ]
+    },
+    {
       "id": "benchmark-hgraph_hosted",
       "category": "benchmark",
       "reason": "Benchmark semantics and evaluator requirements are owned by the named benchmark harness.",
@@ -163,6 +183,7 @@
         "examples/sql_python_sql.O",
         "examples/sql_select.O",
         "examples/trailing_expr.O",
+        "examples/voice_hello.O",
         "examples/wasm_hello.O",
         "examples/webassembly_hello.O"
       ]
@@ -294,7 +315,9 @@
         "ocore/kernel/world_value_semantics.oc",
         "ocore/kernel/world_value_semantics_stub.oc",
         "ocore/kernel/x86_64/boot_info.oc",
-        "ocore/kernel/x86_64/boot_info_stub.oc"
+        "ocore/kernel/x86_64/boot_info_stub.oc",
+        "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+        "ocore/kernel/x86_64/m3_typed_transfer_stub.oc"
       ]
     },
     {
@@ -594,7 +617,8 @@
         }
       ],
       "sources": [
-        "tests/fixtures/ocore_native_equivalence.oc"
+        "tests/fixtures/ocore_native_equivalence.oc",
+        "tests/fixtures/ocore_native_wrapper_client.oc"
       ]
     },
     {
@@ -1220,6 +1244,37 @@
         "evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/final-source/ocore/runtime/aarch64/unified_world.oc",
         "evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/source/ocore/runtime/aarch64/kernel_world_9p.oc",
         "evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/source/ocore/runtime/aarch64/unified_world.oc"
+      ]
+    },
+    {
+      "id": "ocore-lifecycle-identity",
+      "category": "runtime-module",
+      "reason": "Nominal O10 and namespace identities preserve separate numeric policies and primitive boundaries.",
+      "coverage": [
+        {
+          "path": "scripts/check_ocore_lifecycle_identity.py",
+          "kind": "runtime",
+          "conditions": "Requires a candidate ocorec, Clang/LLD and every canonical native target runner; actual constructor, layout and crossed-domain checks."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/common/lifecycle_identity.oc",
+        "tests/fixtures/ocore_lifecycle_identity.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-array-bounds",
+      "category": "fixture",
+      "reason": "Checked ordinary array indexing uses a typed MIR address operation; native fixtures exercise bounds, overflow and evaluation order.",
+      "coverage": [
+        {
+          "path": "scripts/check_ocore_array_bounds.py",
+          "kind": "runtime",
+          "conditions": "Requires the current compiler, Clang/LLD and all canonical target runners; isolated real traps and side effects, no diagnostic partial qualification."
+        }
+      ],
+      "sources": [
+        "tests/fixtures/ocore_array_bounds.oc"
       ]
     }
   ],

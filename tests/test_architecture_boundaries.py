@@ -116,6 +116,9 @@ def write_minimal_tree(root: Path) -> None:
             'mod wide_volatile { include!("native_wide_volatile_codegen.rs"); }\n'
             'mod vector { include!("native_vector_codegen.rs"); }\n'
         ),
+        "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs": (
+            'pub mod inventory { include!("native_machine_asm_reader_inventory.rs"); }\n'
+        ),
         "crates/ostadix-api/src/world/mod.rs": "pub use crate::resource_identity as identity;\n",
     }
     for relative, source in facade_sources.items():
@@ -221,6 +224,61 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             edges, sum(len(root["allowed_dependencies"]) for root in manifest["root"])
         )
 
+    def test_configured_inventory_ordinary_source_retains_root_dependency_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_minimal_tree(root)
+            reader = root / "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs"
+            flat_inventory = root / "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs"
+            inventory = root / "crates/ostadix-api/src/ocore/native_machine_asm_reader/inventory.rs"
+            self.assertEqual(
+                reader.read_text(),
+                'pub mod inventory { include!("native_machine_asm_reader_inventory.rs"); }\n',
+            )
+            self.assertEqual(flat_inventory.read_text(), "pub struct Boundary;\n")
+            self.assertFalse(inventory.exists())
+            manifest_path = root / "ci/architecture-roots.toml"
+            original_manifest = manifest_path.read_text(encoding="utf-8")
+            before_policy = tomllib.loads(original_manifest)
+            expected_fragment = {
+                "path": "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs",
+                "owner": "ocore",
+                "included_from": "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs",
+                "module_path": ["ocore", "native_machine_asm_reader", "inventory"],
+            }
+            self.assertEqual(
+                [entry for entry in before_policy["compiled_fragment"]
+                 if entry["path"] == expected_fragment["path"]],
+                [expected_fragment],
+            )
+            # Model the alternate ordinary-child layout only in this fixture.
+            # Every other synthetic policy entry remains exactly selected.
+            fragment_entry = '[[compiled_fragment]]\npath = "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs"\nowner = "ocore"\nincluded_from = "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs"\nmodule_path = ["ocore", "native_machine_asm_reader", "inventory"]\n'
+            self.assertEqual(original_manifest.count(fragment_entry), 1)
+            updated_manifest = original_manifest.replace(fragment_entry, "", 1)
+            expected_policy = dict(before_policy)
+            expected_policy["compiled_fragment"] = [
+                entry for entry in before_policy["compiled_fragment"]
+                if entry["path"] != expected_fragment["path"]
+            ]
+            self.assertEqual(tomllib.loads(updated_manifest), expected_policy)
+            manifest_path.write_text(updated_manifest, encoding="utf-8")
+            reader.write_text("pub mod inventory;\n", encoding="utf-8")
+            inventory.parent.mkdir(parents=True)
+            inventory.write_text(flat_inventory.read_text(), encoding="utf-8")
+            flat_inventory.unlink()
+            self.assertEqual(reader.read_text(), "pub mod inventory;\n")
+            self.assertFalse(flat_inventory.exists())
+            self.assertEqual(inventory.read_text(), "pub struct Boundary;\n")
+            self.assertEqual(tomllib.loads(manifest_path.read_text()), expected_policy)
+            baseline = run_checker(root)
+            self.assertEqual(baseline.returncode, 0, baseline.stderr)
+            forbidden = "use crate::executor::Boundary;\n"
+            inventory.write_text(forbidden, encoding="utf-8")
+            self.assertEqual(inventory.read_text(), forbidden)
+            result = run_checker(root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("root edge `ocore -> executor` is not declared", result.stderr)
     def test_manifest_inventories_every_current_root_edge_override_and_facade(self) -> None:
         manifest = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
         roots = manifest["root"]
@@ -259,6 +317,12 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                     "owner": "ocore",
                     "included_from": "crates/ostadix-api/src/ocore/native_codegen.rs",
                     "module_path": ["ocore", "native_codegen", "float_layout"],
+                },
+                {
+                    "path": "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs",
+                    "owner": "ocore",
+                    "included_from": "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs",
+                    "module_path": ["ocore", "native_machine_asm_reader", "inventory"],
                 },
                 {
                     "path": "crates/ostadix-api/src/ocore/native_variadic_codegen.rs",
@@ -1023,7 +1087,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
     def test_fragment_children_cannot_redirect_or_escape_declared_module_identity(self) -> None:
         for replacement, expected in (
             ('#[path = "../parser.rs"]\nmod common;', "must use its declared same-directory"),
-            ('mod common;', "must use its declared same-directory"),
+            ('#[path = "native_abi.rs"]\nmod common;', "must use its declared same-directory"),
             ('#[path = "common.rs"]\nmod renamed;', "expected declared children"),
         ):
             with self.subTest(replacement=replacement), tempfile.TemporaryDirectory() as directory:
@@ -1034,6 +1098,173 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                 result = run_checker(root)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(expected, result.stderr)
+
+    def test_fragment_ordinary_child_cannot_hide_conditional_second_declaration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_minimal_tree(root)
+            fragment = root / "crates/ostadix-api/src/ocore/native_core.rs"
+            declaration = '#[path = "common.rs"]\nmod common;'
+            original = fragment.read_text()
+            self.assertEqual(original.count(declaration), 1)
+            replacement = (
+                "mod common;\n"
+                '#[cfg_attr(feature = "fragment_alias", path = "common.rs")]\n'
+                "mod common;"
+            )
+            fragment.write_text(original.replace(declaration, replacement, 1))
+            current = fragment.read_text()
+            self.assertEqual(current.count("mod common;"), 2)
+            self.assertIn(replacement, current)
+            self.assertTrue((fragment.parent / "common.rs").is_file())
+            result = run_checker(root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(
+                "compiled-fragment child \x60common\x60 has a conditional #[cfg_attr(path)] source",
+                result.stderr,
+            )
+
+    def test_fragment_conditional_child_source_cannot_be_silently_skipped(self) -> None:
+        for condition in ('feature = "fragment_alias"', "all()"):
+            with self.subTest(condition=condition), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_minimal_tree(root)
+                fragment = root / "crates/ostadix-api/src/ocore/native_core.rs"
+                declaration = '#[path = "common.rs"]\nmod common;'
+                original = fragment.read_text()
+                self.assertEqual(original.count(declaration), 1)
+                replacement = f'#[cfg_attr({condition}, path = "common.rs")]\nmod common;'
+                fragment.write_text(original.replace(declaration, replacement, 1))
+                current = fragment.read_text()
+                self.assertEqual(current.count("mod common;"), 1)
+                self.assertIn(replacement, current)
+                self.assertTrue((fragment.parent / "common.rs").is_file())
+                result = run_checker(root)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(
+                    "compiled-fragment child \x60common\x60 has a conditional #[cfg_attr(path)] source",
+                    result.stderr,
+                )
+
+    def test_fragment_declared_ordinary_child_uses_conventional_source(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_minimal_tree(root)
+            fragment = root / "crates/ostadix-api/src/ocore/native_core.rs"
+            original = fragment.read_text()
+            declaration = '#[path = "common.rs"]\nmod common;'
+            self.assertEqual(original.count(declaration), 1)
+            fragment.write_text(original.replace(declaration, "mod common;", 1))
+            self.assertNotIn(declaration, fragment.read_text())
+            self.assertIn("mod common;", fragment.read_text())
+            self.assertTrue((fragment.parent / "common.rs").is_file())
+            result = run_checker(root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_fragment_ordinary_child_cannot_omit_its_declared_source(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_minimal_tree(root)
+            fragment = root / "crates/ostadix-api/src/ocore/native_core.rs"
+            declaration = '#[path = "common.rs"]\nmod common;'
+            original = fragment.read_text()
+            self.assertEqual(original.count(declaration), 1)
+            fragment.write_text(original.replace(declaration, "mod common;", 1))
+            child = fragment.parent / "common.rs"
+            self.assertTrue(child.is_file())
+            child.unlink()
+            self.assertFalse(child.exists())
+            self.assertIn("mod common;", fragment.read_text())
+            result = run_checker(root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(
+                "child \x60common\x60 must use its declared same-directory source and module identity",
+                result.stderr,
+            )
+
+    def test_fragment_ordinary_child_retains_root_dependency_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_minimal_tree(root)
+            fragment = root / "crates/ostadix-api/src/ocore/native_core.rs"
+            declaration = '#[path = "common.rs"]\nmod common;'
+            original = fragment.read_text()
+            self.assertEqual(original.count(declaration), 1)
+            fragment.write_text(original.replace(declaration, "mod common;", 1))
+            child = fragment.parent / "common.rs"
+            forbidden = "use crate::executor::Boundary;\n"
+            child.write_text(forbidden)
+            self.assertEqual(child.read_text(), forbidden)
+            self.assertIn("mod common;", fragment.read_text())
+            result = run_checker(root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("root edge \x60ocore -> executor\x60 is not declared", result.stderr)
+
+    def test_fragment_ordinary_child_retains_duplicate_ownership_checks(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_minimal_tree(root)
+            fragment = root / "crates/ostadix-api/src/ocore/native_core.rs"
+            declaration = '#[path = "common.rs"]\nmod common;'
+            original = fragment.read_text()
+            self.assertEqual(original.count(declaration), 1)
+            fragment.write_text(original.replace(declaration, "mod common;", 1))
+            parent = fragment.parent / "mod.rs"
+            parent.write_text(parent.read_text() + "mod common;\n")
+            self.assertEqual(parent.read_text().count("mod common;"), 1)
+            self.assertIn("mod common;", fragment.read_text())
+            result = run_checker(root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(
+                "child \x60common\x60 also has conventional ownership", result.stderr
+            )
+
+    def test_fragment_ordinary_child_requires_supported_include_context(self) -> None:
+        for included_from, include in (
+            (
+                "crates/ostadix-api/src/ocore/native_codegen.rs",
+                'include!("native_core.rs");\n',
+            ),
+            (
+                "crates/ostadix-api/src/placement/mod.rs",
+                'include!("../ocore/native_core.rs");\n',
+            ),
+        ):
+            with self.subTest(included_from=included_from), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                write_minimal_tree(root)
+                fragment = root / "crates/ostadix-api/src/ocore/native_core.rs"
+                declaration = '#[path = "common.rs"]\nmod common;'
+                original = fragment.read_text()
+                self.assertEqual(original.count(declaration), 1)
+                fragment.write_text(original.replace(declaration, "mod common;", 1))
+                old_parent = fragment.parent / "mod.rs"
+                old_include = 'include!("native_core.rs");\n'
+                self.assertEqual(old_parent.read_text().count(old_include), 1)
+                old_parent.write_text(old_parent.read_text().replace(old_include, "", 1))
+                new_parent = root / included_from
+                new_parent.write_text(new_parent.read_text() + include)
+                self.assertIn(include, new_parent.read_text())
+                manifest = root / "ci/architecture-roots.toml"
+                old_owner = (
+                    'path = "crates/ostadix-api/src/ocore/native_core.rs"\n'
+                    'owner = "ocore"\n'
+                    'included_from = "crates/ostadix-api/src/ocore/mod.rs"'
+                )
+                old = manifest.read_text()
+                self.assertEqual(old.count(old_owner), 1)
+                new_owner = old_owner.replace(
+                    'included_from = "crates/ostadix-api/src/ocore/mod.rs"',
+                    f'included_from = "{included_from}"',
+                )
+                manifest.write_text(old.replace(old_owner, new_owner, 1))
+                self.assertIn(new_owner, manifest.read_text())
+                result = run_checker(root)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(
+                    "ordinary child \x60common\x60 requires a same-directory mod.rs include site",
+                    result.stderr,
+                )
 
     def test_fragment_child_dependencies_and_duplicate_ownership_remain_checked(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

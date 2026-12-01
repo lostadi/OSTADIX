@@ -68,19 +68,16 @@
 <td>Evaluate the research</td>
 <td><a href="docs/research/fidelity-boundaries.md">New focused note</a>, <a href="Ostadix-lang_Technical_Whitepaper.pdf">existing technical whitepaper</a>, <a href="docs/Ostadix-lang_Technical_Whitepaper.tex">whitepaper source</a></td>
 </tr>
-<tr>
-<td>Understand development and credit</td>
-<td><a href="docs/AI_ASSISTED_DEVELOPMENT.md">AI-assisted development disclosure</a>, <a href="CONTRIBUTING.md">contribution policy</a>, <a href="docs/COMMIT_AUTHORS.md">development credit</a></td>
-</tr>
 </tbody></table>
 <h2>Run a document</h2>
-<p>From the checkout, install the minimal hosted tools and run the example. See the <a href="docs/REFERENCE.md#quickstart">quickstart</a> for other installation profiles.</p>
+<p>From the checkout, install the minimal hosted tools and run the example.</p>
 <pre><code class="language-sh">./install minimal
 . &quot;$HOME/.config/ostadix/env.sh&quot;
 o check examples/literate_report.O
 o plan examples/literate_report.O --json
 O examples/literate_report.O &quot;$PWD/backends&quot; &gt; report.md
 </code></pre>
+<p>Use <code>./install runtime --verify</code> for the four core commands and the MCP server. Preview the full installation with <code>./install full --dry-run</code>. Both entry points accept the existing flags, including <code>./setup.sh -y --minimal</code>. Run <code>./install --help</code> for the complete list.</p>
 <p>Checking parses; planning inspects; the final command executes. The example requires Python 3. Use <code>o capabilities</code> and <code>o guide</code> for the compiled command catalog; an advertised command or installed executable is not proof of runtime health or execution admission.</p>
 <p>The <a href="docs/REFERENCE.md">complete preserved reference</a> retains the former guide
 and its dated evidence. The current contract distinguishes present behavior.</p>
@@ -89,11 +86,41 @@ and its dated evidence. The current contract distinguishes present behavior.</p>
 <p>The JavaScript profile is stateless: a persistent proxy does not imply a persistent Node.js environment. Hosted original engines, selected original components lowered through O-core, and complete original-runtime/compiler lowering are separate milestones. Full cross-ISA semantic equivalence remains incomplete. The integrated boot profile uses original Linux as guest code under an O-core monitor; emulated boots do not qualify physical hardware or establish full Linux/Plan 9 kernel lowering.</p>
 <p>Public validation claims are scoped to named commands, source identities, environments, prerequisites and retained results. <a href="docs/REFERENCE.md#validation-at-the-historical-audited-master">Historical logs</a> are dated observations; a workflow badge or source inventory does not establish that every current gate passes. See <a href="docs/CLAIMS.md">current claims</a> and the <a href="docs/CURRENT_CONTRACT.md#capability-matrix">matrix</a> before relying on an advanced surface.</p>
 <p>The canonical repository is <a href="https://github.com/lostadi/OSTADIX">lostadi/OSTADIX</a>; <a href="https://github.com/lostadi/ostadix-BM">lostadi/ostadix-BM</a> is another development line of the same system. Identify artifacts by repository and exact commit, not package version alone. Maintainer: Lee Daghlar Ostadi.</p>
+<h2>Typed identities in O-core</h2>
+<p>O-core can distinguish values that share the same integer representation.
+<code>@transparent</code> lets a one-field integer structure pass through internal calls;
+<code>@opaque</code> keeps construction and field access in its defining module. The
+structure retains its identity through copies, storage and callbacks. External
+C, syscall, assembly and wire adapters keep primitive signatures. Runtime
+checks still decide whether an object is live, belongs to the caller and grants
+the requested rights.</p>
+<p>The compiler corpus runs x86-64 code on Linux and executes AArch64 and RV64GC
+code through user-mode QEMU. The
+<a href="docs/OCORE.md">language reference</a> defines the rules; the
+<a href="docs/OCORE_TYPED_LIFECYCLE_PLAN.md">implementation guide</a> tracks the O10,
+capability and memory-view migrations, their execution evidence and remaining
+guest qualification. Array-bounds checking is a separate language change.</p>
+<p>Ordinary array indexing now checks bounds before access. It also checks an
+assignment target before evaluating the right-hand side, and evaluates the
+base and index once. Negative indices, address overflow and one-past array
+addresses trap. Unsafe raw-pointer indexing keeps its existing behavior. The
+<a href="evidence/ocore-typed-lifecycle-20261118/arrays/README.md">array receipts</a>
+separate native checks from kernel and guest qualification.</p>
+<p>Checks in explicitly placed functions stay in that function&#39;s executable
+section. The native gate maps the shared helper without execute permission
+and requires the placed function to return or take its own bounds trap.</p>
+<p>The runtime pilot separates O10 domain generations from namespace transport
+and session epochs. Capability transfer and request-bound memory views use
+owner-defined handle types at internal operation boundaries. The independent
+O10/namespace corpus executes production policy on all three ISAs; transfer
+and view gates run in the x86-64 QEMU kernel. Fresh AArch64 guest acceptance
+still needs its private fixtures. The <a href="evidence/ocore-typed-lifecycle-20261118/runtime/README.md">runtime receipts</a>
+record that distinction and the tested source identities.</p>
 <h2>License and citation</h2>
 <p>The project uses the GNU Lesser General Public License v2.1 only (<code>LGPL-2.1-only</code>); see <a href="LICENSE">LICENSE</a>. Generated AOT build crates are <code>publish = false</code>. Their component-scoped Cargo metadata identifies the embedded Ostadix runtime as LGPL-2.1-only while marking embedded user or project inputs as retaining the licensing attached to their source; it does not declare one license for the mixed generated package.</p>
 <h3>How to cite</h3>
 <p>DOI <code>10.5281/zenodo.21544345</code> identifies that existing preprint/package record (<a href="https://doi.org/10.5281/zenodo.21544345">Zenodo</a>); it is not an archive of a tagged Ostadix-lang source release. Cite source separately: Version 0.4.0. Commit: <code>FULL_COMMIT_SHA_USED</code>. Repository: <a href="https://github.com/lostadi/OSTADIX">https://github.com/lostadi/OSTADIX</a>.</p>
-<p><a href="CITATION.cff">CITATION.cff</a> keeps these objects distinct: the existing preprint/package DOI remains under <code>preferred-citation</code>; a separate DOI for a future tagged source release belongs in its top-level <code>doi</code> field. <a href="docs/AI_ASSISTED_DEVELOPMENT.md">Development and credit</a> explains AI assistance and maintainer publication identity.</p>
+<p><a href="CITATION.cff">CITATION.cff</a> keeps these objects distinct: the existing preprint/package DOI remains under <code>preferred-citation</code>; a separate DOI for a future tagged source release belongs in its top-level <code>doi</code> field.</p>
 <details>
 <summary>Compatibility links for the former full README</summary><p>All former section headings remain addressable here and link to the preserved full reference. The <a href="docs/readme-link-map.json">machine-readable map</a> records their original lines and destination anchors.</p>
 <ul>

@@ -541,7 +541,7 @@ install_system_deps() {
             append_unique debian_packages grub-efi-amd64-bin mtools ovmf xorriso
           fi
           if $WITH_HOSTED_RUNTIMES; then
-            append_unique debian_packages nodejs npm ruby racket ghc ocaml sbcl mono-devel octave wabt default-jdk-headless python3-matplotlib
+            append_unique debian_packages nodejs ruby racket ghc ocaml sbcl mono-devel octave wabt default-jdk-headless python3-matplotlib
           fi
           if $WITH_GUEST_TOOLS; then
             append_unique debian_packages qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils gzip xz-utils zstd xorriso cpio squashfs-tools
@@ -553,7 +553,25 @@ install_system_deps() {
             append_unique debian_packages snapd
           fi
           run_privileged apt-get update -qq
+          # NodeSource bundles npm; distro Node.js uses a separate package.
+          if $WITH_HOSTED_RUNTIMES; then
+            local nodejs_candidate=""
+            if has_cmd apt-cache; then
+              nodejs_candidate="$(LC_ALL=C apt-cache policy nodejs | awk '$1 == "Candidate:" {print $2}')"
+            elif ! $DRY_RUN; then
+              echo "Error: apt-cache is required to select Node.js packages." >&2
+              return 1
+            fi
+            case "$nodejs_candidate" in
+              *nodesource*) echo "  NodeSource selected: using its bundled npm." ;;
+              *) append_unique debian_packages npm ;;
+            esac
+          fi
           run_privileged apt-get install -y -qq --no-install-recommends "${debian_packages[@]}"
+          if $WITH_HOSTED_RUNTIMES; then
+            run_cmd /usr/bin/node --version
+            run_cmd env PATH=/usr/bin:/bin /usr/bin/npm --version
+          fi
           ;;
 
         arch)
@@ -797,6 +815,18 @@ install_hosted_runtime_extras() {
   if [[ "$PLATFORM" == "linux" && "$DISTRO" == "debian" ]] && \
       ! has_cmd wasmtime && ! has_cmd wasmer; then
     run_cmd cargo install --locked wasmtime-cli
+  fi
+}
+
+install_session_tools() {
+  # shpool keeps long builds and agent sessions alive across disconnects without
+  # tmux's key traps. Linux only; it installs into the cargo bin directory.
+  if ${MINIMAL} || ${RUNTIME_ONLY} || [[ "${PLATFORM}" != "linux" ]]; then
+    return
+  fi
+  if ! has_cmd shpool && [[ ! -x "${CARGO_BIN_DIR}/shpool" ]]; then
+    run_cmd cargo install --locked shpool || \
+      echo "Warning: shpool install failed; continuing without it." >&2
   fi
 }
 
@@ -1498,6 +1528,16 @@ _ostadix_prepend_path() {
     *) PATH="$1:$PATH" ;;
   esac
 }
+# Put this directory first even when it is already present later. O admits
+# the first python3 on PATH. A no-op prepend left Homebrew's python3 ahead
+# after the rest of the shell rc ran.
+_ostadix_prefer_path() {
+  PATH=":$PATH:"
+  PATH="${PATH//:$1:/:}"
+  PATH="${PATH#:}"
+  PATH="${PATH%:}"
+  PATH="$1${PATH:+:}$PATH"
+}
 _ostadix_prepend_path "$O_LANG_ROOT/target/release"
 _ostadix_prepend_path "${CARGO_HOME:-$HOME/.cargo}/bin"
 _ostadix_prepend_path "$HOME/.local/bin"
@@ -1508,7 +1548,7 @@ case "$_ostadix_python_command" in
   "$HOME/"*) _ostadix_python_default=false ;;
 esac
 if [ -z "${VIRTUAL_ENV:-}${CONDA_PREFIX:-}" ] && $_ostadix_python_default && [ -x "$OSTADIX_PYTHON_ENV/bin/python" ]; then
-  _ostadix_prepend_path "$OSTADIX_PYTHON_ENV/bin"
+  _ostadix_prefer_path "$OSTADIX_PYTHON_ENV/bin"
 fi
 unset _ostadix_python_command _ostadix_python_default
 for _ostadix_llvm_bin in \
@@ -1535,7 +1575,7 @@ if [ -z "${OCORE_LLD:-}" ]; then
   done
 fi
 unset _ostadix_llvm_bin _ostadix_lld
-unset -f _ostadix_prepend_path 2>/dev/null || true
+unset -f _ostadix_prepend_path _ostadix_prefer_path 2>/dev/null || true
 EOF
   printf 'if [ -z "${OSTADIX_GUESTS_DIR:-}" ]; then export OSTADIX_GUESTS_DIR=%q; fi\n' "$GUESTS_DIR"
 }
@@ -1822,6 +1862,7 @@ if $WINDOWS_RERUN_REQUIRED; then
 fi
 install_rust
 install_hosted_runtime_extras
+install_session_tools
 if ! $SKIP_SYSTEM_PACKAGES; then install_ubuntu_vm_tools; fi
 
 export PATH="$CARGO_BIN_DIR:$PATH"

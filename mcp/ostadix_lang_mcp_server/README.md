@@ -2,8 +2,8 @@
 
 Stdio and Streamable HTTP MCP server for **Ostadix-lang / O-lang**. Supply a complete `.O`
 computation to `o_execute`, or pass an existing program/project path. The
-21-tool surface also supports toolchain discovery, task guides, full native
-command arguments, and concurrent or interactive jobs.
+24-tool surface also supports non-code claims, Lean 4 proof verification, toolchain discovery,
+task guides, full native command arguments, and concurrent or interactive jobs.
 The server supplies an **absolute** `O_BACKENDS_DIR`, so relative `backends`
 and bare `$O_BACKENDS_DIR` splice mistakes do not break runs.
 
@@ -14,7 +14,7 @@ provenance, platform-specific bundles, and the opt-in watcher resource contract.
 ## URL connectors
 
 Run `ostadix-mcp --transport http --token-file /path/to/token` to serve the same
-21 tools at `http://127.0.0.1:8787/mcp`. Clients send `Authorization: Bearer TOKEN`.
+24 tools at `http://127.0.0.1:8787/mcp`. Clients send `Authorization: Bearer TOKEN`.
 Use `--bind` to select the listener and `--allowed-host` for your public HTTPS
 hostname. Explicit `--allow-unauthenticated` supports an authentication gateway
 or clients using no authentication. This endpoint grants the same execution
@@ -34,8 +34,9 @@ HTTP negotiates the initialized MCP lifecycle through `2025-11-25`; it does not
 advertise sessionless protocol support. Each session owns its jobs and intent
 handles. Clients must retain `Mcp-Session-Id` and the negotiated
 `MCP-Protocol-Version` on subsequent requests. DELETE ends that session and
-cancels its jobs. The default inactivity expiry is one hour; configure
-`--session-timeout-secs` (zero disables expiry) for long-running workloads.
+cancels its jobs. Configure `--session-timeout-secs` to opt into an inactivity
+expiry. The default is zero
+(no expiry), so long-running workloads keep their MCP session.
 Server shutdown or upgrade cancels jobs and invalidates sessions. `/healthz`
 is a public liveness response without environment details. Browser origins are
 denied unless listed by repeatable `--allowed-origin`; non-browser clients
@@ -51,6 +52,9 @@ introduced by this transport.
 | `o_operation` | Typed marked-operation lifecycle: describe, realizations, plan, explain, run, observe, replan; native JSON reports and retained job evidence, with execution only for explicit `action: run` |
 | `o_capabilities` | Search the command catalog, resolved executable availability, documentation paths, and related guide topics; optional `query` filters the inventory |
 | `o_guide` | Read the same task guide as human `o guide`; `topic` defaults to the overview, with operations/runtime/compiler/projects/mesh/core/live/capacity/device/agents guidance |
+| `o_lean_check` | Elaborate and type-check one complete Lean 4 module or existing file with a real `lean` executable; return exact source and toolchain identities without claiming proof verification |
+| `o_lean_verify` | Require named declarations to elaborate and pass Lean kernel checking, inspect each with `#print axioms`, reject `sorryAx` and disallowed dependencies, and return per-declaration evidence |
+| `o_claim` | Judge one non-code conclusion. `statement_verified` is true only when `formal` succeeds and the statement is exactly Lean's proposition. A paraphrase stays unverified. `citation` accepts only an exact excerpt and does not verify the statement. A bare statement stays `unproved` |
 | `o_cli` | Invoke a catalog command with its complete literal `args` array, optional cwd/env/stdin, timeout, background execution, and PTY |
 | `o_eval` | Evaluate inline `.O` through the installed interpreter, with per-call cwd/env/interpreter arguments and optional background execution or PTY |
 | `o_job_list` | List the jobs owned by this MCP session without waiting for running work |
@@ -69,10 +73,68 @@ introduced by this transport.
 | `o_search_run` | Run one strict leaf name from `<work>/search`, or bundled `examples/` when no external work tree exists; reject traversal and symlink escape |
 | `o_information_inspect` | Fixed, bounded `o-info head` inspection of one existing local Information V1 root; returns sanitized IDs/count, no state path or authority, and makes no logical/content/inode/mode/mtime change (atime untested) |
 
+## Lean 4 reasoning and proof verification
+
+`o_lean_check` and `o_lean_verify` locate `lean` on the MCP server's PATH.
+`OSTADIX_LEAN` may instead name an absolute executable path. Missing or broken
+Lean installations produce an error; neither tool substitutes a parser,
+natural-language rationale, or simulated verdict. Each call records the exact
+source SHA-256 and `lean --version` identity. Source is limited to 1 MiB and
+compiler execution has no default deadline. Omit `timeout_secs` or set it to
+zero for an unlimited wait; a positive value opts into a deadline. The fixed
+compiler-version diagnostic remains bounded.
+
+A check accepts exactly one complete `source` or existing `path`, with optional
+`cwd` for imports:
+
+```json
+{"source":"theorem two_eq_two : 2 = 2 := rfl"}
+```
+
+Successful `o_lean_check` means Lean elaborated and type-checked the module. It
+does not identify which declarations are proved or audit their assumptions.
+For a proof claim, name every declaration explicitly through `o_lean_verify`:
+
+```json
+{
+  "source": "theorem and_commutes (p q : Prop) : p ∧ q → q ∧ p := by\n  intro h\n  exact ⟨h.right, h.left⟩",
+  "declarations": ["and_commutes"],
+  "allowed_axioms": []
+}
+```
+
+Verification runs Lean with `--trust=0 --json`, appends bounded `#print axioms`
+commands to a private source snapshot, and requires exactly one structured
+report for every requested declaration. Non-JSON compiler output and duplicate
+or mismatched reports are rejected rather than interpreted as proof. The
+default allowlist contains `propext`, `Classical.choice`, and `Quot.sound`;
+`allowed_axioms: []` requires axiom-free proofs. Any `sorryAx` dependency is
+always rejected, even if a caller includes it in the allowlist. Unknown or
+malformed reports, compiler errors, timeouts, and disallowed dependencies fail
+closed. The result separates `checked` from `verified` and reports each
+declaration's actual and disallowed axioms.
+
+This is a fail-closed verification primitive for formalizable reasoning, not a
+proof that an English statement was formalized correctly or that every agent
+inference is logical. MCP clients should require `o_lean_verify` before calling
+a formal claim proved and retain `unproved` as the state after rejection or an
+unavailable checker. Lean compilation is not a sandbox: imported modules and
+compiler plugins retain the MCP process's authority.
+
+## Non-code claims
+
+`o_claim` is the gate for a conclusion that is not an O program. `mode: formal`
+runs the same check as `o_lean_verify` and can return `verified` only for the
+named declarations. `statement_verified` is true only when that check succeeds
+and `statement` is exactly the proposition Lean reports for those declarations,
+joined by newlines when there are several. A paraphrase stays unverified.
+`mode: citation` returns `cited` only when the server reads a regular file and
+finds the exact `excerpt`; that does not verify the statement. A statement
+with no mode stays `unproved`. Repeat the returned status and do not upgrade it.
+
 ## Agent workflow
 
-For paired terminal and MCP examples, read the
-[human and LLM workflow guide](../../docs/HUMAN_LLM_WORKFLOWS.md), or call
+For paired terminal and MCP examples, call
 `o_guide` with `{"topic":"operations"}`. Human `o capabilities` and
 `o guide` compile the same catalog, recipes, and guide topics as MCP discovery.
 Human `o tool COMMAND [ARGS...]` uses the same catalog resolver as `o_cli`,
@@ -168,7 +230,7 @@ outcome bounds. These protocol limits do not apply to ordinary local O source.
 
 `o_run` buffers a complete structured native response, capped at 4 MiB stdout
 and 256 KiB stderr. Overflow, timeout, and cancellation terminate its local
-process group; runner failures report incomplete output without replay. Its
+process session, including nested backend process groups; runner failures report incomplete output without replay. Its
 `mode: "check"` validates the static plan/graph, while `o_execute`'s
 `action: "check"` performs parse-only validation. Selected-node cancellation
 stops the local client and cannot promise cancellation of remote effects.
@@ -262,6 +324,31 @@ execution must be separate calls.
 
 ## Long-running and interactive jobs
 
+Local execution has no default time limit. Omitting `timeout_secs`, setting it
+to `null`, or using `0` leaves foreground and background work unbounded across
+`o_execute`, `o_cli`, `o_eval`, `o_operation`, `o_run`, `o_olangc`,
+`o_analyze_intent`, `o_execute_intent`, `o_search_run`, `o_lean_check`, and
+`o_lean_verify`. Formal `o_claim` verification uses the same unlimited
+compiler wait. A positive value opts into a deadline. Rust backend steps and the Python reference shim adapter also
+run without a deadline unless one is explicitly configured. Heartbeat warnings
+report stalled work without imposing a time limit. Cancellation remains
+available; it does not depend on a deadline.
+
+Diagnostic probes, bounded read-only inspection, one-use
+handle expiry, and remote-node protocol deadlines retain their own contracts.
+External MCP clients and providers can also impose limits outside this server.
+
+Timing is informational. Clients that request MCP progress receive a running
+elapsed-time counter; an explicit positive `timeout_secs` also displays an
+approximate countdown on the request clock. Without a deadline the message
+says `no request timeout`. This measures request time, including admission
+and analysis, and does not estimate work
+completion or declare a process hung. Clients without progress-notification
+support can inspect managed jobs with `o_job_status` or `o_job_list`:
+`elapsed_ms` increases while running and freezes at completion, and
+`remaining_ms` is null when unlimited or counts down to zero for an explicit
+process deadline. These fields never introduce a deadline or cancel a run.
+
 Set `background: true` on `o_execute`, `o_cli`, or `o_eval` for a managed job
 that returns once launched. Admitted `o_execute` first completes its analysis
 before returning the execution job. Jobs are independent: waiting for one does not serialize another
@@ -347,13 +434,33 @@ discarded. If transmission started, the error marks execution as uncertain;
 the bridge never retries such a request. Explicit background calls survive
 their caller's exit and remain discoverable through `o_job_list`.
 Structured tool output and `isError` are preserved, while successful legacy
-text tools retain their existing text output. The default transport wait is
-600 seconds (`OSTADIX_MCP_CLIENT_TIMEOUT` can change it), extended to at least
-30 seconds beyond a positive tool `timeout_secs`. An explicit client
-`--timeout` overrides this calculation. Tool `timeout_secs: 0` and client
-`--timeout 0` both preserve an unbounded foreground wait; client disconnection
-still cancels a pending foreground request. Background jobs allow such
-operations to continue without keeping a function invocation attached.
+text tools retain their existing text output. Execution and intent-analysis
+calls have no default transport deadline when the tool timeout is omitted,
+`null`, or zero. Other bridge requests retain a 600-second default; positive
+tool deadlines receive at least 30 seconds of transport headroom. An explicit
+`OSTADIX_MCP_CLIENT_TIMEOUT` sets the transport deadline, and client `--timeout`
+takes precedence over that setting. Use client `--timeout 0` for an unbounded
+transport wait. Client disconnection still cancels a pending foreground
+request. Background jobs allow operations to continue without keeping a
+function invocation attached.
+The CLI displays a live timer on interactive stderr for execution requests.
+It shows request elapsed time and any explicitly selected operation/client
+budget countdown; operation timing is approximate because dispatch and
+analysis are included. `--progress` also enables the timer when stderr is
+redirected, and `--no-progress` suppresses it. Progress updates are best-effort
+and are skipped when stderr is not writable, so they cannot hold up the result.
+Stdout remains the original
+machine-readable result, and the Python API does not print a timer. For example:
+
+```bash
+ostadix-mcp-client --progress o_execute '{"path":"long-program.O"}'
+ostadix-mcp-client --progress o_execute '{"path":"long-program.O","timeout_secs":600}'
+```
+
+The first command is unlimited; only the second requests termination after a
+positive deadline. An unlimited run keeps counting elapsed time until it ends
+or is cancelled.
+
 The bridge has a 16 MiB JSON
 frame bound; use job-log pagination for large output. Its socket is local to
 the user account, with no network listener or cross-machine protocol.

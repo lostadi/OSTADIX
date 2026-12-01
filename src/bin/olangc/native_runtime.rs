@@ -29,6 +29,7 @@ mod provider_membership;
 mod provider_order;
 #[path = "native_runtime/source_action.rs"]
 mod source_action;
+pub(crate) use source_action::compile_runtime_mixed_diagnostic;
 
 #[path = "native_runtime/provider_group.rs"]
 mod provider_group;
@@ -2015,12 +2016,7 @@ fn owned_block_bindings(
 }
 
 fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
-    match arch {
-        "x86_64" => Ok(o_lang::ocore::Target::X86_64UnknownNone),
-        "aarch64" => Ok(o_lang::ocore::Target::Aarch64UnknownNone),
-        "riscv64" => Ok(o_lang::ocore::Target::Riscv64UnknownNone),
-        _ => bail!("unknown object reproduction ISA"),
-    }
+    o_lang::ocore::Target::from_architecture(arch).context("unknown object reproduction ISA")
 }
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
@@ -2088,12 +2084,21 @@ fn object_inventory_with_reproduction(
     let u16_at = |offset| field(bytes, offset).map(u16::from_le_bytes);
     let u32_at = |offset| field(bytes, offset).map(u32::from_le_bytes);
     let u64_at = |offset| field(bytes, offset).map(u64::from_le_bytes);
-    let machine = match arch {
-        "x86_64" => 62,
-        "aarch64" => 183,
-        "riscv64" => 243,
-        _ => bail!("unknown ELF ISA"),
-    };
+    let target = object_target(arch)?;
+    if module.target.triple.split('-').next() != Some(target.architecture()) {
+        bail!("native module architecture differs from the selected object ISA");
+    }
+    let declared = module.target.abi.as_deref();
+    let abi = o_lang::ocore::native_abi::MachineAbi::from_frontend(target, declared).with_context(
+        || {
+            let isa = if arch == "riscv64" { "RISC-V" } else { arch };
+            format!(
+                "unsupported imported {isa} ABI `{}` in object inventory",
+                declared.unwrap_or_default()
+            )
+        },
+    )?;
+    let machine = abi.elf_machine();
     if !bytes.starts_with(b"\x7fELF\x02\x01\x01")
         || u16_at(16)? != 1
         || u16_at(18)? != machine
@@ -2104,17 +2109,7 @@ fn object_inventory_with_reproduction(
         bail!("own-emitter object is not a relocatable little-endian ELF64 for the selected ISA");
     }
     let flags = u32_at(48)?;
-    let expected_riscv_flags = match module.target.abi.as_deref() {
-        None | Some("lp64") => 0,
-        Some("lp64d") => 4, // EF_RISCV_FLOAT_ABI_DOUBLE.
-        Some(abi) if arch == "riscv64" => {
-            bail!("unsupported imported RISC-V ABI `{abi}` in object inventory")
-        }
-        Some(_) => 0,
-    };
-    if (arch == "riscv64" && flags & !1 != expected_riscv_flags)
-        || (arch != "riscv64" && flags != 0)
-    {
+    if !abi.accepts_elf_flags(flags) {
         bail!("ELF flags differ from the owned native ABI profile");
     }
     let shoff = u64_at(40)?;
@@ -3289,6 +3284,60 @@ fn lower_with_compiler(
     )
 }
 
+/// Observe a held mixed cohort with the genuine selected worker. Incomplete
+/// receipts retain every raw occurrence and refusal, with no staged-input API.
+/// This callable entry is not ordinary artifact/source-recipe admission wiring.
+pub(super) fn observe_held_mixed_capture_with_python(
+    report: &Path,
+    held_report_bytes: &[u8],
+    output: &Path,
+    python: &Path,
+    policy: source_action::MixedCapturePolicy,
+) -> Result<source_action::MixedCaptureOutcome> {
+    if fs::read(report).context("read held mixed observation report")? != held_report_bytes {
+        bail!("held mixed observation report changed");
+    }
+    let capture: Value = serde_json::from_slice(held_report_bytes)?;
+    if capture["schema"] != "ocore-runtime-capture-v2" {
+        bail!("mixed observation requires the explicit v2 capture schema");
+    }
+    fs::create_dir(output).with_context(|| format!(
+        "create new mixed observation directory {}",output.display()))?;
+    let output = output.canonicalize()?;
+    let outcome = source_action::observe_mixed_capture(
+        report,held_report_bytes,&output,python,policy)?;
+    outcome.write_summary(&output)?;
+    outcome.check_custody()?;
+    Ok(outcome)
+}
+
+/// Reconstruct and stage a complete mixed cohort under separately held policy.
+/// This returns representation input buffers and retained refusals, never a
+/// StagedComponent, AdmittedCapture, NativeModule or completed artifact.
+pub(super) fn stage_held_mixed_capture_with_python(
+    report: &Path,
+    held_report_bytes: &[u8],
+    output: &Path,
+    python: &Path,
+    policy: source_action::MixedCapturePolicy,
+) -> Result<source_action::MixedCaptureStage> {
+    if fs::read(report).context("read held mixed report")? != held_report_bytes {
+        bail!("held mixed capture report changed");
+    }
+    let capture: Value = serde_json::from_slice(held_report_bytes)?;
+    if capture["schema"] != "ocore-runtime-capture-v2" {
+        bail!("mixed staging requires the explicit v2 capture schema");
+    }
+    fs::create_dir(output).with_context(|| format!("create new mixed staging directory {}", output.display()))?;
+    let output = output.canonicalize()?;
+    let owner = source_action::preflight_mixed_capture(
+        report, held_report_bytes, &output, python, Some(policy),
+    )?.context("mixed staging did not return a checked reconstruction owner")?;
+    let stage = owner.into_stage();
+    stage.write_summary(&output)?;
+    Ok(stage)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn lower_held_capture_with_compiler(
     report: &Path,
@@ -3359,6 +3408,18 @@ fn lower_held_capture_with_compiler(
         )
     })?;
     let output = output.canonicalize()?;
+    // The existing decoded discriminator avoids any extra legacy JSON parse.
+    // It does not authorize mixed input: that still requires strict readmission.
+    if capture["schema"] == "ocore-runtime-capture-v2" {
+        let _ = source_action::preflight_mixed_capture(
+            report,
+            &bytes,
+            &output,
+            selected_python.unwrap_or_else(|| Path::new("python3")),
+            None,
+        )?;
+        bail!("mixed representation staging cannot become legacy capture admission");
+    }
     let (selected, mut issues) = match capture_admission_with_python(
         &capture,
         selected_python.unwrap_or_else(|| Path::new("python3")),

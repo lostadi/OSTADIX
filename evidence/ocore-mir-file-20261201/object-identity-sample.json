@@ -1,0 +1,29 @@
+{
+ "unit": "tests/fixtures/ocore_native_equivalence.oc",
+ "results": {
+  "x86_64-unknown-none": {
+   "source_status": 0,
+   "document_status": 0,
+   "object_bytes": 250336,
+   "object_sha256": "6c63f7b1fb087c4a4be9ce283ec8840d94fa22971907632992e19edaaf3b12fa",
+   "objects_identical": true,
+   "kept_assembly_identical": true
+  },
+  "aarch64-unknown-none": {
+   "source_status": 0,
+   "document_status": 0,
+   "object_bytes": 281000,
+   "object_sha256": "9d35e373c42c75178f8de3f5285bbb4069d870699ab52c695f0232b3f7b526bc",
+   "objects_identical": true,
+   "kept_assembly_identical": true
+  },
+  "riscv64-unknown-none": {
+   "source_status": 0,
+   "document_status": 0,
+   "object_bytes": 348984,
+   "object_sha256": "b6d00d71e11e1d3804358deb1a93ac3102d58e50e76e617fc65811959932ba1b",
+   "objects_identical": true,
+   "kept_assembly_identical": true
+  }
+ }
+}

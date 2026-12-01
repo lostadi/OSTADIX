@@ -1,4 +1,5 @@
 use super::Span;
+use serde::{Deserialize, Serialize};
 
 pub type Path = Vec<String>;
 
@@ -58,7 +59,8 @@ pub struct Function {
     pub body: Option<Block>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Abi {
     OCore,
     /// The selected target's native scalar C calling convention.
@@ -232,7 +234,8 @@ pub enum ExprKind {
     Asm(AsmExpr),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum UnaryOp {
     Neg,
     Not,
@@ -241,7 +244,8 @@ pub enum UnaryOp {
     AddressOf { mutable: bool },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum BinaryOp {
     Add,
     Sub,

@@ -1,0 +1,3679 @@
+{
+ "schema": "ocore-mir-file-check-v1",
+ "ocorec_sha256": "67bfcc1ec42d8d43f13b25267670918e403564faafe32d65e0e87b2eb8172539",
+ "source_revision": "be4efa5329f96a0ff432e1aae95efa3ad573b0a9",
+ "source_tree_modified": false,
+ "excluded_prefixes": [
+  "evidence/"
+ ],
+ "extra_sources": {
+  "<generated>/profile.oc": "654a11c2b1210beb5a24c546547bf962af529643ae4609bbc20157731c123ec6"
+ },
+ "targets": [],
+ "runs_per_determinism_check": 20,
+ "text_only": true,
+ "units": 184,
+ "covered": 184,
+ "failed": 0,
+ "not_compilable": 0,
+ "covered_with_inline_assembly": 0,
+ "covered_with_provider_ties": 65,
+ "target_results": {},
+ "results": [
+  {
+   "root": "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+   "inputs": [
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b53433bf0d5e8f3c0d3057c460c1a6949b9b39409349862c8f0f9e2c5fe02c95",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+   "inputs": [
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "d7956a9a109aa183ec2ba65bd46f487bdccbca5acf206e9dafd4409adfe8c5de",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/examples/minimal.oc",
+   "inputs": [
+    "ocore/examples/minimal.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "7044c6c45c3bddaafa7abcdd6fbc271e181a093d2cb70225b8849564a57110ad",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/capability_boot_test.oc",
+   "inputs": [
+    "ocore/kernel/capability_boot_test.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability"
+   ],
+   "failures": [],
+   "mir_text_sha256": "70b0e1efdc56be87eb273719ed0e40c04034c5728adc8137d94c5971305c4c15",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/capability_boot_test_stub.oc",
+   "inputs": [
+    "ocore/kernel/capability_boot_test_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "67ce78c168e1160f4d48ec3b0eb112bbff62d528efe78d33baa6d0c3e55d4449",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/kernel_world_execution_device_semantics.oc",
+   "inputs": [
+    "ocore/kernel/kernel_world_execution_device_semantics.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/kernel_world_execution.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_record.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/svm_execution.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "3135c319ed4a81d54b0a5c6e629ba895ca642c7e7550bca2eff200b43b2d4031",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/kernel_world_semantics.oc",
+   "inputs": [
+    "ocore/kernel/kernel_world_semantics.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_record.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/svm_execution.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "abff27da2e42eea8f6dccc0ad2867dbd89fdd3adfd6b2a31beb20f93329a8452",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/kernel_world_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/kernel_world_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "965c2cd07a39235b30e30d3ba85312fc9e907bb9fe99f1026046ea736bb4fdd8",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/linux_personality_semantics.oc",
+   "inputs": [
+    "ocore/kernel/linux_personality_semantics.oc",
+    "ocore/runtime/x86_64/linux_fd_table.oc",
+    "ocore/runtime/x86_64/linux_personality.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "6408f82341ad06dd1aa93d3074d7beb3cfce6924c3dbb64f81607b3cf04a279a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/linux_personality_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/linux_personality_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "7176943bd784292aa78cefb6450f9ae375c990a9bc85a60739090bab7e3d4c93",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m1.oc",
+   "inputs": [
+    "ocore/kernel/m1.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/syscall.oc",
+    "ocore/runtime/x86_64/m1_user.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/native_control.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "f93f086f968c499adea85eeedfafc800b6f24ee2e658ade4d48e1f6efda27d83",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m1_mode25_stub.oc",
+   "inputs": [
+    "ocore/kernel/m1_mode25_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "232be99c3c86323a94d57d52912661efb69e5e6dc7028c2122c36534a418ebd8",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m2.oc",
+   "inputs": [
+    "ocore/kernel/m2.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "615ad6cb56f48cf8343ca9724d446315819def7352f16236279cb152f1f770fb",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m2_mode25_stub.oc",
+   "inputs": [
+    "ocore/kernel/m2_mode25_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "a7503a090a51ce3a978058d033f89263808ab8a99700ceacf700f30d4257585e",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m3.oc",
+   "inputs": [
+    "ocore/kernel/m3.oc",
+    "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "e0a45822945328961a5cab90346c3b1ab79c007cf89943e6597f96a01b7ad5bd",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m3_live.oc",
+   "inputs": [
+    "ocore/kernel/m3_live.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "779f9acdb5a83ad3aa8d569c6cee62ba7beb129697f873db684e5002e0f9d928",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m3_live_mode25_stub.oc",
+   "inputs": [
+    "ocore/kernel/m3_live_mode25_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "70288689b7866c1af416c3a0e17f9f7489de1b0ea88ef07656defaa71af424dc",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m3_mode25_stub.oc",
+   "inputs": [
+    "ocore/kernel/m3_mode25_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "970f838b34ae806924dccabd0002e2e1f52329f3e0fd67bb49c6173e9d3150c9",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m4.oc",
+   "inputs": [
+    "ocore/kernel/m4.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/service_registry.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "510f8548da7be54d271766d916fdca79effe13404cf2f2055b5fd19b8cc6df23",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m4_mode25_stub.oc",
+   "inputs": [
+    "ocore/kernel/m4_mode25_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "7c0cd2a2e6cefa4aa541167b96dfa67b2dd13e2b66429de9b869a49ad3494b29",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m5.oc",
+   "inputs": [
+    "ocore/kernel/m5.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/native_control.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "7985dfd0dd2bf461796977c54ccc68a8c835e98b3a1b981d1e6c1e481adb1712",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m5_native_control_selftest.oc",
+   "inputs": [
+    "ocore/kernel/m5_native_control_selftest.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/native_control.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/capability.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "6cace3f3064ec6ee423403a503c316eb2d5be0bb368250a9d3ae6b8097ffd5bf",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m5_selftest.oc",
+   "inputs": [
+    "ocore/kernel/m5_selftest.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/serial_control.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability"
+   ],
+   "failures": [],
+   "mir_text_sha256": "9769a1ec6e04c144ec705253210a796ad4e5977b2853c1e68679d853f428e8da",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m5_selftest_stub.oc",
+   "inputs": [
+    "ocore/kernel/m5_selftest_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "f72fe4fe95c11b1fd12710adadbb453ad3e5a88ef0989f448e7288b84e0b07a6",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m5_semantics.oc",
+   "inputs": [
+    "ocore/kernel/m5_semantics.oc",
+    "ocore/kernel/m5_selftest.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "c05d92c97ff0f0f1812c7128a3e53e1e2192154fa3329d841d8676112086ce3d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m5_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/m5_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "50eb52daea035beef47a9afe9649aa326f84622d685c623bcd4de9e38b58b840",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m5_stub.oc",
+   "inputs": [
+    "ocore/kernel/m5_stub.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "fa9391e8e2f312a35d32288daf0a55a01595aa73d246184381e4a0cf5b989eff",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m6.oc",
+   "inputs": [
+    "ocore/kernel/m6.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/personality_supervision.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/user_memory.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "634214f38af7005e978d94112effb6c88677ee11975cef43da4ce641b3a56b68",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m6_linux.oc",
+   "inputs": [
+    "ocore/kernel/m6_linux.oc",
+    "ocore/kernel/m6_mode25_diagnostics.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/linux_fd_table.oc",
+    "ocore/runtime/x86_64/linux_personality.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/personality_supervision.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/user_memory.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "1f78938d8e7571e6e709a1202a1c3306bd82e4d9a7b28a6a415612c37386e549",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m6_mode25_diagnostics.oc",
+   "inputs": [
+    "ocore/kernel/m6_mode25_diagnostics.oc",
+    "ocore/runtime/x86_64/serial.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "22816da2147a288daf90b1834f4f04f11953457588734d0f94534331a1f789af",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m6_mode25_diagnostics_stub.oc",
+   "inputs": [
+    "ocore/kernel/m6_mode25_diagnostics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "66f143b4ac32cb9d59221a0446fb730d4c8095a9a110ddd51e3c9dce2799ad6c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m6_stub.oc",
+   "inputs": [
+    "ocore/kernel/m6_stub.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [
+    "runtime::native_abi"
+   ],
+   "failures": [],
+   "mir_text_sha256": "2f3bc6c72eaf87c5d0580cb7c03e7b1ee05727ef1e1080c7e3435b804e7faee1",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m6b_semantics.oc",
+   "inputs": [
+    "ocore/kernel/m6b_semantics.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/kernel/linux_personality_semantics.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/linux_fd_table.oc",
+    "ocore/runtime/x86_64/linux_personality.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "e8337df9a058c8162caa9e5a3c9f4c740213ab3827e3e3b3153e162eb4eda9df",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m6b_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/m6b_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "973cdf1f43be38226565196a2ac62f8cd5f7e487fcc2c7ce284f3df65ef172fd",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/m7b_logical_read.oc",
+   "inputs": [
+    "ocore/kernel/m7b_logical_read.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/service_registry.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "1d0fd74e834ffa93c2480773e09691a267e90b8df36ca8075e8754bd1730b3fe",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/main.oc",
+   "inputs": [
+    "ocore/kernel/main.oc",
+    "ocore/kernel/x86_64/boot_info.oc",
+    "ocore/kernel/smp_probe.oc",
+    "ocore/kernel/m1.oc",
+    "ocore/kernel/m2.oc",
+    "ocore/kernel/m3.oc",
+    "ocore/kernel/m3_live.oc",
+    "ocore/kernel/m4.oc",
+    "ocore/kernel/m5.oc",
+    "ocore/kernel/m5_semantics.oc",
+    "ocore/kernel/m6.oc",
+    "ocore/kernel/m6b_semantics.oc",
+    "ocore/kernel/kernel_world_execution_device_semantics.oc",
+    "ocore/kernel/world_identity_semantics.oc",
+    "ocore/kernel/world_protocol_semantics.oc",
+    "ocore/kernel/world_value_semantics.oc",
+    "ocore/kernel/world_receipt_semantics.oc",
+    "ocore/kernel/world_project_receipt_semantics.oc",
+    "ocore/kernel/world_native_scalar_semantics.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/kernel/capability_boot_test.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/trap.oc",
+    "ocore/runtime/x86_64/user.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/syscall.oc",
+    "ocore/runtime/x86_64/m1_user.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/service_registry.oc",
+    "ocore/runtime/x86_64/native_control.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/kernel/m5_selftest.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/personality_supervision.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/kernel/linux_personality_semantics.oc",
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/kernel_world_execution.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_record.oc",
+    "ocore/runtime/x86_64/svm_execution.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/protocol.oc",
+    "ocore/world/codec.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/receipt.oc",
+    "ocore/world/receipt_codec.oc",
+    "ocore/world/native_scalar.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/linux_fd_table.oc",
+    "ocore/runtime/x86_64/linux_personality.oc"
+   ],
+   "provider_ties": [
+    "kernel::m6",
+    "kernel::kernel_world_semantics",
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "5836e7a81cdf3e2ab83890a905606e6b7631c75c2b4c8321d14079e9f1567202",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/native-cluster/main.oc",
+   "inputs": [
+    "ocore/kernel/native-cluster/main.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/rtl8139.oc",
+    "ocore/world/native_session.oc",
+    "ocore/world/native_distributed.oc",
+    "ocore/world/sha256.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "f319f6af67fa5192f94c4cae830411d6938397ad426f76c88e14ec79165a1774",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/native_idle/probe.oc",
+   "inputs": [
+    "ocore/kernel/native_idle/probe.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc",
+    "ocore/runtime/x86_64/posix_file_syscalls.oc",
+    "ocore/runtime/x86_64/linux_tls_syscalls.oc",
+    "ocore/runtime/x86_64/linux_thread_syscalls.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/common/posix_namespace_files.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "82e76b5a93d81628ff611b1e934c124489db832a778f690938cc975b784f2d09",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/native_linux_exit/probe.oc",
+   "inputs": [
+    "ocore/kernel/native_linux_exit/probe.oc",
+    "ocore/runtime/x86_64/linux_process_syscalls.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc",
+    "ocore/runtime/x86_64/posix_file_syscalls.oc",
+    "ocore/runtime/x86_64/linux_tls_syscalls.oc",
+    "ocore/runtime/x86_64/linux_thread_syscalls.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/common/posix_namespace_files.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "9ccc6a7b866b9ed01afb674dfe540688767eb103c11b132e37efe2790b9d813d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/native_original_process/probe.oc",
+   "inputs": [
+    "ocore/kernel/native_original_process/probe.oc",
+    "ocore/runtime/x86_64/linux_credentials.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/linux_process_syscalls.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc",
+    "ocore/runtime/x86_64/posix_file_syscalls.oc",
+    "ocore/runtime/x86_64/linux_tls_syscalls.oc",
+    "ocore/runtime/x86_64/linux_thread_syscalls.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/common/posix_namespace_files.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "1a4eb01d7a1b76dcf3bb0ab7b865f258dac3383c3276ff575a6653e95579b8db",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/native_posix_files/probe.oc",
+   "inputs": [
+    "ocore/kernel/native_posix_files/probe.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc",
+    "ocore/runtime/x86_64/posix_file_syscalls.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/common/posix_namespace_files.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "62d3e7f8acd0fd17b395ffe53ac8463050730518b3c0af2a7b03dc3a28c67069",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/native_tls/probe.oc",
+   "inputs": [
+    "ocore/kernel/native_tls/probe.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc",
+    "ocore/runtime/x86_64/posix_file_syscalls.oc",
+    "ocore/runtime/x86_64/linux_tls_syscalls.oc",
+    "ocore/runtime/x86_64/linux_thread_syscalls.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/common/posix_namespace_files.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "a506e014f7fce141a019a62099359c66fb4db861d116b5506e1c16034871ec57",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/scheduler_bridge.oc",
+   "inputs": [
+    "ocore/kernel/scheduler_bridge.oc",
+    "ocore/kernel/m2.oc",
+    "ocore/kernel/m3_live.oc",
+    "ocore/kernel/m4.oc",
+    "ocore/kernel/m5.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/service_registry.oc",
+    "ocore/runtime/x86_64/native_control.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/package_root.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::native_abi",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "881c235a16368369babcefbc7c49b259dc823a9890528c92151506a9e6f5f108",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/smp_probe.oc",
+   "inputs": [
+    "ocore/kernel/smp_probe.oc",
+    "ocore/runtime/x86_64/serial.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "ced6e894393b9d83f0263ea309ad3e755db6afb1782bf1d4c69bd9ff7a535330",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/smp_probe_stub.oc",
+   "inputs": [
+    "ocore/kernel/smp_probe_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "fb5a2d9319a93a51e3ea7be5ac716f6386b2702b001491899a1bc202889469bf",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_identity_semantics.oc",
+   "inputs": [
+    "ocore/kernel/world_identity_semantics.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/world/identity.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "220a972271beeb694053383e1537e06ef4ff93b5e1b235b8b93d968c097d8eab",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_identity_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/world_identity_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "02397c27c3a1a997a5bd79e5e1c32e213a1720f58e8d744ce5b97808cb039d23",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_native_scalar_semantics.oc",
+   "inputs": [
+    "ocore/kernel/world_native_scalar_semantics.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/receipt.oc",
+    "ocore/world/native_scalar.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/world/protocol.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "b83a28f79fea4a50085271e7038876432b9b795f28f95be0dc462d26d941b8fb",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_native_scalar_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/world_native_scalar_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "e33675c7c5615597f5d8103f4cc21371016b2744949922a5fcc4be5730ab984f",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_project_receipt_semantics.oc",
+   "inputs": [
+    "ocore/kernel/world_project_receipt_semantics.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/receipt.oc",
+    "ocore/world/receipt_codec.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/world/protocol.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "64d4750b1cd07a87d6ae10dc76fa764c4a7499a16ed6118f87a3863ddc98523d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_project_receipt_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/world_project_receipt_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "3cd875cbe534c68163b144988afb9668ed761d7359e751d305c7e93955a67dd3",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_protocol_semantics.oc",
+   "inputs": [
+    "ocore/kernel/world_protocol_semantics.oc",
+    "ocore/kernel/world_identity_semantics.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/protocol.oc",
+    "ocore/world/codec.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "b706b8e62244a56648a33f0107449ee58b402e47d600666373be6d189391c90b",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_protocol_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/world_protocol_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b110f0327782527ff7b89c6aa7173250de1cfa2ec7a67ef84a2f920f86782e56",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_receipt_semantics.oc",
+   "inputs": [
+    "ocore/kernel/world_receipt_semantics.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/receipt.oc",
+    "ocore/world/receipt_codec.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/world/protocol.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "9b3f597c01dd2f659fae740b53b206415dff15a368193f32c7b19aa312ee6280",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_receipt_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/world_receipt_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "7922e41aff3fc59e24f92a92485c1eebb8ec79f2ba513d929afbffde554c6951",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_value_semantics.oc",
+   "inputs": [
+    "ocore/kernel/world_value_semantics.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/world/protocol.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "2687d8524821ad5a4c15da9d474a2dfb75d214d9f6b810567cdfba29f9824a9f",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/world_value_semantics_stub.oc",
+   "inputs": [
+    "ocore/kernel/world_value_semantics_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "9e4483a4e04f71eeb422c6071031ab760291d62a54b217d93879649592612504",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/x86_64/boot_info.oc",
+   "inputs": [
+    "ocore/kernel/x86_64/boot_info.oc",
+    "ocore/runtime/x86_64/serial.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "d1a676ae9c3336df99688a47c1fe1c0c0dcafaf0f1cf6bdfbfd9811af69829d6",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/x86_64/boot_info_stub.oc",
+   "inputs": [
+    "ocore/kernel/x86_64/boot_info_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "f5c34e12369ec6c1e5e3c9b333dc6b35f62f22667748df995382778a5e6e4a4b",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+   "inputs": [
+    "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::capability",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "a51328036f5fa52cf033981e39fc105cde66fdb06dbd24f94b6b4089aba37fde",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/kernel/x86_64/m3_typed_transfer_stub.oc",
+   "inputs": [
+    "ocore/kernel/x86_64/m3_typed_transfer_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "c04ab53ea564845ffec7421f5c85d5f526237573de59611db3e3fb35cd998ba3",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/coordinator_uart.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/coordinator_uart.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "d20e62983ebb16b0c4342beb8a18d25917b8da8612e5849b7eb146c859b1f873",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/g2_kernel.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/g2_kernel.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "14bd819139874b6b0d616d143b14d0ccf88ca56730608044770f92d27eacee6a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/g2_user_a.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/g2_user_a.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "a14145490e7fad873ae6033d45e12b905d1f21aaa99ef9b0f8645d893bccf00e",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/g2_user_b.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/g2_user_b.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "c3ad7f6e15a0d28119cf6a2a8dd1e8ee321471389eaeb5fbe415a3c95ae79f7e",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/kernel_world_9p.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/kernel_world_9p.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/lifecycle_identity.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "21edf67fafd2467a88d861b71e299652f2e97a0b94b1e2730ee27252bef0261d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/kernel_world_monitor.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/kernel_world_monitor.oc",
+    "ocore/runtime/common/lifecycle_identity.oc",
+    "ocore/runtime/aarch64/kernel_world_virtio.oc",
+    "ocore/runtime/aarch64/kernel_world_net.oc",
+    "ocore/runtime/aarch64/kernel_world_9p.oc",
+    "ocore/runtime/aarch64/kernel_world_virtio_selftest.oc",
+    "<generated>/profile.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/namespace_peer.oc",
+    "ocore/runtime/aarch64/kernel_world_net_host.oc"
+   ],
+   "provider_ties": [
+    "runtime::common::namespace_peer"
+   ],
+   "failures": [],
+   "mir_text_sha256": "7f766e30ac673d83d72c234930fea57be8f7f58e2d76f744467e1c54ab65950b",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/kernel_world_net.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/kernel_world_net.oc",
+    "ocore/runtime/aarch64/kernel_world_net_host.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "ec44972a492f82fc4975d583246ff82a98df6337f307fedbbd658ba8e4607a9e",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/kernel_world_net_host.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/kernel_world_net_host.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "930414b904bdee1c0abe35a055bce2dcb54949eaecb45fa886ae0ea5a37ce873",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/kernel_world_virtio.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/kernel_world_virtio.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b52cca6ab58e1bd302d0186f3e68374b95dd36794122b3fd266ea456dff6ced2",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/kernel_world_virtio_selftest.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/kernel_world_virtio_selftest.oc",
+    "ocore/runtime/aarch64/kernel_world_virtio.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "7efc50404089b5a712c0c5ba818ccb7de6097c6bdd09f1cd4478ee72e5b9614a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/linux_domain_images.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/linux_domain_images.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "bf7d28d2f093d044f758a9630c55e75d601240aa05c76b4f6c0c5056b0fe1721",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/linux_restart_witness.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/linux_restart_witness.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/o10_codec.oc",
+    "ocore/runtime/aarch64/kernel_world_9p.oc",
+    "ocore/runtime/aarch64/plan9_namespace_uart.oc",
+    "ocore/runtime/common/lifecycle_identity.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "92fde2571f6672a4a00e2feaeb9ea0827f99dde66c9e00e1430b0ff898401bd7",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/plan9_namespace_uart.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/plan9_namespace_uart.oc",
+    "ocore/runtime/common/namespace_store.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "66d466270df45c9b7ba6728bd8f5441b68af46b69499ccf03285158a4ba12e1f",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/plan9_probe.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/plan9_probe.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/namespace_peer.oc",
+    "ocore/runtime/aarch64/plan9_namespace_uart.oc"
+   ],
+   "provider_ties": [
+    "runtime::common::namespace_peer"
+   ],
+   "failures": [],
+   "mir_text_sha256": "31e55bc8ddd4678d71a904389f838a093ab40dce57ccd3920d7b6a3b43973f6a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/unified_gic.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/unified_gic.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "06c7b7cb2ccd9ec9a0bfa627a03abaab8fe8e4488ec34b8aa91ffc0cf80275e8",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/aarch64/unified_world.oc",
+   "inputs": [
+    "ocore/runtime/aarch64/unified_world.oc",
+    "ocore/runtime/common/lifecycle_identity.oc",
+    "ocore/runtime/aarch64/kernel_world_monitor.oc",
+    "ocore/runtime/aarch64/kernel_world_virtio.oc",
+    "ocore/runtime/aarch64/kernel_world_net.oc",
+    "ocore/runtime/aarch64/kernel_world_9p.oc",
+    "ocore/runtime/aarch64/linux_domain_images.oc",
+    "ocore/runtime/aarch64/linux_restart_witness.oc",
+    "ocore/runtime/aarch64/plan9_namespace_uart.oc",
+    "ocore/runtime/aarch64/unified_gic.oc",
+    "ocore/runtime/aarch64/coordinator_uart.oc",
+    "ocore/runtime/common/o10_codec.oc",
+    "ocore/runtime/common/o10_executor.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "<generated>/profile.oc",
+    "ocore/runtime/aarch64/kernel_world_virtio_selftest.oc",
+    "ocore/runtime/common/namespace_peer.oc",
+    "ocore/runtime/aarch64/kernel_world_net_host.oc"
+   ],
+   "provider_ties": [
+    "runtime::common::namespace_peer"
+   ],
+   "failures": [],
+   "mir_text_sha256": "3e69b2f64d013f041a39a69eb2b8a6ed0312c64ad9cfdbc630af02ab9f962f5a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/lifecycle_identity.oc",
+   "inputs": [
+    "ocore/runtime/common/lifecycle_identity.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "456cf775113f6c723e73c376fce1028fd8ce4e31f292dbfec1ac46ba5701ee3c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/namespace_peer.oc",
+   "inputs": [
+    "ocore/runtime/common/namespace_peer.oc",
+    "ocore/runtime/common/namespace_store.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "c20996927f67c7094502414a4a760224dc0824ac9e1dbb39cef70015d531cd45",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/namespace_store.oc",
+   "inputs": [
+    "ocore/runtime/common/namespace_store.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "172db2506bbfed4a2256f28cc29905eb442a3652dd2f050ed0617e2044bd948a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/o10_codec.oc",
+   "inputs": [
+    "ocore/runtime/common/o10_codec.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "9d18c0dcb8ff4c5ecc62eec13386580d476c7a70f46bd1984841ed0b2a7117c3",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/o10_executor.oc",
+   "inputs": [
+    "ocore/runtime/common/o10_executor.oc",
+    "ocore/runtime/common/o10_codec.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "9c2522d93980b15278b862fe67432d6bb004d7aca657c5209e1e2714fe0dab13",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/posix_namespace_files.oc",
+   "inputs": [
+    "ocore/runtime/common/posix_namespace_files.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b974e06d49317c811bae6db50367a60d34e388265e0f4b44dc54a91d70eac93e",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/u9fs_codec.oc",
+   "inputs": [
+    "ocore/runtime/common/u9fs_codec.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "0835834aea172e501909bd796b2f21024b0cb200fbe5fbffa83e1ee6ce81185c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/common/u9fs_namespace_peer.oc",
+   "inputs": [
+    "ocore/runtime/common/u9fs_namespace_peer.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "d87d89305f3ed11ab33c41a893a2f2463b1ebde94d9ca6589c77f17fc0ca4faf",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/riscv64/bootstrap.oc",
+   "inputs": [
+    "ocore/runtime/riscv64/bootstrap.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "73c2caf930abbf0afd6a546e202397ef6d7abd67cb53bd5075ff5834da0dd479",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/riscv64/rust_import_probe.oc",
+   "inputs": [
+    "ocore/runtime/riscv64/rust_import_probe.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "1d905c56bc0cc087970bb07ad2e4e7cd12e616a6e0e595c3f120a3c43875ac5a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/address_space.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "fd16650bfd9913614efdd572871397d2113b3d5a3dec6a68c05e4523dbd2d7cf",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/cap_transfer.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "2d4801e8829e1c439fd26d32ea40974e9852c0171d2d58bebe6b4e494289a491",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/capability.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/capability.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b53433bf0d5e8f3c0d3057c460c1a6949b9b39409349862c8f0f9e2c5fe02c95",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/delegated_resource.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "8dfb7c6fd215ecf9439b23a0c3fc3ea9bb5783e561b405553dd918249fa93d54",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/domain.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "0a9ac97513805e877ce8350ccfebff806e3b5b34fadebfc8d5fcbed85b44011d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/domain_namespace.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "d6aa948033e9b3fd63a246ddf980f8219b6fa9a5d7beb35a2b0d3724189c6769",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/elf_loader.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "ec4d4b0e9f723106677c769a4d988ea141430b383eb885fd0a0712345acecb91",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/endpoint.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "91f0432c775d80556e84a4cc94a922041ea226e1b8dde29d3063cb8c3bc52aa5",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/endpoint_probe_stub.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/endpoint_probe_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "af1e1478e557eadc72b6cff04945c9968cee52a51b2134dc123dad05bc558ff9",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/exec_startup_capture.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/exec_startup_capture.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "a0d2bfbcfbcee9a2ce2f98cc5eb6cf0ddf135e94d5149a8aac76863a6dc8db69",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/image_vfs.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "5c5553d265c4ed4b89af39e406396baf1f45ecd0cd032368ce31ea9a7520d78c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/image_vfs_storage.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "3d2e8b499bed94de184816bd4a2a4023965e56ca44c5d72074186e0cc3bc7059",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/image_vfs_storage_m7.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/image_vfs_storage_m7.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "c0927b3de93297c1105c881cdd8ba5f518ed357e6843f9f42496c8ea1eb2a35d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/interrupts.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "38b2dd06bebb51a2f91a7f51a7b9517f9b1eafab450ec0c60297ababaa3b2a15",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/ipc_lifecycle.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "6c4e6dfcb0599faf60ec1a675c515466ccad1d3b3c2270a2e31e8d1de50435cf",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/ipc_wait.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "eb820c818855cbb779bb8e4b38e5fbf208e7cf9aa122e41c43dd10bb2d465b77",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_admission.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_admission.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "959f185efdfa2d51f49b2dd5bc56f44bac323aefc667f4920d24c42bdfc0078d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_boot.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "7913201781edb019ee5f2a69a015dd947c6dcb60645a0bc73ce64127bba913e9",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_boot_stub.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_boot_stub.oc",
+    "ocore/runtime/x86_64/capability.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "2aa4614ea7987f517ce3760ae5e8652833f9e27a2364637b1bd6d100e691e5c6",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_device.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "7a7413d3552c3c7227861485c193901607cb5098d21934bdd4f1b9ed9e720e26",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_device_stub.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_device_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "66d0810e252f63d5879bdc9539c96417842a76a5b420ef5903b050a9c2766dd3",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_execution.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_execution.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/svm_execution.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "338d233b1f6b773a01ac71bb8a744ca6c0435dd6b27c739baf2bfc2b4c56063a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_execution_stub.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_execution_stub.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "f0394fc2078a9dee62581741ab965862d3932185280b9ded8cac269b3349962d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/kernel_world_record.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/kernel_world_record.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "26dfb8f41a80d9eae55f609eb2cdf93e180120ed904bd781f9770dcb1c979fb4",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/linux_credentials.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/linux_credentials.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "69ef90acea206018ba3f2646622add14f0f059c26783a8f484003706107716dc",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/linux_fd_table.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/linux_fd_table.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "87c41929e130daf54780b7a7829690f0030a1f0d52f67a53032d5dc9b3fbf13c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/linux_personality.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/linux_personality.oc",
+    "ocore/runtime/x86_64/linux_fd_table.oc",
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "168d4b72b0757720a3acfed463a7b08eb86dafc7b0f81680ff59185756ee7626",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/linux_process_syscalls.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/linux_process_syscalls.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "0e132f0069b51f3cf791be9b9b9e0f57fc5d31b217b7b19798959f7322418086",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/linux_thread_syscalls.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/linux_thread_syscalls.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "c0cb6f2f66eb511f27e733a7f14821552df93e743a088b8f81942029f1886823",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/linux_tls_syscalls.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/linux_tls_syscalls.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "74dbec65fb9296e3ef673ef3f7d15b167209ec53b50d90ed3bf94f28278f7b5a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/live_supervisor.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/capability.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "1ef13a5e758e93822ad156beb92d5831558cb225e5ed4654b3588b99f9d2d040",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m1_user.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m1_user.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "5c948a1b76f2dd06680df7427fa8fb8bc4c04ae1a6642b4b2dade6d57e1a3421",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m2_user.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m2_user.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "34a36635106ddf6a72ce97cb79d57e277112b4f0696dada9b3d40e273dc4a32f",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m3_user.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m3_user.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "43f007e72cf01332627583939dc55a6058e4d2674a3756c256999abe95d9fa52",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m4_personality_alpha.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m4_personality_alpha.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "aebb07b54d304cac1b2b5b85f6edba33e8ab632488efddff798f5e6f6db5d405",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m4_personality_beta.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m4_personality_beta.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "2d7865f429c60580d6d4af462d1087cd6a032cc74a0e5e541d6a4e7134882058",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m5_init.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m5_init.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "f8211b6e81c90935da19d86d6a29831e912e63b74c3a82678c167295f8234481",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m5_pkgd.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m5_pkgd.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "f36976b0cda8100b9aaaf7f2c0894daf96fed4d89bba552cdfa109bec8fccc1d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m5_repl.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m5_repl.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "9c0c21748a73dab6e19502542671902a1b5032efa4d70761c8fa3cda55f743f7",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m5_supervisor.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m5_supervisor.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "efaedffd7dd137ae0685eac3adc75b27c3a42d9ca12839f4e09e3a7de49b6a60",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6_client.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6_client.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "0ee42c62f80d8a30ceb4abb27db0b164fe79864bcf72bb47aba0a7592bfc2f14",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6_linux_observer.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6_linux_observer.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b76b6310d05895d1025cbe96f2174eef461cacbdbcb96f9f3d667b966cf96b02",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6_linux_personalityd.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6_linux_personalityd.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "6195163043c5ae7cada8598965c7f03a50e235babbe70089e01173b4f9cf0794",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6_linux_supervisord.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6_linux_supervisord.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "a03db2c4a1676decf0049efc2ce1e41e31b3a8400f8a526fa9c56e8249533d70",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6_observer.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6_observer.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "ea1b398b8266e3357cdcaa941f286215b69ff2cc2869ec93ba03208ee34982a1",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6_personalityd.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6_personalityd.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "304469bb3ef4003ba02c7482881d9f2e2d2cd6adfd75e77fca47da65c5866237",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6_supervisord.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6_supervisord.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "a2bba5ae0445ee3f6bad6b035be4c50ee4daa667e7b9b16d1d030190f51b6c8e",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6b_live_client.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6b_live_client.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "5d81b57c86d0b1855a68d6e54c46bc4accb9cee91f44537fbf57d6c31486c335",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6b_live_observer.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6b_live_observer.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "0109d9d63c7aab408c2711ad6d8eef9593ad4438cba51aa4484f0944c7beef04",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6b_live_personalityd.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6b_live_personalityd.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "aeda449db7f777eeca309e6e9b1ae9c5193a53bcb740bc37fb1d475d2b32fb51",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m6b_live_supervisord.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m6b_live_supervisord.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "4caeb4b034b4f31c282fe37b75c727c400d89c0d2fa1b2d949af5da7b28fa5a6",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m7_linux_9pd.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m7_linux_9pd.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "93c1735fad7d381af0e95723f580024e2e4cec3016395322c0570e9c464ea3ae",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m7_linux_supervisord.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m7_linux_supervisord.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "466d3372543141a489fd9c6e6ae47292e087809e3f6a3689d33bc9f6b90e9907",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m7_plan9_client.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m7_plan9_client.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "5ab475add0c5aea82faf47cd8133057e3bc1899a69140e194d6de3f0e39a0677",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m7b_9p_provider.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m7b_9p_provider.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b21732116fe7b0af0d78c43ff9ad773bccab41dd9846946825e4ef8b667f4d6d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/m7b_logical_read_client.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/m7b_logical_read_client.oc",
+    "ocore/world/sha256.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "a2e5d77ab7ae8fa56813685f702f41c1b631dd2e04d432ef654814b736fc8d23",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/mapping.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "14b7962ce0408ea9ea0843a4acae7a6528a8a91dfcba764c402aaf23ce29de50",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/memory_object.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "adb1d3739812adc4fefbe1bebb29d77da123c8f416406f130b0e41ed2579ab7d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/native_abi.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "d7956a9a109aa183ec2ba65bd46f487bdccbca5acf206e9dafd4409adfe8c5de",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/native_control.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/native_control.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/serial_control.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "4b2f31a6f5c06415d0b05ee10ccae2d3f322ec2640133bc1a19342712250f088",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/package_root.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/capability.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "fee2cc2bb01b2ea4e03c4e662f30a4b05573888b6ce9df6964823119b092dc02",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/pages.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "777bf92499f9759289fe1e3a153ec69e15a2d36cfb8ead0f5cfa84c82ff9c0ab",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/personality.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/personality.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "05d1bf336b1929db8c52813dc6d5475fe823ab9ed1e54d09616fdd4619ce563f",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "f572166df1b513403e0f43ff4dcf9974d4e00be16d014b40372a350a8b9ee48c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/personality_memory_view.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "154597e2a989e9efec161e4bf264c8a1a21a25a8203490a9b6108b247c76ef18",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/personality_rpc.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "89ae34206be8c9e7b6021d3f3d77b7126615f59d201b6f0640305b2e8bc2a25c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/personality_supervision.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/personality_supervision.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "affeeda765154feda1a8c3cae8c9129bd72dd220b17810d4f5c628611ed14ac7",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/posix_file_syscalls.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/posix_file_syscalls.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/common/posix_namespace_files.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/common/namespace_store.oc",
+    "ocore/runtime/common/u9fs_codec.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "316c2ca1b010cacfc85141d679774c45f1a289acabcda3754c8f776bcbb1968d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/process.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "d474b415590795aa543b758883b3f96fa943781bf86856871f94c445969dcd18",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/rtl8139.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/rtl8139.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "0596dee410ff85f9b9db5f709a036a5e17abef832046caca8d78631a1527c716",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/scheduler.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "7aa6aaf85cee8b7a3de458d5d5a970fa4e9fc3e4ac07bc51c4ccf23aed03ab6c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/serial.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/serial.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "86dbb49caeac5ede75da6035f368462e3466837db133f65719b17a757eb5aaac",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/serial_control.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/serial_control.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "e442298ef4a319b594b8e7ca24f44e7f8378a46a433d83f906d215d4e9fbbb9c",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/service_registry.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/service_registry.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "73f0a10fd734731bf08c1a62ac1b55595d42db550bbe2aa36de0585c68665676",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/svm_execution.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/svm_execution.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "aec2bb54ca1d8672580dbb8099e8f3e3b57cc895bef0832129bb4777f44486ed",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/syscall.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/syscall.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/native_control.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "42cebf5fe801fe012e0740b2ee1a7f4b1217c9eb217ec2579b7c8fc78971bd05",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/thread.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "78c2c0c1adf7f7bcf21abdc0a736f44937a2d9eafd942e023650a27e17d44e19",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/trap.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/trap.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "ea26db7b4d85f275a94897f593e2fc97f3e9ce8e8a7ccd59980c9898e0e6d61a",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/user.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/user.oc",
+    "ocore/kernel/main.oc",
+    "ocore/runtime/x86_64/native_abi.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/kernel/x86_64/boot_info.oc",
+    "ocore/kernel/smp_probe.oc",
+    "ocore/kernel/m1.oc",
+    "ocore/kernel/m2.oc",
+    "ocore/kernel/m3.oc",
+    "ocore/kernel/m3_live.oc",
+    "ocore/kernel/m4.oc",
+    "ocore/kernel/m5.oc",
+    "ocore/kernel/m5_semantics.oc",
+    "ocore/kernel/m6.oc",
+    "ocore/kernel/m6b_semantics.oc",
+    "ocore/kernel/kernel_world_execution_device_semantics.oc",
+    "ocore/kernel/world_identity_semantics.oc",
+    "ocore/kernel/world_protocol_semantics.oc",
+    "ocore/kernel/world_value_semantics.oc",
+    "ocore/kernel/world_receipt_semantics.oc",
+    "ocore/kernel/world_project_receipt_semantics.oc",
+    "ocore/kernel/world_native_scalar_semantics.oc",
+    "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+    "ocore/kernel/capability_boot_test.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/interrupts.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/endpoint.oc",
+    "ocore/runtime/x86_64/cap_transfer.oc",
+    "ocore/runtime/x86_64/ipc_wait.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/serial.oc",
+    "ocore/runtime/x86_64/scheduler.oc",
+    "ocore/runtime/x86_64/trap.oc",
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/syscall.oc",
+    "ocore/runtime/x86_64/m1_user.oc",
+    "ocore/runtime/x86_64/thread.oc",
+    "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+    "ocore/runtime/x86_64/ipc_lifecycle.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/service_registry.oc",
+    "ocore/runtime/x86_64/native_control.oc",
+    "ocore/runtime/x86_64/serial_control.oc",
+    "ocore/runtime/x86_64/live_supervisor.oc",
+    "ocore/kernel/m5_selftest.oc",
+    "ocore/runtime/x86_64/package_root.oc",
+    "ocore/runtime/x86_64/personality_rpc.oc",
+    "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+    "ocore/runtime/x86_64/delegated_resource.oc",
+    "ocore/runtime/x86_64/personality_supervision.oc",
+    "ocore/runtime/x86_64/personality_memory_view.oc",
+    "ocore/kernel/linux_personality_semantics.oc",
+    "ocore/runtime/x86_64/kernel_world_boot.oc",
+    "ocore/runtime/x86_64/kernel_world_execution.oc",
+    "ocore/runtime/x86_64/kernel_world_device.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/kernel_world_record.oc",
+    "ocore/runtime/x86_64/svm_execution.oc",
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/protocol.oc",
+    "ocore/world/codec.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/receipt.oc",
+    "ocore/world/receipt_codec.oc",
+    "ocore/world/native_scalar.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/linux_fd_table.oc",
+    "ocore/runtime/x86_64/linux_personality.oc"
+   ],
+   "provider_ties": [
+    "kernel::m6",
+    "kernel::kernel_world_semantics",
+    "runtime::capability",
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "0d5051b7b2a42b3fb2cd40897d026005b4a815aff8e62f7f685f273353fa4d0b",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/user_memory.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/user_memory.oc",
+    "ocore/runtime/x86_64/address_space.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/elf_loader.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/mapping.oc",
+    "ocore/runtime/x86_64/pages.oc",
+    "ocore/runtime/x86_64/image_vfs.oc",
+    "ocore/runtime/x86_64/domain_namespace.oc",
+    "ocore/runtime/x86_64/image_vfs_storage.oc",
+    "ocore/runtime/x86_64/domain.oc",
+    "ocore/runtime/x86_64/process.oc",
+    "ocore/runtime/x86_64/personality.oc",
+    "ocore/runtime/x86_64/native_abi.oc"
+   ],
+   "provider_ties": [
+    "runtime::image_vfs_storage"
+   ],
+   "failures": [],
+   "mir_text_sha256": "d7c25d099435ac0f7ca230ec6b0fbbcf6675d20c7faf60b300222d6426b5d079",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/runtime/x86_64/vm_object.oc",
+   "inputs": [
+    "ocore/runtime/x86_64/vm_object.oc",
+    "ocore/runtime/x86_64/capability.oc",
+    "ocore/runtime/x86_64/kernel_world_admission.oc",
+    "ocore/runtime/x86_64/memory_object.oc",
+    "ocore/runtime/x86_64/pages.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "36e39226eef8cc670423011b74cef5e1ac247a27875cdc7b3058e11e2421a2e4",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/codec.oc",
+   "inputs": [
+    "ocore/world/codec.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/protocol.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "9347e8d09ee95f9f670865977c27ad49f25508e29a8c4c96fff2c8e0ba1b99d0",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/identity.oc",
+   "inputs": [
+    "ocore/world/identity.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "0066667b031e680c67e7930c459f6bd7ea876940fb7b11e20b2be6c9606a0a54",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/native_distributed.oc",
+   "inputs": [
+    "ocore/world/native_distributed.oc",
+    "ocore/world/native_session.oc",
+    "ocore/world/sha256.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "241092b6e40f4056744245fe44e9ad16af2865cb5df0b247a72b16ec799ed1a7",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/native_scalar.oc",
+   "inputs": [
+    "ocore/world/native_scalar.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/protocol.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "3b4261c9810e7026f2c708043168ed79045a7af64681e0d2f394961a5b2474a0",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/native_session.oc",
+   "inputs": [
+    "ocore/world/native_session.oc",
+    "ocore/world/sha256.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "08ea340df860e5b6e3796464f0a46e9bb7584b6d93afe70d46a74a56d5540825",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/protocol.oc",
+   "inputs": [
+    "ocore/world/protocol.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "f019627e1ac32ba48156f40b173ff79804861c94035a6af8896852a42b2b0d27",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/receipt.oc",
+   "inputs": [
+    "ocore/world/receipt.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/protocol.oc",
+    "ocore/world/sha256.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "1f9164305bbb705b0f1148818d87c1ad3a464d3f430d31c114940bbe4860188b",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/receipt_codec.oc",
+   "inputs": [
+    "ocore/world/receipt_codec.oc",
+    "ocore/world/receipt.oc",
+    "ocore/world/identity.oc",
+    "ocore/world/value.oc",
+    "ocore/world/value_codec.oc",
+    "ocore/world/protocol.oc",
+    "ocore/world/sha256.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b63239a374197cebd2fdb2088264dd54296f652dc5b42e980ae1cb6bcafff3de",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/sha256.oc",
+   "inputs": [
+    "ocore/world/sha256.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "b331b2c5cf323843c742cb2d2a8e31718c822befe99a33eacd5e6f3aaabd540d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/value.oc",
+   "inputs": [
+    "ocore/world/value.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "e6d4839d53b9fd8aae89d231226ceb2078aa248ac16cd2b9624854ab6ef7cbab",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "ocore/world/value_codec.oc",
+   "inputs": [
+    "ocore/world/value_codec.oc",
+    "ocore/world/protocol.oc",
+    "ocore/world/sha256.oc",
+    "ocore/world/value.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "be3b502c6b3d2bb1d63c4ab655770ffcb08d060eec54ec32447f2a9427b1eec4",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "tests/fixtures/ocore_array_bounds.oc",
+   "inputs": [
+    "tests/fixtures/ocore_array_bounds.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "adf396ab1e071a17161eecb1f35423776d74c71fbd82389408614a8aeaf2487d",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "tests/fixtures/ocore_lifecycle_identity.oc",
+   "inputs": [
+    "tests/fixtures/ocore_lifecycle_identity.oc",
+    "ocore/runtime/common/lifecycle_identity.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "3ea5bc39e382c6d359dfd1559b8306d06d1c8a7df6778aeeb7b2001ea8c686c8",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "tests/fixtures/ocore_native_equivalence.oc",
+   "inputs": [
+    "tests/fixtures/ocore_native_equivalence.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "615f519ba6094b3f1cb877e4ed08b420800101200a3402c41b4c364d29f8c90e",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "tests/fixtures/ocore_native_wrapper_client.oc",
+   "inputs": [
+    "tests/fixtures/ocore_native_wrapper_client.oc",
+    "tests/fixtures/ocore_native_equivalence.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "8b604287efa6948cbd7d5f6e313f858988aa7004f11033b6187f17caaef7d76b",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  },
+  {
+   "root": "<generated>/profile.oc",
+   "inputs": [
+    "<generated>/profile.oc"
+   ],
+   "provider_ties": [],
+   "failures": [],
+   "mir_text_sha256": "d7956a9a109aa183ec2ba65bd46f487bdccbca5acf206e9dafd4409adfe8c5de",
+   "distinct_mir_outputs": 1,
+   "status": "covered"
+  }
+ ]
+}
