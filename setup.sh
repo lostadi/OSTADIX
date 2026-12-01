@@ -541,7 +541,7 @@ install_system_deps() {
             append_unique debian_packages grub-efi-amd64-bin mtools ovmf xorriso
           fi
           if $WITH_HOSTED_RUNTIMES; then
-            append_unique debian_packages nodejs npm ruby racket ghc ocaml sbcl mono-devel octave wabt default-jdk-headless python3-matplotlib
+            append_unique debian_packages nodejs ruby racket ghc ocaml sbcl mono-devel octave wabt default-jdk-headless python3-matplotlib
           fi
           if $WITH_GUEST_TOOLS; then
             append_unique debian_packages qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils gzip xz-utils zstd xorriso cpio squashfs-tools
@@ -553,7 +553,25 @@ install_system_deps() {
             append_unique debian_packages snapd
           fi
           run_privileged apt-get update -qq
+          # NodeSource bundles npm; distro Node.js uses a separate package.
+          if $WITH_HOSTED_RUNTIMES; then
+            local nodejs_candidate=""
+            if has_cmd apt-cache; then
+              nodejs_candidate="$(LC_ALL=C apt-cache policy nodejs | awk '$1 == "Candidate:" {print $2}')"
+            elif ! $DRY_RUN; then
+              echo "Error: apt-cache is required to select Node.js packages." >&2
+              return 1
+            fi
+            case "$nodejs_candidate" in
+              *nodesource*) echo "  NodeSource selected: using its bundled npm." ;;
+              *) append_unique debian_packages npm ;;
+            esac
+          fi
           run_privileged apt-get install -y -qq --no-install-recommends "${debian_packages[@]}"
+          if $WITH_HOSTED_RUNTIMES; then
+            run_cmd /usr/bin/node --version
+            run_cmd env PATH=/usr/bin:/bin /usr/bin/npm --version
+          fi
           ;;
 
         arch)

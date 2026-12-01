@@ -6,6 +6,9 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>Setup on Debian-family systems no longer requests the distribution <code>npm</code>
+package when Node.js comes from NodeSource, whose package bundles npm and
+conflicts with it. Setup checks <code>node</code> and <code>npm</code> after installing.</li>
 <li><code>.oc</code> type checking resolves struct and enum definitions in declaration
 order. Previously the order followed hash-map iteration, so the <code>TypeId</code>s
 printed in MIR text, and which definition error was reported first, could

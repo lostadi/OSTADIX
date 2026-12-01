@@ -9,6 +9,9 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- Setup on Debian-family systems no longer requests the distribution `npm`
+  package when Node.js comes from NodeSource, whose package bundles npm and
+  conflicts with it. Setup checks `node` and `npm` after installing.
 - `.oc` type checking resolves struct and enum definitions in declaration
   order. Previously the order followed hash-map iteration, so the `TypeId`s
   printed in MIR text, and which definition error was reported first, could
