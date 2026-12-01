@@ -760,7 +760,7 @@ mod tests {
     use crate::hosted_remote::fabric::FabricAttemptProviderConfigV1;
     use crate::hosted_remote::tls::{
         test_server_tls_identity, EXECUTION_FABRIC_TLS_ALPN_V1, HOSTED_TLS_ALPN_MESH_V1,
-        HOSTED_TLS_ALPN_V1, HOSTED_TLS_ALPN_V2,
+        HOSTED_TLS_ALPN_MESH_V2, HOSTED_TLS_ALPN_V1, HOSTED_TLS_ALPN_V2,
     };
     use crate::hosted_remote::v2::{
         DenyAllPlacementAuthorizerV2, DurableSessionStoreV2, HostedNodeSignerV2,
@@ -862,6 +862,7 @@ mod tests {
             with_mesh.alpn_protocols,
             vec![
                 EXECUTION_FABRIC_TLS_ALPN_V1.to_vec(),
+                HOSTED_TLS_ALPN_MESH_V2.to_vec(),
                 HOSTED_TLS_ALPN_MESH_V1.to_vec(),
                 HOSTED_TLS_ALPN_V2.to_vec(),
                 HOSTED_TLS_ALPN_V1.to_vec(),
