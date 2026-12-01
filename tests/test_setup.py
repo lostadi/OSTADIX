@@ -1168,6 +1168,72 @@ class SetupScriptTests(unittest.TestCase):
             self.assertIn("--prefix does not move this step", result.stdout)
             self.assertFalse((home / ".local").exists())
 
+    def test_real_prefix_install_writes_the_prefix_and_the_cargo_bin_copy_under_an_isolated_home(self) -> None:
+        # Run the real installer, not --dry-run and not extracted functions, in a
+        # copy of the installer files. A stub toolchain on PATH stands in for
+        # Cargo, Make and the other capability checks, so nothing is compiled and
+        # nothing outside the temporary directory is read or written.
+        with tempfile.TemporaryDirectory(prefix="real install ") as temp_dir:
+            root = Path(temp_dir).resolve()
+            tools, log = root / "stub bin", root / "stub.log"
+            tools.mkdir()
+            cargo = (
+                "#!/bin/sh\n"
+                'echo "cargo $*" >> "$STUB_LOG"\n'
+                'if [ "$1" = build ]; then\n'
+                '  target=""\n'
+                '  while [ $# -gt 0 ]; do [ "$1" = --target-dir ] && target=$2; shift; done\n'
+                '  mkdir -p "$target/release"\n'
+                "  for tool in O o-cli olangc ocorec; do\n"
+                "    printf '\\177ELF%s\\n' \"$tool\" > \"$target/release/$tool\"\n"
+                '    chmod +x "$target/release/$tool"\n'
+                "  done\n"
+                "fi\n"
+            )
+            rustup = '#!/bin/sh\n[ "$1 $2" = "target list" ] && echo wasm32-wasip1\nexit 0\n'
+            for name, body in (("cargo", cargo), ("rustup", rustup), ("rustc", "#!/bin/sh\nexit 0\n"),
+                               ("make", "#!/bin/sh\nexit 0\n"), ("sqlite3", "#!/bin/sh\nexit 0\n"),
+                               ("racket", "#!/bin/sh\nexit 0\n")):
+                (tools / name).write_text(body, encoding="utf-8")
+                (tools / name).chmod(0o755)
+            flags = ["-y", "--no-system-packages", "--no-nix", "--no-env", "--no-mcp", "--no-editor-support",
+                     "--no-apps", "--no-jni", "--no-notebook"]
+            expected = {"O", "o-cli", "olangc", "ocorec", "o", "ostadix-evaluator", "ostadix-install.json"}
+            for label, extra in (("prefix", ["--prefix", None]), ("default", [])):
+                with self.subTest(install=label):
+                    home, project = root / label / "home", root / label / "project"
+                    prefix = root / label / "pre fix"
+                    home.mkdir(parents=True)
+                    project.mkdir()
+                    for name in ("setup.sh", "install", "Cargo.toml", "Cargo.lock"):
+                        shutil.copy2(PROJECT_ROOT / name, project / name)
+                    shutil.copytree(PROJECT_ROOT / "scripts", project / "scripts")
+                    arguments = [str(prefix) if item is None else item for item in extra]
+                    environment = {"HOME": str(home), "PATH": f"{tools}:{SYSTEM_PATH}", "STUB_LOG": str(log)}
+                    result = subprocess.run([str(project / "install"), "runtime", *arguments, *flags],
+                                            cwd=project, env=environment, text=True, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE, timeout=120, check=False)
+                    self.assertEqual(result.returncode, 0, self.combined_output(result))
+                    release = project / "target/release"
+                    cargo_bin = home / ".cargo/bin"
+                    local_bin = prefix / "bin" if label == "prefix" else home / ".local/bin"
+                    self.assertEqual({path.name for path in local_bin.iterdir()}, expected)
+                    self.assertEqual({path.name for path in cargo_bin.iterdir()}, expected)
+                    for directory in (local_bin, cargo_bin):
+                        self.assertEqual((directory / "O").read_bytes(), (release / "O").read_bytes())
+                        self.assertEqual((directory / "o").read_bytes(), (release / "o-cli").read_bytes())
+                    if label == "prefix":
+                        self.assertIn(f">>> Installing native commands in {prefix}/bin...", result.stdout)
+                        self.assertIn("--prefix does not move this step", result.stdout)
+                        self.assertEqual(sorted(path.name for path in home.iterdir()), [".cargo"])
+                        self.assertFalse((home / ".local").exists())
+                    else:
+                        self.assertNotIn("--prefix does not move this step", result.stdout)
+                        self.assertEqual(sorted(path.name for path in home.iterdir()), [".cargo", ".local"])
+                        self.assertFalse(prefix.exists())
+            builds = [line for line in log.read_text(encoding="utf-8").splitlines() if line.startswith("cargo build")]
+            self.assertEqual(len(builds), 2, builds)
+
     def test_macos_ocore_media_profile_is_explicit_and_composable(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             result = self.run_setup(
