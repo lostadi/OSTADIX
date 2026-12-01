@@ -1,0 +1,15 @@
+................................................................................................................F..............................................................................................................................................
+======================================================================
+FAIL: test_configured_inventory_ordinary_source_retains_root_dependency_checks (tests.test_architecture_boundaries.ArchitectureBoundaryTests.test_configured_inventory_ordinary_source_retains_root_dependency_checks)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<worktree>/tests/test_architecture_boundaries.py", line 275, in test_configured_inventory_ordinary_source_retains_root_dependency_checks
+    self.assertEqual(baseline.returncode, 0, baseline.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : architecture boundary: FAIL: manifest production.excluded_files must contain exactly the crate entrypoint and declared compiled fragments (unexpected crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs)
+
+
+----------------------------------------------------------------------
+Ran 255 tests in 103.511s
+
+FAILED (failures=1)

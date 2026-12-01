@@ -179,7 +179,10 @@ impl<'a> Checker<'a> {
     }
 
     fn define_types(&mut self) -> TcResult<()> {
-        let structs: Vec<_> = self.struct_defs.values().copied().collect();
+        // Declaration-id order: map iteration order must never choose the order in
+        // which field types are interned, or TypeIds differ between runs.
+        let mut structs: Vec<_> = self.struct_defs.values().copied().collect();
+        structs.sort_unstable_by_key(|(id, _, _)| *id);
         for (id, module_index, item_index) in structs {
             let item = &self.modules[module_index].1.items[item_index];
             let ast::ItemKind::Struct(def) = &item.kind else {
@@ -236,7 +239,8 @@ impl<'a> Checker<'a> {
             }
         }
 
-        let enums: Vec<_> = self.enum_defs.values().copied().collect();
+        let mut enums: Vec<_> = self.enum_defs.values().copied().collect();
+        enums.sort_unstable_by_key(|(id, _, _)| *id);
         for (id, module_index, item_index) in enums {
             let item = &self.modules[module_index].1.items[item_index];
             let ast::ItemKind::Enum(def) = &item.kind else {
@@ -2394,14 +2398,16 @@ fn no_args(file: &str, attr: &ast::Attribute, target: &mut bool) -> TcResult<()>
     }
 }
 
-struct FunctionAttrContext<'a> {
-    abi: &'a ast::Abi,
-    params: &'a [TypeId],
-    result: TypeId,
-    unsafe_: bool,
+/// Shared with the serialized-MIR verifier, which applies the same rules to
+/// declarations it reads.
+pub(super) struct FunctionAttrContext<'a> {
+    pub(super) abi: &'a ast::Abi,
+    pub(super) params: &'a [TypeId],
+    pub(super) result: TypeId,
+    pub(super) unsafe_: bool,
 }
 
-fn validate_function_attrs(
+pub(super) fn validate_function_attrs(
     file: &str,
     span: Span,
     attrs: &ItemAttrs,
@@ -2620,7 +2626,7 @@ fn is_integer_type(ty: &Type) -> bool {
     matches!(ty, Type::Int { .. } | Type::Usize | Type::Isize)
 }
 
-fn item_symbol(module: &str, name: &str, attrs: &ItemAttrs, extern_: bool) -> String {
+pub(super) fn item_symbol(module: &str, name: &str, attrs: &ItemAttrs, extern_: bool) -> String {
     if attrs.no_mangle || extern_ {
         name.to_string()
     } else {

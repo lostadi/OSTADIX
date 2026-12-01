@@ -1,0 +1,36 @@
+   Compiling ostadix-api v0.4.0 (<worktree>/crates/ostadix-api)
+warning: unnecessary parentheses around function argument
+   --> crates/ostadix-api/src/ocore/native_machine_emit_rv64.rs:990:9
+    |
+990 |         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+    |         ^                                                                                   ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+990 -         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+990 +         body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT,
+    |
+
+warning: `ostadix-api` (lib test) generated 1 warning (run `cargo fix --lib -p ostadix-api --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 45.31s
+     Running unittests src/lib.rs (<work>/target/debug/deps/ostadix_api-165bf81e9987470d)
+
+running 14 tests
+test ocore::mir_file::tests::document_names_the_bodies_that_contain_inline_assembly ... ok
+test ocore::mir_file::tests::several_modules_may_declare_the_same_external_symbol ... ok
+test ocore::mir_file::tests::document_front_end_hint_recognizes_only_documents ... ok
+test ocore::mir_file::tests::wrapper_reach_equals_the_direct_walk_for_every_type ... ok
+test ocore::mir_file::tests::published_document_is_read_back_and_unreadable_programs_are_refused ... ok
+test ocore::mir_file::tests::document_round_trip_is_a_fixed_point_and_keeps_every_backend_byte_identical ... ok
+test ocore::mir_file::tests::reader_requires_the_canonical_encoding_of_a_known_format ... ok
+test ocore::mir_file::tests::interval_dominance_agrees_with_reachability_on_random_control_flow ... ok
+test ocore::mir_file::tests::verifier_rejects_tampered_calls_and_places ... ok
+test ocore::mir_file::tests::verifier_rejects_tampered_type_tables ... ok
+test ocore::mir_file::tests::verifier_rejects_tampered_control_flow_and_ssa ... ok
+test ocore::mir_file::tests::verifier_rejects_tampered_declarations ... ok
+test ocore::mir_file::tests::type_ids_and_documents_do_not_depend_on_map_iteration_order ... ok
+test ocore::mir_file::tests::wrapper_walk_follows_long_type_chains_without_recursion ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 1943 filtered out; finished in 1.11s
+

@@ -1026,7 +1026,7 @@ fn cfi_source_program_serializes_signed_offsets_and_symbolic_initial_rules() {
     #[test]
     fn explicit_initial_rules_keep_structural_sp_ssa_and_all_authority_guards() {
         let t=Target::Aarch64UnknownNone;let (mut body,inventory)=fixture(t);let initial=initial_cie_fixture(t);
-        let (report,program)=verify_with_cfi_input(&body,&inventory,t,Some(&initial)).unwrap();
+        let (report,program)=verify_with_cfi_input(&body,&inventory,t,Some(&initial),&[]).unwrap();
         assert!(program.initial_cie_rules_resolved);
         assert!(!report.cfi_semantics_verified && !report.native_realization_verified && !report.source_custody_verified && !report.inventory_authority_verified && !report.original_unit_completeness_verified && !report.instruction_semantics_verified && !report.entry_state_realization_verified && !report.memory_access_validity_verified && !report.provider_qualified && !report.runtime_qualified && !report.isa_equivalence_qualified && !report.ordinary_native_admission);
         body.blocks[0].instructions[1].operation=MachineOperation::WriteRegister {view:register(registers(t).2,64),value:0,mode:WriteMode::WholeStorage};

@@ -228,3 +228,257 @@ fn ocore_check_is_parse_only_and_never_writes_an_artifact() {
     );
     assert_eq!(output.status.code(), Some(2), "{output:?}");
 }
+
+#[test]
+fn ocore_mir_document_is_verified_before_output_and_matches_source_on_every_target() {
+    let directory = tempfile::tempdir().unwrap();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    std::fs::write(
+        directory.path().join("unit.oc"),
+        "module unit;\nstatic TABLE: [u64; 2] = [3, 4];\n\
+         fn pick(first: bool) -> u64 { if first { return TABLE[0]; } return TABLE[1]; }\n",
+    )
+    .unwrap();
+    let written = run(
+        ocorec,
+        &["unit.oc", "--emit", "mir-file", "-o", "unit.mir.json"],
+        directory.path(),
+    );
+    assert!(written.status.success(), "{written:?}");
+    let document = std::fs::read(directory.path().join("unit.mir.json")).unwrap();
+    assert!(document.starts_with(b"{\"format\":\"ocore-mir-v1\","));
+    assert!(document.ends_with(b"}\n"));
+
+    let stored = ["unit.mir.json", "--input-kind", "ocore-mir"];
+    let checked = run(
+        ocorec,
+        &[&stored[..], &["--check"]].concat(),
+        directory.path(),
+    );
+    assert!(checked.status.success(), "{checked:?}");
+    assert_eq!(checked.stdout, b"ok\n");
+    assert!(checked.stderr.is_empty(), "{checked:?}");
+    assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 2);
+
+    let again = run(
+        ocorec,
+        &[&stored[..], &["--emit", "mir-file", "-o", "-"]].concat(),
+        directory.path(),
+    );
+    assert_eq!(again.stdout, document, "{again:?}");
+    let mut views = vec![vec!["--emit", "mir", "-o", "-"]];
+    for target in [
+        "x86_64-unknown-none",
+        "aarch64-unknown-none",
+        "riscv64-unknown-none",
+    ] {
+        views.push(vec!["--emit", "asm", "--target", target, "-o", "-"]);
+    }
+    for view in views {
+        let source = run(
+            ocorec,
+            &[&["unit.oc"][..], &view].concat(),
+            directory.path(),
+        );
+        let routed = run(ocorec, &[&stored[..], &view].concat(), directory.path());
+        assert!(
+            source.status.success() && !source.stdout.is_empty(),
+            "{source:?}"
+        );
+        assert_eq!(routed.stdout, source.stdout, "{view:?}");
+    }
+
+    // A re-indented copy holds the same data but is not the canonical encoding.
+    let value: serde_json::Value = serde_json::from_slice(&document).unwrap();
+    std::fs::write(
+        directory.path().join("pretty.mir.json"),
+        serde_json::to_vec_pretty(&value).unwrap(),
+    )
+    .unwrap();
+    let pretty = ["pretty.mir.json", "--input-kind", "ocore-mir"];
+    for arguments in [
+        [&pretty[..], &["--check"]].concat(),
+        [&pretty[..], &["--emit", "asm", "-o", "pretty.s"]].concat(),
+    ] {
+        let error = failure(&run(ocorec, &arguments, directory.path()));
+        assert!(
+            error.contains("cause: O-core MIR document is not in canonical encoding"),
+            "{error}"
+        );
+        assert!(error.contains("phase: O-core MIR verification"), "{error}");
+        // The advice is about documents, not about editing `.oc` source.
+        assert!(
+            error.contains("inspect: ocorec 'pretty.mir.json' --input-kind ocore-mir --check"),
+            "{error}"
+        );
+        assert!(!error.contains(".oc source"), "{error}");
+        assert!(!error.contains("parse only"), "{error}");
+    }
+
+    // The same bytes with one branch target moved out of the function.
+    let text = String::from_utf8(document.clone()).unwrap();
+    assert!(text.contains("\"then_block\":"));
+    let position = text.find("\"then_block\":").unwrap() + "\"then_block\":".len();
+    let end = position + text[position..].find(',').unwrap();
+    let tampered = format!("{}9999{}", &text[..position], &text[end..]);
+    std::fs::write(directory.path().join("tampered.mir.json"), tampered).unwrap();
+    let error = failure(&run(
+        ocorec,
+        &[
+            "tampered.mir.json",
+            "--input-kind",
+            "ocore-mir",
+            "--emit",
+            "asm",
+            "-o",
+            "tampered.s",
+        ],
+        directory.path(),
+    ));
+    assert!(
+        error.contains("fn unit::pick: bb0: terminator targets a missing block"),
+        "{error}"
+    );
+
+    // A document handed to the `.oc` front end is named, not parsed.
+    let error = failure(&run(
+        ocorec,
+        &["unit.mir.json", "--emit", "asm", "-o", "unnamed.s"],
+        directory.path(),
+    ));
+    assert!(
+        error.contains(
+            "is a serialized O-core MIR document, not `.oc` source; pass --input-kind ocore-mir"
+        ),
+        "{error}"
+    );
+
+    // Source may nest an initializer deeper than a document carries. The
+    // source route still compiles it; the document is refused, not truncated.
+    let mut ty = String::from("u8");
+    let mut init = String::from("7");
+    for _ in 0..33 {
+        ty = format!("[{ty}; 1]");
+        init = format!("[{init}]");
+    }
+    std::fs::write(
+        directory.path().join("deep.oc"),
+        format!("module deep;\nstatic DEEP: {ty} = {init};\n"),
+    )
+    .unwrap();
+    let direct = run(
+        ocorec,
+        &["deep.oc", "--emit", "asm", "-o", "-"],
+        directory.path(),
+    );
+    assert!(
+        direct.status.success() && !direct.stdout.is_empty(),
+        "{direct:?}"
+    );
+    let error = failure(&run(
+        ocorec,
+        &["deep.oc", "--emit", "mir-file", "-o", "deep.mir.json"],
+        directory.path(),
+    ));
+    assert!(
+        error.contains("static deep::DEEP: initializer nests more than 32 levels"),
+        "{error}"
+    );
+
+    // Two more names for the document itself: a hard link and a kept listing.
+    std::fs::hard_link(
+        directory.path().join("unit.mir.json"),
+        directory.path().join("linked.s"),
+    )
+    .unwrap();
+    std::fs::hard_link(
+        directory.path().join("unit.mir.json"),
+        directory.path().join("kept.s"),
+    )
+    .unwrap();
+    let names = |directory: &Path| {
+        let mut names: Vec<_> = std::fs::read_dir(directory)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let before = names(directory.path());
+    assert_eq!(
+        before,
+        [
+            "deep.oc",
+            "kept.s",
+            "linked.s",
+            "pretty.mir.json",
+            "tampered.mir.json",
+            "unit.mir.json",
+            "unit.oc"
+        ]
+    );
+    let stored = ["unit.mir.json", "--input-kind", "ocore-mir"];
+    for (arguments, message) in [
+        (
+            vec![
+                "unit.mir.json",
+                "unit.mir.json",
+                "--input-kind",
+                "ocore-mir",
+            ],
+            "--input-kind ocore-mir requires exactly one MIR document",
+        ),
+        (
+            [&stored[..], &["--emit", "hir"]].concat(),
+            "serialized O-core MIR has no .oc AST/HIR",
+        ),
+        (
+            [&stored[..], &["--verify-native"]].concat(),
+            "--verify-native applies to native modules",
+        ),
+        (
+            [&stored[..], &["--emit", "mir-file", "-o", "unit.mir.json"]].concat(),
+            "output would replace the input O-core MIR document",
+        ),
+        (
+            [&stored[..], &["--emit", "asm", "-o", "linked.s"]].concat(),
+            "output would replace the input O-core MIR document",
+        ),
+        (
+            [
+                &stored[..],
+                &["--emit", "obj", "--keep-asm", "-o", "kept.o"],
+            ]
+            .concat(),
+            "output would replace the input O-core MIR document",
+        ),
+        (
+            vec![
+                "unit.mir.json",
+                "--input-kind",
+                "native-ir",
+                "--emit",
+                "mir-file",
+            ],
+            "--emit mir-file requires .oc sources or --input-kind ocore-mir",
+        ),
+        (
+            vec!["--check", "unit.mir.json"],
+            "is a serialized O-core MIR document, not `.oc` source; pass --input-kind ocore-mir",
+        ),
+    ] {
+        let refused = run(ocorec, &arguments, directory.path());
+        assert_eq!(refused.status.code(), Some(2), "{arguments:?}: {refused:?}");
+        assert!(refused.stdout.is_empty(), "{refused:?}");
+        let stderr = String::from_utf8(refused.stderr).unwrap();
+        assert!(stderr.contains(message), "{arguments:?}: {stderr}");
+    }
+    // No refusal above wrote, replaced or removed anything.
+    assert_eq!(names(directory.path()), before);
+    for name in ["unit.mir.json", "linked.s", "kept.s"] {
+        assert_eq!(
+            std::fs::read(directory.path().join(name)).unwrap(),
+            document
+        );
+    }
+}

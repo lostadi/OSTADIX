@@ -279,7 +279,7 @@ pub(crate) fn backend_operation_timeout() -> Result<Option<Duration>> {
     )
 }
 
-/// Parse the step deadline. Unset selects 120 seconds; `disabled` is unbounded.
+/// Parse the step deadline. Unset and `disabled` both leave steps unbounded.
 /// Anything set must be a whole number of milliseconds in `1..=MAXIMUM`; a
 /// malformed, zero or oversized value is a hard error rather than a silent
 /// fallback, because a knob the user set and the runtime ignored is a silent
@@ -406,6 +406,7 @@ struct Pulse {
 /// if heartbeats resume, and draws the spinner. It never kills.
 struct StepWatch {
     started: Instant,
+    deadline: Option<Instant>,
     warning: Duration,
     silent_warned: bool,
     beats_at_warning: u64,
@@ -418,7 +419,7 @@ struct StepWatch {
 const SPINNER_FRAME: Duration = Duration::from_millis(200);
 
 impl StepWatch {
-    fn new(pulse: &Mutex<Pulse>) -> Self {
+    fn new(pulse: &Mutex<Pulse>, deadline: Option<Instant>) -> Self {
         // child state seen during an earlier wait (say a shell that exited at
         // the end of the previous block) must not trigger a warning now.
         {
@@ -428,6 +429,7 @@ impl StepWatch {
         }
         Self {
             started: Instant::now(),
+            deadline,
             // the knob was validated when the backend was spawned, so an
             // error cannot appear here; the default only satisfies the type.
             warning: heartbeat_warning().unwrap_or(DEFAULT_HEARTBEAT_WARNING),
@@ -493,8 +495,17 @@ impl StepWatch {
                 .is_none_or(|drawn| now.saturating_duration_since(drawn) >= SPINNER_FRAME)
         {
             self.last_draw = Some(now);
-            crate::progress::spinner(label, now.saturating_duration_since(self.started));
+            let (elapsed, remaining) = self.timing_at(now);
+            crate::progress::spinner(label, elapsed, remaining);
         }
+    }
+
+    fn timing_at(&self, now: Instant) -> (Duration, Option<Duration>) {
+        (
+            now.saturating_duration_since(self.started),
+            self.deadline
+                .map(|deadline| deadline.saturating_duration_since(now)),
+        )
     }
 
     fn finish(&self) {
@@ -946,7 +957,9 @@ fn signal_owned_process_group(child: &mut Child) -> Result<()> {
             // process groups; a negative PID addresses only that owned group.
             if unsafe { libc::kill(-group, libc::SIGKILL) } != 0 {
                 let error = std::io::Error::last_os_error();
-                if error.raw_os_error() != Some(libc::ESRCH) {
+                if error.raw_os_error() != Some(libc::ESRCH)
+                    && !darwin_group_already_inert(group, &error)
+                {
                     let _ = child.kill();
                     return Err(error).context("failed to terminate backend process group");
                 }
@@ -955,6 +968,46 @@ fn signal_owned_process_group(child: &mut Child) -> Result<()> {
     }
     let _ = child.kill();
     Ok(())
+}
+
+/// XNU's killpg skips zombie members and, when it signals none of them,
+/// reports EPERM under POSIX semantics instead of ESRCH. A backend that died
+/// during a step leaves exactly that state: its leader is an unreaped zombie
+/// and nothing in the group can still act. Accept EPERM as "already
+/// terminated" only when the leader is a zombie or gone and no other member
+/// is active, so a live process this runtime may not signal still fails.
+#[cfg(target_os = "macos")]
+fn darwin_group_already_inert(group: i32, error: &io::Error) -> bool {
+    if error.raw_os_error() != Some(libc::EPERM) {
+        return false;
+    }
+    let Ok(information_size) = i32::try_from(std::mem::size_of::<libc::proc_bsdinfo>()) else {
+        return false;
+    };
+    // SAFETY: an all-zero proc_bsdinfo is a valid plain-data value.
+    let mut information: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    // SAFETY: `information` is valid writable storage of the exact size
+    // supplied to libproc for the queried PID.
+    let read = unsafe {
+        libc::proc_pidinfo(
+            group,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&mut information as *mut libc::proc_bsdinfo).cast(),
+            information_size,
+        )
+    };
+    let leader_inert = if read == information_size {
+        information.pbi_status == libc::SZOMB
+    } else {
+        io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    };
+    leader_inert && matches!(owned_group_has_no_active_descendants(group), Ok(true))
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn darwin_group_already_inert(_group: i32, _error: &io::Error) -> bool {
+    false
 }
 
 fn kill_and_reap_process_group(child: &mut Child, timeout: Duration) -> Result<()> {
@@ -1540,7 +1593,7 @@ impl BackendProcess {
             Some(limit) => Some(bounded_deadline(limit, "backend step")?),
             None => None,
         };
-        let mut watch = StepWatch::new(&self.pulse);
+        let mut watch = StepWatch::new(&self.pulse, deadline);
         let outcome =
             loop {
                 let wait = deadline.map_or(STEP_WATCH_TICK, |deadline| {
@@ -2535,7 +2588,7 @@ where
         })?),
         None => None,
     };
-    let mut watch = StepWatch::new(&process.pulse);
+    let mut watch = StepWatch::new(&process.pulse, operation_deadline);
     let mut last_watch = Instant::now();
 
     process.plain_bash_next = plain_bash_next;
@@ -3325,6 +3378,10 @@ impl ProcessRegistry {
                 .get(&key)
                 .ok_or_else(|| anyhow!("no live backend process for `{lang_env}`"))?
                 .pulse,
+            match (deadline, step_deadline) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
         );
         let mut last_watch = Instant::now();
         let outcome = loop {
@@ -5468,13 +5525,28 @@ mod tests {
     }
 
     #[test]
+    fn step_watch_reports_only_existing_deadlines_and_clamps_remaining_time() {
+        let pulse = Mutex::new(Pulse::default());
+        let mut watch = StepWatch::new(&pulse, None);
+        let now = watch.started + Duration::from_secs(3);
+        assert_eq!(watch.timing_at(now), (Duration::from_secs(3), None));
+
+        watch.deadline = Some(watch.started + Duration::from_secs(5));
+        assert_eq!(
+            watch.timing_at(now),
+            (Duration::from_secs(3), Some(Duration::from_secs(2)))
+        );
+        assert_eq!(
+            watch.timing_at(watch.started + Duration::from_secs(8)),
+            (Duration::from_secs(8), Some(Duration::ZERO))
+        );
+    }
+
+    #[test]
     fn step_limit_knob_rejects_invalid_values() {
         // y-d-04: unset is the default; anything set must be valid.
         use std::ffi::OsStr;
-        assert_eq!(
-            parse_backend_step_timeout(None).unwrap(),
-            Some(Duration::from_secs(120))
-        );
+        assert_eq!(parse_backend_step_timeout(None).unwrap(), None);
         assert_eq!(
             parse_backend_step_timeout(Some(OsStr::new("disabled"))).unwrap(),
             None
@@ -5798,11 +5870,8 @@ mod tests {
     }
 
     #[test]
-    fn default_limit_allows_a_short_silent_step_and_can_be_disabled() -> Result<()> {
-        assert_eq!(
-            parse_backend_step_timeout(None)?,
-            Some(Duration::from_secs(120))
-        );
+    fn default_unbounded_step_allows_silent_work() -> Result<()> {
+        assert_eq!(parse_backend_step_timeout(None)?, None);
         assert_eq!(
             parse_backend_step_timeout(Some(std::ffi::OsStr::new("disabled")))?,
             None
@@ -5946,9 +6015,10 @@ mod tests {
     fn spinner_does_not_change_step_results() -> Result<()> {
         // stdout is never written by the status writer; a step returns the
         // same value with the spinner forced on and off.
-        let run = |spinner: bool| {
+        let run = |spinner: bool, deadline: Option<Duration>| {
             guarded(move || {
                 crate::progress::force_spinner_for_test(Some(spinner));
+                set_step_timeout_override(deadline);
                 let mut process = spawn_python_shim()?;
                 let value = process.exec(
                     "import sys, time\nprint('out line')\nsys.stderr.write('err line\\n')\ntime.sleep(0.5)\n__oval_result__ = 'same'",
@@ -5956,10 +6026,13 @@ mod tests {
                 )?;
                 process.shutdown(Duration::from_secs(2))?;
                 crate::progress::force_spinner_for_test(None);
+                set_step_timeout_override(None);
                 Ok(value)
             })
         };
-        assert_eq!(run(true)?, run(false)?);
+        for deadline in [None, Some(Duration::from_secs(2))] {
+            assert_eq!(run(true, deadline)?, run(false, deadline)?);
+        }
         Ok(())
     }
 
@@ -6067,6 +6140,10 @@ mod tests {
 
         #[cfg(not(target_os = "macos"))]
         let mut command = Command::new(&python);
+
+        // Match python_shim_command: bootstrap from the admitted runtime root.
+        #[cfg(target_os = "macos")]
+        command.current_dir(temp.path());
 
         let output = command
             .arg("-c")

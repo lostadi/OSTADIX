@@ -1658,6 +1658,26 @@ jobs:
           python3 scripts/check_ocore_native_equivalence.py
           --ocorec "$PWD/target/debug/ocorec"
           --output-dir target/ocore-native-equivalence
+      - name: Verify serialized O-core MIR on tracked units and every catalog target
+        run: |
+          mkdir -p target/ocore-mir-file
+          # The unified-world build generates this module instead of tracking it.
+          printf '%s\n' \
+            'module runtime::aarch64::kernel_world_profile;' \
+            'pub const PERSISTENT: u64 = 1;' \
+            'pub const BACKING_BASE: usize = 0x7000_0000;' \
+            'pub const BACKING_BYTES: usize = 1_073_741_824;' \
+            'pub const NETWORK: u64 = 1;' \
+            'pub const NAMESPACE: u64 = 1;' \
+            'pub const O10_QUALIFICATION: u64 = 1;' \
+            > target/ocore-mir-file/profile.oc
+          python3 -m unittest -v tests.test_ocore_mir_file
+          python3 scripts/check_ocore_mir_file.py \
+            --ocorec "$PWD/target/debug/ocorec" \
+            --extra-source target/ocore-mir-file/profile.oc \
+            --runs 10 \
+            --require-all \
+            --report target/ocore-mir-file/report.json
       - name: Verify array, lifecycle, identity, and target-coverage runner controls
         run: >-
           python3 -m unittest -v
@@ -1699,6 +1719,7 @@ jobs:
           path: |
             target/ci-tool-pins/provider-order-python.json
             target/ocore-native-equivalence/
+            target/ocore-mir-file/
             target/ocore-array-bounds/
             target/ocore-lifecycle-identity/
             target/ocore-typed-kernel-identities/

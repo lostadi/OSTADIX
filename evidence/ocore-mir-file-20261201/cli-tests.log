@@ -1,0 +1,840 @@
+   Compiling o-lang v0.4.0 (<worktree>)
+   Compiling ostadix-api v0.4.0 (<worktree>/crates/ostadix-api)
+warning: unnecessary parentheses around function argument
+   --> crates/ostadix-api/src/ocore/native_machine_emit_rv64.rs:990:9
+    |
+990 |         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+    |         ^                                                                                   ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+990 -         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+990 +         body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT,
+    |
+
+warning: `ostadix-api` (lib) generated 1 warning (run `cargo fix --lib -p ostadix-api` to apply 1 suggestion)
+warning: unused imports: `IncompleteMixedCapture`, `IncompleteMixedInvocation`, `IncompleteMixedUnit`, `MixedDiagnosticLlvmInput`, and `MixedUnitStage`
+  --> src/bin/olangc/native_runtime/source_action.rs:22:5
+   |
+22 |     IncompleteMixedCapture, IncompleteMixedInvocation, IncompleteMixedUnit, MixedCaptureOutcome,
+   |     ^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^
+23 |     MixedUnitRepresentation, MixedUnitStage,
+   |                              ^^^^^^^^^^^^^^
+24 |     MixedDiagnosticSession, MixedDiagnosticLlvmInput, MixedDiagnosticInputResult,
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `ConfiguredOriginalFunctionCfiBodyResult`, `ConfiguredOriginalFunctionCfiReport`, `ConfiguredOutputObservation`, `ConfiguredOutputResult`, `RequiredOriginalFunctionCfi`, and `UnadmittedConfiguredAction`
+  --> src/bin/olangc/native_runtime/source_action.rs:68:5
+   |
+68 |     ConfiguredOriginalFunctionCfiBodyResult, ConfiguredOriginalFunctionCfiReport,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+69 |     RequiredOriginalFunctionCfi,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+70 |     ConfiguredAssemblyCommitment, ConfiguredOutputObservation, ConfiguredOutputResult,
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^
+71 |     RequiredConfiguredOutput, UnadmittedConfiguredAction, WholeOutputSelector,
+   |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `IdentityAssemblyIssue`
+  --> src/bin/olangc/native_runtime/source_action.rs:79:5
+   |
+79 |     IdentityAssemblyIssue, IdentityAssemblyObservation,
+   |     ^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `IdentityAssemblyAbiCommitment`, `IdentityAssemblyAbiFunctionOutcome`, `IdentityAssemblyAbiFunction`, `IdentityAssemblyAbiObservation`, `IdentityAssemblyAbiPreparation`, and `SelectedLineageDeclaration`
+  --> src/bin/olangc/native_runtime/source_action.rs:86:5
+   |
+86 |     IdentityAssemblyAbiCommitment, IdentityAssemblyAbiPreparation,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+87 |     IdentityAssemblyAbiObservation, IdentityAssemblyAbiFunction,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+88 |     IdentityAssemblyAbiFunctionOutcome, SelectedLineageDeclaration,
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `stage_held_mixed_capture_with_python` is never used
+    --> src/bin/olangc/native_runtime.rs:3317:15
+     |
+3317 | pub(super) fn stage_held_mixed_capture_with_python(
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `hold_configured_assembly_action` is never used
+  --> src/bin/olangc/native_runtime/source_action.rs:93:15
+   |
+93 | pub(super) fn hold_configured_assembly_action<'f>(
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: fields `module` and `mir_sha256` are never read
+   --> src/bin/olangc/native_runtime/source_action.rs:944:5
+    |
+943 | struct VerifiedLineageModule {
+    |        --------------------- fields in this struct
+944 |     module: NativeModule,
+    |     ^^^^^^
+945 |     mir_sha256: String,
+    |     ^^^^^^^^^^
+    |
+    = note: `VerifiedLineageModule` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: associated function `from_held` is never used
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:126:19
+    |
+119 | impl MixedInputPin {
+    | ------------------ associated function in this implementation
+...
+126 |     pub(crate) fn from_held(path: &Path, raw: &[u8]) -> Result<Self> {
+    |                   ^^^^^^^^^
+
+warning: fields `member_index` and `action_index` are never read
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:195:5
+    |
+188 | pub(crate) struct CheckedMixedCapture {
+    |                   ------------------- fields in this struct
+...
+195 |     member_index: BTreeMap<String, usize>,
+    |     ^^^^^^^^^^^^
+196 |     actions: Vec<Action>,
+197 |     action_index: BTreeMap<String, usize>,
+    |     ^^^^^^^^^^^^
+
+warning: fields `path` and `bytes` are never read
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:207:31
+    |
+207 |     ConfiguredAssemblyInput { path: PathBuf, bytes: Vec<u8> },
+    |     -----------------------   ^^^^           ^^^^^
+    |     |
+    |     fields in this variant
+
+warning: methods `receipt`, `capture`, `unit_index`, and `action_index` are never used
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:229:19
+    |
+226 | impl MixedCaptureStage {
+    | ---------------------- methods in this implementation
+...
+229 |     pub(crate) fn receipt(&self) -> &Value { &self.owner.receipt }
+    |                   ^^^^^^^
+230 |     pub(crate) fn capture(&self) -> &Value { &self.owner.capture }
+    |                   ^^^^^^^
+...
+239 |     pub(crate) fn unit_index(&self, id: &str) -> Option<usize> { self.owner.member_index.get(id).copied() }
+    |                   ^^^^^^^^^^
+240 |     pub(crate) fn action_index(&self, id: &str) -> Option<usize> { self.owner.action_index.get(id).copied() }
+    |                   ^^^^^^^^^^^^
+
+warning: fields `index` and `status` are never read
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:310:5
+    |
+309 | pub(crate) struct IncompleteMixedInvocation<'a> {
+    |                   ------------------------- fields in this struct
+310 |     index: usize,
+    |     ^^^^^
+311 |     raw: &'a Value,
+312 |     status: &'a Value,
+    |     ^^^^^^
+
+warning: methods `index`, `raw`, and `status` are never used
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:315:19
+    |
+314 | impl<'a> IncompleteMixedInvocation<'a> {
+    | -------------------------------------- methods in this implementation
+315 |     pub(crate) fn index(&self) -> usize { self.index }
+    |                   ^^^^^
+316 |     pub(crate) fn raw(&self) -> &'a Value { self.raw }
+    |                   ^^^
+317 |     pub(crate) fn status(&self) -> &'a Value { self.status }
+    |                   ^^^^^^
+
+warning: field `raw_report` is never read
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:326:5
+    |
+324 | pub(crate) struct IncompleteMixedCapture {
+    |                   ---------------------- field in this struct
+325 |     report_pin: BytesIdentity,
+326 |     raw_report: Vec<u8>,
+    |     ^^^^^^^^^^
+
+warning: multiple methods are never used
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:337:19
+    |
+336 | impl IncompleteMixedCapture {
+    | --------------------------- methods in this implementation
+337 |     pub(crate) fn raw_report(&self) -> &[u8] { &self.raw_report }
+    |                   ^^^^^^^^^^
+338 |     pub(crate) fn raw_context(&self) -> &[u8] { &self.policy.context_raw }
+    |                   ^^^^^^^^^^^
+...
+342 |     pub(crate) fn diagnostics(&self) -> &Value { &self.receipt["diagnostics"] }
+    |                   ^^^^^^^^^^^
+343 |     pub(crate) fn member_policy(&self) -> &[u8] { &self.policy.member_policy_raw }
+    |                   ^^^^^^^^^^^^^
+344 |     pub(crate) fn original_order_policy(&self) -> &[u8] { &self.policy.original_order_policy_raw }
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+345 |     pub(crate) fn held_required_members(&self) -> &BTreeSet<String> { &self.policy.required_members }
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+359 |     pub(crate) fn evidence_paths(&self) -> impl ExactSizeIterator<Item = &Path> {
+    |                   ^^^^^^^^^^^^^^
+
+warning: fields `id`, `action`, `target_triple`, `member_policy`, and `original_order_policy` are never read
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:561:5
+    |
+559 | pub(crate) struct MixedDiagnosticLlvmInput<'input> {
+    |                   ------------------------ fields in this struct
+560 |     index: usize,
+561 |     id: &'input str,
+    |     ^^
+...
+565 |     action: &'input Value,
+    |     ^^^^^^
+566 |     target_triple: &'input str,
+    |     ^^^^^^^^^^^^^
+567 |     member_policy: &'input [u8],
+    |     ^^^^^^^^^^^^^
+568 |     original_order_policy: &'input [u8],
+    |     ^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `id`, `original_action`, `target_triple`, `member_policy`, and `original_order_policy` are never used
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:572:19
+    |
+570 | impl MixedDiagnosticLlvmInput<'_> {
+    | --------------------------------- methods in this implementation
+571 |     pub(crate) fn index(&self) -> usize { self.index }
+572 |     pub(crate) fn id(&self) -> &str { self.id }
+    |                   ^^
+...
+576 |     pub(crate) fn original_action(&self) -> &Value { self.action }
+    |                   ^^^^^^^^^^^^^^^
+577 |     pub(crate) fn target_triple(&self) -> &str { self.target_triple }
+    |                   ^^^^^^^^^^^^^
+578 |     pub(crate) fn member_policy(&self) -> &[u8] { self.member_policy }
+    |                   ^^^^^^^^^^^^^
+579 |     pub(crate) fn original_order_policy(&self) -> &[u8] { self.original_order_policy }
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple methods are never used
+   --> src/bin/olangc/native_runtime/checked_mixed_capture.rs:893:19
+    |
+606 | impl MixedDiagnosticSession {
+    | --------------------------- methods in this implementation
+...
+893 |     pub(crate) fn raw_report(&self) -> &[u8] { self.owner.raw_report() }
+    |                   ^^^^^^^^^^
+894 |     pub(crate) fn raw_context(&self) -> &[u8] { self.owner.raw_context() }
+    |                   ^^^^^^^^^^^
+895 |     pub(crate) fn raw_receipt(&self) -> &[u8] { self.owner.raw_receipt() }
+    |                   ^^^^^^^^^^^
+896 |     pub(crate) fn capture(&self) -> &Value { self.owner.capture() }
+897 |     pub(crate) fn receipt(&self) -> &Value { self.owner.receipt() }
+    |                   ^^^^^^^
+...
+901 |     pub(crate) fn original_invocations(&self)
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+905 |     pub(crate) fn evidence_paths(&self) -> impl ExactSizeIterator<Item = &Path> {
+    |                   ^^^^^^^^^^^^^^
+...
+908 |     pub(crate) fn member_policy(&self) -> &[u8] { self.owner.member_policy() }
+    |                   ^^^^^^^^^^^^^
+909 |     pub(crate) fn original_order_policy(&self) -> &[u8] { self.owner.original_order_policy() }
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: variants `Control` and `Floating` are never constructed
+   --> src/bin/olangc/native_runtime/mixed_llvm_import.rs:189:38
+    |
+189 | enum PhaseKind { Import, Structural, Control, Floating, SourceInventory }
+    |      --------- variants in this enum ^^^^^^^  ^^^^^^^^
+    |
+    = note: `PhaseKind` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: method `with_verified_module` is never used
+   --> src/bin/olangc/native_runtime/mixed_llvm_import.rs:633:19
+    |
+607 | impl MixedImportedCohort {
+    | ------------------------ method in this implementation
+...
+633 |     pub(crate) fn with_verified_module<T>(
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: fields `module` and `mir_sha256` are never read
+ --> src/bin/olangc/native_runtime/mixed_incomplete_llvm_import.rs:4:27
+  |
+4 | struct DiagnosticModule { module: Arc<NativeModule>, mir_sha256: String }
+  |        ----------------   ^^^^^^                     ^^^^^^^^^^
+  |        |
+  |        fields in this struct
+
+warning: method `with_diagnostic_module` is never used
+   --> src/bin/olangc/native_runtime/mixed_incomplete_llvm_import.rs:198:19
+    |
+ 37 | impl MixedIncompleteImportedCohort {
+    | ---------------------------------- method in this implementation
+...
+198 |     pub(crate) fn with_diagnostic_module<T>(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `identity` is never used
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:29:4
+   |
+29 | fn identity(raw: &[u8]) -> ArtifactIdentity {
+   |    ^^^^^^^^
+
+warning: function `nonempty` is never used
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:32:4
+   |
+32 | fn nonempty(value: &str) -> bool { !value.is_empty() && !value.contains('\0') }
+   |    ^^^^^^^^
+
+warning: function `valid_identity` is never used
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:33:4
+   |
+33 | fn valid_identity(value: &ArtifactIdentity) -> bool {
+   |    ^^^^^^^^^^^^^^
+
+warning: struct `WholeOutputSelector` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:40:19
+   |
+40 | pub(crate) struct WholeOutputSelector { action: String, output: String }
+   |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `action`, and `output` are never used
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:42:19
+   |
+41 | impl WholeOutputSelector {
+   | ------------------------ associated items in this implementation
+42 |     pub(crate) fn new(action: String, output: String) -> Result<Self, String> {
+   |                   ^^^
+...
+46 |     pub(crate) fn action(&self) -> &str { &self.action }
+   |                   ^^^^^^
+47 |     pub(crate) fn output(&self) -> &str { &self.output }
+   |                   ^^^^^^
+
+warning: struct `RequiredOriginalFunctionCfi` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:53:19
+   |
+53 | pub(crate) struct RequiredOriginalFunctionCfi<'f> {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `body`, `object_functions`, and `selection` are never used
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:59:19
+   |
+58 | impl<'f> RequiredOriginalFunctionCfi<'f> {
+   | ---------------------------------------- associated items in this implementation
+59 |     pub(crate) fn new(body: BodyId, object_functions: &'f CheckedObjectFunctions,
+   |                   ^^^
+...
+63 |     pub(crate) fn body(&self) -> BodyId { self.body }
+   |                   ^^^^
+64 |     pub(crate) fn object_functions(&self) -> &CheckedObjectFunctions { self.object_functions }
+   |                   ^^^^^^^^^^^^^^^^
+65 |     pub(crate) fn selection(&self) -> &OriginalFunctionSelection { &self.selected }
+   |                   ^^^^^^^^^
+
+warning: enum `ConfiguredOriginalFunctionCfiBodyResult` is never used
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:70:17
+   |
+70 | pub(crate) enum ConfiguredOriginalFunctionCfiBodyResult {
+   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `ConfiguredOriginalFunctionCfiReport` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:87:19
+   |
+87 | pub(crate) struct ConfiguredOriginalFunctionCfiReport {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `selector`, `bodies`, `coverage_errors`, `initial_cies`, and `complete` are never used
+  --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:94:19
+   |
+93 | impl ConfiguredOriginalFunctionCfiReport {
+   | ---------------------------------------- methods in this implementation
+94 |     pub(crate) fn selector(&self) -> &WholeOutputSelector { &self.selector }
+   |                   ^^^^^^^^
+95 |     pub(crate) fn bodies(&self) -> &[ConfiguredOriginalFunctionCfiBodyResult] { &self.bodies }
+   |                   ^^^^^^
+96 |     pub(crate) fn coverage_errors(&self) -> &[String] { &self.coverage_errors }
+   |                   ^^^^^^^^^^^^^^^
+97 |     pub(crate) fn initial_cies(&self) -> &BTreeMap<BodyId, CfiInitialCie> { &self.initial_cies }
+   |                   ^^^^^^^^^^^^
+98 |     pub(crate) fn complete(&self) -> bool {
+   |                   ^^^^^^^^
+
+warning: function `checked_body_inventory` is never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:104:4
+    |
+104 | fn checked_body_inventory(raw: &[u8]) -> Result<SelectedInstructionInventory, String> {
+    |    ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `checked_tail_targets` is never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:113:4
+    |
+113 | fn checked_tail_targets(floors: &RequiredFloors<'_>)
+    |    ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `verify_original_function_cfi` is never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:156:4
+    |
+156 | fn verify_original_function_cfi(selector: &WholeOutputSelector, constructed: &ConstructedUnit,
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `RequiredConfiguredOutput` is never constructed
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:310:19
+    |
+310 | pub(crate) struct RequiredConfiguredOutput<'f> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `new_with_original_functions`, `new_with_original_functions_and_tail_targets`, `selector`, and `original_function_cfi` are never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:321:19
+    |
+320 | impl<'f> RequiredConfiguredOutput<'f> {
+    | ------------------------------------- associated items in this implementation
+321 |     pub(crate) fn new(selector: WholeOutputSelector, source_unit_id: String,
+    |                   ^^^
+...
+331 |     pub(crate) fn new_with_original_functions(selector: WholeOutputSelector, source_unit_id: String,
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+341 |     pub(crate) fn new_with_original_functions_and_tail_targets(selector: WholeOutputSelector,
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+350 |     pub(crate) fn selector(&self) -> &WholeOutputSelector { &self.selector }
+    |                   ^^^^^^^^
+351 |     pub(crate) fn original_function_cfi(&self) -> Option<&[RequiredOriginalFunctionCfi<'f>]> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `ConfiguredOutputObservation` is never constructed
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:357:19
+    |
+357 | pub(crate) struct ConfiguredOutputObservation<'b> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:363:19
+    |
+362 | impl<'b> ConfiguredOutputObservation<'b> {
+    | ---------------------------------------- associated function in this implementation
+363 |     pub(crate) fn new(selector: WholeOutputSelector, artifact: &'b [u8], configured: &'b [u8]) -> Self {
+    |                   ^^^
+
+warning: struct `AssemblyProducerBoundary` is never constructed
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:370:19
+    |
+370 | pub(crate) struct AssemblyProducerBoundary {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `registry`, `requested_producer`, `registered_entry`, `missing_contract`, and `producer_evidence_verified` are never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:376:19
+    |
+375 | impl AssemblyProducerBoundary {
+    | ----------------------------- methods in this implementation
+376 |     pub(crate) fn registry(&self) -> &ArtifactIdentity { &self.registry }
+    |                   ^^^^^^^^
+377 |     pub(crate) fn requested_producer(&self) -> &str { &self.requested_producer }
+    |                   ^^^^^^^^^^^^^^^^^^
+378 |     pub(crate) fn registered_entry(&self) -> Option<&serde_json::Value> { self.registered_entry.as_ref() }
+    |                   ^^^^^^^^^^^^^^^^
+379 |     pub(crate) fn missing_contract(&self) -> &'static str {
+    |                   ^^^^^^^^^^^^^^^^
+...
+382 |     pub(crate) fn producer_evidence_verified(&self) -> bool { false }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `ConfiguredAssemblyCommitment` is never constructed
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:385:19
+    |
+385 | pub(crate) struct ConfiguredAssemblyCommitment<'f> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `seal` and `resolve` are never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:397:19
+    |
+395 | impl<'f> ConfiguredAssemblyCommitment<'f> {
+    | ----------------------------------------- associated items in this implementation
+396 |     // source_action supplies the actual compiled registry, not caller JSON.
+397 |     pub(super) fn seal(registry: &[u8], producer: &str, action_selector: String,
+    |                   ^^^^
+...
+435 |     pub(crate) fn resolve(self, observed_original_action: &[u8], observations: Vec<ConfiguredOutputObservation<'_>>) -> UnadmittedC...
+    |                   ^^^^^^^
+
+warning: struct `ObservedWholeOutput` is never constructed
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:525:19
+    |
+525 | pub(crate) struct ObservedWholeOutput {
+    |                   ^^^^^^^^^^^^^^^^^^^
+
+warning: methods `selector`, `artifact`, and `configured` are never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:531:19
+    |
+530 | impl ObservedWholeOutput {
+    | ------------------------ methods in this implementation
+531 |     pub(crate) fn selector(&self) -> &WholeOutputSelector { &self.selector }
+    |                   ^^^^^^^^
+532 |     pub(crate) fn artifact(&self) -> &ArtifactIdentity { &self.artifact }
+    |                   ^^^^^^^^
+533 |     pub(crate) fn configured(&self) -> &ArtifactIdentity { &self.configured }
+    |                   ^^^^^^^^^^
+
+warning: struct `PlannedConfiguredOutput` is never constructed
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:536:19
+    |
+536 | pub(crate) struct PlannedConfiguredOutput {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `selector`, `constructed`, and `plan` are never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:542:19
+    |
+541 | impl PlannedConfiguredOutput {
+    | ---------------------------- methods in this implementation
+542 |     pub(crate) fn selector(&self) -> &WholeOutputSelector { &self.selector }
+    |                   ^^^^^^^^
+543 |     pub(crate) fn constructed(&self) -> &ConstructedUnit { &self.constructed }
+    |                   ^^^^^^^^^^^
+544 |     pub(crate) fn plan(&self) -> &MachineAssemblyPlan { &self.plan }
+    |                   ^^^^
+
+warning: enum `ConfiguredOutputResult` is never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:547:17
+    |
+547 | pub(crate) enum ConfiguredOutputResult {
+    |                 ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `UnadmittedConfiguredAction` is never constructed
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:557:19
+    |
+557 | pub(crate) struct UnadmittedConfiguredAction<'f> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple methods are never used
+   --> src/bin/olangc/native_runtime/configured_assembly_consumer.rs:565:19
+    |
+564 | impl<'f> UnadmittedConfiguredAction<'f> {
+    | --------------------------------------- methods in this implementation
+565 |     pub(crate) fn outputs(&self) -> &[ConfiguredOutputResult] { &self.outputs }
+    |                   ^^^^^^^
+...
+568 |     pub(crate) fn required_outputs(&self) -> &[RequiredConfiguredOutput<'f>] { &self.commitment.required }
+    |                   ^^^^^^^^^^^^^^^^
+569 |     pub(crate) fn original_function_cfi_reports(&self) -> &[ConfiguredOriginalFunctionCfiReport] {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+572 |     pub(crate) fn observed_outputs(&self) -> &[ObservedWholeOutput] { &self.observed }
+    |                   ^^^^^^^^^^^^^^^^
+573 |     pub(crate) fn association_errors(&self) -> &[String] { &self.association_errors }
+    |                   ^^^^^^^^^^^^^^^^^^
+574 |     pub(crate) fn original_action_selector(&self) -> &str { &self.commitment.action_selector }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+575 |     pub(crate) fn original_action_identity(&self) -> &ArtifactIdentity { &self.commitment.original_action_identity }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+576 |     pub(crate) fn original_occurrences(&self) -> &[WholeOutputSelector] { &self.commitment.occurrences }
+    |                   ^^^^^^^^^^^^^^^^^^^^
+577 |     pub(crate) fn original_occurrence_indices(&self) -> &[usize] { &self.commitment.occurrence_indices }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+578 |     pub(crate) fn producer_boundary(&self) -> &AssemblyProducerBoundary { &self.commitment.boundary }
+    |                   ^^^^^^^^^^^^^^^^^
+579 |     pub(crate) fn all_required_outputs_planned(&self) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+582 |     pub(crate) fn source_or_native_admission(&self) -> bool { false }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+583 |     pub(crate) fn native_unwind_verified(&self) -> bool { false }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+584 |     pub(crate) fn runtime_or_provider_qualified(&self) -> bool { false }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `identity` is never used
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:23:4
+   |
+23 | fn identity(raw: &[u8]) -> Result<ArtifactIdentity, String> {
+   |    ^^^^^^^^
+
+warning: function `valid_identity` is never used
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:26:4
+   |
+26 | fn valid_identity(value: &ArtifactIdentity) -> bool {
+   |    ^^^^^^^^^^^^^^
+
+warning: struct `IdentityAssemblyFunctionPolicy` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:31:19
+   |
+31 | pub(crate) struct IdentityAssemblyFunctionPolicy {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated items `new`, `selection`, and `interface` are never used
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:36:19
+   |
+35 | impl IdentityAssemblyFunctionPolicy {
+   | ----------------------------------- associated items in this implementation
+36 |     pub(crate) fn new(selected: OriginalFunctionSelection, interface: MachineInterface) -> Self { Self { selected, interface } }
+   |                   ^^^
+37 |     pub(crate) fn selection(&self) -> &OriginalFunctionSelection { &self.selected }
+   |                   ^^^^^^^^^
+38 |     pub(crate) fn interface(&self) -> &MachineInterface { &self.interface }
+   |                   ^^^^^^^^^
+
+warning: struct `IdentityAssemblyCommitment` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:41:19
+   |
+41 | pub(crate) struct IdentityAssemblyCommitment {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `IdentityAssemblyIssue` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:46:19
+   |
+46 | pub(crate) struct IdentityAssemblyIssue {
+   |                   ^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `OwnedBodyFloor` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:49:8
+   |
+49 | struct OwnedBodyFloor { body: BodyId, policy_index: usize, raw: Vec<u8> }
+   |        ^^^^^^^^^^^^^^
+
+warning: struct `IdentityAssemblyObservation` is never constructed
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:52:19
+   |
+52 | pub(crate) struct IdentityAssemblyObservation {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `problem` is never used
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:60:4
+   |
+60 | fn problem(record: Option<u64>, function: Option<&str>, stage: &'static str, reason: impl Into<String>) -> IdentityAssemblyIssue {
+   |    ^^^^^^^
+
+warning: associated items `hold` and `observe` are never used
+  --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:64:19
+   |
+63 | impl IdentityAssemblyCommitment {
+   | ------------------------------- associated items in this implementation
+64 |     pub(crate) fn hold(source: SourceWitness, profile: MachineProfile, original_file: u64,
+   |                   ^^^^
+...
+68 |     pub(crate) fn observe(self, original_source: Vec<u8>, configured: Vec<u8>, original_object: Vec<u8>) -> IdentityAssemblyObservat...
+   |                   ^^^^^^^
+
+warning: multiple methods are never used
+   --> src/bin/olangc/native_runtime/configured_assembly_producer.rs:76:19
+    |
+ 75 | impl IdentityAssemblyObservation {
+    | -------------------------------- methods in this implementation
+ 76 |     pub(crate) fn issues(&self) -> &[IdentityAssemblyIssue] { &self.issues }
+    |                   ^^^^^^
+ 77 |     pub(crate) fn original_source(&self) -> &[u8] { &self.original_source }
+    |                   ^^^^^^^^^^^^^^^
+ 78 |     pub(crate) fn configured_assembly(&self) -> &[u8] { &self.configured }
+    |                   ^^^^^^^^^^^^^^^^^^^
+ 79 |     pub(crate) fn original_object(&self) -> &[u8] { &self.original_object }
+    |                   ^^^^^^^^^^^^^^^
+ 80 |     pub(crate) fn checked_object(&self) -> Option<&CheckedObjectFunctions> { self.checked_object.as_ref() }
+    |                   ^^^^^^^^^^^^^^
+ 81 |     pub(crate) fn parsed(&self) -> Option<&asm::ParsedAssembly> { self.parsed.as_ref() }
+    |                   ^^^^^^
+ 82 |     pub(crate) fn source_bodies(&self) -> &[SourceBodySelection] { &self.source_bodies }
+    |                   ^^^^^^^^^^^^^
+ 83 |     pub(crate) fn declarations(&self) -> Option<&ObservedSourceDeclarations> { self.declarations.as_ref() }
+    |                   ^^^^^^^^^^^^
+ 84 |     pub(crate) fn functions(&self) -> &[IdentityAssemblyFunctionPolicy] { &self.policy.functions }
+    |                   ^^^^^^^^^
+ 85 |     pub(crate) fn unit_inventory_json(&self) -> Option<&[u8]> { self.unit_floor.as_deref() }
+    |                   ^^^^^^^^^^^^^^^^^^^
+ 86 |     pub(crate) fn floors_complete(&self) -> bool {
+    |                   ^^^^^^^^^^^^^^^
+...
+ 91 |     pub(crate) fn producer_evidence_verified(&self) -> bool { false }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 92 |     pub(crate) fn source_object_association_verified(&self) -> bool { false }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ 93 |     pub(crate) fn native_unwind_verified(&self) -> bool { false }
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+ 94 |     fn inspect(&mut self) {
+    |        ^^^^^^^
+...
+215 |     fn prepare_floors(&mut self, policy_names: &BTreeMap<String, usize>) {
+    |        ^^^^^^^^^^^^^^
+...
+253 |     pub(crate) fn body_floor_views(&self) -> Vec<BodyFloor<'_>> {
+    |                   ^^^^^^^^^^^^^^^^
+...
+258 |     pub(crate) fn required_output<'a>(&'a self, selector: WholeOutputSelector, artifact: ArtifactIdentity,
+    |                   ^^^^^^^^^^^^^^^
+
+warning: struct `SelectedLineageDeclaration` is never constructed
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:35:19
+   |
+35 | pub(crate) struct SelectedLineageDeclaration {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `new` is never used
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:40:19
+   |
+39 | impl SelectedLineageDeclaration {
+   | ------------------------------- associated function in this implementation
+40 |     pub(crate) fn new(lineage: usize, function: usize) -> Self { Self { lineage, function } }
+   |                   ^^^
+
+warning: struct `IdentityAssemblyAbiFunction` is never constructed
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:46:19
+   |
+46 | pub(crate) struct IdentityAssemblyAbiFunction {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: associated function `hold` is never used
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:54:19
+   |
+53 | impl IdentityAssemblyAbiFunction {
+   | -------------------------------- associated function in this implementation
+54 |     pub(crate) fn hold(
+   |                   ^^^^
+
+warning: struct `IdentityAssemblyAbiFunctionOutcome` is never constructed
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:66:19
+   |
+66 | pub(crate) struct IdentityAssemblyAbiFunctionOutcome {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `IdentityAssemblyAbiCommitment` is never constructed
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:76:19
+   |
+76 | pub(crate) struct IdentityAssemblyAbiCommitment<'a> {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `IdentityAssemblyAbiPreparation` is never constructed
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:86:19
+   |
+86 | pub(crate) struct IdentityAssemblyAbiPreparation<'a> {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `UnconsumedFreshInputs` is never constructed
+  --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:92:8
+   |
+92 | struct UnconsumedFreshInputs {
+   |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `IdentityAssemblyAbiObservation` is never constructed
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:100:19
+    |
+100 | pub(crate) struct IdentityAssemblyAbiObservation {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: methods `function_outcomes`, `issues`, `producer_observation`, and `unconsumed_fresh_inputs` are never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:107:19
+    |
+106 | impl IdentityAssemblyAbiObservation {
+    | ----------------------------------- methods in this implementation
+107 |     pub(crate) fn function_outcomes(&self) -> &[IdentityAssemblyAbiFunctionOutcome] { &self.outcomes }
+    |                   ^^^^^^^^^^^^^^^^^
+108 |     pub(crate) fn issues(&self) -> &[String] { &self.issues }
+    |                   ^^^^^^
+109 |     pub(crate) fn producer_observation(&self) -> Option<&IdentityAssemblyObservation> {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+115 |     pub(crate) fn unconsumed_fresh_inputs(&self) -> Option<(&[u8], &[u8], &[u8])> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: enum `Scalar64` is never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:122:6
+    |
+122 | enum Scalar64 { Integer, Pointer }
+    |      ^^^^^^^^
+
+warning: struct `DeclarationShape` is never constructed
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:124:8
+    |
+124 | struct DeclarationShape {
+    |        ^^^^^^^^^^^^^^^^
+
+warning: struct `PlannedDeclaration` is never constructed
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:130:8
+    |
+130 | struct PlannedDeclaration {
+    |        ^^^^^^^^^^^^^^^^^^
+
+warning: function `scalar` is never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:135:4
+    |
+135 | fn scalar(module: &NativeModule, ty: usize) -> Result<Scalar64, String> {
+    |    ^^^^^^
+
+warning: function `gp` is never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:142:4
+    |
+142 | fn gp(register: &'static str, result: bool) -> Result<RegisterView, String> {
+    |    ^^
+
+warning: function `part` is never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:152:4
+    |
+152 | fn part(part: &AbiPart, param: Option<usize>, ty: usize, result: bool) -> Result<RegisterView, String> {
+    |    ^^^^
+
+warning: function `plan_declaration` is never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:163:4
+    |
+163 | fn plan_declaration(module: &NativeModule, context: &AbiContext<'_>, function: &Function)
+    |    ^^^^^^^^^^^^^^^^
+
+warning: function `interface` is never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:209:4
+    |
+209 | fn interface(plan: &PlannedDeclaration, function: &IdentityAssemblyAbiFunction, abi: MachineAbi)
+    |    ^^^^^^^^^
+
+warning: function `guard` is never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:244:4
+    |
+244 | fn guard(lineage: &UnitLineage) -> Result<(), String> {
+    |    ^^^^^
+
+warning: associated items `hold` and `prepare` are never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:254:19
+    |
+253 | impl<'a> IdentityAssemblyAbiCommitment<'a> {
+    | ------------------------------------------ associated items in this implementation
+254 |     pub(crate) fn hold(
+    |                   ^^^^
+...
+267 |     pub(crate) fn prepare(self) -> IdentityAssemblyAbiPreparation<'a> {
+    |                   ^^^^^^^
+
+warning: methods `function_outcomes`, `issues`, and `observe` are never used
+   --> src/bin/olangc/native_runtime/identity_assembly_abi.rs:391:19
+    |
+390 | impl<'a> IdentityAssemblyAbiPreparation<'a> {
+    | ------------------------------------------- methods in this implementation
+391 |     pub(crate) fn function_outcomes(&self) -> &[IdentityAssemblyAbiFunctionOutcome] { &self.outcomes }
+    |                   ^^^^^^^^^^^^^^^^^
+392 |     pub(crate) fn issues(&self) -> &[String] { &self.issues }
+    |                   ^^^^^^
+...
+395 |     pub(crate) fn observe(self, original_source: Vec<u8>, configured: Vec<u8>,
+    |                   ^^^^^^^
+
+warning: variant `Incomplete` is never constructed
+   --> src/bin/olangc/native_runtime/mixed_runtime_delivery.rs:231:5
+    |
+229 | enum OwnedDisposition {
+    |      ---------------- variant in this enum
+230 |     Imported(source_action::MixedImportedCohort),
+231 |     Incomplete(source_action::MixedCaptureOutcome),
+    |     ^^^^^^^^^^
+
+warning: `o-lang` (bin "olangc") generated 83 warnings (run `cargo fix --bin "olangc" -p o-lang` to apply 4 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 59s
+     Running tests/cli_diagnostics.rs (<work>/target/debug/deps/cli_diagnostics-5cfc50ae0e69d783)
+
+running 8 tests
+test ocore_type_failure_identifies_native_pipeline_and_the_correct_compilation_unit ... ok
+test json_failure_remains_one_machine_readable_envelope ... ok
+test o_parse_failure_marks_original_shebang_coordinates_and_never_invents_a_graph ... ok
+test ocore_check_is_parse_only_and_never_writes_an_artifact ... ok
+test o_runtime_failure_reports_the_real_failed_operation_and_directed_hyperedge ... ok
+test olangc_parse_and_script_failures_keep_source_and_graph_context ... ok
+test json_execution_evidence_preserves_submitted_and_parsed_source_identities ... ok
+test ocore_mir_document_is_verified_before_output_and_matches_source_on_every_target ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+

@@ -6,6 +6,13 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>Setup on Debian-family systems no longer requests the distribution <code>npm</code>
+package when Node.js comes from NodeSource, whose package bundles npm and
+conflicts with it. Setup checks <code>node</code> and <code>npm</code> after installing.</li>
+<li><code>.oc</code> type checking resolves struct and enum definitions in declaration
+order. Previously the order followed hash-map iteration, so the <code>TypeId</code>s
+printed in MIR text, and which definition error was reported first, could
+differ between runs on the same inputs.</li>
 <li>Raw ELF CIE decoding rejects unresolved relocations over an FDE&#39;s length or
 CIE backreference before adapting its initial rules. Raw bytes and relocation
 diagnostics are retained; initial-PC relocations remain a separate concern.</li>
@@ -30,8 +37,7 @@ explicit code reinterpretation. These observations describe preparation;
 they do not establish guest execution, completion or a universal confinement
 theorem.</li>
 <li>The short README links to the complete preserved reference and a focused
-research note. Development guidance records contributor credit and truthful
-AI-assistance and review provenance. Historical root inputs and patches are
+research note. Historical root inputs and patches are
 retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
@@ -54,6 +60,15 @@ that <code>--prefix</code> leaves the <code>~/.cargo/bin</code> refresh in place
 single-quoted words that are never evaluated; <code>ARGS</code> splits on whitespace.
 A mistyped profile now names the valid profiles. Every existing
 <code>./setup.sh</code> form behaves as before, and tests compare the two entry points.</p>
+</li>
+<li><p><code>.oc</code> MIR has a serialized, verified input form. <code>ocorec --emit mir-file</code>
+writes an <code>ocore-mir-v1</code> document and <code>--input-kind ocore-mir</code> reads one,
+with <code>--check</code> for verification alone. The reader requires the canonical
+encoding, recomputes layouts instead of trusting them, and holds
+declarations to the rules source items obey. The format has stated limits,
+and a unit beyond them is refused instead of written. Imported native
+modules are unchanged; see
+<a href="docs/OCORE.md#serialized-o-core-mir">serialized O-core MIR</a>.</p>
 </li>
 <li><p>An experimental configured-assembly machine-unit route preserves selected
 source/configuration and rejects unsupported RV64 bodies or profiles. It is

@@ -1,0 +1,408 @@
+{
+ "schema": "ostadix.ocore-mir-file-validation/v1",
+ "recorded": "2026-12-01",
+ "base_commit": "321bfad95116ae52dde5e04b3ff357cda7e0a5ba",
+ "repair_commit": "66c74acfef6e1e70938944a487b67717464e142a",
+ "code_commit": "be4efa5329f96a0ff432e1aae95efa3ad573b0a9",
+ "environment": {
+  "host": "Linux 7.0.0-44-generic x86_64",
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+  "assembler_for_objects": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+  "compiler_under_test": {
+   "binary": "ocorec, release profile, built from code_commit with a clean tree",
+   "sha256": "67bfcc1ec42d8d43f13b25267670918e403564faafe32d65e0e87b2eb8172539"
+  },
+  "compiler_before_the_fix": {
+   "binary": "release ocorec of the base checkout, built before this change",
+   "sha256": "8fea94ca63374ae295e2c8dd51009df939f9a15929dd9d299a4634f2c2c6ef3d"
+  },
+  "execution": "x86-64 native host; no compiled program was executed"
+ },
+ "source_sha256": {
+  ".github/workflows/ci.yml": "961fa42878ccbe487801da4159857991f2e4c98a36be2e133f56f61c2e79e862",
+  "CHANGELOG.html": "caca5ad136ebd03fadbb9f4e4c0bd3546f36006dbfad55cc73fdf8d33c74aabb",
+  "CHANGELOG.md": "add3e77e96d48b7867770079e752632b93264bf50befb995ae297be21770477e",
+  "crates/ostadix-api/src/ocore/ast.rs": "76ecb8b314616b0df8d9ed48b83f49b520a14a94a956b1a8c7001376c1b3b376",
+  "crates/ostadix-api/src/ocore/driver.rs": "8e187b371f22f518c77d4ee4751e7f9b435f65806c4576e9b8788ca37f7db005",
+  "crates/ostadix-api/src/ocore/hir.rs": "4bb230dc7437aa8efe4af2de7de204e77e074a7cadbee46f9ec7a3038b406dbb",
+  "crates/ostadix-api/src/ocore/lexer.rs": "6a00a5978472ef6cbd34d4a0790583a8465531cec80ce12b020638bbbf517d60",
+  "crates/ostadix-api/src/ocore/mir.rs": "5093d4b8311bbeb86cf86b167f14593c56e75d18bbb697b528247745d71b1971",
+  "crates/ostadix-api/src/ocore/mir_file.rs": "2bacba8fc729526d57de302da2b593adc303d0f620e4a1678384c8238064e3d7",
+  "crates/ostadix-api/src/ocore/mod.rs": "02fd9bdaaf49a813a9d01a8cd7f8ce3394ee6acef3d855c5cb78ceb829a317fb",
+  "crates/ostadix-api/src/ocore/native_machine_asm_unit.rs": "52de1e6452cabecfe9b997c41f501c8a3cb51a596de5c1429182142e10be5a0a",
+  "crates/ostadix-api/src/ocore/native_machine_verify_tests.rs": "14534f7c563271874ee71df3cf149820277a8e1f05b4e4813ee6a4547718833b",
+  "crates/ostadix-api/src/ocore/typeck.rs": "0cd672321e9b96745c4364d56610910d37f72a09b2711554ee5d56d4fd76d9ec",
+  "docs/OCORE.html": "4c6f1e976cbb1c70037081474aeb1142226bc3facc1ad730d1b52a322c2e7a61",
+  "docs/OCORE.md": "781f6a3ea2d72babe218beffe59413976158a63d70b02ce6d4b463a80a1bfc28",
+  "scripts/check_ocore_mir_file.py": "549564d16777e48521d4a66a5ff31de598d0da9e602d58dff450453ca3d671e2",
+  "src/bin/ocorec.rs": "ac1d8c8819bc1fec91036bd0a914b64775f71f376dc2aa5850ca57214b36c7d2",
+  "src/cli_diagnostics.rs": "b443ec04aaf57e9b1e23d51e3c6d9ce62610fdb21656d38c001149829a054eec",
+  "src/command_catalog.rs": "ad837d992ec3dea515c8bdf867aa6a58cd24d096920699ccd4efda8570fc5d90",
+  "tests/cli_diagnostics.rs": "85898309cdf0c4363ffc5c37f0add52d042abf96ff64a3db5ca4faff4b20f381",
+  "tests/test_ocore_mir_file.py": "04426955d30926750ba830b2efa77126bb012203de1265ad716fcb493b8326a0"
+ },
+ "generated_profile_module": {
+  "reason": "runtime::aarch64::kernel_world_profile is written by scripts/build_okernel_unified_world.py and is not tracked; two aarch64 units import it",
+  "sha256": "654a11c2b1210beb5a24c546547bf962af529643ae4609bbc20157731c123ec6",
+  "text": "module runtime::aarch64::kernel_world_profile;\npub const PERSISTENT: u64 = 1;\npub const BACKING_BASE: usize = 0x7000_0000;\npub const BACKING_BYTES: usize = 1_073_741_824;\npub const NETWORK: u64 = 1;\npub const NAMESPACE: u64 = 1;\npub const O10_QUALIFICATION: u64 = 1;\n"
+ },
+ "commands": [
+  "cargo build --release --locked --bin ocorec",
+  "python3 scripts/check_ocore_mir_file.py --ocorec <ocorec> --runs 20 --extra-source <generated>/profile.oc --require-all --report corpus-tracked-units.json",
+  "python3 scripts/check_ocore_mir_file.py --ocorec <ocorec> --runs 20 --exclude __none__/ --require-all --report corpus-all-tracked-units.json",
+  "python3 scripts/check_ocore_mir_file.py --root <pull-request-110-tree> --ocorec <ocorec> --runs 20 --extra-source <generated>/profile.oc --require-all --report corpus-pull-request-110-units.json",
+  "python3 scripts/check_ocore_mir_file.py --ocorec <ocorec-before-the-fix> --runs 20 --text-only --extra-source <generated>/profile.oc --report determinism-before-fix.json",
+  "python3 scripts/check_ocore_mir_file.py --ocorec <ocorec> --runs 20 --text-only --extra-source <generated>/profile.oc --report determinism-after-fix.json",
+  "cargo test --locked --package ostadix-api --lib",
+  "cargo test --locked --package o-lang --test cli_diagnostics",
+  "python3 -m unittest tests.test_ocore_mir_file",
+  "cargo clippy --locked --workspace --all-targets --all-features",
+  "cargo fmt --all -- --check"
+ ],
+ "corpus": {
+  "tracked_units_outside_evidence": {
+   "ocorec_sha256": "67bfcc1ec42d8d43f13b25267670918e403564faafe32d65e0e87b2eb8172539",
+   "source_revision": "be4efa5329f96a0ff432e1aae95efa3ad573b0a9",
+   "source_tree_modified": false,
+   "excluded_prefixes": [
+    "evidence/"
+   ],
+   "targets": [
+    "x86_64-unknown-none",
+    "aarch64-unknown-none",
+    "riscv64-unknown-none"
+   ],
+   "runs_per_determinism_check": 20,
+   "units": 184,
+   "covered": 184,
+   "failed": 0,
+   "not_compilable": 0,
+   "covered_with_inline_assembly": 60,
+   "covered_with_provider_ties": 65,
+   "target_results": {
+    "x86_64-unknown-none": {
+     "emitted_identically": 368,
+     "rejected_identically": 0
+    },
+    "aarch64-unknown-none": {
+     "emitted_identically": 226,
+     "rejected_identically": 142
+    },
+    "riscv64-unknown-none": {
+     "emitted_identically": 226,
+     "rejected_identically": 142
+    }
+   }
+  },
+  "all_tracked_units": {
+   "ocorec_sha256": "67bfcc1ec42d8d43f13b25267670918e403564faafe32d65e0e87b2eb8172539",
+   "source_revision": "be4efa5329f96a0ff432e1aae95efa3ad573b0a9",
+   "source_tree_modified": false,
+   "excluded_prefixes": [
+    "__none__/"
+   ],
+   "targets": [
+    "x86_64-unknown-none",
+    "aarch64-unknown-none",
+    "riscv64-unknown-none"
+   ],
+   "runs_per_determinism_check": 20,
+   "units": 377,
+   "covered": 377,
+   "failed": 0,
+   "not_compilable": 0,
+   "covered_with_inline_assembly": 60,
+   "covered_with_provider_ties": 126,
+   "target_results": {
+    "x86_64-unknown-none": {
+     "emitted_identically": 754,
+     "rejected_identically": 0
+    },
+    "aarch64-unknown-none": {
+     "emitted_identically": 612,
+     "rejected_identically": 142
+    },
+    "riscv64-unknown-none": {
+     "emitted_identically": 612,
+     "rejected_identically": 142
+    }
+   },
+   "note": "evidence/ snapshots included; the tracked snapshots provide the generated module"
+  },
+  "pull_request_110_units": {
+   "ocorec_sha256": "67bfcc1ec42d8d43f13b25267670918e403564faafe32d65e0e87b2eb8172539",
+   "source_revision": "a9d1be3d05c23318da5fdf8be4caaae9b2a03bd0",
+   "source_tree_modified": false,
+   "excluded_prefixes": [
+    "evidence/"
+   ],
+   "targets": [
+    "x86_64-unknown-none",
+    "aarch64-unknown-none",
+    "riscv64-unknown-none"
+   ],
+   "runs_per_determinism_check": 20,
+   "units": 181,
+   "covered": 181,
+   "failed": 0,
+   "not_compilable": 0,
+   "covered_with_inline_assembly": 60,
+   "covered_with_provider_ties": 64,
+   "target_results": {
+    "x86_64-unknown-none": {
+     "emitted_identically": 362,
+     "rejected_identically": 0
+    },
+    "aarch64-unknown-none": {
+     "emitted_identically": 222,
+     "rejected_identically": 140
+    },
+    "riscv64-unknown-none": {
+     "emitted_identically": 222,
+     "rejected_identically": 140
+    }
+   },
+   "note": "the open pull request's own tree, checked with this compiler; the pull request was not merged or modified"
+  }
+ },
+ "refusals_by_cause_tracked_units": {
+  "aarch64-unknown-none": {
+   "cause: extern \"sysv64\" is the AMD64 System V ABI and cannot be called from AArch64": 114,
+   "cause: x86 port-I/O intrinsics are unsupported on AArch64": 24,
+   "cause: inline assembly requires an explicit xN/wN register": 2,
+   "cause: cannot take an AMD64 sysv64 function address on AArch64": 2
+  },
+  "riscv64-unknown-none": {
+   "cause: extern \"sysv64\" is the AMD64 System V ABI and is unsupported on RISC-V; use extern \"C\" or extern \"ocore\"": 114,
+   "cause: x86 port-I/O intrinsics are unsupported on RISC-V": 24,
+   "cause: unsupported RISC-V integer register <name>": 2,
+   "cause: cannot take an AMD64 sysv64 function address on RISC-V RV64": 2
+  }
+ },
+ "determinism": {
+  "before_fix": {
+   "ocorec_sha256": "8fea94ca63374ae295e2c8dd51009df939f9a15929dd9d299a4634f2c2c6ef3d",
+   "source_revision": "be4efa5329f96a0ff432e1aae95efa3ad573b0a9",
+   "source_tree_modified": false,
+   "excluded_prefixes": [
+    "evidence/"
+   ],
+   "targets": [],
+   "runs_per_determinism_check": 20,
+   "units": 184,
+   "covered": 167,
+   "failed": 17,
+   "not_compilable": 0,
+   "covered_with_inline_assembly": 0,
+   "covered_with_provider_ties": 57,
+   "target_results": {},
+   "units_with_differing_mir_text": [
+    {
+     "root": "ocore/kernel/main.oc",
+     "distinct_outputs_of_20_runs": 19
+    },
+    {
+     "root": "ocore/kernel/world_identity_semantics.oc",
+     "distinct_outputs_of_20_runs": 2
+    },
+    {
+     "root": "ocore/kernel/world_native_scalar_semantics.oc",
+     "distinct_outputs_of_20_runs": 15
+    },
+    {
+     "root": "ocore/kernel/world_project_receipt_semantics.oc",
+     "distinct_outputs_of_20_runs": 20
+    },
+    {
+     "root": "ocore/kernel/world_protocol_semantics.oc",
+     "distinct_outputs_of_20_runs": 5
+    },
+    {
+     "root": "ocore/kernel/world_receipt_semantics.oc",
+     "distinct_outputs_of_20_runs": 18
+    },
+    {
+     "root": "ocore/kernel/world_value_semantics.oc",
+     "distinct_outputs_of_20_runs": 2
+    },
+    {
+     "root": "ocore/runtime/x86_64/user.oc",
+     "distinct_outputs_of_20_runs": 19
+    },
+    {
+     "root": "ocore/world/codec.oc",
+     "distinct_outputs_of_20_runs": 6
+    },
+    {
+     "root": "ocore/world/identity.oc",
+     "distinct_outputs_of_20_runs": 2
+    },
+    {
+     "root": "ocore/world/native_scalar.oc",
+     "distinct_outputs_of_20_runs": 15
+    },
+    {
+     "root": "ocore/world/receipt.oc",
+     "distinct_outputs_of_20_runs": 18
+    },
+    {
+     "root": "ocore/world/receipt_codec.oc",
+     "distinct_outputs_of_20_runs": 19
+    },
+    {
+     "root": "ocore/world/value_codec.oc",
+     "distinct_outputs_of_20_runs": 2
+    },
+    {
+     "root": "tests/fixtures/ocore_array_bounds.oc",
+     "distinct_outputs_of_20_runs": 6
+    },
+    {
+     "root": "tests/fixtures/ocore_native_equivalence.oc",
+     "distinct_outputs_of_20_runs": 2
+    },
+    {
+     "root": "tests/fixtures/ocore_native_wrapper_client.oc",
+     "distinct_outputs_of_20_runs": 2
+    }
+   ]
+  },
+  "after_fix": {
+   "ocorec_sha256": "67bfcc1ec42d8d43f13b25267670918e403564faafe32d65e0e87b2eb8172539",
+   "source_revision": "be4efa5329f96a0ff432e1aae95efa3ad573b0a9",
+   "source_tree_modified": false,
+   "excluded_prefixes": [
+    "evidence/"
+   ],
+   "targets": [],
+   "runs_per_determinism_check": 20,
+   "units": 184,
+   "covered": 184,
+   "failed": 0,
+   "not_compilable": 0,
+   "covered_with_inline_assembly": 0,
+   "covered_with_provider_ties": 65,
+   "target_results": {}
+  }
+ },
+ "object_identity_sample": {
+  "unit": "tests/fixtures/ocore_native_equivalence.oc",
+  "results": {
+   "x86_64-unknown-none": {
+    "source_status": 0,
+    "document_status": 0,
+    "object_bytes": 250336,
+    "object_sha256": "6c63f7b1fb087c4a4be9ce283ec8840d94fa22971907632992e19edaaf3b12fa",
+    "objects_identical": true,
+    "kept_assembly_identical": true
+   },
+   "aarch64-unknown-none": {
+    "source_status": 0,
+    "document_status": 0,
+    "object_bytes": 281000,
+    "object_sha256": "9d35e373c42c75178f8de3f5285bbb4069d870699ab52c695f0232b3f7b526bc",
+    "objects_identical": true,
+    "kept_assembly_identical": true
+   },
+   "riscv64-unknown-none": {
+    "source_status": 0,
+    "document_status": 0,
+    "object_bytes": 348984,
+    "object_sha256": "b6d00d71e11e1d3804358deb1a93ac3102d58e50e76e617fc65811959932ba1b",
+    "objects_identical": true,
+    "kept_assembly_identical": true
+   }
+  }
+ },
+ "review_reproductions": {
+  "cases": 20,
+  "as_expected": 20
+ },
+ "tests": {
+  "serialized_mir_unit_tests": {
+   "passed": 14,
+   "failed": 0,
+   "log": "unit-tests.log"
+  },
+  "ostadix_api_library": {
+   "passed": 1953,
+   "failed": 1,
+   "ignored": 3,
+   "log": "lib-all-tests.log",
+   "failing": [
+    "hosted_remote::v2::server::tests::fabric_dual_tls_config_tracks_mesh_opt_in_exactly"
+   ],
+   "note": "fails identically at repair_commit, before this change (baseline-hosted-remote-test.log); the library tests do not compile at base_commit"
+  },
+  "ocorec_cli_integration": {
+   "passed": 8,
+   "failed": 0,
+   "log": "cli-tests.log"
+  },
+  "corpus_runner_controls": {
+   "passed": 14,
+   "failed": 0,
+   "log": "runner-control-tests.log"
+  },
+  "contract_surface_unittests": {
+   "ran": 255,
+   "failed": 1,
+   "log": "contract-unittests.log",
+   "failing": [
+    "tests.test_architecture_boundaries.ArchitectureBoundaryTests.test_configured_inventory_ordinary_source_retains_root_dependency_checks"
+   ],
+   "note": "fails identically on the untouched base_commit checkout"
+  },
+  "ocorec_and_o_cli_binary_tests": {
+   "o_cli_passed": 43,
+   "ocorec_passed": 6,
+   "failed": 0,
+   "log": "olang-bin-tests.log"
+  },
+  "other_crates": "cargo check --locked passes for mcp/ostadix_lang_mcp_server and fuzz",
+  "hosted_smoke": "the evaluator built from the change prints the same output for examples/hello.O as the base checkout's evaluator; olangc built from the change compiles that example to a native binary, which prints the same output",
+  "source_release_builder": "with the .mcp.json failure below neutralized in scratch copies that were never pushed, the builder succeeds at base_commit and at the head of this branch, and the head archive contains the new files",
+  "source_release_unittests": {
+   "ran": 132,
+   "failed": 1,
+   "failing": [
+    "tests.test_source_release.SourceReleaseTests.test_cli_actual_tree_closes_readme_links_and_excludes_private_debris"
+   ],
+   "note": "fails identically on the untouched base_commit checkout: .mcp.json mcpServers must contain exactly ostadix"
+  },
+  "architecture_boundaries": "PASS at code_commit (229 production files); FAIL at base_commit",
+  "html_exports": "113 complete documents, 0 drifted",
+  "clippy": {
+   "findings_in_changed_files": 0,
+   "findings_elsewhere": 110,
+   "log": "clippy.log"
+  },
+  "rustfmt": {
+   "diffs_in_changed_files": 0,
+   "other_files_with_drift": [
+    "<worktree>/crates/ostadix-api/src/ocore/driver/configured_assembly.rs",
+    "<worktree>/src/bin/olangc/native_runtime.rs",
+    "<worktree>/src/bin/olangc/native_runtime/artifact.rs",
+    "<worktree>/src/bin/olangc/native_runtime/checked_mixed_capture.rs",
+    "<worktree>/src/bin/olangc/native_runtime/cie_fde_function.rs",
+    "<worktree>/src/bin/olangc/native_runtime/cie_fde_function_tests.rs",
+    "<worktree>/src/bin/olangc/native_runtime/cie_source_adapter.rs",
+    "<worktree>/src/bin/olangc/native_runtime/configured_assembly_consumer.rs",
+    "<worktree>/src/bin/olangc/native_runtime/configured_assembly_producer.rs",
+    "<worktree>/src/bin/olangc/native_runtime/identity_assembly_abi.rs",
+    "<worktree>/src/bin/olangc/native_runtime/mixed_incomplete_llvm_import.rs",
+    "<worktree>/src/bin/olangc/native_runtime/mixed_llvm_import.rs",
+    "<worktree>/src/bin/olangc/native_runtime/mixed_runtime_delivery.rs",
+    "<worktree>/src/bin/olangc/native_runtime/source_action.rs"
+   ]
+  }
+ },
+ "not_established": [
+  "execution of any compiled program; assembly and object identity describe the emitters only",
+  "any lowering of imported native modules into this MIR",
+  "provenance of a document; verification is structural",
+  "the 1.93.1 MSRV check, whose toolchain was not installed on this machine",
+  "GitHub CI lanes after Contract surfaces, which stay skipped while the fixture test above fails",
+  "emission cost; a verified document can declare data whose emission is very large, as source can"
+ ]
+}

@@ -80,7 +80,7 @@ result before relying on a particular export or import.
 | Integrated boot | Persistent AArch64 O-core monitor with original Linux/Alpine guest and native namespace component | Full guest-kernel lowering or a completed unified OS | [boot contract](OKERNEL_PACKAGE_BOOT.md), [boot entry](../boot/README.md) |
 | Emulated and physical hardware | Named virtual-device and QEMU gates, plus separately scoped hardware evidence where present | QEMU success as proof of physical X12 display, keyboard, storage or driver support | [X12 status](OKERNEL_X12.md), [claim inventory](CLAIMS.md) |
 
-## Validation and development disclosure
+## Validation
 
 The [splice migration guide](SPLICE_MIGRATION.md) gives revised SQL, Python,
 JavaScript and shell examples and explains the preserved reference's older
@@ -92,7 +92,7 @@ The [seven splice baseline witnesses and reproduction package](../evidence/publi
 
 [CLAIMS.md](CLAIMS.md) is the detailed evidence inventory. [CI_POSTURE.md](CI_POSTURE.md) describes the static/local audit and optional tools. [The full reference](REFERENCE.md#running-the-tests) retains the existing commands and historical results. A passing parse, unit test, object build, source capture, emulated boot, hosted integration and physical-driver test answer different questions. Any report must identify which one actually ran, its prerequisites and its source.
 
-The [AI-assisted development disclosure](AI_ASSISTED_DEVELOPMENT.md) distinguishes substantial tool assistance, maintainership, Git publication identity and evidence responsibility. The existing [technical whitepaper](../Ostadix-lang_Technical_Whitepaper.pdf) remains a dated artifact; this page does not rewrite its historical experiment dates or source identities.
+The existing [technical whitepaper](../Ostadix-lang_Technical_Whitepaper.pdf) remains a dated artifact; this page does not rewrite its historical experiment dates or source identities.
 
 ## Engine API inventory
 

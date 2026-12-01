@@ -1,0 +1,38 @@
+   Compiling ostadix-api v0.4.0 (<worktree>/crates/ostadix-api)
+warning: unnecessary parentheses around function argument
+   --> crates/ostadix-api/src/ocore/native_machine_emit_rv64.rs:990:9
+    |
+990 |         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+    |         ^                                                                                   ^
+    |
+    = note: `#[warn(unused_parens)]` (part of `#[warn(unused)]`) on by default
+help: remove these parentheses
+    |
+990 -         (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+990 +         body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT,
+    |
+
+warning: `ostadix-api` (lib test) generated 1 warning (run `cargo fix --lib -p ostadix-api --tests` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 30s
+     Running unittests src/lib.rs (<work>/target/debug/deps/ostadix_api-165bf81e9987470d)
+
+running 1 test
+test hosted_remote::v2::server::tests::fabric_dual_tls_config_tracks_mesh_opt_in_exactly ... FAILED
+
+failures:
+
+---- hosted_remote::v2::server::tests::fabric_dual_tls_config_tracks_mesh_opt_in_exactly stdout ----
+
+thread 'hosted_remote::v2::server::tests::fabric_dual_tls_config_tracks_mesh_opt_in_exactly' (879831) panicked at crates/ostadix-api/src/hosted_remote/v2/server.rs:861:9:
+assertion `left == right` failed
+  left: [[111, 115, 116, 97, 100, 105, 120, 45, 101, 120, 101, 99, 117, 116, 105, 111, 110, 45, 102, 97, 98, 114, 105, 99, 47, 49], [111, 115, 116, 97, 100, 105, 120, 45, 109, 101, 115, 104, 47, 50], [111, 115, 116, 97, 100, 105, 120, 45, 109, 101, 115, 104, 47, 49], [111, 115, 116, 97, 100, 105, 120, 45, 104, 111, 115, 116, 101, 100, 47, 50], [111, 115, 116, 97, 100, 105, 120, 45, 104, 111, 115, 116, 101, 100, 47, 49]]
+ right: [[111, 115, 116, 97, 100, 105, 120, 45, 101, 120, 101, 99, 117, 116, 105, 111, 110, 45, 102, 97, 98, 114, 105, 99, 47, 49], [111, 115, 116, 97, 100, 105, 120, 45, 109, 101, 115, 104, 47, 49], [111, 115, 116, 97, 100, 105, 120, 45, 104, 111, 115, 116, 101, 100, 47, 50], [111, 115, 116, 97, 100, 105, 120, 45, 104, 111, 115, 116, 101, 100, 47, 49]]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    hosted_remote::v2::server::tests::fabric_dual_tls_config_tracks_mesh_opt_in_exactly
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1942 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p ostadix-api --lib`
