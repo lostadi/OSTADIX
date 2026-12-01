@@ -1,0 +1,118 @@
+    Checking ostadix-api v0.4.0 (<worktree>/crates/ostadix-api)
+   Compiling o-lang v0.4.0 (<worktree>)
+crates/ostadix-api/src/ocore/native_machine_emit_rv64.rs:990:9: warning: unnecessary parentheses around function argument
+crates/ostadix-api/src/hosted_remote/mesh.rs:960:42: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.termination_grace_period_ms`
+crates/ostadix-api/src/hosted_remote/mesh.rs:961:40: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_retained_stdout_bytes`
+crates/ostadix-api/src/hosted_remote/mesh.rs:962:40: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_retained_stderr_bytes`
+crates/ostadix-api/src/hosted_remote/mesh.rs:963:39: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_routes_per_selection`
+crates/ostadix-api/src/hosted_remote/mesh.rs:964:50: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_selection_retained_output_bytes`
+crates/ostadix-api/src/hosted_remote/mesh.rs:965:33: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_artifact_count`
+crates/ostadix-api/src/hosted_remote/mesh.rs:966:40: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_artifact_scan_entries`
+crates/ostadix-api/src/hosted_remote/mesh.rs:967:43: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_aggregate_artifact_bytes`
+crates/ostadix-api/src/hosted_remote/mesh.rs:968:40: warning: using `clone` on type `u64` which implements the `Copy` trait: help: try removing the `clone` call: `value.max_single_artifact_bytes`
+crates/ostadix-api/src/hosted_remote/mesh.rs:970:34: warning: using `clone` on type `MeshProcessTreePolicyV1` which implements the `Copy` trait: help: try removing the `clone` call: `value.process_tree_policy`
+crates/ostadix-api/src/hosted_remote/mesh.rs:971:29: warning: using `clone` on type `MeshGuardBehaviorV1` which implements the `Copy` trait: help: try removing the `clone` call: `value.guard_behavior`
+crates/ostadix-api/src/api/aot_source_native_registry_tests.rs:448:16: warning: the following explicit lifetimes could be elided: 'a
+crates/ostadix-api/src/ocore/native_machine_asm_unit.rs:456:13: warning: usage of `contains_key` followed by `insert` on a `BTreeMap`
+crates/ostadix-api/src/ocore/native_machine_asm_unit.rs:471:9: warning: usage of `contains_key` followed by `insert` on a `BTreeMap`
+crates/ostadix-api/src/ocore/native_machine_unit.rs:1351:1: warning: items after a test module
+warning: `ostadix-api` (lib) generated 14 warnings (run `cargo clippy --fix --lib -p ostadix-api -- ` to apply 14 suggestions)
+crates/ostadix-api/src/project/runtime.rs:4305:9: warning: field assignment outside of initializer for an instance created with Default::default()
+src/bin/o-cli.rs:7216:22: warning: using `Result.and_then(|x| Ok(y))`, which is more succinctly expressed as `map(|x| y)`
+warning: `o-lang` (bin "o-cli" test) generated 1 warning (run `cargo clippy --fix --bin "o-cli" -p o-lang --tests -- ` to apply 1 suggestion)
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:534:1: warning: empty line after doc comment
+src/bin/olangc/native_runtime/source_action.rs:22:5: warning: unused imports: `IncompleteMixedCapture`, `IncompleteMixedInvocation`, `IncompleteMixedUnit`, `MixedDiagnosticLlvmInput`, and `MixedUnitStage`
+src/bin/olangc/native_runtime/source_action.rs:68:5: warning: unused imports: `ConfiguredOriginalFunctionCfiBodyResult`, `ConfiguredOriginalFunctionCfiReport`, `ConfiguredOutputObservation`, `ConfiguredOutputResult`, `RequiredOriginalFunctionCfi`, and `UnadmittedConfiguredAction`
+src/bin/olangc/native_runtime/source_action.rs:79:5: warning: unused import: `IdentityAssemblyIssue`
+src/bin/olangc/native_runtime/source_action.rs:86:5: warning: unused imports: `IdentityAssemblyAbiCommitment`, `IdentityAssemblyAbiFunctionOutcome`, `IdentityAssemblyAbiFunction`, `IdentityAssemblyAbiObservation`, `IdentityAssemblyAbiPreparation`, and `SelectedLineageDeclaration`
+src/bin/olangc/native_runtime.rs:3317:15: warning: function `stage_held_mixed_capture_with_python` is never used
+src/bin/olangc/native_runtime/source_action.rs:93:15: warning: function `hold_configured_assembly_action` is never used
+src/bin/olangc/native_runtime/source_action.rs:944:5: warning: fields `module` and `mir_sha256` are never read
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:126:19: warning: associated function `from_held` is never used
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:195:5: warning: fields `member_index` and `action_index` are never read
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:207:31: warning: fields `path` and `bytes` are never read
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:229:19: warning: methods `receipt`, `capture`, `unit_index`, and `action_index` are never used
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:310:5: warning: fields `index` and `status` are never read
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:315:19: warning: methods `index`, `raw`, and `status` are never used
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:326:5: warning: field `raw_report` is never read
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:337:19: warning: multiple methods are never used
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:561:5: warning: fields `id`, `action`, `target_triple`, `member_policy`, and `original_order_policy` are never read
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:572:19: warning: methods `id`, `original_action`, `target_triple`, `member_policy`, and `original_order_policy` are never used
+src/bin/olangc/native_runtime/checked_mixed_capture.rs:893:19: warning: multiple methods are never used
+src/bin/olangc/native_runtime/mixed_llvm_import.rs:189:38: warning: variants `Control` and `Floating` are never constructed
+src/bin/olangc/native_runtime/mixed_llvm_import.rs:633:19: warning: method `with_verified_module` is never used
+src/bin/olangc/native_runtime/mixed_incomplete_llvm_import.rs:4:27: warning: fields `module` and `mir_sha256` are never read
+src/bin/olangc/native_runtime/mixed_incomplete_llvm_import.rs:198:19: warning: method `with_diagnostic_module` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:29:4: warning: function `identity` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:32:4: warning: function `nonempty` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:33:4: warning: function `valid_identity` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:40:19: warning: struct `WholeOutputSelector` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:42:19: warning: associated items `new`, `action`, and `output` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:53:19: warning: struct `RequiredOriginalFunctionCfi` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:59:19: warning: associated items `new`, `body`, `object_functions`, and `selection` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:70:17: warning: enum `ConfiguredOriginalFunctionCfiBodyResult` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:87:19: warning: struct `ConfiguredOriginalFunctionCfiReport` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:94:19: warning: methods `selector`, `bodies`, `coverage_errors`, `initial_cies`, and `complete` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:104:4: warning: function `checked_body_inventory` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:113:4: warning: function `checked_tail_targets` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:156:4: warning: function `verify_original_function_cfi` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:310:19: warning: struct `RequiredConfiguredOutput` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:321:19: warning: associated items `new`, `new_with_original_functions`, `new_with_original_functions_and_tail_targets`, `selector`, and `original_function_cfi` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:357:19: warning: struct `ConfiguredOutputObservation` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:363:19: warning: associated function `new` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:370:19: warning: struct `AssemblyProducerBoundary` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:376:19: warning: methods `registry`, `requested_producer`, `registered_entry`, `missing_contract`, and `producer_evidence_verified` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:385:19: warning: struct `ConfiguredAssemblyCommitment` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:397:19: warning: associated items `seal` and `resolve` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:525:19: warning: struct `ObservedWholeOutput` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:531:19: warning: methods `selector`, `artifact`, and `configured` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:536:19: warning: struct `PlannedConfiguredOutput` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:542:19: warning: methods `selector`, `constructed`, and `plan` are never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:547:17: warning: enum `ConfiguredOutputResult` is never used
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:557:19: warning: struct `UnadmittedConfiguredAction` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:565:19: warning: multiple methods are never used
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:23:4: warning: function `identity` is never used
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:26:4: warning: function `valid_identity` is never used
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:31:19: warning: struct `IdentityAssemblyFunctionPolicy` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:36:19: warning: associated items `new`, `selection`, and `interface` are never used
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:41:19: warning: struct `IdentityAssemblyCommitment` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:46:19: warning: struct `IdentityAssemblyIssue` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:49:8: warning: struct `OwnedBodyFloor` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:52:19: warning: struct `IdentityAssemblyObservation` is never constructed
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:60:4: warning: function `problem` is never used
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:64:19: warning: associated items `hold` and `observe` are never used
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:76:19: warning: multiple methods are never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:35:19: warning: struct `SelectedLineageDeclaration` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:40:19: warning: associated function `new` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:46:19: warning: struct `IdentityAssemblyAbiFunction` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:54:19: warning: associated function `hold` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:66:19: warning: struct `IdentityAssemblyAbiFunctionOutcome` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:76:19: warning: struct `IdentityAssemblyAbiCommitment` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:86:19: warning: struct `IdentityAssemblyAbiPreparation` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:92:8: warning: struct `UnconsumedFreshInputs` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:100:19: warning: struct `IdentityAssemblyAbiObservation` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:107:19: warning: methods `function_outcomes`, `issues`, `producer_observation`, and `unconsumed_fresh_inputs` are never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:122:6: warning: enum `Scalar64` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:124:8: warning: struct `DeclarationShape` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:130:8: warning: struct `PlannedDeclaration` is never constructed
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:135:4: warning: function `scalar` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:142:4: warning: function `gp` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:152:4: warning: function `part` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:163:4: warning: function `plan_declaration` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:209:4: warning: function `interface` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:244:4: warning: function `guard` is never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:254:19: warning: associated items `hold` and `prepare` are never used
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:391:19: warning: methods `function_outcomes`, `issues`, and `observe` are never used
+src/bin/olangc/native_runtime/mixed_runtime_delivery.rs:231:5: warning: variant `Incomplete` is never constructed
+src/bin/olangc/native_runtime/mixed_llvm_import.rs:434:1: warning: this function has too many arguments (33/7)
+src/bin/olangc/native_runtime/mixed_llvm_import.rs:903:26: warning: match expression looks like `matches!` macro
+src/bin/olangc/native_runtime/configured_assembly_consumer.rs:70:1: warning: large size difference between variants: the entire enum is at least 640 bytes
+src/bin/olangc/native_runtime/configured_assembly_producer.rs:202:21: warning: usage of `contains_key` followed by `insert` on a `BTreeMap`: help: try: `if let std::collections::btree_map::Entry::Vacant(e) = kinds.entry(symbol.id) { e.insert(symbol.kind); } else { self.issues.push(problem(None, None, "source-functions", "duplicate decoded symbol ID")); }`
+src/bin/olangc/native_runtime/identity_assembly_abi.rs:254:5: warning: this function has too many arguments (8/7)
+src/bin/olangc/native_runtime/mixed_runtime_delivery.rs:430:79: warning: useless conversion to the same type: `anyhow::Error`
+src/bin/olangc/native_runtime/mixed_runtime_delivery.rs:448:79: warning: useless conversion to the same type: `anyhow::Error`
+src/bin/olangc/native_runtime/cie_fde_function_tests.rs:11:1: warning: this function has too many arguments (8/7)
+warning: `o-lang` (bin "olangc" test) generated 92 warnings (run `cargo clippy --fix --bin "olangc" -p o-lang --tests -- ` to apply 7 suggestions)
+warning: `o-lang` (bin "olangc") generated 91 warnings (91 duplicates)
+warning: `ostadix-api` (lib test) generated 17 warnings (14 duplicates) (run `cargo clippy --fix --lib -p ostadix-api --tests -- ` to apply 2 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 01s

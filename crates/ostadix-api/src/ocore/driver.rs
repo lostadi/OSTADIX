@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::hir::{HirProgram, Type};
+use super::native_abi::MachineAbi;
 use super::{codegen, codegen_aarch64, codegen_riscv64};
 use super::{mir, parser, typeck, Diagnostic, Span};
 
@@ -20,6 +21,9 @@ pub enum EmitKind {
     Ast,
     Hir,
     Mir,
+    /// Canonical serialized O-core MIR (`ocore-mir-v1`), reloadable with
+    /// `compile_mir_file`. Ordinary `.oc` and serialized-MIR inputs only.
+    MirFile,
     Assembly,
     Object,
 }
@@ -98,6 +102,11 @@ pub fn compile_native_module_with_map(
     if matches!(options.emit, EmitKind::Ast | EmitKind::Hir) {
         return Err(driver_error(
             "imported native modules have no .oc AST/HIR; use --emit mir",
+        ));
+    }
+    if options.emit == EmitKind::MirFile {
+        return Err(driver_error(
+            "imported native modules are not O-core MIR; use --emit mir for the native module",
         ));
     }
     let (assembly, map, nonlocal_control) =
@@ -364,6 +373,11 @@ pub fn compile_with_object_sections(
             span: Span::default(),
             message: format!("failed to read source: {error}"),
         })?;
+        if super::mir_file::looks_like_document(&source) {
+            return Err(driver_error(format!(
+                "{file} is a serialized O-core MIR document, not `.oc` source; pass --input-kind ocore-mir"
+            )));
+        }
         parsed.push((file.clone(), parser::parse(&file, &source)?));
     }
 
@@ -385,8 +399,67 @@ pub fn compile_with_object_sections(
     }
 
     let mir = mir::lower(&hir)?;
+    emit_from_mir(&hir, &mir, options, function_sections, data_sections)
+}
+
+/// Compile one serialized O-core MIR document (`ocore-mir-v1`).
+///
+/// The document is decoded, required to be in canonical encoding and
+/// structurally verified before any output is produced. From there it takes
+/// exactly the backend path that `.oc` sources take after lowering.
+pub fn compile_mir_file(
+    input: &Path,
+    options: &CompileOptions,
+    function_sections: bool,
+    data_sections: bool,
+) -> Result<CompileOutput, Diagnostic> {
+    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object) {
+        return Err(driver_error(
+            "data sections require assembly or object output",
+        ));
+    }
+    if matches!(options.emit, EmitKind::Ast | EmitKind::Hir) {
+        return Err(driver_error(
+            "serialized O-core MIR has no .oc AST/HIR; use --emit mir or mir-file",
+        ));
+    }
+    let file = input.display().to_string();
+    let bytes = fs::read(input).map_err(|error| Diagnostic {
+        file: file.clone(),
+        span: Span::default(),
+        message: format!("failed to read O-core MIR: {error}"),
+    })?;
+    let (hir, mir) = super::mir_file::MirDocument::read(&bytes).map_err(|message| Diagnostic {
+        file,
+        span: Span::default(),
+        message,
+    })?;
+    emit_from_mir(&hir, &mir, options, function_sections, data_sections)
+}
+
+/// Shared tail for every producer of O-core MIR: textual MIR, the serialized
+/// document, or one target's assembly/object.
+fn emit_from_mir(
+    hir: &HirProgram,
+    mir: &mir::MirProgram,
+    options: &CompileOptions,
+    function_sections: bool,
+    data_sections: bool,
+) -> Result<CompileOutput, Diagnostic> {
     if options.emit == EmitKind::Mir {
-        write_text(&options.output, &mir.to_text(&hir))?;
+        write_text(&options.output, &mir.to_text(hir))?;
+        return Ok(CompileOutput {
+            output: options.output.clone(),
+            assembly: None,
+        });
+    }
+    if options.emit == EmitKind::MirFile {
+        // The writer verifies, encodes and reads its own bytes back, so a
+        // document this compiler publishes is one this compiler accepts.
+        let bytes = super::mir_file::MirDocument::publish(hir, mir).map_err(driver_error)?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|error| driver_error(format!("O-core MIR is not UTF-8: {error}")))?;
+        write_text(&options.output, text)?;
         return Ok(CompileOutput {
             output: options.output.clone(),
             assembly: None,
@@ -394,21 +467,18 @@ pub fn compile_with_object_sections(
     }
 
     let assembly = match options.target {
-        Target::X86_64UnknownNone => codegen::emit_assembly_with_object_sections(
-            &hir,
-            &mir,
-            function_sections,
-            data_sections,
-        )?,
+        Target::X86_64UnknownNone => {
+            codegen::emit_assembly_with_object_sections(hir, mir, function_sections, data_sections)?
+        }
         Target::Aarch64UnknownNone => codegen_aarch64::emit_assembly_with_object_sections(
-            &hir,
-            &mir,
+            hir,
+            mir,
             function_sections,
             data_sections,
         )?,
         Target::Riscv64UnknownNone => codegen_riscv64::emit_assembly_with_object_sections(
-            &hir,
-            &mir,
+            hir,
+            mir,
             function_sections,
             data_sections,
         )?,
@@ -465,16 +535,14 @@ fn native_block_labels_required(module: &super::native_ir::NativeModule) -> bool
 fn object_assembler_abi(
     target: Target,
     imported_abi: Option<&str>,
-) -> Result<Option<&'static str>, Diagnostic> {
-    match (target, imported_abi) {
-        (Target::Riscv64UnknownNone, None | Some("lp64")) => Ok(Some("lp64")),
-        (Target::Riscv64UnknownNone, Some("lp64d")) => Ok(Some("lp64d")),
-        (_, None) => Ok(None),
-        (_, Some(abi)) => Err(driver_error(format!(
-            "unsupported imported assembler ABI `{abi}` for {}",
+) -> Result<MachineAbi, Diagnostic> {
+    MachineAbi::from_frontend(target, imported_abi).ok_or_else(|| {
+        driver_error(format!(
+            "unsupported imported assembler ABI `{}` for {}",
+            imported_abi.unwrap_or_default(),
             target.architecture()
-        ))),
-    }
+        ))
+    })
 }
 
 fn emit_object(
@@ -511,7 +579,7 @@ fn emit_object(
             options.target.architecture()
         ))
     })?;
-    let mut command = object_assembler_command(&clang, options.target, abi, retain_block_labels);
+    let mut command = object_assembler_command(&clang, abi, retain_block_labels);
     let output = command
         .arg(&assembly_path)
         .arg("-o")
@@ -536,16 +604,11 @@ fn emit_object(
     })
 }
 
-fn object_assembler_command(
-    clang: &Path,
-    target: Target,
-    abi: Option<&str>,
-    retain_block_labels: bool,
-) -> Command {
+fn object_assembler_command(clang: &Path, abi: MachineAbi, retain_block_labels: bool) -> Command {
     let mut command = Command::new(clang);
     command.args([
         "-target",
-        target.triple(),
+        abi.target().triple(),
         "-ffreestanding",
         "-fno-stack-protector",
         "-c",
@@ -558,12 +621,7 @@ fn object_assembler_command(
         // an original block. Keep the ordinary emission command unchanged.
         command.arg("-Wa,-L");
     }
-    if let Some(abi) = abi {
-        // Preserve the imported scalar module's ABI marker. LP64D integer
-        // arguments use the same integer convention; FP values remain rejected
-        // by native_codegen rather than silently converted to an integer ABI.
-        command.arg("-march=rv64gc").arg(format!("-mabi={abi}"));
-    }
+    command.args(abi.assembler_flags());
     command
 }
 
@@ -777,8 +835,7 @@ pub fn reproduce_native_object(
     fs::write(directory.join("module.native.json"), &module_json)
         .and_then(|_| fs::write(&assembly_path, &assembly))
         .map_err(|error| driver_error(format!("retain object reproduction inputs: {error}")))?;
-    let mut command =
-        object_assembler_command(&invoked, target, abi, native_block_labels_required(module));
+    let mut command = object_assembler_command(&invoked, abi, native_block_labels_required(module));
     command.arg(&assembly_path).arg("-o").arg(&object_path);
     let argv: Vec<_> = std::iter::once(command.get_program())
         .chain(command.get_args())
@@ -1321,7 +1378,10 @@ unsafe fn kernel_main() -> never {
             assert!(object_assembler_abi(Target::Riscv64UnknownNone, Some(abi)).is_err());
         }
         for target in [Target::X86_64UnknownNone, Target::Aarch64UnknownNone] {
-            assert_eq!(object_assembler_abi(target, None).unwrap(), None);
+            assert!(object_assembler_abi(target, None)
+                .unwrap()
+                .assembler_flags()
+                .is_empty());
             assert!(object_assembler_abi(target, Some("lp64d")).is_err());
         }
     }

@@ -400,7 +400,7 @@ O10_COMPONENT_RELEASE_PATHS = frozenset(
         ),
         *(
             f"ocore/runtime/common/{name}.oc"
-            for name in ("namespace_store", "o10_codec", "o10_executor", "namespace_peer")
+            for name in ("lifecycle_identity", "namespace_store", "o10_codec", "o10_executor", "namespace_peer")
         ),
     }
 )
@@ -415,8 +415,6 @@ PUBLIC_BOUNDARY_CONTRACT_RELEASE_PATHS = frozenset(
         "c_cpp/src/parser.c",
         "tests/test_edition_splice_contract.py",
         "c_cpp/tests/test_splice_contract.c",
-        "docs/AI_ASSISTED_DEVELOPMENT.md",
-        "docs/COMMIT_AUTHORS.md",
         "docs/CURRENT_CONTRACT.md",
         "docs/SPLICE_MIGRATION.md",
         "docs/REFERENCE.md",
@@ -429,7 +427,6 @@ PUBLIC_BOUNDARY_CONTRACT_RELEASE_PATHS = frozenset(
         "evidence/public-contract-20261111/README.md",
         "evidence/public-contract-20261111/baseline-observations.json",
         "scripts/reproduce_splice_contract.py",
-        "scripts/check_readme_reference.py",
         "tests/foreign_splice_contract.rs",
         "tests/fixtures/foreign-splice-witnesses.json",
         "tests/test_sql_statement_framing.py",
@@ -440,7 +437,6 @@ PUBLIC_BOUNDARY_OPTIONAL_HTML_PATHS = frozenset(
     {
         "audits/HISTORICAL_LAYOUT.html",
         "benchmarks/real_world/CONCURRENT_BASELINE.html",
-        "docs/AI_ASSISTED_DEVELOPMENT.html",
         "docs/CURRENT_CONTRACT.html",
         "docs/REFERENCE.html",
         "docs/SPLICE_MIGRATION.html",
@@ -473,6 +469,7 @@ OSTADIX_API_RUNTIME_ASSET_PATHS = frozenset(
             "ruby_shim.py",
             "rust_shim.py",
             "shell_shim.py",
+            "voice_shim.py",
             "sql_shim.py",
             "ubuntu_vm_shim.py",
             "webassembly_shim.py",
@@ -613,7 +610,6 @@ HUMAN_LLM_INTERFACE_RELEASE_PATHS = frozenset(
         "deployment/mcp/ostadix-mcp-http-update.timer",
         "deployment/mcp/com.ostadix.mcp-http.plist",
         "deployment/mcp/com.ostadix.mcp-http-update.plist",
-        "docs/HUMAN_LLM_WORKFLOWS.md",
     }
 )
 ALLOWED_EXACT_PATHS = frozenset(
@@ -769,6 +765,7 @@ NATIVE_DISTRIBUTED_LINUX_RELEASE_PATHS = frozenset(
         "ocore/kernel/native-cluster/README.md",
         "ocore/kernel/native-cluster/verify.py",
         "ocore/runtime/aarch64/kernel_world_monitor.oc",
+        "ocore/runtime/common/lifecycle_identity.oc",
         "ocore/runtime/aarch64/kernel_world_virtio.oc",
         "ocore/runtime/aarch64/kernel_world_virtio_selftest.oc",
         "ocore/runtime/x86_64/rtl8139.oc",
@@ -807,6 +804,7 @@ OKERNEL_PACKAGE_BOOT_RELEASE_PATHS = frozenset(
         "ocore/runtime/aarch64/kernel_world_net.oc",
         "ocore/runtime/aarch64/kernel_world_net_host.oc",
         "ocore/runtime/common/namespace_peer.oc",
+        "ocore/runtime/common/lifecycle_identity.oc",
         "ocore/runtime/common/namespace_store.oc",
         "ocore/runtime/common/u9fs_codec.oc",
         "ocore/runtime/common/u9fs_namespace_peer.oc",
@@ -1021,6 +1019,8 @@ REQUIRED_RELEASE_PATHS = frozenset(
         "ocore/kernel/x86_64/grub.cfg",
         "ocore/kernel/x86_64/boot_info.oc",
         "ocore/kernel/x86_64/boot_info_stub.oc",
+        "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+        "ocore/kernel/x86_64/m3_typed_transfer_stub.oc",
         "ocore/runtime/x86_64/trap.oc",
         "ocore/runtime/aarch64/g2_kernel.oc",
         "ocore/runtime/aarch64/g2_user_a.oc",
@@ -2368,6 +2368,15 @@ def _resolve_document_target(source: str, destination: str) -> str | None:
     return "/".join(parts)
 
 
+# Historical records keep links to documents that no longer ship;
+# these resolved targets remain valid historical references.
+RELEASE_DOCUMENT_LINK_TARGETS = frozenset((
+    "docs/AI_ASSISTED_DEVELOPMENT.md",
+    "docs/AI_GUIDE.md",
+    "docs/COMMIT_AUTHORS.md",
+    "docs/HUMAN_LLM_WORKFLOWS.md",
+))
+
 def validate_document_links(entries: Sequence[SourceEntry]) -> None:
     """Require every relative Markdown link target to exist in the release."""
 
@@ -2389,7 +2398,12 @@ def validate_document_links(entries: Sequence[SourceEntry]) -> None:
             ) from error
         for destination in _markdown_destinations(document):
             target = _resolve_document_target(entry.path, destination)
-            if target is not None and target not in paths and target not in directories:
+            if (
+                target is not None
+                and target not in paths
+                and target not in directories
+                and target not in RELEASE_DOCUMENT_LINK_TARGETS
+            ):
                 broken.append(f"{entry.path} -> {destination} (resolved {target})")
     if broken:
         raise ReleaseError(

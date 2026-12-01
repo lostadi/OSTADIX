@@ -301,13 +301,15 @@ from source bytes to observed execution.
 
 ## Quickstart
 
-For a fresh checkout, build the minimal hosted profile and load its environment
-to run the tools from this revision.
+For a fresh checkout, build the minimal hosted profile before invoking the
+installed tools. `setup.sh` also refreshes the native commands, so the commands
+below exercise the source revision you just checked out rather than an older
+binary already on `PATH`:
 
 ```bash
 git clone https://github.com/lostadi/OSTADIX.git OSTADIX
 cd OSTADIX
-./install minimal -y
+./setup.sh -y --minimal
 source "$HOME/.config/ostadix/env.sh"
 
 o eval 'python^( __oval_result__ = 1 + 1 )_python'
@@ -318,12 +320,6 @@ O version --json
 
 `O version --json` reports the package, toolchain, admission, catalog, Hosted,
 and World schema coordinates compiled into that executable.
-
-Use `./install runtime --verify` for the four core commands and the MCP server.
-Preview the full profile with `./install full --dry-run`. With no profile,
-`./install` selects components for the current host. Both installer names
-accept the existing flags, including `./setup.sh -y --minimal`. Run
-`./install --help` for the complete list.
 
 For a greeting that crosses three language boundaries, install Node.js and a
 Common Lisp runtime such as SBCL alongside Python 3, then run:
@@ -1271,7 +1267,7 @@ this repository.
 
 The repository includes `ostadix-mcp`, a stdio and Streamable HTTP
 [Model Context Protocol](https://modelcontextprotocol.io/) server under
-`mcp/ostadix_lang_mcp_server/`. Its 21 typed tools include `o_execute`, the
+`mcp/ostadix_lang_mcp_server/`. Its 24 typed tools include `o_execute`, the
 primary source-first computation interface. Supply exactly one complete O
 `source` or existing program/project `path`; use an explicit `cwd` for relative
 filesystem context. Execution, parse-only checking, static planning, compiler
@@ -1294,6 +1290,9 @@ The empty-argument command continues to use stdio.
 |----------|------------------|
 | `o_execute` | Execute source or an existing program/project; `action` also supports `check`, `plan`, and `compile`. `mode: admitted` adds automatic source/intent binding for ordinary O. `placement` preserves local/project mesh semantics, `route` selects project work, and `node` submits a complete ordinary document to an authenticated peer. |
 | `o_capabilities`, `o_guide` | Discover the source-backed command catalog and embedded workflow guides. |
+| `o_lean_check` | Elaborate and type-check exactly one Lean 4 module source or existing path with a real Lean toolchain; this alone does not verify a named proof. |
+| `o_lean_verify` | Run Lean with zero trust, require exact structured axiom reports for explicitly named declarations, and reject `sorryAx` or dependencies outside the caller's allowlist. |
+| `o_claim` | Judge a non-code conclusion. `statement_verified` is true only when `formal` succeeds and the statement is exactly Lean's reported proposition. A paraphrase stays unverified. `citation` accepts only an exact server-read excerpt and does not verify the statement. Omitting the mode leaves the claim `unproved`. |
 | `o_cli`, `o_eval` | Full literal CLI arguments or inline O, with cwd/env/stdin, PTY, timeout and background jobs. |
 | `o_job_list`, `o_job_status`, `o_job_read`, `o_job_write`, `o_job_cancel` | Follow independent session jobs, read retained logs, send input and cancel owned execution. |
 | `o_env` | Reports the resolved Ostadix root, backend directory, `O` and `olangc` paths, Python shim status, and a 30-backend runtime summary. |
@@ -1306,6 +1305,16 @@ The empty-argument command continues to use stdio.
 | `o_olangc` | Runs `olangc` with the resolved shim directory; `ir`/`dot` inspect, `script` executes, and `wasm`/`binary` build artifacts. Omitting the target builds a binary. |
 | `o_search_run` | Runs one strictly named `.O` search program from `<work>/search` when an external `a18re` tree exists, otherwise from the installed bundled `examples/` corpus; path traversal and symlink escape are rejected. |
 | `o_information_inspect` | Runs fixed local `o-info head` against one existing non-symlink state root with bounded input, output, and timeout. It returns sanitized object IDs and counts while preserving entries, content, inode, mode, and mtime. |
+
+The Lean tools find `lean` through the server's discovered runtime PATH or an
+absolute `OSTADIX_LEAN` override. `o_lean_verify` defaults to allowing `propext`,
+`Classical.choice`, and `Quot.sound`; `allowed_axioms: []` requires axiom-free
+proofs, and `sorryAx` is never allowed. A rejected or unavailable check leaves a
+formal claim unproved. Success covers only the exact submitted formal statement
+and its reported assumptions, not the correctness of an English-to-Lean
+translation or unconstrained natural-language inference. See the
+[MCP guide](../mcp/ostadix_lang_mcp_server/README.md#lean-4-reasoning-and-proof-verification)
+for examples and the complete trust boundary.
 
 ```mermaid
 sequenceDiagram
@@ -1374,7 +1383,10 @@ path, executes the bundled `o_search_run`, rejects search-path escape, calls
 `o_olangc`, and inspects a temporary local Information V1 head
 without mutating its entries/content/inode/mode/mtime; transport discovery
 alone therefore cannot mask a broken runtime-path recovery, execution tool, or
-inspection boundary. Use `./setup.sh --no-mcp` when
+inspection boundary. When Lean is installed, `--require-lean` additionally checks
+an axiom-free theorem through source and path inputs and rejects `sorryAx`,
+ill-typed proofs, and forged axiom-report output over the real MCP transport.
+Use `./setup.sh --no-mcp` when
 the MCP server is not wanted. The deterministic source release includes `mcp/`,
 `.mcp.json`, and the smoke client, and its link/schema/metadata verifier rejects
 an incomplete MCP release surface without executing archive payloads. The
@@ -5013,7 +5025,7 @@ Ostadix-lang/
 │   ├── lib.rs                  # 42 public compatibility reexports
 │   ├── main.rs                 # O interpreter and REPL
 │   └── bin/                    # the other 14 declared root binaries
-├── mcp/ostadix_lang_mcp_server/ # separate locked MCP crate with 21 tools
+├── mcp/ostadix_lang_mcp_server/ # separate locked MCP crate with 24 tools
 ├── backends/                   # compatibility hosted-language adapters
 ├── ocore/                      # freestanding runtime and kernel proof
 ├── c_cpp/                      # standalone C17 hosted implementation
@@ -6319,9 +6331,11 @@ confuse with the implemented mechanisms described above.
   memory. Local fallback is eligible only while execution-start evidence
   remains absent.
 - `ostadix-mcp` defaults to a local stdio child process that inherits the MCP client's
-  authority. Its 21 tools expose source-first execution, full native command
+  authority. Its 24 tools expose source-first execution, non-code claims, full native command
   arguments, concurrent managed jobs, capability guides, environment/runtime
-  diagnostics, compiler, intent, search, and bounded Information inspection.
+  diagnostics, Lean 4 checking and declaration proof verification, compiler,
+  intent, search, and bounded Information inspection. Lean verification is
+  fail-closed but does not prove natural-language claims or formalization fidelity.
   Explicit `--transport http` exposes the same capabilities at `/mcp` with
   bearer authentication, host/origin validation, and separate session state.
   TLS belongs to the configured reverse proxy; native OAuth is enabled with

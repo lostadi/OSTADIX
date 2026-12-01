@@ -215,6 +215,372 @@ fn linear(e: &asm::Expression) -> Check<(asm::ExprAtom, i64)> {
 /// Stable IDs come only from the selected floor; payloads below are decoded from
 /// source. Declaration vector order follows that selected namespace, while
 /// record/effect and initializer order follows the consumed source.
+/// Original-source record membership, selected before fresh machine construction.
+/// No ABI, semantic blocks or producer authority are supplied by this type.
+#[derive(Debug, Clone)]
+pub struct SourceBodySelection {
+    pub id: unit::BodyId,
+    pub symbol: String,
+    pub record_ids: Vec<SourceItemId>,
+}
+#[derive(Debug)]
+pub struct ObservedSourceBody {
+    pub id: unit::BodyId,
+    pub symbol: Option<unit::SymbolId>,
+    pub source_symbol: String,
+    pub record_ids: Vec<SourceItemId>,
+    pub items: Vec<SourceItem>,
+}
+/// All issues remain available. The caller retains the original ParsedAssembly.
+/// A declaration value is provisional whenever issues is nonempty.
+#[derive(Debug)]
+pub struct ObservedSourceDeclarations {
+    pub declarations: Option<unit::UnitDeclarations>,
+    pub bodies: Vec<ObservedSourceBody>,
+    pub issues: Vec<ConstructionIssue>,
+}
+fn observed_symbol(name: unit::SymbolName, names: &mut BTreeMap<unit::SymbolName, u64>,
+    symbols: &mut Vec<unit::UnitSymbol>) -> Check<()> {
+    if names.contains_key(&name) { return Ok(()); }
+    let id = u64::try_from(symbols.len()).map_err(|_| "source symbol count exceeds u64")?;
+    names.insert(name.clone(), id);
+    // Namespace only; the existing decoder supplies every returned source fact.
+    // This seed is never serialized or exposed as a coverage/semantic floor.
+    symbols.push(unit::UnitSymbol { id, name, binding: unit::SymbolBinding::Global,
+        visibility: unit::SymbolVisibility::Default, kind: unit::SymbolKind::NoType,
+        size: unit::SymbolSize::Unspecified, definition: unit::SymbolDefinition::Undefined });
+    Ok(())
+}
+fn observed_named(name: &str, names: &mut BTreeMap<unit::SymbolName, u64>,
+    symbols: &mut Vec<unit::UnitSymbol>) -> Check<()> {
+    observed_symbol(unit::SymbolName::Named { value: name.into() }, names, symbols)
+}
+fn observed_expression(value: &asm::Expression, names: &mut BTreeMap<unit::SymbolName, u64>,
+    symbols: &mut Vec<unit::UnitSymbol>) -> Check<()> {
+    for atom in std::iter::once(&value.first).chain(value.rest.iter().map(|(_, atom)| atom)) {
+        if let asm::ExprAtom::Symbol(name) | asm::ExprAtom::Relocation { symbol: name, .. } = atom {
+            observed_named(name, names, symbols)?;
+        }
+    }
+    Ok(())
+}
+#[derive(Debug)]
+struct InstructionReference {
+    symbol: unit::SymbolName,
+    operand: u64,
+    atom: u64,
+}
+fn record_mnemonic<'a>(parsed: &'a asm::ParsedAssembly,
+    record: &asm::ParsedRecord) -> Option<&'a str> {
+    let start = usize::try_from(record.required.span.start).ok()?;
+    let end = usize::try_from(record.required.span.end).ok()?;
+    std::str::from_utf8(parsed.original.get(start..end)?).ok()?
+        .split_ascii_whitespace().next()
+}
+// Lexical opcodes distinguish calls from jumps. JAL additionally requires the
+// exact supported spelling and canonical zero-register destination.
+fn local_control_operand(opcode: asm::Opcode, operands: &[asm::Operand],
+    mnemonic: Option<&str>) -> Option<usize> {
+    use asm::{Aarch64Opcode as A, RiscvOpcode as R, X86Opcode as X};
+    let candidate = match opcode {
+        asm::Opcode::X86 { operation: X::Jump | X::ConditionalJump(_), .. }
+            if operands.len() == 1 && matches!(operands.first(), Some(asm::Operand::Expression(_))) => Some(0),
+        asm::Opcode::Aarch64(A::Branch | A::ConditionalBranch(_))
+            if operands.len() == 1 => Some(0),
+        asm::Opcode::Aarch64(A::CompareBranchZero | A::CompareBranchNonzero)
+            if operands.len() == 2 => Some(1),
+        asm::Opcode::Aarch64(A::TestBranchZero | A::TestBranchNonzero)
+            if operands.len() == 3 => Some(2),
+        asm::Opcode::Riscv(R::Jump) if operands.len() == 1 => Some(0),
+        asm::Opcode::Riscv(R::BranchEqual | R::BranchNotEqual)
+            if operands.len() == 3 => Some(2),
+        asm::Opcode::Riscv(R::BranchZero | R::BranchNonzero)
+            if operands.len() == 2 => Some(1),
+        asm::Opcode::Riscv(R::JumpAndLink)
+            if mnemonic == Some("jal") && operands.len() == 2
+                && matches!(&operands[0], asm::Operand::Register(view)
+                    if view.low_bit == 0 && view.bits == 64
+                        && matches!(view.register,
+                            PhysicalRegister::RiscvGpr { index: 0 })) => Some(1),
+        _ => None,
+    };
+    candidate.filter(|&index| matches!(operands.get(index),
+        Some(asm::Operand::Expression(_)) | Some(asm::Operand::Immediate(_))))
+}
+fn operand_expressions<'a>(operand: &'a asm::Operand,
+    output: &mut Vec<&'a asm::Expression>) {
+    match operand {
+        asm::Operand::Immediate(value) | asm::Operand::Expression(value) => output.push(value),
+        asm::Operand::Address(asm::Address::X86 { displacement, .. }) => { output.push(displacement); }
+        asm::Operand::Address(asm::Address::Aarch64 { offset, .. }) => {
+            if let Some(value) = offset { output.push(value); }
+        }
+        asm::Operand::Address(asm::Address::Riscv { displacement, .. }) => output.push(displacement),
+        asm::Operand::Indirect(inner) => operand_expressions(inner, output),
+        asm::Operand::Register(_)
+        | asm::Operand::ZeroRegister { .. }
+        | asm::Operand::String(_)
+        | asm::Operand::Shift { .. } => {}
+    }
+}
+/// One immutable source pass shared by observation and fixed reconstruction.
+/// Numeric labels use consumed reader order/links, never SourceItemId order.
+/// Only an exact unique intrabody no-link control target is exempt; every other
+/// symbolic operand/atom occurrence retains a separate whole-unit reference.
+fn instruction_reference_rows(parsed: &asm::ParsedAssembly,
+    owners: &BTreeMap<u64, u64>) -> (BTreeMap<u64, Vec<InstructionReference>>, Vec<ConstructionIssue>) {
+    let mut rows = BTreeMap::<u64, Vec<InstructionReference>>::new();
+    let mut issues = Vec::new();
+    let mut named = BTreeMap::<&str, Vec<usize>>::new();
+    for (index, record) in parsed.records.iter().enumerate() {
+        if let asm::Syntax::Label(asm::Label::Named(name)) = &record.syntax {
+            named.entry(name.as_str()).or_default().push(index);
+        }
+    }
+    // At most two directions per (record, number). Conflicts are retained rather
+    // than overwriting an observed definition; raw LabelUse rows stay with parsed.
+    let mut numeric = BTreeMap::<(usize, u64), Vec<(&asm::LabelUse, bool)>>::new();
+    for usage in &parsed.label_uses {
+        let bucket = numeric.entry((usage.record, usage.number)).or_default();
+        if let Some((held, conflict)) = bucket.iter_mut()
+            .find(|(held, _)| held.direction == usage.direction) {
+            if held.definition != usage.definition { *conflict = true; }
+        } else { bucket.push((usage, false)); }
+    }
+    for (index, record) in parsed.records.iter().enumerate() {
+        let asm::Syntax::Instruction { opcode, operands } = &record.syntax else { continue; };
+        let id = record.required.id;
+        let owner = owners.get(&id).copied();
+        let control = local_control_operand(*opcode, operands, record_mnemonic(parsed, record));
+        for (operand_index, operand) in operands.iter().enumerate() {
+            let mut expressions = Vec::new();
+            operand_expressions(operand, &mut expressions);
+            let sole_expression = expressions.len() == 1;
+            for expression in expressions {
+                let plain_control = control == Some(operand_index) && sole_expression
+                    && expression.rest.is_empty();
+                for (atom_index, atom) in std::iter::once(&expression.first)
+                    .chain(expression.rest.iter().map(|(_, value)| value)).enumerate() {
+                    let symbol = match atom {
+                        asm::ExprAtom::Symbol(name) => {
+                            let definitions = named.get(name.as_str());
+                            if definitions.is_some_and(|values| values.len() > 1) {
+                                issues.push(issue(Some(id), owner, "instruction-reference",
+                                    format!("instruction symbol has multiple original definitions: {name}")));
+                            }
+                            let local = plain_control && owner.is_some()
+                                && definitions.is_some_and(|values| values.len() == 1
+                                    && owners.get(&parsed.records[values[0]].required.id).copied() == owner);
+                            if local { continue; }
+                            unit::SymbolName::Named { value: name.clone() }
+                        }
+                        asm::ExprAtom::Relocation { symbol, .. } =>
+                            unit::SymbolName::Named { value: symbol.clone() },
+                        asm::ExprAtom::NumericLabel { number, direction } => {
+                            let resolution = numeric.get(&(index, *number)).and_then(|bucket|
+                                bucket.iter().find(|(usage, _)| usage.direction == *direction));
+                            let Some((usage, conflict)) = resolution else {
+                                issues.push(issue(Some(id), owner, "instruction-reference",
+                                    "numeric instruction reference has no consumed reader resolution"));
+                                continue;
+                            };
+                            if *conflict {
+                                issues.push(issue(Some(id), owner, "instruction-reference",
+                                    "numeric instruction reference has conflicting reader resolutions"));
+                                continue;
+                            }
+                            let Some(definition) = usage.definition else {
+                                issues.push(issue(Some(id), owner, "instruction-reference",
+                                    "numeric instruction reference has no original definition"));
+                                continue;
+                            };
+                            let Some(definition_record) = parsed.records.get(definition) else {
+                                issues.push(issue(Some(id), owner, "instruction-reference",
+                                    "numeric instruction definition exceeds original record inventory"));
+                                continue;
+                            };
+                            if !matches!(&definition_record.syntax,
+                                asm::Syntax::Label(asm::Label::Numeric(actual)) if actual == number) {
+                                issues.push(issue(Some(id), owner, "instruction-reference",
+                                    "numeric reader resolution does not name its original numeric label"));
+                                continue;
+                            }
+                            if plain_control && owner.is_some()
+                                && owners.get(&definition_record.required.id).copied() == owner { continue; }
+                            unit::SymbolName::NumericLocal {
+                                number: *number, definition_record: definition_record.required.id,
+                            }
+                        }
+                        asm::ExprAtom::Integer(_) | asm::ExprAtom::CurrentLocation => continue,
+                    };
+                    let (Ok(operand), Ok(atom)) =
+                        (u64::try_from(operand_index), u64::try_from(atom_index)) else {
+                        issues.push(issue(Some(id), owner, "instruction-reference",
+                            "instruction operand/atom index exceeds u64"));
+                        continue;
+                    };
+                    rows.entry(id).or_default().push(InstructionReference { symbol, operand, atom });
+                }
+            }
+        }
+    }
+    (rows, issues)
+}
+
+/// Real declaration decoding before any build_body/lifter invocation. Every
+/// source record is attempted. Storage/alignment IDs are allocated where the
+/// existing decoder actually emits those rows, so no padding semantics are copied.
+/// Exact local control labels stay in body items; other symbolic operand
+/// occurrences are also decoded into the whole-unit dependency namespace.
+/// ABI/interfaces and original function boundaries remain independently selected.
+pub fn observe_source_declarations(parsed: &asm::ParsedAssembly,
+    selected_bodies: &[SourceBodySelection]) -> ObservedSourceDeclarations {
+    let mut issues = Vec::new();
+    if !parsed.problems.is_empty() {
+        issues.push(issue(None, None, "source-observation", "original syntax has retained parser problems"));
+    }
+    let mut body_ids = BTreeSet::new();
+    let mut body_names = BTreeMap::<String, usize>::new();
+    let mut owners = BTreeMap::<u64, usize>::new();
+    for (index, body) in selected_bodies.iter().enumerate() {
+        if !body_ids.insert(body.id) {
+            issues.push(issue(None, Some(body.id), "source-observation", "duplicate selected source body ID"));
+        }
+        if body.symbol.is_empty() || body.symbol.contains('\0') || body_names.contains_key(&body.symbol) {
+            issues.push(issue(None, Some(body.id), "source-observation", "invalid or duplicate selected source body name"));
+        } else { body_names.insert(body.symbol.clone(), index); }
+        if body.record_ids.is_empty() {
+            issues.push(issue(None, Some(body.id), "source-observation", "empty selected source body membership"));
+        }
+        for &record in &body.record_ids {
+            if owners.contains_key(&record) {
+                issues.push(issue(Some(record), Some(body.id), "source-observation", "repeated/multiple source record ownership"));
+            } else { owners.insert(record, index); }
+        }
+    }
+    let mut sections = Vec::<unit::UnitSection>::new();
+    let mut section_names = BTreeSet::<String>::new();
+    let mut symbols = Vec::<unit::UnitSymbol>::new();
+    let mut names = BTreeMap::<unit::SymbolName, u64>::new();
+    let mut records = Vec::new();
+    let mut actual: Vec<Vec<u64>> = (0..selected_bodies.len()).map(|_| Vec::new()).collect();
+    let mut items: Vec<Vec<SourceItem>> = (0..selected_bodies.len()).map(|_| Vec::new()).collect();
+    let mut record_rows = BTreeMap::new();
+    for record in &parsed.records {
+        let id = record.required.id;
+        if record_rows.contains_key(&id) {
+            issues.push(issue(Some(id), None, "source-observation", "duplicate parsed source record ID"));
+        } else { record_rows.insert(id, record); }
+        let owner = owners.get(&id).copied();
+        if let Some(index) = owner {
+            actual[index].push(id);
+            if let Some(kind) = item_kind(record.required.kind) {
+                items[index].push(SourceItem { id, kind, decoded_span: record.required.span,
+                    origins: record.required.origins.clone() });
+            } else {
+                issues.push(issue(Some(id), Some(selected_bodies[index].id), "source-observation", "body record lacks an item representation"));
+            }
+        }
+        let observed = (|| -> Check<()> {
+            match &record.syntax {
+                asm::Syntax::Label(asm::Label::Named(name)) => {
+                    if owner.is_none() || body_names.contains_key(name) { observed_named(name, &mut names, &mut symbols)?; }
+                }
+                asm::Syntax::Label(asm::Label::Numeric(number)) if owner.is_none() => {
+                    observed_symbol(unit::SymbolName::NumericLocal { number: *number, definition_record: id }, &mut names, &mut symbols)?;
+                }
+                asm::Syntax::Directive(directive) => match directive {
+                    asm::Directive::Section { kind, name, .. } => {
+                        let name = match kind {
+                            asm::SectionKind::Text => Some(".text"), asm::SectionKind::Data => Some(".data"),
+                            asm::SectionKind::Bss => Some(".bss"),
+                            asm::SectionKind::Named | asm::SectionKind::Push => name.as_deref(),
+                            asm::SectionKind::Pop | asm::SectionKind::Previous => None,
+                        };
+                        if let Some(name) = name {
+                            if section_names.insert(name.into()) {
+                                let id = u64::try_from(sections.len()).map_err(|_| "source section count exceeds u64")?;
+                                sections.push(unit::UnitSection { id, name: name.into(), kind: unit::SectionKind::ProgramBits,
+                                    flags: Vec::new(), alignment: 1, byte_size: None });
+                            }
+                        }
+                    }
+                    asm::Directive::Binding { names: selected, .. } => {
+                        for name in selected { observed_named(name, &mut names, &mut symbols)?; }
+                    }
+                    asm::Directive::SymbolType { name, .. } => observed_named(name, &mut names, &mut symbols)?,
+                    asm::Directive::Size { name, size } => {
+                        observed_named(name, &mut names, &mut symbols)?; observed_expression(size, &mut names, &mut symbols)?;
+                    }
+                    asm::Directive::Assignment { name, value, .. } => {
+                        observed_named(name, &mut names, &mut symbols)?; observed_expression(value, &mut names, &mut symbols)?;
+                    }
+                    asm::Directive::Integers { values, .. } => {
+                        for value in values { observed_expression(value, &mut names, &mut symbols)?; }
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+            Ok(())
+        })();
+        if let Err(reason) = observed {
+            issues.push(issue(Some(id), owner.map(|index| selected_bodies[index].id), "source-observation", reason));
+        }
+        if let Some(kind) = unit_kind(record.required.kind) {
+            records.push(unit::UnitRecord { id, kind, span: record.required.span,
+                origins: record.required.origins.clone(), effects: Vec::new() });
+        } else {
+            issues.push(issue(Some(id), owner.map(|index| selected_bodies[index].id), "source-observation", "source record lacks whole-unit representation"));
+        }
+    }
+    let instruction_owners: BTreeMap<_, _> = owners.iter()
+        .map(|(&record, &index)| (record, selected_bodies[index].id)).collect();
+    let (instruction_refs, reference_issues) = instruction_reference_rows(parsed, &instruction_owners);
+    issues.extend(reference_issues);
+    for (&record, references) in &instruction_refs {
+        for reference in references {
+            if !names.contains_key(&reference.symbol) {
+                if let Err(reason) = observed_symbol(reference.symbol.clone(), &mut names, &mut symbols) {
+                    issues.push(issue(Some(record), instruction_owners.get(&record).copied(),
+                        "instruction-reference", reason));
+                }
+            }
+        }
+    }
+    let mut bodies = Vec::with_capacity(selected_bodies.len());
+    for (index, body) in selected_bodies.iter().enumerate() {
+        if actual[index] != body.record_ids {
+            issues.push(issue(None, Some(body.id), "source-observation", "source body membership/order differs or contains missing records"));
+        }
+        if !body.record_ids.first().and_then(|id| record_rows.get(id)).is_some_and(|record|
+            matches!(&record.syntax, asm::Syntax::Label(asm::Label::Named(name)) if name == &body.symbol)) {
+            issues.push(issue(body.record_ids.first().copied(), Some(body.id), "source-observation", "body must begin at exact named function label"));
+        }
+        let symbol = names.get(&unit::SymbolName::Named { value: body.symbol.clone() }).copied();
+        if symbol.is_none() { issues.push(issue(None, Some(body.id), "source-observation", "selected body symbol absent")); }
+        bodies.push(ObservedSourceBody { id: body.id, symbol, source_symbol: body.symbol.clone(),
+            record_ids: std::mem::take(&mut actual[index]), items: std::mem::take(&mut items[index]) });
+    }
+    let seed = unit::UnitDeclarations { sections, symbols, records, initializers: Vec::new(),
+        relocations: Vec::new(), alignments: Vec::new(), external_obligations: Vec::new() };
+    let selected = bodies.iter().filter_map(|body| body.symbol.map(|symbol| (symbol, body.id)));
+    let mut decoded = match Declarations::new_namespaces(&seed, parsed.profile.architecture, selected) {
+        Ok(mut value) => { value.generated_ids = Some([0; 3]); Some(value) }
+        Err(reason) => { issues.push(issue(None, None, "declarations", reason)); None }
+    };
+    if let Some(decoded) = decoded.as_mut() {
+        for record in &parsed.records {
+            let body = owners.get(&record.required.id).map(|&index| selected_bodies[index].id);
+            if let Err(reason) = decoded.record(record, body, instruction_refs.get(&record.required.id).map(Vec::as_slice).unwrap_or(&[])) { issues.push(issue(Some(record.required.id), body, "declarations", reason)); }
+        }
+    }
+    let declarations = decoded.and_then(|value| match value.finish() {
+        Ok(value) => Some(value), Err(reason) => { issues.push(issue(None, None, "declarations", reason)); None }
+    });
+    ObservedSourceDeclarations { declarations, bodies, issues }
+}
+
 struct Declarations {
     expected: unit::UnitDeclarations,
     source_symbols: RefCell<BTreeSet<u64>>,
@@ -234,23 +600,30 @@ struct Declarations {
     relocations: Vec<unit::UnitRelocation>,
     alignments: Vec<unit::UnitAlignment>,
     records: Vec<unit::UnitRecord>,
+    // None preserves the existing held-selector constructor.
+    generated_ids: Option<[u64; 3]>,
 }
 impl Declarations {
     fn new(f: &unit::SelectedUnitInventory) -> Check<Self> {
+        Self::new_namespaces(&f.required, f.profile.architecture,
+            f.bodies.iter().map(|body| (body.symbol, body.id)))
+    }
+    fn new_namespaces(required: &unit::UnitDeclarations, architecture: Architecture,
+        selected_bodies: impl IntoIterator<Item = (u64, u64)>) -> Check<Self> {
         let mut section_names = BTreeMap::new();
         let mut names = BTreeMap::new();
         let mut symbols = BTreeMap::new();
         let mut source_records = BTreeMap::new();
         let mut body_symbols = BTreeMap::new();
         let mut ids = BTreeSet::new();
-        for s in &f.required.sections {
+        for s in &required.sections {
             require(
                 ids.insert(s.id) && section_names.insert(s.name.clone(), s.id).is_none(),
                 "duplicate selected section selector",
             )?;
         }
         ids.clear();
-        for s in &f.required.symbols {
+        for s in &required.symbols {
             require(
                 ids.insert(s.id) && names.insert(s.name.clone(), s.id).is_none(),
                 "duplicate selected symbol selector",
@@ -268,22 +641,22 @@ impl Declarations {
                 },
             );
         }
-        for r in &f.required.records {
+        for r in &required.records {
             require(
                 source_records.insert(r.id, r.clone()).is_none(),
                 "duplicate selected unit record selector",
             )?;
         }
-        for b in &f.bodies {
+        for (symbol, body) in selected_bodies {
             require(
-                body_symbols.insert(b.symbol, b.id).is_none(),
+                body_symbols.insert(symbol, body).is_none(),
                 "multiple selected bodies for one symbol",
             )?;
         }
         Ok(Self {
-            expected: f.required.clone(),
+            expected: required.clone(),
             source_symbols: RefCell::new(BTreeSet::new()),
-            architecture: f.profile.architecture,
+            architecture,
             section_names,
             names,
             body_symbols,
@@ -299,6 +672,7 @@ impl Declarations {
             relocations: vec![],
             alignments: vec![],
             records: vec![],
+            generated_ids: None,
         })
     }
     fn symbol(&self, name: &str) -> Check<u64> {
@@ -335,6 +709,17 @@ impl Declarations {
                 _ => None,
             })
             .collect()
+    }
+    fn emission_selectors(&mut self, record: u64, kind: u8, count: usize) -> Check<Vec<u64>> {
+        let Some(counters) = self.generated_ids.as_mut() else {
+            return Ok(self.selectors(record, kind));
+        };
+        let counter = counters.get_mut(usize::from(kind)).ok_or("invalid generated selector kind")?;
+        let count = u64::try_from(count).map_err(|_| "declaration selector count exceeds u64")?;
+        let start = *counter;
+        let end = start.checked_add(count).ok_or("declaration selector space exhausted")?;
+        *counter = end;
+        Ok((start..end).collect())
     }
     fn select(
         &mut self,
@@ -408,8 +793,9 @@ impl Declarations {
         Ok(())
     }
     fn storage(&mut self, r: u64, values: Vec<Storage>) -> Check<Vec<unit::RecordEffect>> {
-        let init_ids = self.selectors(r, 0);
-        let rel_ids = self.selectors(r, 1);
+        let init_ids = self.emission_selectors(r, 0, values.len())?;
+        let count = values.iter().filter(|value| matches!(value, Storage::Relocation { .. })).count();
+        let rel_ids = self.emission_selectors(r, 1, count)?;
         require(
             init_ids.len() == values.len(),
             "selected initializer selector count differs from source",
@@ -535,7 +921,8 @@ impl Declarations {
         }
         Err("symbol size needs an unimplemented layout expression".into())
     }
-    fn record(&mut self, p: &asm::ParsedRecord, body: Option<u64>) -> Check<()> {
+    fn record(&mut self, p: &asm::ParsedRecord, body: Option<u64>,
+        instruction_refs: &[InstructionReference]) -> Check<()> {
         let id = p.required.id;
         let mut effects = vec![];
         match &p.syntax {
@@ -556,6 +943,14 @@ impl Declarations {
                 )?;
                 let section = self.section()?;
                 self.offsets.insert(section, None);
+                for reference in instruction_refs {
+                    let symbol = self.names.get(&reference.symbol).copied().ok_or_else(||
+                        format!("instruction reference absent from selected unit namespace: {:?}", reference.symbol))?;
+                    self.source_symbols.borrow_mut().insert(symbol);
+                    effects.push(unit::RecordEffect::InstructionReference {
+                        symbol, operand: reference.operand, atom: reference.atom,
+                    });
+                }
             }
             asm::Syntax::Label(label) => {
                 let name = match label {
@@ -792,7 +1187,7 @@ impl Declarations {
                             .transpose()
                             .map_err(|_| "alignment fill exceeds one byte")?;
                         let maximum_skip = maximum_skip.as_ref().map(unsigned).transpose()?;
-                        let ids = self.selectors(id, 2);
+                        let ids = self.emission_selectors(id, 2, 1)?;
                         require(
                             ids.len() == 1,
                             "alignment needs exactly one selected alignment selector",
@@ -884,7 +1279,33 @@ impl Declarations {
         });
         Ok(())
     }
-    fn finish(mut self) -> Check<unit::UnitDeclarations> {
+    fn finish(self) -> Check<unit::UnitDeclarations> {
+        let mut declarations = self.finish_without_instruction_uses()?;
+        let symbols: BTreeSet<_> = declarations.symbols.iter().map(|symbol| symbol.id).collect();
+        let mut external = BTreeMap::<u64, BTreeSet<unit::ExternalUse>>::new();
+        for obligation in std::mem::take(&mut declarations.external_obligations) {
+            let uses: BTreeSet<_> = obligation.uses.iter().cloned().collect();
+            require(uses.len() == obligation.uses.len()
+                && external.insert(obligation.symbol, uses).is_none(),
+                "duplicate decoded external obligation/use")?;
+        }
+        for record in &declarations.records {
+            for effect in &record.effects {
+                if let unit::RecordEffect::InstructionReference { symbol, operand, atom } = effect {
+                    require(symbols.contains(symbol), "decoded instruction references missing symbol")?;
+                    if let Some(uses) = external.get_mut(symbol) {
+                        uses.insert(unit::ExternalUse::Instruction {
+                            record: record.id, operand: *operand, atom: *atom,
+                        });
+                    }
+                }
+            }
+        }
+        declarations.external_obligations = external.into_iter().map(|(symbol, uses)|
+            unit::ExternalObligation { symbol, uses: uses.into_iter().collect() }).collect();
+        Ok(declarations)
+    }
+    fn finish_without_instruction_uses(mut self) -> Check<unit::UnitDeclarations> {
         require(
             self.symbols
                 .keys()
@@ -1106,10 +1527,18 @@ fn build_body(
     required: &unit::RequiredBody,
     raw: &[u8],
     target: Target,
+    held_tails: &[DirectTailTarget], parsed_by_id: &BTreeMap<SourceItemId, usize>,
 ) -> std::result::Result<unit::UnitBody, Vec<ConstructionIssue>> {
     let id = required.id;
     let mut issues = vec![];
     let error = |record, reason: String| issue(record, Some(id), "body", reason);
+    let mut selected_tails_by_item = BTreeMap::new();
+    for selected in held_tails {
+        if selected_tails_by_item.contains_key(&selected.source_item) {
+            return Err(vec![error(Some(selected.source_item), "duplicate selected tail occurrence".into())]);
+        }
+        selected_tails_by_item.insert(selected.source_item, selected);
+    }
     if artifact(raw) != required.inventory {
         return Err(vec![error(
             None,
@@ -1288,7 +1717,21 @@ fn build_body(
                                         },
                                     })
                                 }
-                                Err(e) => issues.push(error(Some(p.required.id), e)),
+                                Err(local_error) => {
+                                    let is_local = match &e.first {
+                                        asm::ExprAtom::Symbol(name) => labels.keys().any(|id|
+                                            parsed_by_id.get(id).and_then(|index| parsed.records.get(*index))
+                                                .is_some_and(|record| matches!(&record.syntax,
+                                                    asm::Syntax::Label(asm::Label::Named(label)) if label == name))),
+                                        _ => false,
+                                    };
+                                    match selected_tail_control(&e, p.required.id, required.id, &inv.symbol,
+                                        is_local, &selected_tails_by_item) {
+                                        Ok(selected) => control = Some(selected),
+                                        Err(reason) => issues.push(error(Some(p.required.id),
+                                            format!("{local_error}; direct tail: {reason}"))),
+                                    }
+                                }
                             }
                         }
                         LiftFlow::Branch { condition, target } => {
@@ -1359,7 +1802,8 @@ fn build_body(
         return Err(issues);
     }
     let contract = MachineBodyContract {
-        format: COMPUTED_CONTROL_FORMAT.into(),
+        format: if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
+            MachineControl::DirectTailTransfer { .. })) { DIRECT_TAIL_CONTROL_FORMAT } else { COMPUTED_CONTROL_FORMAT }.into(),
         selected_inventory: inv.identity.clone(),
         source: parsed.source.clone(),
         symbol: inv.symbol.clone(),
@@ -1369,7 +1813,7 @@ fn build_body(
         blocks,
         directives,
     };
-    if let Err(e) = super::native_machine_verify::verify(&contract, &inv, target) {
+    if let Err(e) = super::native_machine_verify::verify_with_tail_targets(&contract, &inv, target, held_tails) {
         return Err(vec![error(
             None,
             format!("existing body guard: {}", e.message),
@@ -1450,8 +1894,14 @@ pub fn construct_configured_unit(
             return Err(with_parsed(failure, parsed));
         }
     };
-    if floor.format != unit::UNIT_INVENTORY_FORMAT
-        || floor.source != input.unit_selection.source
+    let unit_format = match unit::unit_format_for_inventory(&floor.format) {
+        Some(format) => format,
+        None => {
+            failure.issues.push(issue(None, None, "input", "unsupported selected unit inventory format"));
+            return Err(with_parsed(failure, parsed));
+        }
+    };
+    if floor.source != input.unit_selection.source
         || floor.profile != input.unit_selection.profile
         || parsed.source != floor.source
         || parsed.profile != floor.profile
@@ -1536,6 +1986,21 @@ pub fn construct_configured_unit(
             ));
         }
     }
+    let (instruction_refs, reference_issues) = instruction_reference_rows(&parsed, &owners);
+    failure.issues.extend(reference_issues);
+    if !instruction_refs.is_empty() && (floor.format != unit::UNIT_INVENTORY_FORMAT_V2 && floor.format != unit::UNIT_INVENTORY_FORMAT_V3) {
+        failure.issues.push(issue(None, None, "instruction-reference",
+            "nonlocal instruction reference facts require V2 selected unit inventory"));
+    }
+    let selected_names: BTreeSet<_> = floor.required.symbols.iter().map(|symbol| &symbol.name).collect();
+    for (&record, references) in &instruction_refs {
+        for reference in references {
+            if !selected_names.contains(&reference.symbol) {
+                failure.issues.push(issue(Some(record), owners.get(&record).copied(), "instruction-reference",
+                    format!("instruction reference absent from selected unit namespace: {:?}", reference.symbol)));
+            }
+        }
+    }
     let mut declarations = match Declarations::new(&floor) {
         Ok(v) => Some(v),
         Err(e) => {
@@ -1545,7 +2010,7 @@ pub fn construct_configured_unit(
     };
     if let Some(d) = declarations.as_mut() {
         for p in &parsed.records {
-            if let Err(e) = d.record(p, owners.get(&p.required.id).copied()) {
+            if let Err(e) = d.record(p, owners.get(&p.required.id).copied(), instruction_refs.get(&p.required.id).map(Vec::as_slice).unwrap_or(&[])) {
                 failure.issues.push(issue(
                     Some(p.required.id),
                     owners.get(&p.required.id).copied(),
@@ -1563,6 +2028,15 @@ pub fn construct_configured_unit(
         }
     });
     let mut bodies = vec![];
+    let tail_targets_by_body = unit::selected_direct_tail_targets(&floor.required);
+    let mut parsed_by_id = BTreeMap::new();
+    for (index, record) in parsed.records.iter().enumerate() {
+        if let std::collections::btree_map::Entry::Vacant(slot) = parsed_by_id.entry(record.required.id) {
+            slot.insert(index);
+        } else {
+            failure.issues.push(issue(Some(record.required.id), None, "body", "duplicate original parsed record id"));
+        }
+    }
     for b in &floor.bodies {
         let constructed = match supplied.get(&b.id) {
             None => {
@@ -1574,7 +2048,8 @@ pub fn construct_configured_unit(
                 ));
                 false
             }
-            Some(raw) => match build_body(&parsed, b, raw, input.target) {
+            Some(raw) => match build_body(&parsed, b, raw, input.target,
+                tail_targets_by_body.get(&b.id).map(Vec::as_slice).unwrap_or(&[]), &parsed_by_id) {
                 Ok(v) => {
                     bodies.push(v);
                     true
@@ -1595,7 +2070,7 @@ pub fn construct_configured_unit(
     if !failure.issues.is_empty() {
         return Err(with_parsed(failure, parsed));
     }
-    let Some(declarations) = declarations else {
+    let Some(mut declarations) = declarations else {
         failure.issues.push(issue(
             None,
             None,
@@ -1604,8 +2079,13 @@ pub fn construct_configured_unit(
         ));
         return Err(with_parsed(failure, parsed));
     };
+    if let Err(reason) = append_constructed_tail_selections(&mut declarations, &bodies) {
+        failure.issues.push(issue(None, None, "tail_selection", reason));
+        failure.records = dispositions(&parsed, &owners, &failure.issues);
+        return Err(with_parsed(failure, parsed));
+    }
     let unit = unit::MachineUnit {
-        format: unit::UNIT_FORMAT.into(),
+        format: unit_format.into(),
         selected_inventory: input.unit_selection.inventory.clone(),
         source: parsed.source.clone(),
         profile: parsed.profile.clone(),
@@ -1646,3 +2126,44 @@ pub(crate) mod tests;
 
 /// Source reconstruction artifacts relative to independently supplied floors.
 pub use super::native_machine_asm_unit_artifact as artifact;
+
+fn selected_tail_control(
+    expression: &asm::Expression,
+    source_item: SourceItemId,
+    caller_body: unit::BodyId,
+    caller_symbol: &str,
+    local_label: bool,
+    held: &BTreeMap<SourceItemId, &DirectTailTarget>,
+) -> Check<MachineControl> {
+    require(!local_label, "failed/ambiguous intrafunction label is not a function-tail target")?;
+    require(expression.rest.is_empty(), "tail target algebra/offset requires another realization")?;
+    let asm::ExprAtom::Symbol(name) = &expression.first else {
+        return Err("tail target must be a naked named function, not relocation/numeric/address/indirect syntax".into());
+    };
+    let selected = *held.get(&source_item).ok_or("nonlocal jump lacks prior selected target/interface")?;
+    require(selected.caller_body == caller_body && selected.caller_symbol == caller_symbol
+        && selected.target_name == *name && selected.atom == 0,
+        "tail source/caller/function differs from held target relation")?;
+    Ok(MachineControl::DirectTailTransfer { target: selected.clone() })
+}
+fn append_constructed_tail_selections(
+    declarations: &mut unit::UnitDeclarations,
+    bodies: &[unit::UnitBody],
+) -> Check<()> {
+    let mut positions = BTreeMap::new();
+    for (index, record) in declarations.records.iter().enumerate() {
+        require(!positions.contains_key(&record.id), "duplicate declaration record id")?;
+        positions.insert(record.id, index);
+    }
+    let mut used = BTreeSet::new();
+    for body in bodies {
+        for block in &body.contract.blocks {
+            if let MachineControl::DirectTailTransfer { target } = &block.terminator.control {
+                require(used.insert(target.source_item), "duplicate constructed tail source")?;
+                let index = *positions.get(&target.source_item).ok_or("constructed tail source record absent")?;
+                declarations.records[index].effects.push(unit::RecordEffect::TailTransferSelection { target: target.clone() });
+            }
+        }
+    }
+    Ok(())
+}

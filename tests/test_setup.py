@@ -478,8 +478,21 @@ class SetupScriptTests(unittest.TestCase):
         self.assertNotIn("Guest lab directory:", output)
         self.assertNotIn("multipass", output.lower())
 
+    @staticmethod
+    def apt_cache_reporting(directory: Path, candidate: str) -> dict[str, str]:
+        """A PATH whose apt-cache names `candidate` as the nodejs version to install."""
+        stub = directory / "apt-cache"
+        stub.write_text(
+            "#!/bin/sh\n"
+            '[ "$#" -eq 2 ] && [ "$1" = policy ] && [ "$2" = nodejs ] || exit 99\n'
+            f"printf 'nodejs:\\n  Installed: (none)\\n  Candidate: %s\\n' '{candidate}'\n"
+        )
+        stub.chmod(0o755)
+        return {"PATH": f"{directory}:{SYSTEM_PATH}"}
+
     def test_debian_composed_native_kernel_guest_plan(self) -> None:
-        with tempfile.TemporaryDirectory() as temp_dir:
+        # The plan must not depend on where this host's own Node.js comes from.
+        with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as tools:
             result = self.run_setup(
                 "--with-ocore",
                 "--with-linux-kernel-tools",
@@ -488,6 +501,7 @@ class SetupScriptTests(unittest.TestCase):
                 "--deps-only",
                 "--no-env",
                 home=Path(temp_dir),
+                extra_env=self.apt_cache_reporting(Path(tools), "18.19.1+dfsg-6ubuntu5"),
             )
 
         output = self.combined_output(result)
@@ -517,7 +531,7 @@ class SetupScriptTests(unittest.TestCase):
                 "qemu-system-x86",
                 "qemu-system-arm",
                 "cmake",
-                "nodejs", "npm", "ruby", "racket", "ghc", "ocaml", "sbcl", "mono-devel", "octave", "wabt", "default-jdk-headless", "python3-matplotlib",
+                "nodejs", "ruby", "racket", "ghc", "ocaml", "sbcl", "mono-devel", "octave", "wabt", "default-jdk-headless", "python3-matplotlib",
                 "qemu-efi-aarch64",
                 "qemu-utils",
                 "gzip",
@@ -535,12 +549,57 @@ class SetupScriptTests(unittest.TestCase):
                 "rsync",
                 "kmod",
                 "libncurses-dev",
+                # A distribution Node.js does not bring npm with it.
+                "npm",
             ],
         )
+        self.assertNotIn("NodeSource selected", output)
+        self.assertIn("[DRY] /usr/bin/node --version", output)
+        self.assertIn("[DRY] env PATH=/usr/bin:/bin /usr/bin/npm --version", output)
         self.assertIn("ocore=true", output)
         self.assertIn("linux_kernel_tools=true", output)
         self.assertIn("guest_tools=true", output)
         self.assertNotIn("multipass", output.lower())
+
+    def test_debian_nodesource_nodejs_brings_its_own_npm(self) -> None:
+        # NodeSource packages bundle npm and conflict with the distribution's.
+        with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as tools:
+            result = self.run_setup(
+                "--dry-run",
+                "--deps-only",
+                "--no-env",
+                home=Path(temp_dir),
+                extra_env=self.apt_cache_reporting(Path(tools), "22.21.0-1nodesource1"),
+            )
+
+        output = self.combined_output(result)
+        self.assertEqual(result.returncode, 0, output)
+        packages = self.dry_run_packages(output, "apt-get install")
+        self.assertIn("nodejs", packages)
+        self.assertNotIn("npm", packages)
+        self.assertIn("NodeSource selected: using its bundled npm.", output)
+        self.assertIn("[DRY] /usr/bin/node --version", output)
+        self.assertIn("[DRY] env PATH=/usr/bin:/bin /usr/bin/npm --version", output)
+
+    def test_debian_plan_without_hosted_runtimes_never_asks_about_nodejs(self) -> None:
+        # The stub refuses every other query, so reaching it at all would fail.
+        with tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryDirectory() as tools:
+            result = self.run_setup(
+                "--minimal",
+                "--dry-run",
+                "--deps-only",
+                "--no-env",
+                home=Path(temp_dir),
+                extra_env=self.apt_cache_reporting(Path(tools), "22.21.0-1nodesource1"),
+            )
+
+        output = self.combined_output(result)
+        self.assertEqual(result.returncode, 0, output)
+        packages = self.dry_run_packages(output, "apt-get install")
+        self.assertNotIn("nodejs", packages)
+        self.assertNotIn("npm", packages)
+        self.assertNotIn("NodeSource", output)
+        self.assertNotIn("npm --version", output)
 
     def test_fedora_guest_tools_dry_run_requires_manual_install(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -1142,7 +1201,7 @@ printf '%s\\n' "$LD_LIBRARY_PATH"
         result = subprocess.run([str(BASH), "-c", """
 set -euo pipefail
 source "$1"
-chmod -x -- "$2/clang"
+chmod a-x -- "$2/clang"
 source "$1"
 exec python3 -c "$3"
 """, "BM SDK refresh", str(self.script), str(sdk), probe],

@@ -1229,19 +1229,13 @@ impl Evaluator {
                 actor.launch_generation_sha256
             );
         }
-        let backend_manifest = executable_leases
-            .backend_manifest_json(backend)
+        let admitted_runtime_binding = executable_leases
+            .backend_executable_set_sha256(backend)
             .with_context(|| {
                 format!(
                     "state.restore-incompatible: backend `{backend}[{environment_id}]` has no admitted runtime manifest"
                 )
             })?;
-        let backend_manifest: serde_json::Value = serde_json::from_str(&backend_manifest)
-            .context("admitted backend runtime manifest is not valid JSON")?;
-        let admitted_runtime_binding = backend_manifest
-            .get("sha256")
-            .and_then(serde_json::Value::as_str)
-            .context("admitted backend runtime manifest omitted sha256")?;
         if actor.runtime_binding_sha256 != admitted_runtime_binding {
             bail!(
                 "state.restore-generation-mismatch: pending backend `{backend}[{environment_id}]` runtime binding `{}` does not match admitted binding `{admitted_runtime_binding}`",
@@ -5105,6 +5099,26 @@ mod tests {
     }
 
     #[test]
+    fn python_splice_renders_complex_as_a_complex_call() {
+        use crate::value::FloatFormat;
+
+        let complex = OValue::number(ONumber::Complex {
+            re: Box::new(ONumber::BinaryFloat {
+                format: FloatFormat::F64,
+                bits: 0.1_f64.to_bits().to_be_bytes().to_vec(),
+            }),
+            im: Box::new(ONumber::BinaryFloat {
+                format: FloatFormat::F64,
+                bits: 0.2_f64.to_bits().to_be_bytes().to_vec(),
+            }),
+        });
+        assert_eq!(
+            render_with(SpliceRenderer::Python, &complex),
+            "complex(0.1, 0.2)"
+        );
+    }
+
+    #[test]
     fn renderer_fidelity_handles_adversarial_numeric_and_text_payloads() {
         use num_bigint::BigInt;
 
@@ -6412,6 +6426,8 @@ mod tests {
         assert!(error.contains("NUL"), "{error}");
     }
 
+    // Finds the capture file through /proc/self/fd, which only Linux has.
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_bash_block_that_removes_its_capture_file_is_an_error_not_empty_output() {
         // fd 3 copies the block's stdout capture, so the command substitution
