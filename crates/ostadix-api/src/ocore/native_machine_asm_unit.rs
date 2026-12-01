@@ -301,7 +301,7 @@ fn local_control_operand(opcode: asm::Opcode, operands: &[asm::Operand],
                 && matches!(&operands[0], asm::Operand::Register(view)
                     if view.low_bit == 0 && view.bits == 64
                         && matches!(view.register,
-                            super::native_machine_ir::PhysicalRegister::RiscvGpr { index: 0 })) => Some(1),
+                            PhysicalRegister::RiscvGpr { index: 0 })) => Some(1),
         _ => None,
     };
     candidate.filter(|&index| matches!(operands.get(index),
