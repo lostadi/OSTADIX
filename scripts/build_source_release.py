@@ -3011,8 +3011,8 @@ def _validate_mcp_release_surface(
     if not isinstance(config, dict) or set(config) != {"mcpServers"}:
         raise ReleaseError(".mcp.json must contain exactly the mcpServers object")
     servers = config["mcpServers"]
-    if not isinstance(servers, dict) or set(servers) != {"ostadix"}:
-        raise ReleaseError(".mcp.json mcpServers must contain exactly ostadix")
+    if not isinstance(servers, dict) or set(servers) != {"ostadix", "voice"}:
+        raise ReleaseError(".mcp.json mcpServers must contain exactly ostadix and voice")
     server = servers["ostadix"]
     if not isinstance(server, dict):
         raise ReleaseError(".mcp.json must define the ostadix server")
@@ -3022,6 +3022,25 @@ def _validate_mcp_release_surface(
         raise ReleaseError(".mcp.json ostadix command must be 'ostadix-mcp'")
     if _required_string_list(server["args"], ".mcp.json ostadix.args"):
         raise ReleaseError(".mcp.json ostadix.args must be empty")
+    # The voice server is not built or installed. python3 interprets the one
+    # released script named by its argument, so that script is a required
+    # archive-local reference.
+    voice = servers["voice"]
+    voice_source = "mcp/voice/server.py"
+    if not isinstance(voice, dict):
+        raise ReleaseError(".mcp.json must define the voice server")
+    if set(voice) != {"command", "args"}:
+        raise ReleaseError(".mcp.json voice server must contain command and args only")
+    if voice["command"] != "python3":
+        raise ReleaseError(".mcp.json voice command must be 'python3'")
+    if _required_string_list(voice["args"], ".mcp.json voice.args") != [voice_source]:
+        raise ReleaseError(f".mcp.json voice.args must be exactly [{voice_source!r}]")
+    if voice_source not in files:
+        raise ReleaseError(
+            f".mcp.json voice server references absent source {voice_source}"
+        )
+    if modes.get(voice_source) not in VALID_GIT_MODES:
+        raise ReleaseError(f"{voice_source} has an invalid release mode")
 
     cargo_path = "mcp/ostadix_lang_mcp_server/Cargo.toml"
     cargo = _strict_toml(files[cargo_path], cargo_path)

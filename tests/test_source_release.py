@@ -230,6 +230,10 @@ FIXTURE_NOTICE = """\
 Ostadix-lang fixture notice
 Copyright fixture contributors
 """
+FIXTURE_MCP_CONFIG = (
+    '{"mcpServers":{"ostadix":{"command":"ostadix-mcp","args":[]},'
+    '"voice":{"command":"python3","args":["mcp/voice/server.py"]}}}\n'
+)
 
 
 def fixture_setup_sources() -> dict[str, bytes]:
@@ -841,6 +845,124 @@ class WorkspaceFacadeReleaseValidationTests(unittest.TestCase):
         self.assertFalse(release.is_allowed_release_path("src/world/identity.rs"))
 
 
+class McpReleaseSurfaceValidationTests(unittest.TestCase):
+    VOICE_SOURCE = "mcp/voice/server.py"
+    PATHS = (
+        ".mcp.json",
+        "Cargo.toml",
+        "mcp/ostadix_lang_mcp_server/Cargo.lock",
+        "mcp/ostadix_lang_mcp_server/Cargo.toml",
+        "mcp/ostadix_lang_mcp_server/src/main.rs",
+        VOICE_SOURCE,
+    )
+
+    @classmethod
+    def live_files(cls) -> dict[str, bytes]:
+        return {path: (PROJECT_ROOT / path).read_bytes() for path in cls.PATHS}
+
+    @classmethod
+    def modes(cls) -> dict[str, str]:
+        return dict.fromkeys(cls.PATHS, "100644")
+
+    def test_live_repository_registers_exactly_ostadix_and_voice(self) -> None:
+        files = self.live_files()
+        release._validate_mcp_release_surface(files, self.modes())
+        self.assertEqual(
+            json.loads(files[".mcp.json"]), json.loads(FIXTURE_MCP_CONFIG)
+        )
+
+    def test_server_set_and_entry_shape_drift_fail_closed(self) -> None:
+        ostadix = {"command": "ostadix-mcp", "args": []}
+        voice = {"command": "python3", "args": [self.VOICE_SOURCE]}
+        exact_set = r"mcpServers must contain exactly ostadix and voice"
+        exact_keys = r"voice server must contain command and args only"
+        exact_command = r"voice command must be 'python3'"
+        exact_args = r"voice\.args must be exactly \['mcp/voice/server\.py'\]"
+        mutations = {
+            "voice unregistered": ({"ostadix": ostadix}, exact_set),
+            "ostadix unregistered": ({"voice": voice}, exact_set),
+            "third server": (
+                {"ostadix": ostadix, "voice": voice, "other": voice},
+                exact_set,
+            ),
+            "voice not an object": (
+                {"ostadix": ostadix, "voice": [self.VOICE_SOURCE]},
+                r"must define the voice server",
+            ),
+            "voice environment": (
+                {"ostadix": ostadix, "voice": {**voice, "env": {}}},
+                exact_keys,
+            ),
+            "voice without args": (
+                {"ostadix": ostadix, "voice": {"command": "python3"}},
+                exact_keys,
+            ),
+            "voice shell command": (
+                {"ostadix": ostadix, "voice": {**voice, "command": "sh"}},
+                exact_command,
+            ),
+            "voice absolute interpreter": (
+                {"ostadix": ostadix, "voice": {**voice, "command": "/usr/bin/python3"}},
+                exact_command,
+            ),
+            "voice without a script": (
+                {"ostadix": ostadix, "voice": {**voice, "args": []}},
+                exact_args,
+            ),
+            "voice other released script": (
+                {
+                    "ostadix": ostadix,
+                    "voice": {**voice, "args": ["scripts/smoke_ostadix_mcp.py"]},
+                },
+                exact_args,
+            ),
+            "voice extra argument": (
+                {
+                    "ostadix": ostadix,
+                    "voice": {**voice, "args": [self.VOICE_SOURCE, "--loud"]},
+                },
+                exact_args,
+            ),
+            "voice inline program": (
+                {"ostadix": ostadix, "voice": {**voice, "args": ["-c", "import os"]}},
+                exact_args,
+            ),
+            "voice args not a list": (
+                {"ostadix": ostadix, "voice": {**voice, "args": self.VOICE_SOURCE}},
+                r"voice\.args must contain at least 0 string",
+            ),
+            "ostadix environment": (
+                {"ostadix": {**ostadix, "env": {}}, "voice": voice},
+                r"ostadix server must contain command and args only",
+            ),
+            "ostadix arguments": (
+                {"ostadix": {**ostadix, "args": ["--http"]}, "voice": voice},
+                r"ostadix\.args must be empty",
+            ),
+        }
+        for label, (servers, message) in mutations.items():
+            with self.subTest(label=label):
+                files = self.live_files()
+                files[".mcp.json"] = json.dumps({"mcpServers": servers}).encode()
+                with self.assertRaisesRegex(release.ReleaseError, message):
+                    release._validate_mcp_release_surface(files, self.modes())
+
+    def test_voice_source_must_be_a_released_regular_file(self) -> None:
+        files = self.live_files()
+        del files[self.VOICE_SOURCE]
+        with self.assertRaisesRegex(
+            release.ReleaseError,
+            r"\.mcp\.json voice server references absent source mcp/voice/server\.py",
+        ):
+            release._validate_mcp_release_surface(files, self.modes())
+        with self.assertRaisesRegex(
+            release.ReleaseError, r"mcp/voice/server\.py has an invalid release mode"
+        ):
+            release._validate_mcp_release_surface(
+                self.live_files(), {**self.modes(), self.VOICE_SOURCE: "120000"}
+            )
+
+
 class SetupSourceClosureTests(unittest.TestCase):
     def fixture_files(self) -> dict[str, bytes]:
         return {
@@ -1222,9 +1344,7 @@ class SourceReleaseTests(unittest.TestCase):
             ".github/workflows/ci.yml": "name: fixture\n",
             ".github/workflows/fuzz.yml": "name: fuzz fixture\n",
             ".gitignore": "target/\nOstadix-lang/\n",
-            ".mcp.json": (
-                '{"mcpServers":{"ostadix":{"command":"ostadix-mcp","args":[]}}}\n'
-            ),
+            ".mcp.json": FIXTURE_MCP_CONFIG,
             "CITATION.cff": FIXTURE_CITATION,
             "CHANGELOG.md": "# Changelog\n",
             "CODE_OF_CONDUCT.md": "# Code of Conduct\n",
@@ -1482,6 +1602,7 @@ class SourceReleaseTests(unittest.TestCase):
             "mcp/ostadix_lang_mcp_server/src/main.rs": "fn main() {}\n",
             "mcp/ostadix_lang_mcp_server/src/installation.rs": "// MCP helper fixture\n",
             "mcp/ostadix_lang_mcp_server/src/tool_schema.rs": "// MCP helper fixture\n",
+            "mcp/voice/server.py": "# fixture voice MCP server\n",
             "okernel-multikernel/boot-and-test.sh": "#!/bin/sh\nexit 0\n",
             "okernel-multikernel/MULTIKERNEL_PERSONALITY_PROPOSAL.md": "proposal\n",
             "ocore/kernel/boot.S": ".section .text\n",
@@ -2304,6 +2425,7 @@ class SourceReleaseTests(unittest.TestCase):
                 "mcp/ostadix_lang_mcp_server/src/main.rs",
                 "mcp/ostadix_lang_mcp_server/src/installation.rs",
                 "mcp/ostadix_lang_mcp_server/src/tool_schema.rs",
+                "mcp/voice/server.py",
                 "okernel-multikernel/boot-and-test.sh",
                 "okernel-multikernel/MULTIKERNEL_PERSONALITY_PROPOSAL.md",
                 "ocore/kernel/boot.S",
@@ -3049,9 +3171,30 @@ class SourceReleaseTests(unittest.TestCase):
             result.output, "self-consistent-invalid-mcp.zip", remove_server
         )
         with self.assertRaisesRegex(
-            release.ReleaseError, r"mcpServers must contain exactly ostadix"
+            release.ReleaseError,
+            r"mcpServers must contain exactly ostadix and voice",
         ):
             release.verify_archive(tampered)
+
+        def redirect_voice(entry):
+            if entry.path == ".mcp.json":
+                return release.SourceEntry(
+                    entry.path,
+                    entry.mode,
+                    FIXTURE_MCP_CONFIG.replace(
+                        "mcp/voice/server.py", "scripts/smoke_ostadix_mcp.py"
+                    ).encode(),
+                )
+            return entry
+
+        redirected = self._rewrite_self_consistent(
+            result.output, "self-consistent-redirected-voice.zip", redirect_voice
+        )
+        with self.assertRaisesRegex(
+            release.ReleaseError,
+            r"voice\.args must be exactly \['mcp/voice/server\.py'\]",
+        ):
+            release.verify_archive(redirected)
 
     def test_aggregate_smoke_wrappers_are_required_release_paths(self) -> None:
         self._commit()
@@ -3537,14 +3680,12 @@ class SourceReleaseTests(unittest.TestCase):
     def test_mcp_config_and_crate_license_are_structurally_validated(self) -> None:
         self._commit({".mcp.json": '{"mcpServers":{}}\n'})
         with self.assertRaisesRegex(
-            release.ReleaseError, r"mcpServers must contain exactly ostadix"
+            release.ReleaseError,
+            r"mcpServers must contain exactly ostadix and voice",
         ):
             self._build("invalid-mcp-config.zip")
 
-        self._write(
-            ".mcp.json",
-            '{"mcpServers":{"ostadix":{"command":"ostadix-mcp","args":[]}}}\n',
-        )
+        self._write(".mcp.json", FIXTURE_MCP_CONFIG)
         cargo = (self.repo / "mcp/ostadix_lang_mcp_server/Cargo.toml").read_text(
             encoding="utf-8"
         )
@@ -3558,6 +3699,16 @@ class SourceReleaseTests(unittest.TestCase):
             release.ReleaseError, r"Cargo\.toml license must be 'LGPL-2\.1-only'"
         ):
             self._build("invalid-mcp-license.zip")
+
+    def test_mcp_voice_registration_requires_its_released_source(self) -> None:
+        self._commit()
+        self._git("rm", "-q", "mcp/voice/server.py")
+        self._git("commit", "-q", "-m", "remove the registered voice server source")
+        with self.assertRaisesRegex(
+            release.ReleaseError,
+            r"\.mcp\.json voice server references absent source mcp/voice/server\.py",
+        ):
+            self._build("missing-voice-server-source.zip")
 
     def test_mcp_lock_root_version_must_match_its_manifest(self) -> None:
         self._commit()
