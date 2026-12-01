@@ -21,6 +21,9 @@ pub enum EmitKind {
     Ast,
     Hir,
     Mir,
+    /// Canonical serialized O-core MIR (`ocore-mir-v1`), reloadable with
+    /// `compile_mir_file`. Ordinary `.oc` and serialized-MIR inputs only.
+    MirFile,
     Assembly,
     Object,
 }
@@ -99,6 +102,11 @@ pub fn compile_native_module_with_map(
     if matches!(options.emit, EmitKind::Ast | EmitKind::Hir) {
         return Err(driver_error(
             "imported native modules have no .oc AST/HIR; use --emit mir",
+        ));
+    }
+    if options.emit == EmitKind::MirFile {
+        return Err(driver_error(
+            "imported native modules are not O-core MIR; use --emit mir for the native module",
         ));
     }
     let (assembly, map, nonlocal_control) =
@@ -365,6 +373,11 @@ pub fn compile_with_object_sections(
             span: Span::default(),
             message: format!("failed to read source: {error}"),
         })?;
+        if super::mir_file::looks_like_document(&source) {
+            return Err(driver_error(format!(
+                "{file} is a serialized O-core MIR document, not `.oc` source; pass --input-kind ocore-mir"
+            )));
+        }
         parsed.push((file.clone(), parser::parse(&file, &source)?));
     }
 
@@ -386,8 +399,67 @@ pub fn compile_with_object_sections(
     }
 
     let mir = mir::lower(&hir)?;
+    emit_from_mir(&hir, &mir, options, function_sections, data_sections)
+}
+
+/// Compile one serialized O-core MIR document (`ocore-mir-v1`).
+///
+/// The document is decoded, required to be in canonical encoding and
+/// structurally verified before any output is produced. From there it takes
+/// exactly the backend path that `.oc` sources take after lowering.
+pub fn compile_mir_file(
+    input: &Path,
+    options: &CompileOptions,
+    function_sections: bool,
+    data_sections: bool,
+) -> Result<CompileOutput, Diagnostic> {
+    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object) {
+        return Err(driver_error(
+            "data sections require assembly or object output",
+        ));
+    }
+    if matches!(options.emit, EmitKind::Ast | EmitKind::Hir) {
+        return Err(driver_error(
+            "serialized O-core MIR has no .oc AST/HIR; use --emit mir or mir-file",
+        ));
+    }
+    let file = input.display().to_string();
+    let bytes = fs::read(input).map_err(|error| Diagnostic {
+        file: file.clone(),
+        span: Span::default(),
+        message: format!("failed to read O-core MIR: {error}"),
+    })?;
+    let (hir, mir) = super::mir_file::MirDocument::read(&bytes).map_err(|message| Diagnostic {
+        file,
+        span: Span::default(),
+        message,
+    })?;
+    emit_from_mir(&hir, &mir, options, function_sections, data_sections)
+}
+
+/// Shared tail for every producer of O-core MIR: textual MIR, the serialized
+/// document, or one target's assembly/object.
+fn emit_from_mir(
+    hir: &HirProgram,
+    mir: &mir::MirProgram,
+    options: &CompileOptions,
+    function_sections: bool,
+    data_sections: bool,
+) -> Result<CompileOutput, Diagnostic> {
     if options.emit == EmitKind::Mir {
-        write_text(&options.output, &mir.to_text(&hir))?;
+        write_text(&options.output, &mir.to_text(hir))?;
+        return Ok(CompileOutput {
+            output: options.output.clone(),
+            assembly: None,
+        });
+    }
+    if options.emit == EmitKind::MirFile {
+        // The writer verifies, encodes and reads its own bytes back, so a
+        // document this compiler publishes is one this compiler accepts.
+        let bytes = super::mir_file::MirDocument::publish(hir, mir).map_err(driver_error)?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|error| driver_error(format!("O-core MIR is not UTF-8: {error}")))?;
+        write_text(&options.output, text)?;
         return Ok(CompileOutput {
             output: options.output.clone(),
             assembly: None,
@@ -395,21 +467,18 @@ pub fn compile_with_object_sections(
     }
 
     let assembly = match options.target {
-        Target::X86_64UnknownNone => codegen::emit_assembly_with_object_sections(
-            &hir,
-            &mir,
-            function_sections,
-            data_sections,
-        )?,
+        Target::X86_64UnknownNone => {
+            codegen::emit_assembly_with_object_sections(hir, mir, function_sections, data_sections)?
+        }
         Target::Aarch64UnknownNone => codegen_aarch64::emit_assembly_with_object_sections(
-            &hir,
-            &mir,
+            hir,
+            mir,
             function_sections,
             data_sections,
         )?,
         Target::Riscv64UnknownNone => codegen_riscv64::emit_assembly_with_object_sections(
-            &hir,
-            &mir,
+            hir,
+            mir,
             function_sections,
             data_sections,
         )?,

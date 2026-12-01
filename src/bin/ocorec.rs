@@ -1,12 +1,17 @@
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
-use o_lang::ocore::{compile_with_object_sections, CompileOptions, EmitKind, Target};
+use o_lang::ocore::{
+    compile_mir_file, compile_with_object_sections, CompileOptions, EmitKind, Target,
+};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum InputKind {
     Ocore,
+    /// One serialized O-core MIR document (`ocore-mir-v1`), as written by
+    /// `--emit mir-file`. Verified before all output.
+    OcoreMir,
     NativeIr,
     LlvmIr,
     ConfiguredAssembly,
@@ -17,6 +22,8 @@ enum Emit {
     Ast,
     Hir,
     Mir,
+    /// Canonical serialized O-core MIR, reloadable with `--input-kind ocore-mir`.
+    MirFile,
     Asm,
     Obj,
     MachineUnit,
@@ -29,7 +36,8 @@ enum Emit {
     about = "Compile statically typed O-core to freestanding native objects"
 )]
 struct Cli {
-    /// .oc sources, one complete imported native module, or one configured assembly input.
+    /// .oc sources, one serialized O-core MIR document, one complete imported
+    /// native module, or one configured assembly input.
     #[arg(required_unless_present_any = ["verify_native_map", "list_targets"])]
     inputs: Vec<PathBuf>,
 
@@ -139,6 +147,7 @@ struct Cli {
     data_sections: bool,
 
     /// Parse each input module without typechecking, executing, or writing artifacts.
+    /// With `--input-kind ocore-mir`, decode and verify the document instead.
     #[arg(long, conflicts_with_all = ["emit", "target", "output", "keep_asm", "function_sections", "data_sections"])]
     check: bool,
 }
@@ -266,15 +275,36 @@ fn main() {
         );
         std::process::exit(2);
     }
-    if cli.input_kind != InputKind::Ocore && (cli.function_sections || cli.data_sections) {
+    let ocore_mir_route = matches!(cli.input_kind, InputKind::Ocore | InputKind::OcoreMir);
+    if !ocore_mir_route && (cli.function_sections || cli.data_sections) {
         eprintln!("ocorec: imported native function/data sections are not implemented");
         std::process::exit(2);
+    }
+    if matches!(cli.emit, Emit::MirFile) && !ocore_mir_route {
+        eprintln!("ocorec: --emit mir-file requires .oc sources or --input-kind ocore-mir");
+        std::process::exit(2);
+    }
+    if cli.input_kind == InputKind::OcoreMir {
+        if cli.inputs.len() != 1 {
+            eprintln!("ocorec: --input-kind ocore-mir requires exactly one MIR document");
+            std::process::exit(2);
+        }
+        if cli.verify_native {
+            eprintln!("ocorec: --verify-native applies to native modules; use --check to verify an O-core MIR document");
+            std::process::exit(2);
+        }
+        if matches!(cli.emit, Emit::Ast | Emit::Hir) && !cli.check {
+            eprintln!(
+                "ocorec: serialized O-core MIR has no .oc AST/HIR; use --emit mir or mir-file"
+            );
+            std::process::exit(2);
+        }
     }
     if cli.data_sections && !matches!(cli.emit, Emit::Asm | Emit::Obj) {
         eprintln!("ocorec: --data-sections requires --emit asm or obj");
         std::process::exit(2);
     }
-    if cli.native_map.is_some() && cli.input_kind == InputKind::Ocore {
+    if cli.native_map.is_some() && ocore_mir_route {
         eprintln!("ocorec: native maps currently require --input-kind native-ir or llvm-ir");
         std::process::exit(2);
     }
@@ -315,6 +345,27 @@ fn main() {
         }
         return;
     }
+    if cli.check && cli.input_kind == InputKind::OcoreMir {
+        // Decode, require canonical encoding and verify; no output is written.
+        let input = &cli.inputs[0];
+        let result = std::fs::read(input)
+            .map_err(|error| format!("failed to read O-core MIR: {error}"))
+            .and_then(|bytes| o_lang::ocore::mir_file::MirDocument::read(&bytes).map(|_| ()));
+        if let Err(message) = result {
+            eprintln!(
+                "{}",
+                o_lang::cli_diagnostics::render_ocore_mir_error(
+                    "ocorec",
+                    &message,
+                    &input.display().to_string(),
+                    "O-core MIR verification",
+                )
+            );
+            std::process::exit(1);
+        }
+        println!("ok");
+        return;
+    }
     if cli.check {
         for input in &cli.inputs {
             let file = input.display().to_string();
@@ -329,6 +380,10 @@ fn main() {
                     std::process::exit(1);
                 }
             };
+            if o_lang::ocore::mir_file::looks_like_document(&source) {
+                eprintln!("ocorec: {file} is a serialized O-core MIR document, not `.oc` source; pass --input-kind ocore-mir");
+                std::process::exit(2);
+            }
             if let Err(error) = o_lang::ocore::parser::parse(&file, &source) {
                 eprintln!("{}", render_diagnostic(&error, Some(&source), "parse only"));
                 std::process::exit(1);
@@ -376,6 +431,7 @@ fn main() {
         Emit::Ast => EmitKind::Ast,
         Emit::Hir => EmitKind::Hir,
         Emit::Mir => EmitKind::Mir,
+        Emit::MirFile => EmitKind::MirFile,
         Emit::Asm => EmitKind::Assembly,
         Emit::Obj => EmitKind::Object,
         Emit::MachineUnit => {
@@ -392,6 +448,20 @@ fn main() {
         output,
         keep_assembly: cli.keep_asm,
     };
+    if cli.input_kind == InputKind::OcoreMir {
+        // The default output name can coincide with the document itself.
+        let mut outputs = vec![options.output.clone()];
+        if options.keep_assembly {
+            outputs.push(options.output.with_extension("s"));
+        }
+        if outputs
+            .iter()
+            .any(|output| same_existing_file(&cli.inputs[0], output))
+        {
+            eprintln!("ocorec: output would replace the input O-core MIR document; pass a different --output");
+            std::process::exit(2);
+        }
+    }
     if let Some(diagnostics) = &cli.llvm_metadata_diagnostics {
         let mut reserved = cli.inputs.clone();
         if let Some(library) = &cli.llvm_library {
@@ -450,7 +520,14 @@ fn main() {
     } else {
         None
     };
-    let compiled = if let Some(native_input) = native_input {
+    let compiled = if cli.input_kind == InputKind::OcoreMir {
+        compile_mir_file(
+            &cli.inputs[0],
+            &options,
+            cli.function_sections,
+            cli.data_sections,
+        )
+    } else if let Some(native_input) = native_input {
         if cli.inputs.len() != 1 {
             eprintln!("ocorec: native IR input requires exactly one complete module");
             std::process::exit(2);
@@ -480,6 +557,18 @@ fn main() {
                 eprintln!("ocorec: wrote native assembly map {}", map.display());
             }
         }
+        Err(error) if cli.input_kind == InputKind::OcoreMir && !error.file.starts_with('<') => {
+            eprintln!(
+                "{}",
+                o_lang::cli_diagnostics::render_ocore_mir_error(
+                    "ocorec",
+                    &error.message,
+                    &error.file,
+                    "O-core MIR verification",
+                )
+            );
+            std::process::exit(1);
+        }
         Err(error) => {
             let source = if error.file.starts_with('<') {
                 None
@@ -491,6 +580,25 @@ fn main() {
                 render_diagnostic(&error, source.as_deref(), "native compilation")
             );
             std::process::exit(1);
+        }
+    }
+}
+
+/// Whether two paths name one existing file, through symbolic or hard links.
+fn same_existing_file(left: &std::path::Path, right: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (std::fs::metadata(left), std::fs::metadata(right)) {
+            (Ok(left), Ok(right)) => left.dev() == right.dev() && left.ino() == right.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+            (Ok(left), Ok(right)) => left == right,
+            _ => false,
         }
     }
 }
@@ -714,6 +822,7 @@ fn default_output(input: &std::path::Path, emit: EmitKind) -> PathBuf {
         EmitKind::Ast => "ast",
         EmitKind::Hir => "hir",
         EmitKind::Mir => "mir",
+        EmitKind::MirFile => "mir.json",
         EmitKind::Assembly => "s",
         EmitKind::Object => "o",
     });

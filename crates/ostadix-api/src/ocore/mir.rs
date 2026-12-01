@@ -7,6 +7,7 @@
 use super::ast::{BinaryOp, UnaryOp};
 use super::hir::*;
 use super::{Diagnostic, Span};
+use serde::{Deserialize, Serialize};
 
 pub type ValueId = usize;
 pub type BlockId = usize;
@@ -22,7 +23,8 @@ pub struct MirStatic {
     pub source: StaticId,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MirFunction {
     pub source: FunctionId,
     pub local_types: Vec<TypeId>,
@@ -380,13 +382,15 @@ impl ArrayLowering {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BasicBlock {
     pub instructions: Vec<Instruction>,
     pub terminator: Terminator,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Instruction {
     Const {
         dst: ValueId,
@@ -476,7 +480,8 @@ pub enum Instruction {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum MirAsmOperand {
     In {
         register: String,
@@ -493,27 +498,31 @@ pub enum MirAsmOperand {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Place {
     pub base: PlaceBase,
     pub projections: Vec<Projection>,
     pub ty: TypeId,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum PlaceBase {
     Local(LocalId),
     Static(StaticId),
     Pointer(ValueId),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Projection {
     Field { offset: u64 },
     Index { index: ValueId, element_size: u64 },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Terminator {
     Pending,
     Unreachable,
@@ -590,13 +599,31 @@ pub fn validate_representation_copy(
     Ok(())
 }
 
+const CALLBACK_CAST_REFUSAL: &str =
+    "cannot cast between distinct transparent-wrapper callback signatures";
+
 pub fn validate_callback_cast(
     types: &TypeContext,
     from: TypeId,
     to: TypeId,
 ) -> Result<(), &'static str> {
     if !types.callback_cast_preserves_identity(from, to) {
-        Err("cannot cast between distinct transparent-wrapper callback signatures")
+        Err(CALLBACK_CAST_REFUSAL)
+    } else {
+        Ok(())
+    }
+}
+
+/// [`validate_callback_cast`] for a caller that checks many casts against one
+/// table and has computed `TypeContext::transparent_integer_reach` once.
+pub fn validate_callback_cast_with_reach(
+    types: &TypeContext,
+    reach: &[bool],
+    from: TypeId,
+    to: TypeId,
+) -> Result<(), &'static str> {
+    if !types.callback_cast_preserves_identity_with(reach, from, to) {
+        Err(CALLBACK_CAST_REFUSAL)
     } else {
         Ok(())
     }

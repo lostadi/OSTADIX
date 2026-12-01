@@ -265,36 +265,7 @@ impl<'a> Lexer<'a> {
             self.bump();
         }
         let s = &self.source[start..self.pos];
-        match s {
-            "module" => TokenKind::Module,
-            "use" => TokenKind::Use,
-            "as" => TokenKind::As,
-            "pub" => TokenKind::Pub,
-            "fn" => TokenKind::Fn,
-            "unsafe" => TokenKind::Unsafe,
-            "extern" => TokenKind::Extern,
-            "struct" => TokenKind::Struct,
-            "enum" => TokenKind::Enum,
-            "static" => TokenKind::Static,
-            "const" => TokenKind::Const,
-            "mut" => TokenKind::Mut,
-            "let" => TokenKind::Let,
-            "if" => TokenKind::If,
-            "else" => TokenKind::Else,
-            "while" => TokenKind::While,
-            "loop" => TokenKind::Loop,
-            "break" => TokenKind::Break,
-            "continue" => TokenKind::Continue,
-            "return" => TokenKind::Return,
-            "true" => TokenKind::True,
-            "false" => TokenKind::False,
-            "asm" => TokenKind::Asm,
-            "options" => TokenKind::Options,
-            "in" => TokenKind::In,
-            "out" => TokenKind::Out,
-            "inout" => TokenKind::InOut,
-            _ => TokenKind::Ident(s.to_string()),
-        }
+        keyword(s).unwrap_or_else(|| TokenKind::Ident(s.to_string()))
     }
 
     fn lex_integer(&mut self) -> Result<TokenKind, Diagnostic> {
@@ -504,6 +475,40 @@ impl<'a> Lexer<'a> {
             }
         }
     }
+}
+
+/// The reserved words. No item, module or binding can take one as its name.
+pub(super) fn keyword(text: &str) -> Option<TokenKind> {
+    Some(match text {
+        "module" => TokenKind::Module,
+        "use" => TokenKind::Use,
+        "as" => TokenKind::As,
+        "pub" => TokenKind::Pub,
+        "fn" => TokenKind::Fn,
+        "unsafe" => TokenKind::Unsafe,
+        "extern" => TokenKind::Extern,
+        "struct" => TokenKind::Struct,
+        "enum" => TokenKind::Enum,
+        "static" => TokenKind::Static,
+        "const" => TokenKind::Const,
+        "mut" => TokenKind::Mut,
+        "let" => TokenKind::Let,
+        "if" => TokenKind::If,
+        "else" => TokenKind::Else,
+        "while" => TokenKind::While,
+        "loop" => TokenKind::Loop,
+        "break" => TokenKind::Break,
+        "continue" => TokenKind::Continue,
+        "return" => TokenKind::Return,
+        "true" => TokenKind::True,
+        "false" => TokenKind::False,
+        "asm" => TokenKind::Asm,
+        "options" => TokenKind::Options,
+        "in" => TokenKind::In,
+        "out" => TokenKind::Out,
+        "inout" => TokenKind::InOut,
+        _ => return None,
+    })
 }
 
 fn is_ident_start(b: u8) -> bool {

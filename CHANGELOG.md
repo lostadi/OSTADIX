@@ -9,6 +9,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- `.oc` type checking resolves struct and enum definitions in declaration
+  order. Previously the order followed hash-map iteration, so the `TypeId`s
+  printed in MIR text, and which definition error was reported first, could
+  differ between runs on the same inputs.
 - Raw ELF CIE decoding rejects unresolved relocations over an FDE's length or
   CIE backreference before adapting its initial rules. Raw bytes and relocation
   diagnostics are retained; initial-PC relocations remain a separate concern.
@@ -38,6 +42,14 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `.oc` MIR has a serialized, verified input form. `ocorec --emit mir-file`
+  writes an `ocore-mir-v1` document and `--input-kind ocore-mir` reads one,
+  with `--check` for verification alone. The reader requires the canonical
+  encoding, recomputes layouts instead of trusting them, and holds
+  declarations to the rules source items obey. The format has stated limits,
+  and a unit beyond them is refused instead of written. Imported native
+  modules are unchanged; see
+  [serialized O-core MIR](docs/OCORE.md#serialized-o-core-mir).
 - An experimental configured-assembly machine-unit route preserves selected
   source/configuration and rejects unsupported RV64 bodies or profiles. It is
   not a linked runtime artifact; see
