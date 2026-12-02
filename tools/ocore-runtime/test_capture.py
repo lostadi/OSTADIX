@@ -701,6 +701,130 @@ print(json.dumps(namespace["verify_report"](payload["report"], expected_worker_s
         self.assertFalse(updated["capture_complete"])
         self.assertTrue(any("bytes or target metadata changed" in issue for issue in updated["issues"]))
 
+    def journal_event_for(self, suffix):
+        """The one journal event whose single unit was compiled from this source."""
+        found = [(path, capture.read_json(path)) for path in sorted((self.output / "events").glob("*.json"))]
+        found = [(path, event) for path, event in found
+                 if any(unit["source"]["path"].endswith(suffix) for unit in event.get("units", []))]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(len(found[0][1]["units"]), 1)
+        return found[0]
+
+    def assert_refused_journal(self, unit_id, failed):
+        updated = capture.make_report(self.output)
+        self.assertFalse(updated["capture_complete"])
+        self.assertFalse(updated["unit_roles_complete"])
+        self.assertNotIn(unit_id, updated["lowering_unit_ids"])
+        self.assertTrue(any("this report does not carry and verify" in issue and unit_id in issue
+                            for issue in updated["issues"]), updated["issues"])
+        self.assertEqual(sorted(item["id"] for item in updated["failed_required_units"]), failed)
+        for item in updated["required_units"]:
+            self.assertNotIn(unit_id, item["captured_unit_ids"])
+        for item in updated["failed_required_units"]:
+            self.assertIn(f"required unit incomplete: {item['id']} ({item['source']})", updated["issues"])
+        with self.assertRaisesRegex(capture.CaptureError, "partition is incomplete"):
+            capture.verify_partition(self.output / "report.json")
+
+    def test_journal_unit_without_a_carried_representation_cannot_meet_a_requirement(self):
+        # This recipe selects no assembly policy, so its report carries and
+        # verifies LLVM units only. Each edit below drops the unit's IR and adds
+        # a key that only the assembly route writes. The worker never writes
+        # such a unit here; the edits model a journal changed after capture.
+        result, report = self.execute()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(report["schema"], capture.REPORT_SCHEMA)
+        path, event = self.journal_event_for("one.c")
+        original = path.read_bytes()
+        unit_id = event["units"][0]["id"]
+        self.assertIn(unit_id, report["lowering_unit_ids"])
+        for key, value in (("representation", "llvm"), ("representation", "configured-assembly"),
+                           ("configured_assembly", {}), ("capture_policy", capture.IDENTITY_ASSEMBLY_POLICY)):
+            with self.subTest(key=key, value=value):
+                edited = capture.read_json(path)
+                unit = edited["units"][0]
+                del unit["ir"]
+                unit[key] = value
+                capture.write_json(path, edited)
+                try:
+                    self.assert_refused_journal(unit_id, ["all-c", "c"])
+                finally:
+                    path.write_bytes(original)
+        # The unedited journal is still complete, so the edits were the cause.
+        restored = capture.make_report(self.output)
+        self.assertTrue(restored["capture_complete"], restored["issues"])
+        self.assertEqual(restored["lowering_unit_ids"], report["lowering_unit_ids"])
+        self.assertTrue(capture.verify_partition(self.output / "report.json")["verified"])
+
+    def test_journal_unit_reusing_a_carried_unit_id_is_refused(self):
+        # A second journal unit takes the id of a verified LLVM unit without
+        # carrying any IR of its own, with or without a producer key. It must
+        # not ride on that unit's id.
+        result, report = self.execute()
+        self.assertEqual(result.returncode, 0, result.stdout)
+        carried = next(unit for unit in report["units"] if unit["source"]["path"].endswith("two.cpp"))
+        path, event = self.journal_event_for("one.c")
+        original = path.read_bytes()
+        for extra in ({"representation": "llvm"}, {}):
+            with self.subTest(extra=extra):
+                edited = capture.read_json(path)
+                edited["units"].append({"id": carried["id"], "source": carried["source"], "kind": carried["kind"],
+                                        "producer": carried["producer"], **extra})
+                capture.write_json(path, edited)
+                try:
+                    self.assert_refused_journal(carried["id"], ["all-cpp", "cpp"])
+                finally:
+                    path.write_bytes(original)
+
+    def test_added_event_reusing_a_unit_id_cannot_take_over_its_owner(self):
+        # extra.c is linked into the app, so an inventory rule that declares its
+        # unit a host tool is refused. A journal event added afterwards holds a
+        # unit that only reuses that id: no IR and no producer key. It must not
+        # become the unit's owner and hide the contribution.
+        result, report = self.execute(mode="omit-cold")
+        self.assertEqual(result.returncode, 1)
+        contribution = "excluded unit contributes to a declared runtime output"
+        self.assertTrue(any(contribution in issue for issue in report["issues"]), report["issues"])
+        path, event = self.journal_event_for("extra.c")
+        unit = event["units"][0]
+        added = dict(event, id="f" * 32, units=[{key: value for key, value in unit.items() if key != "ir"}])
+        for key in ("outputs", "link_inputs", "native_tool_invocation_ids"):
+            if key in added:
+                added[key] = type(added[key])()
+        capture.write_json(path.with_name("zzzz-added.json"), added)
+        updated = capture.make_report(self.output)
+        self.assertFalse(updated["capture_complete"])
+        self.assertTrue(any(contribution in issue for issue in updated["issues"]), updated["issues"])
+        self.assertTrue(any("this report does not carry and verify" in issue and unit["id"] in issue
+                            for issue in updated["issues"]), updated["issues"])
+        self.assertNotIn(unit["id"], [row["unit_id"] for row in updated["non_lowering_units"]])
+        with self.assertRaisesRegex(capture.CaptureError, "partition is incomplete"):
+            capture.verify_partition(self.output / "report.json")
+
+    def test_assembly_source_keeps_the_importer_refusal_without_an_assembly_policy(self):
+        # This recipe selects no assembly policy. The original assembly action
+        # still runs, and its capture is refused for want of an importer; it is
+        # not handed to the assembly capture route.
+        self.recipe["commands"].insert(0, {"name": "assemble", "argv": [sys.executable, "-c",
+            "import os,pathlib,subprocess; "
+            "pathlib.Path('tiny.s').write_text('.text\\n.globl tiny\\ntiny:\\n ret\\n'); "
+            "subprocess.run([os.environ['CC'], '-c', 'tiny.s', '-o', 'tiny.o'], check=True)"]})
+        result, report = self.execute()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(report["schema"], capture.REPORT_SCHEMA)
+        self.assertFalse(report["capture_complete"])
+        self.assertTrue((self.build / "tiny.o").is_file())
+        source = str(self.build / "tiny.s")
+        events = [event for event in report["invocations"]
+                  if any(item.get("path") == source for item in event.get("sources", []))]
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual(event["exit_code"], 0)
+        self.assertEqual(event["units"], [])
+        self.assertEqual(event["capture_errors"],
+                         ["assembly translation unit requires an explicit target-specific importer: " + source])
+        self.assertNotIn("clang_identity_assembly_capture", event)
+        self.assertIn(f"invocation {event['id']}: {event['capture_errors'][0]}", report["issues"])
+
     def test_failed_required_compile_preserves_invocation_failure(self):
         (self.source / "one.c").write_text("this is not C;\n")
         subprocess.run(["git", "add", "one.c"], cwd=self.source, check=True)
