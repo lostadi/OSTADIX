@@ -465,7 +465,11 @@ the embedding <code>o-node</code> executable.</p>
 <p>Control messages are canonical CBOR with a 2 MiB frame maximum and at most
 64 levels of nesting; a frame from a peer that nests deeper is refused before
 it is lifted into a message. Operation source is capped at 1 MiB and at 128
-levels of nested typed expressions and calls. Returned result data is capped
+levels of nested typed expressions and calls. Parsing it has no deadline; its
+work grows in step with the source, and the slowest of 1,750 shapes of 1 MiB
+measured on one machine parsed in 0.94 s in an optimised build
+(<a href="../evidence/parser-linear-scans-20261202/README.md">measurements</a>).
+Returned result data is capped
 at 768 KiB and at 56 levels of nesting: 27 lists or string-keyed maps inside
 one another around a null, or 18 maps with other keys; a leaf spends at least
 one level itself. A result past that bound that reaches the result check

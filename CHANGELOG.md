@@ -9,6 +9,20 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- Parsing an O source no longer takes time that grows with the square of
+  its length. One long word, or a line that repeats a tag followed by `{`,
+  used to be read again from each of its bytes. An optimised build needed
+  0.84 s to parse a 40,000-byte word and now needs 7 ms; a 1 MiB source of
+  that kind did not finish in five minutes, and the slowest of 1,750
+  measured shapes of that size now parses in under a second on the machine
+  that measured them
+  ([evidence](evidence/parser-linear-scans-20261202/README.md)). No time limit
+  applies while a hosted node parses a peer's source, so such a source held
+  one of its threads for as long as the parse took. Recording source
+  positions along one long line grew the same way, and so did the escaping
+  of literal text that the linker and the fabric coordinator use. Each now
+  reads its input once. The trees, source positions and errors the parser
+  returns are unchanged.
 - A source that nests typed expressions or calls several hundred to about
   ten thousand levels deep, depending on the build, the thread and the shape,
   no longer aborts the process with a stack overflow. This affected
@@ -27,9 +41,8 @@ Package SemVer is only one of the independent coordinates documented in
 - Not fixed: a program that a hosted node runs can still abort the node by
   returning a value nested a few hundred containers deep, which overflows
   the thread that reads backend frames, or by re-entering the evaluator
-  recursively. An adversarial source can take minutes to parse. `ocorec`
-  still aborts on an O-core source of about a hundred thousand nested
-  parentheses or unary operators.
+  recursively. `ocorec` still aborts on an O-core source of about a hundred
+  thousand nested parentheses or unary operators.
 - Binaries built before this change keep these defects until they are
   rebuilt.
 - Setup on Debian-family systems no longer requests the distribution `npm`

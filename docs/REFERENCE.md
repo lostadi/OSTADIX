@@ -3794,7 +3794,22 @@ levels deep, depending on the build, the thread and the shape, overflowed the
 stack and aborted the process instead of reporting an error. The bound covers
 nesting in one
 source text. It does not bound how deeply a running program re-enters the
-evaluator, or how long an adversarial source takes to parse.
+evaluator.
+
+The parser's work grows in step with the length of the source. An opener or a
+call may start at any byte of a word, and a malformed attribute list is an
+error only when a `}` with `^(` after it closes the list on its own line, so
+the parser has something to ask at every byte. It keeps the answer for the
+word and for the attribute list it last read, and so reads each once. Before
+it kept them, a source of one long word, or of `O{` repeated along a line,
+cost the square of its length: 1 MiB of either did not finish parsing in five
+minutes. Recording source positions along one long line, and escaping literal
+text for the linker and the fabric coordinator, grew the same way and are
+changed in the same way. Measured on 1,750 input shapes of 1 MiB each, on one
+busy machine, the slowest parsed in 0.94 s in an optimised build; the
+[measurements](../evidence/parser-linear-scans-20261202/README.md) say what
+that does and does not establish. Parsing has no time limit of its own;
+whatever limits the size of the source is what bounds it.
 
 #### Aliases
 
