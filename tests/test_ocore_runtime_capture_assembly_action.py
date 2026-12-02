@@ -4,8 +4,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # Historical provenance only; never a current-loader fallback.
 PAX_PREDECESSOR_WORKER_SHA = "26788e75cfd6906193a759ecf1e207df7369b04adeeb1afe8931e754d514f540"
-EXPECTED = "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a"
-EXPECTED_BYTES = 261585
+EXPECTED = "142996db8c911813330ad174917635d7899d2b1cdb835f3d87fe528e74b90e92"
+EXPECTED_BYTES = 339467
 WORKER = None
 
 def _native_identity(status):
@@ -52,14 +52,21 @@ def selected(raw, expected):
                  and any(isinstance(t, ast.Name) and t.id in {"ASM_SUFFIXES", "PAIR_OPTIONS"} for t in n.targets)]
     if len(constants) != 2:
         raise AssertionError("actual ASM_SUFFIXES and PAIR_OPTIONS definitions required")
+    # The original action now also calls the identity-assembly hooks. They are
+    # the production definitions, not stubs; a recipe without that policy must
+    # leave them inert, which every control below observes.
+    hooks = ("identity_assembly_policy", "_identity_before", "_identity_run", "_identity_after")
+    identity = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in hooks]
+    if sorted(n.name for n in identity) != sorted(hooks):
+        raise AssertionError("four actual production identity-assembly hooks required")
     namespace = {"os": os, "hashlib": hashlib, "Path": Path,
                  "CaptureError": type("CaptureError", (Exception,), {})}
-    exec(compile(ast.Module(body=constants + helpers, type_ignores=[]), "<selected-worker-helpers>", "exec"), namespace)
+    exec(compile(ast.Module(body=constants + helpers + identity, type_ignores=[]), "<selected-worker-helpers>", "exec"), namespace)
     compiler = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "compiler")
     def find(nodes):
         for index, node in enumerate(nodes):
             if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "_assembly_action_capture" for t in node.targets):
-                return nodes[index:index + 3]
+                return nodes[index:index + 4]
             for _, value in ast.iter_fields(node):
                 if isinstance(value, list) and value and all(isinstance(x, ast.stmt) for x in value):
                     found = find(value)
@@ -67,8 +74,11 @@ def selected(raw, expected):
                         return found
         return None
     fragment = find(compiler.body)
-    if fragment is None or len(fragment) != 3 or not isinstance(fragment[2], ast.Try):
-        raise AssertionError("actual original-action before/status/try-finally fragment missing")
+    assigned = [[t.id for t in n.targets if isinstance(t, ast.Name)] if isinstance(n, ast.Assign) else None
+                for n in (fragment or [])[:3]]
+    if (fragment is None or len(fragment) != 4 or not isinstance(fragment[3], ast.Try)
+            or assigned != [["_assembly_action_capture"], ["_identity_action_capture"], ["_assembly_native_status"]]):
+        raise AssertionError("actual original-action before/identity/status/try-finally fragment missing")
     if "assembly translation unit requires an explicit target-specific importer:" not in raw.decode():
         raise AssertionError("original importer refusal missing")
     return namespace, compile(ast.Module(body=fragment, type_ignores=[]), "<selected-original-action-fragment>", "exec")
@@ -100,19 +110,25 @@ class CaptureOnlyControls(unittest.TestCase):
             self.calls.append((argv, kwargs))
             self.assertEqual(argv, ["selected-original-compiler", *args])
             self.assertIs(kwargs["env"], native_env)
+            # Reached through the unchanged subprocess.run branch, with no identity capture.
+            self.assertIsNone(scope["_identity_action_capture"])
             if write_objects and status == 0 and "-c" in args and "-S" not in args and "-emit-llvm" not in args:
                 self.output.write_bytes(self.object_bytes)
                 self.synthetic_object_writes.append(str(self.output))
             if action is not None:
                 action(scope)
             return types.SimpleNamespace(returncode=status)
-        scope.update(session_path=self.session, event=event, args=args,
+        # The session recipe selects no toolchain.clang_assembly_capture policy:
+        # these controls cover the route every such recipe takes.
+        scope.update(session_path=self.session, session={"recipe": {"toolchain": {}}}, event=event, args=args,
                      inputs=sources if sources is not None else [self.source], cwd=self.root,
                      kind="clang", header_compile=header, program="selected-original-compiler",
                      executed_args=args, native_environment=native_env,
                      subprocess=types.SimpleNamespace(run=run), stdin_source=None, stdin_bytes=None)
         exec(self.fragment, scope)
         self.assertEqual(len(self.calls), 1); self.assertEqual(scope["native_code"], status)
+        self.assertIsNone(scope["_identity_action_capture"])
+        self.assertNotIn("clang_identity_assembly_capture", event)
         if not expected_capture:
             self.assertNotIn("assembly_capture_only", event)
             self.assertFalse((self.session / "assembly-capture-only").exists())
