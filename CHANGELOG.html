@@ -52,12 +52,19 @@ invoking directory, and a leading <code>~</code> or <code>~/</code> means the ho
 after <code>--prefix=</code>, where the shell leaves it unexpanded; <code>~name</code> is refused.
 <code>--env-file</code> likewise expands a leading <code>~</code> or <code>~/</code> and refuses <code>~name</code>;
 its other values, including relative paths, resolve as before. An
-empty or flag-like prefix value, an existing file, or a combination with
+empty prefix, an existing file, or a combination with
 <code>--no-local-bins</code> or <code>--user</code> fails before any planning, as does a prefix
-that cannot be created or written, even under <code>--dry-run</code>. The plan states
+that cannot be created or written, even under <code>--dry-run</code>. A word that
+starts with a dash is refused after a separate <code>--prefix</code> or <code>--env-file</code>,
+so a following flag is never taken as the value; <code>--prefix=-name</code> and
+<code>--env-file=-name</code> still name such a path. The plan states
 that <code>--prefix</code> leaves the <code>~/.cargo/bin</code> refresh in place. <code>make</code> reads
-<code>PROFILE</code>, <code>PREFIX</code> and <code>ARGS</code> only from its command line and passes them as
-single-quoted words that are never evaluated; <code>ARGS</code> splits on whitespace.
+<code>PROFILE</code>, <code>PREFIX</code> and <code>ARGS</code> only from its command line and passes their
+text as single-quoted words; <code>ARGS</code> splits on whitespace. It refuses a value
+that contains a line break, passes an empty <code>PREFIX=</code> on for the installer
+to refuse, and puts <code>--dry-run</code> or <code>--check</code> first so that an option left
+without its value cannot take the flag instead. <code>./install</code> leaves a
+<code>PREFIX</code> variable exported in the caller&#39;s environment untouched.
 A mistyped profile now names the valid profiles. Every existing
 <code>./setup.sh</code> form behaves as before, and tests compare the two entry points.</p>
 </li>

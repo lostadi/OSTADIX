@@ -55,12 +55,19 @@ Package SemVer is only one of the independent coordinates documented in
   after `--prefix=`, where the shell leaves it unexpanded; `~name` is refused.
   `--env-file` likewise expands a leading `~` or `~/` and refuses `~name`;
   its other values, including relative paths, resolve as before. An
-  empty or flag-like prefix value, an existing file, or a combination with
+  empty prefix, an existing file, or a combination with
   `--no-local-bins` or `--user` fails before any planning, as does a prefix
-  that cannot be created or written, even under `--dry-run`. The plan states
+  that cannot be created or written, even under `--dry-run`. A word that
+  starts with a dash is refused after a separate `--prefix` or `--env-file`,
+  so a following flag is never taken as the value; `--prefix=-name` and
+  `--env-file=-name` still name such a path. The plan states
   that `--prefix` leaves the `~/.cargo/bin` refresh in place. `make` reads
-  `PROFILE`, `PREFIX` and `ARGS` only from its command line and passes them as
-  single-quoted words that are never evaluated; `ARGS` splits on whitespace.
+  `PROFILE`, `PREFIX` and `ARGS` only from its command line and passes their
+  text as single-quoted words; `ARGS` splits on whitespace. It refuses a value
+  that contains a line break, passes an empty `PREFIX=` on for the installer
+  to refuse, and puts `--dry-run` or `--check` first so that an option left
+  without its value cannot take the flag instead. `./install` leaves a
+  `PREFIX` variable exported in the caller's environment untouched.
   A mistyped profile now names the valid profiles. Every existing
   `./setup.sh` form behaves as before, and tests compare the two entry points.
 - `.oc` MIR has a serialized, verified input form. `ocorec --emit mir-file`

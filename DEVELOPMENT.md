@@ -123,7 +123,8 @@ continue to call their authoritative implementations.
 any form without changes. `--prefix DIR` installs the commands, the MCP server,
 and the environment file's `PATH` entry under `DIR/bin` instead of
 `~/.local/bin`; `--user` names that default explicitly. A relative prefix is
-resolved from the directory where you run the installer, and a leading `~` or
+resolved from the directory where you run the installer (through `make`, the
+directory `make` runs in), and a leading `~` or
 `~/` means your home directory even after `--prefix=`, where the shell does not
 expand it. `~name` is refused with exit status 2; write the absolute path
 instead. `--env-file` also expands a leading `~` or `~/` and refuses `~name`;
@@ -138,19 +139,35 @@ make install PROFILE=minimal PREFIX="$HOME/ostadix" ARGS="-y"
 
 `make install`, `make help`, `make dry-run`, and `make check` forward to
 `./install`. `make` reads `PROFILE`, `PREFIX` and `ARGS` only from its command
-line and ignores variables of those names in the environment. Their text is
-passed to `./install` as single-quoted words and is never evaluated, so quotes,
-`$`, backticks and `;` arrive as ordinary characters. `PROFILE` and `PREFIX`
-are one argument each; `ARGS` is split on whitespace only, so a value
-containing spaces needs `./install` itself.
+line; variables of those names in the environment are neither read nor passed
+on to the installer. Their text is passed to `./install` as single-quoted
+words, so quotes, `$`, backticks and `;` arrive as ordinary characters. A value
+that contains a line break is refused. `PROFILE` and `PREFIX` are one argument
+each; `ARGS` is split on whitespace only, so a value containing spaces needs
+`./install` itself. An empty `PREFIX=` is passed on, and the installer refuses
+it. `make dry-run` and `make check` put their flag first, so an option left
+without its value at the end of `ARGS` cannot take the flag as that value.
+
+This covers the text of a value, not how `make` is given it: `PREFIX:=...`,
+`PREFIX!=...` and definitions in `MAKEFLAGS` are `make` syntax and are
+evaluated by `make` as in any Makefile.
 
 `--prefix` keeps the Cargo bin copy in place: the plan still shows the
 `~/.cargo/bin` refresh, because `--verify` exercises that copy, and the
 commands are installed in `DIR/bin` in addition. The prefix is checked before
 any build, including under `--dry-run`: if neither it nor an ancestor can be
-created and written, the installer exits with status 2. An empty or
-dash-prefixed prefix, an existing file, or `--prefix` with `--no-local-bins` or
-`--user` also fails before anything is planned.
+created and written, the installer exits with status 2. An empty prefix, an
+existing file, or `--prefix` with `--no-local-bins` or `--user` also fails
+before anything is planned. So does a word that starts with a dash after a
+separate `--prefix` or `--env-file`, so that a following flag is never taken
+as the value; write `--prefix=-name`, `--env-file=-name` or `./-name` for a
+name that really starts with a dash.
+
+`./install` leaves a `PREFIX` variable exported in your environment as it is
+for the tools it runs. Switching to `--prefix` does not remove commands that
+an earlier default install left in `~/.local/bin`. If the prefix's `bin` is
+already on `PATH` behind `~/.local/bin`, those older copies are found first;
+remove them or put the prefix earlier.
 
 An older terminal kit may define an `o()` shell function that shadows the native
 command. Check `type -a o` (or `whence -a o` in zsh). Remove or rename that legacy

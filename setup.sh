@@ -32,7 +32,7 @@ VERIFY=false
 INSTALL_LOCAL_BINS=true
 LOCAL_BIN_DIR="$HOME/.local/bin"
 LOCAL_BIN_LABEL="~/.local/bin"
-PREFIX=""
+INSTALL_PREFIX=""
 USER_INSTALL=false
 INSTALL_MCP=true
 INSTALL_EDITOR_SUPPORT=true
@@ -174,7 +174,7 @@ while [[ $# -gt 0 ]]; do
     --deps-only) DEPS_ONLY=true; shift ;;
     --no-system-packages) SKIP_SYSTEM_PACKAGES=true; shift ;;
     --env-file)
-      [[ $# -ge 2 && -n "$2" ]] || { echo "Error: --env-file requires a path" >&2; usage 2; }
+      [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "Error: --env-file requires a path (use ./-name or --env-file=-name for a name that starts with a dash)" >&2; usage 2; }
       ENV_FILE="$2"; ENV_FILE_GIVEN=true
       shift 2
       ;;
@@ -183,10 +183,10 @@ while [[ $# -gt 0 ]]; do
     --persist-env) PERSIST_ENV=true; shift ;;
     --prefix)
       [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "Error: --prefix requires a directory (use ./-name or --prefix=-name for a name that starts with a dash)" >&2; usage 2; }
-      PREFIX="$2"
+      INSTALL_PREFIX="$2"
       shift 2
       ;;
-    --prefix=*) PREFIX="${1#*=}"; [[ -n "$PREFIX" ]] || { echo "Error: --prefix requires a directory" >&2; usage 2; }; shift ;;
+    --prefix=*) INSTALL_PREFIX="${1#*=}"; [[ -n "$INSTALL_PREFIX" ]] || { echo "Error: --prefix requires a directory" >&2; usage 2; }; shift ;;
     --user) USER_INSTALL=true; shift ;;
     --no-local-bins|--no-wrappers) INSTALL_LOCAL_BINS=false; shift ;;
     --no-mcp) INSTALL_MCP=false; shift ;;
@@ -248,37 +248,37 @@ if $ENV_FILE_GIVEN; then
   ENV_FILE="$(absolute_user_path --env-file "$ENV_FILE")" || exit 2
 fi
 
-if $USER_INSTALL && [[ -n "$PREFIX" ]]; then
+if $USER_INSTALL && [[ -n "$INSTALL_PREFIX" ]]; then
   echo "Error: --user and --prefix are mutually exclusive" >&2
   exit 2
 fi
 
-if [[ -n "$PREFIX" ]]; then
+if [[ -n "$INSTALL_PREFIX" ]]; then
   if ! $INSTALL_LOCAL_BINS; then
     echo "Error: --prefix cannot be combined with --no-local-bins or --no-wrappers" >&2
     exit 2
   fi
-  PREFIX="$(absolute_user_path --prefix "$PREFIX" invocation)" || exit 2
-  while [[ "$PREFIX" != "/" && "$PREFIX" == */ ]]; do PREFIX="${PREFIX%/}"; done
-  if [[ -e "$PREFIX" && ! -d "$PREFIX" ]]; then
-    echo "Error: --prefix is not a directory: $PREFIX" >&2
+  INSTALL_PREFIX="$(absolute_user_path --prefix "$INSTALL_PREFIX" invocation)" || exit 2
+  while [[ "$INSTALL_PREFIX" != "/" && "$INSTALL_PREFIX" == */ ]]; do INSTALL_PREFIX="${INSTALL_PREFIX%/}"; done
+  if [[ -e "$INSTALL_PREFIX" && ! -d "$INSTALL_PREFIX" ]]; then
+    echo "Error: --prefix is not a directory: $INSTALL_PREFIX" >&2
     exit 2
   fi
-  if [[ -e "$PREFIX/bin" && ! -d "$PREFIX/bin" ]]; then
-    echo "Error: --prefix bin path is not a directory: $PREFIX/bin" >&2
+  if [[ -e "$INSTALL_PREFIX/bin" && ! -d "$INSTALL_PREFIX/bin" ]]; then
+    echo "Error: --prefix bin path is not a directory: $INSTALL_PREFIX/bin" >&2
     exit 2
   fi
   # Fail before any build: the nearest existing ancestor must be a directory
   # this user can create entries in.
-  prefix_ancestor="$PREFIX/bin"
+  prefix_ancestor="$INSTALL_PREFIX/bin"
   while [[ ! -e "$prefix_ancestor" && "$prefix_ancestor" != "/" ]]; do
     prefix_ancestor="$(dirname "$prefix_ancestor")"
   done
   if [[ ! -d "$prefix_ancestor" || ! -w "$prefix_ancestor" || ! -x "$prefix_ancestor" ]]; then
-    echo "Error: --prefix cannot be created or written: $PREFIX/bin (nearest existing path $prefix_ancestor is not a writable directory)" >&2
+    echo "Error: --prefix cannot be created or written: $INSTALL_PREFIX/bin (nearest existing path $prefix_ancestor is not a writable directory)" >&2
     exit 2
   fi
-  LOCAL_BIN_DIR="$PREFIX/bin"
+  LOCAL_BIN_DIR="$INSTALL_PREFIX/bin"
   LOCAL_BIN_LABEL="$LOCAL_BIN_DIR"
 fi
 
@@ -429,7 +429,7 @@ if [[ "$PLATFORM" == "windows" ]]; then
   echo "  [skip] workspace ostadix command: Unix-only source; use WSL for this component"
 fi
 
-echo "Options: minimal=$MINIMAL runtime_only=$RUNTIME_ONLY full=$FULL yes=$YES verify=$VERIFY nix=$WITH_NIX ocore=$WITH_OCORE ocore_media=$WITH_OCORE_MEDIA hosted_runtimes=$WITH_HOSTED_RUNTIMES linux_kernel_tools=$WITH_LINUX_KERNEL_TOOLS guest_tools=$WITH_GUEST_TOOLS ubuntu_vm=$WITH_UBUNTU_VM verify_ocore=$VERIFY_OCORE check=$CHECK_ONLY deps_only=$DEPS_ONLY env=$WRITE_ENV persist_env=$PERSIST_ENV local_bins=$INSTALL_LOCAL_BINS mcp=$INSTALL_MCP editor_support=$INSTALL_EDITOR_SUPPORT notebook=$INSTALL_NOTEBOOK apps=$INSTALL_APPS jni=$INSTALL_JNI dry_run=$DRY_RUN${PREFIX:+ prefix=$PREFIX}"
+echo "Options: minimal=$MINIMAL runtime_only=$RUNTIME_ONLY full=$FULL yes=$YES verify=$VERIFY nix=$WITH_NIX ocore=$WITH_OCORE ocore_media=$WITH_OCORE_MEDIA hosted_runtimes=$WITH_HOSTED_RUNTIMES linux_kernel_tools=$WITH_LINUX_KERNEL_TOOLS guest_tools=$WITH_GUEST_TOOLS ubuntu_vm=$WITH_UBUNTU_VM verify_ocore=$VERIFY_OCORE check=$CHECK_ONLY deps_only=$DEPS_ONLY env=$WRITE_ENV persist_env=$PERSIST_ENV local_bins=$INSTALL_LOCAL_BINS mcp=$INSTALL_MCP editor_support=$INSTALL_EDITOR_SUPPORT notebook=$INSTALL_NOTEBOOK apps=$INSTALL_APPS jni=$INSTALL_JNI dry_run=$DRY_RUN${INSTALL_PREFIX:+ prefix=$INSTALL_PREFIX}"
 
 if $WITH_NIX && [[ "$PLATFORM" != "macos" && "$PLATFORM" != "linux" ]]; then
   if $FULL && ! $NIX_EXPLICIT; then
@@ -545,7 +545,7 @@ clean_rust_release_binaries() {
 
 refresh_cargo_bin_binaries() {
   echo ">>> Installing native Rust binaries in $CARGO_BIN_DIR..."
-  if [[ -n "${PREFIX:-}" ]]; then
+  if [[ -n "${INSTALL_PREFIX:-}" ]]; then
     echo "  (--prefix does not move this step: the Cargo bin copy stays in place and is what --verify exercises)"
   fi
   # Bash 3.2 treats an empty array expansion as unset under `set -u`.
@@ -1222,7 +1222,7 @@ setup_host_components() {
     options+=(--no-kernel)
   fi
   if ! $INSTALL_LOCAL_BINS; then options+=(--no-local-bins); fi
-  if [[ -n "${PREFIX:-}" ]]; then options+=(--local-bin-dir "${LOCAL_BIN_DIR:-$HOME/.local/bin}"); fi
+  if [[ -n "${INSTALL_PREFIX:-}" ]]; then options+=(--local-bin-dir "${LOCAL_BIN_DIR:-$HOME/.local/bin}"); fi
   if $CHECK_ONLY || $DEPS_ONLY; then
     options+=(--check)
   elif $DRY_RUN; then
@@ -1277,7 +1277,7 @@ install_local_binaries() {
   if $INSTALL_NOTEBOOK; then options+=(--include-notebook); fi
   if $BUILD_WORKSPACE_TOOLS; then options+=(--include-workspace-tools); fi
   python3 "$PROJECT_ROOT/scripts/install_native_binaries.py" "${options[@]}"
-  if [[ -n "${PREFIX:-}" ]]; then
+  if [[ -n "${INSTALL_PREFIX:-}" ]]; then
     printf 'Add to PATH if needed: export PATH=%q:"$PATH"\n' "${LOCAL_BIN_DIR:-$HOME/.local/bin}"
   else
     echo 'Add to PATH if needed: export PATH="$HOME/.local/bin:$PATH"'
@@ -1649,7 +1649,7 @@ _ostadix_prepend_path "$O_LANG_ROOT/target/release"
 _ostadix_prepend_path "${CARGO_HOME:-$HOME/.cargo}/bin"
 _ostadix_prepend_path "$HOME/.local/bin"
 EOF
-  if [[ -n "${PREFIX:-}" ]]; then
+  if [[ -n "${INSTALL_PREFIX:-}" ]]; then
     printf '_ostadix_prepend_path %q\n' "${LOCAL_BIN_DIR:-$HOME/.local/bin}"
   fi
   cat <<'EOF'

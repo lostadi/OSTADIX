@@ -1083,8 +1083,10 @@ class SetupScriptTests(unittest.TestCase):
             for payload in payloads:
                 for variable in ("PREFIX", "PROFILE", "ARGS"):
                     with self.subTest(variable=variable, payload=payload):
-                        for target in ("dry-run", "install", "check"):
-                            ran = run_make(target, f"{variable}={payload}", *(["ARGS=--dry-run"] if target == "install" and variable != "ARGS" else []))
+                        # ARGS payloads go only to the read-only targets; the others
+                        # run the install target as a dry run.
+                        for target in (("dry-run", "check") if variable == "ARGS" else ("dry-run", "install", "check")):
+                            ran = run_make(target, f"{variable}={payload}", *(["ARGS=--dry-run"] if target == "install" else []))
                             self.assertNotIn("BOOM", ran.stdout.splitlines() + ran.stderr.splitlines())
                         self.assertFalse(canary.exists(), "make evaluated variable text")
                         self.assertEqual(sorted(os.listdir(PROJECT_ROOT)), root_entries)
@@ -1092,15 +1094,81 @@ class SetupScriptTests(unittest.TestCase):
                         self.assertEqual(planned.returncode, 0, self.combined_output(planned))
                         # Every character of the value is inside single-quoted words.
                         words = shlex.split(planned.stdout.strip())
-                        self.assertEqual(words[0], "./install")
-                        self.assertEqual(words[-1], "--dry-run")
-                        rebuilt = " ".join(words[1:-1])
+                        self.assertEqual(words[:2], ["./install", "--dry-run"])
+                        rebuilt = " ".join(words[2:])
                         if variable == "ARGS":
                             self.assertEqual(rebuilt, " ".join(payload.split()))
                         elif variable == "PROFILE":
-                            self.assertEqual(words[1:-1], [payload])
+                            self.assertEqual(words[2:], [payload])
                         else:
-                            self.assertEqual(words[1:-1], [f"--prefix={payload}"])
+                            self.assertEqual(words[2:], [f"--prefix={payload}"])
+
+    def test_make_refuses_a_line_break_in_a_variable_even_when_errors_are_ignored(self) -> None:
+        # make runs each recipe line as its own command, so text after a line
+        # break in a value would run as a command once -i lets the first fail.
+        with tempfile.TemporaryDirectory(prefix="installer-newline-") as temp_dir:
+            home = Path(temp_dir).resolve()
+            canary = home / "canary"
+            run_make, _ = self.make_runner(home)
+            for variable in ("PREFIX", "PROFILE", "ARGS"):
+                for flags in ((), ("-i",), ("-k", "-i")):
+                    for target in ("dry-run", "install", "check", "help"):
+                        with self.subTest(variable=variable, flags=flags, target=target):
+                            ran = run_make(*flags, target, f"{variable}=x\ntouch {canary} #")
+                            self.assertEqual(ran.returncode, 2, self.combined_output(ran))
+                            self.assertIn("cannot contain a line break", ran.stderr)
+                            self.assertEqual(ran.stdout, "")
+                            self.assertFalse(canary.exists(), "make ran text after a line break")
+
+    def test_make_dry_run_and_check_keep_their_mode_when_the_arguments_end_in_a_value_option(self) -> None:
+        # An option that takes a value, left dangling at the end of the caller's
+        # words, must not take --dry-run or --check as its value. If it did, the
+        # run would be a real install; here the test-only platform override
+        # would stop that run with its own message, so the two are told apart.
+        with tempfile.TemporaryDirectory(prefix="installer-mode-") as temp_dir:
+            home = Path(temp_dir).resolve()
+            run_make, env = self.make_runner(home)
+            for target, flag in (("dry-run", "--dry-run"), ("check", "--check")):
+                for variable in ("ARGS", "PROFILE"):
+                    for dangling, message in (("--env-file", "--env-file requires a path"),
+                                              ("--prefix", "--prefix requires a directory")):
+                        with self.subTest(target=target, variable=variable, dangling=dangling):
+                            planned = run_make("-n", target, f"{variable}={dangling}")
+                            self.assertEqual(shlex.split(planned.stdout.strip()), ["./install", flag, dangling])
+                            ran = run_make(target, f"{variable}={dangling}")
+                            self.assertEqual(ran.returncode, 2, self.combined_output(ran))
+                            self.assertIn(message, ran.stderr)
+                            self.assertNotIn("are test-only and require --dry-run", ran.stderr)
+                            self.assertEqual(sorted(path.name for path in home.iterdir()), [])
+            # The same refusal without make: a flag is never taken as the path.
+            for arguments in (["minimal", "--env-file", "--dry-run"], ["--env-file", "--check"],
+                              ["--dry-run", "--env-file"]):
+                with self.subTest(arguments=arguments):
+                    direct = subprocess.run([str(PROJECT_ROOT / "install"), *arguments], env=env, cwd=PROJECT_ROOT,
+                                            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                            check=False, timeout=60)
+                    self.assertEqual(direct.returncode, 2, self.combined_output(direct))
+                    self.assertIn("--env-file requires a path", direct.stderr)
+                    self.assertNotIn("are test-only and require --dry-run", direct.stderr)
+            # A path that really starts with a dash is still reachable.
+            dashed = subprocess.run([str(PROJECT_ROOT / "install"), "minimal", f"--env-file={home}/-env.sh", "--dry-run"],
+                                    env=env, cwd=PROJECT_ROOT, text=True, stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, check=False, timeout=60)
+            self.assertEqual(dashed.returncode, 0, self.combined_output(dashed))
+            self.assertEqual(sorted(path.name for path in home.iterdir()), [])
+
+    def test_make_passes_an_empty_prefix_on_so_the_installer_refuses_it(self) -> None:
+        # PREFIX="$DEST" with DEST unset must not become a default install.
+        with tempfile.TemporaryDirectory(prefix="installer-empty-") as temp_dir:
+            home = Path(temp_dir).resolve()
+            run_make, _ = self.make_runner(home)
+            for target in ("dry-run", "install", "check"):
+                with self.subTest(target=target):
+                    ran = run_make(target, "PREFIX=")
+                    self.assertEqual(ran.returncode, 2, self.combined_output(ran))
+                    self.assertIn("--prefix requires a directory", ran.stderr)
+            self.assertEqual(run_make("-n", "install", "PREFIX=").stdout.split(), ["./install", "--prefix=''"])
+            self.assertEqual(sorted(path.name for path in home.iterdir()), [])
 
     def test_install_rejects_an_unwritable_prefix_before_any_build(self) -> None:
         with tempfile.TemporaryDirectory(prefix="installer writable ") as temp_dir:
@@ -1152,7 +1220,7 @@ class SetupScriptTests(unittest.TestCase):
             environment = {
                 "HOME": str(home), "PATH": SYSTEM_PATH, "PROJECT_ROOT": str(project),
                 "CARGO_BIN_DIR": str(home / "cargo-bin"), "LOCAL_BIN_DIR": str(prefix / "bin"),
-                "LOCAL_BIN_LABEL": str(prefix / "bin"), "PREFIX": str(prefix), "RUNTIME_ONLY": "true",
+                "LOCAL_BIN_LABEL": str(prefix / "bin"), "INSTALL_PREFIX": str(prefix), "RUNTIME_ONLY": "true",
                 "DRY_RUN": "false", "INSTALL_NOTEBOOK": "false", "BUILD_WORKSPACE_TOOLS": "false",
                 "INSTALL_LOCAL_BINS": "true",
             }
@@ -1180,6 +1248,7 @@ class SetupScriptTests(unittest.TestCase):
             cargo = (
                 "#!/bin/sh\n"
                 'echo "cargo $*" >> "$STUB_LOG"\n'
+                'echo "child PREFIX=${PREFIX-unset}" >> "$STUB_LOG"\n'
                 'if [ "$1" = build ]; then\n'
                 '  target=""\n'
                 '  while [ $# -gt 0 ]; do [ "$1" = --target-dir ] && target=$2; shift; done\n'
@@ -1209,7 +1278,11 @@ class SetupScriptTests(unittest.TestCase):
                         shutil.copy2(PROJECT_ROOT / name, project / name)
                     shutil.copytree(PROJECT_ROOT / "scripts", project / "scripts")
                     arguments = [str(prefix) if item is None else item for item in extra]
-                    environment = {"HOME": str(home), "PATH": f"{tools}:{SYSTEM_PATH}", "STUB_LOG": str(log)}
+                    # PREFIX is the caller's own exported variable (Termux exports
+                    # one). The installer must hand it to its children untouched,
+                    # with and without --prefix.
+                    environment = {"HOME": str(home), "PATH": f"{tools}:{SYSTEM_PATH}", "STUB_LOG": str(log),
+                                   "PREFIX": "/callers own/prefix"}
                     result = subprocess.run([str(project / "install"), "runtime", *arguments, *flags],
                                             cwd=project, env=environment, text=True, stdout=subprocess.PIPE,
                                             stderr=subprocess.PIPE, timeout=120, check=False)
@@ -1231,8 +1304,11 @@ class SetupScriptTests(unittest.TestCase):
                         self.assertNotIn("--prefix does not move this step", result.stdout)
                         self.assertEqual(sorted(path.name for path in home.iterdir()), [".cargo", ".local"])
                         self.assertFalse(prefix.exists())
-            builds = [line for line in log.read_text(encoding="utf-8").splitlines() if line.startswith("cargo build")]
+            logged = log.read_text(encoding="utf-8").splitlines()
+            builds = [line for line in logged if line.startswith("cargo build")]
             self.assertEqual(len(builds), 2, builds)
+            seen = {line for line in logged if line.startswith("child PREFIX=")}
+            self.assertEqual(seen, {"child PREFIX=/callers own/prefix"})
 
     def test_macos_ocore_media_profile_is_explicit_and_composable(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
