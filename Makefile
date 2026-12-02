@@ -20,11 +20,13 @@
 # the installer refuses it instead of installing in the default place. A
 # relative PREFIX is resolved from the directory make runs in.
 #
-# This covers the text of a value, not how make is told about it: PREFIX:=...,
-# PREFIX!=... (GNU make 4.0 and later) and definitions placed in MAKEFLAGS are
-# make syntax and are evaluated by make as in any Makefile. The names this file
-# defines for itself are marked override, so the command line cannot replace
-# them. Steering make itself (-f, --eval, SHELL=, MAKEFILES) is outside this.
+# This covers the text of a value, not how make is told about it. PREFIX:=...,
+# PREFIX+=..., PREFIX?=..., PREFIX!=... (GNU make 4.0 and later) and
+# definitions placed in MAKEFLAGS or GNUMAKEFLAGS are make syntax and are
+# evaluated by make as in any Makefile. The names this file defines for itself
+# are marked override, so the command line cannot replace them. Steering make
+# itself, for example with -f, --eval, SHELL=, .SHELLFLAGS= or MAKEFILES, is
+# outside this.
 override cli_only = $(if $(filter command line,$(origin $(1))),$(value $(1)))
 # Command-line variables are exported to recipes, and make would expand them to
 # do so. Not exporting them keeps a $(shell ...) in a value from running. A
@@ -38,6 +40,10 @@ endif
 ifeq ($(origin ARGS),command line)
 unexport ARGS
 endif
+# make also hands its command-line variables to any make that runs below it,
+# through MAKEFLAGS. The installer's builds are not meant to receive this
+# wrapper's inputs, so none are handed down.
+override MAKEOVERRIDES :=
 
 override PROFILE_TEXT := $(call cli_only,PROFILE)
 override PREFIX_TEXT := $(call cli_only,PREFIX)

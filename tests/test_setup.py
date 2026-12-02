@@ -1177,6 +1177,14 @@ class SetupScriptTests(unittest.TestCase):
                     planned = run_make("-n", "dry-run", override)
                     self.assertEqual((planned.returncode, planned.stdout.split()), (0, ["./install", "--dry-run"]))
                     self.assertFalse(canary.exists(), "make evaluated a replacement for one of its own variables")
+            # A replacement cannot stand in for a real input either.
+            for given, override, expected in (("PREFIX=/given", "PREFIX_TEXT=/elsewhere", "--prefix='/given'"),
+                                              ("PROFILE=minimal", "PROFILE_TEXT=full", "'minimal'"),
+                                              ("ARGS=-y", "ARGS_TEXT=--verify", "'-y'")):
+                with self.subTest(given=given, override=override):
+                    planned = run_make("-n", "dry-run", given, override)
+                    self.assertEqual((planned.returncode, planned.stdout.split()),
+                                     (0, ["./install", "--dry-run", expected]))
             refused = run_make("-i", "dry-run", "line_break=ZZ", f"PROFILE=x\ntouch {canary} #")
             self.assertEqual(refused.returncode, 2, self.combined_output(refused))
             self.assertIn("cannot contain a line break", refused.stderr)
@@ -1188,26 +1196,36 @@ class SetupScriptTests(unittest.TestCase):
             wrapper.mkdir()
             shutil.copy2(PROJECT_ROOT / "Makefile", wrapper / "Makefile")
             stub = wrapper / "install"
-            stub.write_text('#!/bin/sh\nprintf \'%s\\n\' "PREFIX=${PREFIX-unset}" "$@"\n', encoding="utf-8")
+            stub.write_text('#!/bin/sh\nprintf \'%s\\n\' "PREFIX=${PREFIX-unset}" "PROFILE=${PROFILE-unset}" '
+                            '"ARGS=${ARGS-unset}" "MAKEFLAGS=${MAKEFLAGS-unset}" "$@"\n', encoding="utf-8")
             stub.chmod(0o755)
             make = shutil.which("make", path=SYSTEM_PATH)
             exported = f"/callers own/usr $HOME $(shell touch {canary})"
 
             def through_make(*arguments: str) -> list[str]:
                 ran = subprocess.run([make, "-s", "-C", str(wrapper), *arguments], text=True, check=False, timeout=60,
-                                     env={"HOME": str(home), "PATH": SYSTEM_PATH, "PREFIX": exported},
+                                     env={"HOME": str(home), "PATH": SYSTEM_PATH, "PREFIX": exported,
+                                          "PROFILE": "callers profile", "ARGS": "callers args"},
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 self.assertEqual(ran.returncode, 0, self.combined_output(ran))
-                return ran.stdout.splitlines()
+                lines = ran.stdout.splitlines()
+                # No command-line variable is handed down to a make below this one.
+                self.assertTrue(lines[3].startswith("MAKEFLAGS="), lines)
+                for name in ("PREFIX", "PROFILE", "ARGS"):
+                    self.assertNotIn(f"{name}=", lines[3][len("MAKEFLAGS="):])
+                return lines[:3] + lines[4:]
 
+            kept = [f"PREFIX={exported}", "PROFILE=callers profile", "ARGS=callers args"]
             for target, flag in (("install", []), ("dry-run", ["--dry-run"]), ("check", ["--check"])):
                 with self.subTest(target=target):
-                    self.assertEqual(through_make(target), [f"PREFIX={exported}", *flag])
+                    self.assertEqual(through_make(target), [*kept, *flag])
                     self.assertEqual(through_make(target, "PREFIX=/command line"),
-                                     ["PREFIX=unset", *flag, "--prefix=/command line"])
+                                     ["PREFIX=unset", *kept[1:], *flag, "--prefix=/command line"])
+                    self.assertEqual(through_make(target, "PROFILE=minimal", "ARGS=-y --verify"),
+                                     [kept[0], "PROFILE=unset", "ARGS=unset", *flag, "minimal", "-y", "--verify"])
             self.assertFalse(canary.exists(), "make expanded an environment value")
 
-    def test_install_refuses_a_prefix_made_only_of_spaces(self) -> None:
+    def test_install_refuses_a_prefix_made_only_of_whitespace(self) -> None:
         with tempfile.TemporaryDirectory(prefix="installer-blank-") as temp_dir:
             home = Path(temp_dir).resolve()
             for arguments in (["--prefix= "], ["--prefix", "  "], ["--prefix=\t"]):
