@@ -1,0 +1,34 @@
+{
+  "added_constants": [],
+  "added_constants_are_pure_literals": true,
+  "added_definitions": [],
+  "changed": [
+    "partition_units"
+  ],
+  "helper_reach_changed_or_added": [],
+  "helper_reach_same_set": true,
+  "helper_reaches": [
+    "CaptureError",
+    "native_archive_members"
+  ],
+  "helper_uses_from_worker": [
+    "native_archive_members"
+  ],
+  "imports_identical": true,
+  "new": {
+    "bytes": 339467,
+    "sha256": "142996db8c911813330ad174917635d7899d2b1cdb835f3d87fe528e74b90e92",
+    "top_level_names": 166
+  },
+  "old": {
+    "bytes": 338309,
+    "sha256": "a68531d2a5061bd66d7bce119fdf89c2eada09d1374de6c291edda206371cf3f",
+    "top_level_names": 166
+  },
+  "other_module_level_statements": [
+    "Expr",
+    "If"
+  ],
+  "other_module_level_statements_identical": true,
+  "removed": []
+}

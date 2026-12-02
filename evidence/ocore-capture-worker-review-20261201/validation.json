@@ -1,0 +1,220 @@
+{
+  "schema": "ostadix.capture-worker-review/v1",
+  "recorded": "2026-12-01",
+  "commits": {
+    "base": "b125854a7f98ec797881bbefe43fd6230458c74a",
+    "refusal_and_tests": "9edba90c2fc3e10e3da519c6c33e06f9983c3ed7",
+    "pins": "08cd09186bd03ecb490a1a698bb7f4de04e38161",
+    "worker_change_under_review": "3e4141c452fd5f7ad7aaaf52593b7f1d3b9868af",
+    "last_pinned_worker_commit": "c0b02c326b2329a95ba52447c7180bc93957cd57",
+    "two_more_suites_in_ci": "8acb112471c48461b33ab541272c88a84636355c"
+  },
+  "environment": {
+    "host": "Linux 7.0.0-44-generic x86_64",
+    "cpu": "Intel Core i7-6800K",
+    "python": "Python 3.14.4",
+    "fixture_frontend": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "dpkg_source": "Debian dpkg-source version 1.23.7",
+    "git": "git version 2.53.0",
+    "lld": "Ubuntu LLD 21.1.8",
+    "execution": "x86-64 native host; no lowered runtime was built or executed; nothing was run on AArch64 or RV64"
+  },
+  "identities": {
+    "worker_last_pinned": {
+      "commit": "c0b02c32",
+      "bytes": 261585,
+      "sha256": "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a"
+    },
+    "worker_left_by_3e4141c4": {
+      "commit": "3e4141c4",
+      "bytes": 338309,
+      "sha256": "a68531d2a5061bd66d7bce119fdf89c2eada09d1374de6c291edda206371cf3f",
+      "pinned_anywhere": false
+    },
+    "worker_with_refusal": {
+      "bytes": 339467,
+      "sha256": "142996db8c911813330ad174917635d7899d2b1cdb835f3d87fe528e74b90e92"
+    },
+    "producer_registry": {
+      "before_3e4141c4": "62d74350f9b97db882f96ccb04fb985ff519e45d648b2f977664c2e631ff4052",
+      "current": "abc0b5063264ffcbc58b29a4d58e9df721c5c8874f438b81bf77d498277ce962"
+    },
+    "musl_inventory_helper": {
+      "before": "66aa0554fcb6ad2672fa81c1895d3cc08a17496208c12f5a4ac68880963ac2e5",
+      "current": "bc179ea52630ad8c3c527f61e59ce16037617b7eac6772db8587fc02f77a1770"
+    },
+    "ci_source_pins": {
+      "tests/test_ocore_runtime_capture_link_maps.py": "7558a1a8eae0ba5797a7013335e510857de9175fb7e4f8277732d1a12f2e5c3c",
+      "tests/test_ocore_runtime_capture_stdin.py": "15a89afc54a4fe4006b53acf93dadc2c9f92739493be13bed9d0bf322a9458a9",
+      "tests/test_ocore_debian_source_origin.py": "fae1cc4f5acd4b8888cb4eece89eac939dc7d2c60bc72f40c487e780a09a3009",
+      "scripts/ocore_runtime_capture.py": "142996db8c911813330ad174917635d7899d2b1cdb835f3d87fe528e74b90e92",
+      "scripts/ocore_producer_registry.json": "abc0b5063264ffcbc58b29a4d58e9df721c5c8874f438b81bf77d498277ce962",
+      "tests/test_ocore_original_archive_pax_comments.py": "37d19461b73c7ece213759e66381068474b37d1aeeb2109d7f0762b4e070d0ac"
+    }
+  },
+  "review_of_3e4141c4": {
+    "read": "every hunk of git diff c0b02c32 3e4141c4 -- scripts/ocore_runtime_capture.py, and the registry change",
+    "structure": "structure-before-to-after-3e4141c4.json",
+    "finding": {
+      "summary": "a journal unit with no IR that carries representation, configured_assembly or the identity capture_policy met a required unit without being carried or verified by a report for a recipe that selects no assembly policy",
+      "reachable_from_worker_written_journal_without_the_policy": false,
+      "experiment": [
+        "experiment-before-3e4141c4.json",
+        "experiment-after-3e4141c4.json",
+        "experiment-with-the-refusal.json"
+      ]
+    }
+  },
+  "new_tests": {
+    "file": "tools/ocore-runtime/test_capture.py",
+    "names": [
+      "test_journal_unit_without_a_carried_representation_cannot_meet_a_requirement",
+      "test_journal_unit_reusing_a_carried_unit_id_is_refused"
+    ],
+    "on_worker_left_by_3e4141c4": {
+      "ran": 2,
+      "failures": 5,
+      "note": "four subtests of the first test and the second test"
+    },
+    "on_worker_with_refusal": {
+      "ran": 2,
+      "failures": 0
+    }
+  },
+  "commands": [
+    {
+      "what": "CI step: complete-source inventory worker and recipe bindings",
+      "command": "unittest discover tools/ocore-runtime/libc test_*.py, with the step's own gate",
+      "ran": 17,
+      "result": "pass"
+    },
+    {
+      "what": "CI step: capture-only original assembly action evidence",
+      "command": "tests.test_ocore_runtime_capture_assembly_action, with the step's own gate of exactly 33",
+      "ran": 33,
+      "result": "pass"
+    },
+    {
+      "what": "CI step: generic original archive source origin fixtures",
+      "command": "tests.test_ocore_original_archive_origin, with the step's own gate of exactly 16",
+      "ran": 16,
+      "result": "pass"
+    },
+    {
+      "what": "CI step: all62 native link stdin Debian and PAX comment fixtures",
+      "command": "the step's script extracted from the edited workflow, python3 -I -B, numeric run identity supplied",
+      "ran": 62,
+      "result": "pass",
+      "summary": {
+        "passed": true,
+        "errors": [],
+        "retention_errors": []
+      }
+    },
+    {
+      "what": "capture suite",
+      "command": "RUSTUP_TOOLCHAIN=1.97.1 python3 -B tools/ocore-runtime/test_capture.py -v",
+      "ran": 49,
+      "result": "pass"
+    },
+    {
+      "what": "identity-assembly suite (not run by CI before this change)",
+      "command": "python3 -B -m unittest -v tests.test_ocore_identity_assembly_capture",
+      "ran": 31,
+      "result": "pass"
+    },
+    {
+      "what": "held mixed-capture suite (not run by CI before this change)",
+      "command": "python3 -B -m unittest -v tests.test_ocore_held_mixed_capture_verifier",
+      "ran": 16,
+      "result": "pass"
+    },
+    {
+      "what": "link maps",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_link_maps",
+      "ran": 15,
+      "result": "pass"
+    },
+    {
+      "what": "stdin",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_stdin",
+      "ran": 14,
+      "result": "pass"
+    },
+    {
+      "what": "Cargo parent",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_cargo_parent",
+      "ran": 31,
+      "result": "pass"
+    },
+    {
+      "what": "ownership",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_ownership",
+      "ran": 16,
+      "result": "pass"
+    },
+    {
+      "what": "PAX comments",
+      "command": "python3 -B -m unittest -v tests.test_ocore_original_archive_pax_comments",
+      "ran": 8,
+      "result": "pass"
+    },
+    {
+      "what": "provider sources",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime -p test_provider_sources.py -v",
+      "ran": 7,
+      "result": "pass"
+    },
+    {
+      "what": "Rust build inventory",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime/rust -p test_build_inventory.py -v",
+      "ran": 17,
+      "result": "pass"
+    },
+    {
+      "what": "Rust stage roles",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime/rust -p test_stage_roles.py -v",
+      "ran": 9,
+      "result": "pass"
+    },
+    {
+      "what": "Rust Cargo observer",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime/rust -p test_observe_cargo.py -v",
+      "ran": 33,
+      "result": "pass"
+    },
+    {
+      "what": "olangc unit tests with the worker embedded",
+      "command": "cargo +1.97.1 test --locked --package o-lang --bin olangc",
+      "ran": 401,
+      "passed": 400,
+      "ignored": 1,
+      "result": "pass",
+      "note": "run on the working tree before the pins were committed; the worker bytes were already the committed ones and no Rust source changed afterwards"
+    },
+    {
+      "what": "contract-surface unit tests",
+      "command": "python3 -m unittest tests.test_contract_surfaces tests.test_local_ci_posture tests.test_commit_authors tests.test_architecture_boundaries tests.test_governance_surfaces tests.test_ci_nix_profile",
+      "ran": 255,
+      "result": "pass"
+    },
+    {
+      "what": "policy checks",
+      "command": "local_ci_posture baseline; contract_surfaces validate; check_architecture_boundaries; check_language_sources validate; render_docs check; check_commit_authors",
+      "result": "pass"
+    }
+  ],
+  "not_run_or_not_established": [
+    "the identity-assembly capture route is not qualified; the fresh native build and oracle execution that 3e4141c4 left pending are still pending",
+    "no CI step ran tests/test_ocore_identity_assembly_capture.py or tests/test_ocore_held_mixed_capture_verifier.py; this change adds them to the ocore-qemu job, which has not yet run with them",
+    "the ocore-qemu CI job has not run since the worker changed; only the steps listed were run locally",
+    "tests/test_ocore_runtime_capture_rust_cgu.py needs CI-prepared toolchain variables and was not run in that configuration",
+    "tests/test_ocore_general_order_bridge.py and tests/test_ocore_rust_native_byte_edges.py fail on stale pins of other bytes, are not run by CI and were left unchanged",
+    "nothing was run on AArch64 or RV64"
+  ],
+  "independent_review": {
+    "of_3e4141c4_worker_change": "made here, by someone other than that change's author",
+    "of_the_refusal_tests_and_pins": "pending; the pull request is held until a separate reviewer has rerun the experiment and read the change"
+  }
+}

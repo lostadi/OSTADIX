@@ -1,0 +1,154 @@
+{
+  "real_session": {
+    "edit": {
+      "source": "one.c",
+      "unit_keys_after": [
+        "dependencies",
+        "frontend_version",
+        "id",
+        "kind",
+        "producer",
+        "replay_argv",
+        "replay_exit_code",
+        "representation",
+        "source"
+      ],
+      "unit_keys_before": [
+        "dependencies",
+        "frontend_version",
+        "id",
+        "ir",
+        "kind",
+        "producer",
+        "replay_argv",
+        "replay_exit_code",
+        "source"
+      ]
+    },
+    "rebuilt_report": {
+      "capture_complete": false,
+      "edited_unit_in_lowering_unit_ids": false,
+      "edited_unit_in_report_units": false,
+      "failed_required_units": [
+        "c",
+        "all-c"
+      ],
+      "issues": [
+        "required unit incomplete: all-c (one.c)",
+        "required unit incomplete: c (one.c)"
+      ],
+      "required_units": [
+        {
+          "captured_unit_ids": [],
+          "complete": false,
+          "id": "c"
+        },
+        {
+          "captured_unit_ids": [
+            "<other unit>"
+          ],
+          "complete": true,
+          "id": "cpp"
+        },
+        {
+          "captured_unit_ids": [],
+          "complete": false,
+          "id": "all-c"
+        },
+        {
+          "captured_unit_ids": [
+            "<other unit>"
+          ],
+          "complete": true,
+          "id": "all-cpp"
+        }
+      ],
+      "unit_inventory_complete": true,
+      "unit_roles_complete": true
+    },
+    "unedited_capture": {
+      "capture_complete": true,
+      "capture_exit": 0,
+      "failed_required_units": [],
+      "lowering_unit_ids": 2,
+      "schema": "ocore-runtime-capture-v1",
+      "units": 2
+    },
+    "verify_partition": {
+      "refused": "reconstructed source/unit partition is incomplete: required unit incomplete: all-c (one.c); required unit incomplete: c (one.c)"
+    }
+  },
+  "synthetic": {
+    "A unit with ir": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "B unit with no ir and no new key": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [],
+      "required_complete": false,
+      "roles_complete": true,
+      "units_the_report_would_carry": []
+    },
+    "C unit with no ir, representation=llvm": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [],
+      "required_complete": false,
+      "roles_complete": true,
+      "units_the_report_would_carry": []
+    },
+    "D unit with no ir, configured_assembly key": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [],
+      "required_complete": false,
+      "roles_complete": true,
+      "units_the_report_would_carry": []
+    },
+    "E same id: ir unit in e1, keyed no-ir unit in e2": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "F same id: keyed no-ir unit in e1, ir unit in e2": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    }
+  },
+  "worker": {
+    "bytes": 261585,
+    "label": "before-3e4141c4",
+    "sha256": "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a"
+  }
+}

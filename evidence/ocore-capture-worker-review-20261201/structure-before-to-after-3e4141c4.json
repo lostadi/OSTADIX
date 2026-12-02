@@ -1,0 +1,79 @@
+{
+  "added_constants": [
+    "HELD_MIXED_CONTEXT_SCHEMA",
+    "HELD_MIXED_VERIFICATION_SCHEMA",
+    "IDENTITY_ASSEMBLY_FORMAT",
+    "IDENTITY_ASSEMBLY_POLICY",
+    "MIXED_REPORT_SCHEMA",
+    "_HELD_MIXED_ROLES"
+  ],
+  "added_constants_are_pure_literals": true,
+  "added_definitions": [
+    "_MixedHeldInputs",
+    "_identity_after",
+    "_identity_before",
+    "_identity_command",
+    "_identity_consumed",
+    "_identity_elf",
+    "_identity_original_terminal",
+    "_identity_pin",
+    "_identity_record_equal",
+    "_identity_required_delivery_refusal",
+    "_identity_run",
+    "_identity_source",
+    "_mixed_json",
+    "_mixed_native",
+    "_mixed_pin",
+    "_mixed_protected_paths",
+    "_mixed_publish_receipt",
+    "_mixed_unit_disposition",
+    "_reconstruct_held_mixed_capture",
+    "capture_report_schema",
+    "captured_producer_unit",
+    "captured_unit_target",
+    "identity_assembly_policy",
+    "is_identity_assembly_unit",
+    "reconstruct_identity_assembly_unit",
+    "retain_identity_assembly_refusal_units",
+    "verify_held_mixed_report",
+    "verify_held_mixed_report_cli",
+    "verify_identity_assembly_unit"
+  ],
+  "changed": [
+    "REGISTERED_PRODUCER_REGISTRY_SHA256",
+    "_assembly_capture_object_options",
+    "check_requirements",
+    "compiler",
+    "main",
+    "make_report",
+    "partition_units",
+    "validate_recipe",
+    "verify_report"
+  ],
+  "helper_reach_changed_or_added": [],
+  "helper_reach_same_set": true,
+  "helper_reaches": [
+    "CaptureError",
+    "native_archive_members"
+  ],
+  "helper_uses_from_worker": [
+    "native_archive_members"
+  ],
+  "imports_identical": true,
+  "new": {
+    "bytes": 338309,
+    "sha256": "a68531d2a5061bd66d7bce119fdf89c2eada09d1374de6c291edda206371cf3f",
+    "top_level_names": 166
+  },
+  "old": {
+    "bytes": 261585,
+    "sha256": "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a",
+    "top_level_names": 131
+  },
+  "other_module_level_statements": [
+    "Expr",
+    "If"
+  ],
+  "other_module_level_statements_identical": true,
+  "removed": []
+}
