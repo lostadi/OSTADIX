@@ -1,0 +1,46 @@
+{
+  "code_that_runs_when_added_or_changed_definitions_execute": {},
+  "definitions": {
+    "added": [],
+    "changed": [
+      "partition_units"
+    ],
+    "removed": []
+  },
+  "helper": {
+    "names_used_by_pattern": [
+      "native_archive_members"
+    ],
+    "other_lines_that_mention_the_worker": [
+      "worker = Path(session[\"capture_worker\"][\"artifact\"][\"path\"])",
+      "if info(worker)[\"sha256\"] not in WORKER_SHAS or info(worker) != session[\"capture_worker\"][\"artifact\"]:",
+      "raise InventoryError(\"immutable source capture worker provenance differs\")",
+      "scope = {\"__name__\": \"ocore_musl_source_inventory\", \"__file__\": str(worker)}",
+      "exec(compile(worker.read_bytes(), str(worker), \"exec\"), scope)",
+      "session, worker = load_worker(capture)"
+    ],
+    "reach_is_the_same_set": true,
+    "reached_names_that_changed_or_are_new": [],
+    "reaches": [
+      "CaptureError",
+      "native_archive_members"
+    ]
+  },
+  "new": {
+    "bytes": 339964,
+    "module_level_statements": 186,
+    "sha256": "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56"
+  },
+  "old": {
+    "bytes": 338309,
+    "module_level_statements": 186,
+    "sha256": "a68531d2a5061bd66d7bce119fdf89c2eada09d1374de6c291edda206371cf3f"
+  },
+  "other_module_level_statements": {
+    "added": [],
+    "added_are_literal_assignments_to_plain_names": true,
+    "imports_identical": true,
+    "names_they_assign": [],
+    "removed": []
+  }
+}
