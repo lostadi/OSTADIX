@@ -1150,11 +1150,72 @@ class SetupScriptTests(unittest.TestCase):
                     self.assertEqual(direct.returncode, 2, self.combined_output(direct))
                     self.assertIn("--env-file requires a path", direct.stderr)
                     self.assertNotIn("are test-only and require --dry-run", direct.stderr)
-            # A path that really starts with a dash is still reachable.
-            dashed = subprocess.run([str(PROJECT_ROOT / "install"), "minimal", f"--env-file={home}/-env.sh", "--dry-run"],
-                                    env=env, cwd=PROJECT_ROOT, text=True, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, check=False, timeout=60)
-            self.assertEqual(dashed.returncode, 0, self.combined_output(dashed))
+            # A name that really starts with a dash is still reachable, as the
+            # refusal says: relative after =, written with ./, or absolute.
+            for spelling, shown in (("--env-file=-env.sh", "./-env.sh"), ("--env-file=./-env.sh", "./-env.sh"),
+                                    (f"--env-file={home}/-env.sh", f"{home}/-env.sh")):
+                with self.subTest(spelling=spelling):
+                    dashed = subprocess.run([str(PROJECT_ROOT / "install"), "minimal", spelling, "--dry-run"],
+                                            env=env, cwd=PROJECT_ROOT, text=True, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE, check=False, timeout=60)
+                    self.assertEqual(dashed.returncode, 0, self.combined_output(dashed))
+                    self.assertIn(f"[DRY] write managed environment file: {shown}\n", dashed.stdout)
+                    self.assertFalse((PROJECT_ROOT / "-env.sh").exists())
+            self.assertEqual(sorted(path.name for path in home.iterdir()), [])
+
+    def test_make_keeps_its_own_variables_and_passes_an_environment_prefix_on(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer-own-") as temp_dir:
+            home = Path(temp_dir).resolve()
+            canary = home / "canary"
+            run_make, _ = self.make_runner(home)
+            # The names the Makefile defines for itself cannot be replaced from
+            # the command line, so neither the arguments nor the line-break
+            # check can be switched off that way.
+            for override in ("INSTALL_ARGS=--version", f"PROFILE_TEXT=$(shell touch {canary})", "ARGS_TEXT=full",
+                             "PREFIX_TEXT=/elsewhere", "PREFIX_GIVEN=yes", "cli_only=full"):
+                with self.subTest(override=override):
+                    planned = run_make("-n", "dry-run", override)
+                    self.assertEqual((planned.returncode, planned.stdout.split()), (0, ["./install", "--dry-run"]))
+                    self.assertFalse(canary.exists(), "make evaluated a replacement for one of its own variables")
+            refused = run_make("-i", "dry-run", "line_break=ZZ", f"PROFILE=x\ntouch {canary} #")
+            self.assertEqual(refused.returncode, 2, self.combined_output(refused))
+            self.assertIn("cannot contain a line break", refused.stderr)
+            self.assertFalse(canary.exists())
+            # A stand-in installer shows what make hands on. An exported PREFIX
+            # arrives unchanged and unexpanded, as Termux needs; a PREFIX given
+            # on the command line is an argument and is kept out of the environment.
+            wrapper = home / "wrapper"
+            wrapper.mkdir()
+            shutil.copy2(PROJECT_ROOT / "Makefile", wrapper / "Makefile")
+            stub = wrapper / "install"
+            stub.write_text('#!/bin/sh\nprintf \'%s\\n\' "PREFIX=${PREFIX-unset}" "$@"\n', encoding="utf-8")
+            stub.chmod(0o755)
+            make = shutil.which("make", path=SYSTEM_PATH)
+            exported = f"/callers own/usr $HOME $(shell touch {canary})"
+
+            def through_make(*arguments: str) -> list[str]:
+                ran = subprocess.run([make, "-s", "-C", str(wrapper), *arguments], text=True, check=False, timeout=60,
+                                     env={"HOME": str(home), "PATH": SYSTEM_PATH, "PREFIX": exported},
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                self.assertEqual(ran.returncode, 0, self.combined_output(ran))
+                return ran.stdout.splitlines()
+
+            for target, flag in (("install", []), ("dry-run", ["--dry-run"]), ("check", ["--check"])):
+                with self.subTest(target=target):
+                    self.assertEqual(through_make(target), [f"PREFIX={exported}", *flag])
+                    self.assertEqual(through_make(target, "PREFIX=/command line"),
+                                     ["PREFIX=unset", *flag, "--prefix=/command line"])
+            self.assertFalse(canary.exists(), "make expanded an environment value")
+
+    def test_install_refuses_a_prefix_made_only_of_spaces(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="installer-blank-") as temp_dir:
+            home = Path(temp_dir).resolve()
+            for arguments in (["--prefix= "], ["--prefix", "  "], ["--prefix=\t"]):
+                with self.subTest(arguments=arguments):
+                    result = self.run_setup("minimal", *arguments, "--dry-run", home=home,
+                                            entrypoint=PROJECT_ROOT / "install")
+                    self.assertEqual(result.returncode, 2, self.combined_output(result))
+                    self.assertIn("--prefix requires a directory", result.stderr)
             self.assertEqual(sorted(path.name for path in home.iterdir()), [])
 
     def test_make_passes_an_empty_prefix_on_so_the_installer_refuses_it(self) -> None:

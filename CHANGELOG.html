@@ -64,7 +64,8 @@ text as single-quoted words; <code>ARGS</code> splits on whitespace. It refuses 
 that contains a line break, passes an empty <code>PREFIX=</code> on for the installer
 to refuse, and puts <code>--dry-run</code> or <code>--check</code> first so that an option left
 without its value cannot take the flag instead. <code>./install</code> leaves a
-<code>PREFIX</code> variable exported in the caller&#39;s environment untouched.
+<code>PREFIX</code> variable exported in the caller&#39;s environment untouched, and
+<code>make</code> passes it on unless <code>PREFIX</code> is also given on its command line.
 A mistyped profile now names the valid profiles. Every existing
 <code>./setup.sh</code> form behaves as before, and tests compare the two entry points.</p>
 </li>

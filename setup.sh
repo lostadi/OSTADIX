@@ -182,11 +182,11 @@ while [[ $# -gt 0 ]]; do
     --no-env) WRITE_ENV=false; shift ;;
     --persist-env) PERSIST_ENV=true; shift ;;
     --prefix)
-      [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { echo "Error: --prefix requires a directory (use ./-name or --prefix=-name for a name that starts with a dash)" >&2; usage 2; }
+      [[ $# -ge 2 && -n "${2//[[:space:]]/}" && "$2" != -* ]] || { echo "Error: --prefix requires a directory (use ./-name or --prefix=-name for a name that starts with a dash)" >&2; usage 2; }
       INSTALL_PREFIX="$2"
       shift 2
       ;;
-    --prefix=*) INSTALL_PREFIX="${1#*=}"; [[ -n "$INSTALL_PREFIX" ]] || { echo "Error: --prefix requires a directory" >&2; usage 2; }; shift ;;
+    --prefix=*) INSTALL_PREFIX="${1#*=}"; [[ -n "${INSTALL_PREFIX//[[:space:]]/}" ]] || { echo "Error: --prefix requires a directory" >&2; usage 2; }; shift ;;
     --user) USER_INSTALL=true; shift ;;
     --no-local-bins|--no-wrappers) INSTALL_LOCAL_BINS=false; shift ;;
     --no-mcp) INSTALL_MCP=false; shift ;;
@@ -247,6 +247,9 @@ absolute_user_path() {
 if $ENV_FILE_GIVEN; then
   ENV_FILE="$(absolute_user_path --env-file "$ENV_FILE")" || exit 2
 fi
+# A relative name that starts with a dash would be read as an option by the
+# tools this path is handed to later. ./-name is the same file.
+[[ "$ENV_FILE" != -* ]] || ENV_FILE="./$ENV_FILE"
 
 if $USER_INSTALL && [[ -n "$INSTALL_PREFIX" ]]; then
   echo "Error: --user and --prefix are mutually exclusive" >&2

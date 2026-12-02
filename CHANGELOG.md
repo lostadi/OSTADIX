@@ -67,7 +67,8 @@ Package SemVer is only one of the independent coordinates documented in
   that contains a line break, passes an empty `PREFIX=` on for the installer
   to refuse, and puts `--dry-run` or `--check` first so that an option left
   without its value cannot take the flag instead. `./install` leaves a
-  `PREFIX` variable exported in the caller's environment untouched.
+  `PREFIX` variable exported in the caller's environment untouched, and
+  `make` passes it on unless `PREFIX` is also given on its command line.
   A mistyped profile now names the valid profiles. Every existing
   `./setup.sh` form behaves as before, and tests compare the two entry points.
 - `.oc` MIR has a serialized, verified input form. `ocorec --emit mir-file`
