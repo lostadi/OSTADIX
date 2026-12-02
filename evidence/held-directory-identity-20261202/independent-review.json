@@ -1,0 +1,83 @@
+{
+  "schema": "ostadix.independent-review/v1",
+  "recorded": "2026-12-02",
+  "subject": "One comparison in crates/ostadix-api/src/ocore/driver/configured_assembly.rs (Held::directory) and its regression test",
+  "how": "Two separate reviewer sessions were given the uncommitted diff, two prebuilt test binaries (the production comparison as it was, and as changed) and a counting script. They were not given a conclusion. One was asked what the check guarantees before and after; the other was asked about the regression test and what else depends on the changed bytes. Neither could edit the worktree.",
+  "rounds": [
+    {
+      "round": 1,
+      "reviewed": {"base": "0196e2e9", "state": "uncommitted diff, 64-round test without a check that the helper thread ran"},
+      "outcome": "No blocker and no major finding. Three minor findings and four notes. All three minor findings and one note were applied; the result was checked by tests and measurements, not by a further reviewer.",
+      "reviewers": [
+        {
+          "lens": "what the check guarantees",
+          "verdict": "merge",
+          "summary": "Before the change, each directory row was checked once: the held descriptor's metadata against the name's, on device, inode, mode, user, group, link count, size and both timestamps, and both had to be directories. A directory row's recorded metadata is used afterwards only by the postguard, which compares device, inode, mode, user and group. It is never serialised. The six further fields therefore covered only the few microseconds between the two reads; the same change made just after the second read was always accepted. After the change the check is the postguard's comparison at that instant. A directory replaced by another directory, replaced by a symbolic link to itself, or left with a changed mode is still refused; the reviewer demonstrated each in a private build with a hook between the two reads. The change newly accepts only changes inside that window that touch link count, size or timestamps: entries added or removed, a timestamp update, a mode or owner changed and restored, a rename away and back. In each the name still reaches the same held directory with the same mode and owner. Regular-file inputs keep full equality. No other code in the crate holds directories with a full-metadata comparison.",
+          "findings": [
+            {
+              "severity": "minor",
+              "title": "The comment named only entries coming and going, and said link count and size change when they only may",
+              "resolution": "Applied. The comment now says: adding or removing an entry, or anything else that touches only a directory's link count, size or timestamps, does not change which directory it is."
+            },
+            {
+              "severity": "minor",
+              "title": "The regression test could pass without its helper thread ever running",
+              "resolution": "Applied. See the same finding from the other reviewer."
+            },
+            {
+              "severity": "note",
+              "title": "The per-row checks run at different moments, so an ancestor could be swapped for a link to its renamed self after its own row was checked",
+              "resolution": "Not changed. This was so before the change and is so after it. Every child is opened through its parent's held descriptor without following links, and the postguard refuses a swap that is still in place when it runs. The reviewer read this from the code and did not demonstrate it. It is recorded here as a property of the existing design."
+            },
+            {
+              "severity": "note",
+              "title": "The reviewing environment had a umask of 0000, so a mode test that sets 0777 changes nothing",
+              "resolution": "No change needed. Recorded for whoever writes mode tests for this code."
+            }
+          ]
+        },
+        {
+          "lens": "the regression test and wider effect",
+          "verdict": "merge after fixes",
+          "summary": "The new test failed on every run of the binary without the change and passed on every run with it, alone and under load. With the change the existing tests of the module did not fail in 300 runs; without it they failed in 24 of 300. Nothing else in the repository pins the old bytes or expects the old refusal: the refusal text appears once, no digest of the file or of the generated-runtime source set is recorded, and the documentation does not describe the comparison. rustfmt, clippy for the crate and the crate's library tests (1955 passed) all succeeded. The diff contains nothing that should not be published.",
+          "findings": [
+            {
+              "severity": "minor",
+              "title": "If the helper thread stops early the test passes without exercising anything",
+              "detail": "The reviewer showed it: with the sibling directory created beforehand, the binary without the change passed six runs of six.",
+              "resolution": "Applied. The test removes a leftover sibling first, waits until the helper has completed a cycle, records any helper error and asserts there was none, and asserts that the helper completed at least one cycle during the rounds. Rechecked: with a leftover sibling directory the binary without the change now fails six runs of six, and with a regular file at the sibling path the test fails with the helper's error."
+            },
+            {
+              "severity": "minor",
+              "title": "A panic inside the thread scope would leave the helper running and hang the test",
+              "resolution": "Applied. The stop flag is set by a guard's Drop at every exit from the scope closure. The reviewer derived this from the code and did not run it; the applied guard was not exercised by a panic either."
+            },
+            {
+              "severity": "note",
+              "title": "Sixty-four rounds take about seven to nine seconds on a disk-backed temporary directory",
+              "detail": "Without the change the first failure came in rounds 0 to 6 in thirty samples.",
+              "resolution": "Applied. The test now runs 32 rounds."
+            },
+            {
+              "severity": "note",
+              "title": "One failure of the existing tests appeared as a different assertion",
+              "detail": "A refusal test asserts on its expected message without printing the one it received.",
+              "resolution": "Not changed. It supports the diagnosis; printing the received message in those tests is left as a possible improvement."
+            },
+            {
+              "severity": "note",
+              "title": "Nothing else depends on the changed bytes or behaviour",
+              "resolution": "No change needed."
+            }
+          ]
+        }
+      ],
+      "not_checked": [
+        "File systems other than tmpfs and ext4, and systems other than Linux.",
+        "That a generated runtime embedding this file still builds and runs. Only the library, the olangc and ocorec tests, clippy for the workspace and the Rust 1.93.1 check were run.",
+        "Whether the changed code observes a changed link count or timestamp between its two reads during the new test. This is inferred from the binary without the change failing every run.",
+        "The test as committed (32 rounds, helper checks, stop guard) was measured by its author only."
+      ]
+    }
+  ]
+}

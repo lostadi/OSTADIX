@@ -1,0 +1,35 @@
+{
+  "schema": "ostadix.held-directory-identity-measurements/v1",
+  "recorded": "2026-12-02",
+  "host": {
+    "isa": "x86-64",
+    "kernel": "Linux 7.0.0-44-generic",
+    "logical_cpus": 12,
+    "temporary_directory": "tmpfs",
+    "rust": "1.97.1",
+    "profile": "debug test binary of the ostadix-api library"
+  },
+  "what_is_counted": "A run is one execution of the test binary filtered to ocore::driver::configured_assembly. A failing run is one that does not print 'test result: ok'. Both binaries are built from the same tree and contain the same tests; 'before' has the production comparison as it was at 0196e2e9, 'after' has the comparison of this change.",
+  "by_the_author": [
+    {"binary": "before", "tests": "the 15 tests that existed, new test skipped", "runs": 300, "failing_runs": 18, "messages": {"physical directory held/named identity differs": 18}},
+    {"binary": "before", "tests": "the new test alone", "runs": 40, "failing_runs": 40, "messages": {"physical directory held/named identity differs": 40}},
+    {"binary": "after", "tests": "all 16 tests", "runs": 300, "failing_runs": 0},
+    {"binary": "after", "tests": "the new test alone", "runs": 100, "failing_runs": 0},
+    {"binary": "before", "tests": "the new test alone, with a leftover sibling directory created before the run", "runs": 6, "failing_runs": 6, "note": "The test removes a leftover sibling before it starts, so it cannot pass without exercising the race."},
+    {"binary": "after", "tests": "the new test alone, with a regular file at the sibling path", "runs": 1, "failing_runs": 1, "note": "The helper cannot create its directory; the test fails with the helper's error instead of passing."}
+  ],
+  "earlier_build_of_the_same_comparison": [
+    {"binary": "before", "tests": "the 15 tests that existed", "runs": 300, "failing_runs": 27, "messages": {"physical directory held/named identity differs": 26, "another assertion": 1}, "note": "First measurement, before the review. The one other assertion is a refusal test that expects a different message and received this one."}
+  ],
+  "by_the_test_reviewer": [
+    {"binary": "before", "tests": "the 15 tests that existed", "runs": 300, "failing_runs": 24, "messages": {"physical directory held/named identity differs": 22, "another assertion": 2}},
+    {"binary": "after", "tests": "the 15 tests that existed", "runs": 300, "failing_runs": 0},
+    {"binary": "before", "tests": "the new test alone", "runs": 100, "failing_runs": 100},
+    {"binary": "after", "tests": "the new test alone", "runs": 100, "failing_runs": 0},
+    {"binary": "after", "tests": "all 16 tests, six copies in parallel", "runs": 300, "failing_runs": 0},
+    {"binary": "after", "tests": "all 16 tests, temporary directory on an ext4 disk", "runs": 100, "failing_runs": 0},
+    {"binary": "before", "tests": "the new test alone, temporary directory on an ext4 disk", "runs": 50, "failing_runs": 50},
+    {"binary": "after", "tests": "all 16 tests, another process creating and removing entries in the temporary directory", "runs": 150, "failing_runs": 0}
+  ],
+  "note": "The reviewers measured the test as it was before their suggestions were applied (64 rounds, no check that the helper ran). The author's figures are for the test as committed (32 rounds)."
+}
