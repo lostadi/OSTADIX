@@ -3784,6 +3784,18 @@ The parser recognizes backslash escapes for literal O openers, closers, and
 splices. Inside a Bash block, write `\$PATH` when you want the backend to
 receive the literal shell expression `$PATH` rather than an O-level splice.
 
+Typed expressions and calls may nest inside one another at most 128 levels
+deep. A typed expression inside a typed expression is two levels, and so is a
+call inside a call or one inside the other; a `let` adds no level. A deeper
+source is refused with a parse error that names the line. The bound exists
+because the parser and the passes that walk its tree descend once per level:
+without it, a small source nested several hundred to about ten thousand
+levels deep, depending on the build, the thread and the shape, overflowed the
+stack and aborted the process instead of reporting an error. The bound covers
+nesting in one
+source text. It does not bound how deeply a running program re-enters the
+evaluator, or how long an adversarial source takes to parse.
+
 #### Aliases
 
 | Alias | Canonical language |

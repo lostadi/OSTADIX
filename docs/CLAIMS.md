@@ -418,9 +418,14 @@
 - The bounded direct-node transport uses synchronous TCP with TLS 1.3-only
   mutual X.509 authentication, a pinned CA and server name, required client
   certificate/key, and version-specific ALPN. It has no plaintext, 0-RTT, or
-  post-negotiation downgrade path. Canonical-CBOR frames are limited to 2 MiB;
-  operation source to 1 MiB; result payload to 768 KiB; connect/handshake to 10
-  seconds; and I/O to 60 seconds by default.
+  post-negotiation downgrade path. Canonical-CBOR frames are limited to 2 MiB
+  and 64 levels of nesting; operation source to 1 MiB and 128 levels of
+  nested typed expressions and calls; result payload to 768 KiB and 56
+  levels; connect/handshake to 10 seconds; and I/O to 60 seconds by default.
+  The nesting limits stop a peer's source or frame from overflowing the stack
+  while it is parsed or read. They do not stop a program the node then runs
+  from aborting it with a much deeper returned value or with recursive
+  evaluation callbacks; those paths are open.
   The embedding `o-node` process is not treated as the O backend proxy: doctor
   and serve resolve a native `ostadix-evaluator`/sibling O or an explicit
   `--runtime-binary`, reject script dispatchers, and bind that exact executable

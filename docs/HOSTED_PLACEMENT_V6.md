@@ -518,8 +518,37 @@ dispatchers are rejected. Each operation's admission opens, hashes, and retains
 the selected evaluator and its exact backend executable set rather than binding
 the embedding `o-node` executable.
 
-Control messages are canonical CBOR with a 2 MiB frame maximum. Operation
-source is capped at 1 MiB and returned result data at 768 KiB. Connect and TLS
+Control messages are canonical CBOR with a 2 MiB frame maximum and at most
+64 levels of nesting; a frame from a peer that nests deeper is refused before
+it is lifted into a message. Operation source is capped at 1 MiB and at 128
+levels of nested typed expressions and calls. Returned result data is capped
+at 768 KiB and at 56 levels of nesting: 27 lists or string-keyed maps inside
+one another around a null, or 18 maps with other keys; a leaf spends at least
+one level itself. A result past that bound that reaches the result check
+settles as a failed operation with `result-encoding-failed`. The V1, V2 and
+mesh servers answer a response that cannot be framed, such as one carrying an
+outcome stored before the bound existed, with the error `response-unframeable`
+instead of closing the connection; no test drives those servers through that
+path. Records a node reads back from its own durable store are not subject to
+the nesting bound.
+
+These bounds protect three steps: parsing a peer's source, reading a peer's
+frame, and checking a result before it is returned. They do not protect a
+node from the program it runs. A value reaches the result check only after
+the thread that reads backend frames has decoded it, with no depth bound, on
+an ordinary stack. Measured in an unoptimised build, a returned Python list
+up to 233 deep, or a dict up to 191 deep, settles as a failed operation, and
+a deeper one overflows that thread's stack and aborts the process. From 350
+lists Python's own recursion limit refuses first, unless the program raises
+it. Other value shapes were not measured on this path. A program that
+re-enters the evaluator recursively overflowed a stack as well when a
+reviewer tried it. Both remain open.
+
+A node no longer returns a value nested more than 27 lists or string-keyed
+maps deep, and a reader refuses a frame whose V1 response carries one nested
+more than 30. Before the change, optimised builds decoded values several
+hundred deep. A node on the older code can still send such a value, and a
+reader on the newer code refuses the frame. Connect and TLS
 handshake timeout after 10 seconds by default; ordinary I/O after 60 seconds.
 The placement core's immutable records use their domain-separated deterministic
 JSON digest projection. A decodable CBOR or JSON record is not authority.

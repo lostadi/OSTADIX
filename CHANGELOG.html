@@ -6,6 +6,29 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>A source that nests typed expressions or calls several hundred to about
+ten thousand levels deep, depending on the build, the thread and the shape,
+no longer aborts the process with a stack overflow. This affected
+<code>O --check</code>, every other command that parses O source, and a hosted node
+parsing a peer&#39;s source inside its 1 MiB limit. Such a source is now
+refused with a parse error; see the nesting bound under Changed.</li>
+<li>A hosted frame from a peer that nests arrays or maps very deeply no longer
+aborts the reading process with a stack overflow. Frames nested more than
+64 levels are refused as invalid frames.</li>
+<li>A hosted node no longer overflows the stack while sizing a returned value.
+In an unoptimised build this aborted the node from about 105 lists inside
+one another.</li>
+<li>The V1, V2 and mesh servers answer a response that cannot be framed with
+the error <code>response-unframeable</code>. They used to close the connection
+without an answer.</li>
+<li>Not fixed: a program that a hosted node runs can still abort the node by
+returning a value nested a few hundred containers deep, which overflows
+the thread that reads backend frames, or by re-entering the evaluator
+recursively. An adversarial source can take minutes to parse. <code>ocorec</code>
+still aborts on an O-core source of about a hundred thousand nested
+parentheses or unary operators.</li>
+<li>Binaries built before this change keep these defects until they are
+rebuilt.</li>
 <li>Setup on Debian-family systems no longer requests the distribution <code>npm</code>
 package when Node.js comes from NodeSource, whose package bundles npm and
 conflicts with it. Setup checks <code>node</code> and <code>npm</code> after installing.</li>
@@ -19,6 +42,21 @@ diagnostics are retained; initial-PC relocations remain a separate concern.</li>
 </ul>
 <h3>Changed</h3>
 <ul>
+<li>O source may nest typed expressions and calls at most 128 levels deep. A
+deeper source is refused with a parse error. Sources nested more deeply
+than that used to parse when the stack happened to be large enough.</li>
+<li>A hosted operation may return a value nested at most 56 encoded levels: 27
+lists or string-keyed maps inside one another, or 18 maps with other keys.
+A result past that bound settles as a failed operation with
+<code>result-encoding-failed</code>, unless it is deep enough to abort the node first;
+see Not fixed above. Values between that bound and several hundred
+containers deep used to be decoded from a frame in optimised builds.</li>
+<li>A hosted frame may nest at most 64 levels in either direction. A reader
+refuses a deeper frame from a node on the older code. A node no longer
+sends a session outcome it stored before the bound existed if that outcome
+nests past it; a status request that would carry one is answered with
+<code>response-unframeable</code>. A backend checkpoint carried in a migration is
+subject to the same bound.</li>
 <li>Foreign value splices now use the receiving backend&#39;s declared data renderer.
 Ordinary holes inside guest strings, comments, unsupported nested syntax or
 adjacent identifiers are rejected before evaluation. SQL templates use
