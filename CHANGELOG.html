@@ -42,6 +42,25 @@ retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p><code>./install</code> (and <code>make install</code>) is the short installer entry point. It
+accepts the <code>minimal</code>, <code>runtime</code> and <code>full</code> profiles, <code>help</code>, and every
+existing <code>setup.sh</code> flag, and it follows symlinks and refuses to run without
+<code>bash</code>. <code>--prefix DIR</code> installs the native commands, the MCP server and the
+managed environment&#39;s <code>PATH</code> entry under <code>DIR/bin</code>; <code>--user</code> names the
+existing <code>~/.local/bin</code> default. A relative prefix is resolved from the
+invoking directory, and a leading <code>~</code> or <code>~/</code> means the home directory even
+after <code>--prefix=</code>, where the shell leaves it unexpanded; <code>~name</code> is refused.
+<code>--env-file</code> likewise expands a leading <code>~</code> or <code>~/</code> and refuses <code>~name</code>;
+its other values, including relative paths, resolve as before. An
+empty or flag-like prefix value, an existing file, or a combination with
+<code>--no-local-bins</code> or <code>--user</code> fails before any planning, as does a prefix
+that cannot be created or written, even under <code>--dry-run</code>. The plan states
+that <code>--prefix</code> leaves the <code>~/.cargo/bin</code> refresh in place. <code>make</code> reads
+<code>PROFILE</code>, <code>PREFIX</code> and <code>ARGS</code> only from its command line and passes them as
+single-quoted words that are never evaluated; <code>ARGS</code> splits on whitespace.
+A mistyped profile now names the valid profiles. Every existing
+<code>./setup.sh</code> form behaves as before, and tests compare the two entry points.</p>
+</li>
 <li><p><code>.oc</code> MIR has a serialized, verified input form. <code>ocorec --emit mir-file</code>
 writes an <code>ocore-mir-v1</code> document and <code>--input-kind ocore-mir</code> reads one,
 with <code>--check</code> for verification alone. The reader requires the canonical

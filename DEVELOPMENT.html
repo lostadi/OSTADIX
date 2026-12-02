@@ -102,6 +102,35 @@ over <code>O_BACKENDS_DIR</code>, then <code>BACKENDS_DIR</code>, then installat
 spelling. <code>scripts/o-cli.sh</code> and <code>o-node-quickstart.sh</code> remain compatibility entry
 points for existing callers. Build, kernel, capacity and backend workflows
 continue to call their authoritative implementations.</p>
+<h3>Install location and the make wrapper</h3>
+<p><code>./install</code> and <code>./setup.sh</code> accept the same flags. Add <code>--dry-run</code> to preview
+any form without changes. <code>--prefix DIR</code> installs the commands, the MCP server,
+and the environment file&#39;s <code>PATH</code> entry under <code>DIR/bin</code> instead of
+<code>~/.local/bin</code>; <code>--user</code> names that default explicitly. A relative prefix is
+resolved from the directory where you run the installer, and a leading <code>~</code> or
+<code>~/</code> means your home directory even after <code>--prefix=</code>, where the shell does not
+expand it. <code>~name</code> is refused with exit status 2; write the absolute path
+instead. <code>--env-file</code> also expands a leading <code>~</code> or <code>~/</code> and refuses <code>~name</code>;
+its other values keep their historical meaning, so a relative <code>--env-file</code> is
+still relative to the repository root.</p>
+<pre><code class="language-sh">./install minimal --prefix &quot;$HOME/ostadix&quot;     # commands in $HOME/ostadix/bin
+./setup.sh --prefix &quot;$HOME/ostadix&quot;            # the same through the legacy entry point
+make install PROFILE=minimal PREFIX=&quot;$HOME/ostadix&quot; ARGS=&quot;-y&quot;
+</code></pre>
+<p><code>make install</code>, <code>make help</code>, <code>make dry-run</code>, and <code>make check</code> forward to
+<code>./install</code>. <code>make</code> reads <code>PROFILE</code>, <code>PREFIX</code> and <code>ARGS</code> only from its command
+line and ignores variables of those names in the environment. Their text is
+passed to <code>./install</code> as single-quoted words and is never evaluated, so quotes,
+<code>$</code>, backticks and <code>;</code> arrive as ordinary characters. <code>PROFILE</code> and <code>PREFIX</code>
+are one argument each; <code>ARGS</code> is split on whitespace only, so a value
+containing spaces needs <code>./install</code> itself.</p>
+<p><code>--prefix</code> keeps the Cargo bin copy in place: the plan still shows the
+<code>~/.cargo/bin</code> refresh, because <code>--verify</code> exercises that copy, and the
+commands are installed in <code>DIR/bin</code> in addition. The prefix is checked before
+any build, including under <code>--dry-run</code>: if neither it nor an ancestor can be
+created and written, the installer exits with status 2. An empty or
+dash-prefixed prefix, an existing file, or <code>--prefix</code> with <code>--no-local-bins</code> or
+<code>--user</code> also fails before anything is planned.</p>
 <p>An older terminal kit may define an <code>o()</code> shell function that shadows the native
 command. Check <code>type -a o</code> (or <code>whence -a o</code> in zsh). Remove or rename that legacy
 function in the shell configuration and start a fresh shell; <code>unfunction o</code> also

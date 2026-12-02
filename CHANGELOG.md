@@ -45,6 +45,24 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `./install` (and `make install`) is the short installer entry point. It
+  accepts the `minimal`, `runtime` and `full` profiles, `help`, and every
+  existing `setup.sh` flag, and it follows symlinks and refuses to run without
+  `bash`. `--prefix DIR` installs the native commands, the MCP server and the
+  managed environment's `PATH` entry under `DIR/bin`; `--user` names the
+  existing `~/.local/bin` default. A relative prefix is resolved from the
+  invoking directory, and a leading `~` or `~/` means the home directory even
+  after `--prefix=`, where the shell leaves it unexpanded; `~name` is refused.
+  `--env-file` likewise expands a leading `~` or `~/` and refuses `~name`;
+  its other values, including relative paths, resolve as before. An
+  empty or flag-like prefix value, an existing file, or a combination with
+  `--no-local-bins` or `--user` fails before any planning, as does a prefix
+  that cannot be created or written, even under `--dry-run`. The plan states
+  that `--prefix` leaves the `~/.cargo/bin` refresh in place. `make` reads
+  `PROFILE`, `PREFIX` and `ARGS` only from its command line and passes them as
+  single-quoted words that are never evaluated; `ARGS` splits on whitespace.
+  A mistyped profile now names the valid profiles. Every existing
+  `./setup.sh` form behaves as before, and tests compare the two entry points.
 - `.oc` MIR has a serialized, verified input form. `ocorec --emit mir-file`
   writes an `ocore-mir-v1` document and `--input-kind ocore-mir` reads one,
   with `--check` for verification alone. The reader requires the canonical

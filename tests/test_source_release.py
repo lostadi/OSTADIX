@@ -1438,6 +1438,7 @@ class SourceReleaseTests(unittest.TestCase):
                 '[toolchain]\nchannel = "1.97.1"\nprofile = "minimal"\n'
             ),
             "install": (PROJECT_ROOT / "install").read_bytes(),
+            "Makefile": (PROJECT_ROOT / "Makefile").read_bytes(),
             "setup.sh": "#!/bin/sh\nexit 0\n",
             "docs/CLAIMS.md": "fixture claims\n",
             "docs/CI_POSTURE.md": "fixture local CI posture contract\n",
@@ -2340,6 +2341,7 @@ class SourceReleaseTests(unittest.TestCase):
                 "ci/required-jobs.toml",
                 "ci/test-suites.toml",
                 "rust-toolchain.toml",
+                "Makefile",
                 "install",
                 "setup.sh",
                 "docs/CLAIMS.md",
@@ -2831,6 +2833,7 @@ class SourceReleaseTests(unittest.TestCase):
             modes = {entry["path"]: entry["mode"] for entry in embedded["files"]}
             self.assertEqual(modes["boot-and-test.sh"], "100755")
             self.assertEqual(modes["install"], "100755")
+            self.assertEqual(modes["Makefile"], "100644")
             self.assertEqual(modes["setup.sh"], "100755")
             self.assertEqual(
                 modes["okernel-multikernel/boot-and-test.sh"], "100755"

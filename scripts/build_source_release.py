@@ -155,6 +155,7 @@ ALLOWED_TOP_LEVEL_FILES = frozenset(
         "SPEC.md",
         "boot-and-test.sh",
         "build.rs",
+        "Makefile",
         "install",
         "rust-toolchain.toml",
         "setup.sh",
