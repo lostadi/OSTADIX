@@ -92,6 +92,20 @@ jobs:
               raise SystemExit("original archive origin controls must all execute without skips")
           PYARCHIVE
 
+      - name: Verify original-runtime acceptance, ISA catalog and provider-group controls
+        run: |
+          python3 -B - <<'PYACCEPT'
+          import unittest
+          names = ["tests.test_ocore_original_runtime_acceptance", "tests.test_ocore_isa_catalog",
+                   "tests.test_ocore_provider_group_repairs"]
+          suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+          if suite.countTestCases() != 70:
+              raise SystemExit("all70 acceptance, ISA catalog and provider-group controls are required")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not result.wasSuccessful() or result.testsRun != 70 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+              raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
+          PYACCEPT
+
   ocore-constrained-fp:
     name: Required original-source constrained FP
     needs: contracts
