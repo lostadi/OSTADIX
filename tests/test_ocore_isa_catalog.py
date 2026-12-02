@@ -117,7 +117,7 @@ class CanonicalIsaSourceControls(unittest.TestCase):
 
     def test_matching_host_execution_guard_is_retained(self):
         source = (ROOT / "crates/ostadix-api/src/native_leaf.rs").read_text()
-        guard = source.index("if host != audited.target {")
+        guard = source.index("if host != audited.assembler_abi.target() {")
         self.assertIn("native scalar leaf target must match the Linux host ISA", source[guard:guard + 180])
         self.assertLess(guard, source.index("let tool_working_directory =", guard))
 

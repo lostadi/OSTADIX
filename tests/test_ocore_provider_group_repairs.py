@@ -68,7 +68,7 @@ class ProviderGroupRepairDriverTests(unittest.TestCase):
                                    input=json.dumps(payload).encode(), env=env, capture_output=True)
             self.assertEqual(child.returncode, 1)
             self.assertEqual(child.stdout, b"")
-            self.assertIn(b"CaptureError: capture verification requires ocore-runtime-capture-v1", child.stderr)
+            self.assertIn(b"CaptureError: unsupported source capture report version", child.stderr)
             self.assertNotIn(b"hostile-python3", child.stderr)
 
     def test_selected_interpreter_is_threaded_through_actual_admission_helpers(self):
