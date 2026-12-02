@@ -8,11 +8,13 @@
 //! [`MirDocument::read`], and the read-back programs are what this module
 //! returns, so a backend consumes exactly the published bytes.
 //!
-//! Scope, stated plainly: this is a library route for small integer modules.
-//! It is not runtime lowering or compiler lowering, it is not selected by any
-//! command, emitter default or generated runtime, and passing its tests
-//! qualifies nothing by itself. Everything outside the admitted subset is
-//! refused by [`audit()`] with a named code before any code is built.
+//! Scope, stated plainly: this is an opt-in route for small integer modules.
+//! Only `ocorec --native-route mir` selects it (through
+//! `driver::native_mir_route`); no emitter default, `olangc` path or generated
+//! runtime calls it. It is not runtime lowering or compiler lowering, and
+//! passing its tests qualifies nothing by itself. Everything outside the
+//! admitted subset is refused by [`audit()`] with a named code before any
+//! code is built.
 //!
 //! The rules it applies and the differences it declares against the default
 //! native emitter are listed in [`ledger`] and in docs/OCORE.md.

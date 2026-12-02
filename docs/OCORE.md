@@ -149,10 +149,10 @@ the same inputs again interns the same types at the same `TypeId`s.
 
 `ocorec` reads this form for `.oc` MIR. Imported native modules keep
 `ocore-native-module-v1` and their own emitters by default. The one exception
-is the opt-in library lowering described in the next section, which turns a
-verified pure-integer imported module into a document of this form; no
-`ocorec` option selects it yet. A document has no provenance, signature or
-admission record. Verification is structural: it does not establish which
+is the opt-in route described in the next section, which `ocorec
+--native-route mir` selects: it turns a verified pure-integer imported module
+into a document of this form and compiles that document with the MIR
+backends. A document has no provenance, signature or admission record. Verification is structural: it does not establish which
 compiler or which source produced a body.
 
 ### NativeIR to MIR route (M1, opt-in)
@@ -160,15 +160,16 @@ compiler or which source produced a body.
 `crates/ostadix-api/src/ocore/native_mir_lower/` lowers a verified
 `ocore-native-module-v1` module whose executable content is pure integer
 computation into an `ocore-mir-v1` document. Its lowering identity is
-`ocore-native-mir-lowering-v1` and its profile is `pure-integer-v1`. It is a
-library entry point (`native_mir_lower::lower(module, target)`) with no
-command-line selector, receipt or attestation checker yet, and it is never
-called by `olangc`, the default native emitter, the MCP server or generated
-runtimes. It is not in the generated-runtime source set. It lowers small
-integer modules only. It is not runtime lowering, compiler lowering or
-qualification evidence: unit tests compare the lowered MIR with the reference
-interpreter through a test-only MIR evaluator, and no ISA execution of this
-route is recorded here.
+`ocore-native-mir-lowering-v1` and its profile is `pure-integer-v1`. The
+library entry point is `native_mir_lower::lower(module, target)`; the only
+caller is `ocorec --native-route mir` (below). `olangc`, the default native
+emitter, the native leaf adapter, the MCP server and generated runtimes never
+call it, and neither the lowering nor its driver glue is in the
+generated-runtime source set. It lowers small integer modules only. It is not
+runtime lowering, compiler lowering or qualification evidence: unit tests
+compare the lowered MIR with the reference interpreter through a test-only
+MIR evaluator, and this repository retains no ISA execution evidence for the
+route and no independent attestation checker yet.
 
 The steps are: verify the module again; run an admission audit over the whole
 inventory (every function, declaration, block, instruction, operand,
@@ -260,6 +261,96 @@ No value difference is declared.
 and null values, integers wider than 64 bits (including i128), and external
 boundaries whose width is not 1, 8, 16, 32 or 64 are refused in this
 milestone; internal functions may use any width from 1 to 64.
+
+**Selecting the route.** `ocorec MODULE --input-kind native-ir` (or
+`llvm-ir`, whose import runs first and unchanged) takes `--native-route
+emitter|mir`. `emitter` is the default and is the existing native emitter,
+byte for byte. `mir` lowers the module with this route, then emits the MIR
+backend's assembly of the read-back document (`--emit asm`) or assembles it
+with the module's own ABI (`--emit obj`, the default; an RV64 `lp64d` module
+gives an `lp64d` object). `--target` must be the module's ISA. There is no
+environment variable, hidden flag or fallback: a refused module is never
+passed to the default emitter. Exit status is 0 when the artifact (and any
+receipt) is written; 1 for a refusal or a failure, with `ocorec: native MIR
+route refused: <code>: <detail> (function F, block B, instruction I) and N
+more` naming the first refusal; and 2 for a usage error, reported before any
+file is touched. The usage errors are: `mir` with any input kind other than
+`native-ir` or `llvm-ir`, or with more than one input; `mir` with
+`--native-map` or `--verify-native-map` (native maps describe the native
+emitter's assembly); `mir` with `--emit mir` (on native input that writes the
+verified NativeModule on every route); `mir` with `--emit mir-file` (lowered
+NativeIR MIR is bound to its source ISA and `ocore-mir-v1` carries no ISA
+stamp, so the verified document is carried in the receipt instead); `mir`
+with any other emit kind than `asm` or `obj`; `mir` or a receipt with
+`--check`, `--verify-native`, `--receipt` or `--list-targets`; and `--emit obj
+-o -`. Imported function and data sections stay refused as before.
+`--keep-asm` and `--emit asm -o -` are allowed.
+
+**Route receipt.** `--native-route-receipt PATH` works on both routes for
+native input with `--emit asm` or `obj`; with `--verify-native-map`, any other
+input kind or emit kind, or `-` as its path, it is a usage error. Before
+compiling with `mir`, or whenever a receipt is requested, `ocorec` refuses
+paths that would let the output, kept assembly or receipt replace an input,
+the running compiler, a native map or a selected tool, or let the receipt
+replace an output (exit 1). These checks run before the old native map is
+removed. It then deletes the old output, kept assembly and receipt, so a
+refusal cannot leave an earlier artifact behind; a removal that fails for any
+reason other than a missing file stops the compile (exit 1). The
+receipt is `ocore-native-route-receipt-v1`: one line of compact JSON with a
+fixed field order and no paths or timestamps, so the same input and compiler
+give the same bytes. It is written after the artifact exists, or with
+`admitted: false` when the route refuses the module; a failure that is not a
+refusal (an assembler error, say) writes none. Its fields, in order:
+
+| Field | Meaning |
+|-------|---------|
+| `format`, `scope` | `ocore-native-route-receipt-v1`; always `route attribution only; not semantic evidence`. |
+| `route` | `mir` or `native-emitter`. |
+| `admitted`, `refusals` | Whether an artifact was produced; every refusal as `{code, detail, function, block, instruction}`, sorted as the audit sorts them. |
+| `compiler_sha256` | SHA-256 of the running `ocorec` executable. |
+| `lowering`, `profile`, `ledger_sha256` | `ocore-native-mir-lowering-v1`, `pure-integer-v1` and the SHA-256 of the canonical ledger JSON on the `mir` route; null on the emitter route. |
+| `input_kind`, `input_sha256` | `native-ir` or `llvm-ir`, and the SHA-256 of the exact bytes given on the command line (for `llvm-ir`, the LLVM input, not the imported module). |
+| `native_module_sha256`, `source_target` | SHA-256 of the module's canonical JSON, and its frontend `{triple, abi}`; null when the input is not a verified module. |
+| `target` | The selected target. |
+| `assembler_argv` | For `--emit obj`, the assembler arguments, `clang -target <triple> ... <in> -o <out>`, read from the command the driver runs; null for `--emit asm`. |
+| `mir_document`, `mir_document_sha256` | The exact canonical `ocore-mir-v1` text the backend consumed, and its SHA-256. |
+| `assembly_sha256`, `artifact_kind`, `artifact_sha256`, `artifact_bytes` | The assembly and the written `assembly` or `object` artifact. |
+| `rules_used`, `rule_counts` | Ledger rules applied, in ledger order, and how often each was applied. |
+| `declared_differences` | `D1` to `D6`. |
+| `sites` | One record per lowered parameter, instruction and terminator: `function` (MIR body), `native_function`, `native_block`, `anchor` (`{"parameter": n}`, `{"instruction": n}` or `"terminator"`), `construct` (such as `binary.u_div`), `rules`, `width`, `mir_block`, `mir_instruction`, and `guards`, each `{kind, mir_block, mir_instruction, guarded_value}` with `kind` one of `zero_divisor`, `signed_overflow`, `count_mask`, `width_mask`, `i1_mask`, `sign_view`, `entry_mask` or `return_extension`. |
+| `symbols` | One record per MIR function: `native_name`, `linkage`, `mir_function`, `qualified_name`, `link_symbol`, `binding` (`global` or `local`) and `source_abi` (the definition's source ABI witness, unread by the lowering; null for helpers). |
+| `retained_without_code`, `dropped_call_target_constraints`, `guarded_divisions` | Retained intrinsic declarations that produce no code; call-target constraints dropped on admitted direct calls; divisions whose zero guard the static check matched. |
+
+On the emitter route `lowering`, `profile`, `ledger_sha256`, `mir_document`,
+`mir_document_sha256` and every field from `rules_used` on are null. Its
+compilation is unchanged; the assembly digest is recomputed by the same
+deterministic emitter, since that path does not return its text.
+
+**What this does and does not establish.** A `mir` receipt attributes one
+artifact to this route: anyone can extract `mir_document`, check it with
+`ocorec --input-kind ocore-mir --check`, compile it through the plain MIR
+door, compare the assembly digest, and reassemble with `assembler_argv` to
+compare the object. That is route attribution, not semantic evidence. It does
+not show that the artifact computes what the NativeIR module computes, on any
+input or any machine; that needs execution against an independent oracle,
+which is separate work. The extracted document can also be compiled for
+another ISA through the plain door, and such an artifact has no receipt and is
+not MIR-routed NativeIR. The route does not qualify any runtime, compiler,
+ISA or `tools/ocore-runtime` requirement, and it is not a replacement for the
+default emitter.
+
+`crates/ostadix-api/examples/ocore_native_interpret_vectors.rs` (not
+installed) runs a vector file through the retained reference interpreter
+(`native_interpret::evaluate_with_step_limit`, unchanged). Its input is
+`ocore-native-interpret-vectors-v1` (`max_steps` and `{function, args}` with
+decimal arguments) and its output `ocore-native-interpret-results-v1`, with
+the module file's SHA-256 and one outcome per vector: `value` with its exact
+bits in decimal, `void`, `trap` with cause `division_by_zero`,
+`explicit_trap` or `unreachable`, or `step_limit`. These are recognised only
+by the interpreter's own messages; any other interpreter error refuses the
+whole module (exit 1, no results). A results path naming the module or the
+vector file is refused (exit 1) before anything is removed. These are
+interpreter results, not native execution.
 
 ### Imported native instruction correspondence
 

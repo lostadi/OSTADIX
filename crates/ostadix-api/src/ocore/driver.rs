@@ -16,6 +16,12 @@ pub use super::Target;
 pub mod configured_assembly;
 pub use configured_assembly::construct_configured_assembly;
 
+pub mod native_mir_route;
+pub use native_mir_route::{
+    compile_native_module_via_mir, NativeRouteError, NativeRouteRequest,
+    NATIVE_ROUTE_RECEIPT_FORMAT,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmitKind {
     Ast,
@@ -466,23 +472,7 @@ fn emit_from_mir(
         });
     }
 
-    let assembly = match options.target {
-        Target::X86_64UnknownNone => {
-            codegen::emit_assembly_with_object_sections(hir, mir, function_sections, data_sections)?
-        }
-        Target::Aarch64UnknownNone => codegen_aarch64::emit_assembly_with_object_sections(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        )?,
-        Target::Riscv64UnknownNone => codegen_riscv64::emit_assembly_with_object_sections(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        )?,
-    };
+    let assembly = mir_assembly(hir, mir, options.target, function_sections, data_sections)?;
     if options.emit == EmitKind::Assembly {
         write_text(&options.output, &assembly)?;
         return Ok(CompileOutput {
@@ -492,6 +482,34 @@ fn emit_from_mir(
     }
 
     emit_object(options, &assembly, None, false)
+}
+
+/// One target's assembly for verified O-core MIR. Every MIR producer reaches
+/// the backends through here.
+fn mir_assembly(
+    hir: &HirProgram,
+    mir: &mir::MirProgram,
+    target: Target,
+    function_sections: bool,
+    data_sections: bool,
+) -> Result<String, Diagnostic> {
+    match target {
+        Target::X86_64UnknownNone => {
+            codegen::emit_assembly_with_object_sections(hir, mir, function_sections, data_sections)
+        }
+        Target::Aarch64UnknownNone => codegen_aarch64::emit_assembly_with_object_sections(
+            hir,
+            mir,
+            function_sections,
+            data_sections,
+        ),
+        Target::Riscv64UnknownNone => codegen_riscv64::emit_assembly_with_object_sections(
+            hir,
+            mir,
+            function_sections,
+            data_sections,
+        ),
+    }
 }
 
 fn native_block_labels_required(module: &super::native_ir::NativeModule) -> bool {
@@ -602,6 +620,28 @@ fn emit_object(
         output: options.output.clone(),
         assembly: options.keep_assembly.then_some(assembly_path),
     })
+}
+
+/// The argument list `emit_object` passes to the object assembler, with
+/// `<in>` and `<out>` in place of the assembly and object paths. It is read
+/// from the same command builder, so it cannot drift from what runs.
+pub(crate) fn object_assembler_argv(
+    target: Target,
+    imported_abi: Option<&str>,
+    retain_block_labels: bool,
+) -> Result<Vec<String>, Diagnostic> {
+    let abi = object_assembler_abi(target, imported_abi)?;
+    let command = object_assembler_command(Path::new("clang"), abi, retain_block_labels);
+    let mut argv = vec!["clang".to_owned()];
+    for arg in command.get_args() {
+        argv.push(
+            arg.to_str()
+                .ok_or_else(|| driver_error("object assembler argv must be UTF-8"))?
+                .to_owned(),
+        );
+    }
+    argv.extend(["<in>", "-o", "<out>"].map(str::to_owned));
+    Ok(argv)
 }
 
 fn object_assembler_command(clang: &Path, abi: MachineAbi, retain_block_labels: bool) -> Command {
@@ -1370,6 +1410,74 @@ unsafe fn kernel_main() -> never {
         let flags = u32::from_le_bytes(bytes[48..52].try_into().unwrap());
         assert_eq!(flags & !1, 0, "ordinary .oc changed from LP64");
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn object_assembler_argv_is_the_command_emit_object_runs() {
+        let common = [
+            "-ffreestanding",
+            "-fno-stack-protector",
+            "-c",
+            "-x",
+            "assembler",
+        ];
+        for (target, abi, triple, flags) in [
+            (
+                Target::X86_64UnknownNone,
+                None,
+                "x86_64-unknown-none-elf",
+                &[][..],
+            ),
+            (
+                Target::Aarch64UnknownNone,
+                None,
+                "aarch64-unknown-none-elf",
+                &[][..],
+            ),
+            (
+                Target::Riscv64UnknownNone,
+                None,
+                "riscv64-unknown-none-elf",
+                &["-march=rv64gc", "-mabi=lp64"][..],
+            ),
+            (
+                Target::Riscv64UnknownNone,
+                Some("lp64"),
+                "riscv64-unknown-none-elf",
+                &["-march=rv64gc", "-mabi=lp64"][..],
+            ),
+            (
+                Target::Riscv64UnknownNone,
+                Some("lp64d"),
+                "riscv64-unknown-none-elf",
+                &["-march=rv64gc", "-mabi=lp64d"][..],
+            ),
+        ] {
+            for labels in [false, true] {
+                let argv = object_assembler_argv(target, abi, labels).unwrap();
+                let command = object_assembler_command(
+                    Path::new("clang"),
+                    object_assembler_abi(target, abi).unwrap(),
+                    labels,
+                );
+                let args: Vec<String> = command
+                    .get_args()
+                    .map(|arg| arg.to_str().unwrap().to_owned())
+                    .collect();
+                assert_eq!(argv[0], "clang");
+                assert_eq!(argv[1..argv.len() - 3], args[..]);
+                assert_eq!(argv[argv.len() - 3..], ["<in>", "-o", "<out>"]);
+                let mut expected = vec!["clang", "-target", triple];
+                expected.extend(common);
+                if labels {
+                    expected.push("-Wa,-L");
+                }
+                expected.extend(flags);
+                expected.extend(["<in>", "-o", "<out>"]);
+                assert_eq!(argv, expected, "{target:?} {abi:?} {labels}");
+            }
+        }
+        assert!(object_assembler_argv(Target::X86_64UnknownNone, Some("lp64d"), false).is_err());
     }
 
     #[test]

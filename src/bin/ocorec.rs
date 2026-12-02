@@ -17,6 +17,16 @@ enum InputKind {
     ConfiguredAssembly,
 }
 
+/// Code generator for an imported native module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum NativeRoute {
+    /// The default native emitter.
+    Emitter,
+    /// Opt-in: lower a verified pure-integer module to ocore-mir-v1 and use
+    /// the MIR backend. Other modules are refused; there is no fallback.
+    Mir,
+}
+
 #[derive(Debug, Clone, Copy, ValueEnum)]
 enum Emit {
     Ast,
@@ -146,6 +156,16 @@ struct Cli {
     #[arg(long, conflicts_with = "verify_native")]
     data_sections: bool,
 
+    /// Code generator for --input-kind native-ir or llvm-ir. `mir` is an
+    /// opt-in route for verified pure-integer modules only.
+    #[arg(long, value_enum, default_value_t = NativeRoute::Emitter)]
+    native_route: NativeRoute,
+
+    /// Write an ocore-native-route-receipt-v1 naming the route that produced
+    /// the asm or obj output. Route attribution only; not semantic evidence.
+    #[arg(long)]
+    native_route_receipt: Option<PathBuf>,
+
     /// Parse each input module without typechecking, executing, or writing artifacts.
     /// With `--input-kind ocore-mir`, decode and verify the document instead.
     #[arg(long, conflicts_with_all = ["emit", "target", "output", "keep_asm", "function_sections", "data_sections"])]
@@ -172,6 +192,63 @@ fn target_catalog() -> serde_json::Value {
         "scope": "canonical-target-declarations-only",
         "targets": targets,
     })
+}
+
+/// Usage rules for `--native-route mir` and `--native-route-receipt`, checked
+/// before any other work. Neither flag changes an invocation without them.
+fn native_route_arguments(cli: &Cli) -> Result<(), String> {
+    let mir = cli.native_route == NativeRoute::Mir;
+    let receipt = cli.native_route_receipt.is_some();
+    if !mir && !receipt {
+        return Ok(());
+    }
+    let flag = if mir {
+        "--native-route mir"
+    } else {
+        "--native-route-receipt"
+    };
+    for (present, other) in [
+        (cli.list_targets, "--list-targets"),
+        (cli.check, "--check"),
+        (cli.verify_native, "--verify-native"),
+        (cli.receipt.is_some(), "--receipt"),
+    ] {
+        if present {
+            return Err(format!("{flag} cannot be combined with {other}"));
+        }
+    }
+    if mir && (cli.native_map.is_some() || cli.verify_native_map.is_some()) {
+        return Err("native maps describe the native emitter's assembly; --native-map and --verify-native-map cannot be combined with --native-route mir".into());
+    }
+    if cli.verify_native_map.is_some() {
+        return Err(format!(
+            "{flag} cannot be combined with --verify-native-map"
+        ));
+    }
+    if !matches!(cli.input_kind, InputKind::NativeIr | InputKind::LlvmIr) {
+        return Err(format!("{flag} requires --input-kind native-ir or llvm-ir"));
+    }
+    if cli.inputs.len() != 1 {
+        return Err("native IR input requires exactly one complete module".into());
+    }
+    if mir && matches!(cli.emit, Emit::Mir) {
+        return Err("--emit mir writes the verified NativeModule on every route; it cannot be combined with --native-route mir".into());
+    }
+    if mir && matches!(cli.emit, Emit::MirFile) {
+        return Err("lowered NativeIR MIR is bound to its source ISA and ocore-mir-v1 carries no ISA stamp (P6); the verified document is embedded in --native-route-receipt".into());
+    }
+    if !matches!(cli.emit, Emit::Asm | Emit::Obj) {
+        return Err(format!("{flag} requires --emit asm or obj"));
+    }
+    if cli.native_route_receipt.as_deref() == Some(std::path::Path::new("-")) {
+        return Err("--native-route-receipt requires an explicit file".into());
+    }
+    if matches!(cli.emit, Emit::Obj) && cli.output.as_deref() == Some(std::path::Path::new("-")) {
+        return Err(format!(
+            "{flag} with --emit obj requires an explicit output file"
+        ));
+    }
+    Ok(())
 }
 
 /// Separate typed-unit/diagnostic-assembly routes; neither coerces a machine unit to MIR.
@@ -219,6 +296,10 @@ fn configured_arguments(cli: &Cli) -> Result<(), &'static str> {
 
 fn main() {
     let cli = Cli::parse();
+    if let Err(error) = native_route_arguments(&cli) {
+        eprintln!("ocorec: {error}");
+        std::process::exit(2);
+    }
     if cli.list_targets {
         println!(
             "{}",
@@ -477,6 +558,9 @@ fn main() {
         if let Some(map) = &cli.native_map {
             reserved.push(map.clone());
         }
+        if let Some(receipt) = &cli.native_route_receipt {
+            reserved.push(receipt.clone());
+        }
         let valid = resolved_import_output(diagnostics).and_then(|destination| {
             for path in reserved {
                 if destination == resolved_import_output(&path)? {
@@ -491,6 +575,27 @@ fn main() {
             std::process::exit(2);
         }
     }
+    let route_mir = cli.native_route == NativeRoute::Mir;
+    let routed = route_mir || cli.native_route_receipt.is_some();
+    if routed && cli.native_map.is_some() {
+        // The map preparation below removes the old map, so the route's own
+        // alias checks (a receipt naming the map) run before it.
+        let checked = route_reserved(&cli).and_then(|reserved| {
+            o_lang::ocore::driver::native_mir_route::check_native_route_outputs(
+                &cli.inputs,
+                &options,
+                cli.native_route_receipt.as_deref(),
+                &reserved,
+            )
+        });
+        if let Err(error) = checked {
+            eprintln!(
+                "{}",
+                render_diagnostic(&error, None, "native route output validation")
+            );
+            std::process::exit(1);
+        }
+    }
     if let Some(map) = &cli.native_map {
         if let Err(error) =
             o_lang::ocore::driver::prepare_native_map_output(&cli.inputs, &options, map)
@@ -500,6 +605,19 @@ fn main() {
                 render_diagnostic(&error, None, "native map output validation")
             );
             std::process::exit(1);
+        }
+    }
+    let mut route_request = None;
+    if routed {
+        match prepare_native_route(&cli, &options) {
+            Ok(request) => route_request = Some(request),
+            Err(error) => {
+                eprintln!(
+                    "{}",
+                    render_diagnostic(&error, None, "native route output validation")
+                );
+                std::process::exit(1);
+            }
         }
     }
     let imported;
@@ -532,11 +650,48 @@ fn main() {
             eprintln!("ocorec: native IR input requires exactly one complete module");
             std::process::exit(2);
         }
-        o_lang::ocore::driver::compile_native_module_with_map(
-            native_input,
-            &options,
-            cli.native_map.as_deref(),
-        )
+        match &route_request {
+            None => o_lang::ocore::driver::compile_native_module_with_map(
+                native_input,
+                &options,
+                cli.native_map.as_deref(),
+            ),
+            Some(identity) => {
+                let request = o_lang::ocore::driver::NativeRouteRequest {
+                    receipt: cli.native_route_receipt.as_deref(),
+                    compiler_sha256: identity.compiler_sha256.clone(),
+                    input_kind: identity.input_kind,
+                    input_sha256: identity.input_sha256.clone(),
+                };
+                if route_mir {
+                    match o_lang::ocore::driver::compile_native_module_via_mir(
+                        native_input,
+                        &options,
+                        &request,
+                    ) {
+                        Ok(output) => Ok(output),
+                        Err(o_lang::ocore::driver::NativeRouteError::Failed(error)) => Err(error),
+                        Err(refused) => {
+                            eprintln!("ocorec: {refused}");
+                            if let Some(receipt) = &cli.native_route_receipt {
+                                eprintln!(
+                                    "ocorec: wrote unadmitted native route receipt {}",
+                                    receipt.display()
+                                );
+                            }
+                            std::process::exit(1);
+                        }
+                    }
+                } else {
+                    o_lang::ocore::driver::native_mir_route::compile_native_module_via_emitter(
+                        native_input,
+                        &options,
+                        cli.native_map.as_deref(),
+                        &request,
+                    )
+                }
+            }
+        }
     } else {
         compile_with_object_sections(
             &cli.inputs,
@@ -555,6 +710,9 @@ fn main() {
             }
             if let Some(map) = &cli.native_map {
                 eprintln!("ocorec: wrote native assembly map {}", map.display());
+            }
+            if let Some(receipt) = &cli.native_route_receipt {
+                eprintln!("ocorec: wrote native route receipt {}", receipt.display());
             }
         }
         Err(error) if cli.input_kind == InputKind::OcoreMir && !error.file.starts_with('<') => {
@@ -582,6 +740,70 @@ fn main() {
             std::process::exit(1);
         }
     }
+}
+
+/// Identities a route receipt states. They are computed after the stale
+/// outputs are removed and before import or compilation.
+struct RouteIdentity {
+    compiler_sha256: String,
+    input_kind: &'static str,
+    input_sha256: Option<String>,
+}
+
+fn route_failure(message: String) -> o_lang::ocore::Diagnostic {
+    o_lang::ocore::Diagnostic {
+        file: "<ocorec>".into(),
+        span: o_lang::ocore::Span::default(),
+        message,
+    }
+}
+
+/// Files no route output may replace: the running compiler first, then a
+/// native map, a selected LLVM library and the metadata diagnostics file.
+fn route_reserved(cli: &Cli) -> Result<Vec<PathBuf>, o_lang::ocore::Diagnostic> {
+    let executable = std::env::current_exe()
+        .map_err(|error| route_failure(format!("cannot locate the running compiler: {error}")))?;
+    let mut reserved = vec![executable];
+    reserved.extend(cli.native_map.clone());
+    reserved.extend(cli.llvm_library.clone());
+    reserved.extend(cli.llvm_metadata_diagnostics.clone());
+    Ok(reserved)
+}
+
+/// Check and clear the route outputs, then fix the identities the receipt
+/// states. The compiler and input digests are computed only for a receipt.
+fn prepare_native_route(
+    cli: &Cli,
+    options: &CompileOptions,
+) -> Result<RouteIdentity, o_lang::ocore::Diagnostic> {
+    let reserved = route_reserved(cli)?;
+    let executable = reserved[0].clone();
+    o_lang::ocore::driver::native_mir_route::prepare_native_route_outputs(
+        &cli.inputs,
+        options,
+        cli.native_route_receipt.as_deref(),
+        &reserved,
+    )?;
+    let llvm = cli.input_kind == InputKind::LlvmIr;
+    let mut identity = RouteIdentity {
+        compiler_sha256: String::new(),
+        input_kind: if llvm { "llvm-ir" } else { "native-ir" },
+        input_sha256: None,
+    };
+    if cli.native_route_receipt.is_some() {
+        let digest = |path: &std::path::Path| {
+            std::fs::read(path)
+                .map(|bytes| hex::encode(Sha256::digest(&bytes)))
+                .map_err(|error| {
+                    route_failure(format!("failed to read {}: {error}", path.display()))
+                })
+        };
+        identity.compiler_sha256 = digest(&executable)?;
+        if llvm {
+            identity.input_sha256 = Some(digest(&cli.inputs[0])?);
+        }
+    }
+    Ok(identity)
 }
 
 /// Whether two paths name one existing file, through symbolic or hard links.
@@ -1011,5 +1233,251 @@ mod configured_assembly_cli_tests {
             .contains("--emit machine-unit"));
         let ordinary = Cli::try_parse_from(["ocorec", "x.oc", "--emit", "machine-unit"]).unwrap();
         assert!(configured_arguments(&ordinary).is_err());
+    }
+}
+
+#[cfg(test)]
+mod native_route_cli_tests {
+    use super::*;
+
+    fn parse(args: &[&str]) -> Cli {
+        Cli::try_parse_from(std::iter::once("ocorec").chain(args.iter().copied())).unwrap()
+    }
+
+    #[test]
+    fn without_route_flags_nothing_new_applies() {
+        for args in [
+            vec!["m.json", "--input-kind", "native-ir"],
+            vec!["m.json", "--input-kind", "native-ir", "--emit", "mir"],
+            vec![
+                "m.json",
+                "--input-kind",
+                "native-ir",
+                "--native-route",
+                "emitter",
+            ],
+            vec!["a.oc", "--emit", "mir-file"],
+            vec!["--list-targets"],
+            vec!["m.json", "--input-kind", "native-ir", "--verify-native"],
+        ] {
+            let cli = parse(&args);
+            assert_eq!(cli.native_route, NativeRoute::Emitter);
+            assert!(native_route_arguments(&cli).is_ok(), "{args:?}");
+        }
+        let explicit = parse(&[
+            "m.json",
+            "--input-kind",
+            "native-ir",
+            "--native-route",
+            "emitter",
+        ]);
+        let implicit = parse(&["m.json", "--input-kind", "native-ir"]);
+        assert_eq!(explicit.native_route, implicit.native_route);
+    }
+
+    #[test]
+    fn every_route_usage_rule_is_enforced_in_code() {
+        let mir = [
+            "m.json",
+            "--input-kind",
+            "native-ir",
+            "--native-route",
+            "mir",
+        ];
+        let receipt = [
+            "m.json",
+            "--input-kind",
+            "native-ir",
+            "--native-route-receipt",
+            "r.json",
+        ];
+        let cases: Vec<(Vec<&str>, &str)> = vec![
+            (
+                vec!["--list-targets", "--native-route", "mir"],
+                "--native-route mir cannot be combined with --list-targets",
+            ),
+            (
+                vec!["--list-targets", "--native-route-receipt", "r.json"],
+                "--native-route-receipt cannot be combined with --list-targets",
+            ),
+            (
+                [&mir[..], &["--check"]].concat(),
+                "--native-route mir cannot be combined with --check",
+            ),
+            (
+                [&receipt[..], &["--check"]].concat(),
+                "--native-route-receipt cannot be combined with --check",
+            ),
+            (
+                [&mir[..], &["--verify-native"]].concat(),
+                "--native-route mir cannot be combined with --verify-native",
+            ),
+            (
+                [&mir[..], &["--verify-native", "--receipt", "v.json"]].concat(),
+                "--native-route mir cannot be combined with --verify-native",
+            ),
+            (
+                [&receipt[..], &["--verify-native"]].concat(),
+                "--native-route-receipt cannot be combined with --verify-native",
+            ),
+            (
+                [&mir[..], &["--native-map", "m.map"]].concat(),
+                "native maps describe the native emitter's assembly",
+            ),
+            (
+                vec![
+                    "--native-route", "mir", "--verify-native-map", "m.map", "--map-assembly",
+                    "a.s", "--map-artifact", "a.o",
+                ],
+                "native maps describe the native emitter's assembly",
+            ),
+            (
+                vec![
+                    "--native-route-receipt", "r.json", "--verify-native-map", "m.map",
+                    "--map-assembly", "a.s", "--map-artifact", "a.o",
+                ],
+                "--native-route-receipt cannot be combined with --verify-native-map",
+            ),
+            (
+                vec!["a.oc", "--native-route", "mir"],
+                "--native-route mir requires --input-kind native-ir or llvm-ir",
+            ),
+            (
+                vec!["a.mir.json", "--input-kind", "ocore-mir", "--native-route", "mir"],
+                "--native-route mir requires --input-kind native-ir or llvm-ir",
+            ),
+            (
+                vec!["a.oc", "--native-route-receipt", "r.json"],
+                "--native-route-receipt requires --input-kind native-ir or llvm-ir",
+            ),
+            (
+                vec![
+                    "c.s", "--input-kind", "configured-assembly", "--native-route-receipt",
+                    "r.json",
+                ],
+                "--native-route-receipt requires --input-kind native-ir or llvm-ir",
+            ),
+            (
+                [&mir[..], &["second.json"]].concat(),
+                "native IR input requires exactly one complete module",
+            ),
+            (
+                [&mir[..], &["--emit", "mir"]].concat(),
+                "--emit mir writes the verified NativeModule on every route",
+            ),
+            (
+                [&mir[..], &["--emit", "mir-file"]].concat(),
+                "lowered NativeIR MIR is bound to its source ISA and ocore-mir-v1 carries no ISA stamp (P6); the verified document is embedded in --native-route-receipt",
+            ),
+            (
+                [&mir[..], &["--emit", "ast"]].concat(),
+                "--native-route mir requires --emit asm or obj",
+            ),
+            (
+                [&mir[..], &["--emit", "hir"]].concat(),
+                "--native-route mir requires --emit asm or obj",
+            ),
+            (
+                [&mir[..], &["--emit", "machine-unit"]].concat(),
+                "--native-route mir requires --emit asm or obj",
+            ),
+            (
+                [&receipt[..], &["--emit", "mir"]].concat(),
+                "--native-route-receipt requires --emit asm or obj",
+            ),
+            (
+                [&receipt[..], &["--emit", "mir-file"]].concat(),
+                "--native-route-receipt requires --emit asm or obj",
+            ),
+            (
+                [&mir[..], &["--native-route-receipt", "-"]].concat(),
+                "--native-route-receipt requires an explicit file",
+            ),
+            (
+                [&mir[..], &["-o", "-"]].concat(),
+                "--native-route mir with --emit obj requires an explicit output file",
+            ),
+            (
+                [&receipt[..], &["--emit", "obj", "-o", "-"]].concat(),
+                "--native-route-receipt with --emit obj requires an explicit output file",
+            ),
+        ];
+        for (args, message) in cases {
+            let cli = parse(&args);
+            let error = native_route_arguments(&cli).unwrap_err();
+            assert!(error.contains(message), "{args:?}: {error}");
+        }
+        for args in [
+            [&mir[..], &["--emit", "asm", "-o", "-"]].concat(),
+            [&mir[..], &["--emit", "obj", "--keep-asm", "-o", "m.o"]].concat(),
+            [&receipt[..], &["--emit", "asm", "-o", "-"]].concat(),
+            [&receipt[..], &["--native-map", "m.map"]].concat(),
+            [&mir[..], &["--native-route-receipt", "r.json"]].concat(),
+            vec!["m.ll", "--input-kind", "llvm-ir", "--native-route", "mir"],
+        ] {
+            assert!(native_route_arguments(&parse(&args)).is_ok(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn route_preparation_removes_stale_outputs_and_refuses_aliases() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        std::fs::write(path("m.json"), b"module").unwrap();
+        for name in ["m.o", "m.s", "r.json"] {
+            std::fs::write(path(name), b"stale").unwrap();
+        }
+        let text = |p: PathBuf| p.into_os_string().into_string().unwrap();
+        let cli = Cli::try_parse_from([
+            "ocorec".to_owned(),
+            text(path("m.json")),
+            "--input-kind".into(),
+            "native-ir".into(),
+            "--native-route".into(),
+            "mir".into(),
+            "--keep-asm".into(),
+            "-o".into(),
+            text(path("m.o")),
+            "--native-route-receipt".into(),
+            text(path("r.json")),
+        ])
+        .unwrap();
+        let options = CompileOptions {
+            target: Target::X86_64UnknownNone,
+            emit: EmitKind::Object,
+            output: path("m.o"),
+            keep_assembly: true,
+        };
+        let identity = prepare_native_route(&cli, &options).unwrap();
+        for name in ["m.o", "m.s", "r.json"] {
+            assert!(!path(name).exists(), "{name}");
+        }
+        assert_eq!(identity.input_kind, "native-ir");
+        assert_eq!(identity.input_sha256, None);
+        let executable = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        assert_eq!(
+            identity.compiler_sha256,
+            hex::encode(Sha256::digest(&executable))
+        );
+
+        // A receipt naming the input, through a hard link, is refused and
+        // nothing is removed.
+        std::fs::hard_link(path("m.json"), path("alias.json")).unwrap();
+        std::fs::write(path("m.o"), b"kept").unwrap();
+        let mut aliased = cli;
+        aliased.native_route_receipt = Some(path("alias.json"));
+        let error = match prepare_native_route(&aliased, &options) {
+            Ok(_) => panic!("an aliased receipt was accepted"),
+            Err(error) => error.message,
+        };
+        assert!(
+            error.contains("route receipt must not overwrite"),
+            "{error}"
+        );
+        assert_eq!(std::fs::read(path("m.json")).unwrap(), b"module");
+        assert_eq!(std::fs::read(path("m.o")).unwrap(), b"kept");
+        // A receipt naming the running compiler is refused too.
+        aliased.native_route_receipt = Some(std::env::current_exe().unwrap());
+        assert!(prepare_native_route(&aliased, &options).is_err());
     }
 }

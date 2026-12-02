@@ -482,3 +482,636 @@ fn ocore_mir_document_is_verified_before_output_and_matches_source_on_every_targ
         );
     }
 }
+
+/// A pure-integer module: unsigned i32 division, compare and select, and an
+/// internal helper. `load` adds a memory read, which the MIR route refuses.
+fn route_module(triple: &str, abi: Option<&str>, load: bool) -> Vec<u8> {
+    let value = |id: u64| serde_json::json!({"kind":"value","id":id});
+    let int = |bits: &str| serde_json::json!({"kind":"int","ty":1,"bits":bits});
+    let (helper_param, helper_body, argument) = if load {
+        (
+            3,
+            serde_json::json!({"op":"load","pointer":value(0),"alignment":4,"volatile":false}),
+            serde_json::json!({"kind":"null","ty":3}),
+        )
+    } else {
+        (
+            1,
+            serde_json::json!({"op":"binary","kind":"add","lhs":value(0),"rhs":value(0),"flags":[]}),
+            value(4),
+        )
+    };
+    serde_json::to_vec(&serde_json::json!({
+        "format":"ocore-native-module-v1", "name":"route-cli",
+        "target":{"triple":triple, "data_layout":"e-p:64:64-i64:64",
+                  "pointer_bits":64, "little_endian":true, "abi":abi},
+        "semantics":"llvm_defined_behavior_v1",
+        "types":[{"kind":"void"},{"kind":"int","bits":32},{"kind":"int","bits":1},
+                 {"kind":"pointer","address_space":0}],
+        "globals":[],
+        "functions":[
+            {"name":"quot", "linkage":"external",
+             "signature":{"params":[1,1], "result":1, "abi":"c", "variadic":false},
+             "params":[{"id":0,"ty":1},{"id":1,"ty":1}], "entry":0,
+             "blocks":[{"id":0, "instructions":[
+                {"result":{"id":2,"ty":1},"operation":{"op":"binary","kind":"u_div",
+                    "lhs":value(0),"rhs":value(1),"flags":[]}},
+                {"result":{"id":3,"ty":2},"operation":{"op":"i_cmp","predicate":"ult",
+                    "lhs":value(2),"rhs":int("7")}},
+                {"result":{"id":4,"ty":1},"operation":{"op":"select",
+                    "condition":value(3),"on_true":value(2),"on_false":int("7")}},
+                {"result":{"id":5,"ty":1},"operation":{"op":"call",
+                    "callee":{"kind":"symbol","ty":3,"name":"helper"},
+                    "signature":{"params":[helper_param], "result":1, "abi":"c", "variadic":false},
+                    "args":[argument]}}],
+                "terminator":{"op":"return","value":value(5)}}]},
+            {"name":"helper", "linkage":"internal",
+             "signature":{"params":[helper_param], "result":1, "abi":"c", "variadic":false},
+             "params":[{"id":0,"ty":helper_param}], "entry":0,
+             "blocks":[{"id":0, "instructions":[
+                {"result":{"id":1,"ty":1},"operation":helper_body}],
+                "terminator":{"op":"return","value":value(1)}}]}],
+        "provenance":{"input_sha256":"0".repeat(64), "frontend":"route-cli",
+                      "frontend_version":"1", "importer":"route-cli",
+                      "importer_version":"1", "source_function_count":2,
+                      "source_global_count":0, "refinements":[]}
+    }))
+    .unwrap()
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(bytes))
+}
+
+#[test]
+fn native_mir_route_compiles_refuses_and_attributes_through_the_cli() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    let compiler_sha256 = sha256_hex(&std::fs::read(ocorec).unwrap());
+    let receipt = |name: &str| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(dir.join(name)).unwrap()).unwrap()
+    };
+    let targets = [
+        (
+            "x86_64-unknown-none",
+            "x86_64-unknown-linux-gnu",
+            None,
+            62u16,
+        ),
+        (
+            "aarch64-unknown-none",
+            "aarch64-unknown-linux-gnu",
+            None,
+            183,
+        ),
+        (
+            "riscv64-unknown-none",
+            "riscv64-unknown-linux-gnu",
+            Some("lp64d"),
+            243,
+        ),
+    ];
+    for (target, triple, abi, machine) in targets {
+        let module = format!("{target}.native.json");
+        std::fs::write(dir.join(&module), route_module(triple, abi, false)).unwrap();
+        let object = format!("{target}.o");
+        let kept = format!("{target}.s");
+        let receipt_name = format!("{target}.receipt.json");
+        // Stale files from an earlier run are replaced, not trusted.
+        for name in [&object, &kept, &receipt_name] {
+            std::fs::write(dir.join(name), b"stale").unwrap();
+        }
+        let routed = run(
+            ocorec,
+            &[
+                &module,
+                "--input-kind",
+                "native-ir",
+                "--native-route",
+                "mir",
+                "--target",
+                target,
+                "--keep-asm",
+                "-o",
+                &object,
+                "--native-route-receipt",
+                &receipt_name,
+            ],
+            dir,
+        );
+        assert!(routed.status.success(), "{routed:?}");
+        let stderr = String::from_utf8(routed.stderr).unwrap();
+        assert!(
+            stderr.contains(&format!(
+                "ocorec: wrote native route receipt {receipt_name}"
+            )),
+            "{stderr}"
+        );
+        let object_bytes = std::fs::read(dir.join(&object)).unwrap();
+        let kept_bytes = std::fs::read(dir.join(&kept)).unwrap();
+        assert_eq!(&object_bytes[..4], b"\x7fELF");
+        assert_eq!(
+            u16::from_le_bytes([object_bytes[18], object_bytes[19]]),
+            machine
+        );
+        if abi == Some("lp64d") {
+            let flags = u32::from_le_bytes(object_bytes[48..52].try_into().unwrap());
+            assert_eq!(
+                flags & !1,
+                4,
+                "the lp64d float ABI did not reach the object"
+            );
+        }
+        let record = receipt(&receipt_name);
+        assert_eq!(record["format"], "ocore-native-route-receipt-v1");
+        assert_eq!(record["route"], "mir");
+        assert_eq!(record["admitted"], true);
+        assert_eq!(record["compiler_sha256"], compiler_sha256);
+        assert_eq!(record["input_kind"], "native-ir");
+        assert_eq!(
+            record["input_sha256"],
+            sha256_hex(&std::fs::read(dir.join(&module)).unwrap())
+        );
+        assert_eq!(record["target"], target);
+        assert_eq!(record["artifact_sha256"], sha256_hex(&object_bytes));
+        assert_eq!(record["assembly_sha256"], sha256_hex(&kept_bytes));
+
+        // The embedded document replays through the plain MIR door.
+        let document = format!("{target}.mir.json");
+        std::fs::write(
+            dir.join(&document),
+            record["mir_document"].as_str().unwrap(),
+        )
+        .unwrap();
+        let checked = run(
+            ocorec,
+            &[&document, "--input-kind", "ocore-mir", "--check"],
+            dir,
+        );
+        assert_eq!(checked.stdout, b"ok\n", "{checked:?}");
+        let replay = run(
+            ocorec,
+            &[
+                &document,
+                "--input-kind",
+                "ocore-mir",
+                "--target",
+                target,
+                "--emit",
+                "asm",
+                "-o",
+                "-",
+            ],
+            dir,
+        );
+        assert!(replay.status.success(), "{replay:?}");
+        assert_eq!(replay.stdout, kept_bytes);
+
+        // `--emit asm -o -` writes the same assembly on stdout.
+        let listing = run(
+            ocorec,
+            &[
+                &module,
+                "--input-kind",
+                "native-ir",
+                "--native-route",
+                "mir",
+                "--target",
+                target,
+                "--emit",
+                "asm",
+                "-o",
+                "-",
+            ],
+            dir,
+        );
+        assert!(listing.status.success(), "{listing:?}");
+        assert_eq!(listing.stdout, kept_bytes);
+
+        // A second run is byte-identical.
+        let receipt_bytes = std::fs::read(dir.join(&receipt_name)).unwrap();
+        let again = run(
+            ocorec,
+            &[
+                &module,
+                "--input-kind",
+                "native-ir",
+                "--native-route",
+                "mir",
+                "--target",
+                target,
+                "--keep-asm",
+                "-o",
+                &object,
+                "--native-route-receipt",
+                &receipt_name,
+            ],
+            dir,
+        );
+        assert!(again.status.success(), "{again:?}");
+        assert_eq!(
+            std::fs::read(dir.join(&receipt_name)).unwrap(),
+            receipt_bytes
+        );
+        assert_eq!(std::fs::read(dir.join(&object)).unwrap(), object_bytes);
+
+        // The default route is unchanged by the selector and by a receipt.
+        let compile = |extra: &[&str], output: &str| {
+            let mut arguments = vec![
+                module.as_str(),
+                "--input-kind",
+                "native-ir",
+                "--target",
+                target,
+                "-o",
+                output,
+            ];
+            arguments.extend_from_slice(extra);
+            let result = run(ocorec, &arguments, dir);
+            assert!(result.status.success(), "{result:?}");
+            std::fs::read(dir.join(output)).unwrap()
+        };
+        let plain = compile(&[], "plain.o");
+        assert_eq!(compile(&["--native-route", "emitter"], "explicit.o"), plain);
+        assert_eq!(
+            compile(&["--native-route-receipt", "emitter.json"], "receipted.o"),
+            plain
+        );
+        assert_ne!(plain, object_bytes);
+        let emitter = receipt("emitter.json");
+        assert_eq!(emitter["route"], "native-emitter");
+        assert_eq!(emitter["artifact_sha256"], sha256_hex(&plain));
+        assert_eq!(emitter["mir_document"], serde_json::Value::Null);
+    }
+
+    // A refused module: exit 1, the stale artifacts are gone and only an
+    // unadmitted receipt remains.
+    std::fs::write(
+        dir.join("refused.native.json"),
+        route_module("x86_64-unknown-linux-gnu", None, true),
+    )
+    .unwrap();
+    for name in ["refused.o", "refused.s", "refused.receipt.json"] {
+        std::fs::write(dir.join(name), b"old route artifact").unwrap();
+    }
+    let error = failure(&run(
+        ocorec,
+        &[
+            "refused.native.json",
+            "--input-kind",
+            "native-ir",
+            "--native-route",
+            "mir",
+            "--keep-asm",
+            "-o",
+            "refused.o",
+            "--native-route-receipt",
+            "refused.receipt.json",
+        ],
+        dir,
+    ));
+    assert!(
+        error.contains("ocorec: native MIR route refused: "),
+        "{error}"
+    );
+    assert!(
+        error.contains("(function quot, block 0, instruction 3)"),
+        "{error}"
+    );
+    assert!(error.contains(" more"), "{error}");
+    assert!(!dir.join("refused.o").exists());
+    assert!(!dir.join("refused.s").exists());
+    let refused = receipt("refused.receipt.json");
+    assert_eq!(refused["admitted"], false);
+    let codes: Vec<&str> = refused["refusals"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|refusal| refusal["code"].as_str().unwrap())
+        .collect();
+    assert!(codes.contains(&"memory"), "{codes:?}");
+    assert_eq!(refused["artifact_sha256"], serde_json::Value::Null);
+    // The default emitter still compiles the same module.
+    let emitted = run(
+        ocorec,
+        &[
+            "refused.native.json",
+            "--input-kind",
+            "native-ir",
+            "-o",
+            "refused.o",
+        ],
+        dir,
+    );
+    assert!(emitted.status.success(), "{emitted:?}");
+
+    // A module for another ISA: exit 1 with target-mismatch on the route,
+    // like the default emitter, and no artifact.
+    let error = failure(&run(
+        ocorec,
+        &[
+            "x86_64-unknown-none.native.json",
+            "--input-kind",
+            "native-ir",
+            "--native-route",
+            "mir",
+            "--target",
+            "aarch64-unknown-none",
+            "-o",
+            "mismatch.o",
+            "--native-route-receipt",
+            "mismatch.json",
+        ],
+        dir,
+    ));
+    assert!(
+        error.contains("ocorec: native MIR route refused: target-mismatch: "),
+        "{error}"
+    );
+    assert!(!dir.join("mismatch.o").exists());
+    assert_eq!(receipt("mismatch.json")["admitted"], false);
+    failure(&run(
+        ocorec,
+        &[
+            "x86_64-unknown-none.native.json",
+            "--input-kind",
+            "native-ir",
+            "--target",
+            "aarch64-unknown-none",
+            "-o",
+            "mismatch.o",
+        ],
+        dir,
+    ));
+    assert!(!dir.join("mismatch.o").exists());
+
+    // Usage errors: exit 2 before any work; existing files stay untouched.
+    for name in ["usage.o", "usage.s", "usage.json"] {
+        std::fs::write(dir.join(name), b"untouched").unwrap();
+    }
+    let route = [
+        "x86_64-unknown-none.native.json",
+        "--input-kind",
+        "native-ir",
+        "--native-route",
+        "mir",
+        "--keep-asm",
+        "-o",
+        "usage.o",
+        "--native-route-receipt",
+        "usage.json",
+    ];
+    for (arguments, message) in [
+        (
+            [&route[..], &["--emit", "mir-file"]].concat(),
+            "carries no ISA stamp (P6)",
+        ),
+        (
+            [&route[..], &["--emit", "mir"]].concat(),
+            "--emit mir writes the verified NativeModule on every route",
+        ),
+        (
+            [&route[..], &["--emit", "hir"]].concat(),
+            "--native-route mir requires --emit asm or obj",
+        ),
+        (
+            [&route[..], &["--native-map", "usage.map"]].concat(),
+            "native maps describe the native emitter's assembly",
+        ),
+        (
+            [&route[..], &["--verify-native"]].concat(),
+            "--native-route mir cannot be combined with --verify-native",
+        ),
+        (
+            // clap already refuses --check with -o and --keep-asm.
+            vec![
+                "x86_64-unknown-none.native.json",
+                "--input-kind",
+                "native-ir",
+                "--native-route",
+                "mir",
+                "--native-route-receipt",
+                "usage.json",
+                "--check",
+            ],
+            "--native-route mir cannot be combined with --check",
+        ),
+        (
+            [&route[..], &["--function-sections"]].concat(),
+            "imported native function/data sections are not implemented",
+        ),
+        (
+            vec!["unit.oc", "--native-route", "mir", "-o", "usage.o"],
+            "--native-route mir requires --input-kind native-ir or llvm-ir",
+        ),
+        (
+            vec!["unit.oc", "--native-route-receipt", "usage.json"],
+            "--native-route-receipt requires --input-kind native-ir or llvm-ir",
+        ),
+        (
+            vec!["--list-targets", "--native-route", "mir"],
+            "--native-route mir cannot be combined with --list-targets",
+        ),
+        (
+            vec![
+                "x86_64-unknown-none.native.json",
+                "--input-kind",
+                "native-ir",
+                "--native-route-receipt",
+                "usage.json",
+                "--emit",
+                "mir",
+                "-o",
+                "usage.o",
+            ],
+            "--native-route-receipt requires --emit asm or obj",
+        ),
+        (
+            vec![
+                "x86_64-unknown-none.native.json",
+                "--input-kind",
+                "native-ir",
+                "--native-route",
+                "mir",
+                "-o",
+                "-",
+            ],
+            "--native-route mir with --emit obj requires an explicit output file",
+        ),
+    ] {
+        let refused = run(ocorec, &arguments, dir);
+        assert_eq!(refused.status.code(), Some(2), "{arguments:?}: {refused:?}");
+        assert!(refused.stdout.is_empty(), "{refused:?}");
+        let stderr = String::from_utf8(refused.stderr).unwrap();
+        assert!(stderr.contains(message), "{arguments:?}: {stderr}");
+        for name in ["usage.o", "usage.s", "usage.json"] {
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"untouched");
+        }
+    }
+
+    // A receipt that would replace the input is refused with nothing removed.
+    let error = failure(&run(
+        ocorec,
+        &[
+            "x86_64-unknown-none.native.json",
+            "--input-kind",
+            "native-ir",
+            "--native-route",
+            "mir",
+            "-o",
+            "usage.o",
+            "--native-route-receipt",
+            "x86_64-unknown-none.native.json",
+        ],
+        dir,
+    ));
+    assert!(
+        error.contains("route receipt must not overwrite"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(dir.join("usage.o")).unwrap(), b"untouched");
+    assert_eq!(
+        std::fs::read(dir.join("x86_64-unknown-none.native.json")).unwrap(),
+        route_module("x86_64-unknown-linux-gnu", None, false)
+    );
+}
+
+/// LLVM import feeds the route unchanged; the receipt binds the original
+/// LLVM input bytes and names the input kind.
+#[cfg(target_os = "linux")]
+#[test]
+fn native_mir_route_accepts_imported_llvm_and_binds_the_original_input() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    let source = b"target triple = \"x86_64-unknown-linux-gnu\"\ntarget datalayout = \"e-p:64:64-i64:64\"\ndefine i32 @quot(i32 %a, i32 %b) {\n  %q = udiv i32 %a, %b\n  ret i32 %q\n}\n";
+    std::fs::write(dir.join("quot.ll"), source).unwrap();
+    let routed = run(
+        ocorec,
+        &[
+            "quot.ll",
+            "--input-kind",
+            "llvm-ir",
+            "--native-route",
+            "mir",
+            "-o",
+            "quot.o",
+            "--native-route-receipt",
+            "quot.json",
+        ],
+        dir,
+    );
+    assert!(routed.status.success(), "{routed:?}");
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("quot.json")).unwrap()).unwrap();
+    assert_eq!(record["route"], "mir");
+    assert_eq!(record["input_kind"], "llvm-ir");
+    assert_eq!(record["input_sha256"], sha256_hex(source));
+    assert_eq!(record["guarded_divisions"], 1);
+    assert_eq!(
+        record["artifact_sha256"],
+        sha256_hex(&std::fs::read(dir.join("quot.o")).unwrap())
+    );
+}
+
+/// Output preparation: an output that cannot be removed aborts with exit 1,
+/// and a receipt may name neither a native map nor the metadata diagnostics
+/// file. The refusals leave those files as they were.
+#[test]
+fn native_route_output_preparation_refuses_before_removing_reserved_files() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    std::fs::write(
+        dir.join("m.native.json"),
+        route_module("x86_64-unknown-linux-gnu", None, false),
+    )
+    .unwrap();
+
+    // The output path is a directory: removal fails, nothing is compiled.
+    std::fs::create_dir(dir.join("dir.o")).unwrap();
+    std::fs::write(dir.join("dir.json"), b"old receipt").unwrap();
+    let error = failure(&run(
+        ocorec,
+        &[
+            "m.native.json",
+            "--input-kind",
+            "native-ir",
+            "--native-route",
+            "mir",
+            "-o",
+            "dir.o",
+            "--native-route-receipt",
+            "dir.json",
+        ],
+        dir,
+    ));
+    assert!(error.contains("failed to remove stale dir.o"), "{error}");
+    assert!(dir.join("dir.o").is_dir());
+    assert_eq!(std::fs::read(dir.join("dir.json")).unwrap(), b"old receipt");
+
+    // A receipt naming the native map of an emitter compile: exit 1 and the
+    // earlier map and output stay.
+    std::fs::write(dir.join("m.map.json"), b"old map").unwrap();
+    std::fs::write(dir.join("m.o"), b"old object").unwrap();
+    let error = failure(&run(
+        ocorec,
+        &[
+            "m.native.json",
+            "--input-kind",
+            "native-ir",
+            "-o",
+            "m.o",
+            "--native-map",
+            "m.map.json",
+            "--native-route-receipt",
+            "m.map.json",
+        ],
+        dir,
+    ));
+    assert!(
+        error.contains("route receipt must not overwrite"),
+        "{error}"
+    );
+    assert_eq!(std::fs::read(dir.join("m.map.json")).unwrap(), b"old map");
+    assert_eq!(std::fs::read(dir.join("m.o")).unwrap(), b"old object");
+
+    // A receipt naming the LLVM metadata diagnostics file: exit 2 before
+    // import, with the file untouched.
+    std::fs::write(
+        dir.join("m.ll"),
+        b"target triple = \"x86_64-unknown-linux-gnu\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("meta.json"), b"old diagnostics").unwrap();
+    let refused = run(
+        ocorec,
+        &[
+            "m.ll",
+            "--input-kind",
+            "llvm-ir",
+            "--native-route",
+            "mir",
+            "-o",
+            "m.o",
+            "--llvm-metadata-diagnostics",
+            "meta.json",
+            "--native-route-receipt",
+            "meta.json",
+        ],
+        dir,
+    );
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    let stderr = String::from_utf8(refused.stderr).unwrap();
+    assert!(
+        stderr.contains("invalid metadata diagnostic destination"),
+        "{stderr}"
+    );
+    assert_eq!(
+        std::fs::read(dir.join("meta.json")).unwrap(),
+        b"old diagnostics"
+    );
+    assert_eq!(std::fs::read(dir.join("m.o")).unwrap(), b"old object");
+}

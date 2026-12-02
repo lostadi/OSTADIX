@@ -2445,8 +2445,10 @@ fn the_lowering_is_outside_the_generated_runtime_sources() {
         assert!(!text.contains("native_mir_route"));
     }
     for (path, text) in crate::api::aot_source::RUNTIME_OCORE_NATIVE_SOURCES {
-        assert!(!text.contains("native_mir_lower"), "{path}");
-        assert!(!path.contains("native_mir_lower"), "{path}");
+        for name in ["native_mir_lower", "native_mir_route"] {
+            assert!(!text.contains(name), "{path}");
+            assert!(!path.contains(name), "{path}");
+        }
     }
 }
 
@@ -3402,6 +3404,33 @@ fn platform_and_exception_refusals_hold_in_dead_blocks() {
             placed(&module, "exception"),
             [(Some(7), Some(0)), (Some(23), Some(0)), (Some(23), Some(1))]
         );
+    }
+}
+
+/// `eh_type_id` shares the audit arm of the landing pad. Its typeinfo is a
+/// null pointer here, which verifies without a personality. The whole
+/// variant is refused, so its operand is not inspected separately: the
+/// module yields exactly one `exception` refusal, at the instruction.
+#[test]
+fn an_eh_type_id_is_refused_as_exception() {
+    let target = Target::X86_64UnknownNone;
+    let module = with_instruction(op(
+        3,
+        ty(32),
+        Operation::EhTypeId {
+            typeinfo: Operand::Null { ty: PTR },
+        },
+    ));
+    verified(&module);
+    let refusals = audit(&module, target);
+    let found: Vec<(&str, Option<usize>, Option<usize>)> = refusals
+        .iter()
+        .map(|refusal| (refusal.code, refusal.block, refusal.instruction))
+        .collect();
+    assert_eq!(found, [("exception", Some(0), Some(0))], "{refusals:?}");
+    match lower(&module, target) {
+        Err(LowerError::Refused(lowered)) => assert_eq!(lowered, refusals),
+        other => panic!("{other:?}"),
     }
 }
 
