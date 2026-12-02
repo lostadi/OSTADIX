@@ -16,6 +16,7 @@ pub mod lexer;
 pub mod mir;
 pub mod mir_file;
 pub mod native_interpret;
+pub mod native_mir_lower;
 pub mod parser;
 pub mod typeck;
 
