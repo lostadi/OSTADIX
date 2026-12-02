@@ -302,6 +302,6 @@
   ],
   "run_on": {
     "tree": "3850187d",
-    "note": "328c5212, which follows it, changes only the installer, its tests and its documentation. The installer suite, the source-release suite and the contract-surface tests were rerun after it; see evidence/installer-entry-points-review-20261201/."
+    "note": "The commits that follow it in this history, 328c5212, 9cbc076d and 5c38c48f, change only the installer, its tests and its documentation. The installer suite, the source-release suite and the contract-surface tests were rerun on the final tree; see evidence/installer-entry-points-review-20261201/."
   }
 }
