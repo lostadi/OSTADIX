@@ -175,10 +175,11 @@ or a source a peer supplies.
    1 MiB source did not finish in 300 s for a reviewer, and no deadline
    applies while a node parses. The author reproduced the identifier case
    with the local command: 0.8 s for 10,000 bytes and 12 s for 40,000.
+   Closed later; see `evidence/parser-linear-scans-20261202/`.
 4. **Recording source positions is quadratic in line length.** A reviewer
    measured it on the local error path. The same function runs on closure
    sources in the fabric realizer, provider and coordinator, which a peer can
-   reach; that was not measured.
+   reach; that was not measured. Closed later, in the same change as item 3.
 5. **A wide frame is costly.** A 2 MiB frame of two million small items took
    about a second and several hundred megabytes to decode. A reviewer
    measured this on a standalone copy of the decoder, not through the frame
