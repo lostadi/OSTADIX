@@ -147,11 +147,119 @@ document can carry, so the functions whose bodies contain it are listed in
 Struct and enum definitions are resolved in declaration order, so compiling
 the same inputs again interns the same types at the same `TypeId`s.
 
-This is an input form for `.oc` MIR only. Imported native modules keep
-`ocore-native-module-v1` and their own emitters; nothing lowers an imported
-module into this MIR. A document has no provenance, signature or admission
-record. Verification is structural: it does not establish which compiler or
-which source produced a body.
+`ocorec` reads this form for `.oc` MIR. Imported native modules keep
+`ocore-native-module-v1` and their own emitters by default. The one exception
+is the opt-in library lowering described in the next section, which turns a
+verified pure-integer imported module into a document of this form; no
+`ocorec` option selects it yet. A document has no provenance, signature or
+admission record. Verification is structural: it does not establish which
+compiler or which source produced a body.
+
+### NativeIR to MIR route (M1, opt-in)
+
+`crates/ostadix-api/src/ocore/native_mir_lower/` lowers a verified
+`ocore-native-module-v1` module whose executable content is pure integer
+computation into an `ocore-mir-v1` document. Its lowering identity is
+`ocore-native-mir-lowering-v1` and its profile is `pure-integer-v1`. It is a
+library entry point (`native_mir_lower::lower(module, target)`) with no
+command-line selector, receipt or attestation checker yet, and it is never
+called by `olangc`, the default native emitter, the MCP server or generated
+runtimes. It is not in the generated-runtime source set. It lowers small
+integer modules only. It is not runtime lowering, compiler lowering or
+qualification evidence: unit tests compare the lowered MIR with the reference
+interpreter through a test-only MIR evaluator, and no ISA execution of this
+route is recorded here.
+
+The steps are: verify the module again; run an admission audit over the whole
+inventory (every function, declaration, block, instruction, operand,
+attribute and terminator, reachable or not) and return every refusal; build
+the documents; publish them through the existing writer, which verifies and
+reads its own bytes back; read the published bytes again and return those
+programs; and check every division statically for its zero guard. A failure
+after a passing audit is an internal defect (`internal-lowering-error`), not
+an expected refusal.
+
+**Value model.** Every NativeIR integer of width 1..64 is one MIR `u64`
+holding the exact w-bit pattern, zero-extended. Compare results are MIR
+`bool` only until they are cast to `u64`. Signed division, remainder and
+arithmetic shift right use `i64` temporaries. No narrower MIR type is used,
+so per-backend narrow normalisation is never reached. Constants are pooled
+once per function in the entry block. `zext`, a same-width integer `bitcast`
+and `freeze` emit no instruction.
+
+**Symbols.** An external definition keeps its source name as an exported
+global symbol (`native_ir::<name>`). Internal and private definitions are
+placed in their own module and renamed by NativeIR function index:
+`native_ir_local::f<i>`, link symbol `_O_native_ir_local__f<i>`, bound
+`.local`. Their source spelling never reaches the assembler. Helper functions
+for population count and leading-zero count are `native_ir_rt::ctpop`,
+`ctlz32` and `ctlz64` (`_O_native_ir_rt__*`, local). External names that are
+not identifiers, are O-core keywords, start with `_O_`, or are register
+names of the selected ISA are refused.
+
+**Ledger rules.** Each rule has an observability class: `exact` (the value
+at width is the reference value), `trap_class` (only the trap class is
+compared) or `not_observable` (no code).
+
+| Rule | Class | Meaning |
+|------|-------|---------|
+| `width.mask` | exact | After add, sub, mul, shl, sign extension and narrow results: AND with 2^w-1 (omitted at w=64). |
+| `sign.view` | exact | Two's-complement reading at width w: `(v ^ 2^(w-1)) - 2^(w-1)` (identity at w=64). |
+| `signed.order` | exact | Signed compares and min/max compare `v ^ 2^(w-1)` unsigned. |
+| `entry.mask` | exact | Every parameter is masked to its width on entry, whatever the caller left above it. |
+| `shift.count_mask` | exact | A count below w is kept; a count of w or more is ANDed with w-1. |
+| `div.zero_trap` | trap_class | Every udiv, sdiv, urem and srem is preceded by a branch to an empty trap block when the divisor is 0. |
+| `div.signed_min_neg1` | exact | At w=64, MIN / -1 divides by +1 instead: quotient MIN, remainder 0. Narrower signed division widens to i64 and cannot overflow. |
+| `i1.mask` | exact | Truncation to i1 is AND with 1, never a cast to bool. |
+| `control.select_diamond` | exact | `select`, min/max, abs and non-power-of-two shift counts use a branch and a two-input phi. |
+| `control.phi_edges` | exact | One phi input per MIR block that realises a NativeIR edge, taken from the first incoming entry naming that predecessor. |
+| `control.switch_chain` | exact | A switch is a chain of equality tests in case order, then a jump to the default. |
+| `control.unreachable` | trap_class | The `unreachable` terminator becomes MIR `Unreachable`. |
+| `trap.explicit_unreachable` | trap_class | `trap` ends the MIR block with `Unreachable`; the rest of the NativeIR block lowers into a block with no predecessor. |
+| `abi.return_extension` | exact | A returned value is extended to 64 bits: sign-extended when the result carries `signext`, zero-extended otherwise. |
+| `erase.no_code` | not_observable | `assume` and the noalias scope declaration emit nothing. |
+| `poison.undef.zero` | exact | Undef and poison operands are the constant 0, as in the reference interpreter. |
+| `intrinsic.ctpop` | exact | Population count calls a local helper. |
+| `intrinsic.ctlz` | exact | Leading-zero count calls a local helper; zero gives w whatever the poison flag says. |
+| `intrinsic.abs` | exact | Wrapping magnitude; abs(MIN) is MIN whatever the poison flag says. |
+| `intrinsic.minmax` | exact | Signed and unsigned min/max select one operand by the compare. |
+
+**Declared differences** from the default native emitter, fixed before any
+result:
+
+- **D1 trap-instruction**: only the trap class is compared. AArch64 uses
+  `brk #1` for explicit traps and division on the default emitter and
+  `brk #0` on this route.
+- **D2 register bits above the value width at external returns**: this route
+  extends to 64 bits per `abi.return_extension`; the default emitter extends
+  to the psABI location width. Routes are compared at value width.
+- **D3 frames and stack**: frames are larger, with no stack probes and no
+  CFI. Deep recursion, stack exhaustion and unwinding are excluded.
+- **D4 symbols and layout**: internal and private symbols are renamed, the
+  code alignment floor is 16, and code bytes differ.
+- **D5 admission domain**: this route refuses modules the default emitter
+  accepts; every refusal is reported, never dropped.
+- **D6 no step budget natively**: vectors that do not terminate are excluded.
+
+No value difference is declared.
+
+**Refusal codes.** `module-verification`, `target-mismatch`,
+`unsupported-frontend-abi`, `non-elf-profile`, `data-model`,
+`realization-profile`, `atomic-sync-scopes`, `global`, `alias`, `comdat`,
+`returns-twice`, `external-declaration`, `intrinsic-declaration`, `linkage`,
+`visibility`, `function-alignment`, `symbol-name`, `symbol-register-name`,
+`calling-convention`, `variadic`, `return-storage`, `signature-attribute`,
+`managed-method`, `exception-handling`, `integer-width`,
+`odd-width-external-boundary`, `pointer-value`, `float-value`,
+`vector-value`, `aggregate-value`, `metadata-value`, `opaque-value`,
+`memory`, `thread-local`, `atomic`, `float`, `pointer-cast`, `vector`,
+`aggregate`, `integer-overflow`, `linux-syscall`, `exception`,
+`indirect-call`, `call-to-declaration`, `pointer-constant`,
+`float-constant`, `aggregate-constant`, `indirect-branch` and
+`internal-lowering-error`. Realisation profiles, globals, aliases, pointer
+and null values, integers wider than 64 bits (including i128), and external
+boundaries whose width is not 1, 8, 16, 32 or 64 are refused in this
+milestone; internal functions may use any width from 1 to 64.
 
 ### Imported native instruction correspondence
 

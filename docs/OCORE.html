@@ -120,11 +120,197 @@ document can carry, so the functions whose bodies contain it are listed in
 <code>inline_assembly_functions</code>.</p>
 <p>Struct and enum definitions are resolved in declaration order, so compiling
 the same inputs again interns the same types at the same <code>TypeId</code>s.</p>
-<p>This is an input form for <code>.oc</code> MIR only. Imported native modules keep
-<code>ocore-native-module-v1</code> and their own emitters; nothing lowers an imported
-module into this MIR. A document has no provenance, signature or admission
-record. Verification is structural: it does not establish which compiler or
-which source produced a body.</p>
+<p><code>ocorec</code> reads this form for <code>.oc</code> MIR. Imported native modules keep
+<code>ocore-native-module-v1</code> and their own emitters by default. The one exception
+is the opt-in library lowering described in the next section, which turns a
+verified pure-integer imported module into a document of this form; no
+<code>ocorec</code> option selects it yet. A document has no provenance, signature or
+admission record. Verification is structural: it does not establish which
+compiler or which source produced a body.</p>
+<h3>NativeIR to MIR route (M1, opt-in)</h3>
+<p><code>crates/ostadix-api/src/ocore/native_mir_lower/</code> lowers a verified
+<code>ocore-native-module-v1</code> module whose executable content is pure integer
+computation into an <code>ocore-mir-v1</code> document. Its lowering identity is
+<code>ocore-native-mir-lowering-v1</code> and its profile is <code>pure-integer-v1</code>. It is a
+library entry point (<code>native_mir_lower::lower(module, target)</code>) with no
+command-line selector, receipt or attestation checker yet, and it is never
+called by <code>olangc</code>, the default native emitter, the MCP server or generated
+runtimes. It is not in the generated-runtime source set. It lowers small
+integer modules only. It is not runtime lowering, compiler lowering or
+qualification evidence: unit tests compare the lowered MIR with the reference
+interpreter through a test-only MIR evaluator, and no ISA execution of this
+route is recorded here.</p>
+<p>The steps are: verify the module again; run an admission audit over the whole
+inventory (every function, declaration, block, instruction, operand,
+attribute and terminator, reachable or not) and return every refusal; build
+the documents; publish them through the existing writer, which verifies and
+reads its own bytes back; read the published bytes again and return those
+programs; and check every division statically for its zero guard. A failure
+after a passing audit is an internal defect (<code>internal-lowering-error</code>), not
+an expected refusal.</p>
+<p><strong>Value model.</strong> Every NativeIR integer of width 1..64 is one MIR <code>u64</code>
+holding the exact w-bit pattern, zero-extended. Compare results are MIR
+<code>bool</code> only until they are cast to <code>u64</code>. Signed division, remainder and
+arithmetic shift right use <code>i64</code> temporaries. No narrower MIR type is used,
+so per-backend narrow normalisation is never reached. Constants are pooled
+once per function in the entry block. <code>zext</code>, a same-width integer <code>bitcast</code>
+and <code>freeze</code> emit no instruction.</p>
+<p><strong>Symbols.</strong> An external definition keeps its source name as an exported
+global symbol (<code>native_ir::&lt;name&gt;</code>). Internal and private definitions are
+placed in their own module and renamed by NativeIR function index:
+<code>native_ir_local::f&lt;i&gt;</code>, link symbol <code>_O_native_ir_local__f&lt;i&gt;</code>, bound
+<code>.local</code>. Their source spelling never reaches the assembler. Helper functions
+for population count and leading-zero count are <code>native_ir_rt::ctpop</code>,
+<code>ctlz32</code> and <code>ctlz64</code> (<code>_O_native_ir_rt__*</code>, local). External names that are
+not identifiers, are O-core keywords, start with <code>_O_</code>, or are register
+names of the selected ISA are refused.</p>
+<p><strong>Ledger rules.</strong> Each rule has an observability class: <code>exact</code> (the value
+at width is the reference value), <code>trap_class</code> (only the trap class is
+compared) or <code>not_observable</code> (no code).</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Class</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>width.mask</code></td>
+<td>exact</td>
+<td>After add, sub, mul, shl, sign extension and narrow results: AND with 2^w-1 (omitted at w=64).</td>
+</tr>
+<tr>
+<td><code>sign.view</code></td>
+<td>exact</td>
+<td>Two&#39;s-complement reading at width w: <code>(v ^ 2^(w-1)) - 2^(w-1)</code> (identity at w=64).</td>
+</tr>
+<tr>
+<td><code>signed.order</code></td>
+<td>exact</td>
+<td>Signed compares and min/max compare <code>v ^ 2^(w-1)</code> unsigned.</td>
+</tr>
+<tr>
+<td><code>entry.mask</code></td>
+<td>exact</td>
+<td>Every parameter is masked to its width on entry, whatever the caller left above it.</td>
+</tr>
+<tr>
+<td><code>shift.count_mask</code></td>
+<td>exact</td>
+<td>A count below w is kept; a count of w or more is ANDed with w-1.</td>
+</tr>
+<tr>
+<td><code>div.zero_trap</code></td>
+<td>trap_class</td>
+<td>Every udiv, sdiv, urem and srem is preceded by a branch to an empty trap block when the divisor is 0.</td>
+</tr>
+<tr>
+<td><code>div.signed_min_neg1</code></td>
+<td>exact</td>
+<td>At w=64, MIN / -1 divides by +1 instead: quotient MIN, remainder 0. Narrower signed division widens to i64 and cannot overflow.</td>
+</tr>
+<tr>
+<td><code>i1.mask</code></td>
+<td>exact</td>
+<td>Truncation to i1 is AND with 1, never a cast to bool.</td>
+</tr>
+<tr>
+<td><code>control.select_diamond</code></td>
+<td>exact</td>
+<td><code>select</code>, min/max, abs and non-power-of-two shift counts use a branch and a two-input phi.</td>
+</tr>
+<tr>
+<td><code>control.phi_edges</code></td>
+<td>exact</td>
+<td>One phi input per MIR block that realises a NativeIR edge, taken from the first incoming entry naming that predecessor.</td>
+</tr>
+<tr>
+<td><code>control.switch_chain</code></td>
+<td>exact</td>
+<td>A switch is a chain of equality tests in case order, then a jump to the default.</td>
+</tr>
+<tr>
+<td><code>control.unreachable</code></td>
+<td>trap_class</td>
+<td>The <code>unreachable</code> terminator becomes MIR <code>Unreachable</code>.</td>
+</tr>
+<tr>
+<td><code>trap.explicit_unreachable</code></td>
+<td>trap_class</td>
+<td><code>trap</code> ends the MIR block with <code>Unreachable</code>; the rest of the NativeIR block lowers into a block with no predecessor.</td>
+</tr>
+<tr>
+<td><code>abi.return_extension</code></td>
+<td>exact</td>
+<td>A returned value is extended to 64 bits: sign-extended when the result carries <code>signext</code>, zero-extended otherwise.</td>
+</tr>
+<tr>
+<td><code>erase.no_code</code></td>
+<td>not_observable</td>
+<td><code>assume</code> and the noalias scope declaration emit nothing.</td>
+</tr>
+<tr>
+<td><code>poison.undef.zero</code></td>
+<td>exact</td>
+<td>Undef and poison operands are the constant 0, as in the reference interpreter.</td>
+</tr>
+<tr>
+<td><code>intrinsic.ctpop</code></td>
+<td>exact</td>
+<td>Population count calls a local helper.</td>
+</tr>
+<tr>
+<td><code>intrinsic.ctlz</code></td>
+<td>exact</td>
+<td>Leading-zero count calls a local helper; zero gives w whatever the poison flag says.</td>
+</tr>
+<tr>
+<td><code>intrinsic.abs</code></td>
+<td>exact</td>
+<td>Wrapping magnitude; abs(MIN) is MIN whatever the poison flag says.</td>
+</tr>
+<tr>
+<td><code>intrinsic.minmax</code></td>
+<td>exact</td>
+<td>Signed and unsigned min/max select one operand by the compare.</td>
+</tr>
+</tbody></table>
+<p><strong>Declared differences</strong> from the default native emitter, fixed before any
+result:</p>
+<ul>
+<li><strong>D1 trap-instruction</strong>: only the trap class is compared. AArch64 uses
+<code>brk #1</code> for explicit traps and division on the default emitter and
+<code>brk #0</code> on this route.</li>
+<li><strong>D2 register bits above the value width at external returns</strong>: this route
+extends to 64 bits per <code>abi.return_extension</code>; the default emitter extends
+to the psABI location width. Routes are compared at value width.</li>
+<li><strong>D3 frames and stack</strong>: frames are larger, with no stack probes and no
+CFI. Deep recursion, stack exhaustion and unwinding are excluded.</li>
+<li><strong>D4 symbols and layout</strong>: internal and private symbols are renamed, the
+code alignment floor is 16, and code bytes differ.</li>
+<li><strong>D5 admission domain</strong>: this route refuses modules the default emitter
+accepts; every refusal is reported, never dropped.</li>
+<li><strong>D6 no step budget natively</strong>: vectors that do not terminate are excluded.</li>
+</ul>
+<p>No value difference is declared.</p>
+<p><strong>Refusal codes.</strong> <code>module-verification</code>, <code>target-mismatch</code>,
+<code>unsupported-frontend-abi</code>, <code>non-elf-profile</code>, <code>data-model</code>,
+<code>realization-profile</code>, <code>atomic-sync-scopes</code>, <code>global</code>, <code>alias</code>, <code>comdat</code>,
+<code>returns-twice</code>, <code>external-declaration</code>, <code>intrinsic-declaration</code>, <code>linkage</code>,
+<code>visibility</code>, <code>function-alignment</code>, <code>symbol-name</code>, <code>symbol-register-name</code>,
+<code>calling-convention</code>, <code>variadic</code>, <code>return-storage</code>, <code>signature-attribute</code>,
+<code>managed-method</code>, <code>exception-handling</code>, <code>integer-width</code>,
+<code>odd-width-external-boundary</code>, <code>pointer-value</code>, <code>float-value</code>,
+<code>vector-value</code>, <code>aggregate-value</code>, <code>metadata-value</code>, <code>opaque-value</code>,
+<code>memory</code>, <code>thread-local</code>, <code>atomic</code>, <code>float</code>, <code>pointer-cast</code>, <code>vector</code>,
+<code>aggregate</code>, <code>integer-overflow</code>, <code>linux-syscall</code>, <code>exception</code>,
+<code>indirect-call</code>, <code>call-to-declaration</code>, <code>pointer-constant</code>,
+<code>float-constant</code>, <code>aggregate-constant</code>, <code>indirect-branch</code> and
+<code>internal-lowering-error</code>. Realisation profiles, globals, aliases, pointer
+and null values, integers wider than 64 bits (including i128), and external
+boundaries whose width is not 1, 8, 16, 32 or 64 are refused in this
+milestone; internal functions may use any width from 1 to 64.</p>
 <h3>Imported native instruction correspondence</h3>
 <p><code>ocorec --native-map PATH</code> writes a strict <code>ocore-native-artifact-map-v1</code>
 sidecar for imported native IR or LLVM IR with assembly/object emission:</p>
