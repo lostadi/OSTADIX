@@ -1,5 +1,5 @@
 //! Normal held-report diagnostic routing. No capture JSON flag mints admission.
-use super as source_action;
+use super::super::source_action;
 use super::super::{provider_group, NativeImportOptions, NativeSourceOptions};
 use anyhow::{anyhow, bail, Context, Result};
 use serde_json::{json, Value};
