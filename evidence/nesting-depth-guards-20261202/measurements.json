@@ -1,0 +1,811 @@
+{
+ "schema": "ostadix.nesting-depth-measurements/v1",
+ "recorded": "2026-12-02",
+ "host": {
+  "isa": "x86-64",
+  "kernel": "Linux 7.0.0-44-generic",
+  "logical_cpus": 12,
+  "rust": "1.97.1"
+ },
+ "method": "Each measurement is one run of a test binary of the ostadix-api library in a child process. The child builds its input and runs one path on a thread with the stated stack size. A run counts as returning when the process exits 0 and prints its result; a stack overflow aborts the process with SIGABRT. Children ran with piped core dumps disabled and an address-space limit. probe.py is the driver and probes.patch the test code, which is not part of the change. Run the driver from the directory crates/ostadix-api of a checkout, because the node probes name their backend directory relatively. The probe that measures tracked sources reads a list of files from the path in PROBE_LIST. Runs that start a backend were made with MALLOC_ARENA_MAX=1.",
+ "shapes": {
+  "O": "typed expressions of the sequencing language, one inside another",
+  "text": "typed expressions of an ordinary language, one inside another",
+  "let": "typed expressions, each bound by a let inside the one above; a depth of N here is N lets around one typed expression, so N + 1 levels as the bound counts them",
+  "call": "calls, one inside another",
+  "array": "CBOR arrays of one element, one inside another, ending in an integer",
+  "value of X nested N deep": "a valid V1 run response whose returned value is N containers of kind X inside one another",
+  "request": "request values, each holding the one inside it as its source; one encoded level for each value",
+  "python list / python dict": "a hosted V1 operation whose source is one Python block returning a list, or a dict with one string key, nested N deep"
+ },
+ "before_the_change": {
+  "unoptimised_build": [
+   {
+    "path": "parse",
+    "shape": "O",
+    "stack_mib": 2,
+    "deepest_that_returns": 432
+   },
+   {
+    "path": "parse",
+    "shape": "O",
+    "stack_mib": 8,
+    "deepest_that_returns": 1738
+   },
+   {
+    "path": "parse",
+    "shape": "text",
+    "stack_mib": 2,
+    "deepest_that_returns": 432
+   },
+   {
+    "path": "parse",
+    "shape": "text",
+    "stack_mib": 8,
+    "deepest_that_returns": 1738
+   },
+   {
+    "path": "parse",
+    "shape": "let",
+    "stack_mib": 2,
+    "deepest_that_returns": 285
+   },
+   {
+    "path": "parse",
+    "shape": "let",
+    "stack_mib": 8,
+    "deepest_that_returns": 1149
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "O",
+    "stack_mib": 2,
+    "deepest_that_returns": 430
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "O",
+    "stack_mib": 8,
+    "deepest_that_returns": 1736
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "text",
+    "stack_mib": 2,
+    "deepest_that_returns": 430
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "text",
+    "stack_mib": 8,
+    "deepest_that_returns": 1736
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "let",
+    "stack_mib": 2,
+    "deepest_that_returns": 283
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "let",
+    "stack_mib": 8,
+    "deepest_that_returns": 1148
+   },
+   {
+    "path": "hosted frame of nested one-element arrays",
+    "shape": "array",
+    "stack_mib": 2,
+    "deepest_that_returns": 762
+   },
+   {
+    "path": "hosted frame of nested one-element arrays",
+    "shape": "array",
+    "stack_mib": 8,
+    "deepest_that_returns": 3061
+   },
+   {
+    "path": "parse",
+    "shape": "call",
+    "stack_mib": 2,
+    "deepest_that_returns": 757
+   },
+   {
+    "path": "parse",
+    "shape": "call",
+    "stack_mib": 8,
+    "deepest_that_returns": 3043
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "call",
+    "stack_mib": 2,
+    "deepest_that_returns": 753
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "call",
+    "stack_mib": 8,
+    "deepest_that_returns": 3039
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of list nested N deep",
+    "stack_mib": 2,
+    "deepest_that_returns": 104,
+    "encoded_levels_per_container": 2
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of map nested N deep",
+    "stack_mib": 2,
+    "deepest_that_returns": 100,
+    "encoded_levels_per_container": 2
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of object nested N deep",
+    "stack_mib": 2,
+    "deepest_that_returns": 100,
+    "encoded_levels_per_container": 2
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of scope nested N deep",
+    "stack_mib": 2,
+    "deepest_that_returns": 100,
+    "encoded_levels_per_container": 2
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of entries_map nested N deep",
+    "stack_mib": 2,
+    "deepest_that_returns": 101,
+    "encoded_levels_per_container": 3
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of seq nested N deep",
+    "stack_mib": 2,
+    "deepest_that_returns": 104,
+    "encoded_levels_per_container": 2
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of set nested N deep",
+    "stack_mib": 2,
+    "deepest_that_returns": 104,
+    "encoded_levels_per_container": 2
+   }
+  ],
+  "optimised_build": {
+   "note": "Optimised test build of the code before the change. The node path on an 8 MiB stack and deeper node shapes were not measured: evaluating a source nested a few thousand levels deep used more than 12 GB and was stopped.",
+   "rows": [
+    {
+     "path": "parse",
+     "shape": "O",
+     "stack_mib": 2,
+     "deepest_that_returns": 1187
+    },
+    {
+     "path": "parse",
+     "shape": "O",
+     "stack_mib": 8,
+     "deepest_that_returns": 4762
+    },
+    {
+     "path": "parse",
+     "shape": "let",
+     "stack_mib": 2,
+     "deepest_that_returns": 1186
+    },
+    {
+     "path": "parse",
+     "shape": "let",
+     "stack_mib": 8,
+     "deepest_that_returns": 4761
+    },
+    {
+     "path": "parse",
+     "shape": "call",
+     "stack_mib": 2,
+     "deepest_that_returns": 2903
+    },
+    {
+     "path": "parse",
+     "shape": "call",
+     "stack_mib": 8,
+     "deepest_that_returns": 11641
+    },
+    {
+     "path": "hosted node: admit, parse and evaluate",
+     "shape": "O",
+     "stack_mib": 2,
+     "deepest_that_returns": 1183
+    },
+    {
+     "path": "hosted node: admit, parse and evaluate",
+     "shape": "let",
+     "stack_mib": 2,
+     "deepest_that_returns": 923
+    },
+    {
+     "path": "hosted frame of nested one-element arrays",
+     "shape": "array",
+     "stack_mib": 2,
+     "deepest_that_returns": 3732
+    },
+    {
+     "path": "hosted frame carrying a valid response",
+     "shape": "list",
+     "stack_mib": 2,
+     "deepest_that_returns": 808
+    },
+    {
+     "path": "hosted frame carrying a valid response",
+     "shape": "map",
+     "stack_mib": 2,
+     "deepest_that_returns": 635
+    },
+    {
+     "path": "hosted frame carrying a valid response",
+     "shape": "entries_map",
+     "stack_mib": 2,
+     "deepest_that_returns": 432
+    }
+   ]
+  }
+ },
+ "same_inputs_before_and_after": {
+  "build": "unoptimised",
+  "stack_mib": 2,
+  "after": "the change as committed, frame bound 64",
+  "rows": [
+   {
+    "path": "parse",
+    "shape": "O",
+    "depth": 128,
+    "before": "1026 bytes: parsed 2 top-level nodes",
+    "after": "1026 bytes: parsed 2 top-level nodes"
+   },
+   {
+    "path": "parse",
+    "shape": "O",
+    "depth": 129,
+    "before": "1034 bytes: parsed 2 top-level nodes",
+    "after": "1034 bytes: error: Line 129: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "parse",
+    "shape": "O",
+    "depth": 3000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "24002 bytes: error: Line 129: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "parse",
+    "shape": "O",
+    "depth": 100000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "800002 bytes: error: Line 129: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "parse",
+    "shape": "let (N lets, N + 1 levels)",
+    "depth": 127,
+    "before": "2042 bytes: parsed 2 top-level nodes",
+    "after": "2042 bytes: parsed 2 top-level nodes"
+   },
+   {
+    "path": "parse",
+    "shape": "let (N lets, N + 1 levels)",
+    "depth": 128,
+    "before": "2058 bytes: parsed 2 top-level nodes",
+    "after": "2058 bytes: error: Line 129: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "parse",
+    "shape": "let (N lets, N + 1 levels)",
+    "depth": 60000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "960010 bytes: error: Line 129: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "parse",
+    "shape": "call",
+    "depth": 128,
+    "before": "387 bytes: parsed 2 top-level nodes",
+    "after": "387 bytes: parsed 2 top-level nodes"
+   },
+   {
+    "path": "parse",
+    "shape": "call",
+    "depth": 129,
+    "before": "390 bytes: parsed 2 top-level nodes",
+    "after": "390 bytes: error: Line 1: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "parse",
+    "shape": "call",
+    "depth": 300000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "900003 bytes: error: Line 1: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "O",
+    "depth": 128,
+    "before": "1026 bytes: succeeded",
+    "after": "1026 bytes: succeeded"
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "let (N lets, N + 1 levels)",
+    "depth": 127,
+    "before": "2042 bytes: succeeded",
+    "after": "2042 bytes: succeeded"
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "O",
+    "depth": 3000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "24002 bytes: failed Parse parse-failed: Line 129: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "let (N lets, N + 1 levels)",
+    "depth": 60000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "960010 bytes: failed Parse parse-failed: Line 129: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "hosted node: admit, parse and evaluate",
+    "shape": "call",
+    "depth": 300000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "900003 bytes: failed Parse parse-failed: Line 1: typed expressions and calls are nested more than 128 deep"
+   },
+   {
+    "path": "hosted frame of nested one-element arrays",
+    "shape": "array",
+    "depth": 64,
+    "before": "69 bytes: error: failed to lift wire value into message: invalid type: sequence, expected variant identifier",
+    "after": "69 bytes: error: failed to lift wire value into message: invalid type: sequence, expected variant identifier"
+   },
+   {
+    "path": "hosted frame of nested one-element arrays",
+    "shape": "array",
+    "depth": 65,
+    "before": "70 bytes: error: failed to lift wire value into message: invalid type: sequence, expected variant identifier",
+    "after": "70 bytes: error: canonical payload nesting depth 65 exceeds bounded maximum 64"
+   },
+   {
+    "path": "hosted frame of nested one-element arrays",
+    "shape": "array",
+    "depth": 100000,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "100005 bytes: error: canonical payload nesting depth 65 exceeds bounded maximum 64"
+   },
+   {
+    "path": "hosted frame of nested one-element arrays",
+    "shape": "array",
+    "depth": 2097151,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "2097156 bytes: error: canonical payload nesting depth 65 exceeds bounded maximum 64"
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of list nested N deep",
+    "depth": 27,
+    "before": "908 bytes: decoded a run response, succeeded=true",
+    "after": "908 bytes: decoded a run response, succeeded=true"
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of list nested N deep",
+    "depth": 30,
+    "before": "941 bytes: decoded a run response, succeeded=true",
+    "after": "941 bytes: decoded a run response, succeeded=true"
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of list nested N deep",
+    "depth": 31,
+    "before": "952 bytes: decoded a run response, succeeded=true",
+    "after": "the probe could not write the frame: canonical payload nesting depth exceeds bounded maximum 64"
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of list nested N deep",
+    "depth": 104,
+    "before": "1755 bytes: decoded a run response, succeeded=true",
+    "after": "the probe could not write the frame: canonical payload nesting depth exceeds bounded maximum 64"
+   },
+   {
+    "path": "hosted frame carrying a valid response",
+    "shape": "value of list nested N deep",
+    "depth": 300,
+    "before": "process aborted: stack overflow (SIGABRT)",
+    "after": "the probe could not write the frame: canonical payload nesting depth exceeds bounded maximum 64"
+   }
+  ]
+ },
+ "tracked_sources": {
+  "files": 93,
+  "parsed": 92,
+  "not_parsed": 1,
+  "nesting_histogram": {
+   "0": 1,
+   "1": 11,
+   "2": 47,
+   "3": 25,
+   "4": 7,
+   "5": 1
+  },
+  "deepest": "examples/meta_eval.O, 5 levels",
+  "counted_as": "the bound counts: a typed expression or a call is one level, a let adds none",
+  "not_parsed_file": "audits/nano-source-validation-20260918/rejected-program.O, a source kept because it must not parse"
+ },
+ "command_line_check_after_the_change": [
+  {
+   "depth": 128,
+   "result": "exit 0, ok"
+  },
+  {
+   "depth": 129,
+   "result": "exit 1, typed expressions and calls are nested more than 128 deep"
+  },
+  {
+   "depth": 10000,
+   "result": "exit 1, same refusal"
+  },
+  {
+   "depth": 100000,
+   "result": "exit 1, same refusal"
+  }
+ ],
+ "command_line_check_before_the_change": {
+  "binary": "an installed optimised build, main thread",
+  "rows": [
+   {
+    "depth": 1000,
+    "bytes": 8002,
+    "result": "exit 0, ok"
+   },
+   {
+    "depth": 3000,
+    "bytes": 24002,
+    "result": "exit 0, ok"
+   },
+   {
+    "depth": 10000,
+    "bytes": 80002,
+    "result": "process aborted: stack overflow"
+   },
+   {
+    "depth": 100000,
+    "bytes": 800002,
+    "result": "process aborted: stack overflow"
+   }
+  ]
+ },
+ "values_from_a_backend_into_the_local_runtime": {
+  "what": "A Python block builds a list nested N deep and returns it to an installed optimised runtime, without any hosted frame.",
+  "rows": [
+   {
+    "lists": 5,
+    "result": "printed"
+   },
+   {
+    "lists": 64,
+    "result": "printed"
+   },
+   {
+    "lists": 130,
+    "result": "printed"
+   },
+   {
+    "lists": 400,
+    "result": "refused with a diagnostic, exit 1"
+   },
+   {
+    "lists": 2000,
+    "result": "refused with a diagnostic, exit 1"
+   }
+  ]
+ },
+ "not_part_of_this_change": {
+  "o_core_parser": {
+   "what": "ocorec FILE --check on an O-core source, optimised build",
+   "rows": [
+    {
+     "input": "1,000 nested parentheses",
+     "result": "ok"
+    },
+    {
+     "input": "100,000 nested parentheses, 200 KB",
+     "result": "process aborted: stack overflow"
+    },
+    {
+     "input": "1,000 unary operators",
+     "result": "ok"
+    },
+    {
+     "input": "100,000 unary operators, 100 KB",
+     "result": "process aborted: stack overflow"
+    },
+    {
+     "input": "100,000 chained binary operators, 700 KB",
+     "result": "ok"
+    }
+   ]
+  }
+ },
+ "still_open_after_the_change": {
+  "what": "Run by the author with the local O command built from the first revision of the change, unoptimised, main thread limited to a 2 MiB stack. This is the local command, not the hosted path.",
+  "returned_python_list": [
+   {
+    "lists": 50,
+    "result": "exit 0"
+   },
+   {
+    "lists": 100,
+    "result": "exit 0"
+   },
+   {
+    "lists": 105,
+    "result": "process aborted: stack overflow in a main thread"
+   },
+   {
+    "lists": 150,
+    "result": "process aborted: stack overflow in a main thread"
+   },
+   {
+    "lists": 400,
+    "result": "exit 1 with a diagnostic"
+   }
+  ],
+  "parse_time_of_one_identifier": [
+   {
+    "bytes": 10000,
+    "seconds": 0.8
+   },
+   {
+    "bytes": 40000,
+    "seconds": 12.0
+   }
+  ],
+  "note": "These paths were there before the change. Only summaries of these runs and of the command-line and O-core rows above were kept, not their raw output."
+ },
+ "returned_values_through_the_hosted_node_path_after_the_change": {
+  "what": "A hosted V1 operation whose source is one Python block returning a value nested N containers deep, run through admission, parsing, evaluation and the result check on a 2 MiB thread in an unoptimised build, with the value bound at 56. The aborting thread was identified from its name in the abort message.",
+  "rows": [
+   {
+    "value": "python list",
+    "containers": 27,
+    "result": "succeeded"
+   },
+   {
+    "value": "python list",
+    "containers": 28,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python list",
+    "containers": 100,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python list",
+    "containers": 150,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python list",
+    "containers": 191,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python list",
+    "containers": 192,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python list",
+    "containers": 200,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python list",
+    "containers": 233,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python list",
+    "containers": 234,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python list",
+    "containers": 250,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python list",
+    "containers": 300,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python list",
+    "containers": 350,
+    "result": "failed operation, evaluation-failed: the Python backend raised a traceback"
+   },
+   {
+    "value": "python list",
+    "containers": 400,
+    "result": "failed operation, evaluation-failed: the Python backend raised a traceback"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 27,
+    "result": "succeeded"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 28,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 100,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 150,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 191,
+    "result": "failed operation, result-encoding-failed"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 192,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 200,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 233,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 234,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 250,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 300,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 350,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   },
+   {
+    "value": "python dict with string keys",
+    "containers": 400,
+    "result": "process aborted: stack overflow in the thread that reads backend frames"
+   }
+  ]
+ },
+ "at_the_frame_bound_after_the_change": {
+  "what": "For each value shape: the deepest chain the writer accepts inside a V1 run response at the frame bound of 64, then the smallest thread stack on which the reader decodes, lifts and re-encodes that frame, and the smallest on which the result is sized, the receipt hashed and the response written. Unoptimised build. Stacks were tried in steps: 256, 384, 512, 640, 768, 896, 1024, 1152, 1280 KiB and up.",
+  "rows": [
+   {
+    "value": "request values",
+    "deepest_in_a_v1_response": 60,
+    "smallest_stack_kib_to_read_it": 1152,
+    "smallest_stack_kib_to_size_hash_and_write_it": 1152
+   },
+   {
+    "value": "lists",
+    "deepest_in_a_v1_response": 30,
+    "smallest_stack_kib_to_read_it": 640,
+    "smallest_stack_kib_to_size_hash_and_write_it": 640
+   },
+   {
+    "value": "string-keyed maps",
+    "deepest_in_a_v1_response": 30,
+    "smallest_stack_kib_to_read_it": 640,
+    "smallest_stack_kib_to_size_hash_and_write_it": 640
+   },
+   {
+    "value": "maps with other keys",
+    "deepest_in_a_v1_response": 20,
+    "smallest_stack_kib_to_read_it": 512,
+    "smallest_stack_kib_to_size_hash_and_write_it": 512
+   }
+  ]
+ },
+ "why_the_frame_bound_is_not_128": {
+  "what": "The same measurement of the reader when the frame bound was 128, in the second revision of the change. Stacks tried: 512, 768, 1024, 1280, 1536, 1792, 2048, 2304, 2560 KiB and up.",
+  "rows": [
+   {
+    "value": "request values",
+    "deepest_the_writer_accepted": 124,
+    "smallest_stack_kib_that_read_it": 2560
+   },
+   {
+    "value": "lists",
+    "deepest_the_writer_accepted": 62,
+    "smallest_stack_kib_that_read_it": 1280
+   },
+   {
+    "value": "string-keyed maps",
+    "deepest_the_writer_accepted": 62,
+    "smallest_stack_kib_that_read_it": 1280
+   },
+   {
+    "value": "maps with other keys",
+    "deepest_the_writer_accepted": 41,
+    "smallest_stack_kib_that_read_it": 1024
+   }
+  ],
+  "note": "Request values at the bound did not read on a 2 MiB stack."
+ },
+ "returned_values_through_the_hosted_node_path_before_the_change": {
+  "what": "The same operation on the code before the change. Unoptimised build, 2 MiB thread.",
+  "rows": [
+   {
+    "value": "python list",
+    "containers": 50,
+    "result": "succeeded"
+   },
+   {
+    "value": "python list",
+    "containers": 100,
+    "result": "sized without overflow; failed operation, result-too-large, because the probe prepares a 1,024-byte output limit"
+   },
+   {
+    "value": "python list",
+    "containers": 104,
+    "result": "sized without overflow; failed operation, result-too-large, because the probe prepares a 1,024-byte output limit"
+   },
+   {
+    "value": "python list",
+    "containers": 105,
+    "result": "process aborted: stack overflow in the thread running the operation"
+   },
+   {
+    "value": "python list",
+    "containers": 110,
+    "result": "process aborted: stack overflow in the thread running the operation"
+   },
+   {
+    "value": "python list",
+    "containers": 150,
+    "result": "process aborted: stack overflow in the thread running the operation"
+   },
+   {
+    "value": "python list",
+    "containers": 200,
+    "result": "process aborted: stack overflow in the thread running the operation"
+   }
+  ]
+ }
+}
