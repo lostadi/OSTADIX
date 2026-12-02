@@ -3805,8 +3805,10 @@ it kept them, a source of one long word, or of `O{` repeated along a line,
 cost the square of its length: 1 MiB of either did not finish parsing in five
 minutes. Recording source positions along one long line, and escaping literal
 text for the linker and the fabric coordinator, grew the same way and are
-changed in the same way. Measured on 1,750 input shapes of 1 MiB each, on one
-busy machine, the slowest parsed in 0.94 s in an optimised build; the
+changed in the same way. Of 1,750 input shapes measured at 1 MiB, an optimised
+build parsed the slowest in 0.39 s of processor time, and in 0.42 s when
+recording source positions; 182 further shapes that a reviewer measured on a
+busier machine all parsed in under a second. The
 [measurements](../evidence/parser-linear-scans-20261202/README.md) say what
 that does and does not establish. Parsing has no time limit of its own;
 whatever limits the size of the source is what bounds it.

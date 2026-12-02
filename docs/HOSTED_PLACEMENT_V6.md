@@ -522,8 +522,8 @@ Control messages are canonical CBOR with a 2 MiB frame maximum and at most
 64 levels of nesting; a frame from a peer that nests deeper is refused before
 it is lifted into a message. Operation source is capped at 1 MiB and at 128
 levels of nested typed expressions and calls. Parsing it has no deadline; its
-work grows in step with the source, and the slowest of 1,750 shapes of 1 MiB
-measured on one machine parsed in 0.94 s in an optimised build
+work grows in step with the source, and of 1,750 shapes of 1 MiB measured an
+optimised build parsed the slowest in 0.39 s of processor time
 ([measurements](../evidence/parser-linear-scans-20261202/README.md)).
 Returned result data is capped
 at 768 KiB and at 56 levels of nesting: 27 lists or string-keyed maps inside

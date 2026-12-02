@@ -12,17 +12,15 @@ Package SemVer is only one of the independent coordinates documented in
 - Parsing an O source no longer takes time that grows with the square of
   its length. One long word, or a line that repeats a tag followed by `{`,
   used to be read again from each of its bytes. An optimised build needed
-  0.84 s to parse a 40,000-byte word and now needs 7 ms; a 1 MiB source of
-  that kind did not finish in five minutes, and the slowest of 1,750
-  measured shapes of that size now parses in under a second on the machine
-  that measured them
-  ([evidence](evidence/parser-linear-scans-20261202/README.md)). No time limit
-  applies while a hosted node parses a peer's source, so such a source held
-  one of its threads for as long as the parse took. Recording source
+  0.89 s to parse a 40,000-byte word and now needs 7 ms; 1 MiB of one
+  word did not finish in five minutes and now parses in 0.17 s. No time
+  limit applies while a hosted node parses a peer's source, so such a source
+  held one of its threads for as long as the parse took. Recording source
   positions along one long line grew the same way, and so did the escaping
-  of literal text that the linker and the fabric coordinator use. Each now
-  reads its input once. The trees, source positions and errors the parser
-  returns are unchanged.
+  of literal text that the linker and the fabric coordinator use. None of
+  them rereads a word or an attribute list any more. No difference was found
+  in the trees, source positions and errors the parser returns, on any source
+  compared ([evidence](evidence/parser-linear-scans-20261202/README.md)).
 - A source that nests typed expressions or calls several hundred to about
   ten thousand levels deep, depending on the build, the thread and the shape,
   no longer aborts the process with a stack overflow. This affected

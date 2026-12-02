@@ -423,8 +423,9 @@
   nested typed expressions and calls; result payload to 768 KiB and 56
   levels; connect/handshake to 10 seconds; and I/O to 60 seconds by default.
   The nesting limits stop a peer's source or frame from overflowing the stack
-  while it is parsed or read. Parsing a source takes work in proportion to its
-  length and has no deadline of its own. The limits do not stop a program the node then runs
+  while it is parsed or read. On every input shape measured, parsing a source
+  took work in proportion to its length; parsing has no deadline of its own.
+  The limits do not stop a program the node then runs
   from aborting it with a much deeper returned value or with recursive
   evaluation callbacks; those paths are open.
   The embedding `o-node` process is not treated as the O backend proxy: doctor
