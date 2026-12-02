@@ -225,6 +225,19 @@ compared) or `not_observable` (no code).
 | `intrinsic.abs` | exact | Wrapping magnitude; abs(MIN) is MIN whatever the poison flag says. |
 | `intrinsic.minmax` | exact | Signed and unsigned min/max select one operand by the compare. |
 
+Four points the table leaves implicit. An undef or poison operand reads as 0
+wherever it is used; that refinement belongs to this route's contract and
+does not depend on the interpreter. The poison flags `nsw`, `nuw`, `exact`
+and `disjoint` change no result: every operation yields its wrapped or
+ordinary value. A parameter narrower than 64 bits arrives in a 64-bit
+register whose upper bits the caller may have left as anything, and
+`entry.mask` discards them; the reference interpreter is stricter and
+refuses an argument that exceeds its parameter's width, so it is given
+arguments already reduced to that width. A step limit counts the
+interpreter's own steps (one for each block entry, instruction and
+terminator) and is a budget, not a semantic: a `step_limit` outcome is not
+compared between legs.
+
 **Declared differences** from the default native emitter, fixed before any
 result:
 
