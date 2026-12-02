@@ -4,6 +4,7 @@ the shapes whose cost for each byte grows with their size.
 usage: scaling.py PROBE WORKDIR OUT.json [--sizes 8192,32768,131072]
                   [--jobs 3] [--timeout 60] [--repeats 3]
                   [--only NAME_PREFIX] [--again EARLIER.json]
+                  [--family shapes|review]
 
 The probe reports processor time, which a busy machine lengthens much less
 than elapsed time but still lengthens. Work that is linear in the source
@@ -90,11 +91,13 @@ def main():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--only", default="")
     parser.add_argument("--again", default="")
+    parser.add_argument("--family", default="shapes", choices=("shapes", "review"))
     arguments = parser.parse_args()
     arguments.sizes = [int(size) for size in arguments.sizes.split(",")]
     os.makedirs(arguments.workdir, exist_ok=True)
 
-    todo = [shape for shape in shapes.all_shapes() if shape[0].startswith(arguments.only)]
+    family = shapes.review_shapes() if arguments.family == "review" else shapes.all_shapes()
+    todo = [shape for shape in family if shape[0].startswith(arguments.only)]
     if arguments.again:
         earlier = json.loads(Path(arguments.again).read_text())
         wanted = {shape["name"] for shape in earlier["shapes"] if shape["growing"]}

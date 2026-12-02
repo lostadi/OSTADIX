@@ -4,11 +4,38 @@
  "machine": "x86-64 Linux, 6 cores and 12 threads, shared with other work throughout (see the load averages)",
  "toolchain": "rustc 1.97.1; unoptimised is the dev profile, optimised is the release profile (fat LTO)",
  "time_measured": "processor time of the measuring thread, fastest of the stated number of runs",
+ "growing_rule": "a shape is counted as growing when its cost for one byte rose at every step and ended at least half as much again as it began; readings under 0.2 ms at the smallest size and 2 ms at the largest are not counted; a shape that did not complete counts as growing",
  "probe_sha256": {
-  "parse_probe-old-debug": "1acf7a094f3ece56ab3a33ee77e4f993b62177553d285539c7271cf3e6c47e75",
-  "parse_probe-new-debug": "e18e34d0ad51ae5ba7e8ead089cdffd326a2171ec5aac9b252d2960f9c036690",
-  "parse_probe-old-release": "14de4090ca6d2107e1543f9f8929e982a43e4c9c777d247ba0093b2a311e4362",
-  "parse_probe-new-release": "ff04276e457cbe9996326065aa79a55682a2c015c943cc7eb210fa983a910aad"
+  "before-unoptimised": "1acf7a094f3ece56ab3a33ee77e4f993b62177553d285539c7271cf3e6c47e75",
+  "after-unoptimised": "def0e82510d8caff3dd2c08165b5880f2cfcb78cafa6065b72524d0b40d24cd0",
+  "before-optimised": "14de4090ca6d2107e1543f9f8929e982a43e4c9c777d247ba0093b2a311e4362",
+  "after-optimised": "252a89c0b0b1767e0595261071287a2c94ae1cdc07a700e6638766f051adce02"
+ },
+ "word_of_40000_bytes": {
+  "before-unoptimised": {
+   "bytes": 40000,
+   "parse_ms": 11552.04,
+   "origins_ms": 11987.3,
+   "escape_ms": 10607.03
+  },
+  "after-unoptimised": {
+   "bytes": 40000,
+   "parse_ms": 87.38,
+   "origins_ms": 88.89,
+   "escape_ms": 5.35
+  },
+  "before-optimised": {
+   "bytes": 40000,
+   "parse_ms": 889.02,
+   "origins_ms": 889.86,
+   "escape_ms": 800.28
+  },
+  "after-optimised": {
+   "bytes": 40000,
+   "parse_ms": 6.78,
+   "origins_ms": 7.03,
+   "escape_ms": 0.38
+  }
  },
  "same_results": {
   "bundles": [
@@ -21,9 +48,9 @@
     "refused": 2,
     "bytes": 222373,
     "longest_source_bytes": 128950,
-    "differing_unoptimised_old_and_new": 0,
-    "differing_optimised_old_and_new": 0,
-    "differing_unoptimised_old_and_optimised_new": 0
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
    },
    {
     "bundle": "shapes",
@@ -34,9 +61,9 @@
     "refused": 1722,
     "bytes": 5560288,
     "longest_source_bytes": 2522,
-    "differing_unoptimised_old_and_new": 0,
-    "differing_optimised_old_and_new": 0,
-    "differing_unoptimised_old_and_optimised_new": 0
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
    },
    {
     "bundle": "programs",
@@ -47,9 +74,9 @@
     "refused": 59618,
     "bytes": 9419457,
     "longest_source_bytes": 663,
-    "differing_unoptimised_old_and_new": 0,
-    "differing_optimised_old_and_new": 0,
-    "differing_unoptimised_old_and_optimised_new": 0
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
    },
    {
     "bundle": "soup",
@@ -60,9 +87,9 @@
     "refused": 258720,
     "bytes": 31860938,
     "longest_source_bytes": 352,
-    "differing_unoptimised_old_and_new": 0,
-    "differing_optimised_old_and_new": 0,
-    "differing_unoptimised_old_and_optimised_new": 0
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
    },
    {
     "bundle": "balanced",
@@ -73,18 +100,19 @@
     "refused": 22003,
     "bytes": 9124611,
     "longest_source_bytes": 1446,
-    "differing_unoptimised_old_and_new": 0,
-    "differing_optimised_old_and_new": 0,
-    "differing_unoptimised_old_and_optimised_new": 0
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
    }
   ],
   "total": {
    "sources": 575346,
    "parse": 233281,
    "refused": 342065,
-   "differing_unoptimised_old_and_new": 0,
-   "differing_optimised_old_and_new": 0,
-   "differing_unoptimised_old_and_optimised_new": 0
+   "bytes": 56187667,
+   "differing_unoptimised_before_and_after": 0,
+   "differing_optimised_before_and_after": 0,
+   "differing_unoptimised_before_and_optimised_after": 0
   },
   "long_sources": {
    "what": "every scaling shape at 32 KiB, compared between the optimised probes only",
@@ -98,7 +126,7 @@
      "refused": 152,
      "bytes": 14356396,
      "longest_source_bytes": 32790,
-     "differing_optimised_old_and_new": 0
+     "differing_optimised_before_and_after": 0
     },
     {
      "bundle": "long-1",
@@ -109,7 +137,7 @@
      "refused": 136,
      "bytes": 14356418,
      "longest_source_bytes": 32790,
-     "differing_optimised_old_and_new": 0
+     "differing_optimised_before_and_after": 0
     },
     {
      "bundle": "long-2",
@@ -120,7 +148,7 @@
      "refused": 140,
      "bytes": 14323648,
      "longest_source_bytes": 32790,
-     "differing_optimised_old_and_new": 0
+     "differing_optimised_before_and_after": 0
     },
     {
      "bundle": "long-3",
@@ -131,7 +159,7 @@
      "refused": 146,
      "bytes": 14323640,
      "longest_source_bytes": 32790,
-     "differing_optimised_old_and_new": 0
+     "differing_optimised_before_and_after": 0
     }
    ],
    "total": {
@@ -139,7 +167,7 @@
     "parse": 1176,
     "refused": 574,
     "bytes": 57360102,
-    "differing_optimised_old_and_new": 0
+    "differing_optimised_before_and_after": 0
    }
   }
  },
@@ -151,8 +179,7 @@
     8192
    ],
    "runs_of_each": 2,
-   "shapes_measured": 1750,
-   "shapes_not_completed": 0,
+   "probes_run_side_by_side": 3,
    "load_average_before": [
     1.4,
     4.9,
@@ -163,27 +190,31 @@
     5.7,
     6.7
    ],
+   "shapes_measured": 1750,
+   "shapes_not_completed": 0,
    "parse": {
-    "highest_ns_per_byte": 108210.3,
-    "highest_ns_per_byte_shape": "after-text/8",
+    "highest_ns_for_one_byte": 108157.5,
+    "highest_shape": "after-text/8",
     "slowest_ms_at_largest_size": 886.5,
-    "slowest_shape_at_largest_size": "after-text/8",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 230
+    "slowest_shape": "after-text/8",
+    "shapes_growing_by_the_rule": 230
    },
    "origins": {
-    "highest_ns_per_byte": 64786.6,
-    "highest_ns_per_byte_shape": "O-in-python/8",
+    "highest_ns_for_one_byte": 64662.5,
+    "highest_shape": "unclosed-O/7",
     "slowest_ms_at_largest_size": 530.7,
-    "slowest_shape_at_largest_size": "O-in-python/8",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 232
+    "slowest_shape": "O-in-python/8",
+    "shapes_growing_by_the_rule": 236
    },
    "escape": {
-    "highest_ns_per_byte": 90701.4,
-    "highest_ns_per_byte_shape": "unclosed-python/4",
+    "highest_ns_for_one_byte": 90649.7,
+    "highest_shape": "after-text/7",
     "slowest_ms_at_largest_size": 743.0,
-    "slowest_shape_at_largest_size": "unclosed-python/4",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 310
-   }
+    "slowest_shape": "unclosed-python/4",
+    "shapes_growing_by_the_rule": 311
+   },
+   "shapes_growing_in_any_entry_point": 338,
+   "timings": "timings-before-unoptimised.jsonl"
   },
   "after_unoptimised": {
    "sizes_bytes": [
@@ -192,26 +223,42 @@
     131072
    ],
    "runs_of_each": 2,
+   "probes_run_side_by_side": 3,
+   "load_average_before": [
+    1.6,
+    2.1,
+    3.4
+   ],
+   "load_average_after": [
+    3.1,
+    2.8,
+    3.3
+   ],
    "shapes_measured": 1750,
    "shapes_not_completed": 0,
    "parse": {
-    "highest_ns_per_byte": 3758.2,
-    "highest_ns_per_byte_shape": "O-attr/3",
-    "slowest_ms_at_largest_size": 463.8,
-    "slowest_shape_at_largest_size": "quote/5"
+    "highest_ns_for_one_byte": 2343.9,
+    "highest_shape": "let-O/6",
+    "slowest_ms_at_largest_size": 297.7,
+    "slowest_shape": "O/5",
+    "shapes_growing_by_the_rule": 16
    },
    "origins": {
-    "highest_ns_per_byte": 4250.6,
-    "highest_ns_per_byte_shape": "O/93",
-    "slowest_ms_at_largest_size": 528.2,
-    "slowest_shape_at_largest_size": "O-in-python/96"
+    "highest_ns_for_one_byte": 2327.5,
+    "highest_shape": "let-O/5",
+    "slowest_ms_at_largest_size": 304.3,
+    "slowest_shape": "let-O/52",
+    "shapes_growing_by_the_rule": 15
    },
    "escape": {
-    "highest_ns_per_byte": 830.6,
-    "highest_ns_per_byte_shape": "text/56",
-    "slowest_ms_at_largest_size": 97.1,
-    "slowest_shape_at_largest_size": "after-text/56"
-   }
+    "highest_ns_for_one_byte": 477.6,
+    "highest_shape": "call/27",
+    "slowest_ms_at_largest_size": 58.5,
+    "slowest_shape": "call/56",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 17,
+   "timings": "timings-after-unoptimised.jsonl"
   },
   "after_optimised": {
    "sizes_bytes": [
@@ -219,85 +266,89 @@
     262144,
     1048576
    ],
-   "runs_of_each": 2,
-   "shapes_measured": 1750,
-   "shapes_not_completed": 0,
+   "runs_of_each": 3,
+   "probes_run_side_by_side": 3,
    "load_average_before": [
-    6.4,
-    4.3,
-    5.7
+    6.5,
+    5.2,
+    5.9
    ],
    "load_average_after": [
-    14.4,
-    10.8,
-    8.2
+    6.4,
+    5.8,
+    5.9
    ],
+   "shapes_measured": 1750,
+   "shapes_not_completed": 0,
    "parse": {
-    "highest_ns_per_byte": 893.3,
-    "highest_ns_per_byte_shape": "O-attr/7",
-    "slowest_ms_at_largest_size": 936.7,
-    "slowest_shape_at_largest_size": "O-attr/7",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 56
+    "highest_ns_for_one_byte": 376.9,
+    "highest_shape": "quote/96",
+    "slowest_ms_at_largest_size": 386.7,
+    "slowest_shape": "after-text/96",
+    "shapes_growing_by_the_rule": 73
    },
    "origins": {
-    "highest_ns_per_byte": 868.7,
-    "highest_ns_per_byte_shape": "O-attr/7",
-    "slowest_ms_at_largest_size": 910.8,
-    "slowest_shape_at_largest_size": "O-attr/7",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 43
+    "highest_ns_for_one_byte": 408.3,
+    "highest_shape": "python/96",
+    "slowest_ms_at_largest_size": 420.4,
+    "slowest_shape": "python/96",
+    "shapes_growing_by_the_rule": 22
    },
    "escape": {
-    "highest_ns_per_byte": 66.7,
-    "highest_ns_per_byte_shape": "unclosed-python/27",
-    "slowest_ms_at_largest_size": 68.0,
-    "slowest_shape_at_largest_size": "O-attr/27",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 63
+    "highest_ns_for_one_byte": 57.6,
+    "highest_shape": "call/27",
+    "slowest_ms_at_largest_size": 39.6,
+    "slowest_shape": "quote/37",
+    "shapes_growing_by_the_rule": 4
    },
-   "shapes_rising_in_any_entry_point": 130
+   "shapes_growing_in_any_entry_point": 77,
+   "timings": "timings-after-optimised.jsonl"
   },
-  "after_optimised_rising_shapes_measured_again": {
+  "after_optimised_growing_shapes_again": {
    "sizes_bytes": [
     65536,
     262144,
     1048576
    ],
-   "runs_of_each": 5,
-   "shapes_measured": 130,
-   "shapes_not_completed": 0,
+   "runs_of_each": 7,
+   "probes_run_side_by_side": 2,
    "load_average_before": [
-    14.5,
-    11.6,
-    9.1
+    6.4,
+    5.8,
+    5.9
    ],
    "load_average_after": [
-    15.5,
-    12.5,
-    9.6
+    5.0,
+    5.6,
+    5.8
    ],
+   "shapes_measured": 77,
+   "shapes_not_completed": 0,
    "parse": {
-    "highest_ns_per_byte": 447.7,
-    "highest_ns_per_byte_shape": "let-O/96",
-    "slowest_ms_at_largest_size": 373.5,
-    "slowest_shape_at_largest_size": "unclosed-O/96",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 13
+    "highest_ns_for_one_byte": 126.1,
+    "highest_shape": "let-O/26",
+    "slowest_ms_at_largest_size": 115.2,
+    "slowest_shape": "text/64",
+    "shapes_growing_by_the_rule": 47
    },
    "origins": {
-    "highest_ns_per_byte": 397.8,
-    "highest_ns_per_byte_shape": "let-O/96",
-    "slowest_ms_at_largest_size": 410.1,
-    "slowest_shape_at_largest_size": "unclosed-O/96",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 4
+    "highest_ns_for_one_byte": 177.2,
+    "highest_shape": "unclosed-O/43",
+    "slowest_ms_at_largest_size": 168.5,
+    "slowest_shape": "O/43",
+    "shapes_growing_by_the_rule": 9
    },
    "escape": {
-    "highest_ns_per_byte": 24.4,
-    "highest_ns_per_byte_shape": "call/67",
-    "slowest_ms_at_largest_size": 24.8,
-    "slowest_shape_at_largest_size": "unclosed-python/62",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 0
+    "highest_ns_for_one_byte": 28.1,
+    "highest_shape": "top/41",
+    "slowest_ms_at_largest_size": 25.5,
+    "slowest_shape": "unclosed-python/26",
+    "shapes_growing_by_the_rule": 0
    },
-   "shapes_still_rising": 13
+   "shapes_growing_in_any_entry_point": 48,
+   "timings": "timings-after-optimised-again.jsonl"
   },
-  "after_optimised_still_rising_shapes_at_1_to_8_MiB": {
+  "after_optimised_still_growing_shapes_to_8_MiB": {
    "sizes_bytes": [
     1048576,
     2097152,
@@ -305,328 +356,144 @@
     8388608
    ],
    "runs_of_each": 3,
-   "shapes_measured": 13,
-   "shapes_not_completed": 0,
+   "probes_run_side_by_side": 2,
    "load_average_before": [
-    15.0,
-    12.8,
-    9.8
+    5.0,
+    5.6,
+    5.8
    ],
    "load_average_after": [
-    15.5,
-    13.3,
-    10.1
+    3.1,
+    4.5,
+    5.4
    ],
+   "shapes_measured": 48,
+   "shapes_not_completed": 0,
    "parse": {
-    "highest_ns_per_byte": 86.0,
-    "highest_ns_per_byte_shape": "top/88",
-    "slowest_ms_at_largest_size": 708.6,
-    "slowest_shape_at_largest_size": "unclosed-O/43",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 0
+    "highest_ns_for_one_byte": 98.3,
+    "highest_shape": "unclosed-O/11",
+    "slowest_ms_at_largest_size": 824.4,
+    "slowest_shape": "unclosed-O/11",
+    "shapes_growing_by_the_rule": 1
    },
    "origins": {
-    "highest_ns_per_byte": 149.8,
-    "highest_ns_per_byte_shape": "unclosed-O/43",
-    "slowest_ms_at_largest_size": 1257.0,
-    "slowest_shape_at_largest_size": "unclosed-O/43",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 0
+    "highest_ns_for_one_byte": 164.0,
+    "highest_shape": "python-env/43",
+    "slowest_ms_at_largest_size": 1369.2,
+    "slowest_shape": "python/43",
+    "shapes_growing_by_the_rule": 1
    },
    "escape": {
-    "highest_ns_per_byte": 19.9,
-    "highest_ns_per_byte_shape": "top/88",
-    "slowest_ms_at_largest_size": 166.2,
-    "slowest_shape_at_largest_size": "top/88",
-    "shapes_whose_cost_per_byte_rose_at_every_step": 0
+    "highest_ns_for_one_byte": 20.3,
+    "highest_shape": "unclosed-O/11",
+    "slowest_ms_at_largest_size": 170.1,
+    "slowest_shape": "unclosed-O/11",
+    "shapes_growing_by_the_rule": 0
    },
-   "shapes_still_rising": 0,
-   "ns_per_byte": [
-    {
-     "shape": "top/88",
-     "unit": "O^",
-     "parse": [
-      85.8,
-      86.0,
-      80.8,
-      68.1
-     ],
-     "origins": [
-      91.6,
-      88.4,
-      84.3,
-      73.5
-     ],
-     "escape": [
-      19.9,
-      19.2,
-      19.4,
-      19.8
-     ]
-    },
-    {
-     "shape": "python/53",
-     "unit": "\\python^(",
-     "parse": [
-      31.1,
-      14.5,
-      19.7,
-      30.4
-     ],
-     "origins": [
-      40.0,
-      23.5,
-      27.4,
-      41.3
-     ],
-     "escape": [
-      5.5,
-      5.3,
-      5.4,
-      5.6
-     ]
-    },
-    {
-     "shape": "python-env/22",
-     "unit": "O[1",
-     "parse": [
-      64.3,
-      37.3,
-      60.8,
-      34.7
-     ],
-     "origins": [
-      69.2,
-      42.9,
-      65.8,
-      41.4
-     ],
-     "escape": [
-      15.7,
-      19.2,
-      15.3,
-      15.7
-     ]
-    },
-    {
-     "shape": "python-env/40",
-     "unit": "$a ",
-     "parse": [
-      73.7,
-      78.1,
-      76.8,
-      76.0
-     ],
-     "origins": [
-      129.4,
-      136.1,
-      135.4,
-      132.3
-     ],
-     "escape": [
-      13.5,
-      14.2,
-      14.0,
-      13.8
-     ]
-    },
-    {
-     "shape": "python-env/45",
-     "unit": "$_",
-     "parse": [
-      54.6,
-      48.9,
-      57.5,
-      59.9
-     ],
-     "origins": [
-      102.2,
-      89.7,
-      99.0,
-      101.5
-     ],
-     "escape": [
-      17.8,
-      16.7,
-      17.4,
-      17.3
-     ]
-    },
-    {
-     "shape": "quote/39",
-     "unit": "$a",
-     "parse": [
-      48.9,
-      49.0,
-      50.0,
-      49.8
-     ],
-     "origins": [
-      54.7,
-      55.2,
-      57.6,
-      55.8
-     ],
-     "escape": [
-      17.2,
-      18.5,
-      17.7,
-      17.2
-     ]
-    },
-    {
-     "shape": "quote/40",
-     "unit": "$a ",
-     "parse": [
-      68.4,
-      68.6,
-      68.3,
-      65.0
-     ],
-     "origins": [
-      71.8,
-      74.4,
-      75.3,
-      73.2
-     ],
-     "escape": [
-      14.5,
-      14.4,
-      14.3,
-      13.7
-     ]
-    },
-    {
-     "shape": "quote/43",
-     "unit": "$!a ",
-     "parse": [
-      81.9,
-      82.0,
-      83.0,
-      79.5
-     ],
-     "origins": [
-      88.4,
-      88.9,
-      90.5,
-      87.5
-     ],
-     "escape": [
-      12.5,
-      12.3,
-      12.6,
-      12.3
-     ]
-    },
-    {
-     "shape": "quote/122",
-     "unit": "$aé",
-     "parse": [
-      50.3,
-      50.6,
-      50.3,
-      51.1
-     ],
-     "origins": [
-      55.3,
-      57.4,
-      56.9,
-      57.6
-     ],
-     "escape": [
-      10.9,
-      11.6,
-      11.3,
-      12.0
-     ]
-    },
-    {
-     "shape": "text/39",
-     "unit": "$a",
-     "parse": [
-      47.9,
-      55.3,
-      49.4,
-      48.6
-     ],
-     "origins": [
-      89.9,
-      90.8,
-      90.4,
-      91.5
-     ],
-     "escape": [
-      17.6,
-      17.7,
-      17.3,
-      18.7
-     ]
-    },
-    {
-     "shape": "unclosed-O/43",
-     "unit": "$!a ",
-     "parse": [
-      82.5,
-      82.8,
-      85.2,
-      84.5
-     ],
-     "origins": [
-      143.3,
-      147.0,
-      148.8,
-      149.8
-     ],
-     "escape": [
-      12.0,
-      12.3,
-      12.3,
-      12.2
-     ]
-    },
-    {
-     "shape": "unclosed-O/122",
-     "unit": "$aé",
-     "parse": [
-      45.2,
-      45.8,
-      44.7,
-      46.3
-     ],
-     "origins": [
-      86.7,
-      84.9,
-      85.0,
-      86.1
-     ],
-     "escape": [
-      11.4,
-      11.3,
-      11.4,
-      11.3
-     ]
-    },
-    {
-     "shape": "after-text/41",
-     "unit": "$a$b",
-     "parse": [
-      50.1,
-      48.5,
-      48.1,
-      48.3
-     ],
-     "origins": [
-      88.7,
-      89.8,
-      88.7,
-      90.0
-     ],
-     "escape": [
-      18.5,
-      18.0,
-      17.2,
-      18.2
-     ]
-    }
-   ]
+   "shapes_growing_in_any_entry_point": 1,
+   "timings": "timings-after-optimised-to-8-MiB.jsonl",
+   "largest_rise_from_1_to_8_MiB_among_the_others": {
+    "ratio": 1.133,
+    "shape": "python-env/45",
+    "entry_point": "parse",
+    "ns_for_one_byte": [
+     53.5,
+     52.6,
+     59.2,
+     60.6
+    ]
+   }
+  },
+  "after_optimised_last_growing_shape_alone": {
+   "sizes_bytes": [
+    1048576,
+    2097152,
+    4194304,
+    8388608,
+    16777216
+   ],
+   "runs_of_each": 7,
+   "probes_run_side_by_side": 1,
+   "load_average_before": [
+    2.7,
+    2.7,
+    3.3
+   ],
+   "load_average_after": [
+    1.5,
+    2.2,
+    3.0
+   ],
+   "shapes_measured": 11,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 134.6,
+    "highest_shape": "unclosed-O/112",
+    "slowest_ms_at_largest_size": 2159.5,
+    "slowest_shape": "unclosed-O/112",
+    "shapes_growing_by_the_rule": 0
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 139.0,
+    "highest_shape": "unclosed-O/112",
+    "slowest_ms_at_largest_size": 2109.5,
+    "slowest_shape": "unclosed-O/112",
+    "shapes_growing_by_the_rule": 0
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 22.3,
+    "highest_shape": "unclosed-O/11",
+    "slowest_ms_at_largest_size": 374.7,
+    "slowest_shape": "unclosed-O/11",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 0,
+   "timings": "timings-after-optimised-one-shape.jsonl"
+  },
+  "review_shapes_to_8_MiB": {
+   "sizes_bytes": [
+    1048576,
+    2097152,
+    4194304,
+    8388608
+   ],
+   "runs_of_each": 3,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    3.1,
+    2.8,
+    3.3
+   ],
+   "load_average_after": [
+    2.5,
+    2.7,
+    3.2
+   ],
+   "shapes_measured": 7,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 419.6,
+    "highest_shape": "review/4",
+    "slowest_ms_at_largest_size": 3386.4,
+    "slowest_shape": "review/4",
+    "shapes_growing_by_the_rule": 0
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 748.5,
+    "highest_shape": "review/2",
+    "slowest_ms_at_largest_size": 6219.0,
+    "slowest_shape": "review/2",
+    "shapes_growing_by_the_rule": 0
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 18.3,
+    "highest_shape": "review/0",
+    "slowest_ms_at_largest_size": 150.1,
+    "slowest_shape": "review/0",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 0,
+   "timings": "timings-review-shapes.jsonl"
   }
  },
  "before_and_after_optimised": {
@@ -634,9 +501,9 @@
    "bytes": 131072,
    "time_limit_seconds": 300.0,
    "load_average": [
-    10.0,
-    11.9,
-    10.1
+    2.1,
+    3.7,
+    5.0
    ],
    "shapes": [
     {
@@ -646,17 +513,17 @@
      "bytes": 131072,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 26.95,
-      "parse_ms": 9464.66,
-      "origins_ms": 9139.53,
-      "escape_ms": 8226.55
+      "elapsed_seconds": 27.05,
+      "parse_ms": 9350.18,
+      "origins_ms": 9254.74,
+      "escape_ms": 8409.56
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.24,
-      "parse_ms": 22.6,
-      "origins_ms": 23.7,
-      "escape_ms": 1.21
+      "elapsed_seconds": 0.25,
+      "parse_ms": 21.94,
+      "origins_ms": 22.99,
+      "escape_ms": 1.2
      }
     },
     {
@@ -666,17 +533,17 @@
      "bytes": 131072,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 9.89,
-      "parse_ms": 3376.62,
-      "origins_ms": 3716.02,
-      "escape_ms": 1828.45
+      "elapsed_seconds": 7.48,
+      "parse_ms": 2867.48,
+      "origins_ms": 2839.34,
+      "escape_ms": 1766.27
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.09,
-      "parse_ms": 7.16,
-      "origins_ms": 7.56,
-      "escape_ms": 2.67
+      "elapsed_seconds": 0.1,
+      "parse_ms": 8.37,
+      "origins_ms": 9.04,
+      "escape_ms": 2.54
      }
     },
     {
@@ -686,17 +553,17 @@
      "bytes": 131070,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 3.34,
-      "parse_ms": 1280.86,
-      "origins_ms": 1266.76,
-      "escape_ms": 789.81
+      "elapsed_seconds": 2.98,
+      "parse_ms": 1137.53,
+      "origins_ms": 1130.16,
+      "escape_ms": 706.52
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.06,
-      "parse_ms": 4.49,
-      "origins_ms": 5.17,
-      "escape_ms": 1.67
+      "elapsed_seconds": 0.08,
+      "parse_ms": 6.42,
+      "origins_ms": 7.18,
+      "escape_ms": 1.68
      }
     },
     {
@@ -706,17 +573,17 @@
      "bytes": 131070,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 5.12,
-      "parse_ms": 1962.42,
-      "origins_ms": 1973.28,
-      "escape_ms": 1184.91
+      "elapsed_seconds": 5.23,
+      "parse_ms": 2036.75,
+      "origins_ms": 2047.75,
+      "escape_ms": 1144.41
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.18,
-      "parse_ms": 15.84,
-      "origins_ms": 16.59,
-      "escape_ms": 2.92
+      "elapsed_seconds": 0.12,
+      "parse_ms": 10.31,
+      "origins_ms": 10.94,
+      "escape_ms": 2.95
      }
     },
     {
@@ -726,17 +593,17 @@
      "bytes": 131072,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 2.0,
-      "parse_ms": 774.27,
-      "origins_ms": 766.56,
-      "escape_ms": 455.38
+      "elapsed_seconds": 1.96,
+      "parse_ms": 765.85,
+      "origins_ms": 756.29,
+      "escape_ms": 431.73
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.21,
-      "parse_ms": 18.58,
-      "origins_ms": 18.4,
-      "escape_ms": 3.35
+      "elapsed_seconds": 0.22,
+      "parse_ms": 19.8,
+      "origins_ms": 20.55,
+      "escape_ms": 3.24
      }
     },
     {
@@ -746,17 +613,17 @@
      "bytes": 131074,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 26.99,
-      "parse_ms": 9355.46,
-      "origins_ms": 9404.06,
-      "escape_ms": 8222.29
+      "elapsed_seconds": 27.07,
+      "parse_ms": 9377.29,
+      "origins_ms": 9280.3,
+      "escape_ms": 8405.79
      },
      "after": {
       "status": "ok",
       "elapsed_seconds": 0.25,
-      "parse_ms": 24.03,
-      "origins_ms": 24.45,
-      "escape_ms": 1.19
+      "parse_ms": 23.32,
+      "origins_ms": 24.35,
+      "escape_ms": 1.24
      }
     },
     {
@@ -766,17 +633,17 @@
      "bytes": 131088,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 8.67,
-      "parse_ms": 20.85,
-      "origins_ms": 21.14,
-      "escape_ms": 8627.27
+      "elapsed_seconds": 8.56,
+      "parse_ms": 22.09,
+      "origins_ms": 22.53,
+      "escape_ms": 8506.99
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.22,
-      "parse_ms": 20.64,
-      "origins_ms": 20.95,
-      "escape_ms": 1.08
+      "elapsed_seconds": 0.23,
+      "parse_ms": 21.24,
+      "origins_ms": 22.39,
+      "escape_ms": 1.2
      }
     },
     {
@@ -786,16 +653,16 @@
      "bytes": 131088,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 4.11,
-      "parse_ms": 1605.62,
-      "origins_ms": 1599.33,
-      "escape_ms": 904.24
+      "elapsed_seconds": 3.78,
+      "parse_ms": 1448.71,
+      "origins_ms": 1454.35,
+      "escape_ms": 878.47
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.11,
-      "parse_ms": 9.14,
-      "origins_ms": 10.05,
+      "elapsed_seconds": 0.12,
+      "parse_ms": 10.06,
+      "origins_ms": 10.76,
       "escape_ms": 2.49
      }
     },
@@ -807,16 +674,16 @@
      "before": {
       "status": "ok",
       "elapsed_seconds": 0.63,
-      "parse_ms": 8.71,
-      "origins_ms": 618.7,
-      "escape_ms": 1.78
+      "parse_ms": 8.69,
+      "origins_ms": 614.3,
+      "escape_ms": 1.68
      },
      "after": {
       "status": "ok",
       "elapsed_seconds": 0.13,
-      "parse_ms": 4.59,
+      "parse_ms": 4.76,
       "origins_ms": 13.53,
-      "escape_ms": 1.97
+      "escape_ms": 1.84
      }
     },
     {
@@ -826,17 +693,17 @@
      "bytes": 131084,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 0.49,
-      "parse_ms": 42.0,
-      "origins_ms": 438.55,
-      "escape_ms": 1.79
+      "elapsed_seconds": 0.47,
+      "parse_ms": 39.22,
+      "origins_ms": 426.27,
+      "escape_ms": 1.75
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.46,
-      "parse_ms": 41.43,
-      "origins_ms": 46.81,
-      "escape_ms": 1.9
+      "elapsed_seconds": 0.41,
+      "parse_ms": 36.38,
+      "origins_ms": 41.35,
+      "escape_ms": 1.72
      }
     },
     {
@@ -847,16 +714,16 @@
      "before": {
       "status": "ok",
       "elapsed_seconds": 0.26,
-      "parse_ms": 23.49,
-      "origins_ms": 236.9,
-      "escape_ms": 1.78
+      "parse_ms": 22.68,
+      "origins_ms": 232.35,
+      "escape_ms": 1.79
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.26,
-      "parse_ms": 22.59,
-      "origins_ms": 25.35,
-      "escape_ms": 1.81
+      "elapsed_seconds": 0.25,
+      "parse_ms": 22.38,
+      "origins_ms": 24.67,
+      "escape_ms": 1.68
      }
     },
     {
@@ -867,16 +734,16 @@
      "before": {
       "status": "ok",
       "elapsed_seconds": 0.05,
-      "parse_ms": 18.1,
-      "origins_ms": 22.23,
-      "escape_ms": 2.13
+      "parse_ms": 18.79,
+      "origins_ms": 22.57,
+      "escape_ms": 2.08
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.22,
-      "parse_ms": 16.43,
-      "origins_ms": 22.76,
-      "escape_ms": 2.18
+      "elapsed_seconds": 0.21,
+      "parse_ms": 15.55,
+      "origins_ms": 21.73,
+      "escape_ms": 2.12
      }
     },
     {
@@ -887,16 +754,16 @@
      "before": {
       "status": "ok",
       "elapsed_seconds": 0.06,
-      "parse_ms": 26.75,
-      "origins_ms": 26.67,
-      "escape_ms": 2.48
+      "parse_ms": 25.54,
+      "origins_ms": 24.98,
+      "escape_ms": 2.39
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.26,
-      "parse_ms": 23.24,
-      "origins_ms": 23.68,
-      "escape_ms": 2.3
+      "elapsed_seconds": 0.25,
+      "parse_ms": 22.44,
+      "origins_ms": 23.83,
+      "escape_ms": 2.21
      }
     },
     {
@@ -906,17 +773,17 @@
      "bytes": 131086,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 40.69,
-      "parse_ms": 14012.51,
-      "origins_ms": 12326.03,
-      "escape_ms": 14234.6
+      "elapsed_seconds": 26.93,
+      "parse_ms": 9231.07,
+      "origins_ms": 9321.87,
+      "escape_ms": 8372.22
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.36,
-      "parse_ms": 23.17,
-      "origins_ms": 26.17,
-      "escape_ms": 1.15
+      "elapsed_seconds": 0.24,
+      "parse_ms": 22.0,
+      "origins_ms": 23.37,
+      "escape_ms": 1.13
      }
     }
    ]
@@ -925,9 +792,9 @@
    "bytes": 1048576,
    "time_limit_seconds": 300.0,
    "load_average": [
-    4.9,
-    6.3,
-    8.1
+    1.6,
+    2.1,
+    3.4
    ],
    "shapes": [
     {
@@ -941,10 +808,10 @@
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 2.18,
-      "parse_ms": 346.45,
-      "origins_ms": 357.03,
-      "escape_ms": 18.92
+      "elapsed_seconds": 1.09,
+      "parse_ms": 173.01,
+      "origins_ms": 177.36,
+      "escape_ms": 9.71
      }
     },
     {
@@ -958,10 +825,10 @@
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.86,
-      "parse_ms": 110.7,
-      "origins_ms": 121.12,
-      "escape_ms": 51.08
+      "elapsed_seconds": 0.54,
+      "parse_ms": 75.61,
+      "origins_ms": 81.09,
+      "escape_ms": 20.44
      }
     },
     {
@@ -971,51 +838,87 @@
      "bytes": 1048575,
      "before": {
       "status": "ok",
-      "elapsed_seconds": 40.06,
-      "parse_ms": 118.0,
-      "origins_ms": 39898.52,
-      "escape_ms": 20.05
+      "elapsed_seconds": 36.57,
+      "parse_ms": 64.8,
+      "origins_ms": 36479.56,
+      "escape_ms": 13.61
      },
      "after": {
       "status": "ok",
-      "elapsed_seconds": 0.64,
-      "parse_ms": 70.45,
-      "origins_ms": 125.25,
-      "escape_ms": 14.92
+      "elapsed_seconds": 0.59,
+      "parse_ms": 63.19,
+      "origins_ms": 115.83,
+      "escape_ms": 13.78
+     }
+    }
+   ]
+  },
+  "review_shape_at_1_MiB": {
+   "bytes": 1048576,
+   "time_limit_seconds": 300.0,
+   "load_average": [
+    2.5,
+    2.7,
+    3.2
+   ],
+   "shapes": [
+    {
+     "shape": "review/1",
+     "context": "lets-127",
+     "unit": "$a\n",
+     "bytes": 1050607,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 0.75,
+      "parse_ms": 73.86,
+      "origins_ms": 651.41,
+      "escape_ms": 14.78
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 2.37,
+      "parse_ms": 66.6,
+      "origins_ms": 698.48,
+      "escape_ms": 15.43
      }
     }
    ]
   }
  },
- "returned_by_check_command_before": {
+ "check_command_before": {
   "shape": "$a  repeated to 512 KiB",
   "peak_resident_MB": 262,
   "processor_seconds": 0.28,
-  "build": "installed optimised build, before the change"
+  "build": "the installed optimised build, before the change"
  },
  "tests": {
-  "parser_tests_unchanged": {
-   "passed": 48,
+  "filter": "parser::tests, which matches the tests of parser.rs and four of the O-core parser",
+  "unchanged": {
+   "passed": 49,
    "failed": 0
   },
   "planted_defects": [
    {
     "defect": "identifier-scan-forgotten",
+    "expected": "noticed",
     "tests_passed": 47,
-    "tests_failed": 1,
+    "tests_failed": 2,
     "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
      "parsing_work_grows_in_step_with_the_source"
     ]
    },
    {
     "defect": "identifier-scan-reused-past-its-end",
-    "tests_passed": 48,
+    "expected": "equivalent",
+    "tests_passed": 49,
     "tests_failed": 0,
     "failing_tests": []
    },
    {
     "defect": "identifier-scan-reused-before-its-start",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "remembered_scans_answer_as_a_fresh_reading_does"
@@ -1023,15 +926,27 @@
    },
    {
     "defect": "attribute-scan-forgotten",
+    "expected": "noticed",
     "tests_passed": 47,
-    "tests_failed": 1,
+    "tests_failed": 2,
     "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
      "parsing_work_grows_in_step_with_the_source"
     ]
    },
    {
     "defect": "attribute-scan-reused-before-its-start",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ]
+   },
+   {
+    "defect": "attribute-scan-reused-one-byte-before-its-start",
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "remembered_scans_answer_as_a_fresh_reading_does"
@@ -1039,7 +954,8 @@
    },
    {
     "defect": "attribute-scan-reused-after-its-stop",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "remembered_scans_answer_as_a_fresh_reading_does"
@@ -1047,15 +963,18 @@
    },
    {
     "defect": "column-samples-ignored",
+    "expected": "noticed",
     "tests_passed": 47,
-    "tests_failed": 1,
+    "tests_failed": 2,
     "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
      "parsing_work_grows_in_step_with_the_source"
     ]
    },
    {
     "defect": "column-sample-off-by-one",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "columns_count_characters_wherever_the_line_and_the_samples_fall"
@@ -1063,7 +982,8 @@
    },
    {
     "defect": "column-continuation-mask-wrong",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "columns_count_characters_wherever_the_line_and_the_samples_fall"
@@ -1071,15 +991,18 @@
    },
    {
     "defect": "escaper-identifier-scan-forgotten",
+    "expected": "noticed",
     "tests_passed": 47,
-    "tests_failed": 1,
+    "tests_failed": 2,
     "failing_tests": [
-     "escaping_work_grows_in_step_with_the_body"
+     "escaping_work_grows_in_step_with_the_body",
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
     ]
    },
    {
     "defect": "escaper-identifier-scan-reused-before-its-start",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "remembered_scans_answer_as_a_fresh_reading_does"
@@ -1087,7 +1010,8 @@
    },
    {
     "defect": "escaper-brace-scan-forgotten",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "escaping_work_grows_in_step_with_the_body"
@@ -1095,7 +1019,8 @@
    },
    {
     "defect": "escaper-brace-scan-reused-before-its-start",
-    "tests_passed": 47,
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
      "remembered_scans_answer_as_a_fresh_reading_does"
@@ -1103,16 +1028,27 @@
    },
    {
     "defect": "escaper-brace-scan-reused-after-its-stop",
-    "tests_passed": 46,
+    "expected": "noticed",
+    "tests_passed": 47,
     "tests_failed": 2,
     "failing_tests": [
      "escaped_text_is_the_same_with_remembered_scans",
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ]
+   },
+   {
+    "defect": "escaper-brace-scan-reused-anywhere-when-none-was-found",
+    "expected": "noticed",
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
      "remembered_scans_answer_as_a_fresh_reading_does"
     ]
    },
    {
     "defect": "escaper-longest-tag-off-by-one",
-    "tests_passed": 46,
+    "expected": "noticed",
+    "tests_passed": 47,
     "tests_failed": 2,
     "failing_tests": [
      "escaped_text_is_the_same_with_remembered_scans",
@@ -1120,22 +1056,216 @@
     ]
    },
    {
-    "defect": "call-name-not-checked-against-tags",
+    "defect": "escaper-longest-tag-shortcut-dropped",
+    "expected": "noticed",
     "tests_passed": 47,
+    "tests_failed": 2,
+    "failing_tests": [
+     "escaping_work_grows_in_step_with_the_body",
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ]
+   },
+   {
+    "defect": "escaper-fresh-scan-at-every-position",
+    "expected": "noticed",
+    "tests_passed": 48,
     "tests_failed": 1,
     "failing_tests": [
+     "escaping_work_grows_in_step_with_the_body"
+    ]
+   },
+   {
+    "defect": "call-name-not-checked-against-tags",
+    "expected": "noticed",
+    "tests_passed": 47,
+    "tests_failed": 2,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
      "syntax_that_starts_inside_a_word_is_still_found"
     ]
    },
    {
     "defect": "call-without-the-parenthesis-check",
+    "expected": "noticed",
     "tests_passed": 38,
-    "tests_failed": 10,
+    "tests_failed": 11,
     "failing_tests": [
-     "ten of the parser tests"
+     "alias_tags_are_canonicalized",
+     "attribute_like_text_without_an_opener_remains_raw",
+     "columns_count_characters_wherever_the_line_and_the_samples_fall",
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "malformed_attribute_lists_keep_their_outcomes_when_they_repeat",
+     "reconstruct_roundtrips_raw_text",
+     "registered_name_followed_by_ordinary_braces_remains_raw_text",
+     "registered_tag_prefixes_do_not_capture_longer_identifiers",
+     "source_origin_sidecar_preserves_existing_syntax_and_oir",
+     "source_origins_keep_raw_text_before_speculatively_parsed_nodes_in_order",
+     "syntax_that_starts_inside_a_word_is_still_found"
+    ]
+   },
+   {
+    "defect": "call-name-looked-up-before-the-parenthesis-check",
+    "expected": "noticed",
+    "tests_passed": 47,
+    "tests_failed": 2,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source"
+    ]
+   },
+   {
+    "defect": "call-name-copied-before-the-parenthesis-check",
+    "expected": "noticed",
+    "tests_passed": 47,
+    "tests_failed": 2,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source"
+    ]
+   },
+   {
+    "defect": "call-name-copied-some-other-way-before-the-parenthesis-check",
+    "expected": "not noticed",
+    "tests_passed": 49,
+    "tests_failed": 0,
+    "failing_tests": []
+   },
+   {
+    "defect": "scan-helper-does-not-count",
+    "expected": "noticed",
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ]
+   },
+   {
+    "defect": "copy-helper-does-not-count",
+    "expected": "noticed",
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ]
+   },
+   {
+    "defect": "escaper-lookup-does-not-count",
+    "expected": "noticed",
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ]
+   },
+   {
+    "defect": "attribute-scan-forgotten-and-read-outside-the-helper",
+    "expected": "noticed",
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
     ]
    }
   ]
  },
- "after_optimised_ns_per_byte_of_every_shape": "shape-costs.jsonl, one line for each shape: nanoseconds for one byte at 64, 256 and 1,024 KiB"
+ "local_checks": {
+  "on": "the reworked tree, before the commit that records the review",
+  "checks": [
+   {
+    "check": "the library's tests",
+    "command": "cargo test --locked -p ostadix-api --lib",
+    "passed": 1974,
+    "failed": 0,
+    "ignored": 3
+   },
+   {
+    "check": "formatting",
+    "command": "cargo fmt --all -- --check",
+    "result": "passed"
+   },
+   {
+    "check": "the workspace lints, warnings as errors",
+    "command": "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+    "result": "passed"
+   },
+   {
+    "check": "the linker's unit tests",
+    "command": "cargo test --locked --package o-lang --bin o-link",
+    "passed": 46,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the parser's property tests",
+    "command": "cargo test --locked --package o-lang --test parser_proptest",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the linker's round-trip property tests",
+    "command": "cargo test --locked --package o-lang --test olink_roundtrip_proptest",
+    "passed": 5,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the linker's project tests",
+    "command": "cargo test --locked --package o-lang --test olink_project",
+    "passed": 20,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the command-line diagnostics tests",
+    "command": "cargo test --locked --package o-lang --test cli_diagnostics",
+    "passed": 8,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the two-node fabric test",
+    "command": "cargo test --locked --package o-lang --test execution_fabric_two_node",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the architecture boundaries",
+    "command": "python3 scripts/check_architecture_boundaries.py",
+    "result": "passed"
+   },
+   {
+    "check": "the contract surfaces",
+    "command": "python3 scripts/contract_surfaces.py validate",
+    "result": "passed"
+   },
+   {
+    "check": "the language sources",
+    "command": "python3 scripts/check_language_sources.py validate",
+    "result": "passed"
+   },
+   {
+    "check": "the HTML exports",
+    "command": "python3 scripts/render_docs.py check",
+    "result": "passed"
+   },
+   {
+    "check": "a build check with Rust 1.93.1",
+    "command": "cargo +1.93.1 check --locked --workspace --all-targets --all-features",
+    "result": "passed"
+   }
+  ],
+  "earlier_full_library_run_under_load": {
+   "passed": 1971,
+   "failed": 2,
+   "failing_tests": [
+    "eval::tests::bash_child_killed_mid_block_fails_fast_and_loses_its_session",
+    "eval::tests::hanging_numbered_bash_block_hits_the_step_limit_and_loses_its_session"
+   ],
+   "both_pass_alone": true,
+   "on": "the first version of the change"
+  },
+  "text": "Formatting; the workspace lints with warnings as errors; a build check with\nRust 1.93.1; the library's tests (1974 passed, none failed, 3 ignored); the\nlinker's 46 unit tests, its 20 project tests and its 5 round-trip property\ntests; the parser's 2 property tests; the 8 command-line diagnostics tests;\nthe two-node fabric test; and the architecture, contract-surface,\nlanguage-source and HTML-export checks. All passed. An earlier full run of the\nlibrary's tests, on the first version of the change and with the machine\nloaded, failed two time bounds in the evaluator's Bash session tests, which\nthis change does not touch; both passed when run again on their own."
+ }
 }

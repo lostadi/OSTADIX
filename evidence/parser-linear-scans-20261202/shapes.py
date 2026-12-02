@@ -71,3 +71,23 @@ def all_shapes():
     for context in CONTEXTS:
         for index, unit in enumerate(UNITS):
             yield f"{context[0]}/{index}", context, unit
+
+
+# Shapes the reviewers added. Text before a `let` at each of 127 nested levels
+# makes the list of origins shift once for each level, and a typed expression
+# of seven bytes makes the most expressions a source can hold.
+LETS_127 = ("lets-127", "x\nlet a = O^(" * 127, ")_O" * 127)
+REVIEW_SHAPES = [
+    (LETS_127, "$a"),
+    (LETS_127, "$a\n"),
+    (LETS_127, "$!a "),
+    (LETS_127, "f($a) "),
+    (CONTEXTS[1], "c^()_c "),
+    (CONTEXTS[0], "c^()_c "),
+    (CONTEXTS[1], "O^()_O "),
+]
+
+
+def review_shapes():
+    for index, (context, unit) in enumerate(REVIEW_SHAPES):
+        yield f"review/{index}", context, unit

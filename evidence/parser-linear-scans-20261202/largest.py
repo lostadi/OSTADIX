@@ -3,7 +3,8 @@
 usage: largest.py OLD_PROBE NEW_PROBE WORKDIR OUT.json [--bytes 1048576]
                   [--timeout 300] [--repeats 3] SHAPE_NAME...
 
-A shape name is CONTEXT/INDEX as scaling.py prints it. The old build is given
+A shape name is CONTEXT/INDEX as scaling.py prints it, or review/INDEX for one
+of the reviewers' shapes. The old build is given
 one run and the time limit; a run that passes the limit is recorded as not
 finished, with the limit.
 """
@@ -56,6 +57,7 @@ def main():
     os.makedirs(arguments.workdir, exist_ok=True)
 
     known = {name: (context, unit) for name, context, unit in shapes.all_shapes()}
+    known.update({name: (context, unit) for name, context, unit in shapes.review_shapes()})
     rows = []
     for name in arguments.names:
         context, unit = known[name]

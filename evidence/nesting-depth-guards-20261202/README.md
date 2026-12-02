@@ -179,7 +179,9 @@ or a source a peer supplies.
 4. **Recording source positions is quadratic in line length.** A reviewer
    measured it on the local error path. The same function runs on closure
    sources in the fabric realizer, provider and coordinator, which a peer can
-   reach; that was not measured. Closed later, in the same change as item 3.
+   reach; that was not measured. The quadratic count behind this was removed
+   later, in the same change as item 3; the fabric paths were still not
+   measured.
 5. **A wide frame is costly.** A 2 MiB frame of two million small items took
    about a second and several hundred megabytes to decode. A reviewer
    measured this on a standalone copy of the decoder, not through the frame

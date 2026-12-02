@@ -1,7 +1,8 @@
 # Parsing time that grows in step with the source
 
-2 December 2026. Closes items 3 and 4 of the open list in
-[`evidence/nesting-depth-guards-20261202`](../nesting-depth-guards-20261202/README.md).
+2 December 2026. Closes item 3 of the open list in
+[`evidence/nesting-depth-guards-20261202`](../nesting-depth-guards-20261202/README.md),
+and removes the quadratic count behind its item 4.
 
 ## What was reported
 
@@ -22,7 +23,7 @@ every size. Four scans did not:
 
 | Scan | Where | Why it repeated |
 | --- | --- | --- |
-| The word at the cursor | `try_parse_call`, asked at every byte of a sequenced body | It read to the end of the word and copied it before looking at the byte after it. |
+| The word at the cursor | `try_parse_call`, asked at every byte of a sequenced body | It read to the end of the word, copied it and looked it up among the tags before looking at the byte after it. |
 | The rest of the line after a malformed attribute list | `attribute_suffix_closes_as_opener`, asked for each `tag{` | It read to the next `}` or line end each time. |
 | The line up to a recorded position | `source_position`, asked twice for every node while origins are recorded | It counted characters from the start of the line. |
 | The word, and the text up to the next `}` | `registered_opener_len`, asked at every byte by `escape_typed_body_literal` | The same two repetitions, in the escaper the linker and the fabric coordinator use. |
@@ -31,9 +32,8 @@ A word at the top level cost 17.8, 33.0 and 63.8 microseconds for each byte at
 the three sizes in an unoptimised build: twice as much whenever the source
 doubled. The costliest shape took 0.89 s to parse 8 KiB.
 
-Nothing else in the parser repeated. In a body that is only spliced, such as
-a Python block, a long word was already read in linear time by the parser,
-though not by the escaper.
+In a body that is only spliced, such as a Python block, a long word was
+already read in linear time by the parser, though not by the escaper.
 
 ## What changed
 
@@ -51,6 +51,9 @@ though not by the escaper.
   bytes of counting wherever the position lies (`Parser::characters_before`).
 - The escaper keeps the same two extents in `OpenerScan`, and skips the tag
   lookup for a word longer than the longest registered tag.
+- Every scan that could be repeated from a later position reads through one
+  helper, `scan_while`. In test builds it counts the bytes it reads; outside
+  them the count is nothing.
 
 A word cannot simply be stepped over once its first byte has started
 nothing. An opener or a call may start at any byte of a word, and that is
@@ -60,12 +63,12 @@ it rereading to answer.
 
 ## That what the parser returns did not change
 
-The probe in [`parse-probe.patch`](parse-probe.patch) prints, for one source,
-everything the parser returns: the tree from `parse`, the tree and origin spans from
-`parse_with_origins`, the error text and the cursor a failed parse reports,
-and the escaper's output for three closers. It was built against the parser
-before the change (commit `945bd290`) and after, unoptimised and optimised,
-and run over the sources [`corpus.py`](corpus.py) writes:
+The probe in `parse-probe.patch`, in this directory, prints, for one source,
+everything the parser returns: the tree from `parse`, the tree and origin
+spans from `parse_with_origins`, the error text and the cursor a failed parse
+reports, and the escaper's output for three closers. It was built against the
+parser before the change (commit `945bd290`) and after, unoptimised and
+optimised, and run over the sources [`corpus.py`](corpus.py) writes:
 
 | Bundle | Sources | Parse | Refused | Distinct results |
 | --- | ---: | ---: | ---: | ---: |
@@ -80,67 +83,116 @@ Sources whose result differed between the old and the new parser: 0, in each
 of three comparisons (unoptimised with unoptimised, optimised with optimised,
 unoptimised old with optimised new).
 
-The generated sources above are short, at most 2,522 bytes, and the longest
-of them is a tracked file of 128,950 bytes. The remembered scans are
-consulted most on long sources, so every scaling shape was also compared at
-32 KiB, between the optimised probes: 1,750 sources of 57 MB together, 1,176
-that parse and 574 that are refused, each with a result of its own.
-Differing: 0.
+The generated sources above are short, at most 2,522 bytes, and the longest of
+them all is a tracked file of 128,950 bytes. The remembered scans are
+consulted most on long sources, so every scaling shape was also compared at 32
+KiB, between the optimised probes: 1,750 sources of 57 MB together, 1,176 that
+parse and 574 that are refused, each with a result of its own. Differing: 0.
+
+That is 577,096 sources by the author, compared again with the parser as it
+stands after the review. A reviewer compared about 63 million more, of a
+different kind, with the first version of the change; see Review.
 
 ## How the work grows now
 
-Processor time of the thread, the fastest of several runs. The machine was
-running other work throughout, which lengthens processor time by up to about
-a factor of three and more for long runs than short ones.
+Processor time of the measuring thread, the fastest of several runs, with up
+to three probes running side by side. Other work on the machine lengthens
+processor time, by a factor of two or more when it is busy and long runs more
+than short ones, so a reading is an upper bound. The runs after the change
+were taken with the load average between 2 and 7 on twelve threads, the
+measurement's own probes included (`measurements.json` has it for each run);
+the reviewers' runs were taken with it between 6 and 15.
 
-| Build | Sizes | Shapes that completed | Highest cost for one byte | Slowest shape at the largest size |
+| Build | Sizes | Shapes that completed | Highest cost for one byte | Slowest reading at the largest size |
 | --- | --- | ---: | --- | --- |
 | Before, unoptimised | 2, 4, 8 KiB | 1,750 | 108 µs, rising with size | 0.89 s to parse 8 KiB |
-| After, unoptimised | 8, 32, 128 KiB | 1,750 | 4.3 µs | 0.46 s to parse 128 KiB; 0.53 s with origins |
-| After, optimised | 64, 256, 1,024 KiB | 1,750 | 0.89 µs | 0.94 s to parse 1 MiB; 0.91 s with origins; 0.07 s to escape |
+| After, unoptimised | 8, 32, 128 KiB | 1,750 | 2.3 µs | 0.30 s to parse 128 KiB; 0.30 s with origins |
+| After, optimised | 64, 256, 1,024 KiB | 1,750 | 0.41 µs | 0.39 s to parse 1 MiB; 0.42 s with origins; 0.04 s to escape |
 
-In the optimised run, 130 shapes cost more for each byte at every step and
-at least half as much again at 1 MiB as at 64 KiB. Measured again with more
-runs, 13 still did. Those 13 were then measured at 1, 2, 4 and 8 MiB, where
-none rose: `$a` repeated in a quoted body cost 48.9, 49.0, 50.0 and 49.8
-nanoseconds for each byte. The rise below 1 MiB is the measurement and the
-machine's memory, not the parser.
+A shape is counted as growing when its cost for one byte rose at every step
+and ended at least half as much again as it began. In the optimised run, with
+3 runs of each, 77 of the 1,750 shapes did. Those 77 were measured again with
+7 runs of each, and 48 still did. Those 48 were then measured at 1, 2, 4 and 8
+MiB, where one grew by that rule: `O{` repeated in an unclosed `O` body, at
+44.4, 52.6, 54.9 and 98.3 ns for one byte to parse. Measured alone, with 7
+runs at each of 1, 2, 4, 8 and 16 MiB, it cost 87.2, 69.0, 46.1, 60.8 and
+48.1: its readings differ by a factor of two from run to run and do not rise
+with its size. Among the others the largest rise from 1 to 8 MiB was 13% (`$_`
+in the `python-env` context, to parse: 53.5, 52.6, 59.2, 60.6 ns for one
+byte). So no shape was found whose cost keeps rising with its size. Why some
+rise between 64 KiB and 1 MiB was not measured; data that outgrows the
+processor's caches is the likely reason, since the rise stops above 1 MiB.
 
 The same shapes before and after, optimised, at 128 KiB (milliseconds):
 
 | Shape | Parse before | after | With origins before | after | Escape before | after |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| One word at the top level | 9,465 | 22.6 | 9,140 | 23.7 | 8,227 | 1.2 |
-| `xpython` repeated in an `O` body | 9,355 | 24.0 | 9,404 | 24.5 | 8,222 | 1.2 |
-| `O` repeated in a `quote` body | 14,013 | 23.2 | 12,326 | 26.2 | 14,235 | 1.2 |
-| `O{` repeated | 3,377 | 7.2 | 3,716 | 7.6 | 1,828 | 2.7 |
-| `O[1]{` repeated | 1,281 | 4.5 | 1,267 | 5.2 | 790 | 1.7 |
-| `py{` repeated | 1,962 | 15.8 | 1,973 | 16.6 | 1,185 | 2.9 |
-| One word in a Python body | 20.9 | 20.6 | 21.1 | 21.0 | 8,627 | 1.1 |
-| `$a ` repeated on one line | 8.7 | 4.6 | 619 | 13.5 | 1.8 | 2.0 |
-| `O^(1)_O ` repeated in a `text` body | 42.0 | 41.4 | 439 | 46.8 | 1.8 | 1.9 |
+| One word at the top level | 9,350 | 21.9 | 9,255 | 23.0 | 8,410 | 1.2 |
+| `xpython` repeated in an `O` body | 9,377 | 23.3 | 9,280 | 24.4 | 8,406 | 1.2 |
+| `O` repeated in a `quote` body | 9,231 | 22.0 | 9,322 | 23.4 | 8,372 | 1.1 |
+| `O{` repeated | 2,867 | 8.4 | 2,839 | 9.0 | 1,766 | 2.5 |
+| `O[1]{` repeated | 1,138 | 6.4 | 1,130 | 7.2 | 707 | 1.7 |
+| `py{` repeated | 2,037 | 10.3 | 2,048 | 10.9 | 1,144 | 3.0 |
+| One word in a Python body | 22.1 | 21.2 | 22.5 | 22.4 | 8,507 | 1.2 |
+| `$a ` repeated on one line | 8.7 | 4.8 | 614 | 13.5 | 1.7 | 1.8 |
+| `O^(1)_O ` repeated in a `text` body | 39.2 | 36.4 | 426 | 41.4 | 1.8 | 1.7 |
 
-At 1 MiB the optimised parser reads one word in 0.35 s, and 0.36 s with
-origins. The parser before the change did not finish it in 300 seconds;
-sixty-four times its 128 KiB time is about ten minutes. It did not finish
-1 MiB of `O{` in 300 seconds either, which now takes 0.11 s. For 1 MiB of
-`$a ` on one line it took 39.9 s to parse with origins, which now takes
-0.13 s.
+A word of 40,000 bytes parses in 7 ms where it took 0.89 s (unoptimised: 87 ms
+where it took 11.6 s). At 1 MiB the optimised parser reads one word in 0.17 s,
+and 0.18 s with origins. The parser before the change did not finish it in 300
+seconds; sixty-four times its 128 KiB time of 9.4 s is about 10 minutes. It
+did not finish 1 MiB of `O{` in 300 seconds either, which now takes 0.08 s.
+For 1 MiB of `$a ` on one line it took 36.5 s to parse with origins, which now
+takes 0.12 s.
+
+## Two costs the reviewers found, both older than this change
+
+Neither grows faster than the source, and neither is changed here.
+
+- **Each typed expression looks its backend up in the catalog**, which builds
+  a whole description of the backend and hashes it, to learn whether the
+  backend owns quoted syntax. A source of seven-byte expressions is the
+  costliest thing to parse, for each byte, that the reviewers found.
+- **Recording origins shifts the list once for each enclosing level** when
+  text stands before a `let` or a call at every level: `Vec::insert` moves
+  everything the `let` recorded. The nesting bound of 128 caps it.
+
+Nanoseconds for one byte at 1, 2, 4 and 8 MiB, optimised, after the change:
+
+| Shape | Parse at 1 MiB | 2 | 4 | 8 | With origins at 1 MiB | 2 | 4 | 8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `$a` inside 127 nested `let`s, text before each | 44.9 | 44.7 | 45.2 | 47.7 | 478.2 | 476.3 | 493.4 | 472.5 |
+| `$a` and a line end, the same nesting | 62.9 | 62.7 | 61.2 | 62.4 | 682.4 | 695.1 | 678.9 | 708.0 |
+| `$!a `, the same nesting | 67.1 | 68.4 | 69.2 | 67.7 | 748.5 | 719.5 | 737.5 | 741.2 |
+| `f($a) `, the same nesting | 97.8 | 96.4 | 92.6 | 92.9 | 518.9 | 547.9 | 529.6 | 524.3 |
+| `c^()_c ` repeated in an `O` body | 419.6 | 401.3 | 395.5 | 403.7 | 454.3 | 435.4 | 429.0 | 436.4 |
+| `c^()_c ` repeated at the top level | 395.0 | 399.9 | 408.9 | 394.3 | 430.2 | 436.7 | 446.3 | 429.7 |
+| `O^()_O ` repeated in an `O` body | 315.0 | 308.5 | 300.8 | 322.9 | 343.5 | 340.5 | 342.4 | 348.3 |
+
+On the second shape, whose lines are short, the parser before the change costs
+620 ns for one byte with origins at 1 MiB and the parser after it 665.
 
 ## Tests
 
-Seven tests in `parser.rs`:
+Eight tests in `parser.rs`:
 
 - `parsing_work_grows_in_step_with_the_source` and
-  `escaping_work_grows_in_step_with_the_body` count work, not time. A counter
-  that exists only in test builds adds up the turns of the main loop and the
-  bytes read by the scans that can return to a byte: the word at the cursor,
-  an attribute list and the rest of its line, and the count behind a column.
-  Thirty units in seven contexts are parsed at 4 KiB and at 64 KiB, by both
-  entry points. The larger source may cost at most a quarter more for each
-  byte than the smaller, and at most 160 units for each byte.
+  `escaping_work_grows_in_step_with_the_body` count work, not time, through
+  `Parser::parse`, `Parser::parse_with_origins` and
+  `escape_typed_body_literal` themselves. A counter that exists only in test
+  builds adds up the turns of the main loop, the bytes read by every scan
+  that can return to a byte, the bytes of every name the tags are asked
+  about, and the bytes of every name copied through the counted helper.
+  Thirty units in seven contexts are read at 4 KiB and at 64 KiB. The larger
+  source may cost at most a quarter more for each byte than the smaller, and
+  no more than a fixed amount for each byte.
+- `every_scan_lookup_and_copy_of_a_word_is_counted` checks the counter
+  itself: each scan read afresh over a thousand bytes adds at least a
+  thousand, a remembered one adds nothing, and a word with no call after it
+  is neither looked up nor copied.
 - `remembered_scans_answer_as_a_fresh_reading_does` asks the three remembered
-  scans at every position of 78 sources, in order and in a scattered order,
+  scans at every position of 81 sources, in rising, falling and scattered
+  order, and on the short ones at every position straight after every other,
   and compares each answer with the scan as it was before it was remembered.
 - `escaped_text_is_the_same_with_remembered_scans` compares the escaper with
   the escaper as it was.
@@ -151,68 +203,100 @@ Seven tests in `parser.rs`:
   every recorded line and column against a count from scratch, with the
   source shifted by each of 64 offsets.
 
-Seventeen defects were planted in the changed code one at a time
-([`mutate.py`](mutate.py)), and the parser's tests run against each:
+The changed code had 28 defects planted in it one at a time
+([`mutate.py`](mutate.py)), eleven of them taken from a reviewer or prompted
+by one, and the 49 tests that the filter `parser::tests` matches were run
+against each (the tests of `parser.rs` and four of the O-core parser):
 
 | Planted defect | Tests that fail |
 | --- | --- |
-| The parser forgets the word it last read | `parsing_work_grows_in_step_with_the_source` |
+| The parser forgets the word it last read | `every_scan_lookup_and_copy_of_a_word_is_counted`, `parsing_work_grows_in_step_with_the_source` |
 | The remembered word is used one byte past its end | none: the position one past a word never starts a word, so the change alters nothing |
 | The remembered word is used before the place it was read from | `remembered_scans_answer_as_a_fresh_reading_does` |
-| The parser forgets its last attribute scan | `parsing_work_grows_in_step_with_the_source` |
+| The parser forgets its last attribute scan | `every_scan_lookup_and_copy_of_a_word_is_counted`, `parsing_work_grows_in_step_with_the_source` |
 | The attribute scan is used before the place it started | `remembered_scans_answer_as_a_fresh_reading_does` |
+| The attribute scan is used one byte before the place it started | `remembered_scans_answer_as_a_fresh_reading_does` |
 | The attribute scan is used past the place it stopped | `remembered_scans_answer_as_a_fresh_reading_does` |
-| Columns are counted from the start of the source, not from a sample | `parsing_work_grows_in_step_with_the_source` |
+| Columns are counted from the start of the source, not from a sample | `every_scan_lookup_and_copy_of_a_word_is_counted`, `parsing_work_grows_in_step_with_the_source` |
 | A sample is taken one byte late | `columns_count_characters_wherever_the_line_and_the_samples_fall` |
 | A continuation byte is taken for a character | `columns_count_characters_wherever_the_line_and_the_samples_fall` |
-| The escaper forgets the word it last read | `escaping_work_grows_in_step_with_the_body` |
+| The escaper forgets the word it last read | `escaping_work_grows_in_step_with_the_body`, `every_scan_lookup_and_copy_of_a_word_is_counted` |
 | The escaper uses a word from before the place it was read from | `remembered_scans_answer_as_a_fresh_reading_does` |
 | The escaper forgets where the next `}` is | `escaping_work_grows_in_step_with_the_body` |
 | The escaper uses a `}` position from before the place it scanned | `remembered_scans_answer_as_a_fresh_reading_does` |
 | The escaper uses a `}` position past the `}` | `escaped_text_is_the_same_with_remembered_scans`, `remembered_scans_answer_as_a_fresh_reading_does` |
+| The escaper uses "no `}`" for any position once it has found none | `remembered_scans_answer_as_a_fresh_reading_does` |
 | The escaper skips the lookup for a word as long as the longest tag | `escaped_text_is_the_same_with_remembered_scans`, `remembered_scans_answer_as_a_fresh_reading_does` |
-| A call is recognised without checking its name against the tags | `syntax_that_starts_inside_a_word_is_still_found` |
-| A call is looked for without the byte after its name being checked first | ten of the parser's tests |
+| The escaper looks every word up, however long | `escaping_work_grows_in_step_with_the_body`, `every_scan_lookup_and_copy_of_a_word_is_counted` |
+| The escaper starts a new scan at every position, so nothing is remembered | `escaping_work_grows_in_step_with_the_body` |
+| A call is recognised without checking its name against the tags | `every_scan_lookup_and_copy_of_a_word_is_counted`, `syntax_that_starts_inside_a_word_is_still_found` |
+| A call is looked for without the byte after its name being checked first | 11 of the parser's tests |
+| A call's name is looked up before the byte after it is checked | `every_scan_lookup_and_copy_of_a_word_is_counted`, `parsing_work_grows_in_step_with_the_source` |
+| A call's name is copied, through the counted helper, before the byte after it is checked | `every_scan_lookup_and_copy_of_a_word_is_counted`, `parsing_work_grows_in_step_with_the_source` |
+| A call's name is copied some other way before the byte after it is checked | none; see below |
+| The scan helper stops counting | `every_scan_lookup_and_copy_of_a_word_is_counted` |
+| The copy helper stops counting | `every_scan_lookup_and_copy_of_a_word_is_counted` |
+| The escaper's lookup stops counting | `every_scan_lookup_and_copy_of_a_word_is_counted` |
+| The attribute scan is forgotten and also rewritten outside the counting helper | `every_scan_lookup_and_copy_of_a_word_is_counted` |
 
-Sixteen of the seventeen make a test fail. The remaining one cannot change
-what the parser does.
+Of the 28, 26 make a test fail. Of the other two, one cannot change what the
+parser does, and one shows what the counted work does not cover: a copy of the
+word made some other way than through the counted helper costs the square of
+the word again, and nothing counts it. A scan that is forgotten and also
+rewritten outside the counting helper is noticed only because one test asks
+that scan directly how much it counted.
+
+Some of the planted defects change only what a remembered scan answers when
+it is asked out of order. The parser and the escaper may never ask in such an
+order; the tests ask in every order so that the scans are right on their own
+account.
 
 ## Checks run on the changed tree
 
 Formatting; the workspace lints with warnings as errors; a build check with
-Rust 1.93.1; the library's tests; the linker's 46 unit tests, its project
-tests and its round-trip property tests; the parser's property tests; the
-command-line diagnostics tests; the two-node fabric test; and the
-architecture, contract-surface, language-source and HTML-export checks. All
-passed, except that the library's full run on the loaded machine failed two
-time bounds that pass on their own, as noted below.
+Rust 1.93.1; the library's tests (1974 passed, none failed, 3 ignored); the
+linker's 46 unit tests, its 20 project tests and its 5 round-trip property
+tests; the parser's 2 property tests; the 8 command-line diagnostics tests;
+the two-node fabric test; and the architecture, contract-surface,
+language-source and HTML-export checks. All passed. An earlier full run of the
+library's tests, on the first version of the change and with the machine
+loaded, failed two time bounds in the evaluator's Bash session tests, which
+this change does not touch; both passed when run again on their own.
 
 ## What this does not establish
 
-- The shapes are a constructed family. A shape outside it could still cost
-  more than its length; reading the code found none.
+- The shapes are a constructed family, and so are the reviewers'. A shape
+  outside them could still cost more than its length; reading the code found
+  none.
 - The counted work covers the scans named above as they are written. Loops
-  that only move the cursor forward are not counted, and a scan added later
-  that does not add to the counter would not be noticed by those tests.
-- The library's tests were run once in full on the loaded machine: 1,971
-  passed and 2 failed, both of them time bounds in the evaluator's Bash
-  session tests, which this change does not touch. Both passed when run
-  again on their own.
-- The timings are from one busy machine. The cost for one byte varied by a
-  factor of two to three between runs of the same shape.
+  that only move the cursor forward are not counted. A new scan, lookup or
+  copy that does not go through the counted helpers would not be noticed by
+  those tests, as one of the planted defects shows.
+- The timings are from one machine. The cost for one byte differed by a factor
+  of two between runs of the same shape even with the machine lightly loaded,
+  and by more with it busy.
 - Only the trees, spans, errors and escaped text that the probe prints were
-  compared, on sources up to 128,950 bytes. The 32 KiB shapes were compared
-  in the optimised build only; the unoptimised old parser needs about a
-  minute for each of the slow ones.
-- The parser's cost for each byte is not small: up to 0.9 microseconds in an
-  optimised build, and 0.2 to 0.3 for a long word, most of it a comparison
-  with every registered tag at each byte that could start one. That was not
-  changed.
+  compared. The 32 KiB shapes were compared in the optimised build only; the
+  unoptimised old parser needs about a minute for each of the slow ones. On a
+  source where the old parser is quadratic, nothing longer than 128 KiB was
+  compared.
+- The measurements use the one implementation of the parser's dialect
+  interface that exists, the tag set. The interface's default tag matcher,
+  which that implementation overrides, reads a whole word at each call; an
+  implementation that kept the default would be quadratic on long words.
+- The parser's cost for each byte is not small: in an optimised build up to
+  0.41 µs among the 1,750 shapes, and up to 0.75 µs among the reviewers'
+  shapes when origins are recorded. For a long word most of it is a comparison
+  with every registered tag at each byte that could start one; for dense typed
+  expressions it is the catalog lookup described above. Neither was changed.
 - A source of many small nodes costs memory. `O --check` on 512 KiB of `$a `
   used 262 MB at its peak with the installed optimised build. That was not
   changed.
 - A parser object parses once. `parse` does not return to the start of the
-  source, before or after this change.
+  source, before or after this change, and what a parser remembers is not
+  cleared between calls.
+- The fabric realizer, provider and coordinator, the linker and a hosted node
+  were not driven end to end with a slow source.
 - The parsers of the Python and C17 editions, and the O-core compiler's
   parser, were not examined.
 
@@ -232,14 +316,44 @@ checkouts as one package, found nothing newer, and returned the binary it had
 just built from the new parser. The two probes had the same SHA-256 and the
 "before" timings matched the "after". The old probe was rebuilt in a build
 directory of its own; the two then differed in hash and in behaviour, and
-every optimised figure and comparison above was taken again. The unoptimised
-probes were built in one checkout by putting the old parser file back, and
-were not affected.
+every optimised figure and comparison was taken again. The unoptimised probes
+were built in one checkout by putting the old parser file back, and were not
+affected. Each reviewer was asked to confirm first that the two probes differ
+in behaviour, and each did.
 
 ## Review
 
-No independent review had been made when this was written. Its findings and
-their resolution are recorded here when it has.
+Round 1 used three independent reviewer sessions with opposite aims. Each was
+given the probes, the change and the author's generators, and none was told
+whether the change was correct. Their reports and the resolution of every
+finding are in `independent-review.json`.
+
+- **A source on which the parser before and after differ.** None found. The
+  reviewer compared about 63 million sources on the optimised probes and
+  about 6.4 million on the unoptimised ones: every sequence up to a fixed
+  length over several small alphabets of the bytes the parser treats
+  specially, columns across every sample boundary, nesting at the bound, and
+  long mixtures of up to 1 MiB.
+- **A source the changed parser still reads in more than linear time.** None
+  found, among 182 further shapes measured at 64 KiB, 256 KiB and 1 MiB. The
+  reviewer found the two older costs described above.
+- **The tests and the written claims.** Of twenty defects the reviewer
+  planted, ten passed every test, and five of those brought the square back:
+  the counted work left out copying a word and looking it up, and one test
+  measured the escaper's scan directly, not the escaper. The reviewer also
+  found a headline figure that a second measurement had superseded, counts
+  that the retained data could not reproduce, and sentences that claimed more
+  than was measured.
+
+In response the counting was moved into the one helper that every scan reads
+through, the tests were rewritten to measure the real entry points and to ask
+the remembered scans in every order, the reviewer's defects were added to the
+planted set above, every reading of every run was retained, and the documents
+were reworded. The probes of the changed parser were rebuilt from the
+reworked source, and every comparison and timing of it above is from them.
+
+A second round, on the rework, had not been made when this was written. Its
+findings and their resolution are recorded here when it has.
 
 ## Running the measurements again
 
@@ -251,13 +365,15 @@ their resolution are recorded here when it has.
 2. `python3 corpus.py REPOSITORY OUT` writes the bundles;
    `parse_probe digest BUNDLE` prints one digest for each source. Compare the
    output of two builds line by line.
-3. `python3 scaling.py PROBE WORK OUT.json --sizes ...` times every shape, and
-   with `--again EARLIER.json` only the shapes an earlier run reported.
+3. `python3 scaling.py PROBE WORK OUT.json --sizes ...` times every shape;
+   with `--again EARLIER.json` only the shapes an earlier run counted as
+   growing; with `--family review` the reviewers' shapes.
 4. `python3 largest.py OLD_PROBE NEW_PROBE WORK OUT.json --bytes N SHAPE...`
    times chosen shapes with two builds.
 5. `python3 mutate.py crates/ostadix-api/src/parser.rs NAME` plants one
-   defect; run `cargo test -p ostadix-api --lib -- parser::tests` and restore
-   the file.
+   defect (`LIST` prints the names); run
+   `cargo test -p ostadix-api --lib -- parser::tests` and restore the file.
 
-`measurements.json` holds the figures above. `shape-costs.jsonl` holds the
-cost for one byte of every shape in the optimised run.
+`measurements.json` holds the figures above. The `timings-*.jsonl` files hold
+the nanoseconds of every reading of every run, one line for each shape, from
+which the counts of growing shapes can be recomputed.
