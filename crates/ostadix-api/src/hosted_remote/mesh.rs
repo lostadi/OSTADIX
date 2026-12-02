@@ -36,8 +36,8 @@ use crate::project::{
 
 use super::protocol::{
     canonical_hosted_bytes, canonical_hosted_sha256, read_hosted_frame,
-    truncate_hosted_error_message, unix_time_ms, write_hosted_frame, MAX_HOSTED_FRAME_BYTES,
-    MAX_HOSTED_ID_BYTES,
+    truncate_hosted_error_message, unix_time_ms, write_hosted_frame, write_hosted_response,
+    MAX_HOSTED_FRAME_BYTES, MAX_HOSTED_ID_BYTES,
 };
 use super::tls::{
     connect_mutual_tls_mesh_v1, connect_mutual_tls_mesh_v2, ClientTlsIdentity, HostedClientStream,
@@ -3790,7 +3790,13 @@ fn serve_mesh_stream_for_protocol(
         } else {
             runtime.handle_request(request)
         };
-        write_hosted_frame(stream, &response).context("failed to write mesh response")?;
+        let withheld = write_hosted_response(stream, &response, |text| MeshResponseV1::Error {
+            error: mesh_error("response-unframeable", text, false),
+        })
+        .context("failed to write mesh response")?;
+        if let Some(refusal) = withheld {
+            eprintln!("o-node: answered response-unframeable: {refusal}");
+        }
     }
 }
 

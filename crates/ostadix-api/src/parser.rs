@@ -277,6 +277,22 @@ struct Tag {
     raw: String,
 }
 
+/// The deepest that typed expressions and calls may nest inside one another
+/// in one source text. A typed expression inside a typed expression is two
+/// levels; so is a call inside a call, or one inside the other. A `let` adds
+/// no level of its own, and neither does a `$!name` code splice, which cannot
+/// contain anything.
+///
+/// The parser descends once per level, and so do the passes that walk its
+/// tree, so the bound has to hold on the smallest stack a parse runs on: a
+/// hosted node parses peer-supplied source on a thread with a 2 MiB stack.
+/// Unbounded, a source well inside the hosted size limit overflowed that
+/// stack and aborted the process. In an unoptimised build on such a thread
+/// the costliest shape measured (a `let` at every level) overflowed past 286
+/// levels, so 128 leaves a factor of two. The deepest tracked `.O` source
+/// that parses nests five levels.
+pub const MAX_SOURCE_NESTING_DEPTH: usize = 128;
+
 pub struct Parser<'a> {
     source: &'a str,
     pos: usize,
@@ -284,6 +300,8 @@ pub struct Parser<'a> {
     line_starts: Option<Vec<usize>>,
     plan_origins: Option<Vec<SourceSpanV1>>,
     origin_suppression_depth: usize,
+    /// Typed expressions and calls currently open around the cursor.
+    nesting_depth: usize,
     syntax_dialect: &'a dyn SyntaxDialect,
 }
 
@@ -296,6 +314,7 @@ impl<'a> Parser<'a> {
             line_starts: None,
             plan_origins: None,
             origin_suppression_depth: 0,
+            nesting_depth: 0,
             syntax_dialect,
         }
     }
@@ -303,7 +322,24 @@ impl<'a> Parser<'a> {
     pub fn parse(&mut self) -> Result<Vec<ONode>> {
         self.line_starts = None;
         self.plan_origins = None;
+        self.nesting_depth = 0;
         self.parse_until(None)
+    }
+
+    /// Open one more typed expression or call around the cursor, or refuse
+    /// when that would pass [`MAX_SOURCE_NESTING_DEPTH`]. Every recursive
+    /// descent of this parser goes through here, so the refusal replaces a
+    /// stack overflow. The caller closes the level again on every path.
+    fn enter_nesting(&mut self) -> Result<()> {
+        if self.nesting_depth >= MAX_SOURCE_NESTING_DEPTH {
+            bail!(
+                "Line {}: typed expressions and calls are nested more than {} deep",
+                self.line,
+                MAX_SOURCE_NESTING_DEPTH
+            );
+        }
+        self.nesting_depth += 1;
+        Ok(())
     }
 
     /// Current parser cursor as descriptive provenance for a failed parse.
@@ -341,6 +377,7 @@ impl<'a> Parser<'a> {
         self.line_starts = Some(line_starts);
         self.plan_origins = Some(Vec::new());
         self.origin_suppression_depth = 0;
+        self.nesting_depth = 0;
         let nodes = self.parse_until(None)?;
         let plan_origins = self
             .plan_origins
@@ -560,6 +597,13 @@ impl<'a> Parser<'a> {
     /// Finish a typed expression after its opener has been consumed. Recording
     /// the parent before descending reproduces `ExecutionPlan`'s preorder.
     fn parse_typed_expr(&mut self, tag: Tag) -> Result<ONode> {
+        self.enter_nesting()?;
+        let node = self.parse_typed_expr_body(tag);
+        self.nesting_depth -= 1;
+        node
+    }
+
+    fn parse_typed_expr_body(&mut self, tag: Tag) -> Result<ONode> {
         let origin = self.begin_origin(tag.start);
         let owns_quoted_syntax = self.syntax_dialect.owns_quoted_syntax(&tag.lang);
         if owns_quoted_syntax {
@@ -690,7 +734,15 @@ impl<'a> Parser<'a> {
         }
 
         // Commit: from here on, errors are real errors.
-        let origin = self.begin_origin(original_pos);
+        self.enter_nesting()?;
+        let call = self.parse_call_arguments(name, original_pos);
+        self.nesting_depth -= 1;
+        call.map(Some)
+    }
+
+    /// The rest of a call once `name(` is recognised, with the cursor on `(`.
+    fn parse_call_arguments(&mut self, name: String, start: usize) -> Result<ONode> {
+        let origin = self.begin_origin(start);
         self.advance_one_byte(); // consume '('
         self.skip_call_trivia();
 
@@ -760,10 +812,10 @@ impl<'a> Parser<'a> {
         }
 
         self.finish_origin(origin, self.pos);
-        Ok(Some(ONode::Call {
+        Ok(ONode::Call {
             fn_name: name,
             args,
-        }))
+        })
     }
 
     fn try_parse_var_ref(&mut self) -> Result<Option<String>> {
@@ -1332,6 +1384,116 @@ mod tests {
 
     fn make_backends(tags: &[&str]) -> HashSet<String> {
         tags.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// `depth` typed expressions of one language inside one another.
+    fn nested_typed(lang: &str, depth: usize) -> String {
+        format!("{lang}^(\n").repeat(depth) + "1\n" + &format!(")_{lang}\n").repeat(depth)
+    }
+
+    /// `depth` typed expressions inside one another, each but the outermost
+    /// bound by a `let`. This is the shape that costs the parser most stack
+    /// for each level.
+    fn nested_lets(depth: usize) -> String {
+        "O^(\nlet x = ".repeat(depth - 1) + "O^(\n1\n)_O\n" + &")_O\n".repeat(depth - 1)
+    }
+
+    /// `depth` calls inside one another.
+    fn nested_calls(depth: usize) -> String {
+        "a(".repeat(depth) + "$x" + &")".repeat(depth) + "\n"
+    }
+
+    /// `depth` levels that alternate a call and a typed expression.
+    fn nested_calls_and_typed(depth: usize) -> String {
+        assert_eq!(depth % 2, 0);
+        "a(O^(\n".repeat(depth / 2) + "1\n" + &")_O)".repeat(depth / 2) + "\n"
+    }
+
+    /// Nesting as [`MAX_SOURCE_NESTING_DEPTH`] counts it.
+    fn nesting_of(nodes: &[ONode]) -> usize {
+        nodes
+            .iter()
+            .map(|node| match node {
+                ONode::TypedExpr { body, .. } => 1 + nesting_of(body),
+                ONode::Call { args, .. } => 1 + nesting_of(args),
+                ONode::LetBinding { expr, .. } => nesting_of(std::slice::from_ref(expr)),
+                ONode::RawText(_) | ONode::VarRef(_) => 0,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// A name and a builder of that shape at a given depth.
+    type NestingShape = (&'static str, fn(usize) -> String);
+
+    const NESTING_SHAPES: [NestingShape; 5] = [
+        ("typed O", |depth| nested_typed("O", depth)),
+        ("typed python", |depth| nested_typed("python", depth)),
+        ("let", nested_lets),
+        ("call", nested_calls),
+        ("call and typed", nested_calls_and_typed),
+    ];
+
+    #[test]
+    fn nesting_is_accepted_at_the_bound_and_refused_one_level_deeper() {
+        // The documentation states this number.
+        assert_eq!(MAX_SOURCE_NESTING_DEPTH, 128);
+        let backends = make_backends(&["O", "python"]);
+        let refusal = format!("nested more than {MAX_SOURCE_NESTING_DEPTH} deep");
+        for (shape, build) in NESTING_SHAPES {
+            let at_bound = build(MAX_SOURCE_NESTING_DEPTH);
+            let nodes = Parser::new(&at_bound, &backends).parse().unwrap();
+            assert_eq!(nesting_of(&nodes), MAX_SOURCE_NESTING_DEPTH, "{shape}");
+            let sourced = Parser::new(&at_bound, &backends)
+                .parse_with_origins()
+                .unwrap();
+            assert_eq!(sourced.nodes(), nodes, "{shape}");
+
+            // The alternating shape only builds even depths.
+            let step = if shape == "call and typed" { 2 } else { 1 };
+            let past_bound = build(MAX_SOURCE_NESTING_DEPTH + step);
+            let error = Parser::new(&past_bound, &backends).parse().unwrap_err();
+            assert!(error.to_string().contains(&refusal), "{shape}: {error}");
+            let error = Parser::new(&past_bound, &backends)
+                .parse_with_origins()
+                .unwrap_err();
+            assert!(error.to_string().contains(&refusal), "{shape}: {error}");
+        }
+    }
+
+    #[test]
+    fn hostile_nesting_is_refused_without_exhausting_the_stack() {
+        // Each source stays inside the hosted limit of one mebibyte. Before
+        // the bound existed each of them overflowed the stack of the thread
+        // that parsed it and aborted the process.
+        let backends = make_backends(&["O", "python"]);
+        for (shape, source) in [
+            ("typed O", nested_typed("O", 100_000)),
+            ("typed python", nested_typed("python", 50_000)),
+            ("let", nested_lets(60_000)),
+            ("call", nested_calls(300_000)),
+            ("call and typed", nested_calls_and_typed(100_000)),
+        ] {
+            assert!(source.len() <= 1024 * 1024, "{shape}: {}", source.len());
+            let error = Parser::new(&source, &backends).parse().unwrap_err();
+            assert!(
+                error.to_string().contains("nested more than"),
+                "{shape}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn nesting_is_counted_per_expression_not_across_siblings() {
+        let backends = make_backends(&["O", "python"]);
+        let mut source = String::new();
+        for (_, build) in NESTING_SHAPES {
+            for _ in 0..3 {
+                source.push_str(&build(MAX_SOURCE_NESTING_DEPTH));
+            }
+        }
+        let nodes = Parser::new(&source, &backends).parse().unwrap();
+        assert_eq!(nesting_of(&nodes), MAX_SOURCE_NESTING_DEPTH);
     }
 
     #[test]
