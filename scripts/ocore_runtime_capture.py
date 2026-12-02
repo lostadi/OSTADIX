@@ -4566,6 +4566,26 @@ def partition_units(units: list[dict], required: list[dict], inventory: dict | N
     issues = []
     if len(known) != len(units):
         issues.append("duplicate captured LLVM unit IDs")
+    # Only the units this report carries are verified. A journal unit that
+    # presents a producer representation outside that set is refused here: it
+    # never meets a requirement and never becomes a lowering unit.
+    carried, presented = {}, {}
+    for unit in units:
+        carried[unit["id"]] = carried.get(unit["id"], 0) + 1
+    for event in events:
+        for unit in event.get("units", []):
+            if captured_producer_unit(unit):
+                presented[unit["id"]] = presented.get(unit["id"], 0) + 1
+    refused = sorted((unit_id for unit_id, count in presented.items()
+                      if count > carried.get(unit_id, 0)), key=str)
+    if refused:
+        issues.append(f"{len(refused)} journal producer units are not carried and verified by this report: "
+                      + ", ".join(map(str, refused)))
+        for item in required:
+            if any(unit_id in refused for unit_id in item["captured_unit_ids"]):
+                item["captured_unit_ids"] = [unit_id for unit_id in item["captured_unit_ids"]
+                                             if unit_id not in refused]
+                item["complete"] = False
     # Floors establish necessary runtime capabilities; the full inventory decides
     # which source/target/stage variants are actually runtime implementations.
     selected_requirements = required[recipe_required_count:] if inventory_info else required
