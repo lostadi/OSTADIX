@@ -38,11 +38,18 @@ Package SemVer is only one of the independent coordinates documented in
 - The V1, V2 and mesh servers answer a response that cannot be framed with
   the error `response-unframeable`. They used to close the connection
   without an answer.
-- Not fixed: a program that a hosted node runs can still abort the node by
-  returning a value nested a few hundred containers deep, which overflows
-  the thread that reads backend frames, or by re-entering the evaluator
-  recursively. `ocorec` still aborts on an O-core source of about a hundred
-  thousand nested parentheses or unary operators.
+- Not fixed: a program that a hosted node runs can still abort an
+  unoptimised node by returning a value nested a few hundred containers deep,
+  which overflows the thread that reads backend frames, by passing a list a
+  hundred deep from one block to another, or by re-entering the evaluator
+  recursively. Measured afterwards with real processes on x86-64 Linux, no
+  returned value was found that aborts an optimised node: the backend proxy
+  dies and the operation fails. An optimised node refuses recursive re-entry
+  at its default limit of 32 open sessions for a backend, and aborts only
+  with that limit raised
+  ([measurements](evidence/hosted-node-depth-20261202/README.md)). `ocorec`
+  still aborts on an O-core source of about a hundred thousand nested
+  parentheses or unary operators.
 - Binaries built before this change keep these defects until they are
   rebuilt.
 - Setup on Debian-family systems no longer requests the distribution `npm`
@@ -64,8 +71,8 @@ Package SemVer is only one of the independent coordinates documented in
 - A hosted operation may return a value nested at most 56 encoded levels: 27
   lists or string-keyed maps inside one another, or 18 maps with other keys.
   A result past that bound settles as a failed operation with
-  `result-encoding-failed`, unless it is deep enough to abort the node first;
-  see Not fixed above. Values between that bound and several hundred
+  `result-encoding-failed`, unless it is deep enough to kill the backend
+  proxy or, in an unoptimised build, the node first; see Not fixed above. Values between that bound and several hundred
   containers deep used to be decoded from a frame in optimised builds.
 - A hosted frame may nest at most 64 levels in either direction. A reader
   refuses a deeper frame from a node on the older code. A node no longer

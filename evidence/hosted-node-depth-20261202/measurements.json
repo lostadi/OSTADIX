@@ -1,0 +1,315 @@
+{
+ "what": "A returned value nested deeply, and recursive O.eval, against a real hosted node: o-node serving TLS, octl as the client, the backend proxy as a child of the node and the Python shim as the proxy's child, in an unoptimised and an optimised build of commit 945bd290 on x86-64 Linux. Two sessions: one measured, a second checked the first's claims by running them again and tried to refute them.",
+ "recorded": "2026-12-02",
+ "note": "The two reports are as their writers gave them, with the paths of the machine replaced by a description of the place and each report's note on cleaning up its scratch space left out. The raw records of every probe (about 7 MB, with process ids and client output) are not retained here; probe-summary.txt is the measurer's own summary of them.",
+ "measurement": {
+  "summary": "Separate real processes were measured in both builds: o-node serving TLS, octl as the client, the backend proxy \"O --o-backend python\" as a child of o-node, and the Python shim as the proxy's child. The evaluator runs inside the o-node process, so \"the evaluator died\" means \"the node died\".\n\n(a) Deep returned value, V1 \"octl node run\":\n- Both builds: lists and dicts up to 27 deep come back to the client. From 28, every depth probed fails cleanly with result-encoding-failed, and the node keeps serving.\n- Unoptimised build: the node dies at exactly one depth, 234 for lists and 191 for dicts. Its own thread \"ostadix-backend-reader-<proxy pid>\" overflows, o-node exits on SIGABRT, and the client gets \"peer closed connection without sending TLS close_notify ... failed to read hosted frame length\". At 235 or more lists, and 192 or more dicts, the proxy's \"ostadix-proxy-reader\" thread overflows first. Only the proxy dies (SIGABRT), the client gets evaluation-failed (\"backend `python` exited during the step\"), and the same node process serves the next request.\n- Optimised build: the node never died. Lists 28..785 and dicts 28..682 were each probed once and every one failed cleanly. From 786 lists or 683 dicts up to 4000, only the proxy dies, the client gets evaluation-failed, and the same node keeps serving.\n\n(b) Recursive O.eval, V1, K nested calls, which means K+1 Python sessions open at once:\n- Unoptimised build: K up to 24 returns. At K=25 the node dies on SIGABRT; the thread that overflows is an unnamed thread inside o-node (not its main thread). With octl's default 60 s I/O timeout, the client already gives up at about K=20 on this loaded machine (\"Resource temporarily unavailable (os error 11)\") while the node keeps evaluating.\n- Optimised build: K up to 31 returns. From 32 up to 2000, the operation fails cleanly with evaluation-failed \"session.capacity-exhausted: backend `python` reached configured per-backend quota 32\", and the node survives. So in the optimised build the recursion was stopped by the session quota, not the stack, for Python-only recursion.\n\nV2 session path: same value thresholds. A node death in the unoptimised build is the same SIGABRT. A proxy death leaves the operation \"ambiguous\" and the session RecoveryRequired; the next execute is refused with session-not-ready. The same node then still served a V1 run and a newly opened second session. V2 refuses O.eval at preparation in octl. With the call spelled so that check misses it (getattr(O,'ev'+'al')), the node refuses it at run time with prepared-authority-refused, and the node survives.",
+  "setup": "Source: \"git archive 945bd290\" extracted into the measurer's scratch directory/src. The repository was not touched.\n\nMachine: x86-64 Linux 7.0.0-44-generic, Intel i7-6800K, toolchain 1.97.1. Python used by the shim: /usr/bin/python3 -> /usr/bin/python3.14 (3.14.4); PATH was restricted to /usr/local/bin:/usr/bin:/bin, so the miniconda python3 in the user PATH was not used.\n\nNode command: \"o-node serve --manual --node-id depth-measure --shim-dir src/backends --bind 127.0.0.1:<free port> --cert/--key/--client-ca\" from \"o-node pki init\". There was no --runtime-binary for V1, so the node picked its sibling \"O\" (bin-*/O). V2 passed --runtime-binary bin-*/O explicitly, as tests/hosted_remote_cli.rs does. The resolver tries a sibling ostadix-evaluator, then the sibling O, then ostadix-evaluator on PATH.\n\nProcess tree, observed through /proc and strace:\n- o-node runs the evaluator in-process; it has a thread \"ostadix-backend-reader-<proxy pid>\" per backend.\n- The proxy child is exec'd from /proc/<node>/fd/7, with argv \"<bin>/O --o-backend python\" and /proc/exe pointing at bin-*/O.\n- The proxy has the thread \"ostadix-proxy-reader\".\n- The Python shim is the proxy's child: \"/usr/bin/python3 src/backends/python_shim.py\".\n- Each nested O.eval level adds one proxy and one shim as direct children of o-node.\n\nPaths measured: V1 \"octl node run\" for everything; V2 (identity init, octl node authority init, serve with --v2-state-dir and --v2-authority-public-key, then \"dev-mint open --submit\", \"dev-mint execute --submit\", \"session status\") for spot checks. By test count V2 is the more exercised path in tests/ (hosted_remote_v2.rs 17 and hosted_remote_v2_recovery.rs 24 tests, mostly in-process, plus 3 of the 4 tests in hosted_remote_cli.rs, which start real processes). It was only spot-checked, at the thresholds and on a sampled ladder, while V1 was bisected and swept. That is an inversion relative to test emphasis.\n\nSources:\n- Values: \"O^(\\npython^(\\nimport sys\\nsys.setrecursionlimit(200000)\\nv = 0\\nfor _ in range(N):\\n    v = [v]   (or {'k': v})\\n__oval_result__ = v\\n)_python\\n)_O\". N counts the containers around the int 0; the depth returned was checked equal to N on every success.\n- V2 values use python[7] with no module or value left bound in globals. A first V2 attempt with \"import sys\" failed at checkpoint (state.pin-required for the sys module) and left the session RecoveryRequired; it is kept as dev-v2-attempt1-module-global.\n- Eval: level k is a Python block that calls O.eval on the text of level k-1, built at run time ('py'+'thon'), and level 0 returns 'bottom'.\n\nLimits on every process I started:\n- RLIMIT_CORE=(1,1) and RLIMIT_AS=4 GiB set in a preexec function, plus nice 19.\n- The node ran in \"systemd-run --user --scope\" with MemoryMax=3G (4G for the optimised O.eval runs), MemorySwapMax=0, TasksMax=600 (2000 for the optimised O.eval runs) and RuntimeMaxSec=7200. memory.events showed no OOM.\n- MALLOC_ARENA_MAX=2 was set because of the address-space limit.\n- The client timeout was 180 s by default, and 960 s with \"--io-timeout-seconds 900\" for the O.eval runs. Value probes kept octl's default 60 s I/O timeout.\n\nState locations: HOME, TMPDIR and the XDG_CONFIG, STATE, DATA and CACHE directories were set to a temporary directory (mode 700), with PYTHONDONTWRITEBYTECODE=1. PKI, V2 state and probe sources lived there; the directory was removed at the end. CARGO_HOME was a copy of ~/.cargo/registry in the scratch directory, built with --offline; CARGO_TARGET_DIR was in the scratch directory; RUSTUP_HOME was only read.\n\nDriver changes during the work:\n- After the first O.eval bisect, a \"quiesce\" wait was added: after each probe, wait until the node has no child processes before judging survival or sending the next request. Earlier runs (dev-calib, dev-values, dev-eval-ladder) predate it, but none of their client calls timed out, so it would not have changed them.\n- The dying thread was attributed by matching its tid against /proc/<node>/task, sampled during each operation, and by strace -f at the thresholds.",
+  "builds": [
+   {
+    "profile": "dev (unoptimised, debuginfo; [profile.dev] as in Cargo.toml)",
+    "binaries": "O, o-node, octl, copied to the measurer's scratch directory/bin-dev; sha256 in raw/bin-dev.sha256 (O 296791251f63..., o-node 2b614c052270..., octl c05837360b36...)",
+    "command": "scripts/build.sh dev: timeout 10800 nice -n 19 cargo build --locked --offline -j 3 --bin O --bin o-node --bin octl, with CARGO_TARGET_DIR=<scratch>/target and CARGO_HOME=<scratch>/cargo-home. The first attempt under ulimit -v 4 GiB failed: rustc on ostadix-api printed 'memory allocation of 29884432 bytes failed' and aborted (raw/build-dev-attempt1-as4g-failed.log). Builds were rerun with ulimit -v 12 GiB. build.sh also used bash 'ulimit -c 1', which I later checked sets RLIMIT_CORE to 1024 bytes, not 1. No crash report appeared for that rustc abort."
+   },
+   {
+    "profile": "release (opt-level 3, fat LTO, codegen-units 1, panic=abort, strip)",
+    "binaries": "O, o-node, octl, copied to the measurer's scratch directory/bin-rel; sha256 in raw/bin-rel.sha256 (O 5867b30b132f..., o-node 6f4a5fca64da..., octl 6f63506b2ae6...)",
+    "command": "scripts/build.sh release: the same command with --release, 12 GiB address space, about 10 minutes (raw/build-release.log)."
+   }
+  ],
+  "measurements": [
+   {
+    "build": "dev",
+    "scenario": "A lists, V1, N=1..27",
+    "process_that_died": "none",
+    "client_received": "succeeded; the value came back nested exactly N deep",
+    "node_survived_and_served_next_request": "yes, same pid",
+    "deepest_that_returned": "27",
+    "first_failure": "28",
+    "evidence": "raw/dev-values.jsonl: bisect 'not-success' gives last 27, first 28. Also raw/dev-calib.jsonl."
+   },
+   {
+    "build": "dev",
+    "scenario": "A lists, V1, N=28..233",
+    "process_that_died": "none",
+    "client_received": "failed, stage output, code result-encoding-failed, 'canonical payload nesting depth exceeds bounded maximum 56'. octl exits 1 with 'remote prepared operation did not succeed'.",
+    "node_survived_and_served_next_request": "yes, same pid (1+1 returned 2 after every probe)",
+    "evidence": "raw/dev-scan.jsonl probes every N from 28 to 233 once; 232 and 233 repeated 3 times each in raw/dev-values.jsonl."
+   },
+   {
+    "build": "dev",
+    "scenario": "A lists, V1, N=234",
+    "process_that_died": "o-node. The overflowing thread is \"ostadix-backend-reader-<proxy pid>\" inside o-node (its tid was among o-node's tasks). o-node was killed by SIGABRT ('thread 'ostadix-backend-reader-2335038' (2335039) has overflowed its stack / fatal runtime error: stack overflow, aborting'). strace: SIGSEGV SEGV_MAPERR in that thread, then SIGABRT, and o-node 'killed by SIGABRT'. After the abort the proxy and the Python shim were 'killed by SIGKILL'; I did not identify the sender. The scope had no processes left afterwards.",
+    "client_received": "octl exit 1: 'peer closed connection without sending TLS close_notify ... context: failed to read hosted frame length'. No receipt.",
+    "node_survived_and_served_next_request": "no; the node was dead and the driver started a new one",
+    "first_failure": "234 (the only depth at which the node died, every N probed)",
+    "evidence": "7 of 7 probes at 234 killed the node (raw/dev-calib, dev-values (5), dev-strace, dev-scan). raw/dev-strace-node-stderr/node-01.strace has pids and signals."
+   },
+   {
+    "build": "dev",
+    "scenario": "A lists, V1, N=235..4000",
+    "process_that_died": "the backend proxy only ('O --o-backend python', a child of o-node). Its thread 'ostadix-proxy-reader' overflowed and the proxy was killed by SIGABRT (strace: SIGSEGV in tid 2947111 of proxy 2947107, then 'killed by SIGABRT'). The shim's exit status was not captured by strace, but no shim or proxy remained in the node's cgroup after the probe.",
+    "client_received": "failed, stage evaluate, code evaluation-failed: '[python[*ephemeral*]]: backend `python[*ephemeral*]` recv_step failed: backend `python` exited during the step'",
+    "node_survived_and_served_next_request": "yes, same pid",
+    "first_failure": "235 (first depth at which the proxy dies)",
+    "evidence": "Every N from 235 to 240 in raw/dev-scan.jsonl, plus 236, 238, 242, 250, 267, 300, 500, 785, 786, 1000, 2000, 4000 in raw/dev-values.jsonl. 235 was repeated 4 times; the proxy died each time. raw/dev-strace-node-stderr/node-02.strace."
+   },
+   {
+    "build": "dev",
+    "scenario": "A dicts with key 'k', V1",
+    "process_that_died": "N 1..190: none. N=191: o-node (SIGABRT, thread ostadix-backend-reader-<proxy pid>, with the proxy and shim then SIGKILLed). N 192..4000: the proxy only (SIGABRT, thread ostadix-proxy-reader).",
+    "client_received": "N 1..27: the value. N 28..190: result-encoding-failed. N=191: TLS unexpected EOF, 'failed to read hosted frame length'. N≥192: evaluation-failed, 'backend `python` exited during the step'.",
+    "node_survived_and_served_next_request": "Yes except at N=191, where the node died; same pid otherwise.",
+    "deepest_that_returned": "27",
+    "first_failure": "28 (clean); 191 (node death); 192 (proxy death)",
+    "evidence": "raw/dev-scan.jsonl probes every N from 28 to 195. At 191: 6 of 6 probes killed the node (calib, values ×4, strace, scan). At 190: 5 probes settled cleanly. Dict 191 killing the node differs from the README's 'dicts settle up to 191 and abort from 192'. raw/dev-strace-node-stderr/node-02.strace."
+   },
+   {
+    "build": "release",
+    "scenario": "A lists, V1",
+    "process_that_died": "N 1..785: none. N 786..4000: the proxy only. Thread 'ostadix-proxy-reader' overflowed, and strace shows proxy 3881716 'killed by SIGABRT' after SIGSEGV in tid 3881720. The node never died.",
+    "client_received": "N 1..27: the value (depth checked). N 28..785: result-encoding-failed. N≥786: evaluation-failed, 'backend `python` exited during the step'.",
+    "node_survived_and_served_next_request": "yes. One o-node pid served the whole ladder, the bisects, and the 1426-probe scan.",
+    "deepest_that_returned": "27",
+    "first_failure": "28 (clean); 786 (proxy death); the node never died",
+    "evidence": "raw/rel-scan.jsonl probes every N from 28 to 790 once. raw/rel-bisect.jsonl gives 'death' last 785, first 786. raw/rel-strace-node-stderr/node-01.strace."
+   },
+   {
+    "build": "release",
+    "scenario": "A dicts with key 'k', V1",
+    "process_that_died": "N 1..682: none. N 683..4000: the proxy only (SIGABRT, thread ostadix-proxy-reader). The node never died.",
+    "client_received": "N 1..27: the value. N 28..682: result-encoding-failed. N≥683: evaluation-failed.",
+    "node_survived_and_served_next_request": "yes, same pid",
+    "deepest_that_returned": "27",
+    "first_failure": "28 (clean); 683 (proxy death)",
+    "evidence": "raw/rel-scan.jsonl probes every N from 28 to 690. raw/rel-bisect.jsonl 'death' last 682, first 683. raw/rel-strace.jsonl and raw/rel-strace-node-stderr/node-01.strace."
+   },
+   {
+    "build": "dev",
+    "scenario": "B recursive O.eval, V1, octl --io-timeout-seconds 900",
+    "process_that_died": "K 1..24: none. K≥25: o-node, SIGABRT. The overflowing thread is reported as '<unknown>', an unnamed thread whose tid was in o-node's task list with comm 'o-node' and is not the main thread. That it is the per-connection thread (thread::spawn with the default 2 MiB stack) is my reading of node.rs, not something I observed. strace shows SIGSEGV then SIGABRT in that thread, and the 25 proxies and 25 shims were then 'killed by SIGKILL'.",
+    "client_received": "K≤24: succeeded with the text 'bottom', in 47-78 s. K≥25: TLS unexpected EOF, 'failed to read hosted frame length'.",
+    "node_survived_and_served_next_request": "no for K≥25 (the node was dead); yes for K≤24",
+    "deepest_that_returned": "24",
+    "first_failure": "25",
+    "evidence": "raw/dev-eval-bisect2.jsonl: bisect 15..40 gives last 24, first 25. 24 returned 3 of 3 times; 25 killed the node 3 of 3 (plus once under strace); 26 2 of 2; 27 and 40 killed it too. The peak was 50 node children (25 proxies and 25 shims). raw/dev-strace-node-stderr/node-03.strace. raw/dev-eval-ladder.jsonl: 30, 45, 60 killed the node."
+   },
+   {
+    "build": "dev",
+    "scenario": "B recursive O.eval, V1, default octl I/O timeout of 60 s",
+    "process_that_died": "none while the client was attached",
+    "client_received": "At K=20 and K=25 the client gave up after about 61-64 s with 'Resource temporarily unavailable (os error 11) ... failed to read hosted frame length', while the node kept evaluating. Earlier, K=20 had returned in 42 s on a less loaded machine.",
+    "node_survived_and_served_next_request": "The node was alive and answered a small run right after the client gave up, but the abandoned operation was still running.",
+    "evidence": "raw/dev-eval-bisect-contaminated-client-timeout.jsonl. Only the client-timeout rows for K=20 and K=25 are usable from that file. The K=27 row and its bisect result are not usable, because the abandoned operation was still running beside it."
+   },
+   {
+    "build": "release",
+    "scenario": "B recursive O.eval, V1, octl --io-timeout-seconds 900, scope MemoryMax 4G and TasksMax 2000",
+    "process_that_died": "none at any K from 1 to 2000",
+    "client_received": "K≤31: succeeded with 'bottom' in about 4-11 s. K≥32: failed, stage evaluate, code evaluation-failed, '... O.eval() failed while evaluating quoted source: [python[*ephemeral*]]: session.capacity-exhausted: backend `python` reached configured per-backend quota 32'. This arrives after about 11.4 s each time.",
+    "node_survived_and_served_next_request": "yes, same pid",
+    "deepest_that_returned": "31",
+    "first_failure": "32 (per-backend session quota, crates/ostadix-api/src/process.rs DEFAULT_MAX_OPEN_BACKEND_SESSIONS_PER_BACKEND = 32, overridable through the environment variable O_BACKEND_MAX_OPEN_SESSIONS_PER_BACKEND)",
+    "evidence": "raw/rel-eval-bisect.jsonl: bisect 25..50 gives last 31, first 32; 31 returned 2 of 2 and 32 failed 2 of 2; K=2000 failed the same way. raw/rel-eval-ladder.jsonl (10, 25, 50, 100, 150). Peak 64 node children and 195 tasks; memory.events showed no OOM. raw/rel-strace.jsonl repeats K 31 and 32 under strace."
+   },
+   {
+    "build": "dev and release",
+    "scenario": "A on V2 (dev-mint open/execute --submit, session status), persistent python[7]",
+    "process_that_died": "Dev: list 234 and dict 191 kill o-node (SIGABRT, ostadix-backend-reader thread), exactly as on V1. Dev list 235/4000, dict 192/4000 and release list 786/4000, dict 683/4000: the proxy dies (ostadix-proxy-reader overflow).",
+    "client_received": "N=27: succeeded. N 28..233 (dev) or 28..785 (release, sampled at 100, 200, 400, 600, 780, 785): the operation fails with result-encoding-failed. On a node death, the submit had already returned 'committed' and status polling then fails. On a proxy death, the operation's status is 'ambiguous' with the reason 'backend `python[7]` did not settle within the inherited callback deadline: ... backend process closed stdout unexpectedly'. The session becomes RecoveryRequired, and the next execute is refused with '[session-not-ready] (retryable): session is RecoveryRequired, not ready'.",
+    "node_survived_and_served_next_request": "After a proxy death the same o-node pid stayed alive, refused further work in that session with session-not-ready, served a V1 'octl node run' of 1+1 (succeeded), and opened a second session whose small operation succeeded, in all 8 cases across both builds. After a node death: no.",
+    "deepest_that_returned": "27",
+    "first_failure": "28 (clean); dev 234 lists / 191 dicts (node death); dev 235/192 and release 786/683 (proxy death)",
+    "evidence": "raw/dev-v2.jsonl, raw/dev-v2-ladder.jsonl, raw/rel-v2.jsonl, raw/rel-v2-786.jsonl, raw/rel-v2-ladder.jsonl (V2 interior depths were sampled, not bisected), and raw/*-v2*-node-stderr/."
+   },
+   {
+    "build": "dev and release",
+    "scenario": "B on V2",
+    "process_that_died": "none",
+    "client_received": "Spelled 'O.eval', octl dev-mint execute refuses before sending: 'placement fragment contains O.eval; recursive evaluator authority is outside a single admitted backend fragment' (a textual check, eval.rs program_contains_obvious_o_eval). Spelled getattr(O, 'ev'+'al'), the node accepts the operation and fails it at run time: stage admission, code prepared-authority-refused, '[python[7]] prepared placement fragment requested recursive O.eval authority outside its admitted OIR'. Seen for K=3, 24 and 25 (dev) and K=3 (release).",
+    "node_survived_and_served_next_request": "yes; the next small operation in the same session succeeded",
+    "evidence": "raw/dev-v2.jsonl (eval 3), raw/dev-v2-eval.jsonl, raw/rel-v2.jsonl (eval-hidden 3)"
+   }
+  ],
+  "scripts": [
+   "the measurer's scratch directory/scripts/env.sh (build environment: scratch CARGO_HOME, target directory, HOME and XDG directories under the memory file system)",
+   "the measurer's scratch directory/scripts/build.sh (nice 19, -j 3, --locked --offline, only O, o-node and octl; ulimit -v 12 GiB)",
+   "the measurer's scratch directory/scripts/driver.py (V1 driver: real o-node in a systemd user scope with rlimits, real octl node run, process-tree and thread sampling, cgroup state, optional strace -f with DRIVER_STRACE=1, quiesce wait, bisect, a small follow-up operation after every probe)",
+   "the measurer's scratch directory/scripts/v2driver.py (V2 driver: identity and authority init, serve with V2 state, dev-mint open/execute --submit, session status polling; after a session is lost, a V1 run and a second session on the same node)",
+   "the measurer's scratch directory/scripts/summarize.py (writes raw/summary.txt: per-label ranges of N with the same outcome and the overflowing threads)",
+   "the measurer's scratch directory/scripts/plan-*.json (the exact probe plans: calib, values, dev-scan, rel-scan, rel-ladder, rel-bisect, eval-ladder, eval-bisect, eval-bisect2, rel-eval-ladder, rel-eval-bisect, strace, rel-strace, v2-dev, v2-dev-eval, v2-dev-ladder, v2-rel, v2-rel-786, v2-rel-ladder)",
+   "Raw output in the measurer's scratch directory/raw/: for each label, LABEL.jsonl (one record per probe or event, with client stdout/stderr, receipt outcome, overflow lines, node child processes, node threads, cgroup state, the result of the follow-up operation), LABEL.out, and LABEL-node-stderr/ (node stderr, and node-NN.strace for the strace runs). Also summary.txt, build-dev.log, build-dev-attempt1-as4g-failed.log, build-release.log, bin-dev.sha256, bin-rel.sha256.",
+   "Superseded raw files kept with labelled names: dev-values-aborted-driver-bug.out (driver crashed before measuring), dev-eval-bisect-contaminated-client-timeout.* (see measurements), dev-v2-attempt1-module-global.* (V2 source left the sys module in globals)."
+  ],
+  "not_measured": [
+   "Release-build stack behaviour for recursive O.eval beyond 31 levels. The per-backend quota of 32 Python sessions stops it first. Recursion that alternates backends, or a raised O_BACKEND_MAX_OPEN_SESSIONS_PER_BACKEND, was not tried, so whether an optimised node's connection thread would overflow deeper is unknown.",
+   "In the optimised build, no N from 28 up to the proxy's limit killed the node, for lists or dicts (one probe per N). I did not test whether the node's reader would overflow for values that the proxy passes on, because the proxy dies first.",
+   "Value shapes other than lists and dicts with one string key, such as tuples, sets, non-string keys or mixed shapes.",
+   "Exit status of the Python shim when its proxy died. strace -f did not log an exit line for that pid, but the shim was gone from the node's cgroup after every probe. I also did not identify the sender of the SIGKILLs to the proxy and shim after an o-node abort.",
+   "Whether the overflowing '<unknown>' thread in the unoptimised recursive-O.eval case is the per-connection thread. It is an unnamed non-main thread of o-node; the per-connection identification is inferred from node.rs.",
+   "V2 was spot-checked (thresholds plus sampled depths 100, 200, 400, 600 and 780 in the optimised build), not bisected or swept like V1. V2 recursive O.eval only reached the node's runtime refusal, so V2 has no deep-recursion row.",
+   "Thread stack usage below the overflow point, any stack size other than the default, and targets other than x86-64 Linux.",
+   "The installed binaries in ~/.local/bin and the repository's target/. Only binaries built from 945bd290 in the scratch directory were measured.",
+   "Behaviour with core dumps enabled, with an unlimited address space, or without MALLOC_ARENA_MAX=2."
+  ]
+ },
+ "independent_check": {
+  "summary": "I reused their six binaries after checking them. The SHA-256 of all six matches the report. Both o-node and O contain the new string 'canonical payload nesting depth exceeds bounded maximum'. The dev binaries have .debug_* sections; the release binaries are stripped, as Cargo.toml's [profile.release] says. I reran every claim that bears on the question with my own driver (the checker's scratch directory/scripts/cdriver.py). In that driver o-node is a direct child of the driver, so its exit signal comes from waitpid. Node identity is checked by pid plus /proc start time. Threads are attributed by tid against tasks sampled from the node and its descendants, and against the node's tid set taken just before the client connects.\n\nConfirmed, at least 3/3 at each boundary:\n- V1 dev lists: 233 fails cleanly, 234 kills o-node (SIGABRT in its 'ostadix-backend-reader-<proxy pid>' thread; the client gets a TLS unexpected EOF and 'failed to read hosted frame length'), 235 kills only the proxy ('ostadix-proxy-reader'; the client gets evaluation-failed and the same pid then serves).\n- V1 dev dicts: 190, 191 and 192 behave the same way.\n- V1 release: lists 785 fail cleanly and 786 kills only the proxy; dicts 682 and 683 likewise. The node survives.\n- Recursion, dev: K=24 returns 'bottom', K=25 kills o-node. The overflowing thread is the first unnamed thread o-node creates after the connection is accepted. That fits their per-connection-thread inference better than before, but it is still an inference.\n- Recursion, release: K=31 returns; K=32 fails cleanly with 'session.capacity-exhausted: ... per-backend quota 32' (K=200 the same); the node survives.\n- V2, spot-checked: dev list 234 kills the node. A proxy death (dev 235, release 786) leaves the operation 'ambiguous' and the session RecoveryRequired, and the next execute gets [session-not-ready]. The same pid and start time then served a V1 run and a second session. A hidden O.eval gets prepared-authority-refused.\n\nNot covered by the report:\n1. A new node-death path in the unoptimised build. A list only 100 deep returned by one Python block and then referenced by a second Python block kills o-node with SIGABRT (3/3 at 100, 0/3 at 99). The overflow is in the first unnamed o-node thread created after connect, and the client gets TLS EOF. 100 is far below the 234 the report treats as the dev node-death depth. Holding the value without referencing it (up to 233), and referencing it from bash (up to 233), are fine. The optimised build handles the same path without dying: up to 494 it succeeds, and from 495 it fails cleanly with a Python traceback in the shim's decoder.\n2. In dev, the node-death window is shape-dependent: tuples and frozensets 231, alternating list/dict 210, a deep list inside a 3-level wrapper 233, 16 parallel chains 234, and none for int-keyed dicts (122 clean, 123 proxy death). Each window is one depth wide and was hit 3/3.\n3. In the release build, no shape tried has a node-death window. Bisects plus 3 repeats at each boundary give proxy-death firsts of tuple/frozenset 776, int-key 533, mixed 731, wrapped 786 and wide 786. That rests on monotonicity: the depth just below each first death is clean.\n4. The release recursion claim depends on the quota, and holds only under the default configuration. With O_BACKEND_MAX_OPEN_SESSIONS_PER_BACKEND=128 set on the node, K=88 returns and K=89 kills o-node (3/3, connection thread, TLS EOF to the client). Under the default configuration, K=31 survived even with about 120 nested O^( wrappers per level, and with a 780-deep list passed up through every level.\n5. When o-node dies, an unrelated concurrent client on the same node loses its operation with the same TLS EOF. After 140 consecutive proxy deaths on one release node, K=31 recursion still succeeded, so dead sessions are not leaked against the quota.\n\nTheir raw files are consistent with their claims, apart from small miscounts. Every node-start exe is bin-*/o-node. Every probe's pid matches the node-start before it. Every 'next-op-ok' was a success on the same pid. rel-scan is 1426 probes on one pid. The raw files hold 8 node deaths at dev list 234 (they say 7 of 7) and 8 at dict 191 (they say 6 of 6).",
+  "reruns": [
+   {
+    "claim": "Reused binaries are the claimed builds of 945bd290 (dev = unoptimised with debuginfo, release = optimised and stripped)",
+    "rerun": "sha256sum of the copies in check/bin-dev and check/bin-rel; strings and readelf -S",
+    "agrees": true,
+    "evidence": "The hashes match their bin-*.sha256: O 2967912…, o-node 2b614c0…, octl c058373… (dev); O 5867b30…, o-node 6f4a5fc…, octl 6f63506… (release). o-node in both builds contains 'nesting depth exceeds bounded maximum' 3 times. The dev o-node has .debug_info/.debug_line and other debug sections; the release o-node has none. Both builds embed /rustc/8bab26f4f68e. Recorded in check/raw/bin.sha256."
+   },
+   {
+    "claim": "Dev V1 lists: 233 clean result-encoding-failed; 234 kills o-node (SIGABRT, ostadix-backend-reader thread in o-node, client TLS EOF); 235 kills only the proxy (ostadix-proxy-reader), client evaluation-failed, same node serves next",
+    "rerun": "check/raw/dev-thr.jsonl: 233, 234 and 235 run 3 times each, interleaved",
+    "agrees": true,
+    "evidence": "233: 3/3 clean, and the follow-up 1+1 returned 2 on the same pid. 234: 3/3 node killed by SIGABRT (waitpid); the overflow tid was owned by the node pid with name ostadix-backend-reader-<proxy pid>. 235: 3/3 overflow tid owned by the child O --o-backend python, the client got evaluation-failed, and the follow-up succeeded on the same pid."
+   },
+   {
+    "claim": "Dev V1 dicts: 190 clean, 191 node death, 192 proxy death",
+    "rerun": "check/raw/dev-thr.jsonl: 190, 191 and 192 run 3 times each",
+    "agrees": true,
+    "evidence": "3/3 each, with the same attribution as for lists."
+   },
+   {
+    "claim": "Release V1: lists 785 clean, 786 proxy-only death; dicts 682 clean, 683 proxy-only death; node never dies",
+    "rerun": "check/raw/rel-thr.jsonl: 785/786 and 682/683 run 3 times each on one node pid",
+    "agrees": true,
+    "evidence": "12 probes on pid 4047334: clean at 785 and 682, ostadix-proxy-reader overflow in the child at 786 and 683. The node was alive after every probe, and every follow-up returned 2."
+   },
+   {
+    "claim": "N 1..27 returns the value at exactly depth N; 28 fails result-encoding-failed",
+    "rerun": "check/raw/dev-cal.jsonl: list 27 and 28",
+    "agrees": true,
+    "evidence": "27 succeeded with depth_back 27. 28 failed at stage output, result-encoding-failed, 'canonical payload nesting depth exceeds bounded maximum 56'."
+   },
+   {
+    "claim": "Dev recursive O.eval: K=24 returns, K=25 kills o-node in an unnamed non-main o-node thread",
+    "rerun": "check/raw/dev-eval.jsonl: K 24 and 25 run 3 times each, with the node's tid set captured before connect",
+    "agrees": true,
+    "evidence": "K=24 returned 'bottom' 3/3 in about 47 s. K=25: 3/3 SIGABRT, about 46 s. The overflow tid was in every case the first new o-node thread after connect (comm o-node, unnamed; the main thread is the tid equal to the pid and was already present). This supports, but does not prove, their per-connection-thread inference. Peak of 50 descendants."
+   },
+   {
+    "claim": "Release recursive O.eval: K=31 returns; K>=32 fails with session.capacity-exhausted quota 32; node survives",
+    "rerun": "check/raw/rel-eval.jsonl (31 and 32 three times each) and rel-eval2.jsonl (32, 200)",
+    "agrees": true,
+    "evidence": "31: 3/3 'bottom' in about 11.2 s. 32: 3/3 evaluation-failed, and 200 the same. The message ends with 'session.capacity-exhausted: backend `python` reached configured per-backend quota 32'. Same pid throughout, peak of 64 descendants."
+   },
+   {
+    "claim": "V2: dev list 234 kills node; proxy death (dev 235, release 786) leaves the operation ambiguous and the session RecoveryRequired; the next execute gets session-not-ready; the same node serves V1 and a second session; hidden O.eval gives prepared-authority-refused",
+    "rerun": "Their v2driver.py copied to check/scripts, with paths changed, no systemd scope, and the node identity check extended to pid plus start time; check/raw/v2-dev.jsonl and v2-rel.jsonl",
+    "agrees": true,
+    "evidence": "Dev: list 27 succeeded, 233 result-encoding-failed, 234 node SIGABRT with ostadix-backend-reader overflow, 235 ambiguous ('backend process closed stdout unexpectedly'), then '[session-not-ready] (retryable): session is RecoveryRequired'. The same pid then gave a V1 run exit 0, a second session open exit 0, and a small op that succeeded. Tuple 231 also killed the node on V2. eval-hidden 3 gave prepared-authority-refused, and the next op succeeded. Release: 785 result-encoding-failed, 786 ambiguous, then the same sequence."
+   },
+   {
+    "claim": "Their raw records: same node pid for probe and follow-up; exe is bin-*/o-node; 7 of 7 deaths at list 234, 6 of 6 at dict 191; one pid for the 1426-probe release scan",
+    "rerun": "Audit script over measure/raw/*.jsonl (read only)",
+    "agrees": false,
+    "evidence": "Every node-start exe is measure/bin-dev/o-node (44) or measure/bin-rel/o-node (14). There are 0 probes whose pid differs from the preceding node-start, and 0 alive probes whose follow-up was not a success on the same pid. rel-scan has 1426 probes on pid 3497123. But the counts differ: list 234 has 8 node-death records (dev-calib, dev-scan, dev-strace, dev-values x5), and dict 191 has 8 (same distribution). The report says 7 of 7 and 6 of 6. All are deaths, so only the count is off."
+   }
+  ],
+  "refutation_attempts": [
+   {
+    "attempt": "Other value shapes on dev (tuple, frozenset, int-keyed dict giving entries_map, alternating list/dict, a deep list in a 3-level wrapper, 16 parallel deep chains): bisect the first death in 28..4000 or 28..1000, then 3 repeats around it",
+    "outcome": "Each shape except int-keyed dicts has a one-depth node-death window at a different depth: tuple 231, frozenset 231, mixed 210, wrapped 233 (total depth), wide 234, each 3/3 with SIGABRT in o-node's ostadix-backend-reader thread. The depth just above is a proxy-only death 3/3 (232, 232, 211, 234, 235), and the depth just below is clean 3/3. Int-keyed dicts: 122 clean and 123 proxy death (3/3), so no node window. At 4000, int-keyed dicts fail in the Python shim instead (traceback in send_ok), and the node survives.",
+    "conclusion": "The claim that the dev node dies at exactly one depth holds for each shape, but the depth depends on the shape. 'Lists 234 / dicts 191' are two points of a wider set, not the general threshold."
+   },
+   {
+    "attempt": "The same shapes on release: bisect then 3 repeats at each boundary",
+    "outcome": "No node death anywhere. First proxy-only deaths: tuple 776, frozenset 776, int-key 533, mixed 731, wrapped 786, wide 786. The depth just below each is clean 3/3, all on one node pid.",
+    "conclusion": "'The optimised node never died' holds for every shape tried. A hidden window would need a non-monotone outcome, and the clean depth directly below each first death rules out a window that ends at the proxy limit."
+   },
+   {
+    "attempt": "Deep value that the node itself must encode: Python block 1 returns a list of depth n, and Python block 2 references it (pass-1). Controls: block 2 does not reference it (hold); a bash block references it (bash-ref)",
+    "outcome": "Dev: o-node killed by SIGABRT at n=100 (3/3 plus 3 more in other runs, and 1 in a concurrent run); n=99 succeeds 3/3. The overflowing thread is the first unnamed o-node thread created after connect, and the client gets TLS EOF. hold succeeds at 100 and 233; bash-ref succeeds at 100 and 233, receiving text. Release: pass-1 succeeds up to 494 (3/3) and fails cleanly at 495+ (3/3; evaluation-failed, a Python traceback in o_shim_common.decode), and the node survives. bash-pass at 785 also survives.",
+    "conclusion": "This refutes the implied dev picture that the node dies only at the reader window. In the unoptimised build, a value 100 deep sent into a second Python block kills the node on its connection thread. The mechanism was not identified, and only lists into a Python block were tested. The release build is not affected on this path up to the deepest value it can hold."
+   },
+   {
+    "attempt": "Deep only after a second backend touches it: block 1 returns depth a, and block 2 wraps it b more levels and returns it (grow)",
+    "outcome": "Dev grow-135 from 99 (total 234): node death in the backend-reader thread 3/3. grow-136 from 99 (total 235): proxy death 3/3. The earlier grow runs from 200 and 233 died on the pass path instead (above). Release grow-386 from 400 (total 786): proxy death, node survives; grow-1 from 785 fails in the shim decoder.",
+    "conclusion": "Same window as a direct return. Nothing new beyond the pass path."
+   },
+   {
+    "attempt": "Deep value from a native backend that bypasses the proxy (JavaScript is NativeRust, so o-node's reader would be the first wire decoder)",
+    "outcome": "JavaScript arrays nested 127 deep come back structured, giving result-encoding-failed. At 129, 240 and 1000 the value comes back as text with depth 0, and the node survives.",
+    "conclusion": "This is not a vector for node death, because the JSON parser in the backend turns anything 128 or more deep into text. Minor: the value's type changes from list to text with no error."
+   },
+   {
+    "attempt": "Release recursion past the per-backend quota. (a) No JavaScript or other backend exposes O.eval (the JS bridge offers only native_call/get/set/release), so alternating backends is not possible. (b) Raised quota on the node only (O_BACKEND_MAX_OPEN_SESSIONS_PER_BACKEND=128, a NON-DEFAULT configuration): bisect 31..120, then 3 repeats",
+    "outcome": "K=64 returns and K=88 returns 3/3. K=89 kills o-node with SIGABRT 3/3 (also 91, 97 and 120). The overflow is in the first unnamed o-node thread after connect, and the client gets TLS EOF. Peak of 178 descendants; memory available never dropped below about 11.3 GB.",
+    "conclusion": "The optimised node's survival of recursion depends on the quota. Under that non-default configuration it dies at K=89, the same mechanism as dev K=25."
+   },
+   {
+    "attempt": "Release default configuration, heavier stack per recursion level: (a) each level's quoted source wrapped in 120 nested O^( )_O blocks, built at run time; (b) the bottom level returns a 780-deep list, which is passed up through every O.eval level",
+    "outcome": "Both variants returned correctly at K=1, 8, 16 and 31, one run each: 'bottom', and a length of 1561 for the deep list. The node survived.",
+    "conclusion": "Under the default configuration the release claim held for these heavier variants too. Only one run per K, since the outcome never changed."
+   },
+   {
+    "attempt": "Many failing operations on one node: 140 consecutive proxy-death probes (release list 786) and 40 (dev list 235), then a deep recursion",
+    "outcome": "Release: 140/140 proxy-only deaths on one pid, each follow-up returned 2, and then K=31 recursion succeeded. Dev: 40/40, then K=24 succeeded on the same pid.",
+    "conclusion": "'Keeps serving' holds under repetition. Dead backend sessions are not leaked against the 32/128 quotas."
+   },
+   {
+    "attempt": "Concurrent operations: a proxy-death probe next to a good operation, and a node-death probe next to a good operation",
+    "outcome": "Release list 786 alongside list 27 (3 times) or K=10 recursion (2 times): the good op succeeds, the deep one gets evaluation-failed, and the node survives. Dev list 235 alongside list 27: the same. Dev list 234 alongside list 27 (2 times), and pass-1 100 alongside K=10: o-node SIGABRT, and BOTH clients get 'peer closed connection without sending TLS close_notify ... failed to read hosted frame length'.",
+    "conclusion": "A node death also destroys unrelated in-flight operations on other connections. The report does not mention this."
+   },
+   {
+    "attempt": "Is 'the node process' really o-node, and was 'still serves' a fresh operation on the same pid?",
+    "outcome": "In my runs the node was the driver's own child. /proc/<pid>/exe is bin-*/o-node and its death signal comes from waitpid. Survival was checked against pid plus /proc start time, and the follow-up was a new octl connection running 1+1 that must return 2. Their raw files: every node-start exe is measure/bin-*/o-node, no probe pid differs from the current node-start, and every 'next-op-ok' is a success on the same pid.",
+    "conclusion": "Their identification of the node and their survival test are sound."
+   }
+  ],
+  "findings": [
+   {
+    "title": "Unoptimised node dies at depth 100 when a returned value is passed into a second Python block",
+    "severity": "major",
+    "detail": "The report says the dev node dies only at a single depth per shape (list 234, dict 191). But a list only 100 deep, returned by one Python block and referenced by the next Python block in the same document, aborts o-node: 3/3 at 100, 0/3 at 99. It overflows in o-node's first unnamed thread after connect, consistent with the connection thread. The client gets TLS EOF with no receipt, and any concurrent client on the node loses its operation too. Holding the value without referencing it, and referencing it from bash, survive up to 233. The release build survives this path: success up to 494, a clean shim-decoder failure from 495. The mechanism (which encode or bind step recurses) was not identified, and only lists into a Python block were tested.",
+    "evidence": "check/raw/dev-pass.jsonl, dev-pass2.jsonl (bisect: last_without 99, first_with 100), dev-pass3.jsonl (99 x3 ok, 100 x3 node-died signal SIGABRT, hold 100 x3 ok, bash-pass 100 ok), dev-bashref.jsonl, dev-eval.jsonl (pass-1 100 with overflow tid 4084200 = first new o-node thread), rel-pass2.jsonl and rel-pass3.jsonl"
+   },
+   {
+    "title": "Optimised node's recursion survival depends on the per-backend quota",
+    "severity": "major",
+    "detail": "In the release build, recursion is stopped at 32 by the per-backend quota. With O_BACKEND_MAX_OPEN_SESSIONS_PER_BACKEND=128 set on the node (non-default configuration), K=88 returns and K=89 aborts o-node in its connection thread (3/3); the client gets TLS EOF. So 'the optimised node survives recursive O.eval' should be stated as 'under the default quota of 32'. Under the default configuration, K=31 also survived with 120 nested O^( wrappers per level, and with a 780-deep list passed up through every level.",
+    "evidence": "check/raw/rel-evalq.jsonl (bisect 31..120: last 88, first 89), rel-evalq2.jsonl (88 ok x3, 89 node-died x3, overflow tid = first new o-node thread), rel-evalv.jsonl"
+   },
+   {
+    "title": "Dev node-death window depth depends on value shape",
+    "severity": "minor",
+    "detail": "Window depths: list 234 and dict 191 (theirs, confirmed), tuple and frozenset 231, alternating list/dict 210, deep list in a 3-level wrapper 233, 16 parallel chains 234. Int-keyed dicts have no window: 122 clean, 123 proxy death. Each window is one depth wide, 3/3, and the next depth is a proxy-only death. Release has no window for any of these shapes.",
+    "evidence": "check/raw/dev-shapes.jsonl, dev-shapes2.jsonl, dev-shapes3.jsonl, rel-shapes.jsonl, rel-shapes2.jsonl, rel-ww.jsonl"
+   },
+   {
+    "title": "A node death also kills concurrent unrelated operations",
+    "severity": "minor",
+    "detail": "When a dev node aborts, a concurrent client running a harmless operation (list 27, or K=10 recursion) on another connection gets the same TLS unexpected EOF with no receipt. A proxy-only death does not affect concurrent operations.",
+    "evidence": "check/raw/dev-serve.jsonl (concurrent node-died records with per_client stderr), rel-serve.jsonl"
+   },
+   {
+    "title": "Their death counts at the dev thresholds are understated",
+    "severity": "note",
+    "detail": "The raw files contain 8 node-death records at list 234 (dev-calib, dev-scan, dev-strace, dev-values x5) and 8 at dict 191. The report says 7 of 7 and 6 of 6. Every record is a death, so the conclusion stands.",
+    "evidence": "Audit of measure/raw/*.jsonl, kind/n/node_alive/node_status fields"
+   },
+   {
+    "title": "JavaScript values 128 or more deep silently become text",
+    "severity": "note",
+    "detail": "A JavaScript array nested 129, 240 or 1000 deep is returned as a text value with status succeeded, not as a list or an error, so the type changes. This is not a node-death vector. JavaScript cannot call O.eval, so it cannot be used to get past the Python session quota either.",
+    "evidence": "check/raw/dev-js1.jsonl value_head: text '[[[[...' for n=129, 240 and 1000; list for n=27; result-encoding-failed for n=127"
+   }
+  ],
+  "not_checked": [
+   "V2 dict thresholds and the V2 interior ladder. Only dev list 27/233/234/235, tuple 231, release list 27/785/786 and eval-hidden 3 were rerun on V2, so I checked 2 of their 8 session-loss cases.",
+   "The pass-into-second-block path on V2. In V1 it was tested only for lists sent into a Python block, and for a bash block that does or does not reference the value.",
+   "Their dev client-timeout rows (K=20 and K=25 with octl's 60 s default I/O timeout). I always used --io-timeout-seconds 900.",
+   "The ladders up to 4000 for lists and dicts beyond the probes listed. Between 1000 and 4000 for int-keyed dicts, the point where the outcome switches from proxy death to a failure inside the shim was not located.",
+   "The Fabric/ALPN listener (serve_connection_with_execution_fabric_v1), other stack sizes, other ISAs, and the installed binaries in ~/.local/bin.",
+   "Release recursion under the default configuration with heavier levels beyond the two variants tried (120 O^ wrappers, a 780-deep value passed up); one run per K in {1, 8, 16, 31}.",
+   "The exit status of the Python shim after a proxy death, and who sends the SIGKILLs to children after an o-node abort.",
+   "Whether the overflowing unnamed thread is the per-connection thread. It is the first unnamed o-node thread created after connect, which supports the inference but does not prove it."
+  ]
+ }
+}
