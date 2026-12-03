@@ -155,6 +155,9 @@ required_executables = ["clang", "grub-mkrescue", "grub-mkstandalone", "mcopy", 
 [suites.ocore-lifecycle]
 required_executables = ["cargo", "clang", "ld.lld", "llvm-nm", "llvm-objcopy", "python3", "qemu-aarch64", "qemu-riscv64", "rustc"]
 
+[suites.ocore-native-mir-route]
+required_executables = ["cargo", "clang", "ld.lld", "python3", "qemu-aarch64", "qemu-riscv64", "rustc"]
+
 [suites.native-leaf-targets]
 required_executables = ["cargo", "clang", "proot", "qemu-aarch64", "qemu-riscv64"]
 
