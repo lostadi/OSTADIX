@@ -9,6 +9,42 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- Parsing an O source no longer takes time that grows with the square of its
+  length. One long word, or a line that repeats a tag followed by `{`, used to
+  be read again from each of its bytes. An optimised build needed 0.89 s to
+  parse a 40,000-byte word and now needs 7 ms; it needed about 10 minutes for
+  1 MiB of one word and now needs 0.17 s. No time limit applies while a hosted
+  node parses a peer's source, so such a source held one of its threads for as
+  long as the parse took. Recording source positions along one long line grew
+  the same way, and so did the escaping of literal text that the linker and
+  the fabric coordinator use. None of them reads a word or an attribute list
+  again from each of its bytes any more. No difference was found in the trees,
+  source positions and errors the parser returns on the sources compared:
+  577,096 by the author and 66,344,762 by a reviewer with the code as it
+  stands, and about 63 million by another reviewer with its first version
+  ([evidence](evidence/parser-linear-scans-20261202/README.md)).
+- A source that nests typed expressions or calls several hundred to about
+  ten thousand levels deep, depending on the build, the thread and the shape,
+  no longer aborts the process with a stack overflow. This affected
+  `O --check`, every other command that parses O source, and a hosted node
+  parsing a peer's source inside its 1 MiB limit. Such a source is now
+  refused with a parse error; see the nesting bound under Changed.
+- A hosted frame from a peer that nests arrays or maps very deeply no longer
+  aborts the reading process with a stack overflow. Frames nested more than
+  64 levels are refused as invalid frames.
+- A hosted node no longer overflows the stack while sizing a returned value.
+  In an unoptimised build this aborted the node from about 105 lists inside
+  one another.
+- The V1, V2 and mesh servers answer a response that cannot be framed with
+  the error `response-unframeable`. They used to close the connection
+  without an answer.
+- Not fixed: a program that a hosted node runs can still abort the node by
+  returning a value nested a few hundred containers deep, which overflows
+  the thread that reads backend frames, or by re-entering the evaluator
+  recursively. `ocorec` still aborts on an O-core source of about a hundred
+  thousand nested parentheses or unary operators.
+- Binaries built before this change keep these defects until they are
+  rebuilt.
 - Setup on Debian-family systems no longer requests the distribution `npm`
   package when Node.js comes from NodeSource, whose package bundles npm and
   conflicts with it. Setup checks `node` and `npm` after installing.
@@ -22,6 +58,21 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Changed
 
+- O source may nest typed expressions and calls at most 128 levels deep. A
+  deeper source is refused with a parse error. Sources nested more deeply
+  than that used to parse when the stack happened to be large enough.
+- A hosted operation may return a value nested at most 56 encoded levels: 27
+  lists or string-keyed maps inside one another, or 18 maps with other keys.
+  A result past that bound settles as a failed operation with
+  `result-encoding-failed`, unless it is deep enough to abort the node first;
+  see Not fixed above. Values between that bound and several hundred
+  containers deep used to be decoded from a frame in optimised builds.
+- A hosted frame may nest at most 64 levels in either direction. A reader
+  refuses a deeper frame from a node on the older code. A node no longer
+  sends a session outcome it stored before the bound existed if that outcome
+  nests past it; a status request that would carry one is answered with
+  `response-unframeable`. A backend checkpoint carried in a migration is
+  subject to the same bound.
 - Foreign value splices now use the receiving backend's declared data renderer.
   Ordinary holes inside guest strings, comments, unsupported nested syntax or
   adjacent identifiers are rejected before evaluation. SQL templates use

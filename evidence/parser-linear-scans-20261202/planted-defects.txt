@@ -1,0 +1,70 @@
+unchanged | 50 passed; 0 failed | failed: | unfinished: 
+identifier-scan-forgotten | 47 passed; 3 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+identifier-scan-reused-past-its-end | 50 passed; 0 failed | failed: | unfinished: 
+identifier-scan-reused-before-its-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+attribute-scan-forgotten | 47 passed; 3 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+attribute-scan-reused-before-its-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+attribute-scan-reused-one-byte-before-its-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+attribute-scan-reused-after-its-stop | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+column-samples-ignored | 47 passed; 3 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+column-sample-off-by-one | 49 passed; 1 failed | failed: columns_count_characters_wherever_the_line_and_the_samples_fall | unfinished: 
+column-continuation-mask-wrong | 49 passed; 1 failed | failed: columns_count_characters_wherever_the_line_and_the_samples_fall | unfinished: 
+escaper-identifier-scan-forgotten | 47 passed; 3 failed | failed: escaping_work_grows_in_step_with_the_body every_scan_lookup_and_copy_of_a_word_is_counted time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+escaper-identifier-scan-reused-before-its-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-brace-scan-forgotten | 48 passed; 2 failed | failed: escaping_work_grows_in_step_with_the_body time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+escaper-brace-scan-reused-before-its-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-brace-scan-reused-after-its-stop | 48 passed; 2 failed | failed: escaped_text_is_the_same_with_remembered_scans remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-brace-scan-reused-anywhere-when-none-was-found | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-longest-tag-off-by-one | 48 passed; 2 failed | failed: escaped_text_is_the_same_with_remembered_scans remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-longest-tag-shortcut-dropped | 47 passed; 3 failed | failed: escaping_work_grows_in_step_with_the_body every_scan_lookup_and_copy_of_a_word_is_counted time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+escaper-fresh-scan-at-every-position | 48 passed; 2 failed | failed: escaping_work_grows_in_step_with_the_body time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+call-name-not-checked-against-tags | 48 passed; 2 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted syntax_that_starts_inside_a_word_is_still_found | unfinished: 
+call-without-the-parenthesis-check | 39 passed; 11 failed | failed: alias_tags_are_canonicalized attribute_like_text_without_an_opener_remains_raw columns_count_characters_wherever_the_line_and_the_samples_fall every_scan_lookup_and_copy_of_a_word_is_counted malformed_attribute_lists_keep_their_outcomes_when_they_repeat reconstruct_roundtrips_raw_text registered_name_followed_by_ordinary_braces_remains_raw_text registered_tag_prefixes_do_not_capture_longer_identifiers source_origin_sidecar_preserves_existing_syntax_and_oir source_origins_keep_raw_text_before_speculatively_parsed_nodes_in_order syntax_that_starts_inside_a_word_is_still_found | unfinished: 
+call-name-looked-up-before-the-parenthesis-check | 47 passed; 3 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+call-name-copied-before-the-parenthesis-check | 48 passed; 2 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source | unfinished: 
+call-name-copied-some-other-way-before-the-parenthesis-check | 50 passed; 0 failed | failed: | unfinished: 
+scan-helper-does-not-count | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+copy-helper-does-not-count | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+escaper-lookup-does-not-count | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+attribute-scan-forgotten-and-read-outside-the-helper | 48 passed; 2 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+escaper-longest-tag-is-the-shortest | 48 passed; 2 failed | failed: escaped_text_is_the_same_with_remembered_scans remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+attribute-scan-ignores-a-carriage-return | 48 passed; 2 failed | failed: malformed_attribute_lists_keep_their_outcomes_when_they_repeat remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+attribute-suffix-checks-only-the-caret | 48 passed; 2 failed | failed: malformed_attribute_lists_keep_their_outcomes_when_they_repeat remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+call-cursor-moved-before-the-tag-check | 49 passed; 1 failed | failed: syntax_that_starts_inside_a_word_is_still_found | unfinished: 
+column-sample-pushed-after-its-block | 45 passed; 5 failed | failed: columns_count_characters_wherever_the_line_and_the_samples_fall every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source source_origins_report_half_open_utf8_byte_line_and_scalar_columns time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+column-line-start-taken-in-bytes | 46 passed; 4 failed | failed: columns_count_characters_wherever_the_line_and_the_samples_fall parsing_work_grows_in_step_with_the_source source_origins_report_half_open_utf8_byte_line_and_scalar_columns time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+escaper-word-remembered-only-if-short | 47 passed; 3 failed | failed: escaping_work_grows_in_step_with_the_body every_scan_lookup_and_copy_of_a_word_is_counted time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+attribute-scan-remembered-only-at-a-brace | 47 passed; 3 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+column-sample-block-one-byte-short | 49 passed; 1 failed | failed: columns_count_characters_wherever_the_line_and_the_samples_fall | unfinished: 
+identifier-scan-consulted-before-the-start-check | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-brace-scan-reused-only-before-the-brace | 50 passed; 0 failed | failed: | unfinished: 
+attribute-scan-read-outside-the-helper | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+escaper-digit-scan-read-outside-the-helper | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+escaper-longest-tag-shortcut-dropped-with-a-direct-lookup | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: escaping_work_grows_in_step_with_the_body 
+column-read-from-the-source-start-with-its-count-unchanged | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: parsing_work_grows_in_step_with_the_source 
+call-name-canonicalised-before-the-parenthesis-check | 48 passed; 2 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source | unfinished: 
+attribute-scan-widened-to-an-earlier-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-brace-scan-widened-to-an-earlier-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+identifier-scan-widened-to-an-earlier-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-identifier-scan-widened-to-an-earlier-start | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+parser-digit-scan-read-outside-the-helper | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+identifier-scan-remembered-only-if-short | 47 passed; 3 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted parsing_work_grows_in_step_with_the_source time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+escaper-identifier-scan-reused-anywhere-once-it-reached-the-end | 49 passed; 1 failed | failed: remembered_scans_answer_as_a_fresh_reading_does | unfinished: 
+escaper-lookup-on-an-uncounted-copy-before-the-shortcut | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: escaping_work_grows_in_step_with_the_body 
+scan-helper-does-not-count-the-byte-that-stops-it | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+call-name-copied-twice | 49 passed; 1 failed | failed: every_scan_lookup_and_copy_of_a_word_is_counted | unfinished: 
+main-loop-counts-the-lines-left-at-every-turn | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: parsing_work_grows_in_step_with_the_source 
+main-loop-searches-the-source-left-at-every-turn | 50 passed; 0 failed | failed: | unfinished: 
+main-loop-counts-the-lines-left-when-origins-are-off | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: parsing_work_grows_in_step_with_the_source 
+call-name-hashed-before-the-parenthesis-check | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: parsing_work_grows_in_step_with_the_source 
+opener-searches-for-its-caret-at-every-tag | 49 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+let-copies-everything-before-it | 50 passed; 0 failed | failed: | unfinished: 
+let-counts-the-lines-before-it | 50 passed; 0 failed | failed: | unfinished: 
+column-also-counts-the-characters-of-its-line | 50 passed; 0 failed | failed: | unfinished: 
+column-also-counts-the-bytes-of-its-line | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: parsing_work_grows_in_step_with_the_source 
+column-also-counts-the-characters-from-the-source-start | 50 passed; 0 failed | failed: | unfinished: 
+escaper-searches-for-a-brace-at-every-position | 50 passed; 0 failed | failed: | unfinished: 
+escaper-counts-the-braces-left-before-a-plain-closer | 48 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: escaping_work_grows_in_step_with_the_body 
+escaper-copies-the-word-at-every-byte | 50 passed; 0 failed | failed: | unfinished: 
+call-counts-its-commas-after-every-argument | 49 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
+quote-body-searches-for-its-closer-at-every-turn | 49 passed; 1 failed | failed: time_to_parse_and_escape_grows_in_step_with_the_source | unfinished: 
