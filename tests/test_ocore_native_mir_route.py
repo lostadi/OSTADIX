@@ -1978,6 +1978,8 @@ class SelfTestLaneTests(unittest.TestCase):
 # end to end: the harness as a whole program with the real tools
 
 E2E_ONLY = ("arith-w8", "divrem-w7")
+# The large-function control's name: a filtered run runs it only when named.
+E2E_LARGE = "one-block-over-1MiB"
 E2E_MODULES = (("1-arith", "arith-w8"), ("2-divrem", "divrem-w7"))
 E2E_JOBS = "2"
 E2E_PARALLEL_RUNS = 2
@@ -2009,6 +2011,289 @@ E2E_BYPASS = {"positive": None, "B1": "route-not-mir", "B2-missing": "receipt-mi
               "B11-executable-swapped": "bound-executable-ran",
               "B12-object-swapped": "attested-object-linked"}
 E2E_ATTESTATION_STEPS = [1, 2, 6, "6b", 3, 4, 5, 7, 8]
+def _rv_far_jump(displacement, upper_register=31, base_register=31, link_register=0):
+    """auipc REG, HI ; jalr LINK, LO(BASE): a far jump when all are t6/zero."""
+    high = (displacement + 0x800) >> 12
+    low = displacement - (high << 12)
+    auipc = ((high & 0xFFFFF) << 12) | (upper_register << 7) | 0x17
+    jalr = ((low & 0xFFF) << 20) | (base_register << 15) | (link_register << 7) | 0x67
+    return harness.struct.pack("<II", auipc, jalr)
+
+
+RV_NOP = harness.struct.pack("<I", 0x00000013)
+RV_C_NOP = harness.struct.pack("<H", 0x0001)
+
+
+class LargeFunctionControlTests(unittest.TestCase):
+    """The large-function control without a toolchain: its generated module,
+    the reader of far jumps, and the verdict that enforces what it declares."""
+
+    def object_bytes(self, code, machine=243, e_type=1, symbols=None):
+        text = RV_NOP * 2 + code + RV_NOP
+        symbols = symbols or [("other", 0, 8, 1, 2, 1),
+                              (harness.LARGE_FUNCTION_SYMBOL, 8, len(code), 1, 2, 1)]
+        symtab, strtab = symbol_table(symbols)
+        return build_elf(e_type, machine, [
+            {"name": ".text", "type": 1, "flags": 0x6, "data": text},
+            {"name": ".symtab", "type": 2, "flags": 0, "data": symtab, "link": 3, "info": 1,
+             "entsize": 24},
+            {"name": ".strtab", "type": 3, "flags": 0, "data": strtab}])
+
+    def test_the_reader_counts_far_jumps_and_nothing_else(self):
+        forward, backward = 0x12A5A2, -0x12A60E
+        code = (RV_NOP + _rv_far_jump(forward) + RV_C_NOP + _rv_far_jump(backward)
+                + _rv_far_jump(8)
+                # Not a far jump: another scratch register, a call that links,
+                # a base register that is not the one just loaded.
+                + _rv_far_jump(forward, upper_register=30, base_register=30)
+                + _rv_far_jump(forward, link_register=1)
+                + _rv_far_jump(forward, base_register=30)
+                # Not a pair: something stands between the two instructions.
+                + _rv_far_jump(forward)[:4] + RV_NOP + _rv_far_jump(forward)[4:]
+                + _rv_far_jump(forward)[:4] + RV_C_NOP + _rv_far_jump(forward)[4:] + RV_C_NOP)
+        self.assertEqual(harness.rv64_far_jumps(code), [forward, backward, 8])
+        self.assertEqual(harness.rv64_far_jumps(b""), [])
+        # A displacement left to a relocation reads as zero: not beyond reach.
+        self.assertEqual(harness.rv64_far_jumps(_rv_far_jump(0)), [0])
+        # Every displacement survives the split into a high and a low part.
+        for displacement in (1 << 20, -(1 << 20) - 2, 0x7FF, 0x800, -0x800, -0x801,
+                             (1 << 31) - 0x1000, -(1 << 31)):
+            self.assertEqual(harness.rv64_far_jumps(_rv_far_jump(displacement)), [displacement])
+
+    def test_the_measure_reads_the_named_function_of_the_object(self):
+        reach = harness.LARGE_FUNCTION_REACH
+        code = _rv_far_jump(reach) + _rv_far_jump(reach - 2) + _rv_far_jump(-reach - 2) \
+            + _rv_far_jump(-reach)
+        measured = harness.large_function_measure(self.object_bytes(code),
+                                                  harness.LARGE_FUNCTION_SYMBOL)
+        self.assertEqual(measured, {
+            "e_machine": 243, "function_bytes": len(code),
+            "far_jumps": {"pairs": 4, "forward_beyond_reach": 1, "backward_beyond_reach": 1,
+                          "largest_forward": reach, "largest_backward": -reach - 2}})
+        # The jumps of a neighbouring function are not this function's.
+        both = code + _rv_far_jump(4 * reach)
+        measured = harness.large_function_measure(
+            self.object_bytes(both, symbols=[
+                (harness.LARGE_FUNCTION_SYMBOL, 8, len(code), 1, 2, 1),
+                ("other", 8 + len(code), 8, 1, 2, 1)]), harness.LARGE_FUNCTION_SYMBOL)
+        self.assertEqual(measured["function_bytes"], len(code))
+        self.assertEqual(measured["far_jumps"]["pairs"], 4)
+        # Another machine has a size and no far-jump reading.
+        self.assertEqual(
+            harness.large_function_measure(self.object_bytes(code, machine=183),
+                                           harness.LARGE_FUNCTION_SYMBOL),
+            {"e_machine": 183, "function_bytes": len(code)})
+        for what, data in (
+                ("no such function", self.object_bytes(code, symbols=[("other", 0, 8, 1, 2, 1)])),
+                ("the name twice", self.object_bytes(code, symbols=[
+                    (harness.LARGE_FUNCTION_SYMBOL, 8, 8, 1, 2, 1),
+                    (harness.LARGE_FUNCTION_SYMBOL, 16, 8, 1, 2, 1)])),
+                ("an object symbol, not a function", self.object_bytes(code, symbols=[
+                    (harness.LARGE_FUNCTION_SYMBOL, 8, len(code), 1, 1, 1)])),
+                ("an executable, not an object", self.object_bytes(code, e_type=2)),
+                ("a function past the end of its section", self.object_bytes(code, symbols=[
+                    (harness.LARGE_FUNCTION_SYMBOL, 8, len(code) + 64, 1, 2, 1)])),
+                ("a function in no section", self.object_bytes(code, symbols=[
+                    (harness.LARGE_FUNCTION_SYMBOL, 8, len(code), 1, 2, 0)])),
+                ("not an ELF file", b"not an object")):
+            with self.subTest(what), self.assertRaises(harness.HarnessError):
+                harness.large_function_measure(data, harness.LARGE_FUNCTION_SYMBOL)
+
+    def test_the_generated_module_is_deterministic_and_its_vectors_are_the_references(self):
+        first, second = harness.large_function_entries(), harness.large_function_entries()
+        self.assertEqual([e["lane"] for e in first], list(harness.PRIMARY_ISAS))
+        for a, b in zip(first, second):
+            self.assertEqual(a["module_bytes"], b["module_bytes"])
+            self.assertEqual(a["vectors"], b["vectors"])
+            self.assertEqual(a["measure"], harness.LARGE_FUNCTION_SYMBOL)
+            self.assertEqual((a["family"], a["name"]), (harness.LARGE_FUNCTION_FAMILY,
+                                                        harness.LARGE_FUNCTION_NAME))
+        entry = first[0]
+        functions = entry["module"]["functions"]
+        self.assertEqual([f["name"] for f in functions], [harness.LARGE_FUNCTION_SYMBOL])
+        blocks = functions[0]["blocks"]
+        self.assertEqual(len(blocks), 8)
+        self.assertGreaterEqual(len(blocks[4]["instructions"]),
+                                harness.LARGE_FUNCTION_OPERATIONS)
+        self.assertTrue(all(len(block["instructions"]) < 8
+                            for index, block in enumerate(blocks) if index != 4))
+        # The declared kind of every vector is the Python reference's outcome.
+        outcomes = corpus.reference_outcomes(entry, ref)
+        self.assertEqual([o["outcome"] for o in outcomes], [v["kind"] for v in entry["vectors"]])
+        kinds = [v["kind"] for v in entry["vectors"]]
+        self.assertEqual((kinds.count("value"), kinds.count("trap")), (64, 9))
+        self.assertTrue(all(o.get("cause") == "explicit_trap" for o in outcomes
+                            if o["outcome"] == "trap"))
+        # Enough calls end within the challenge's step limit to draw value
+        # vectors from, and some run the large block, which does not.
+        limited = ref.evaluate_vectors(
+            entry["module"], dict(corpus.interpreter_vectors(entry),
+                                  max_steps=harness.CHALLENGE_MAX_STEPS))["results"]
+        within = [o["outcome"] for o in limited]
+        self.assertGreaterEqual(within.count("value"), 32)
+        self.assertGreaterEqual(within.count("step_limit"), 16)
+        # The size follows the operation count: a smaller count is a smaller module.
+        small = harness.large_function_entries(operations=100)
+        self.assertLess(len(small[0]["module_bytes"]), len(entry["module_bytes"]) // 50)
+
+    def record(self, lane, function_bytes=1362194, forward=2, backward=1, compared=4,
+               failures=(), executed=(64, 9), measured=True):
+        leg = {"executed_values": executed[0], "executed_traps": executed[1],
+               "mismatch_count": 0}
+        record = {"lane": lane, "isa": lane, "family": harness.LARGE_FUNCTION_FAMILY,
+                  "name": harness.LARGE_FUNCTION_NAME, "module_sha256": "0" * 64,
+                  "vectors": 73, "seconds": 1.0, "failures": list(failures), "notes": [],
+                  "attestation": {"ok": True}, "mir_binding": "ok",
+                  "legs": {"L_old": dict(leg),
+                           "L_mir": dict(leg, challenge={"vectors": 4, "compared": compared,
+                                                         "mismatch_count": 0})}}
+        if measured:
+            record["large_function"] = {"e_machine": 0, "function_bytes": function_bytes}
+            if lane == "riscv64":
+                record["large_function"]["far_jumps"] = {
+                    "pairs": 13, "forward_beyond_reach": forward,
+                    "backward_beyond_reach": backward, "largest_forward": 1222050,
+                    "largest_backward": -1222126}
+        return record
+
+    def verdict(self, **changes):
+        """The verdict with one lane's record changed: {lane: record or None}."""
+        records = {lane: self.record(lane) for lane in harness.PRIMARY_ISAS}
+        status = {lane: "run" for lane in harness.PRIMARY_ISAS}
+        for lane, value in changes.items():
+            if value == "unmet":
+                status[lane] = "unmet"
+                records.pop(lane)
+            elif value is None:
+                records.pop(lane)
+            else:
+                records[lane] = value
+        return harness.large_function_verdict(list(records.values()), status)
+
+    def test_the_verdict_passes_only_what_the_control_declares(self):
+        rows, failures = self.verdict()
+        self.assertEqual(failures, [])
+        self.assertEqual([(row["lane"], row["status"], row["failures"]) for row in rows],
+                         [(lane, "run", []) for lane in harness.PRIMARY_ISAS])
+        self.assertEqual(rows[2]["measured"]["far_jumps"]["forward_beyond_reach"], 2)
+        self.assertEqual(rows[0]["legs"]["L_mir"], {"executed_values": 64, "executed_traps": 9,
+                                                    "mismatch_count": 0})
+        self.assertEqual(rows[0]["challenge"], {"vectors": 4, "compared": 4,
+                                                "mismatch_count": 0})
+        mebibyte = 1 << 20
+        cases = [
+            ("riscv64", dict(function_bytes=mebibyte - 2),
+             ["large function riscv64: the function is %d bytes in the attested object, "
+              "under the declared %d" % (mebibyte - 2, mebibyte)]),
+            ("aarch64", dict(function_bytes=mebibyte - 4),
+             ["large function aarch64: the function is %d bytes in the attested object, "
+              "under the declared %d" % (mebibyte - 4, mebibyte)]),
+            # No size is declared for x86-64.
+            ("x86_64", dict(function_bytes=4096), []),
+            ("riscv64", dict(function_bytes=mebibyte), []),
+            ("riscv64", dict(forward=1),
+             ["large function riscv64: 1 forward far jumps beyond 1 MiB, declared at least 2"]),
+            ("riscv64", dict(backward=0),
+             ["large function riscv64: 0 backward far jumps beyond 1 MiB, declared at least "
+              "1"]),
+            ("aarch64", dict(compared=0),
+             ["large function aarch64: no challenge vector was compared on L_mir"]),
+            ("x86_64", dict(executed=(64, 8)),
+             ["large function x86_64: L_old executed 72 of 73 vectors",
+              "large function x86_64: L_mir executed 72 of 73 vectors"]),
+            ("x86_64", dict(failures=["L_mir differs from L_py on 1 vectors"]),
+             ["large function x86_64: L_mir differs from L_py on 1 vectors"]),
+            ("riscv64", dict(measured=False),
+             ["large function riscv64: the function is 0 bytes in the attested object, "
+              "under the declared %d" % mebibyte,
+              "large function riscv64: 0 backward far jumps beyond 1 MiB, declared at least 1",
+              "large function riscv64: 0 forward far jumps beyond 1 MiB, declared at least 2"]),
+        ]
+        for lane, change, expected in cases:
+            with self.subTest(lane=lane, change=change):
+                self.assertEqual(self.verdict(**{lane: self.record(lane, **change)})[1],
+                                 expected)
+
+    def test_the_control_runs_its_module_and_adds_its_failures_to_the_run(self):
+        calls = []
+
+        def pool(context, function, items, jobs):
+            calls.append((function, items, jobs))
+            # The RV64 function comes out too small; the other lanes pass.
+            return [self.record(item[0]["lane"], function_bytes=4096) for item in items]
+
+        original = harness.run_pool
+        harness.run_pool = pool
+        try:
+            report, failures = {}, ["an earlier failure"]
+            harness.large_function_control(
+                {}, report, failures, ["x86_64", "riscv64", "riscv64-lp64"],
+                {"x86_64": "run", "aarch64": "unmet", "riscv64": "run", "riscv64-lp64": "run"},
+                3)
+        finally:
+            harness.run_pool = original
+        (function, items, jobs), = calls
+        self.assertIs(function, harness.module_job_entry)
+        self.assertEqual(jobs, 3)
+        # One job per running primary lane, with the reference as the only
+        # expectation, and the request to measure the function.
+        self.assertEqual([(item[0]["lane"], item[0]["measure"], item[1], item[2])
+                          for item in items],
+                         [("x86_64", "large_loop", None, "reference"),
+                          ("riscv64", "large_loop", None, "reference")])
+        self.assertEqual(failures, [
+            "an earlier failure",
+            "large function riscv64: the function is 4096 bytes in the attested object, "
+            "under the declared 1048576"])
+        control = report["large_function"]
+        self.assertIs(control["selected"], True)
+        self.assertEqual(control["declared"], {
+            "family": "large-function", "name": "one-block-over-1MiB",
+            "function": "large_loop", "operations": 12000,
+            "minimum_function_bytes": {"aarch64": 1048576, "riscv64": 1048576},
+            "reach_of_a_short_jump": 1048576,
+            "minimum_far_jumps_beyond_reach_riscv64": {"forward": 2, "backward": 1}})
+        self.assertEqual([(row["lane"], row["status"]) for row in control["lanes"]],
+                         [("x86_64", "run"), ("aarch64", "unmet"), ("riscv64", "run")])
+        self.assertEqual(control["lanes"][0]["failures"], [])
+        self.assertEqual(len(control["lanes"][2]["failures"]), 1)
+        # A filtered run that does not name the control does not run it.
+        harness.run_pool = pool
+        try:
+            report, failures = {}, ["an earlier failure"]
+            harness.large_function_control({}, report, failures, ["x86_64"],
+                                           {"x86_64": "run"}, 3, selected=False)
+        finally:
+            harness.run_pool = original
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(failures, ["an earlier failure"])
+        self.assertEqual((report["large_function"]["selected"],
+                          report["large_function"]["lanes"]), (False, []))
+        self.assertEqual(report["large_function"]["declared"], control["declared"])
+
+    def test_a_missing_leg_or_record_fails_and_an_unmet_lane_is_recorded(self):
+        without_emitter = self.record("aarch64")
+        del without_emitter["legs"]["L_old"]
+        self.assertEqual(self.verdict(aarch64=without_emitter)[1],
+                         ["large function aarch64: L_old executed 0 of 73 vectors"])
+        without_legs = self.record("riscv64", failures=["mir route did not produce an "
+                                                        "admitted object: refused"])
+        without_legs["legs"] = {}
+        self.assertEqual(self.verdict(riscv64=without_legs)[1], [
+            "large function riscv64: mir route did not produce an admitted object: refused",
+            "large function riscv64: L_old executed 0 of 73 vectors",
+            "large function riscv64: L_mir executed 0 of 73 vectors",
+            "large function riscv64: no challenge vector was compared on L_mir"])
+        rows, failures = self.verdict(x86_64=None)
+        self.assertEqual(failures, ["large function x86_64: 0 records, expected one"])
+        self.assertEqual(rows[0], {"lane": "x86_64", "status": "run",
+                                   "failures": ["0 records, expected one"]})
+        rows, failures = self.verdict(aarch64="unmet")
+        self.assertEqual(failures, [])
+        self.assertEqual(rows[1], {"lane": "aarch64", "status": "unmet"})
+        self.assertEqual([row["status"] for row in rows], ["run", "unmet", "run"])
+
+
 PARTIAL_RUN = "partial run (--only): not evidence and never green"
 PINS_REPLACED = ("tool pins replaced: the --pins file differs from the committed "
                  "tests/fixtures/ocore_native_mir_route/tool-pins.json; a run under other pins "
@@ -2085,9 +2370,10 @@ class EndToEndRouteCheckTests(unittest.TestCase):
 
     # name -> (options, omitted tools, replaced tools by setUpClass key)
     RUNS = {
-        "baseline": (["--only", ",".join(E2E_ONLY)], (), {}),
+        "baseline": (["--only", ",".join(E2E_ONLY + (E2E_LARGE,))], (), {}),
         "junk-library": (["--only", ",".join(E2E_ONLY)], (), {"llvm-library": "junk-library"}),
-        "unmet-aarch64": (["--only", ",".join(E2E_ONLY), "--allow-unmet", "aarch64"],
+        "unmet-aarch64": (["--only", ",".join(E2E_ONLY + (E2E_LARGE,)), "--allow-unmet",
+                           "aarch64"],
                           ("qemu-aarch64",), {}),
         "unpinned": (["--only", ",".join(E2E_ONLY), "--unpinned-tools"], (),
                      {"interpreter": "other-interpreter"}),
@@ -2213,7 +2499,10 @@ class EndToEndRouteCheckTests(unittest.TestCase):
         self.assertEqual(report["self_scan"]["count"], 0)
         # Every selected module on every running lane, and nothing else; and
         # the family 10 module of each running lane unless its capture failed.
-        semantic = {k: v for k, v in result["records"].items() if k[1] != "10-importer"}
+        large = {k: v for k, v in result["records"].items()
+                 if k[1] == harness.LARGE_FUNCTION_FAMILY}
+        semantic = {k: v for k, v in result["records"].items()
+                    if k[1] not in ("10-importer", harness.LARGE_FUNCTION_FAMILY)}
         family10 = {k: v for k, v in result["records"].items() if k[1] == "10-importer"}
         self.assertEqual(sorted(semantic),
                          sorted((lane, family, name) for lane in lanes
@@ -2279,6 +2568,57 @@ class EndToEndRouteCheckTests(unittest.TestCase):
         self.assertTrue(report["wrong_target"])
         self.assertTrue(all(r["ok"] for r in report["wrong_target"]))
         self.assertEqual(report["family12"], [])
+        named = result["argv"][result["argv"].index("--only") + 1].split(",")
+        if E2E_LARGE in named:
+            self.assertIs(report["large_function"]["selected"], True)
+            self.assert_large_function(report, large, lanes)
+        else:
+            self.assertEqual(large, {})
+            self.assertEqual((report["large_function"]["selected"],
+                              report["large_function"]["lanes"]), (False, []))
+            self.assertIn("large function: not selected by --only", result["summary"])
+
+    def assert_large_function(self, report, records, lanes):
+        """The large-function control: one record per running lane (the
+        module loop above has checked each like any other module), and its
+        own verdict with the sizes and far jumps it declares. The numbers
+        are written here, not read from the harness."""
+        self.assertEqual(sorted(records),
+                         sorted((lane, "large-function", "one-block-over-1MiB")
+                                for lane in lanes))
+        rows = report["large_function"]["lanes"]
+        self.assertEqual([row["lane"] for row in rows], list(harness.PRIMARY_ISAS))
+        for row in rows:
+            with self.subTest(large_function=row["lane"]):
+                if row["lane"] not in lanes:
+                    self.assertEqual(row, {"lane": row["lane"],
+                                           "status": report["lane_status"][row["lane"]]})
+                    self.assertNotEqual(row["status"], "run")
+                    continue
+                self.assertEqual((row["status"], row["failures"]), ("run", []))
+                self.assertIs(row["attested"], True)
+                self.assertIs(row["bound"], True)
+                self.assertEqual(row["vectors"], 73)
+                for leg in ("L_old", "L_mir"):
+                    self.assertEqual(row["legs"][leg], {"executed_values": 64,
+                                                        "executed_traps": 9,
+                                                        "mismatch_count": 0})
+                self.assertGreater(row["challenge"]["compared"], 0)
+                self.assertEqual(row["challenge"]["compared"], row["challenge"]["vectors"])
+                self.assertEqual(row["challenge"]["mismatch_count"], 0)
+                measured = row["measured"]
+                if row["lane"] == "x86_64":
+                    self.assertGreater(measured["function_bytes"], 1 << 19)
+                else:
+                    self.assertGreaterEqual(measured["function_bytes"], 1 << 20)
+                if row["lane"] == "riscv64":
+                    far = measured["far_jumps"]
+                    self.assertGreaterEqual(far["forward_beyond_reach"], 2)
+                    self.assertGreaterEqual(far["backward_beyond_reach"], 1)
+                    self.assertGreaterEqual(far["largest_forward"], 1 << 20)
+                    self.assertLess(far["largest_backward"], -(1 << 20))
+                else:
+                    self.assertNotIn("far_jumps", measured)
 
     def assert_self_test_lane(self, report, lane):
         records = [r for r in report["bypass_controls"] if r["lane"] == lane]

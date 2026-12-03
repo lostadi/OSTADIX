@@ -3,12 +3,12 @@
  "note": "Expected SHA-256 of every tool the route check runs, declared before the run. A tool whose digest differs makes the run red; --pins FILE replaces this file and the report records which pins were used. These digests identify the binaries of one build machine; another machine supplies its own pin file.",
  "tools": {
   "ocorec": {
-   "sha256": "f7a66c52a23a49945bb38844dd0f7dc9957959c975073d389ab1e4964bb2a93a",
-   "identity": "release build of the route's Rust code at commit 32a92d02 (rustc 1.97.1, cargo build --locked --release --package o-lang --bin ocorec)"
+   "sha256": "24dda9c48103bb0b29d4054a5ddb3cb932d413dd209f3ae22ee1d45cfbc734fa",
+   "identity": "release build of the route's Rust code at commit efadf961 (rustc 1.97.1, cargo build --locked --release --package o-lang --bin ocorec)"
   },
   "interpreter": {
    "sha256": "24687f637e49dda652fff6719630b373bd4b3186a47cafb8b518984313c54731",
-   "identity": "release build of the ostadix-api example ocore_native_interpret_vectors at commit 32a92d02 (rustc 1.97.1)"
+   "identity": "release build of the ostadix-api example ocore_native_interpret_vectors at commit efadf961 (rustc 1.97.1, cargo build --locked --release --package ostadix-api --example ocore_native_interpret_vectors); the same bytes as the build at commit 32a92d02"
   },
   "clang": {
    "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932",

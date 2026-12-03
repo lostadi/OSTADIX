@@ -50,6 +50,16 @@ them (self-test control B10). The challenge does not show that the attested
 object, rather than another implementation, did the computing; with
 substituted tools that remains the job of the tool pins.
 
+One control runs with families 10 and 11 and is reported on its own
+(report["large_function"]): a module built at run time whose single function
+is over 1 MiB of code on RV64 and AArch64, taken through the four legs like
+a family 1-9 module. It is not part of the declared corpus or of its digest.
+It fails unless both legs execute every vector and agree with the reference,
+a challenge vector is compared, the function has its declared size in the
+attested object and, on RV64, that object holds jumps in both directions
+beyond the 1 MiB reach of a short jump (see large_function_builder). A run
+filtered with --only runs it only when the filter names it.
+
 Every tool is checked against the pins in
 tests/fixtures/ocore_native_mir_route/tool-pins.json; a tool that is not its
 pin makes the run red. --pins FILE with other bytes than that file replaces
@@ -1752,14 +1762,15 @@ def attest(module, receipt, object, kept_assembly, target, *, tools=None, work=N
 
     `module`, `receipt`, `object` and `kept_assembly` are paths; `target` is
     the ocorec target. `tools` is {"runner": Runner, "ocorec": path, "clang":
-    path, "ocorec_sha256": hex}; without "runner" only the static steps run. The static steps (1, 2 and the step 6 scan)
-    run first; then 3 (plain-door --check), 4 (plain-door assembly equals the
-    kept assembly), 5 (the harness's own assembler gives a byte-identical
-    object), 7 (the route's assembly for the module, emitted again, equals the
-    kept assembly, and a second route run gives a byte-identical receipt) and 8
-    (the emitter object differs). Any miss raises AttestationError (exit 31).
-    Without tools, the run stops after the static steps with
-    "tool-steps-not-run", which is never a pass.
+    path, "ocorec_sha256": hex}; without "runner" only the static steps run.
+    The static steps (1, 2 and the step 6 scan) run first; then 3 (plain-door
+    --check), 4 (plain-door assembly equals the kept assembly), 5 (the
+    harness's own assembler gives a byte-identical object), 7 (the route's
+    assembly for the module, emitted again, equals the kept assembly, and a
+    second route run gives a byte-identical receipt) and 8 (the emitter
+    object differs). Any miss raises AttestationError (exit 31). Without
+    tools, the run stops after the static steps with "tool-steps-not-run",
+    which is never a pass.
 
     Each input file is read once; every step checks those bytes, and the
     result carries them ("object_bytes", "receipt_bytes", "receipt"), so
@@ -2647,6 +2658,13 @@ def _module_job(context, entry, injections, expected_source, work, runner, recor
             mir["admitted"] = attested_receipt.get("admitted")
             mir["route"] = attested_receipt.get("route")
             record["_inputs"]["mir.receipt.json"] = sha256(attestation["receipt_bytes"])
+            if entry.get("measure"):
+                # The large-function control measures the bytes attest() checked.
+                try:
+                    record["large_function"] = large_function_measure(
+                        attestation["object_bytes"], entry["measure"])
+                except HarnessError as error:
+                    record["failures"].append(str(error))
         except AttestationError as error:
             record["attestation"] = {"ok": False, "reason": error.reason, "detail": error.detail}
             record["failures"].append("attestation failed: %s" % error)
@@ -4301,6 +4319,297 @@ def family11_leaves(context, runner):
 
 
 # ---------------------------------------------------------------------------
+# large-function control
+#
+# One module that is not part of the declared corpus: a single function whose
+# code is over 1 MiB on RV64 and AArch64. It is built here at run time,
+# compiled by both routes, attested, bound and executed on every lane like a
+# family 1-9 module, with the Python reference as the only expectation. No
+# corpus function is larger than a few kilobytes, so nothing else executes a
+# transfer between blocks that is out of reach of a short jump.
+#
+# What the control must show is declared here, before any result:
+#  - on every lane that runs: both routes compile the module, the MIR object
+#    is attested and bound, both legs execute every vector and agree with the
+#    reference, and at least one challenge vector is compared;
+#  - on RV64 and AArch64: the function is at least LARGE_FUNCTION_MIN_BYTES
+#    in the attested MIR object;
+#  - on RV64: that function holds at least LARGE_FUNCTION_MIN_FAR_JUMPS
+#    "auipc t6; jalr zero, t6" jumps, forward and backward, whose
+#    displacement is beyond the 1 MiB reach of "j". A generator that stops
+#    producing them fails the control; it does not pass with nothing far to
+#    jump over.
+
+LARGE_FUNCTION_FAMILY = "large-function"
+LARGE_FUNCTION_NAME = "one-block-over-1MiB"
+LARGE_FUNCTION_SYMBOL = "large_loop"
+LARGE_FUNCTION_OPERATIONS = 12000
+LARGE_FUNCTION_SEED = 20261203
+LARGE_FUNCTION_STEP = 0x9E3779B97F4A7C15
+LARGE_FUNCTION_REACH = 1 << 20
+LARGE_FUNCTION_MIN_BYTES = {"aarch64": 1 << 20, "riscv64": 1 << 20}
+LARGE_FUNCTION_MIN_FAR_JUMPS = {"forward": 2, "backward": 1}
+E_MACHINE_RISCV = 243
+
+
+def large_function_builder(operations=LARGE_FUNCTION_OPERATIONS):
+    """One external function, large_loop(count, start, stop), whose blocks are
+    laid out as entry, head, select, small, big, latch, trap, done.
+
+    It runs (count & 3) + 1 iterations. Each starts at `head`, which traps
+    when the accumulator equals `stop`. The third iteration goes through
+    `big`, a block of `operations` dependent operations; every other one goes
+    through `small`, a single addition. A call of one or two iterations
+    therefore runs a few dozen steps, within the challenge's step limit, and
+    still crosses `big` three ways: from `small` forward to `latch`, from
+    `latch` back to `head`, and from `head` forward to `trap`."""
+    mask64 = (1 << 64) - 1
+    rng = random.Random(LARGE_FUNCTION_SEED)
+    fn = corpus.Fn(LARGE_FUNCTION_SYMBOL, [64, 64, 64], 64)
+    entry, head, select, small, big, latch, trap, done = (fn.block(i) for i in range(8))
+    low = fn.op(entry, 64, corpus.binary("and", fn.arg(0), corpus.const(64, 3)))
+    count = fn.op(entry, 64, corpus.binary("add", low, corpus.const(64, 1)))
+    fn.jump(entry, 1)
+    index, acc, next_acc, next_index = 50_000_000, 50_000_001, 50_000_002, 50_000_003
+    head["instructions"] += [
+        {"result": {"id": index, "ty": 64},
+         "operation": corpus.phi([(0, corpus.const(64, 0)), (5, corpus.value(next_index))])},
+        {"result": {"id": acc, "ty": 64},
+         "operation": corpus.phi([(0, fn.arg(1)), (5, corpus.value(next_acc))])},
+    ]
+    stop = fn.op(head, 1, corpus.icmp("eq", corpus.value(acc), fn.arg(2)))
+    fn.branch(head, stop, 6, 2)
+    third = fn.op(select, 1, corpus.icmp("eq", corpus.value(index), corpus.const(64, 2)))
+    fn.branch(select, third, 4, 3)
+    stepped = fn.op(small, 64, corpus.binary("add", corpus.value(acc),
+                                              corpus.const(64, LARGE_FUNCTION_STEP)))
+    fn.jump(small, 5)
+    current = corpus.value(acc)
+    recent = [current]
+    for _ in range(operations):
+        kind = rng.choice(("add", "sub", "xor", "mul", "rot", "or", "and", "l_shr", "a_shr",
+                           "narrow"))
+        if kind == "narrow":
+            low32 = fn.op(big, 32, corpus.cast("trunc", current))
+            scaled = fn.op(big, 32, corpus.binary("mul", low32,
+                                                  corpus.const(32, rng.getrandbits(32) | 1)))
+            wide = fn.op(big, 64, corpus.cast("z_ext", scaled))
+            current = fn.op(big, 64, corpus.binary("xor", wide, current))
+        elif kind == "rot":
+            amount = rng.randrange(1, 64)
+            left = fn.op(big, 64, corpus.binary("shl", current, corpus.const(64, amount)))
+            right = fn.op(big, 64, corpus.binary("l_shr", current,
+                                                 corpus.const(64, 64 - amount)))
+            current = fn.op(big, 64, corpus.binary("or", left, right))
+        elif kind in ("l_shr", "a_shr"):
+            shifted = fn.op(big, 64, corpus.binary(kind, current,
+                                                   corpus.const(64, rng.randrange(1, 64))))
+            current = fn.op(big, 64, corpus.binary("xor", current, shifted))
+        else:
+            source = rng.randrange(4)
+            if source == 0 or kind == "mul":
+                operand = corpus.const(64, rng.getrandbits(64) | (1 if kind == "mul" else 0))
+            elif source == 1:
+                operand = rng.choice((fn.arg(2), corpus.value(index)))
+            else:
+                operand = recent[-rng.randrange(1, min(8, len(recent)) + 1)]
+            current = fn.op(big, 64, corpus.binary(kind, current, operand))
+        recent.append(current)
+    fn.jump(big, 5)
+    latch["instructions"].append(
+        {"result": {"id": next_acc, "ty": 64},
+         "operation": corpus.phi([(3, stepped), (4, current)])})
+    fn.op(latch, 64, corpus.binary("add", corpus.value(index), corpus.const(64, 1)), next_index)
+    more = fn.op(latch, 1, corpus.icmp("ult", corpus.value(next_index), count))
+    fn.branch(latch, more, 1, 7)
+    fn.effect(trap, {"op": "trap"})
+    fn.unreachable(trap)
+    fn.ret(done, corpus.value(next_acc))
+    builder = corpus.Builder()
+    builder.add(fn)
+    choose = random.Random(LARGE_FUNCTION_SEED + 1)
+    starts = [0, 1, mask64, 1 << 63, 0x0123456789ABCDEF] + [choose.getrandbits(64)
+                                                             for _ in range(3)]
+    for count_argument in range(8):
+        for start in starts:
+            # `stop` is never an accumulator value of the small iterations.
+            stop_at = (start + 5 * LARGE_FUNCTION_STEP + 1 + choose.getrandbits(16)) & mask64
+            builder.vec(fn.name, [count_argument, start, stop_at])
+    # Traps at the first, second and third visit of `head`.
+    for count_argument, start in ((0, 7), (1, mask64), (2, 1 << 40), (3, 0)):
+        builder.vec(fn.name, [count_argument, start, start], kind="trap", trap="explicit_trap")
+    for count_argument, start in ((1, 9), (2, mask64 - 3), (3, 1 << 63)):
+        builder.vec(fn.name, [count_argument, start, (start + LARGE_FUNCTION_STEP) & mask64],
+                    kind="trap", trap="explicit_trap")
+    for count_argument, start in ((2, 11), (3, mask64)):
+        builder.vec(fn.name, [count_argument, start,
+                              (start + 2 * LARGE_FUNCTION_STEP) & mask64],
+                    kind="trap", trap="explicit_trap")
+    return builder
+
+
+def large_function_entries(operations=LARGE_FUNCTION_OPERATIONS):
+    """The control's module once per primary ISA, in the shape of a corpus entry."""
+    builder = large_function_builder(operations)
+    entries = []
+    for isa in PRIMARY_ISAS:
+        document = corpus.module(isa, "%s/%s" % (LARGE_FUNCTION_FAMILY, LARGE_FUNCTION_NAME),
+                                 builder.functions)
+        entries.append({"family": LARGE_FUNCTION_FAMILY, "name": LARGE_FUNCTION_NAME,
+                        "isa": isa, "lane": isa, "target": corpus.ISAS[isa]["target"],
+                        "module": document, "module_bytes": corpus.canonical(document),
+                        "functions": corpus.annotate_prototypes(copy.deepcopy(builder.meta),
+                                                                isa),
+                        "vectors": copy.deepcopy(builder.vectors),
+                        "expected": {"route": "admitted"}, "measure": LARGE_FUNCTION_SYMBOL})
+    return entries
+
+
+def function_code(object_bytes, symbol):
+    """(e_machine, code) of the one function symbol `symbol` of an ELF64
+    little-endian relocatable object."""
+    try:
+        elf = _elf(object_bytes, "object")
+    except (BindingError, struct.error, ValueError) as error:
+        raise HarnessError("large function: the object is not readable: %s" % error)
+    found = [s for s in (_elf_symbols(object_bytes, elf) or [])
+             if s["name"] == symbol and s["type"] == STT_FUNC]
+    if elf["type"] != 1 or len(found) != 1:
+        raise HarnessError("large function: no single function symbol %r in a relocatable "
+                           "object" % symbol)
+    function = found[0]
+    if not 0 < function["shndx"] < len(elf["sections"]):
+        raise HarnessError("large function: symbol %r has no section" % symbol)
+    section = elf["sections"][function["shndx"]]
+    if section["type"] == SHT_NOBITS or function["value"] + function["size"] > section["size"]:
+        raise HarnessError("large function: symbol %r lies outside its section" % symbol)
+    start = section["offset"] + function["value"]
+    return elf["machine"], bytes(object_bytes[start:start + function["size"]])
+
+
+def rv64_far_jumps(code):
+    """The displacements of the "auipc t6, HI" + "jalr zero, LO(t6)" pairs in
+    RV64 code: the far form of a transfer between blocks in the RV64 MIR
+    backend. Compressed instructions are stepped over. A pair whose
+    displacement the assembler left to a relocation reads as zero here, so it
+    does not count as a far jump."""
+    jumps, position, upper = [], 0, None
+    while position + 2 <= len(code):
+        low, = struct.unpack_from("<H", code, position)
+        if low & 3 != 3:
+            upper, position = None, position + 2
+            continue
+        if position + 4 > len(code):
+            break
+        word, = struct.unpack_from("<I", code, position)
+        if upper is not None and word & 0x7F == 0x67 and (word >> 12) & 7 == 0 \
+                and (word >> 7) & 31 == 0 and (word >> 15) & 31 == 31:
+            high = upper >> 12
+            high -= (1 << 20) if high >> 19 else 0
+            low12 = word >> 20
+            low12 -= (1 << 12) if low12 >> 11 else 0
+            jumps.append((high << 12) + low12)
+        upper = word if word & 0x7F == 0x17 and (word >> 7) & 31 == 31 else None
+        position += 4
+    return jumps
+
+
+def large_function_measure(object_bytes, symbol):
+    """The size of the control's function in an object and, in an RV64
+    object, its far jumps."""
+    machine, code = function_code(object_bytes, symbol)
+    measured = {"e_machine": machine, "function_bytes": len(code)}
+    if machine == E_MACHINE_RISCV:
+        jumps = rv64_far_jumps(code)
+        measured["far_jumps"] = {
+            "pairs": len(jumps),
+            "forward_beyond_reach": sum(1 for d in jumps if d >= LARGE_FUNCTION_REACH),
+            "backward_beyond_reach": sum(1 for d in jumps if d < -LARGE_FUNCTION_REACH),
+            "largest_forward": max([d for d in jumps if d > 0], default=0),
+            "largest_backward": min([d for d in jumps if d < 0], default=0)}
+    return measured
+
+
+def large_function_verdict(records, lane_status):
+    """(one row per primary lane, failures) of the large-function control,
+    from the records of its module jobs and the declarations above."""
+    rows, failures = [], []
+    for lane in PRIMARY_ISAS:
+        status = lane_status.get(lane)
+        row = {"lane": lane, "status": status}
+        rows.append(row)
+        if status != "run":
+            continue
+        mine = [r for r in records if r["lane"] == lane]
+        if len(mine) != 1:
+            row["failures"] = ["%d records, expected one" % len(mine)]
+            failures.append("large function %s: %s" % (lane, row["failures"][0]))
+            continue
+        record = mine[0]
+        legs = record.get("legs") or {}
+        measured = record.get("large_function") or {}
+        problems = list(record["failures"])
+        row.update({"module_sha256": record["module_sha256"], "vectors": record["vectors"],
+                    "seconds": record.get("seconds"),
+                    "attested": (record.get("attestation") or {}).get("ok"),
+                    "bound": record.get("mir_binding") == "ok", "measured": measured,
+                    "legs": {}})
+        for leg in ("L_old", "L_mir"):
+            result = legs.get(leg) or {}
+            executed = result.get("executed_values", 0) + result.get("executed_traps", 0)
+            row["legs"][leg] = {"executed_values": result.get("executed_values", 0),
+                                "executed_traps": result.get("executed_traps", 0),
+                                "mismatch_count": result.get("mismatch_count")}
+            if executed != record["vectors"]:
+                problems.append("%s executed %d of %d vectors" % (leg, executed,
+                                                                  record["vectors"]))
+        challenge = (legs.get("L_mir") or {}).get("challenge") or {}
+        row["challenge"] = {key: challenge.get(key, 0)
+                            for key in ("vectors", "compared", "mismatch_count")}
+        if not challenge.get("compared"):
+            problems.append("no challenge vector was compared on L_mir")
+        minimum = LARGE_FUNCTION_MIN_BYTES.get(lane)
+        if minimum is not None and measured.get("function_bytes", 0) < minimum:
+            problems.append("the function is %d bytes in the attested object, under the "
+                            "declared %d" % (measured.get("function_bytes", 0), minimum))
+        if lane == "riscv64":
+            far = measured.get("far_jumps") or {}
+            for direction, need in sorted(LARGE_FUNCTION_MIN_FAR_JUMPS.items()):
+                have = far.get(direction + "_beyond_reach", 0)
+                if have < need:
+                    problems.append("%d %s far jumps beyond 1 MiB, declared at least %d"
+                                    % (have, direction, need))
+        row["failures"] = problems
+        failures.extend("large function %s: %s" % (lane, problem) for problem in problems)
+    return rows, failures
+
+
+def large_function_control(context, report, failures, lanes_to_run, lane_status, jobs,
+                           selected=True):
+    """Run the control's module on every lane that runs, write
+    report["large_function"] and add the control's failures to the run's.
+    A run filtered by --only runs the control only when the filter names it
+    (`selected`); such a run is partial and never green either way."""
+    report["large_function"] = {
+        "declared": {"family": LARGE_FUNCTION_FAMILY, "name": LARGE_FUNCTION_NAME,
+                     "function": LARGE_FUNCTION_SYMBOL,
+                     "operations": LARGE_FUNCTION_OPERATIONS,
+                     "minimum_function_bytes": LARGE_FUNCTION_MIN_BYTES,
+                     "reach_of_a_short_jump": LARGE_FUNCTION_REACH,
+                     "minimum_far_jumps_beyond_reach_riscv64": LARGE_FUNCTION_MIN_FAR_JUMPS},
+        "selected": bool(selected), "lanes": []}
+    if not selected:
+        return
+    records = run_pool(context, module_job_entry,
+                       [(strip_entry(entry), None, "reference")
+                        for entry in large_function_entries()
+                        if entry["lane"] in lanes_to_run], jobs)
+    rows, control_failures = large_function_verdict(records, lane_status)
+    report["large_function"]["lanes"] = rows
+    failures.extend(control_failures)
+
+
+# ---------------------------------------------------------------------------
 # the run
 
 
@@ -4564,7 +4873,8 @@ def mutant_job_entry(context, task):
 def strip_entry(entry):
     """The fields a worker needs (module dict, bytes, functions, vectors)."""
     return {k: entry[k] for k in ("family", "name", "isa", "lane", "target", "module",
-                                  "module_bytes", "functions", "vectors", "expected")}
+                                  "module_bytes", "functions", "vectors", "expected",
+                                  "measure") if k != "measure" or k in entry}
 
 
 def main_run(args):
@@ -4883,6 +5193,14 @@ def _main_run(args, context, report, log, runner, run_started, manifest, mutants
             failures.append("family 11 leaf %s on %s does not match its declared route outcome"
                             % (record["name"], record["lane"]))
     report["timings"]["families_10_11"] = round(time.monotonic() - started, 1)
+
+    # The large-function control (declared above large_function_builder).
+    # --only selects it by its name, like a corpus module.
+    started = time.monotonic()
+    large_function_control(context, report, failures, lanes_to_run, lane_status, args.jobs,
+                           selected=not args.only
+                           or LARGE_FUNCTION_NAME in args.only.split(","))
+    report["timings"]["large_function"] = round(time.monotonic() - started, 1)
 
     # Audit totality census.
     census = {"admitted": 0, "refused": 0, "invalid": []}
@@ -5375,6 +5693,25 @@ def summary_text(report):
             record["lane"], record["control"], record["exit"], record["reason"],
             record["expected_reason"], "ok" if record["ok"] else "FAILED",
             "; " + record["result"] if record["control"].startswith(("B10", "B11", "B12")) else ""))
+    if (report.get("large_function") or {}).get("selected") is False:
+        lines.append("large function: not selected by --only")
+    for row in (report.get("large_function") or {}).get("lanes", []):
+        if row["status"] != "run":
+            lines.append("large function %s: NOT RUN, lane %s" % (row["lane"], row["status"]))
+            continue
+        measured = row.get("measured") or {}
+        far = measured.get("far_jumps")
+        mir = (row.get("legs") or {}).get("L_mir") or {}
+        lines.append("large function %s: %s bytes%s; L_mir %s values + %s traps, %s mismatches; "
+                     "challenge %s compared; %s" % (
+                         row["lane"], measured.get("function_bytes"),
+                         "" if far is None else ", far jumps beyond 1 MiB: %d forward, %d "
+                         "backward" % (far["forward_beyond_reach"],
+                                       far["backward_beyond_reach"]),
+                         mir.get("executed_values"), mir.get("executed_traps"),
+                         mir.get("mismatch_count"),
+                         (row.get("challenge") or {}).get("compared"),
+                         "ok" if not row["failures"] else "FAILED"))
     if "family11_not_executed" in report:
         lines.append("family 11 routes without an execution: %d %s" % (
             len(report["family11_not_executed"]),
@@ -5496,8 +5833,9 @@ def main(argv=None):
                              "failures; the run is never evidence and its passing exit is 30 "
                              "in every mode (not with --pins)")
     parser.add_argument("--only", default="",
-                        help="development only: comma-separated module names to run; a "
-                             "filtered run is always red")
+                        help="development only: comma-separated module names to run (the "
+                             "large-function control by its name, " + LARGE_FUNCTION_NAME
+                             + "); a filtered run is always red")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--self-test", action="store_true")
     mode.add_argument("--corrupt-reference", action="store_true")
