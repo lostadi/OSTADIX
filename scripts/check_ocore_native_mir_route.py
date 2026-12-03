@@ -60,7 +60,7 @@ corruptions are detected and nothing else failed); 2 for usage errors.
 
 Usage:
   check_ocore_native_mir_route.py --ocorec P --interpreter P --clang P
-      --qemu-aarch64 P --qemu-riscv64 P --output-dir D [--jobs N]
+      --llvm-library P --qemu-aarch64 P --qemu-riscv64 P --output-dir D [--jobs N]
       [--self-test | --corrupt-reference | --calibrate] [--allow-unmet ISA,...]
       [--ld-lld P] [--pins FILE]
   check_ocore_native_mir_route.py attest --ocorec P --clang P --module M
@@ -102,7 +102,8 @@ MANIFEST_PATH = FIXTURES / "manifest.json"
 MUTANTS_PATH = FIXTURES / "mutants.json"
 PINS_PATH = FIXTURES / "tool-pins.json"
 PINS_FORMAT = "ocore-native-mir-tool-pins-v1"
-PINNED_TOOLS = ("ocorec", "interpreter", "clang", "ld.lld", "qemu-aarch64", "qemu-riscv64")
+PINNED_TOOLS = ("ocorec", "interpreter", "clang", "ld.lld", "qemu-aarch64", "qemu-riscv64",
+                "llvm-library")
 DOCS_PATH = ROOT / "docs" / "OCORE.md"
 CORPUS_SCRIPT = ROOT / "scripts" / "ocore_native_mir_corpus.py"
 REFERENCE_SCRIPT = ROOT / "scripts" / "ocore_native_mir_reference.py"
@@ -3093,8 +3094,8 @@ def family10_entries(context, runner):
                             "--target=" + triple, "input.c", "-o", "input.ll"], work)
         record = {"lane": lane, "triple": triple, "clang_exit": clang["exit"]}
         if clang["exit"] == 0:
-            imported = runner.run([context["tools"]["ocorec"], "input.ll", "--input-kind",
-                                   "llvm-ir", "--emit", "mir", "-o", "input.native.json"], work)
+            imported = runner.run(llvm_import_command(context, "input.ll", "input.native.json"),
+                                  work)
             record["import_exit"] = imported["exit"]
             if imported["exit"] == 0:
                 data = (work / "input.native.json").read_bytes()
@@ -3296,9 +3297,8 @@ def family11_leaves(context, runner):
             record = {"lane": lane, "name": "leaf-" + name, "entry": entry_name,
                       "clang_exit": clang["exit"]}
             if clang["exit"] == 0:
-                imported = runner.run([context["tools"]["ocorec"], "input.ll", "--input-kind",
-                                       "llvm-ir", "--emit", "mir", "-o", "module.native.json"],
-                                      work)
+                imported = runner.run(
+                    llvm_import_command(context, "input.ll", "module.native.json"), work)
                 record["import_exit"] = imported["exit"]
                 if imported["exit"] == 0:
                     target = LANES[lane]["target"]
@@ -3356,18 +3356,35 @@ def prepare_context(args):
     tools["ld.lld"] = str(Path(lld).absolute()) if lld else ""
     if tools["ld.lld"]:
         os.symlink(tools["ld.lld"], toolbin / "ld.lld")
-    # HOME stays the caller's: ocorec's LLVM import (families 10 and 11)
-    # discovers its pinned LLVM library there. It is never written out.
+    # ocorec's LLVM import (families 10 and 11) is told which library to
+    # parse with and what its digest must be (llvm_import_command). Nothing is
+    # found through the caller's home directory: HOME is the scratch directory.
+    chosen = getattr(args, "llvm_library", None)
+    tools["llvm-library"] = str(Path(chosen).resolve()) if chosen else ""
     environment = {"PATH": str(toolbin) + os.pathsep + "/usr/bin" + os.pathsep + "/bin",
-                   "LC_ALL": "C", "TMPDIR": str(scratch), "HOME": str(Path.home())}
+                   "LC_ALL": "C", "TMPDIR": str(scratch), "HOME": str(scratch)}
     names = {path: name for name, path in tools.items() if path}
     names[sys.executable] = "python3"
     scrub_list = sorted(((str(output) + "/", ""), (str(output), "."), (str(scratch), "<scratch>"),
                          (str(ROOT), "<repo>")) + tuple((p, n) for p, n in names.items()),
                         key=lambda item: -len(item[0]))
+    library = tools["llvm-library"]
     return {"output_dir": str(output), "scratch": str(scratch), "tools": tools,
             "tool_names": names, "tool_env": environment, "scrub": scrub_list,
-            "host_machine": platform.machine()}
+            "host_machine": platform.machine(),
+            "llvm_library_sha256": file_sha256(library) if library and Path(library).is_file()
+            else ""}
+
+
+def llvm_import_command(context, source, output):
+    """ocorec's import of an LLVM IR file, with the library it must parse with
+    and that library's digest named on the command line. The digest is the
+    one this run computed and compares with the pin, so the library ocorec
+    loads is the pinned one or the import fails."""
+    return [context["tools"]["ocorec"], source, "--input-kind", "llvm-ir",
+            "--llvm-library", context["tools"]["llvm-library"],
+            "--llvm-sha256", context["llvm_library_sha256"],
+            "--emit", "mir", "-o", output]
 
 
 def identities(context):
@@ -3380,6 +3397,8 @@ def identities(context):
            else {"present": False},
            "qemu-riscv64": tool_identity(tools["qemu-riscv64"]) if tools["qemu-riscv64"]
            else {"present": False},
+           "llvm-library": {"sha256": context["llvm_library_sha256"]}
+           if context.get("llvm_library_sha256") else {"present": False},
            "python": platform.python_version(),
            "host": {"machine": platform.machine(), "kernel": platform.release(),
                     "cpu_model": None, "distribution": None},
@@ -3469,13 +3488,15 @@ def prerequisites(context):
             problems[name] = "--version failed"
             continue
         problems[name] = None
+    library = tools.get("llvm-library")
+    problems["llvm-library"] = None if library and Path(library).is_file() else "missing"
     which = shutil.which("clang", path=context["tool_env"]["PATH"])
     if which and tools.get("clang") and Path(which).is_file() and \
             file_sha256(Path(which).resolve()) != file_sha256(Path(tools["clang"]).resolve()):
         problems["clang"] = "the clang on the tool PATH is not the selected clang"
     lanes = {}
     for lane, config in LANES.items():
-        needed = ["ocorec", "interpreter", "clang", "ld.lld"]
+        needed = ["ocorec", "interpreter", "clang", "ld.lld", "llvm-library"]
         if config["runner"] != "native":
             needed.append(config["runner"])
         missing = [n for n in needed if problems.get(n)]
@@ -4358,6 +4379,8 @@ def main(argv=None):
     parser.add_argument("--ocorec", required=True)
     parser.add_argument("--interpreter", required=True)
     parser.add_argument("--clang", required=True)
+    parser.add_argument("--llvm-library", required=True,
+                        help="the LLVM shared library ocorec's LLVM import parses with")
     parser.add_argument("--ld-lld")
     parser.add_argument("--qemu-aarch64")
     parser.add_argument("--qemu-riscv64")

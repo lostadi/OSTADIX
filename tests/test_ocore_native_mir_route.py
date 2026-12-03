@@ -35,6 +35,7 @@ and the tool pins.
 
 from __future__ import annotations
 
+import argparse
 import copy
 import hashlib
 import importlib.util
@@ -1324,6 +1325,70 @@ class MutantStrictnessTests(unittest.TestCase):
         self.assertEqual(harness._replace_uses(copy.deepcopy(body), 1, 2), 1)
         self.assertEqual(harness._replace_uses(body, 2, 1, dry=True), 2)
         self.assertEqual(body["blocks"][0]["instructions"][0]["Call"]["args"], [1, 2, 2])
+
+
+class LlvmLibraryTests(unittest.TestCase):
+    """The LLVM library that ocorec's import parses with is an argument of
+    the run and a pinned tool. It is not found through the caller's home."""
+
+    CONTENT = b"\x7fELF a library"
+
+    def _arguments(self, directory, library=True):
+        tools = {}
+        for name in ("ocorec", "interpreter", "clang"):
+            path = Path(directory) / name
+            path.write_text("#!/bin/sh\n")
+            path.chmod(0o755)
+            tools[name] = str(path)
+        if library:
+            (Path(directory) / "libLLVM.so").write_bytes(self.CONTENT)
+        return argparse.Namespace(
+            ocorec=tools["ocorec"], interpreter=tools["interpreter"], clang=tools["clang"],
+            ld_lld=None, qemu_aarch64=None, qemu_riscv64=None,
+            llvm_library=str(Path(directory) / "libLLVM.so"),
+            output_dir=str(Path(directory) / "out"))
+
+    def test_the_import_names_the_library_and_its_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = harness.prepare_context(self._arguments(directory))
+            library = str((Path(directory) / "libLLVM.so").resolve())
+            digest = hashlib.sha256(self.CONTENT).hexdigest()
+            self.assertEqual(context["llvm_library_sha256"], digest)
+            self.assertEqual(
+                harness.llvm_import_command(context, "input.ll", "out.json"),
+                [context["tools"]["ocorec"], "input.ll", "--input-kind", "llvm-ir",
+                 "--llvm-library", library, "--llvm-sha256", digest,
+                 "--emit", "mir", "-o", "out.json"])
+            self.assertEqual(harness.identities(context)["llvm-library"], {"sha256": digest})
+
+    def test_the_tools_do_not_see_the_callers_home(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = harness.prepare_context(self._arguments(directory))
+            self.assertEqual(context["tool_env"]["HOME"], context["scratch"])
+            self.assertNotEqual(context["tool_env"]["HOME"], str(Path.home()))
+
+    def test_a_missing_library_fails_every_lane_and_its_pin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = harness.prepare_context(self._arguments(directory, library=False))
+            self.assertEqual(context["llvm_library_sha256"], "")
+            problems, lanes = harness.prerequisites(context)
+            self.assertEqual(problems["llvm-library"], "missing")
+            for lane, missing in lanes.items():
+                self.assertIn("llvm-library", missing, lane)
+            identity = harness.identities(context)
+            self.assertEqual(identity["llvm-library"], {"present": False})
+            pins = harness.load_pins(harness.PINS_PATH)
+            self.assertTrue(any("llvm-library" in failure
+                                for failure in harness.check_pins(identity, pins)))
+
+    def test_the_library_is_a_pinned_tool(self):
+        self.assertIn("llvm-library", harness.PINNED_TOOLS)
+        pins = {name: "ab" * 32 for name in harness.PINNED_TOOLS}
+        identity = {name: {"sha256": "ab" * 32} for name in harness.PINNED_TOOLS}
+        identity["llvm-library"] = {"sha256": "cd" * 32}
+        failures = harness.check_pins(identity, pins)
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("llvm-library", failures[0])
 
 
 class PinTests(unittest.TestCase):
