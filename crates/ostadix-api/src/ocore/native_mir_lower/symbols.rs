@@ -202,9 +202,22 @@ pub(super) fn external_name_refusal(name: &str, target: Target) -> Option<(&'sta
 /// Names the selected ISA's assembler reads as something other than a symbol,
 /// compared case-insensitively. On x86-64 (Intel syntax) the 64-bit general
 /// registers assemble silently as an indirect call through the register; the
-/// rest fail to assemble. The x86-64 and AArch64 tables were measured with
-/// `.globl N; N: call|bl N` and a relocation check, then widened by a few
-/// conservative entries. No RV64 name failed that probe.
+/// rest fail to assemble. The tables were measured with Clang 21.1.8's
+/// integrated assembler: for each candidate N, the definition the MIR backends
+/// emit for an external function N (`.globl`, `.type`, label, `.size`) and two
+/// callers in their own sections (`call N` in x86-64 Intel syntax, `bl N`,
+/// `call N` on RV64), with N required to be a defined global symbol and each
+/// caller to carry a relocation against it. The candidates were the
+/// enumerated register and operand keywords of each ISA and every
+/// identifier-like string of at most 12 characters in the assembler's LLVM
+/// library, lowercased (124,275 names). No upper- or mixed-case form of 300
+/// sampled passing names per ISA failed. Those forms of a failing name fail
+/// too, except on x86-64, where `db0`-`db15` fail only in lowercase and the
+/// operator and size keywords (`and`, `byte`, `qword`, ...) also assemble in
+/// mixed case; the case-insensitive comparison refuses those spellings as
+/// well. Every failing name is in the tables. A few entries assemble and stay
+/// refused as conservative: `ptr`, `oword`, `st0`-`st7` and `bnd0`-`bnd3` on
+/// x86-64, and `z0`-`z31` and `p0`-`p15` on AArch64. No RV64 name failed.
 pub(super) fn is_reserved_register_name(name: &str, target: Target) -> bool {
     let lower = name.to_ascii_lowercase();
     let (words, families): (&[&str], &[Family]) = match target {
@@ -247,8 +260,9 @@ const X86_64_WORDS: &[&str] = &[
     "di", "bp", "sp", "ip", "al", "ah", "bl", "bh", "cl", "ch", "dl", "dh", "sil", "dil", "bpl",
     "spl", "rip", "cs", "ds", "es", "fs", "gs", "ss", "flags", "eflags", "rflags", "fpsr", "fpcr",
     "mxcsr", "st", "byte", "word", "dword", "qword", "xmmword", "ymmword", "zmmword", "tbyte",
-    "fword", "offset", "and", "or", "xor", "not", "mod", "shl", "shr",
-    // Added without a probe.
+    "fword", "offset", "and", "or", "xor", "not", "mod", "shl", "shr", "riz", "eiz", "mmword",
+    "xword", "ssp", "tmmcfg", "dirflag", "float", "double", "long",
+    // Assemble as symbols; refused as conservative.
     "ptr", "oword",
 ];
 
@@ -267,10 +281,13 @@ const X86_64_FAMILIES: &[Family] = &[
     ("dr", 0, 15, ""),
     ("st", 0, 7, ""),
     ("bnd", 0, 3, ""),
+    ("db", 0, 15, ""),
+    ("fp", 0, 7, ""),
 ];
 
 const AARCH64_WORDS: &[&str] = &[
-    "sp", "wsp", "xzr", "wzr", "lr", "fp", "nzcv", "fpcr", "fpsr", "ffr", "zt0",
+    "sp", "wsp", "xzr", "wzr", "lr", "fp", "nzcv", "fpcr", "fpsr", "ffr", "zt0", "fpmr", "vg",
+    "vgx2", "vgx4", "wsp_hi", "wzr_hi",
 ];
 
 const AARCH64_FAMILIES: &[Family] = &[
@@ -284,4 +301,10 @@ const AARCH64_FAMILIES: &[Family] = &[
     ("v", 0, 31, ""),
     ("z", 0, 31, ""),
     ("p", 0, 15, ""),
+    ("b", 0, 31, "_hi"),
+    ("h", 0, 31, "_hi"),
+    ("s", 0, 31, "_hi"),
+    ("d", 0, 31, "_hi"),
+    ("q", 0, 31, "_hi"),
+    ("w", 0, 30, "_hi"),
 ];

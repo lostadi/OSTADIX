@@ -2422,6 +2422,78 @@ fn register_and_keyword_names_are_refused_externally_and_renamed_internally() {
     );
 }
 
+/// Names Clang 21.1.8 misreads on one ISA (the probe described above
+/// `is_reserved_register_name`): each is refused with symbol-register-name on
+/// that ISA and admitted on the others, where it assembles as a symbol.
+#[test]
+fn measured_assembler_names_are_refused_on_their_isa_only() {
+    let x86_64 = [
+        "riz", "eiz", "mmword", "xword", "ssp", "tmmcfg", "dirflag", "float", "double", "long",
+        "db0", "db15", "fp0", "fp7", "RIZ", "XWord", "DB7",
+    ];
+    let aarch64 = [
+        "vg", "vgx2", "vgx4", "fpmr", "wsp_hi", "wzr_hi", "b0_hi", "h31_hi", "s7_hi", "d12_hi",
+        "q30_hi", "w0_hi", "w30_hi", "VG", "B3_HI",
+    ];
+    // Probed neighbours that assemble as symbols on every ISA, and ordinary names.
+    let admitted = [
+        "db16", "fp8", "w31_hi", "x0_hi", "b32_hi", "vgx8", "callee", "my_func",
+    ];
+    let codes = |name: &str, target: Target, triple: &str| -> Vec<&'static str> {
+        let mut function = binary_function(name, BinaryOp::Add, 32);
+        function.linkage = "external".into();
+        let mut module = module_with(vec![function]);
+        module.target.triple = triple.into();
+        audit(&module, target)
+            .iter()
+            .map(|refusal| refusal.code)
+            .collect()
+    };
+    // Every member of the added numbered families.
+    let mut x86_64 = x86_64.map(String::from).to_vec();
+    x86_64.extend((0..=15).map(|n| format!("db{n}")));
+    x86_64.extend((0..=7).map(|n| format!("fp{n}")));
+    let mut aarch64 = aarch64.map(String::from).to_vec();
+    for prefix in ["b", "h", "s", "d", "q"] {
+        aarch64.extend((0..=31).map(|n| format!("{prefix}{n}_hi")));
+    }
+    aarch64.extend((0..=30).map(|n| format!("w{n}_hi")));
+    for (target, triple) in TRIPLES {
+        for name in &x86_64 {
+            let expected = if target == Target::X86_64UnknownNone {
+                vec!["symbol-register-name"]
+            } else {
+                vec![]
+            };
+            assert_eq!(codes(name, target, triple), expected, "{name} on {triple}");
+        }
+        for name in &aarch64 {
+            let expected = if target == Target::Aarch64UnknownNone {
+                vec!["symbol-register-name"]
+            } else {
+                vec![]
+            };
+            assert_eq!(codes(name, target, triple), expected, "{name} on {triple}");
+        }
+        for name in admitted {
+            assert!(codes(name, target, triple).is_empty(), "{name} on {triple}");
+            assert!(!symbols::is_reserved_register_name(name, target));
+        }
+    }
+    // The detail names the ISA.
+    let mut function = binary_function("riz", BinaryOp::Add, 32);
+    function.linkage = "external".into();
+    let mut module = module_with(vec![function]);
+    module.target.triple = TRIPLES[0].1.into();
+    let refusals = audit(&module, Target::X86_64UnknownNone);
+    assert_eq!(refusals.len(), 1);
+    assert!(
+        refusals[0].detail.contains("`riz`"),
+        "{}",
+        refusals[0].detail
+    );
+}
+
 #[test]
 fn the_ledger_hash_is_pinned() {
     assert_eq!(ledger::RULES.len(), 20);
