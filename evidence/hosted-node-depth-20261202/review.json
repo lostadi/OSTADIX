@@ -1,0 +1,153 @@
+{
+ "schema": "ostadix.independent-review/v1",
+ "recorded": "2026-12-03",
+ "subject": "The correction of what the documents say a program can do to the hosted node that runs it, and the record of the measurements behind it, as they stood in commit 2b336fe6.",
+ "how": "One reviewer session, given the commit, the two measurement reports and read access to the raw records of every probe, and told nothing about whether the text was right. It ran no node and no build. Findings, evidence and suggested fixes are its words, except where they name the machine, its user's environment or the tools used; those are replaced by a description or left out. The resolutions are the author's.",
+ "outcome": "The reviewer counted the figures again from 2,115 probe records of the first session and 617 of the second and found none that the records contradict. Its thirteen findings are about wording that said more than was measured, conditions left out, and two mentions of the measurer's environment. All were answered by rewording in the commit that adds this record, which no reviewer has read.",
+ "summary": "I checked commit 2b336fe6 against the raw probe records of both sessions: 2,115 probe records from the first session and 617 from the second, counted with my own script (the reviewer's scratch directory/agg.py). Every number in the README's two tables, and every depth in the prose, matches the raw records. I found no figure that the records contradict. The problems are in the wording. (1) \"Exactly one depth for each shape of value\" appears in the hosted placement document, in the earlier evidence README, in the new README's own bullet and in the commit message. The second session's integer-keyed dicts have no such depth, which the README itself says a few paragraphs later. Also, for shapes other than lists and dicts the depths were sampled, not swept. (2) \"Aborts only with that limit raised\" (CHANGELOG, CLAIMS) says more than was measured. The README's own limits say it is not known whether another program overflows an optimised node within 31 levels. (3) The earlier evidence README says \"An optimised node was not aborted by any returned value\". That is the unhedged universal reading. (4) The CHANGELOG and the placement document say the second-block abort happens when a value is passed to or used by \"a second\" block. Only a second Python block that refers to the value was shown to kill the node. A Bash block that refers to it, and a block that does not, are harmless. (5) The README says no sessions leaked for both nodes. That is shown for the optimised node only: the unoptimised check (recursion 24 after 40 deaths) allows up to 7 leaked sessions to go unseen. (6) The README leaves out conditions the reports name: a 4 GiB address-space limit, a cgroup memory and task limit, core dumps off, MALLOC_ARENA_MAX=2, octl's I/O timeout raised from 60 s to 600-900 s, and Python 3.14.4. It also does not say the JavaScript probe was unoptimised only, or that the program printed JSON rather than returning an array. The scrubbed measurements.json differs from the unscrubbed report only in machine paths replaced by descriptions and in the dropped leftovers_checked fields. It still contains \"the home-relative path of the installed binaries\", one mention of another Python on the user's PATH, and raw pids and tids. No tool name appears in the added files or the commit message. Only crates/ostadix-api/src/parser.rs changed in crates/, src/ and backends/ since 945bd290, so the commit's literal statement holds. But the parser runs on every recursive O.eval re-entry, so the recursion depths may not carry over to the head.",
+ "tried": [
+  "Read the full diff of 2b336fe6 for *.md, and the commit message | 1 commit, 5 .md files | Read everything: the new README, four reworded passages, and the commit message.",
+  "Normalised and aggregated every probe record in measure/raw/*.jsonl by kind, depth and outcome (node died / proxy died / clean / ok / V2 status) | 20 files, 2,115 probe records | Unoptimised lists: every depth 28-233 refused (206 probes), 234 node, 235-240 every depth proxy, chosen depths to 4,000. Unoptimised dicts: 28-190 every depth refused (163 probes), 191 node, 192-195 proxy. Optimised lists: 28-785 every depth refused (758 probes), 786-790 proxy. Optimised dicts: 28-682 refused (655 probes), 683-690 proxy. Every table cell matches. Depths 1-27 were sampled only (1, 16, 20, 24, 26, 27). The README covers this with 'every depth probed in it'.",
+  "Aggregated every probe record in check/raw/*.jsonl the same way | 26 files, 617 probe records | Shapes confirmed. Unoptimised node death: tuple 231, frozenset 231, mixed 210, wrapped 233, wide 234. Integer-keyed dicts: 122 refused, 123 proxy, never the node. Optimised proxy first dies at 776, 776, 533, 731, 786, 786. Thresholds repeated 3 of 3 at each. Depths other than the thresholds were sampled sparsely for these shapes (for example tuple 28, 152, 214, 229-234).",
+  "Counted node deaths at 234 lists and 191 dicts (unoptimised) across both sessions, with thread name and signal | All records at those depths | First session V1: 8 at 234 and 8 at 191 (calib 1, scan 1, strace 1, values 5). The V2 file dev-v2 adds 1 each (9 in total). Second session: dev-thr 3 each, v2-dev 1 at 234, plus 2 concurrent at 234. Every record at those depths is a death, with thread ostadix-backend-reader-<n> and SIGABRT. The README's 'eight of each' holds for V1 only.",
+  "Checked the recursive O.eval records | about 60 eval probes | Unoptimised: OK at 1-3, 5, 10, 15, 20, 21 and 24 (24 three times). Node died at 25 (3 + 3 + 1 under strace), 26, 27, 30, 40, 45 and 60, unnamed thread, SIGABRT. Optimised default: OK at 10, 25, 30 and 31. Failed at 32, 34, 37, 50, 100, 150, 200 and 2000 with code evaluation-failed; the inner message is session.capacity-exhausted, quota 32. Optimised with O_BACKEND_MAX_OPEN_SESSIONS_PER_BACKEND=128 (confirmed in node-start extra_env): OK at 31, 64, 75, 86 and 88 (88 four times). Died at 89 (4 times), 91, 97 and 120. Nothing deeper than 120 was tried. Heavier forms: evalw-120 and evald-780 at 1, 8, 16 and 31, one run each, all succeeded.",
+  "Checked the second-block records (pass-1, hold, bash-pass, bash-ref, grow-K) and read the program templates in check/scripts/cdriver.py | about 70 probes | Unoptimised pass-1: node died at 100 in 6 of 6 (dev-pass, pass2, pass3 x3, dev-eval) plus 1 concurrent, and at 200 and 233. OK at 99 in 4 of 4. hold (OK at 99, 100 x3 and 233) and bash-ref (OK at 20, 99, 100 and 233) were harmless. bash-pass does not refer to x. Optimised pass-1: OK at 400, 425, 448, 472, 475, 484, 490, 493 and 494 (x3). Failed at 495 (x3) and up to 785, with code evaluation-failed and a Python traceback in o_shim_common.py cbor decode. No pass-1 probe below 400 or above 785 in the optimised build. One finding not in the README: rel grow-386 at 400, a 786-deep result built in the second block, killed the proxy.",
+  "Checked the 140 and 40 repeated deaths, and the concurrent probes | check/raw/rel-serve.jsonl (148), dev-serve.jsonl (52) | 140 consecutive proxy-only deaths at 786 on one pid, each followed by a successful operation on the same pid, then eval 31 OK. Dev: 40 consecutive at 235, then eval 24 OK. Concurrent: 3 node deaths, where the companion (list 27 twice, eval 10 once) got the same TLS EOF. 7 proxy deaths (2 dev, 5 rel), where the companion succeeded.",
+  "Checked the session-path (V2) records and the same-node-after-session-loss events | measure 7 V2 files, check 2; 10 session-loss events | Outcomes at the sampled depths match V1. recovery_required appears after proxy deaths. All 10 events show a V1 run exiting 0 and a second session opening and running a small operation. octl refuses a fragment containing O.eval ('placement fragment contains O.eval'). eval-hidden is refused with prepared-authority-refused. Supported.",
+  "Checked the JavaScript records | check/raw/dev-js1.jsonl (5), dev-cal.jsonl (1 js) | Unoptimised binary only. The program does console.log(JSON.stringify(v)). 127 gives result-encoding-failed. 129, 240 and 1000 succeed with value type text. 128 was not probed. The node survived.",
+  "Checked the binary hashes | 6 binaries | check/raw/bin.sha256 equals measure/raw/bin-dev.sha256 and bin-rel.sha256.",
+  "Compared the scrubbed measurements.json with the unscrubbed workflow-result.json, field by field and character by character | All fields of both reports | The only differences are paths replaced by descriptions ('the measurer's scratch directory', 'the checker's scratch directory', 'the memory file system', 'a temporary directory') and the two dropped leftovers_checked fields. No other text changed.",
+  "Searched the three added evidence files and the commit message for machine paths, user, host and tool names | 3 files plus the message | No /srv, /home, /tmp, /dev/shm, user name, host name or tool name. measurements.json does contain 'the home-relative path of the installed binaries' (twice), a note that another python3 is on the user's PATH, the CPU model, and raw pids and tids (for example 2947111, 3881716, 4047334).",
+  "Ran git diff --stat 945bd290 2b336fe6 -- crates/ src/ backends/ | 1 | Only crates/ostadix-api/src/parser.rs changed (+1065/-74), a restructured scanner with remembered scans. The backend wire and reader threads are untouched, but the parser runs on every O.eval re-entry.",
+  "Read the not_measured and not_checked lists of both reports against the README's 'What this does not establish' | 9 + 8 items | Several items are missing from the README; see the findings."
+ ],
+ "findings": [
+  {
+   "number": 1,
+   "severity": "major",
+   "title": "'Exactly one depth for each shape of value' is contradicted by integer-keyed dicts, and was swept only for lists and dicts",
+   "detail": "The hosted placement document says: 'In an unoptimised build the node's own reader overflows at exactly one depth for each shape of value, 234 for lists and 191 for string-keyed dicts'. The commit message says 'the node aborts at exactly one depth for each shape of value (234 for lists, 191 for dicts)'. The earlier evidence README says 'aborts at one depth for each shape of value'. The new README's bullet says 'In the unoptimised build this happens at exactly one depth for each shape of value'. The second session's integer-keyed dicts have no such depth: 122 is refused and 123 kills only the proxy. The README itself says so later. Also, for tuples, frozensets, mixed, wrapped and wide values the depths were sampled, not swept, so 'the one depth' is shown only where it was probed. 'Exactly one' rests on a full sweep for lists and dicts only.",
+   "evidence": "check/raw/dev-shapes2.jsonl and dev-shapes3.jsonl, intkey: CLEAN at 28, 88, 118, 121, 122 (x3); PROXY at 123 (x3), 125, 133, 149, 271, 514, 1000; no node death. Tuple probes: 28, 152, 214, 229, 230, 231, 232-234, 237, 245, ... with nothing between 152 and 214 or between 214 and 229. Lists and dicts were swept every depth in measure/raw/dev-scan.jsonl (206 + 163 probes).",
+   "suggested_fix": "Say 'at exactly one depth for lists (234) and string-keyed dicts (191), every depth from 28 probed; other shapes tried had one such depth among the depths sampled, and integer-keyed dicts none'.",
+   "resolution": "Reworded in all four places that are still open to change: exactly one depth for lists and one for string-keyed dicts, with every depth from 28 probed; five other shapes had one such depth among the depths sampled, and integer-keyed dicts none. The commit message of 2b336fe6 keeps the earlier wording."
+  },
+  {
+   "number": 2,
+   "severity": "major",
+   "title": "'Aborts only with that limit raised' says more than was measured",
+   "detail": "The CHANGELOG says an optimised node 'refuses recursive re-entry at its default limit of 32 open sessions for a backend, and aborts only with that limit raised'. CLAIMS.md says recursive callbacks 'abort the node only when that limit is raised'. Under default settings only two program forms were tried, at K = 1, 8, 16 and 31, one run each. The README's own list of limits says 'Whether some other program overflows an optimised node's stack within 31 levels is not known'. 'Only' turns 'no abort was found under the default limit' into a claim that one cannot happen.",
+   "evidence": "check/raw/rel-evalv.jsonl: evalw-120 and evald-780 at 1, 8, 16 and 31, one probe each. Default-setting rel eval probes stop at 31 OK and 32+ capacity. Report not_checked: 'Release recursion under the default configuration with heavier levels beyond the two variants tried'.",
+   "suggested_fix": "Say 'no abort was found within the default limit; with the limit raised to 128 it aborted at 89'.",
+   "resolution": "Reworded in the changelog and the claims inventory: no abort was found within the default limit, and with the limit raised to 128 the node aborted at 89 levels."
+  },
+  {
+   "number": 3,
+   "severity": "major",
+   "title": "The earlier evidence README states the optimised result as universal",
+   "detail": "evidence/nesting-depth-guards-20261202/README.md now says: 'An optimised node was not aborted by any returned value.' A reader takes that as 'no returned value aborts an optimised node'. What was measured is narrower: Python lists, string-keyed dicts, tuples, frozensets, integer-keyed dicts, mixed, wrapped and wide values, on x86-64 Linux, with the programs raising Python's recursion limit. The placement document's 'no returned value was found that aborts the node' is hedged by 'was found', but it does not say which shapes were tried or that the platform was x86-64 Linux. Nor does it say that whether the node's own reader would overflow on a value deeper than the proxy can pass was not tested (the proxy dies first). A reader can still read it as general.",
+   "evidence": "The new README's 'What this does not establish' item, and measurement not_measured: 'I did not test whether the node's reader would overflow for values that the proxy passes on, because the proxy dies first.'",
+   "suggested_fix": "Earlier evidence: 'No returned value tried (Python lists, dicts and six other shapes, x86-64 Linux) aborted an optimised node.' Placement document: add the shapes tried, and that values deeper than the proxy passes never reach the node's reader.",
+   "resolution": "Reworded. The earlier evidence now says that none of the returned values tried (lists, dicts and six other shapes, on x86-64 Linux) aborted an optimised node. The placement document names the shapes and says that a value deeper than the proxy can pass never reaches the node's reader."
+  },
+  {
+   "number": 4,
+   "severity": "major",
+   "title": "The second-block path is generalised to any second block",
+   "detail": "The CHANGELOG says an unoptimised node can be aborted 'by passing a list a hundred deep from one block to another'. The placement document says 'when a list 100 deep that one Python block returns is used by a second'. Only a second Python block that refers to the value killed the node. A Bash block that refers to it (bash-ref) is harmless at 20, 99, 100 and 233. A second block that does not refer to it (hold) is harmless at 99, 100 and 233. The README and the commit message say 'a second Python block'; the CHANGELOG and the placement document drop that limit.",
+   "evidence": "check/raw/dev-bashref.jsonl: bash-ref OK at 20, 99, 100, 233. dev-pass3.jsonl: hold OK at 99, 100 x3; pass-1 node died at 100 x3. dev-pass.jsonl: pass-1 node died at 100, 200, 233 x3. cdriver.py: pass-1 second block is Python 'len(repr(x))'.",
+   "suggested_fix": "Say 'a second Python block that refers to it'.",
+   "resolution": "Reworded in the changelog and the placement document: a second Python block that refers to the value."
+  },
+  {
+   "number": 5,
+   "severity": "minor",
+   "title": "'No sessions leaked against the session limit' is shown for the optimised node only",
+   "detail": "The README says 140 deaths on an optimised node and 40 on an unoptimised node 'left it serving, with no sessions leaked against the session limit'. The optimised check opened recursion 31 afterwards, which needs 32 sessions, the full quota, so a leak would have shown. The unoptimised check opened only recursion 24 (25 sessions) afterwards, so up to 7 leaked sessions out of 32 would not have shown. The second session's conclusion ('not leaked against the 32/128 quotas') overstates the same thing.",
+   "evidence": "check/raw/dev-serve.jsonl: 40 x list 235 child-died on pid 4093785, then eval 24 ok. rel-serve.jsonl: 140 x list 786 on pid 4087552, then eval 31 ok.",
+   "suggested_fix": "Limit the leak statement to the optimised node, or say the unoptimised check bounds leaks at 7.",
+   "resolution": "Reworded. The README now says that the optimised check would have shown a leak and that the unoptimised one would have missed up to seven leaked sessions."
+  },
+  {
+   "number": 6,
+   "severity": "minor",
+   "title": "Measurement conditions that a reader should be told are missing from the README",
+   "detail": "Both reports name conditions the README does not. (a) Every node ran with RLIMIT_AS 4 GiB and core dumps off, and in the first session inside a systemd scope with MemoryMax 4G, MemorySwapMax 0 and TasksMax 2000. The first report's not_measured adds 'with core dumps enabled, with an unlimited address space, or without MALLOC_ARENA_MAX=2'. (b) octl ran with --io-timeout-seconds raised (900; cdriver default 600). With octl's default 60 s timeout, the client gave up at recursion 20 and 25 in the unoptimised build while the node kept evaluating. So under default client settings a user sees a client timeout, not the outcomes in the table. (c) The shim ran under Python 3.14.4. The optimised second-block limit (494/495) is a Python error in the shim's decoder and may depend on the Python version and its default recursion limit. The README states 'Default stack sizes only' but none of these.",
+   "evidence": "measure/scripts/driver.py lines 63-64 and 103-104 (setrlimit AS/CORE, MemoryMax, TasksMax). cdriver.py lines 51-52 and 142. measure/raw/dev-eval-bisect-contaminated-client-timeout.jsonl: K=20 and K=25 client exit after 63.9 s and 60.7 s, 'Resource temporarily unavailable (os error 11)', node alive. measurements.json setup: Python 3.14.4. Report not_measured item 9.",
+   "suggested_fix": "Add these to 'What this does not establish', and say the octl I/O timeout was raised.",
+   "resolution": "Added. The README now names the address-space limit, the control group, the allocator setting, the Python version and the raised I/O timeout of octl, with what the default timeout does, and its limits say the depths may differ without them."
+  },
+  {
+   "number": 7,
+   "severity": "minor",
+   "title": "The JavaScript observation does not say which build it was, or that the value was printed JSON",
+   "detail": "'A JavaScript array nested 127 deep fails cleanly...' was measured only with the unoptimised binaries. The program does not return an array; it prints JSON.stringify(v) to stdout and the backend parses that. 128 was not probed, so 'anything 128 or more deep' is the second session's reading (the README does say that).",
+   "evidence": "check/raw/dev-js1.jsonl node-start exe .../check/bin-dev/o-node. cdriver.py kind 'js': console.log(JSON.stringify(v)). Probes at 27, 127, 129, 240 and 1000 only.",
+   "suggested_fix": "Say 'In the unoptimised build, a JavaScript block printing a JSON array nested 127 deep...'.",
+   "resolution": "Reworded: the unoptimised build, a block that prints a JSON array, and that 128 and the optimised build were not tried."
+  },
+  {
+   "number": 8,
+   "severity": "minor",
+   "title": "The optimised second-block range covers 400 to 785 only, and 'fails cleanly' changes meaning",
+   "detail": "'In the optimised build the same program succeeds up to 494 levels and from 495 fails cleanly.' pass-1 was probed only at 400-494 for success and 495-785 for failure. The failure code is evaluation-failed with a Python traceback, not the result-encoding-failed that the README earlier defines as 'fails cleanly'. An unmentioned probe also matters: grow-386 at 400, a second block that wraps the passed value to 786, killed the proxy.",
+   "evidence": "check/raw/rel-pass.jsonl, rel-pass2.jsonl, rel-pass3.jsonl: OK at 400, 425, 448, 472, 475, 484, 490, 493, 494 (x3); evaluation-failed at 495 (x3), 496, 525, 575, 592, 625, 675, 725, 775, 785 (x3); grow-386 at 400 PROXY.",
+   "suggested_fix": "Say 'tried from 400 to 785', and 'fails with evaluation-failed (a Python error in the shim's decoder)'.",
+   "resolution": "Reworded: tried from 400 to 785, fails with evaluation-failed, and the second block that grows a value to 786 kills the proxy."
+  },
+  {
+   "number": 9,
+   "severity": "minor",
+   "title": "The CHANGELOG and CLAIMS drop the one-depth limit and the platform for the unoptimised abort",
+   "detail": "The CHANGELOG says an unoptimised node can be aborted 'by returning a value nested a few hundred containers deep'. Its later bullet says a value 'deep enough to kill ... the node'. CLAIMS says 'with a much deeper returned value'. Each reads as a threshold, but the node dies at one depth only and deeper values kill only the proxy. In both files the x86-64 Linux qualification is attached to the optimised sentences only. CLAIMS does not mention the second-block path at all, and neither file says the programs raised Python's recursion limit.",
+   "evidence": "measure/raw/dev-scan.jsonl and dev-values.jsonl: 235-4000 lists and 192-4000 dicts, proxy only.",
+   "suggested_fix": "Add 'at one depth (234 lists, 191 dicts)', 'measured on x86-64 Linux', and in CLAIMS the second-block path.",
+   "resolution": "Reworded. The changelog and the claims inventory now give the one depth for lists and for dicts, the platform, the raised recursion limit and the second-block path."
+  },
+  {
+   "number": 10,
+   "severity": "minor",
+   "title": "Machine details remain in measurements.json",
+   "detail": "The scrubbing changed only the absolute paths. The file still has 'the home-relative path of the installed binaries' (home-relative installed-binary paths, twice), the remark about another python3 on the user's PATH (the user's environment), and raw process and thread ids. It contains no user name, host name or tool name. The CPU model and kernel are the environment record that AGENTS.md asks for.",
+   "evidence": "measurements.json lines 7, 42, 51, 70, 152, 181 and 309 of the committed file.",
+   "suggested_fix": "Replace 'the home-relative path of the installed binaries' with 'the installed binaries', and drop the remark about the other Python if it is treated as private machine state.",
+   "resolution": "Done. The two mentions are replaced by descriptions and the note in the file says so. Process and thread ids are kept."
+  },
+  {
+   "number": 11,
+   "severity": "minor",
+   "title": "'Nothing merged since changes the backend wire or the reader threads' is literally true, but the parser on the O.eval path changed",
+   "detail": "Since 945bd290, the only change under crates/, src/ and backends/ is crates/ostadix-api/src/parser.rs (+1065/-74, a restructured scanner with remembered scans). Each recursive O.eval level parses its source afresh, so stack use per level, and with it the 25 and 89 depths, could differ at the head. Placed right after 'later commits were not measured', the sentence invites the reader to assume the numbers still hold.",
+   "evidence": "git diff --stat 945bd290 2b336fe6 -- crates/ src/ backends/ shows 1 file, crates/ostadix-api/src/parser.rs. eval.rs line 369: 're-parse a quoted source fragment'.",
+   "suggested_fix": "Add: 'The parser, which every O.eval re-entry runs, was rewritten since; the recursion depths were not re-measured.'",
+   "resolution": "Added to the README's limits: the parser, which every O.eval re-entry runs, was rewritten since, and the recursion depths were not measured again."
+  },
+  {
+   "number": 12,
+   "severity": "note",
+   "title": "Small count statements understate the evidence",
+   "detail": "'Eight of each' holds for the first session's V1 records. Counting its V2 record, there are nine at 234 and nine at 191, and the second session adds more; every one is a death. 'Three times of three at 100' is one batch: across all files there are 6 of 6 deaths at 100 plus 1 concurrent, and 4 of 4 OK at 99. Neither is wrong.",
+   "evidence": "measure/raw/dev-v2.jsonl: list 234 and dict 191, node dead. check/raw/dev-pass.jsonl, dev-pass2.jsonl, dev-pass3.jsonl, dev-eval.jsonl: pass-1 at 100.",
+   "suggested_fix": "Optional: 'eight of eight on V1 (nine with the session path)'.",
+   "resolution": "Taken: eight of each on the V1 path and one more of each on the session path; six of six at 100 and none of four at 99."
+  },
+  {
+   "number": 13,
+   "severity": "note",
+   "title": "The raw records are not retained in the repository",
+   "detail": "The README says the raw records are not retained; only probe-summary.txt is. They exist only on the build machine, so a reader cannot re-count the figures. AGENTS.md asks for retained commands, statuses and logs; large artifacts belong in the shared artifact store.",
+   "evidence": "README 'The raw record of each probe is not retained.' measure/raw is 5.7 MB, check/raw 1.4 MB.",
+   "suggested_fix": "Consider uploading the raw records (with pids kept or scrubbed) to the versioned artifact store, with a SHA-256 manifest.",
+   "resolution": "Not done here. The README says the raw records are kept on the machine that made them, that this reviewer recounted the figures from them, and that publishing them to the artifact store is left to the maintainer."
+  }
+ ],
+ "not_checked": [
+  "The regenerated .html exports: I did not run scripts/render_docs.py check, so it is not confirmed that they match the .md files byte for byte.",
+  "The node stderr and strace files: thread attribution comes from the records' node_stderr_new/node_log_new fields only, and I did not open the strace directories.",
+  "Whether the unnamed overflowing thread is the connection thread: I accepted the README's statement that this is an inference.",
+  "The exact Python exception type in the optimised second-block failure: the stored message is cut off before the exception line, so 'RecursionError from the shim's default recursion limit' is my unconfirmed reading.",
+  "probe-summary.txt against measure/raw/summary.txt: I did not compare them line by line, only spot-read the first 60 lines.",
+  "The content of the measurement and independent_check reports beyond the fields diffed and the not_measured/not_checked lists: I did not read every field for statements that the README might have dropped.",
+  "Code-level claims, for example that the backend wire decodes up to 128 MiB with no depth bound, or DEFAULT_MAX_OPEN_BACKEND_SESSIONS_PER_BACKEND = 32.",
+  "No processes, nodes or builds were run; all checks were reads and counts over existing files."
+ ]
+}

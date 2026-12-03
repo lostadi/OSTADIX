@@ -125,6 +125,7 @@ pub fn escape_typed_body_literal(
     let bytes = body.as_bytes();
     let mut output = String::with_capacity(body.len());
     let mut position = 0;
+    let mut openers = OpenerScan::new(body, registered_backends);
 
     while position < bytes.len() {
         if exact_escaped_closer_len_at(body, position, closer).is_some() {
@@ -133,7 +134,7 @@ pub fn escape_typed_body_literal(
             position += closer.len();
             continue;
         }
-        if let Some(length) = registered_opener_len(&body[position..], registered_backends) {
+        if let Some(length) = openers.registered_opener_len(position) {
             output.push('\\');
             output.push_str(&body[position..position + length]);
             position += length;
@@ -181,50 +182,148 @@ fn exact_escaped_closer_len_at(source: &str, position: usize, closer: &str) -> O
     (!extends_tag).then_some(closer.len())
 }
 
-fn registered_opener_len(source: &str, registered_backends: &HashSet<String>) -> Option<usize> {
-    let bytes = source.as_bytes();
-    if bytes.is_empty() || !(bytes[0].is_ascii_alphabetic() || bytes[0] == b'_') {
-        return None;
+#[cfg(test)]
+thread_local! {
+    /// Work done on this thread by the scans below, and by the lookups and
+    /// copies that read a whole word, for the tests of how the work grows
+    /// with the source.
+    static SCAN_WORK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Count `amount` units of work. The tests read the total to check that it
+/// grows in step with the source; outside them this is nothing.
+#[cfg(test)]
+fn count_work(amount: usize) {
+    SCAN_WORK.with(|work| work.set(work.get() + amount as u64));
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+fn count_work(_amount: usize) {}
+
+/// The first position at or after `from` whose byte `keep` refuses, or the
+/// length of `bytes`. Every scan that the parser or the escaper could be made
+/// to repeat from a later position reads through here, so its bytes are
+/// counted where they are read and a scan cannot lose its count.
+fn scan_while(bytes: &[u8], from: usize, keep: impl Fn(u8) -> bool) -> usize {
+    let mut end = from;
+    while end < bytes.len() && keep(bytes[end]) {
+        end += 1;
     }
-    let mut position = 1;
-    while position < bytes.len()
-        && (bytes[position].is_ascii_alphanumeric() || bytes[position] == b'_')
-    {
-        position += 1;
-    }
-    if !registered_backends.contains(&source[..position]) {
-        return None;
+    count_work(end - from + 1);
+    end
+}
+
+/// A copy of `text`. A copy reads all of its text, so it is counted as a scan
+/// is: made at every byte of a long word, it costs the square of the word.
+fn copied(text: &str) -> String {
+    count_work(text.len());
+    text.to_string()
+}
+
+/// Recognises openers for [`escape_typed_body_literal`], which asks at every
+/// byte of a body. A long word, and a long run after a `{`, are the same for
+/// every position inside them, so the last scan of each is remembered and a
+/// body is read a fixed number of times however it is laid out. Without that,
+/// each position rereads to the end of its word or to the next `}`, and the
+/// work grows with the square of the body.
+struct OpenerScan<'a> {
+    source: &'a str,
+    registered_backends: &'a HashSet<String>,
+    /// Bytes in the longest registered tag. A longer word is not a tag.
+    longest_tag: usize,
+    /// Every identifier that starts at `.0` or later, and before `.1`, ends
+    /// at `.1`.
+    identifier_run: Option<(usize, usize)>,
+    /// The first `}` at or after `.0` is at `.1`, the source length when
+    /// there is none.
+    close_brace: Option<(usize, usize)>,
+}
+
+impl<'a> OpenerScan<'a> {
+    fn new(source: &'a str, registered_backends: &'a HashSet<String>) -> Self {
+        Self {
+            source,
+            registered_backends,
+            longest_tag: registered_backends
+                .iter()
+                .map(String::len)
+                .max()
+                .unwrap_or(0),
+            identifier_run: None,
+            close_brace: None,
+        }
     }
 
-    if position < bytes.len() && bytes[position] == b'[' {
-        let mut end = position + 1;
-        if end < bytes.len() && bytes[end] == b'*' {
-            end += 1;
-        } else {
-            let digits_start = end;
-            while end < bytes.len() && bytes[end].is_ascii_digit() {
+    /// Whether `word` is a registered tag. The lookup reads all of `word`,
+    /// so it is counted as a scan is.
+    fn is_registered(&self, word: &str) -> bool {
+        count_work(word.len());
+        self.registered_backends.contains(word)
+    }
+
+    /// The byte length of the opener that starts at `start`, through its
+    /// `^(`, when one does.
+    fn registered_opener_len(&mut self, start: usize) -> Option<usize> {
+        let bytes = self.source.as_bytes();
+        if start >= bytes.len() || !is_ident_start(bytes[start]) {
+            return None;
+        }
+        let mut position = match self.identifier_run {
+            Some((from, end)) if from <= start && start < end => end,
+            _ => {
+                let end = scan_while(bytes, start + 1, is_ident_continue);
+                self.identifier_run = Some((start, end));
+                end
+            }
+        };
+        // A word longer than every registered tag is not one. Saying so
+        // before the lookup keeps the lookup from reading a long word again
+        // at each of its bytes.
+        if position - start > self.longest_tag || !self.is_registered(&self.source[start..position])
+        {
+            return None;
+        }
+
+        if position < bytes.len() && bytes[position] == b'[' {
+            let mut end = position + 1;
+            if end < bytes.len() && bytes[end] == b'*' {
                 end += 1;
+            } else {
+                let digits_start = end;
+                end = scan_while(bytes, end, |byte| byte.is_ascii_digit());
+                if end == digits_start {
+                    return None;
+                }
             }
-            if end == digits_start {
-                return None;
+            if end < bytes.len() && bytes[end] == b']' {
+                position = end + 1;
             }
         }
-        if end < bytes.len() && bytes[end] == b']' {
-            position = end + 1;
+
+        if position < bytes.len() && bytes[position] == b'{' {
+            let end = self.close_brace_from(position + 1);
+            if end > position + 1 && end < bytes.len() {
+                position = end + 1;
+            }
         }
+
+        self.source[position..]
+            .starts_with("^(")
+            .then_some(position + 2 - start)
     }
 
-    if position < bytes.len() && bytes[position] == b'{' {
-        let mut end = position + 1;
-        while end < bytes.len() && bytes[end] != b'}' {
-            end += 1;
+    /// The first `}` at or after `from`, or the source length.
+    fn close_brace_from(&mut self, from: usize) -> usize {
+        if let Some((scanned_from, found)) = self.close_brace {
+            if scanned_from <= from && from <= found {
+                return found;
+            }
         }
-        if end > position + 1 && end < bytes.len() && bytes[end] == b'}' {
-            position = end + 1;
-        }
+        let found = scan_while(self.source.as_bytes(), from, |byte| byte != b'}');
+        self.close_brace = Some((from, found));
+        found
     }
-
-    source[position..].starts_with("^(").then_some(position + 2)
 }
 
 impl ParsedDocumentV1 {
@@ -277,6 +376,22 @@ struct Tag {
     raw: String,
 }
 
+/// The deepest that typed expressions and calls may nest inside one another
+/// in one source text. A typed expression inside a typed expression is two
+/// levels; so is a call inside a call, or one inside the other. A `let` adds
+/// no level of its own, and neither does a `$!name` code splice, which cannot
+/// contain anything.
+///
+/// The parser descends once per level, and so do the passes that walk its
+/// tree, so the bound has to hold on the smallest stack a parse runs on: a
+/// hosted node parses peer-supplied source on a thread with a 2 MiB stack.
+/// Unbounded, a source well inside the hosted size limit overflowed that
+/// stack and aborted the process. In an unoptimised build on such a thread
+/// the costliest shape measured (a `let` at every level) overflowed past 286
+/// levels, so 128 leaves a factor of two. The deepest tracked `.O` source
+/// that parses nests five levels.
+pub const MAX_SOURCE_NESTING_DEPTH: usize = 128;
+
 pub struct Parser<'a> {
     source: &'a str,
     pos: usize,
@@ -284,7 +399,30 @@ pub struct Parser<'a> {
     line_starts: Option<Vec<usize>>,
     plan_origins: Option<Vec<SourceSpanV1>>,
     origin_suppression_depth: usize,
+    /// Typed expressions and calls currently open around the cursor.
+    nesting_depth: usize,
+    /// The identifier scan last made: every identifier that starts at `.0` or
+    /// later, and before `.1`, ends at `.1`. The main loop asks at each byte
+    /// whether a call starts there, and every byte of a long word gives the
+    /// same end, so the word is read once.
+    identifier_run: Option<(usize, usize)>,
+    /// The attribute-list scan last made: the first `}` or line end at or
+    /// after `.0` is at `.1`, the source length when there is none.
+    attribute_stop: Option<(usize, usize)>,
+    /// While origins are recorded: UTF-8 continuation bytes before each
+    /// [`COLUMN_SAMPLE_BYTES`]-th byte of the source, from which a column is
+    /// found without counting along its line.
+    continuation_samples: Option<Vec<usize>>,
     syntax_dialect: &'a dyn SyntaxDialect,
+}
+
+/// Distance between the samples a column is computed from. A column costs at
+/// most this many bytes of counting, and the samples take one word for each
+/// such stretch of source.
+const COLUMN_SAMPLE_BYTES: usize = 64;
+
+fn is_utf8_continuation(byte: u8) -> bool {
+    byte & 0xC0 == 0x80
 }
 
 impl<'a> Parser<'a> {
@@ -296,6 +434,10 @@ impl<'a> Parser<'a> {
             line_starts: None,
             plan_origins: None,
             origin_suppression_depth: 0,
+            nesting_depth: 0,
+            identifier_run: None,
+            attribute_stop: None,
+            continuation_samples: None,
             syntax_dialect,
         }
     }
@@ -303,7 +445,25 @@ impl<'a> Parser<'a> {
     pub fn parse(&mut self) -> Result<Vec<ONode>> {
         self.line_starts = None;
         self.plan_origins = None;
+        self.continuation_samples = None;
+        self.nesting_depth = 0;
         self.parse_until(None)
+    }
+
+    /// Open one more typed expression or call around the cursor, or refuse
+    /// when that would pass [`MAX_SOURCE_NESTING_DEPTH`]. Every recursive
+    /// descent of this parser goes through here, so the refusal replaces a
+    /// stack overflow. The caller closes the level again on every path.
+    fn enter_nesting(&mut self) -> Result<()> {
+        if self.nesting_depth >= MAX_SOURCE_NESTING_DEPTH {
+            bail!(
+                "Line {}: typed expressions and calls are nested more than {} deep",
+                self.line,
+                MAX_SOURCE_NESTING_DEPTH
+            );
+        }
+        self.nesting_depth += 1;
+        Ok(())
     }
 
     /// Current parser cursor as descriptive provenance for a failed parse.
@@ -339,8 +499,22 @@ impl<'a> Parser<'a> {
                 .filter_map(|(index, byte)| (byte == b'\n').then_some(index + 1)),
         );
         self.line_starts = Some(line_starts);
+        let bytes = self.source.as_bytes();
+        let mut continuation_samples = Vec::with_capacity(bytes.len() / COLUMN_SAMPLE_BYTES + 1);
+        let mut continuation_bytes = 0;
+        for block in 0..=bytes.len() / COLUMN_SAMPLE_BYTES {
+            continuation_samples.push(continuation_bytes);
+            let start = block * COLUMN_SAMPLE_BYTES;
+            let end = (start + COLUMN_SAMPLE_BYTES).min(bytes.len());
+            continuation_bytes += bytes[start..end]
+                .iter()
+                .filter(|byte| is_utf8_continuation(**byte))
+                .count();
+        }
+        self.continuation_samples = Some(continuation_samples);
         self.plan_origins = Some(Vec::new());
         self.origin_suppression_depth = 0;
+        self.nesting_depth = 0;
         let nodes = self.parse_until(None)?;
         let plan_origins = self
             .plan_origins
@@ -362,6 +536,7 @@ impl<'a> Parser<'a> {
             .unwrap_or(true);
 
         while self.pos < self.source.len() {
+            count_work(1);
             if let Some(tag) = expected_closer {
                 if let Some(closer_len) = self.exact_closer_len_at(self.pos, tag) {
                     self.flush_text(&mut nodes, text_start, self.pos);
@@ -560,6 +735,13 @@ impl<'a> Parser<'a> {
     /// Finish a typed expression after its opener has been consumed. Recording
     /// the parent before descending reproduces `ExecutionPlan`'s preorder.
     fn parse_typed_expr(&mut self, tag: Tag) -> Result<ONode> {
+        self.enter_nesting()?;
+        let node = self.parse_typed_expr_body(tag);
+        self.nesting_depth -= 1;
+        node
+    }
+
+    fn parse_typed_expr_body(&mut self, tag: Tag) -> Result<ONode> {
         let origin = self.begin_origin(tag.start);
         let owns_quoted_syntax = self.syntax_dialect.owns_quoted_syntax(&tag.lang);
         if owns_quoted_syntax {
@@ -671,26 +853,40 @@ impl<'a> Parser<'a> {
     /// of forcing users to evaluate them first in separate `let` bindings.
     fn try_parse_call(&mut self) -> Result<Option<ONode>> {
         let original_pos = self.pos;
-        let original_line = self.line;
 
-        let name = match self.parse_identifier() {
-            Some(n) => n,
-            None => return Ok(None),
+        let Some(name_end) = self.identifier_end(original_pos) else {
+            return Ok(None);
         };
+
+        // A call is a name with `(` directly after it. The main loop asks at
+        // every byte, so a miss must not cost the length of the name: the
+        // byte after the name decides first, and the name is only looked up,
+        // and copied, when a `(` follows it.
+        if self.source.as_bytes().get(name_end) != Some(&b'(') {
+            return Ok(None);
+        }
 
         // The opener of a TypedExpr is `name(` BUT with `name` being a
         // registered backend (or `name[N](`). For a call we want plain
         // `name(` with `name` NOT being a registered backend (otherwise it
         // would be ambiguous with a typed expression with no body).
-        if self.syntax_dialect.is_registered_syntax_tag(&name) || self.current_byte() != Some(b'(')
-        {
-            self.pos = original_pos;
-            self.line = original_line;
+        let name = &self.source[original_pos..name_end];
+        if self.syntax_dialect.is_registered_syntax_tag(name) {
             return Ok(None);
         }
+        let name = copied(name);
+        self.pos = name_end;
 
         // Commit: from here on, errors are real errors.
-        let origin = self.begin_origin(original_pos);
+        self.enter_nesting()?;
+        let call = self.parse_call_arguments(name, original_pos);
+        self.nesting_depth -= 1;
+        call.map(Some)
+    }
+
+    /// The rest of a call once `name(` is recognised, with the cursor on `(`.
+    fn parse_call_arguments(&mut self, name: String, start: usize) -> Result<ONode> {
+        let origin = self.begin_origin(start);
         self.advance_one_byte(); // consume '('
         self.skip_call_trivia();
 
@@ -760,10 +956,10 @@ impl<'a> Parser<'a> {
         }
 
         self.finish_origin(origin, self.pos);
-        Ok(Some(ONode::Call {
+        Ok(ONode::Call {
             fn_name: name,
             args,
-        }))
+        })
     }
 
     fn try_parse_var_ref(&mut self) -> Result<Option<String>> {
@@ -795,7 +991,8 @@ impl<'a> Parser<'a> {
 
     fn try_parse_opener(&mut self) -> Result<Option<Tag>> {
         let start = self.pos;
-        let bytes = self.source.as_bytes();
+        let source = self.source;
+        let bytes = source.as_bytes();
 
         if start >= bytes.len() || !is_ident_start(bytes[start]) {
             return Ok(None);
@@ -803,7 +1000,7 @@ impl<'a> Parser<'a> {
 
         let Some(lang) = self
             .syntax_dialect
-            .match_registered_syntax_tag(&self.source[start..])
+            .match_registered_syntax_tag(&source[start..])
         else {
             return Ok(None);
         };
@@ -823,9 +1020,7 @@ impl<'a> Parser<'a> {
                 i += 1;
             } else {
                 let digits_start = i;
-                while i < bytes.len() && bytes[i].is_ascii_digit() {
-                    i += 1;
-                }
+                i = scan_while(bytes, i, |byte| byte.is_ascii_digit());
 
                 if digits_start == i {
                     return Ok(None);
@@ -835,7 +1030,7 @@ impl<'a> Parser<'a> {
                     return Ok(None);
                 }
 
-                let digits = &self.source[digits_start..i];
+                let digits = &source[digits_start..i];
                 let numeric = digits.parse::<u32>()?;
                 env_id = EnvironmentRefV2::persistent(numeric)
                     .map_err(anyhow::Error::from)?
@@ -861,7 +1056,8 @@ impl<'a> Parser<'a> {
                 if !(is_attribute_value_continue(byte)
                     || matches!(byte, b',' | b'=' | b' ' | b'\t'))
                 {
-                    if attribute_suffix_closes_as_opener(bytes, i) {
+                    count_work(i - content_start);
+                    if self.attribute_suffix_closes_as_opener(i) {
                         bail!(
                             "Invalid character in block attribute list at line {}",
                             self.line
@@ -871,15 +1067,16 @@ impl<'a> Parser<'a> {
                 }
                 i += 1;
             }
+            count_work(i - content_start);
             if i >= bytes.len() || bytes[i] != b'}' {
                 return Ok(None);
             }
-            let entries = self.source[content_start..i]
+            let entries = source[content_start..i]
                 .split(',')
                 .map(str::trim)
                 .collect::<Vec<_>>();
             if entries.is_empty() || entries.iter().any(|entry| entry.is_empty()) {
-                if attribute_suffix_closes_as_opener(bytes, i) {
+                if self.attribute_suffix_closes_as_opener(i) {
                     bail!("Empty block attribute at line {}", self.line);
                 }
                 return Ok(None);
@@ -903,7 +1100,7 @@ impl<'a> Parser<'a> {
                                 .all(is_attribute_value_continue)
                     })
                 {
-                    if attribute_suffix_closes_as_opener(bytes, i) {
+                    if self.attribute_suffix_closes_as_opener(i) {
                         bail!("Malformed block attribute at line {}", self.line);
                     }
                     return Ok(None);
@@ -926,7 +1123,7 @@ impl<'a> Parser<'a> {
                 lang: canonical_lang,
                 env_id,
                 attr: attr_entries.map(|entries| entries.join(",")),
-                raw: self.source[start..i].to_string(),
+                raw: source[start..i].to_string(),
             }))
         } else {
             Ok(None)
@@ -935,19 +1132,49 @@ impl<'a> Parser<'a> {
 
     fn parse_identifier(&mut self) -> Option<String> {
         let start = self.pos;
-        let bytes = self.source.as_bytes();
+        let end = self.identifier_end(start)?;
+        self.pos = end;
+        Some(copied(&self.source[start..end]))
+    }
 
+    /// Where the identifier that starts at `start` ends, or `None` when no
+    /// identifier starts there. Reading a word once tells this for every
+    /// position inside it, so the answer for the word last read is kept.
+    fn identifier_end(&mut self, start: usize) -> Option<usize> {
+        let bytes = self.source.as_bytes();
         if start >= bytes.len() || !is_ident_start(bytes[start]) {
             return None;
         }
-
-        let mut end = start + 1;
-        while end < bytes.len() && is_ident_continue(bytes[end]) {
-            end += 1;
+        if let Some((from, end)) = self.identifier_run {
+            if from <= start && start < end {
+                return Some(end);
+            }
         }
 
-        self.pos = end;
-        Some(self.source[start..end].to_string())
+        let end = scan_while(bytes, start + 1, is_ident_continue);
+        self.identifier_run = Some((start, end));
+        Some(end)
+    }
+
+    /// Whether an attribute list that turned out malformed at `start` is
+    /// still closed on its own line by a `}` with `^(` directly after it. That
+    /// makes the malformed list an error in an opener, where otherwise the
+    /// text is not an opener at all.
+    ///
+    /// The answer is the same for every `start` up to that `}` or line end,
+    /// so the scan last made is kept. A run of `tag{` on one line would
+    /// otherwise be read to its end once for each tag.
+    fn attribute_suffix_closes_as_opener(&mut self, start: usize) -> bool {
+        let bytes = self.source.as_bytes();
+        let stop = match self.attribute_stop {
+            Some((from, stop)) if from <= start && start <= stop => stop,
+            _ => {
+                let stop = scan_while(bytes, start, |byte| !matches!(byte, b'\n' | b'\r' | b'}'));
+                self.attribute_stop = Some((start, stop));
+                stop
+            }
+        };
+        bytes.get(stop) == Some(&b'}') && bytes.get(stop + 1..stop + 3) == Some(b"^(")
     }
 
     fn starts_with_let_keyword(&self) -> bool {
@@ -1131,8 +1358,29 @@ impl<'a> Parser<'a> {
             .partition_point(|line_start| *line_start <= byte)
             .saturating_sub(1);
         let line_start = line_starts[line_index];
-        let column = self.source[line_start..byte].chars().count() + 1;
+        let column = self.characters_before(byte) - self.characters_before(line_start) + 1;
         (byte, line_index + 1, column)
+    }
+
+    /// Characters in the source before `byte`, which is a character boundary.
+    /// Every byte that is not a UTF-8 continuation byte starts a character, so
+    /// the sampled counts make this the same small amount of work wherever
+    /// `byte` lies. Counting along the line instead made recording the
+    /// origins of one long line cost the square of its length.
+    fn characters_before(&self, byte: usize) -> usize {
+        let samples = self
+            .continuation_samples
+            .as_ref()
+            .expect("source positions are only requested while recording origins");
+        let block = byte / COLUMN_SAMPLE_BYTES;
+        let counted_from = block * COLUMN_SAMPLE_BYTES;
+        count_work(byte - counted_from);
+        let continuation_bytes = samples[block]
+            + self.source.as_bytes()[counted_from..byte]
+                .iter()
+                .filter(|counted| is_utf8_continuation(**counted))
+                .count();
+        byte - continuation_bytes
     }
 
     /// Return the byte length of the matching closer only when the expected
@@ -1208,20 +1456,6 @@ fn is_ident_continue(b: u8) -> bool {
 /// and `+`/`;` resource lists without assigning them semantic meaning.
 fn is_attribute_value_continue(b: u8) -> bool {
     b.is_ascii_graphic() && !matches!(b, b'{' | b'}' | b',' | b'=')
-}
-
-fn attribute_suffix_closes_as_opener(bytes: &[u8], start: usize) -> bool {
-    for (offset, byte) in bytes[start..].iter().enumerate() {
-        match byte {
-            b'\n' | b'\r' => return false,
-            b'}' => {
-                let close = start + offset;
-                return bytes.get(close + 1..close + 3) == Some(b"^(");
-            }
-            _ => {}
-        }
-    }
-    false
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1332,6 +1566,116 @@ mod tests {
 
     fn make_backends(tags: &[&str]) -> HashSet<String> {
         tags.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// `depth` typed expressions of one language inside one another.
+    fn nested_typed(lang: &str, depth: usize) -> String {
+        format!("{lang}^(\n").repeat(depth) + "1\n" + &format!(")_{lang}\n").repeat(depth)
+    }
+
+    /// `depth` typed expressions inside one another, each but the outermost
+    /// bound by a `let`. This is the shape that costs the parser most stack
+    /// for each level.
+    fn nested_lets(depth: usize) -> String {
+        "O^(\nlet x = ".repeat(depth - 1) + "O^(\n1\n)_O\n" + &")_O\n".repeat(depth - 1)
+    }
+
+    /// `depth` calls inside one another.
+    fn nested_calls(depth: usize) -> String {
+        "a(".repeat(depth) + "$x" + &")".repeat(depth) + "\n"
+    }
+
+    /// `depth` levels that alternate a call and a typed expression.
+    fn nested_calls_and_typed(depth: usize) -> String {
+        assert_eq!(depth % 2, 0);
+        "a(O^(\n".repeat(depth / 2) + "1\n" + &")_O)".repeat(depth / 2) + "\n"
+    }
+
+    /// Nesting as [`MAX_SOURCE_NESTING_DEPTH`] counts it.
+    fn nesting_of(nodes: &[ONode]) -> usize {
+        nodes
+            .iter()
+            .map(|node| match node {
+                ONode::TypedExpr { body, .. } => 1 + nesting_of(body),
+                ONode::Call { args, .. } => 1 + nesting_of(args),
+                ONode::LetBinding { expr, .. } => nesting_of(std::slice::from_ref(expr)),
+                ONode::RawText(_) | ONode::VarRef(_) => 0,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// A name and a builder of that shape at a given depth.
+    type NestingShape = (&'static str, fn(usize) -> String);
+
+    const NESTING_SHAPES: [NestingShape; 5] = [
+        ("typed O", |depth| nested_typed("O", depth)),
+        ("typed python", |depth| nested_typed("python", depth)),
+        ("let", nested_lets),
+        ("call", nested_calls),
+        ("call and typed", nested_calls_and_typed),
+    ];
+
+    #[test]
+    fn nesting_is_accepted_at_the_bound_and_refused_one_level_deeper() {
+        // The documentation states this number.
+        assert_eq!(MAX_SOURCE_NESTING_DEPTH, 128);
+        let backends = make_backends(&["O", "python"]);
+        let refusal = format!("nested more than {MAX_SOURCE_NESTING_DEPTH} deep");
+        for (shape, build) in NESTING_SHAPES {
+            let at_bound = build(MAX_SOURCE_NESTING_DEPTH);
+            let nodes = Parser::new(&at_bound, &backends).parse().unwrap();
+            assert_eq!(nesting_of(&nodes), MAX_SOURCE_NESTING_DEPTH, "{shape}");
+            let sourced = Parser::new(&at_bound, &backends)
+                .parse_with_origins()
+                .unwrap();
+            assert_eq!(sourced.nodes(), nodes, "{shape}");
+
+            // The alternating shape only builds even depths.
+            let step = if shape == "call and typed" { 2 } else { 1 };
+            let past_bound = build(MAX_SOURCE_NESTING_DEPTH + step);
+            let error = Parser::new(&past_bound, &backends).parse().unwrap_err();
+            assert!(error.to_string().contains(&refusal), "{shape}: {error}");
+            let error = Parser::new(&past_bound, &backends)
+                .parse_with_origins()
+                .unwrap_err();
+            assert!(error.to_string().contains(&refusal), "{shape}: {error}");
+        }
+    }
+
+    #[test]
+    fn hostile_nesting_is_refused_without_exhausting_the_stack() {
+        // Each source stays inside the hosted limit of one mebibyte. Before
+        // the bound existed each of them overflowed the stack of the thread
+        // that parsed it and aborted the process.
+        let backends = make_backends(&["O", "python"]);
+        for (shape, source) in [
+            ("typed O", nested_typed("O", 100_000)),
+            ("typed python", nested_typed("python", 50_000)),
+            ("let", nested_lets(60_000)),
+            ("call", nested_calls(300_000)),
+            ("call and typed", nested_calls_and_typed(100_000)),
+        ] {
+            assert!(source.len() <= 1024 * 1024, "{shape}: {}", source.len());
+            let error = Parser::new(&source, &backends).parse().unwrap_err();
+            assert!(
+                error.to_string().contains("nested more than"),
+                "{shape}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn nesting_is_counted_per_expression_not_across_siblings() {
+        let backends = make_backends(&["O", "python"]);
+        let mut source = String::new();
+        for (_, build) in NESTING_SHAPES {
+            for _ in 0..3 {
+                source.push_str(&build(MAX_SOURCE_NESTING_DEPTH));
+            }
+        }
+        let nodes = Parser::new(&source, &backends).parse().unwrap();
+        assert_eq!(nesting_of(&nodes), MAX_SOURCE_NESTING_DEPTH);
     }
 
     #[test]
@@ -1977,5 +2321,814 @@ mod tests {
                 "unexpected error for `{invalid}`: {error:#}"
             );
         }
+    }
+
+    // ── The scans the parser remembers ───────────────────────────────────
+
+    /// One unit repeated to about `bytes` bytes, inside a context.
+    fn repeated(before: &str, unit: &str, after: &str, bytes: usize) -> String {
+        format!(
+            "{before}{}{after}",
+            unit.repeat((bytes / unit.len()).max(1))
+        )
+    }
+
+    /// Text before and after the repeated unit: the top level, bodies the
+    /// parser sequences, bodies it only splices, and an unclosed body.
+    const SCAN_CONTEXTS: [(&str, &str); 7] = [
+        ("", ""),
+        ("O^(", ")_O"),
+        ("quote^(", ")_quote"),
+        ("python^(", ")_python"),
+        ("let x = O^(", ")_O"),
+        ("O^(", ""),
+        ("caf\u{e9} ", ""),
+    ];
+
+    /// Units that made a scan restart at every byte before the scans were
+    /// remembered, their neighbours, and units that put many nodes on one
+    /// line.
+    const SCAN_UNITS: [&str; 30] = [
+        "a",
+        "_",
+        "1a",
+        "py",
+        "python",
+        "xpython",
+        "O",
+        "O{",
+        "O{a",
+        "O{a,",
+        "O{a=b,",
+        "O{ ",
+        "py{",
+        "python{x",
+        "O[1",
+        "O[1]{",
+        "O[*]{",
+        "python[2]{a",
+        "$a",
+        "$a$b",
+        "$!a ",
+        "\\O^(",
+        "\\$",
+        "f($a) ",
+        "O^(1)_O ",
+        "text^(\u{e9})_text ",
+        "let a = text^(v)_text\n",
+        "a\n",
+        "\u{e9}",
+        "\u{1F600} $a",
+    ];
+
+    /// The work counted on this thread while `run` runs.
+    fn work_of<T>(run: impl FnOnce() -> T) -> u64 {
+        let before = SCAN_WORK.with(|work| work.get());
+        let _ = run();
+        SCAN_WORK.with(|work| work.get()) - before
+    }
+
+    /// A test's tags, counting every name the parser hands them: a lookup,
+    /// a canonical name or a question about quoted syntax reads the whole
+    /// name, so asked at every byte of a long word it costs the square of
+    /// the word. Matching a tag at the cursor is not counted: a set of
+    /// names, which is what these tests and every caller use, compares a
+    /// prefix no longer than its longest tag. The dialect interface's own
+    /// default for that match reads the whole word, and no test here covers
+    /// a dialect that keeps it. Every answer is the one the tags themselves
+    /// give.
+    struct CountedTags<'a>(&'a HashSet<String>);
+
+    impl SyntaxDialect for CountedTags<'_> {
+        fn is_registered_syntax_tag(&self, name: &str) -> bool {
+            count_work(name.len());
+            self.0.is_registered_syntax_tag(name)
+        }
+
+        fn match_registered_syntax_tag<'source>(
+            &self,
+            source: &'source str,
+        ) -> Option<&'source str> {
+            self.0.match_registered_syntax_tag(source)
+        }
+
+        fn canonical_syntax_name(&self, name: &str) -> String {
+            count_work(name.len());
+            self.0.canonical_syntax_name(name)
+        }
+
+        fn owns_quoted_syntax(&self, canonical_name: &str) -> bool {
+            count_work(canonical_name.len());
+            self.0.owns_quoted_syntax(canonical_name)
+        }
+    }
+
+    /// The work counted for one parse of `source`.
+    fn parse_work(source: &str, backends: &HashSet<String>, origins: bool) -> u64 {
+        let tags = CountedTags(backends);
+        work_of(|| {
+            let mut parser = Parser::new(source, &tags);
+            if origins {
+                parser.parse_with_origins().map(|_| ()).ok()
+            } else {
+                parser.parse().map(|_| ()).ok()
+            }
+        })
+    }
+
+    #[test]
+    fn parsing_work_grows_in_step_with_the_source() {
+        // Counted work, not time: a time bound fails on a loaded machine and
+        // passes on a fast one. The count is the turns of the main loop, the
+        // bytes read by every scan that can return to a byte (the word at the
+        // cursor, an attribute list and the rest of its line, a run of
+        // digits, the count behind a column), the bytes of every name the
+        // tags are asked about, and the bytes of every name copied through
+        // `copied`. Loops that only move the cursor forward are not counted,
+        // and neither is a copy made some other way. Before the scans were
+        // remembered, a 64 KiB word cost about two thousand million units
+        // here.
+        const WORK_PER_BYTE: u64 = 160;
+        let backends = make_backends(&["O", "quote", "python", "py", "text"]);
+        for (before, after) in SCAN_CONTEXTS {
+            for unit in SCAN_UNITS {
+                for origins in [false, true] {
+                    let small = repeated(before, unit, after, 4 * 1024);
+                    let large = repeated(before, unit, after, 64 * 1024);
+                    let small_work = parse_work(&small, &backends, origins);
+                    let large_work = parse_work(&large, &backends, origins);
+                    let described =
+                        format!("{before:?} {unit:?} {after:?}, recording origins: {origins}");
+                    assert!(
+                        large_work <= WORK_PER_BYTE * large.len() as u64,
+                        "{described}: {large_work} units for {} bytes",
+                        large.len()
+                    );
+                    // Sixteen times the source may cost at most a quarter
+                    // more for each byte than the small source did.
+                    assert!(
+                        large_work * small.len() as u64
+                            <= small_work * large.len() as u64 * 5 / 4 + large.len() as u64,
+                        "{described}: {small_work} units for {} bytes but {large_work} for {}",
+                        small.len(),
+                        large.len()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn escaping_work_grows_in_step_with_the_body() {
+        // Through the escaper itself, so that its loop, the scans it keeps
+        // and the shortcut for words longer than any tag are all in the
+        // count. A unit with no word, digit or brace in it, such as `\\$`,
+        // reaches none of the counted scans, and its growth cannot fail
+        // here; the units that have them are what this test rests on.
+        const WORK_PER_BYTE: u64 = 16;
+        let backends = make_backends(&["O", "quote", "python", "py", "text"]);
+        for (before, after) in SCAN_CONTEXTS {
+            for unit in SCAN_UNITS {
+                for closer in [")_html", ")_O{lazy}"] {
+                    let small = repeated(before, unit, after, 4 * 1024);
+                    let large = repeated(before, unit, after, 64 * 1024);
+                    let small_work =
+                        work_of(|| escape_typed_body_literal(&small, closer, &backends));
+                    let large_work =
+                        work_of(|| escape_typed_body_literal(&large, closer, &backends));
+                    let described = format!("{before:?} {unit:?} {after:?} inside {closer}");
+                    assert!(
+                        large_work <= WORK_PER_BYTE * large.len() as u64,
+                        "{described}: {large_work} units for {} bytes",
+                        large.len()
+                    );
+                    assert!(
+                        large_work * small.len() as u64
+                            <= small_work * large.len() as u64 * 5 / 4 + large.len() as u64,
+                        "{described}: {small_work} units for {} bytes but {large_work} for {}",
+                        small.len(),
+                        large.len()
+                    );
+                }
+            }
+        }
+    }
+
+    /// The processor time this thread has used, in nanoseconds.
+    #[cfg(target_os = "linux")]
+    fn thread_time_ns() -> u64 {
+        let mut now = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: `now` is a timespec the call may fill.
+        let status = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) };
+        assert_eq!(status, 0, "the thread's processor clock can be read");
+        now.tv_sec as u64 * 1_000_000_000 + now.tv_nsec as u64
+    }
+
+    /// Nanoseconds of this thread's processor time for one `run`, from as
+    /// many runs as fill a millisecond.
+    #[cfg(target_os = "linux")]
+    fn time_of_one(run: &dyn Fn()) -> f64 {
+        const FILL_NS: u64 = 1_000_000;
+        let started = thread_time_ns();
+        let mut runs = 0u32;
+        loop {
+            run();
+            runs += 1;
+            let spent = thread_time_ns() - started;
+            if spent >= FILL_NS || runs == 1 << 16 {
+                return spent as f64 / f64::from(runs);
+            }
+        }
+    }
+
+    /// How many times as long one `run` on `large` takes as one on `small`.
+    /// Each time is the fastest of the readings taken so far, and the two
+    /// are read in turn. One pair of readings is enough when it is well
+    /// inside `bound`; a pair that is not is taken to be disturbed and is
+    /// read again, up to twelve times.
+    #[cfg(target_os = "linux")]
+    fn times_as_long(run: &dyn Fn(&str), small: &str, large: &str, bound: f64) -> f64 {
+        let mut small_time = f64::INFINITY;
+        let mut large_time = f64::INFINITY;
+        for _ in 0..12 {
+            small_time = small_time.min(time_of_one(&|| run(small)));
+            large_time = large_time.min(time_of_one(&|| run(large)));
+            if large_time <= bound / 2.0 * small_time {
+                break;
+            }
+        }
+        assert!(small_time > 0.0, "the thread's processor clock advances");
+        large_time / small_time
+    }
+
+    /// Shapes that the units in their contexts do not make: a call with many
+    /// arguments, and an opener with a long attribute list.
+    #[cfg(target_os = "linux")]
+    const LONG_LISTS: [(&str, &str, &str); 6] = [
+        ("f(", "$a, ", "$a)"),
+        ("f(", "g($a), ", "$a)"),
+        ("f(", "text^(v)_text, ", "$a)"),
+        ("O^(f(", "$a, ", "$a))_O"),
+        ("O{", "a,", "a}^(1"),
+        ("O{", "a=b,", "a=b}^(1"),
+    ];
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn time_to_parse_and_escape_grows_in_step_with_the_source() {
+        // The counted tests above see only work that goes through the
+        // counted helpers. This one sees all of it, coarsely. It is not a
+        // time limit: it compares this thread's processor time on a shape of
+        // 256 bytes with its time on the same shape at 8 KiB, read in turn,
+        // so that a slow or busy machine moves both readings. For 32 times
+        // the source, work in step with it costs about 32 times as much and
+        // work that grows with its square about 1,024 times; the bound is
+        // 192 times. A cost whose squared part is less than about five times
+        // the rest at 8 KiB does not show: one more copy of a word at each
+        // of its bytes, or a fast search of the rest of the source from each
+        // byte. Nor does a cost that only a shape outside these would meet.
+        // The test is built on Linux only, where its room was measured.
+        const SMALL: usize = 256;
+        const LARGE: usize = 8 * 1024;
+        const BOUND: f64 = 6.0 * (LARGE / SMALL) as f64;
+        let backends = make_backends(&["O", "quote", "python", "py", "text"]);
+        let parse = |source: &str| {
+            let mut parser = Parser::new(source, &backends);
+            std::hint::black_box(parser.parse().is_ok());
+        };
+        let parse_with_origins = |source: &str| {
+            let mut parser = Parser::new(source, &backends);
+            std::hint::black_box(parser.parse_with_origins().is_ok());
+        };
+        // A closer with no attribute list and one with: the escaper treats
+        // a `}` in the body differently for the two.
+        let escape_plain = |source: &str| {
+            std::hint::black_box(escape_typed_body_literal(source, ")_html", &backends));
+        };
+        let escape_with_attributes = |source: &str| {
+            std::hint::black_box(escape_typed_body_literal(source, ")_O{lazy}", &backends));
+        };
+        let mut shapes = Vec::new();
+        for (before, after) in SCAN_CONTEXTS {
+            for unit in SCAN_UNITS {
+                shapes.push((before, unit, after));
+            }
+        }
+        shapes.extend(LONG_LISTS);
+        let mut largest = (0.0f64, String::new());
+        for (before, unit, after) in shapes {
+            let small = repeated(before, unit, after, SMALL);
+            let large = repeated(before, unit, after, LARGE);
+            for (entry_point, times) in [
+                ("parse", times_as_long(&parse, &small, &large, BOUND)),
+                (
+                    "parse_with_origins",
+                    times_as_long(&parse_with_origins, &small, &large, BOUND),
+                ),
+                (
+                    "escape_typed_body_literal before )_html",
+                    times_as_long(&escape_plain, &small, &large, BOUND),
+                ),
+                (
+                    "escape_typed_body_literal before )_O{lazy}",
+                    times_as_long(&escape_with_attributes, &small, &large, BOUND),
+                ),
+            ] {
+                let described = format!("{entry_point} of {before:?} {unit:?} {after:?}");
+                assert!(
+                    times <= BOUND,
+                    "{described}: {} bytes take {times:.0} times as long as {}",
+                    large.len(),
+                    small.len()
+                );
+                if times > largest.0 {
+                    largest = (times, described);
+                }
+            }
+        }
+        // Shown with `--nocapture`, for whoever wants to see the room left.
+        println!("largest ratio of times: {:.1} ({})", largest.0, largest.1);
+    }
+
+    #[test]
+    fn every_scan_lookup_and_copy_of_a_word_is_counted() {
+        // The two tests above see nothing that is not counted. Each scan,
+        // read afresh over a thousand bytes, adds at least a thousand; so
+        // does looking a name up among the tags, and so does copying it.
+        let backends = make_backends(&["O", "python"]);
+        let word = "w".repeat(1000);
+
+        let mut parser = Parser::new(&word, &backends);
+        assert!(work_of(|| parser.identifier_end(0)) >= 1000);
+        assert_eq!(work_of(|| parser.identifier_end(500)), 0, "remembered");
+        assert!(work_of(|| copied(&word)) >= 1000);
+        assert!(work_of(|| scan_while(word.as_bytes(), 0, |_| true)) >= 1000);
+
+        let list = format!("O{{{word}");
+        let mut parser = Parser::new(&list, &backends);
+        assert!(work_of(|| parser.attribute_suffix_closes_as_opener(2)) >= 1000);
+        assert_eq!(
+            work_of(|| parser.attribute_suffix_closes_as_opener(600)),
+            0,
+            "remembered"
+        );
+        // The attribute list itself, read from its opener.
+        parser.pos = 0;
+        assert!(work_of(|| parser.try_parse_opener().map(|_| ()).ok()) >= 1000);
+        // The digits of an environment, read from their opener. This scan
+        // cannot be repeated from a later byte, since a digit starts no tag;
+        // it is counted like the others so that the count has no exceptions.
+        let digits = format!("O[{}", "7".repeat(1000));
+        let mut parser = Parser::new(&digits, &backends);
+        assert!(work_of(|| parser.try_parse_opener().map(|_| ()).ok()) >= 1000);
+
+        // A call with a long name: read once, looked up once, copied once,
+        // and no fourth time.
+        let call = format!("{word}()");
+        let work = parse_work(&call, &backends, false);
+        assert!((3000..3100).contains(&work), "{work}");
+        // The same word with no call after it: read once, and neither looked
+        // up nor copied, at any of its thousand bytes.
+        let work = parse_work(&word, &backends, false);
+        assert!((1000..2100).contains(&work), "{work}");
+
+        // A column far along a line counts no more than one sample's bytes.
+        let line = format!("{}$v", "\u{e9}".repeat(600));
+        let work_with_origins = parse_work(&line, &backends, true);
+        let work_without = parse_work(&line, &backends, false);
+        assert!(work_with_origins > work_without);
+        assert!(work_with_origins - work_without <= 8 * COLUMN_SAMPLE_BYTES as u64);
+
+        // The escaper's scans and its lookup.
+        let mut scan = OpenerScan::new(&word, &backends);
+        assert!(work_of(|| scan.registered_opener_len(0)) >= 1000);
+        assert_eq!(work_of(|| scan.registered_opener_len(500)), 0, "remembered");
+        assert!(work_of(|| scan.is_registered(&word)) >= 1000);
+        let braces = format!("O{{{word}");
+        let mut scan = OpenerScan::new(&braces, &backends);
+        assert!(work_of(|| scan.registered_opener_len(0)) >= 1000);
+        let digits = format!("O[{}", "7".repeat(1000));
+        let mut scan = OpenerScan::new(&digits, &backends);
+        assert!(work_of(|| scan.registered_opener_len(0)) >= 1000);
+    }
+
+    /// Sources in which the remembered scans are consulted many times, with
+    /// every kind of stop the scans look for.
+    fn scan_cases() -> Vec<String> {
+        let mut cases = [
+            "",
+            "a",
+            "abc def",
+            "xpython^(1)_python",
+            "python($a) pythonx py{a}^(1)_py{a}",
+            "O{O{O{O{",
+            "O{a{ O{b{ x",
+            "O{a{ O{b{ }^(x",
+            "O{a{b}^(x)_O",
+            "O{a{\n}^(x)_O",
+            "O{a{\r}^(x)_O O{b{ c}^(",
+            "O{a b}^( O{}^( O{a=}^( O{,}^(",
+            "O[1]{a} O[*]{b}^(1)_O[*]{b} O[]{c}^( O[1{d}^( O[12",
+            "py{a}} py{{a}^( py{a}^ py{a}^(",
+            "caf\u{e9} O{\u{e9}}^( \u{1F600}python{a}^(1)_python{a}",
+            "a1_b2 _c 9d e9 f_",
+            "O{a}^(O{b}^(O{c}^(1)_O{c})_O{b})_O{a}",
+            "} } O{ } O{a } ^( O{a}\n^(",
+            // A scan that found nothing, then a question from before it.
+            "O{a}^( O{",
+            "x}^(y",
+            "O{a}^(x)_O{a} O{b O[1]{c}^(",
+        ]
+        .map(str::to_string)
+        .to_vec();
+        for unit in SCAN_UNITS {
+            cases.push(repeated("", unit, "", 300));
+            cases.push(repeated("O{x{ ", unit, " }^(", 300));
+        }
+        cases
+    }
+
+    /// Every position of `source` once, in an order that jumps about, so a
+    /// remembered scan is consulted from before, inside and after its range.
+    /// Each `shuffle` gives another such order.
+    fn scattered_positions(source: &str, shuffle: u64) -> Vec<usize> {
+        let count = source.len() + 1;
+        let mut positions = (0..count).collect::<Vec<_>>();
+        let mut state = (0x9E37_79B9_7F4A_7C15_u64 ^ count as u64)
+            .wrapping_add(shuffle.wrapping_mul(0xD1B5_4A32_D192_ED03));
+        for index in (1..count).rev() {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            positions.swap(index, (state >> 33) as usize % (index + 1));
+        }
+        positions
+    }
+
+    /// The scan as it was before it was remembered.
+    fn identifier_end_by_reading(source: &str, start: usize) -> Option<usize> {
+        let bytes = source.as_bytes();
+        if start >= bytes.len() || !is_ident_start(bytes[start]) {
+            return None;
+        }
+        let mut end = start + 1;
+        while end < bytes.len() && is_ident_continue(bytes[end]) {
+            end += 1;
+        }
+        Some(end)
+    }
+
+    /// The scan as it was before it was remembered.
+    fn attribute_suffix_closes_as_opener_by_reading(bytes: &[u8], start: usize) -> bool {
+        for (offset, byte) in bytes[start..].iter().enumerate() {
+            match byte {
+                b'\n' | b'\r' => return false,
+                b'}' => {
+                    let close = start + offset;
+                    return bytes.get(close + 1..close + 3) == Some(b"^(");
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// The escaper's opener recogniser as it was before its scans were
+    /// remembered.
+    fn registered_opener_len_by_reading(
+        source: &str,
+        registered_backends: &HashSet<String>,
+    ) -> Option<usize> {
+        let bytes = source.as_bytes();
+        if bytes.is_empty() || !(bytes[0].is_ascii_alphabetic() || bytes[0] == b'_') {
+            return None;
+        }
+        let mut position = 1;
+        while position < bytes.len()
+            && (bytes[position].is_ascii_alphanumeric() || bytes[position] == b'_')
+        {
+            position += 1;
+        }
+        if !registered_backends.contains(&source[..position]) {
+            return None;
+        }
+
+        if position < bytes.len() && bytes[position] == b'[' {
+            let mut end = position + 1;
+            if end < bytes.len() && bytes[end] == b'*' {
+                end += 1;
+            } else {
+                let digits_start = end;
+                while end < bytes.len() && bytes[end].is_ascii_digit() {
+                    end += 1;
+                }
+                if end == digits_start {
+                    return None;
+                }
+            }
+            if end < bytes.len() && bytes[end] == b']' {
+                position = end + 1;
+            }
+        }
+
+        if position < bytes.len() && bytes[position] == b'{' {
+            let mut end = position + 1;
+            while end < bytes.len() && bytes[end] != b'}' {
+                end += 1;
+            }
+            if end > position + 1 && end < bytes.len() && bytes[end] == b'}' {
+                position = end + 1;
+            }
+        }
+
+        source[position..].starts_with("^(").then_some(position + 2)
+    }
+
+    /// Ask the three remembered scans at `position` and compare each answer
+    /// with a fresh reading.
+    fn assert_scans_answer_as_fresh(
+        source: &str,
+        backends: &HashSet<String>,
+        parser: &mut Parser<'_>,
+        scan: &mut OpenerScan<'_>,
+        position: usize,
+        asked_after: &str,
+    ) {
+        assert_eq!(
+            parser.identifier_end(position),
+            identifier_end_by_reading(source, position),
+            "identifier at {position} of {source:?}, asked {asked_after}"
+        );
+        if position < source.len() {
+            assert_eq!(
+                parser.attribute_suffix_closes_as_opener(position),
+                attribute_suffix_closes_as_opener_by_reading(source.as_bytes(), position),
+                "attribute suffix at {position} of {source:?}, asked {asked_after}"
+            );
+        }
+        if source.is_char_boundary(position) {
+            assert_eq!(
+                scan.registered_opener_len(position),
+                registered_opener_len_by_reading(&source[position..], backends),
+                "opener at {position} of {source:?}, asked {asked_after}"
+            );
+        }
+    }
+
+    #[test]
+    fn remembered_scans_answer_as_a_fresh_reading_does() {
+        let backends = make_backends(&["O", "quote", "python", "py", "text"]);
+        for source in scan_cases() {
+            // Every position in rising, falling and scattered order. Falling
+            // order asks each position straight after the one above it, which
+            // is where a remembered range used one byte too early shows. A
+            // range wrongly widened by a later question shows only after
+            // three questions in the right order, so several scattered
+            // orders are asked, not one.
+            let rising = (0..=source.len()).collect::<Vec<_>>();
+            let falling = (0..=source.len()).rev().collect::<Vec<_>>();
+            let mut orders = vec![
+                ("in rising order".to_string(), rising),
+                ("in falling order".to_string(), falling),
+            ];
+            for shuffle in 0..8 {
+                orders.push((
+                    format!("in scattered order {shuffle}"),
+                    scattered_positions(&source, shuffle),
+                ));
+            }
+            for (order, positions) in orders {
+                let mut parser = Parser::new(&source, &backends);
+                let mut scan = OpenerScan::new(&source, &backends);
+                for position in positions {
+                    assert_scans_answer_as_fresh(
+                        &source,
+                        &backends,
+                        &mut parser,
+                        &mut scan,
+                        position,
+                        &order,
+                    );
+                }
+            }
+            // On short sources, every position straight after every other,
+            // each pair from nothing remembered: whatever one question
+            // leaves behind, the next is answered as if read afresh.
+            if source.len() <= 64 {
+                for first in 0..=source.len() {
+                    for second in 0..=source.len() {
+                        let mut parser = Parser::new(&source, &backends);
+                        let mut scan = OpenerScan::new(&source, &backends);
+                        assert_scans_answer_as_fresh(
+                            &source,
+                            &backends,
+                            &mut parser,
+                            &mut scan,
+                            first,
+                            "first",
+                        );
+                        assert_scans_answer_as_fresh(
+                            &source,
+                            &backends,
+                            &mut parser,
+                            &mut scan,
+                            second,
+                            &format!("after {first}"),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn escaped_text_is_the_same_with_remembered_scans() {
+        let backends = make_backends(&["O", "quote", "python", "py", "text"]);
+        for body in scan_cases() {
+            for closer in [")_html", ")_python[1]", ")_O{lazy}"] {
+                // The escaper as it was: every position read afresh.
+                let bytes = body.as_bytes();
+                let mut expected = String::new();
+                let mut position = 0;
+                while position < bytes.len() {
+                    if exact_escaped_closer_len_at(&body, position, closer).is_some() {
+                        expected.push('\\');
+                        expected.push_str(closer);
+                        position += closer.len();
+                    } else if let Some(length) =
+                        registered_opener_len_by_reading(&body[position..], &backends)
+                    {
+                        expected.push('\\');
+                        expected.push_str(&body[position..position + length]);
+                        position += length;
+                    } else if bytes[position] == b'$'
+                        && position + 1 < bytes.len()
+                        && is_ident_start(bytes[position + 1])
+                    {
+                        expected.push_str("\\$");
+                        position += 1;
+                    } else {
+                        let character = body[position..].chars().next().unwrap();
+                        expected.push(character);
+                        position += character.len_utf8();
+                    }
+                }
+                assert_eq!(
+                    escape_typed_body_literal(&body, closer, &backends),
+                    expected,
+                    "{body:?} inside {closer}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn syntax_that_starts_inside_a_word_is_still_found() {
+        // An opener or a call may start at any byte of a word, so a word
+        // cannot be stepped over once its first byte has started nothing.
+        // Each case is parsed as written and again after a word long enough
+        // for its scan to be remembered and reused at every later byte.
+        let backends = make_backends(&["O", "python", "py", "text"]);
+        let text = |text: String| ONode::RawText(text);
+        let python = || ONode::TypedExpr {
+            lang: "python".into(),
+            env_id: EPHEMERAL_ENV_ID,
+            attr: None,
+            body: vec![ONode::RawText("1".into())],
+        };
+        let call = |name: String| ONode::Call {
+            fn_name: name,
+            args: vec![ONode::VarRef("a".into())],
+        };
+        for word in [String::new(), "w".repeat(5000)] {
+            let cases = [
+                // The tag starts inside the word and the opener is found there.
+                (
+                    "xpython^(1)_python",
+                    vec![text(format!("{word}x")), python()],
+                ),
+                (
+                    "x_1python^(1)_python",
+                    vec![text(format!("{word}x_1")), python()],
+                ),
+                // The word does not end where the tag does: no opener.
+                (
+                    "pythonx^(1)_pythonx",
+                    vec![text(format!("{word}pythonx^(1)_pythonx"))],
+                ),
+                // A whole word before `(` is a call.
+                ("xfoo($a)", vec![call(format!("{word}xfoo"))]),
+                // A registered tag before `(` is not a call, but what is left
+                // of it one byte later is. After another word the tag is no
+                // longer a word of its own, and the whole word is the call.
+                (
+                    "python($a)",
+                    if word.is_empty() {
+                        vec![text("p".into()), call("ython".into())]
+                    } else {
+                        vec![call(format!("{word}python"))]
+                    },
+                ),
+            ];
+            for (source, expected) in cases {
+                let parsed = Parser::new(&format!("{word}{source}"), &backends)
+                    .parse()
+                    .unwrap();
+                assert!(
+                    parsed == expected,
+                    "{source:?} after a word of {} bytes parsed to {} nodes",
+                    word.len(),
+                    parsed.len()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_attribute_lists_keep_their_outcomes_when_they_repeat() {
+        let backends = make_backends(&["O", "python"]);
+        // Raw text: no `}` with `^(` after it closes the malformed lists on
+        // their line. The second list reuses the scan the first one made.
+        for source in [
+            "O{O{O{O{",
+            "O{a{ O{b{ x",
+            "O{a{ O{b{ } x",
+            "O{a{ O{b{ }^ (",
+            "O{a{ O{b{\n}^(x)_O",
+            "O{a{ O{b{\r}^(x)_O",
+        ] {
+            assert_eq!(
+                Parser::new(source, &backends).parse().unwrap(),
+                vec![ONode::RawText(source.into())],
+                "{source:?}"
+            );
+        }
+        // An error: the `}` that closes them on the same line has `^(` after it.
+        for source in ["O{a{b}^(x)_O", "O{a{ O{b{ }^(x)_O", "x O{a b{}^("] {
+            let error = Parser::new(source, &backends).parse().unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "Invalid character in block attribute list at line 1",
+                "{source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn columns_count_characters_wherever_the_line_and_the_samples_fall() {
+        let backends = make_backends(&["O", "python", "text"]);
+        // Characters of one to four bytes, lines longer than the distance
+        // between samples, and nodes that start and end on every residue of
+        // that distance.
+        let mut source = String::new();
+        for line in 0..12 {
+            for item in 0..40 {
+                source.push_str(["a", "\u{e9}", "\u{4e2d}", "\u{1F600}"][(line + item) % 4]);
+                source.push_str(&"-".repeat((line * 7 + item) % 5));
+                source.push_str("$v");
+                if item % 9 == 0 {
+                    source.push_str(" text^(\u{e9}\u{1F600})_text ");
+                }
+            }
+            source.push('\n');
+        }
+        for padding in 0..COLUMN_SAMPLE_BYTES {
+            // Shift everything by one byte at a time, and end the source on
+            // and off a sample.
+            let shifted = format!("{}{source}", "p".repeat(padding));
+            let document = Parser::new(&shifted, &backends)
+                .parse_with_origins()
+                .unwrap();
+            assert!(document.plan_origins().len() > 500);
+            let position = |byte: usize| {
+                let line_start = shifted[..byte].rfind('\n').map_or(0, |index| index + 1);
+                (
+                    shifted[..byte].matches('\n').count() + 1,
+                    shifted[line_start..byte].chars().count() + 1,
+                )
+            };
+            for span in document.plan_origins() {
+                assert_eq!(
+                    (span.start_line, span.start_column),
+                    position(span.start_byte),
+                    "start of {span:?} with {padding} bytes of padding"
+                );
+                assert_eq!(
+                    (span.end_line, span.end_column),
+                    position(span.end_byte),
+                    "end of {span:?} with {padding} bytes of padding"
+                );
+            }
+        }
+        // A source that ends exactly on a sample, with a node that ends there.
+        let exact = format!("{}$v", "\u{e9}".repeat(COLUMN_SAMPLE_BYTES - 1));
+        assert_eq!(exact.len() % COLUMN_SAMPLE_BYTES, 0);
+        let document = Parser::new(&exact, &backends).parse_with_origins().unwrap();
+        let last = document.plan_origins().last().unwrap();
+        assert_eq!(last.end_byte, exact.len());
+        assert_eq!(last.end_column, exact.chars().count() + 1);
     }
 }

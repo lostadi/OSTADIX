@@ -3,7 +3,8 @@
 use super::cie_raw_decoder::{self, RawCieObject, RawRecord, RawSpan, RegisterRule};
 use anyhow::{bail, Context, Result};
 use o_lang::ocore::native_machine_ir::{
-    ArtifactIdentity, DirectTailTarget, MachineBodyContract, SelectedInstructionInventory, SourceSpan,
+    ArtifactIdentity, DirectTailTarget, MachineBodyContract, SelectedInstructionInventory,
+    SourceSpan,
 };
 use o_lang::ocore::native_machine_verify::{
     self, CfiInitialCfa, CfiInitialCie, CfiRegisterRule, CfiRegisterState,
@@ -167,7 +168,6 @@ pub(crate) fn verify_source_cfi_from_original_fde(
     })
 }
 
-
 /// Caller-held original object and symbol selection. The body/source relation
 /// is externally selected; same-object ELF range consistency is checked here.
 #[derive(Debug, Clone, Serialize)]
@@ -194,7 +194,9 @@ pub(crate) fn verify_source_cfi_from_checked_original_function(
         fde_section_offset: locator.fde_section_offset,
     };
     let initial = initial_cie_from_object(object_functions.raw_object(), &selected_fde)?;
-    let source_program = native_machine_verify::verify_cfi_source_program_with_initial_cie(body, inventory, target, &initial)?;
+    let source_program = native_machine_verify::verify_cfi_source_program_with_initial_cie(
+        body, inventory, target, &initial,
+    )?;
     Ok((selected_fde, source_program))
 }
 
@@ -217,8 +219,14 @@ pub(crate) fn verify_source_cfi_from_checked_original_function_with_tail_targets
         fde_section_offset: locator.fde_section_offset,
     };
     let initial = initial_cie_from_object(object_functions.raw_object(), &selected_fde)?;
-    let source_program = native_machine_verify::verify_cfi_source_program_with_initial_cie_and_tail_targets(
-        body, inventory, target, &initial, tail_targets)?;
+    let source_program =
+        native_machine_verify::verify_cfi_source_program_with_initial_cie_and_tail_targets(
+            body,
+            inventory,
+            target,
+            &initial,
+            tail_targets,
+        )?;
     Ok((selected_fde, source_program))
 }
 

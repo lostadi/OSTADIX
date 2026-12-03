@@ -4301,8 +4301,10 @@ mod optional_deadline_tests {
     }
     #[test]
     fn explicit_zero_and_clock_overflow_remain_rejected() {
-        let mut limits = ExecutionLimits::default();
-        limits.wall_clock_timeout = Some(Duration::ZERO);
+        let limits = ExecutionLimits {
+            wall_clock_timeout: Some(Duration::ZERO),
+            ..ExecutionLimits::default()
+        };
         assert!(
             matches!(limits.validate(),Err(RouteExecutionError::Configuration{detail}) if detail.contains("greater than zero"))
         );

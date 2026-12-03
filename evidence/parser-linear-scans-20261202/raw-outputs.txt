@@ -1,0 +1,467 @@
+== a word of 40,000 bytes, the four probes, processor time in nanoseconds
+load 2.12 3.42 5.73
+old-debug bytes 40000 parse_ns 11552037115 origins_ns 11987298759 escape_ns 10607031541
+new2-debug bytes 40000 parse_ns 87381671 origins_ns 88893336 escape_ns 5348661
+old-release bytes 40000 parse_ns 889021729 origins_ns 889860367 escape_ns 800284476
+new2-release bytes 40000 parse_ns 6777302 origins_ns 7025266 escape_ns 376082
+
+== the optimised parser before the change on 1 MiB of one word, run to the end, one run
+load 3.05 3.36 3.67
+bytes 1048576 parse_ns 616286297768 origins_ns 608455837128 escape_ns 548822026585
+exit 0
+load 3.72 3.50 3.90
+
+== the same on 1 MiB of `O{` repeated
+load 3.05 3.36 3.67
+bytes 1048576 parse_ns 218644157073 origins_ns 221093743580 escape_ns 118212052183
+exit 0
+load 5.96 6.08 5.00
+
+== the two optimised parsers asked for a digest of everything they return on those two sources: when each run started and ended
+brace new2-release start 20:43:43
+brace new2-release exit 0 end 20:43:44
+brace old-release start 20:43:44
+brace old-release exit 0 end 20:56:16
+word new2-release start 20:56:16
+word new2-release exit 0 end 20:56:16
+word old-release start 20:56:16
+word old-release exit 0 end 22:09:53
+
+== that digest for 1 MiB of one word, the parser before the change
+f1db44f5a24470a4e8e0af31c7f520f98e99371d86b8681e32a97c604cb5e96a
+
+== the same, the parser after it
+f1db44f5a24470a4e8e0af31c7f520f98e99371d86b8681e32a97c604cb5e96a
+
+== that digest for 1 MiB of `O{` repeated, the parser before the change
+374608c48e78f9c1bcff307a5f2bd97425d7d1cb9e7bca59ba3392781ae337f6
+
+== the same, the parser after it
+374608c48e78f9c1bcff307a5f2bd97425d7d1cb9e7bca59ba3392781ae337f6
+
+== the comparison of the corpus bundles with the probes of the parser as it stands
+== probes
+1acf7a094f3ece56ab3a33ee77e4f993b62177553d285539c7271cf3e6c47e75  parse_probe-old-debug
+def0e82510d8caff3dd2c08165b5880f2cfcb78cafa6065b72524d0b40d24cd0  parse_probe-new2-debug
+14de4090ca6d2107e1543f9f8929e982a43e4c9c777d247ba0093b2a311e4362  parse_probe-old-release
+252a89c0b0b1767e0595261071287a2c94ae1cdc07a700e6638766f051adce02  parse_probe-new2-release
+== word of 40,000 bytes
+old-debug bytes 40000 parse_ns 12014348683 origins_ns 11980281477 escape_ns 13017704879
+new2-debug bytes 40000 parse_ns 104493581 origins_ns 111891348 escape_ns 8621080
+old-release bytes 40000 parse_ns 1156852679 origins_ns 1129599948 escape_ns 1063917270
+new2-release bytes 40000 parse_ns 13152547 origins_ns 13575344 escape_ns 648270
+== same results
+tracked sources 96 distinct-results 92 | differing: unoptimised old/new 0, optimised old/new 0, unoptimised old/optimised new 0 | sources 96 parse 94 refused 2 bytes 222373 longest 128950
+shapes sources 5250 distinct-results 5166 | differing: unoptimised old/new 0, optimised old/new 0, unoptimised old/optimised new 0 | sources 5250 parse 3528 refused 1722 bytes 5560288 longest 2522
+programs sources 120000 distinct-results 113832 | differing: unoptimised old/new 0, optimised old/new 0, unoptimised old/optimised new 0 | sources 120000 parse 60382 refused 59618 bytes 9419457 longest 663
+soup sources 300000 distinct-results 291911 | differing: unoptimised old/new 0, optimised old/new 0, unoptimised old/optimised new 0 | sources 300000 parse 41280 refused 258720 bytes 31860938 longest 352
+balanced sources 150000 distinct-results 109285 | differing: unoptimised old/new 0, optimised old/new 0, unoptimised old/optimised new 0 | sources 150000 parse 127997 refused 22003 bytes 9124611 longest 1446
+long-0 sources 438 distinct-results 438 | differing: optimised old/new 0 | sources 438 parse 286 refused 152 bytes 14356396 longest 32790
+long-1 sources 438 distinct-results 438 | differing: optimised old/new 0 | sources 438 parse 302 refused 136 bytes 14356418 longest 32790
+long-2 sources 437 distinct-results 437 | differing: optimised old/new 0 | sources 437 parse 297 refused 140 bytes 14323648 longest 32790
+long-3 sources 437 distinct-results 437 | differing: optimised old/new 0 | sources 437 parse 291 refused 146 bytes 14323640 longest 32790
+
+== before and after at 128 KiB, optimised (old: one run; new: the fastest of five)
+{
+ "bytes": 131072,
+ "timeout_seconds": 300.0,
+ "load_average": [
+  2.11572265625,
+  3.6884765625,
+  4.96142578125
+ ],
+ "shapes": [
+  {
+   "name": "top/0",
+   "context": "top",
+   "unit": "a",
+   "bytes": 131072,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.25,
+    "parse_ms": 21.94,
+    "origins_ms": 22.99,
+    "escape_ms": 1.2
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 27.05,
+    "parse_ms": 9350.18,
+    "origins_ms": 9254.74,
+    "escape_ms": 8409.56
+   }
+  },
+  {
+   "name": "top/11",
+   "context": "top",
+   "unit": "O{",
+   "bytes": 131072,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.1,
+    "parse_ms": 8.37,
+    "origins_ms": 9.04,
+    "escape_ms": 2.54
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 7.48,
+    "parse_ms": 2867.48,
+    "origins_ms": 2839.34,
+    "escape_ms": 1766.27
+   }
+  },
+  {
+   "name": "top/24",
+   "context": "top",
+   "unit": "O[1]{",
+   "bytes": 131070,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.08,
+    "parse_ms": 6.42,
+    "origins_ms": 7.18,
+    "escape_ms": 1.68
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 2.98,
+    "parse_ms": 1137.53,
+    "origins_ms": 1130.16,
+    "escape_ms": 706.52
+   }
+  },
+  {
+   "name": "top/26",
+   "context": "top",
+   "unit": "py{",
+   "bytes": 131070,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.12,
+    "parse_ms": 10.31,
+    "origins_ms": 10.94,
+    "escape_ms": 2.95
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 5.23,
+    "parse_ms": 2036.75,
+    "origins_ms": 2047.75,
+    "escape_ms": 1144.41
+   }
+  },
+  {
+   "name": "top/27",
+   "context": "top",
+   "unit": "python{x",
+   "bytes": 131072,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.22,
+    "parse_ms": 19.8,
+    "origins_ms": 20.55,
+    "escape_ms": 3.24
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 1.96,
+    "parse_ms": 765.85,
+    "origins_ms": 756.29,
+    "escape_ms": 431.73
+   }
+  },
+  {
+   "name": "O/9",
+   "context": "O",
+   "unit": "xpython",
+   "bytes": 131074,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.25,
+    "parse_ms": 23.32,
+    "origins_ms": 24.35,
+    "escape_ms": 1.24
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 27.07,
+    "parse_ms": 9377.29,
+    "origins_ms": 9280.3,
+    "escape_ms": 8405.79
+   }
+  },
+  {
+   "name": "python/0",
+   "context": "python",
+   "unit": "a",
+   "bytes": 131088,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.23,
+    "parse_ms": 21.24,
+    "origins_ms": 22.39,
+    "escape_ms": 1.2
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 8.56,
+    "parse_ms": 22.09,
+    "origins_ms": 22.53,
+    "escape_ms": 8506.99
+   }
+  },
+  {
+   "name": "python/13",
+   "context": "python",
+   "unit": "O{a,",
+   "bytes": 131088,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.12,
+    "parse_ms": 10.06,
+    "origins_ms": 10.76,
+    "escape_ms": 2.49
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 3.78,
+    "parse_ms": 1448.71,
+    "origins_ms": 1454.35,
+    "escape_ms": 878.47
+   }
+  },
+  {
+   "name": "top/40",
+   "context": "top",
+   "unit": "$a ",
+   "bytes": 131070,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.13,
+    "parse_ms": 4.76,
+    "origins_ms": 13.53,
+    "escape_ms": 1.84
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 0.63,
+    "parse_ms": 8.69,
+    "origins_ms": 614.3,
+    "escape_ms": 1.68
+   }
+  },
+  {
+   "name": "text/93",
+   "context": "text",
+   "unit": "O^(1)_O ",
+   "bytes": 131084,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.41,
+    "parse_ms": 36.38,
+    "origins_ms": 41.35,
+    "escape_ms": 1.72
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 0.47,
+    "parse_ms": 39.22,
+    "origins_ms": 426.27,
+    "escape_ms": 1.75
+   }
+  },
+  {
+   "name": "top/124",
+   "context": "top",
+   "unit": "text^(\u00e9)_text ",
+   "bytes": 131070,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.25,
+    "parse_ms": 22.38,
+    "origins_ms": 24.67,
+    "escape_ms": 1.68
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 0.26,
+    "parse_ms": 22.68,
+    "origins_ms": 232.35,
+    "escape_ms": 1.79
+   }
+  },
+  {
+   "name": "top/69",
+   "context": "top",
+   "unit": "let a = text^(v)_text\n",
+   "bytes": 131054,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.21,
+    "parse_ms": 15.55,
+    "origins_ms": 21.73,
+    "escape_ms": 2.12
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 0.05,
+    "parse_ms": 18.79,
+    "origins_ms": 22.57,
+    "escape_ms": 2.08
+   }
+  },
+  {
+   "name": "unclosed-O/52",
+   "context": "unclosed-O",
+   "unit": "\\a",
+   "bytes": 131075,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.25,
+    "parse_ms": 22.44,
+    "origins_ms": 23.83,
+    "escape_ms": 2.21
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 0.06,
+    "parse_ms": 25.54,
+    "origins_ms": 24.98,
+    "escape_ms": 2.39
+   }
+  },
+  {
+   "name": "quote/5",
+   "context": "quote",
+   "unit": "O",
+   "bytes": 131086,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.24,
+    "parse_ms": 22.0,
+    "origins_ms": 23.37,
+    "escape_ms": 1.13
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 26.93,
+    "parse_ms": 9231.07,
+    "origins_ms": 9321.87,
+    "escape_ms": 8372.22
+   }
+  }
+ ]
+}
+
+== before and after at 1 MiB, optimised (old: one run with a limit of 300 s over its three entry points; new: the fastest of three)
+{
+ "bytes": 1048576,
+ "timeout_seconds": 300.0,
+ "load_average": [
+  1.60009765625,
+  2.10986328125,
+  3.44482421875
+ ],
+ "shapes": [
+  {
+   "name": "top/0",
+   "context": "top",
+   "unit": "a",
+   "bytes": 1048576,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 1.09,
+    "parse_ms": 173.01,
+    "origins_ms": 177.36,
+    "escape_ms": 9.71
+   },
+   "old": {
+    "status": "not finished",
+    "limit_seconds": 300.0
+   }
+  },
+  {
+   "name": "top/11",
+   "context": "top",
+   "unit": "O{",
+   "bytes": 1048576,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.54,
+    "parse_ms": 75.61,
+    "origins_ms": 81.09,
+    "escape_ms": 20.44
+   },
+   "old": {
+    "status": "not finished",
+    "limit_seconds": 300.0
+   }
+  },
+  {
+   "name": "top/40",
+   "context": "top",
+   "unit": "$a ",
+   "bytes": 1048575,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 0.59,
+    "parse_ms": 63.19,
+    "origins_ms": 115.83,
+    "escape_ms": 13.78
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 36.57,
+    "parse_ms": 64.8,
+    "origins_ms": 36479.56,
+    "escape_ms": 13.61
+   }
+  }
+ ]
+}
+
+== one of the seven shapes before and after at 1 MiB
+{
+ "bytes": 1048576,
+ "timeout_seconds": 300.0,
+ "load_average": [
+  2.546875,
+  2.72802734375,
+  3.22265625
+ ],
+ "shapes": [
+  {
+   "name": "review/1",
+   "context": "lets-127",
+   "unit": "$a\n",
+   "bytes": 1050607,
+   "new": {
+    "status": "ok",
+    "elapsed_seconds": 2.37,
+    "parse_ms": 66.6,
+    "origins_ms": 698.48,
+    "escape_ms": 15.43
+   },
+   "old": {
+    "status": "ok",
+    "elapsed_seconds": 0.75,
+    "parse_ms": 73.86,
+    "origins_ms": 651.41,
+    "escape_ms": 14.78
+   }
+  }
+ ]
+}
+
+== the time test in the project's continuous integration
+The time test in the project's continuous integration, job "Rust semantic and reproducibility tests" (cargo test, unoptimised).
+
+run https://github.com/lostadi/OSTADIX/actions/runs/47013642442  commit 9dde44ead4e16818f396f8c88e1c05a648a6d746  (the test's first form)
+  test parser::tests::time_to_parse_and_escape_grows_in_step_with_the_source ... ok
+  test result: ok. 1975 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 49.01s
+
+run https://github.com/lostadi/OSTADIX/actions/runs/47023488147  commit 4cea660d11baadc9c390e89e7a98b959b718de06  (the test as it stands)
+  test parser::tests::time_to_parse_and_escape_grows_in_step_with_the_source ... ok
+  test result: ok. 1975 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 34.78s
+

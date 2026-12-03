@@ -3414,6 +3414,37 @@ being mistaken for O syntax.</p>
 <p>The parser recognizes backslash escapes for literal O openers, closers, and
 splices. Inside a Bash block, write <code>\$PATH</code> when you want the backend to
 receive the literal shell expression <code>$PATH</code> rather than an O-level splice.</p>
+<p>Typed expressions and calls may nest inside one another at most 128 levels
+deep. A typed expression inside a typed expression is two levels, and so is a
+call inside a call or one inside the other; a <code>let</code> adds no level. A deeper
+source is refused with a parse error that names the line. The bound exists
+because the parser and the passes that walk its tree descend once per level:
+without it, a small source nested several hundred to about ten thousand
+levels deep, depending on the build, the thread and the shape, overflowed the
+stack and aborted the process instead of reporting an error. The bound covers
+nesting in one
+source text. It does not bound how deeply a running program re-enters the
+evaluator.</p>
+<p>The parser&#39;s work grows in step with the length of the source. An opener or a
+call may start at any byte of a word, and a malformed attribute list is an
+error only when a <code>}</code> with <code>^(</code> after it closes the list on its own line, so
+the parser has something to ask at every byte. It keeps the answer for the
+word and for the attribute list it last read, and so does not read either
+again from each of its bytes; it still compares each byte that could start a
+tag with the registered tags. Before it kept those answers, a source of one
+long word, or of <code>O{</code> repeated along a line, cost the square of its length: an
+optimised build took about 10 minutes to parse 1 MiB of one word. Recording
+source positions along one long line, and escaping literal text for the linker
+and the fabric coordinator, grew the same way and are changed in the same way.
+Of the author&#39;s 1,750 shapes and a reviewer&#39;s 189, measured at 1 MiB with the
+parser as it stands, an optimised build parsed the slowest in 0.44 s of
+processor time, and in 0.79 s when recording source positions. The shapes
+whose cost for each byte rose by half or more between 64 KiB and 1 MiB were
+measured on to 8 MiB: one seemed to rise as much again and did not when
+measured again, and the others rose by at most 22 per cent. The
+<a href="../evidence/parser-linear-scans-20261202/README.md">measurements</a> say what
+that does and does not establish. Parsing has no time limit of its own;
+whatever limits the size of the source is what bounds it.</p>
 <h4>Aliases</h4>
 <table>
 <thead>

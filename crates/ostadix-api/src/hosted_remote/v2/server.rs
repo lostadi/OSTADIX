@@ -10,7 +10,7 @@ use thiserror::Error;
 use super::super::fabric::{serve_fabric_stream_v1, FabricAttemptProviderV1};
 use super::super::mesh::{serve_mesh_stream, serve_mesh_stream_v2, MeshNodeRuntime};
 use super::super::node::{serve_v1_stream, HostedNodeRuntime};
-use super::super::protocol::{read_hosted_frame, write_hosted_frame};
+use super::super::protocol::{read_hosted_frame, write_hosted_frame, write_hosted_response};
 use super::super::tls::{
     accept_mutual_tls_versioned, accept_mutual_tls_with_execution_fabric_v1,
     build_dual_server_config, build_dual_server_config_with_execution_fabric_v1,
@@ -671,7 +671,15 @@ fn serve_dual_connection(
                 }
             };
             let response = v2_runtime.handle_request(&principal, request);
-            write_hosted_frame(&mut stream, &response).context("failed to write hosted V2 response")
+            let withheld =
+                write_hosted_response(&mut stream, &response, |text| HostedResponseV2::Error {
+                    error: HostedProtocolErrorV2::new("response-unframeable", text, false),
+                })
+                .context("failed to write hosted V2 response")?;
+            if let Some(refusal) = withheld {
+                eprintln!("o-node: answered response-unframeable: {refusal}");
+            }
+            Ok(())
         }
         HostedTlsProtocol::MeshV1 => {
             let runtime = mesh_runtime
@@ -722,7 +730,15 @@ fn serve_dual_connection_with_execution_fabric_v1(
                 }
             };
             let response = v2_runtime.handle_request(&principal, request);
-            write_hosted_frame(&mut stream, &response).context("failed to write hosted V2 response")
+            let withheld =
+                write_hosted_response(&mut stream, &response, |text| HostedResponseV2::Error {
+                    error: HostedProtocolErrorV2::new("response-unframeable", text, false),
+                })
+                .context("failed to write hosted V2 response")?;
+            if let Some(refusal) = withheld {
+                eprintln!("o-node: answered response-unframeable: {refusal}");
+            }
+            Ok(())
         }
         HostedTlsRouteV1::Hosted(HostedTlsProtocol::MeshV1) => {
             let runtime = mesh_runtime
@@ -760,7 +776,7 @@ mod tests {
     use crate::hosted_remote::fabric::FabricAttemptProviderConfigV1;
     use crate::hosted_remote::tls::{
         test_server_tls_identity, EXECUTION_FABRIC_TLS_ALPN_V1, HOSTED_TLS_ALPN_MESH_V1,
-        HOSTED_TLS_ALPN_V1, HOSTED_TLS_ALPN_V2,
+        HOSTED_TLS_ALPN_MESH_V2, HOSTED_TLS_ALPN_V1, HOSTED_TLS_ALPN_V2,
     };
     use crate::hosted_remote::v2::{
         DenyAllPlacementAuthorizerV2, DurableSessionStoreV2, HostedNodeSignerV2,
@@ -862,6 +878,7 @@ mod tests {
             with_mesh.alpn_protocols,
             vec![
                 EXECUTION_FABRIC_TLS_ALPN_V1.to_vec(),
+                HOSTED_TLS_ALPN_MESH_V2.to_vec(),
                 HOSTED_TLS_ALPN_MESH_V1.to_vec(),
                 HOSTED_TLS_ALPN_V2.to_vec(),
                 HOSTED_TLS_ALPN_V1.to_vec(),

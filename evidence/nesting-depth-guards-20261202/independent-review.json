@@ -1,0 +1,424 @@
+{
+  "schema": "ostadix.independent-review/v1",
+  "recorded": "2026-12-02",
+  "subject": "Nesting bounds in the O source parser (crates/ostadix-api/src/parser.rs), in hosted frames (crates/ostadix-api/src/hosted_remote/protocol.rs) and in the canonical encoder's depth check (crates/ostadix-api/src/canonical_cbor.rs), with their tests and documentation",
+  "how": "Rounds 1 to 3 each used two separate reviewer sessions with different instructions, and round 4 one. They were given the uncommitted diff, test binaries of the code before and after the change with measurement probes, a driver that runs one probe in a child process under memory and core-dump limits, and the measurement files. They were not given a conclusion and could not edit the worktree.",
+  "rounds": [
+    {
+      "round": 1,
+      "reviewed": {
+        "base": "652367f4",
+        "state": "first version of the change: the two bounds, the value bound, the unbounded reader for the durable store, tests and documentation"
+      },
+      "outcome": "One reviewer: do not merge. One reviewer: merge after fixes. The reviewer looking for inputs that still abort found three paths through which a peer's program or source still aborts or stalls a hosted node. All three were present before the change, and the first contradicted what the change's documentation said. The reviewer looking for legitimate input now refused found one major problem in how an unframeable response is handled and several inaccurate statements. The change was revised: the documentation now claims only what the change does and lists the remaining paths as open, a server answers an unframeable response with an error, and the tests pin each bound on both sides.",
+      "reviewers": [
+        {
+          "lens": "inputs that still abort, hang or exhaust memory",
+          "verdict": "do not merge",
+          "summary": "The parser part holds: every recursive path goes through the new counter, both counted functions restore it on success and on error, and both entry points reset it. Unterminated openers, a megabyte of siblings and a late refusal were refused or parsed within seconds. The frame reader holds at 128 levels. Other decoders of peer bytes were already bounded: the execution-fabric codecs at 64 levels, and pairing and LAN discovery through a JSON parser with its own limit of 128. Margins at the bound, measured on the whole hosted path: every source shape completes on a 1 MiB stack and the costliest fails at 768 KiB; a response at the deepest value the writer accepts decodes on 1.25 MiB and fails at 1 MiB.",
+          "findings": [
+            {
+              "severity": "blocker",
+              "title": "A returned value about 105 lists deep still aborts the hosted node; the value bound is never reached",
+              "detail": "In an unoptimised build on a 2 MiB thread, a Python block returning a list nested 100 deep settled as result-encoding-failed, and 105 or more aborted the process before the result check. From about 400 levels the thread that reads backend frames overflows in its unbounded decode. Both happen before the change too. The change's documentation said such a value settles as a failed operation.",
+              "resolution": "Partly fixed after round 2. A second reviewer traced the overflow at 110 and 200 lists with a debugger: it was inside the result check, which lowered the whole value before checking its depth, as the code before the change also did. The check now measures depth first. Measured afterwards through the hosted node path with the final bounds: lists from 28 to 233 deep and dicts from 28 to 191 settle as result-encoding-failed; lists from 234 to 300 and dicts from 192 abort in the thread that reads backend frames, which decodes without a depth bound. That remaining abort is open item 1 in the README. Closing it needs a bound on how deeply a value from a backend may nest, which would refuse values that work locally today, or sized stacks on every thread that handles a value. That choice was not made here."
+            },
+            {
+              "severity": "blocker",
+              "title": "Recursive O.eval through Python aborts a hosted node with a 735-byte source",
+              "detail": "Each O.eval re-enters the evaluator on the same thread and parses afresh, so the source bound does not limit it. Thirty levels overflowed a 2 MiB stack. Present before the change. The reviewer did not check whether a backend can already stop the node by other means.",
+              "resolution": "Not fixed. Recorded as open item 2. Not reproduced by the author."
+            },
+            {
+              "severity": "major",
+              "title": "The parser is quadratic on long identifiers and on a repeated tag followed by a brace",
+              "detail": "A 1 MiB source of either kind did not finish in 300 seconds in an unoptimised build, and no deadline applies while a node parses. Present before the change.",
+              "resolution": "Not fixed. Recorded as open item 3. Reproduced by the author for one identifier: 0.8 s at 10,000 bytes and 12 s at 40,000."
+            },
+            {
+              "severity": "minor",
+              "title": "Recording source positions is quadratic in line length",
+              "resolution": "Not fixed. Recorded as open item 4. Measured by the reviewer on the local error path only."
+            },
+            {
+              "severity": "note",
+              "title": "Stack margin at the bound: parser and evaluator about 2 to 2.7, frame reader about 1.6 to 2 and thin",
+              "detail": "Measured on the whole hosted path for the source bound and on V1 list, sequence, object, map, scope and set values for the frame bound of 128. The reviewer warned that any message type costing more stack for each level would erase the frame margin, and suggested explicit stack sizes for connection and backend-reader threads.",
+              "resolution": "Superseded by round 3, which found such a type. The frame bound was lowered to 64. Explicit stack sizes were not introduced."
+            },
+            {
+              "severity": "note",
+              "title": "A wide 2 MiB frame costs up to about 456 MiB and 1.3 s to decode; the item limit never binds",
+              "resolution": "Not changed. A real item budget could refuse a large flat value that is returned today. Recorded as open item 5."
+            },
+            {
+              "severity": "note",
+              "title": "The backend wire is not a local input on a hosted node",
+              "detail": "The author had classed the decoder of backend frames as local and left it unbounded. What a backend sends is produced by the peer's program.",
+              "resolution": "Accepted. The README states it under open item 7 and ties it to item 1."
+            },
+            {
+              "severity": "note",
+              "title": "The O-core compiler's parser aborts on 100,000 nested parentheses or unary operators; no path from a peer reaches it",
+              "resolution": "Not changed. Recorded as open item 6."
+            },
+            {
+              "severity": "note",
+              "title": "One reviewer run used a core limit of 0 instead of 1 and may have produced a core dump",
+              "resolution": "Checked: no new crash report was written."
+            }
+          ]
+        },
+        {
+          "lens": "legitimate input now refused, and whether the change's statements are true",
+          "verdict": "merge after fixes",
+          "summary": "No tracked O source is refused: the deepest nests five levels, and no generator in the repository nests its output mechanically. The parser counts what the documentation describes on both sides of the bound, including quote bodies, escaped openers and text that only looks like an opener. For inputs within the bounds the encoding is byte-identical. Every read of peer bytes uses the bounded reader and every read of the durable store the unbounded one; the journal's append path does not go through the bounded writer, so a node cannot fail to persist an outcome; the first entry of a newly installed session is written through it. The value bound is where behaviour changes.",
+          "findings": [
+            {
+              "severity": "major",
+              "title": "A session outcome stored before the upgrade and nested past the value bound can no longer be served, and the client gets no error",
+              "detail": "The store reads it back without a bound, and every response embedding it is then refused by the bounded writer. The server returned on the write error without sending anything, which a V2 client reports as an ambiguous failure.",
+              "resolution": "Applied in part. A server whose response cannot be framed now answers with the error response-unframeable, in the V1 node, the V2 server and the mesh server, with a test. The stored outcome itself still cannot be sent until the bound is raised; the documentation says so."
+            },
+            {
+              "severity": "minor",
+              "title": "The value bound refuses results that worked in optimised builds and that work locally",
+              "detail": "Before the change an optimised reader decoded a valid response with 808 nested lists, 635 maps or 432 maps with non-string keys on a 2 MiB stack. Locally a Python list nested 200 deep still returns.",
+              "resolution": "Bound unchanged; the cost is now stated in the changelog, the hosted placement document and the README. Raising the bound needs the lift to use less stack for each level or every thread that handles a value to have a sized stack."
+            },
+            {
+              "severity": "minor",
+              "title": "About 55 containers was overstated for maps with non-string keys and for costly leaves",
+              "resolution": "Applied, then superseded: with the final bounds the figures are 27 lists or string-keyed maps and 18 maps with other keys, pinned by a test together with 26 lists around a float."
+            },
+            {
+              "severity": "minor",
+              "title": "The changelog's 'some thousands of levels' overstated the depth that crashed",
+              "resolution": "Applied. It now says several hundred to a few thousand levels, depending on the build and the thread. The wording was changed again after rounds 2 and 3."
+            },
+            {
+              "severity": "minor",
+              "title": "Mixed versions: a reader on the new code refuses a deep result from a node on the old code",
+              "resolution": "Documented. A V2 client still reports it as an ambiguous failure; that mapping was not changed."
+            },
+            {
+              "severity": "note",
+              "title": "The V2 client labels a local refusal to encode as possibly partially delivered",
+              "resolution": "Not changed. The same was already true of the byte-size refusal."
+            },
+            {
+              "severity": "minor",
+              "title": "Tests left some bounds unpinned and some paths unexercised",
+              "resolution": "Applied in part. Added: the three constants asserted as numbers; the writer and reader at 128 and 129 levels; maps of both kinds and a float leaf at the value bound; the node test run on an explicit 2 MiB thread; the result check tested through an extracted function. Not added: a test of the V2 response envelope, which the reviewer measured at five levels around the value, and a store-level test with a deep stored frame. Superseded in part by round 3, which added a test pinning the V2 commit response at five levels around its value."
+            },
+            {
+              "severity": "note",
+              "title": "A code splice builds a call node that the bound does not count",
+              "resolution": "Stated in the constant's description. It can add one level and cannot contain anything."
+            }
+          ]
+        }
+      ],
+      "not_checked": [
+        "Optimised builds of the changed code.",
+        "The hosted V2 runtime, mesh and fabric execution paths with nested returns or recursive callbacks; only the V1 path and the local command were run.",
+        "Lifting frames into V2, mesh and fabric message types at the bound; only V1 response types were measured.",
+        "Several simultaneous hostile connections against a real listener over TLS.",
+        "The Python and C17 editions' parsers.",
+        "Whether a backend can already stop a node by other means, which bears on how severe the open aborts are.",
+        "The upgrade scenario end to end: a store holding a deep outcome, then a status request after the upgrade. It was traced by reading the code only.",
+        "Top-level integration tests and the full library suite beyond the touched modules."
+      ]
+    },
+    {
+      "round": 2,
+      "reviewed": {
+        "base": "652367f4",
+        "state": "the revision after round 1: corrected documentation, an error answer for an unframeable response, tests pinning each bound"
+      },
+      "outcome": "One reviewer: merge. One reviewer: merge after fixes, with one major finding. The explanation the documentation gave for the remaining deep-value abort was wrong, and the real cause was inside the change. It was fixed, and the other findings were applied or recorded.",
+      "reviewers": [
+        {
+          "lens": "the code of the revision",
+          "verdict": "merge",
+          "summary": "The writer's depth walk counts levels exactly as the bounded decoder does. An answer within the bounds is written with the same bytes as before. The extracted result check is the former inline logic, moved unchanged. The parser's counter is balanced on every path: the refusal happens before the count is raised, and errors in the body, in validation and after a call's commit point all pass through the decrement. Every read of peer bytes uses the bounded reader, the three durable-store reads use the unbounded one, and nothing else in the store changed. The substitute error is always framable. The tests of the touched modules pass (41 parser, 9 protocol, 8 node, 189 hosted).",
+          "findings": [
+            {
+              "severity": "minor",
+              "title": "The node no longer logs when it substitutes the error",
+              "resolution": "Applied. The function returns the refusal when it wrote the substitute, and each server prints it. If the substitute cannot be written either, the error carries the original refusal."
+            },
+            {
+              "severity": "minor",
+              "title": "Clients report the new error as a rejected request although the request had been handled",
+              "resolution": "Applied in the text only: the error message now begins by saying the request was handled and that its outcome is not reported. Clients still print it under their rejection wording. The reviewer showed that octl session_open treats a server error like an ambiguous failure and that the mesh client does not take it as proof that nothing started; other callers were not checked."
+            },
+            {
+              "severity": "minor",
+              "title": "No test covers the four call sites of the new write path or the three store reads",
+              "resolution": "Not added. Each is a single call the reviewer checked by reading. Recorded in the README."
+            },
+            {
+              "severity": "note",
+              "title": "The 16-level allowance around a value is tested for V1 only; V2 was counted from the types at five levels",
+              "resolution": "Recorded in the README."
+            },
+            {
+              "severity": "note",
+              "title": "A backend checkpoint in a migration is now subject to the frame bound",
+              "resolution": "Stated in the README. The backends in the repository produce flat checkpoints."
+            },
+            {
+              "severity": "note",
+              "title": "The V2 client labels a request it refused to encode as possibly partly delivered",
+              "resolution": "Not changed. Recorded in the README."
+            },
+            {
+              "severity": "note",
+              "title": "The substitute error is always framable; a size refusal tells the peer the exact length of the response it was entitled to",
+              "resolution": "Not changed."
+            },
+            {
+              "severity": "note",
+              "title": "How each assertion responds to its guard being removed or moved, judged by reading",
+              "detail": "The test of the result check calls it directly, so it would still pass if the operation path stopped calling it, and the V2 runtime's use of the same check has no test.",
+              "resolution": "Not changed. Recorded in the README."
+            }
+          ]
+        },
+        {
+          "lens": "whether everything the change says is true",
+          "verdict": "merge after fixes",
+          "summary": "The arithmetic checks out: 212 encoded levels for 104 lists and 204 for 100 maps in a V1 response, which puts the value at depth 3; 128 of 204 is five eighths and 204 over 128 is 1.6; 128 of 285 is under half; 55, 37 and 54 follow from the value bound. The HTML exports match their sources. The probe patch applies to the code before the change, and the driver uses only the standard library. No local path, user or host name, address or tool name appears in any added line.",
+          "findings": [
+            {
+              "severity": "major",
+              "title": "The stated cause of the remaining deep-value abort was wrong: the change's own result check overflowed",
+              "detail": "Traced with a debugger at 110 and 200 nested Python lists on the hosted V1 path: the stack overflowed in the lowering of the value to a wire value, which the result check ran before its depth walk. Decoding and lifting the value had already succeeded. The documentation blamed the decoding and lifting.",
+              "resolution": "Fixed. The check now refuses a deep message before lowering it, using a serializer that only follows nesting and stops one level past the bound. A test compares that serializer's depth with the lowered value's for every way a message can lower, and another refuses values nested 100,000 deep on a 2 MiB stack. The documentation was rewritten around measurements taken afterwards; see the resolution of the first round-1 finding for the final figures."
+            },
+            {
+              "severity": "minor",
+              "title": "The author's reproduction of the deep-value abort used the local command, not the hosted path",
+              "resolution": "Corrected. The README and the measurements say which runs used the local command, and the hosted path is now measured directly."
+            },
+            {
+              "severity": "minor",
+              "title": "Some numbers had no retained measurement or were broader than what was measured",
+              "resolution": "Applied. The nested-call figure now cites the retained 300,000-call run; the 200-list local figure is attributed to the reviewer with its stack; the text says 92 of the 93 tracked sources parse and names the one that must not; the changelog says tracked source. The measurements say which rows were kept only as summaries."
+            },
+            {
+              "severity": "minor",
+              "title": "'Several hundred to a few thousand levels' understated the deepest measured case",
+              "resolution": "Applied. It now says several hundred to about ten thousand, depending on the build, the thread and the shape."
+            },
+            {
+              "severity": "minor",
+              "title": "'A leaf spends one to three levels' is wrong for complex numbers",
+              "resolution": "Applied. The text says a leaf spends at least one level, a float three and a complex number four, and the parser's comment says costliest shape measured."
+            },
+            {
+              "severity": "minor",
+              "title": "The list of open items left out details and attributions from round 1",
+              "resolution": "Applied. The fabric callers of the position-recording function, the standalone measurement of wide frames, the live-system decoders, the points left unchanged from the refusal review, and the unmeasured V2, mesh and fabric lift are now in the README. The statement about journal writes in this file was corrected."
+            },
+            {
+              "severity": "note",
+              "title": "The README did not say how to run the probes",
+              "resolution": "Applied."
+            }
+          ]
+        }
+      ],
+      "not_checked": [
+        "Optimised builds of the changed code.",
+        "Mutation runs of the tests; their sensitivity was judged by reading.",
+        "Whether the test binary reviewed was built from exactly the reviewed tree; only modification times were compared.",
+        "Interoperation with peers built before the change.",
+        "What the first journal entry of a newly installed session, which is written through the bounded writer, can contain.",
+        "Pairing and LAN discovery, which rely on the JSON parser's own depth limit.",
+        "How the mesh poll loop handles the new error on a status poll."
+      ]
+    },
+    {
+      "round": 3,
+      "reviewed": {
+        "base": "652367f4",
+        "state": "the revision after round 2: depth measured before lowering, the unframeable-response answer logged and reworded, frame bound still 128"
+      },
+      "outcome": "Both reviewers: merge after fixes. One major finding: the frame bound of 128 had been calibrated on lists and was not safe for the costliest value shape. The bound was lowered to 64 and every value shape is now tested at the bound. The other findings were applied or recorded.",
+      "reviewers": [
+        {
+          "lens": "the depth-counting serializer",
+          "verdict": "merge after fixes",
+          "summary": "No case was found where the serializer under-counts: it agreed exactly with the depth of the lowered value on every hand-built shape, covering each serializer method, all four enum taggings, flattening, skipped fields, byte strings and every container and leaf kind of the value type, and on 20,000 randomly mixed value trees built from 14 variant kinds; the random run did not include thunk, capability, snapshot, system, blob or expression values. A bisection through the hosted node path gave returned lists settling up to 233 deep and dicts up to 191, with deeper ones aborting in the thread that reads backend frames and never in the thread running the operation. The unframeable-response answer is correct at all four call sites.",
+          "findings": [
+            {
+              "severity": "major",
+              "title": "A chain of request values that the check accepts overflows a 2 MiB thread in an unoptimised build; the documented margin held only for lists",
+              "detail": "A request value holds its source directly and spends one encoded level for each value, where a list spends two. At the value bound of 112 a chain of 111 needed about 2,075 KiB to lower, and at the frame bound of 128 about 2,367 KiB, measured on a standalone copy of the codec in an unoptimised build; an optimised build needed 79 and 87 KiB. Refusing such a chain past the bound needed 1,485 and 1,696 KiB, a margin of 1.4 and 1.2 on 2 MiB. The reviewer traced how the shape can be produced: the shared shim helper returns any record with a string tag as it is, and the Rust, Lisp, Mathematica and Nix shims use it. No program was run through a shim to show it. The reviewer offered three fixes: explicit stack sizes for the threads involved, counting serialize frames against a second budget, or lowering the bounds and measuring again on this shape.",
+              "resolution": "Fixed by the third option. Confirmed on the library: 124 request values in a response needed 2,560 KiB to read. The frame bound is now 64 and the value bound 56. At the new bound the costliest shape reads and writes on 1,152 KiB. A test writes, reads and validates the deepest chain of each of the sixteen value variants that can hold a value, on a 2 MiB thread, and its sorting of the variants has no wildcard arm. Explicit stack sizes and a second budget were not introduced."
+            },
+            {
+              "severity": "note",
+              "title": "The serializer's own stack can grow with the message for two shapes",
+              "detail": "A type that recurses without opening an array or object, and a struct or tuple variant that serde buffers inside an internally tagged newtype variant or under flattening. No type in the repository has either shape.",
+              "resolution": "The description of the check was qualified, and the README records it."
+            },
+            {
+              "severity": "note",
+              "title": "The second depth check, after lowering, is not redundant",
+              "detail": "It decides for a type whose serialization is not a function of its value.",
+              "resolution": "Kept, with a comment saying so."
+            },
+            {
+              "severity": "note",
+              "title": "One placement-protocol record clones its entries before serializing them",
+              "resolution": "Not changed. Recorded in the README; whether it can be deep or reaches a hosted frame was not established."
+            },
+            {
+              "severity": "note",
+              "title": "Cases where the serializer passes and lowering fails, and over-counting of duplicate map keys",
+              "resolution": "Harmless; not changed."
+            },
+            {
+              "severity": "note",
+              "title": "The author's tests of the serializer covered single shapes and refusal only",
+              "resolution": "Applied in part: the refusal test now includes request values, and the all-variants test encodes at the bound. A randomized agreement test was not added; the reviewer's own run is described above."
+            }
+          ]
+        },
+        {
+          "lens": "whether everything the change says is true",
+          "verdict": "merge after fixes",
+          "summary": "The code does what its text says, the test binary contains the final strings, the HTML exports match, both JSON files parse, and no local path, name or tool name appears. The reviewer re-ran returned values before and after the change and confirmed that sizing a returned value no longer overflows.",
+          "findings": [
+            {
+              "severity": "minor",
+              "title": "The hosted placement document gave one returned-value threshold, which was wrong for dicts and above 300 lists",
+              "resolution": "Applied. The text gives the list and dict thresholds separately, says that Python's own limit refuses first from 350 lists unless a program raises it, and says other shapes were not measured."
+            },
+            {
+              "severity": "minor",
+              "title": "'From 350 Python itself refuses' read as a ceiling",
+              "resolution": "Applied in the README and the hosted placement document."
+            },
+            {
+              "severity": "minor",
+              "title": "The review record had two rounds while the README said three",
+              "resolution": "Applied; this is that record."
+            },
+            {
+              "severity": "minor",
+              "title": "The review record dropped or softened parts of the raw reviews",
+              "resolution": "Applied. The missing notes, the narrowed claim about clients, the stack-margin note of round 1 and the dropped items of the not-checked lists were restored, and resolutions whose wording was later replaced say so."
+            },
+            {
+              "severity": "minor",
+              "title": "The changelog left out compatibility effects and included process history",
+              "resolution": "Applied. It now names the three servers that answer an unframeable response, says a node no longer sends a stored outcome past the bound, that a migration checkpoint is bounded, that binaries must be rebuilt and that ocorec still aborts, and no longer says how the open items were found."
+            },
+            {
+              "severity": "minor",
+              "title": "Some statements rested on reading or on a reviewer's run and were written as measured",
+              "resolution": "Applied. The README marks what was read from the code and what only a reviewer ran, the measurements now include the author's runs of returned lists before and after the change, and the figure for complex numbers is described where it is used as a count from the types."
+            },
+            {
+              "severity": "note",
+              "title": "The figures for the let shape counted lets, one fewer than the levels",
+              "resolution": "Applied. The README and the parser's description give levels, and the measurements say how the shape is counted."
+            },
+            {
+              "severity": "note",
+              "title": "The probe patch did not contain the shapes behind the returned-value rows",
+              "resolution": "Applied. The patch is now the one used for the final measurements."
+            },
+            {
+              "severity": "note",
+              "title": "A draft commit message said a peer could stop a node before it had admitted anything; true of frames only",
+              "resolution": "Applied."
+            }
+          ]
+        }
+      ],
+      "not_checked": [
+        "Optimised builds of the changed code.",
+        "A hosted program returning a chain of request values through a backend whose output is taken as a record; its reachability was inferred from the shim code.",
+        "Stack figures for the serializer finding on the real library; the reviewer measured a standalone copy, and the author then measured the library.",
+        "The stack sizes of client-side threads that read a peer's response.",
+        "An exhaustive search for message types whose serialization is not a function of their value, and hand-written serializers outside the crate.",
+        "Whether the record that clones before serializing can be deep or reaches a hosted frame.",
+        "Lifting frames into V2, mesh and fabric message types at the bound.",
+        "The end-to-end upgrade scenario with a stored deep outcome, and what the first journal entry of a newly installed session can contain.",
+        "Whether the Python backend's refusal at 350 lists is its recursion limit; the retained message is cut short.",
+        "The local command's abort at 105 lists on the final code.",
+        "The full library suite and the integration tests on the final code; the author ran them afterwards.",
+        "Whether the test binary reviewed was built from exactly the reviewed tree; only that it contained the final strings.",
+        "Mutation runs of the new tests, and the rendered wording of the HTML exports beyond the byte check.",
+        "The Python and C17 editions' parsers, the O-core compiler's parser, and the execution-fabric server's handling of an unframeable response."
+      ]
+    },
+    {
+      "round": 4,
+      "reviewed": {
+        "base": "652367f4",
+        "state": "the revision after round 3: frame bound 64, value bound 56, the test over every value variant that can hold a value, request values in the refusal test, and the rewritten figures"
+      },
+      "outcome": "One reviewer: merge after fixes. No blocker and no major finding. The findings were minor and were applied without a further round.",
+      "reviewers": [
+        {
+          "lens": "the lowered bound, the new test and every changed figure",
+          "verdict": "merge after fixes",
+          "summary": "The bounds of 64 and 56 meet the author's own criterion. With a probe of the reviewer's own in a scratch build, the smallest stack on which a thread sizes a value, hashes its receipt, writes the frame, reads it back, re-encodes it, validates it and drops it was: about 1,159 KiB for a chain of request values, in a V1 response (60 values) and in a V2 commit response (58); 460 to 651 KiB for every other variant, including maps whose keys are deep, graphs and native values; 635 to 826 KiB for mixtures of request values with other containers; 333 to 714 KiB for chains of complex numbers. The pure request chain is the costliest shape, at 56 percent of a 2 MiB stack on a thread that does nothing else. The deepest position of a user value in any hosted message is six levels from the root, in a V2 migration request; V2 status and commit responses put it at five, journal records at four, and mesh messages carry none. That is within the allowance of eight. The four touched test modules passed (protocol 10, node 8, canonical encoder 12, parser 43), the HTML exports match, the formatter is clean, both JSON files parse, the probe patch applies, and no local path, name or tool name appears in added text. Every other figure checked against the code and the measurement files.",
+          "findings": [
+            {
+              "severity": "minor",
+              "title": "The all-variants test filed the native variant as holding no value; sixteen variants hold one, not fifteen",
+              "detail": "A native value holds values in its metadata. The match had no wildcard arm, which does not help when a variant is placed in the wrong list. A native chain at the bound needed about 492 KiB, so safety was not affected.",
+              "resolution": "Applied. The native variant is sorted and wrapped, the count is sixteen in the test, the README and this record, and the test's description says the placing is by reading."
+            },
+            {
+              "severity": "minor",
+              "title": "The test's closing assertion did not test what its comment claimed",
+              "detail": "It asserted a lower bound on levels that could not fail. The test catches a return to 128 only because that overflows; it does not measure margin, tries one variant per chain around a null, and would pass at any bound in an optimised build.",
+              "resolution": "Applied. The assertion now checks that a request chain reaches the bound less the four levels around it and that no other variant reaches more than half of that. The README states what the test does not show."
+            },
+            {
+              "severity": "minor",
+              "title": "Small inaccuracies: 127 levels for 128, 1.2 MiB for 1,152 KiB, and a reader said to refuse from 28 lists",
+              "detail": "A V1 reader accepts up to 30 nested lists; only the node's result check refuses from 28.",
+              "resolution": "Applied in the description of the frame bound and in the hosted placement document."
+            },
+            {
+              "severity": "minor",
+              "title": "The record of round 3 left out or softened parts of the raw review",
+              "resolution": "Applied. The declined fixes, the refusal margins, the optimised-build figures, the route by which the shape can be produced, the variants the random run left out and the dropped items of the not-checked list were restored, and the round-1 resolution that round 3 superseded says so."
+            },
+            {
+              "severity": "note",
+              "title": "The margin of about 1.8 is on a bare thread",
+              "detail": "The stack a real connection thread or a V2 actor thread has used below this point was not measured.",
+              "resolution": "Stated in the README and in the description of the bound."
+            },
+            {
+              "severity": "note",
+              "title": "The envelope allowance of eight holds; the deepest position found is six",
+              "resolution": "Recorded here. The migration request's position is not pinned by a test."
+            }
+          ]
+        }
+      ],
+      "not_checked": [
+        "Optimised builds of the changed code.",
+        "The stack used below the probe on a real V1, V2 or mesh connection thread or a V2 actor thread.",
+        "Value shapes with more than one value-bearing field filled to the same depth, and chains with leaves other than a null or a complex number.",
+        "Reading a V2 migration request with a deep receipt on a server's stack.",
+        "The full library suite, the lints and the integration tests on the final code; the author ran them.",
+        "Whether the test binary reviewed was built from exactly the reviewed tree.",
+        "The commit messages.",
+        "The applied findings of this round were checked by the author's tests only."
+      ],
+      "incident": "The reviewer's compile check of the driver created a cache directory inside the evidence directory and removed it at once."
+    }
+  ]
+}

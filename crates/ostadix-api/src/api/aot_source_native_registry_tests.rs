@@ -445,7 +445,7 @@ fn ordinary_root_declarations_require_their_conventional_source_rows() {
 #[test]
 fn ordinary_and_explicit_root_declarations_share_duplicate_guards() {
     let root = "mod ordinary_root;\n#[path = \"explicit_root.rs\"]\npub mod explicit_root;\n";
-    fn fixture<'a>(root: &'a str) -> Vec<(&'static str, &'a str)> {
+    fn fixture(root: &str) -> Vec<(&'static str, &str)> {
         vec![
             ("mod.rs", root),
             ("ordinary_root.rs", ""),

@@ -1,0 +1,105 @@
+{
+  "code_that_runs_when_added_or_changed_definitions_execute": {
+    "_MixedHeldInputs": [
+      "physical: decorator staticmethod"
+    ]
+  },
+  "definitions": {
+    "added": [
+      "_MixedHeldInputs",
+      "_identity_after",
+      "_identity_before",
+      "_identity_command",
+      "_identity_consumed",
+      "_identity_elf",
+      "_identity_original_terminal",
+      "_identity_pin",
+      "_identity_record_equal",
+      "_identity_required_delivery_refusal",
+      "_identity_run",
+      "_identity_source",
+      "_mixed_json",
+      "_mixed_native",
+      "_mixed_pin",
+      "_mixed_protected_paths",
+      "_mixed_publish_receipt",
+      "_mixed_unit_disposition",
+      "_reconstruct_held_mixed_capture",
+      "capture_report_schema",
+      "captured_producer_unit",
+      "captured_unit_target",
+      "identity_assembly_policy",
+      "is_identity_assembly_unit",
+      "reconstruct_identity_assembly_unit",
+      "retain_identity_assembly_refusal_units",
+      "verify_held_mixed_report",
+      "verify_held_mixed_report_cli",
+      "verify_identity_assembly_unit"
+    ],
+    "changed": [
+      "_assembly_capture_object_options",
+      "check_requirements",
+      "compiler",
+      "main",
+      "make_report",
+      "partition_units",
+      "validate_recipe",
+      "verify_report"
+    ],
+    "removed": []
+  },
+  "helper": {
+    "names_used_by_pattern": [
+      "native_archive_members"
+    ],
+    "other_lines_that_mention_the_worker": [
+      "worker = Path(session[\"capture_worker\"][\"artifact\"][\"path\"])",
+      "if info(worker)[\"sha256\"] not in WORKER_SHAS or info(worker) != session[\"capture_worker\"][\"artifact\"]:",
+      "raise InventoryError(\"immutable source capture worker provenance differs\")",
+      "scope = {\"__name__\": \"ocore_musl_source_inventory\", \"__file__\": str(worker)}",
+      "exec(compile(worker.read_bytes(), str(worker), \"exec\"), scope)",
+      "session, worker = load_worker(capture)"
+    ],
+    "reach_is_the_same_set": true,
+    "reached_names_that_changed_or_are_new": [],
+    "reaches": [
+      "CaptureError",
+      "native_archive_members"
+    ]
+  },
+  "new": {
+    "bytes": 338309,
+    "module_level_statements": 186,
+    "sha256": "a68531d2a5061bd66d7bce119fdf89c2eada09d1374de6c291edda206371cf3f"
+  },
+  "old": {
+    "bytes": 261585,
+    "module_level_statements": 151,
+    "sha256": "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a"
+  },
+  "other_module_level_statements": {
+    "added": [
+      "MIXED_REPORT_SCHEMA = 'ocore-runtime-capture-v2'",
+      "IDENTITY_ASSEMBLY_POLICY = 'clang-identity-assembly-v1'",
+      "IDENTITY_ASSEMBLY_FORMAT = 'configured-assembly-source-v1'",
+      "REGISTERED_PRODUCER_REGISTRY_SHA256 = 'abc0b5063264ffcbc58b29a4d58e9df721c5c8874f438b81bf77d498277ce962'",
+      "HELD_MIXED_CONTEXT_SCHEMA = 'ocore-held-mixed-capture-context-v1'",
+      "HELD_MIXED_VERIFICATION_SCHEMA = 'ocore-runtime-held-mixed-capture-verification-v1'",
+      "_HELD_MIXED_ROLES = ('report', 'session', 'recipe', 'capture_worker', 'producer_registry', 'inventory', 'member_policy', 'original_order_policy')"
+    ],
+    "added_are_literal_assignments_to_plain_names": true,
+    "imports_identical": true,
+    "names_they_assign": [
+      "HELD_MIXED_CONTEXT_SCHEMA",
+      "HELD_MIXED_VERIFICATION_SCHEMA",
+      "IDENTITY_ASSEMBLY_FORMAT",
+      "IDENTITY_ASSEMBLY_POLICY",
+      "MIXED_REPORT_SCHEMA",
+      "REGISTERED_PRODUCER_REGISTRY_SHA256",
+      "_HELD_MIXED_ROLES"
+    ],
+    "removed": [
+      "REGISTERED_PRODUCER_REGISTRY_SHA256 = '62d74350f9b97db882f96ccb04fb985ff519e45d648b2f977664c2e631ff4052'"
+    ]
+  }
+}

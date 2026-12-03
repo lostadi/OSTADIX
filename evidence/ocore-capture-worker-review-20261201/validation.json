@@ -1,0 +1,307 @@
+{
+  "schema": "ostadix.capture-worker-review/v2",
+  "recorded": "2026-12-01",
+  "commits": {
+    "base": "b125854a7f98ec797881bbefe43fd6230458c74a",
+    "worker_change_under_review": "3e4141c452fd5f7ad7aaaf52593b7f1d3b9868af",
+    "last_pinned_worker_commit": "c0b02c326b2329a95ba52447c7180bc93957cd57",
+    "first_round_head": "88bd59cfa0d5f5ed8a48bde6834ad73d88f43238",
+    "this_history": [
+      {
+        "commit": "29ca347d60d853be6d5d2856c93476b49d7c163d",
+        "subject": "Merge branch 'ergonomic-install-commands'"
+      },
+      {
+        "commit": "7ae98eba3a3e1279dbfb5ca21581b512a2043197",
+        "subject": "Refuse journal units the capture report does not carry or whose ids are reused"
+      },
+      {
+        "commit": "09d0b51b19e1e4101a8130b46bae9e28238a56b0",
+        "subject": "Bind the capture controls and the musl inventory helper to the current worker"
+      },
+      {
+        "commit": "b32e7677f7d6fc225f4d9a5efbb9751c661bb5da",
+        "subject": "Run the identity-assembly and held mixed-capture suites in CI"
+      },
+      {
+        "commit": "c8ccccbc5e77ff5b15f8535c95a01314864b9608",
+        "subject": "Update three controls to the current guard spelling and refusal message"
+      },
+      {
+        "commit": "18db9962b8c95fd0822582386b0a383dbe2f5b3c",
+        "subject": "Run the acceptance, ISA catalog and provider-group controls in CI"
+      },
+      {
+        "commit": "3850187d53240471c7ead13ccff746b0038927ba",
+        "subject": "Import the parent module by name so the supported Rust floor compiles"
+      },
+      {
+        "commit": "328c52123d212ba4cd817efa9e1fc72390d6011d",
+        "subject": "Keep make dry-run and check read-only, and leave an exported PREFIX alone"
+      }
+    ],
+    "note": "the commit that adds this packet follows the last one listed"
+  },
+  "environment": {
+    "host": "Linux 7.0.0-44-generic x86_64",
+    "cpu": "Intel Core i7-6800K",
+    "python": "Python 3.14.4",
+    "fixture_frontend": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "rustc_supported_floor": "rustc 1.93.1 (01f6ddf75 2026-02-11)",
+    "dpkg_source": "Debian dpkg-source version 1.23.7",
+    "git": "git version 2.53.0",
+    "lld": "Ubuntu LLD 21.1.8",
+    "execution": "x86-64 native host; no lowered runtime was built or executed; nothing was run on AArch64 or RV64"
+  },
+  "identities": {
+    "worker_last_pinned": {
+      "commit": "c0b02c32",
+      "bytes": 261585,
+      "sha256": "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a"
+    },
+    "worker_after_3e4141c4": {
+      "commit": "3e4141c4",
+      "bytes": 338309,
+      "sha256": "a68531d2a5061bd66d7bce119fdf89c2eada09d1374de6c291edda206371cf3f",
+      "pinned_anywhere": false
+    },
+    "worker_first_refusal": {
+      "commit": "88bd59cf",
+      "branch": "repair-capture-pins-round1",
+      "bytes": 339467,
+      "sha256": "142996db8c911813330ad174917635d7899d2b1cdb835f3d87fe528e74b90e92",
+      "pinned_anywhere": false
+    },
+    "worker_both_refusals": {
+      "bytes": 339964,
+      "sha256": "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56"
+    },
+    "producer_registry": {
+      "before_3e4141c4": "62d74350f9b97db882f96ccb04fb985ff519e45d648b2f977664c2e631ff4052",
+      "current": "abc0b5063264ffcbc58b29a4d58e9df721c5c8874f438b81bf77d498277ce962"
+    },
+    "musl_inventory_helper": {
+      "before": "66aa0554fcb6ad2672fa81c1895d3cc08a17496208c12f5a4ac68880963ac2e5",
+      "current": "2dbfef3aa7ae484f81b141a6eee92a954cfb8592bea81359d0a7e27138fb0f0c"
+    },
+    "ci_source_pins": {
+      "tests/test_ocore_runtime_capture_link_maps.py": "7558a1a8eae0ba5797a7013335e510857de9175fb7e4f8277732d1a12f2e5c3c",
+      "tests/test_ocore_runtime_capture_stdin.py": "15a89afc54a4fe4006b53acf93dadc2c9f92739493be13bed9d0bf322a9458a9",
+      "tests/test_ocore_debian_source_origin.py": "ce1cb5238aebe7816301e0f37c6e91d8da5aaf3e681d311bb8a513c691d12efc",
+      "scripts/ocore_runtime_capture.py": "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56",
+      "scripts/ocore_producer_registry.json": "abc0b5063264ffcbc58b29a4d58e9df721c5c8874f438b81bf77d498277ce962",
+      "tests/test_ocore_original_archive_pax_comments.py": "cb5324d1fb3f378acb9145652411372f26b881c6bc8eb88e5a427649de4be74d"
+    }
+  },
+  "experiments": {
+    "script": "experiment.py",
+    "outputs": [
+      "experiment-1-before-3e4141c4.json",
+      "experiment-2-after-3e4141c4.json",
+      "experiment-3-first-refusal.json",
+      "experiment-4-both-refusals.json"
+    ],
+    "structure": [
+      "structure-1-before-to-after-3e4141c4.json",
+      "structure-2-after-3e4141c4-to-both-refusals.json",
+      "structure-3-last-pinned-to-both-refusals.json"
+    ]
+  },
+  "tests_added": {
+    "file": "tools/ocore-runtime/test_capture.py",
+    "names": [
+      "test_journal_unit_without_a_carried_representation_cannot_meet_a_requirement",
+      "test_journal_unit_reusing_a_carried_unit_id_is_refused",
+      "test_added_event_reusing_a_unit_id_cannot_take_over_its_owner",
+      "test_assembly_source_keeps_the_importer_refusal_without_an_assembly_policy"
+    ],
+    "on_worker_after_3e4141c4": {
+      "failing_checks": 7,
+      "why": "the edited journals are accepted",
+      "importer_test": "passes"
+    },
+    "on_worker_first_refusal": {
+      "failing_checks": 7,
+      "because_the_journal_is_accepted": 2,
+      "on_issue_wording_only": 5,
+      "importer_test": "passes"
+    },
+    "on_worker_both_refusals": {
+      "failing_checks": 0
+    }
+  },
+  "mutations_of_a_private_worker_copy": [
+    {
+      "mutation": "delete the _identity_after call",
+      "assembly_action_controls": "fail"
+    },
+    {
+      "mutation": "pass the after hook a wrong status",
+      "assembly_action_controls": "fail"
+    },
+    {
+      "mutation": "call _identity_before for every producer kind",
+      "assembly_action_controls": "pass (not covered)"
+    },
+    {
+      "mutation": "invert the importer-refusal condition",
+      "assembly_action_controls": "pass",
+      "importer_test": "fails"
+    }
+  ],
+  "commands": [
+    {
+      "what": "CI step: complete-source inventory worker and recipe bindings",
+      "how": "the step's own script from the workflow, in an empty environment",
+      "ran": 17,
+      "result": "pass"
+    },
+    {
+      "what": "CI step: capture-only original assembly action evidence",
+      "how": "the step's own script, exact count 33",
+      "ran": 33,
+      "result": "pass"
+    },
+    {
+      "what": "CI step: generic original archive source origin fixtures",
+      "how": "the step's own script, exact count 16",
+      "ran": 16,
+      "result": "pass"
+    },
+    {
+      "what": "CI step: original-runtime acceptance, ISA catalog and provider-group controls",
+      "how": "the step's own script, exact count 70",
+      "ran": 70,
+      "result": "pass"
+    },
+    {
+      "what": "CI step: all62 native link stdin Debian and PAX comment fixtures",
+      "how": "the step's script taken from the workflow, python3 -I -B, numeric run identity supplied",
+      "ran": 62,
+      "result": "pass"
+    },
+    {
+      "what": "capture suite",
+      "command": "RUSTUP_TOOLCHAIN=1.97.1 python3 -B tools/ocore-runtime/test_capture.py -v",
+      "ran": 51,
+      "result": "pass"
+    },
+    {
+      "what": "identity-assembly suite",
+      "command": "python3 -B -m unittest -v tests.test_ocore_identity_assembly_capture",
+      "ran": 31,
+      "result": "pass"
+    },
+    {
+      "what": "held mixed-capture suite",
+      "command": "python3 -B -m unittest -v tests.test_ocore_held_mixed_capture_verifier",
+      "ran": 16,
+      "result": "pass"
+    },
+    {
+      "what": "link maps",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_link_maps",
+      "ran": 15,
+      "result": "pass"
+    },
+    {
+      "what": "stdin",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_stdin",
+      "ran": 14,
+      "result": "pass"
+    },
+    {
+      "what": "Cargo parent",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_cargo_parent",
+      "ran": 31,
+      "result": "pass"
+    },
+    {
+      "what": "ownership",
+      "command": "python3 -B -m unittest -v tests.test_ocore_runtime_capture_ownership",
+      "ran": 16,
+      "result": "pass"
+    },
+    {
+      "what": "PAX comments",
+      "command": "python3 -B -m unittest -v tests.test_ocore_original_archive_pax_comments",
+      "ran": 8,
+      "result": "pass"
+    },
+    {
+      "what": "provider sources",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime -p test_provider_sources.py -v",
+      "ran": 7,
+      "result": "pass"
+    },
+    {
+      "what": "Rust build inventory",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime/rust -p test_build_inventory.py -v",
+      "ran": 17,
+      "result": "pass"
+    },
+    {
+      "what": "Rust stage roles",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime/rust -p test_stage_roles.py -v",
+      "ran": 9,
+      "result": "pass"
+    },
+    {
+      "what": "Rust Cargo observer",
+      "command": "python3 -B -m unittest discover -s tools/ocore-runtime/rust -p test_observe_cargo.py -v",
+      "ran": 33,
+      "result": "pass"
+    },
+    {
+      "what": "contract-surface unit tests",
+      "command": "python3 -m unittest tests.test_contract_surfaces tests.test_local_ci_posture tests.test_commit_authors tests.test_architecture_boundaries tests.test_governance_surfaces tests.test_ci_nix_profile",
+      "ran": 255,
+      "result": "pass"
+    },
+    {
+      "what": "olangc unit tests with the worker embedded",
+      "command": "cargo +1.97.1 test --locked --package o-lang --bin olangc",
+      "passed": 400,
+      "ignored": 1,
+      "result": "pass"
+    },
+    {
+      "what": "formatting",
+      "command": "cargo +1.97.1 fmt --all -- --check",
+      "result": "pass"
+    },
+    {
+      "what": "lints",
+      "command": "cargo +1.97.1 clippy --locked --workspace --all-targets --all-features -- -D warnings",
+      "result": "pass"
+    },
+    {
+      "what": "supported floor",
+      "command": "cargo +1.93.1 check --locked --workspace --all-targets --all-features",
+      "result": "pass"
+    },
+    {
+      "what": "supported floor, isolated MCP",
+      "command": "cargo +1.93.1 check --locked --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml",
+      "result": "pass"
+    }
+  ],
+  "github_ci": {
+    "first_round": {
+      "head": "88bd59cf",
+      "run": 46783879769,
+      "result": "every job passed except Rust MSRV 1.93.1, which failed on one import this history fixes; the aggregate job failed with it"
+    }
+  },
+  "not_run_or_not_established": [
+    "the identity-assembly capture route is not qualified; the fresh native build and oracle execution that 3e4141c4 left pending are still pending",
+    "tests/test_ocore_runtime_capture_rust_cgu.py needs CI-prepared toolchain variables and was not run in that configuration by the author; a reviewer ran it with variables of their own and it passed",
+    "tests/test_ocore_general_order_bridge.py and tests/test_ocore_rust_native_byte_edges.py were added already pinned to bytes no committed revision has, are not run by CI and were left unchanged",
+    "nothing was run on AArch64 or RV64"
+  ],
+  "run_on": {
+    "tree": "3850187d",
+    "note": "The commits that follow it in this history, 328c5212, 9cbc076d and 5c38c48f, change only the installer, its tests and its documentation. The installer suite, the source-release suite and the contract-surface tests were rerun on the final tree; see evidence/installer-entry-points-review-20261201/."
+  }
+}

@@ -1,0 +1,1234 @@
+{
+ "schema": "ostadix.independent-review/v1",
+ "recorded": "2026-12-02",
+ "subject": "The change to crates/ostadix-api/src/parser.rs that stops the O parser and the literal escaper rereading a word or an attribute list from each of its bytes, its tests, and the claims written about it in the changelog, the reference, the hosted placement document, the claims inventory and the evidence directory.",
+ "how": "Each round used separate reviewer sessions with different instructions and opposite aims. Each reviewer was given the worktree, the probe binaries with their SHA-256 and the author's generators, and was told nothing about whether the change was correct. In the first two rounds each was asked to confirm first, by timing a 40,000-letter word, that the before and after probes are different parsers. The reviewers ran under limits the author set (three processes, low priority, and an address-space limit: 3 GB in round 1, which turned out too small to build the crate's own tests, and 8 GB for builds from round 2). Findings, evidence and suggested fixes are the reviewers' words. Paths of the machine they ran on are replaced by a description of the place, and in one sentence a list of that machine's directory and user names by a description of it; nothing else in their words is changed. Each reviewer's list of what it tried is joined into one line for each thing tried. The resolutions and the reading of each report are the author's.",
+ "rounds": [
+  {
+   "round": 1,
+   "reviewed": {
+    "base": "945bd290",
+    "state": "the first version of the change: the remembered word and attribute scan, the sampled column count, the escaper's remembered scans, seven tests, and the first measurements"
+   },
+   "outcome": "No reviewer found a source on which the parser before and after returns anything different, or a source the changed parser reads in more than linear time. The third reviewer found two gaps in the tests, each letting a defect that brings the quadratic back pass, and several figures or sentences that the retained evidence did not support. The tests, the counting they rest on, the documents and the retained data were changed in response.",
+   "reviewers": [
+    {
+     "lens": "a source on which the parser before and after the change returns something different",
+     "author_reading_of_the_report": "no differing source found",
+     "summary": "I found no source on which the old and new parsers differ. I compared about 63.0 million sources on the release probes and about 6.4 million on the debug probes, using SHA-256 digests of the full probe dump. No digest pair differed, and no probe exited non-zero or timed out. Reading the diff explains why. All four remembered answers (identifier_end, attribute_suffix_closes_as_opener, OpenerScan's identifier extent and its close-brace extent) are pure functions of the source, which cannot change, and of the position asked about. The cache conditions match what was actually scanned: from <= start < end for words, and from <= start <= stop for the `}`/line-end scans. So a cursor moving backwards cannot make an answer stale. The reordered try_parse_call is equivalent: the old version restored pos and line on both exits, and line cannot change across an identifier. The new column arithmetic, characters_before(byte) - characters_before(line_start), equals the old chars().count() whenever both positions are character boundaries in valid UTF-8. That always holds here: line starts follow a newline, the cursor advances by whole characters, and the old code would have panicked on a non-boundary. The debug and release probes agreed throughout. This is evidence, not proof: the corpora are finite. Scripts are in the reviewer's scratch directory/bin and per-part logs in the reviewer's scratch directory/out. The bundles were deleted after each passing run.",
+     "tried": [
+      "Hash check and proof that old and new are different parsers: 'time' on a 40,000-letter word | 4 probes | All four sha256 values match the task. Release: old parse_ns 900307544 / origins 898328621 / escape 806712060; new parse_ns 6952036 / origins 7155266 / escape 363609. Debug: old parse_ns 12288649910 / escape 10972338975; new parse_ns 88604530 / escape 5301209. They are different parsers.",
+      "Worktree state of the reviewed file | 1 | 'git status --short -- crates/' and 'git diff --stat HEAD -- crates/' print nothing, so parser.rs matches the committed diff I read. Other files in the worktree (docs, evidence) have uncommitted edits. Nothing ties the new binary to this source except its hash and its timing.",
+      "EXHAUSTIVE t24, lengths 0 to 4: every token sequence over O a { } [ ] 1 * ^( )_ $ ! \\ space LF CR , = ( ) # 'let ' é 😀 | 346,201 sources, release and debug | all digests identical",
+      "EXHAUSTIVE t24, length exactly 5 | 7,962,624 sources release; 962,624 of them also debug (two parts) | all digests identical. Sampled parts parse at about 98%.",
+      "EXHAUSTIVE t16, length 6: O a { } [ 1 ^( )_ $ \\ space LF CR , ( é | 16,777,216 release; 1,000,000 debug | all digests identical. About 95% parse.",
+      "EXHAUSTIVE t10, length 7: O a { } ^( )_ \\ LF ( ) | 10,000,000 release; 1,000,000 debug | all digests identical. About 88% parse.",
+      "EXHAUSTIVE single characters, lengths 0 to 6: O a { } ^ ( ) _ [ ] 1 \\ LF $ , space | 17,895,697 release; 1,000,000 debug | all digests identical. 85 to 97% parse.",
+      "EXHAUSTIVE tag tokens, lengths 0 to 5: python py x O { } ^( )_O )_html )_python [1] [*] [ ] {lazy} CR LF space = , ( ) $ \\ | 8,308,825 release; the 346,201 of length 4 or less also debug | all digests identical. About 93% parse.",
+      "COLUMNS: 0 to 300 bytes of padding (a, é, €, 😀, LF, CR, CRLF, mixtures, U+FFFD, with ASCII offsets 0 to 3) before 12 constructs (O^(1)_O, f($a), $a, let ... text^(v)_text, nested call in a typed body, escapes, attributes), single and doubled, with 5 suffixes, plus 1,000,000 random mixtures of 5 to 60 such atoms. Multi-byte characters straddle every 64-byte sample boundary, and node and line boundaries land on and next to multiples of 64. | 1,556,920 sources, release and debug | all digests identical. 16 to 79% parse per part. A spot dump shows origin columns correct across several 64-byte blocks, for example start_byte 164 at line 2 column 41 after 80 bytes of 😀 and 40 é.",
+      "Registered tags in the probe, including the longest found (common_lisp, mathematica and webassembly, 11 bytes), glued after word characters, $, \\ and é, followed by [1], [*]{a}, {lazy}, {}, {a}} and near misses, with the probe's three closers in the body, at top level and inside O^( | 98,000 sources, release and debug | all digests identical. 70,108 parse.",
+      "Nesting at the limit: call, typed, python, quote and three mixtures, depths 1 to 5 and 120 to 135, closed, unclosed, half-closed and wrongly closed, with 5 prefixes (including multi-byte characters, CRLF and let) and an optional trailing line | 29,400 sources, release and debug | all digests identical. Error text and failure cursor match, including 'typed expressions and calls are nested more than 128 deep'.",
+      "LONG L1 and L2: 64 KiB to 1 MiB mixtures of words up to 300 bytes and snippets that parse in context (calls, typed expressions with attributes and environments, escapes, $ references, multi-byte text, LF/CR/CRLF), at top level and wrapped in O^(, let, python^(, quote^( and text^(. Line lengths range from very short to several KiB. | 100 sources, 31 MB, longest 1,046,745 bytes; release only | all digests identical. 19 parse to the end; the rest fail between about 170 and 200 KB in, after heavy reuse of the remembered extents, with the same error and cursor in both builds.",
+      "LONG L3 (failing tail appended) and L4 (all snippets, including attribute near misses that make malformed-attribute errors) | 80 sources, 19.5 MB, longest 510,503 bytes; release only | all digests identical",
+      "LONG L5 and L6: 60 to 66 KB mixtures, half with a failing tail | 60 sources, release and debug | all digests identical",
+      "LONG L7, single construct: a 30,000-letter word, two of them, 15,000 'O{', 10,000 'O{a' then '}', 15,000 '$a', 4,000 'O^(1)_O ', 20,000 é, 10,000 'a\\r\\n', 4,000 'xpython', each followed by one of 15 tails (a glued tag opener, common_lisp^(, a call, a bare (, an attribute opener, an unclosed O{, )_O, é, $a, ^(, [1]^(, \\O^(, ...) in 5 contexts | 675 sources release; 100 of them also debug | all digests identical"
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "note",
+       "title": "No source found on which the old and new parsers differ",
+       "detail": "I compared the tree, origins, error text, failure cursor and escaped text of the old and new parsers on about 63.0 million release sources and 6.4 million debug sources, exhaustive and targeted. None differed. The code agrees with this result. Each remembered extent is a pure function of an unchanging source and the position asked, with a correct validity range, so restoring the cursor cannot make one stale. try_parse_call with the checks reordered is equivalent. The sampled column arithmetic equals chars().count() at character boundaries. This is evidence, not proof.",
+       "evidence": "Summary lines from the reviewer's scratch directory/out: 't16L6 release: 34 parts same, 16777216 sources; not-same lines: 0', 'columns debug: 8 parts same, 1556920 sources; not-same lines: 0', 'L2 release: 8 parts same, 40 sources; not-same lines: 0', 'dbg debug: 10 parts same, 4308825 sources; not-same lines: 0'. Every part of every run reported 'same'.",
+       "resolution": "Nothing to resolve. The reviewer's corpora are of a different kind from the author's (exhaustive short sequences over small alphabets, and long mixtures) and were not kept after each passing run; the counts above are the reviewer's."
+      },
+      {
+       "number": 2,
+       "severity": "minor",
+       "title": "The parser keeps remembered extents across separate parse calls",
+       "detail": "Parser::parse and parse_with_origins reset continuation_samples and line_starts but not identifier_run or attribute_stop. I find this harmless because both answers depend only on the source and the position, and a Parser's source never changes. The probe never reuses a Parser, so this was not run.",
+       "evidence": "In the diff, Parser::parse sets 'self.continuation_samples = None' but leaves identifier_run and attribute_stop as they are.",
+       "resolution": "Left as it is. Both remembered answers depend only on the source and the position, and a parser object parses once: `parse` does not return the cursor to the start, before or after the change. The README says so."
+      },
+      {
+       "number": 3,
+       "severity": "minor",
+       "title": "The probes test only the HashSet dialect, not the catalog-backed SyntaxDialect",
+       "detail": "The probe parses with the HashSet from BackendRegistry::global().registered_backend_tags(). try_parse_call still calls is_registered_syntax_tag, and try_parse_opener calls match_registered_syntax_tag. I read those call sites and both are unchanged. Behaviour with the catalog-backed dialect in backend_catalog.rs was not exercised.",
+       "evidence": "parse_probe.rs main(): 'let tags = BackendRegistry::global().registered_backend_tags();' and 'Parser::new(source, &tags)'.",
+       "resolution": "There is nothing else to exercise: the tag set is the only implementation of the parser's dialect interface (`backend_catalog.rs`), and it is the one the probes and every caller use. What the reviewer's point does reach is the interface's default tag matcher, which that implementation overrides and which reads a whole word at each call. The README now says an implementation that kept the default would be quadratic on long words."
+      }
+     ],
+     "not_checked": [
+      "Long sources above 64 KiB on the debug probes: everything between 64 KiB and 1 MiB was compared on the release probes only.",
+      "Sources where the old parser is quadratic at 1 MiB (a 1 MiB word, or a 1 MiB line of O{): the largest single word or run compared was about 60 KB (L7). Larger ones were not compared because the old parser would take too long.",
+      "Exhaustive enumeration past length 7 tokens, or over a 3-byte character in the exhaustive alphabets. The 3-byte character € was used only in the column, nesting and long corpora.",
+      "Origin columns of a failed parse, because the probe dump does not print the partial origin list on error. Only the error text and diagnostic_position are compared.",
+      "A Parser reused for a second parse or parse_with_origins call.",
+      "The catalog-backed SyntaxDialect in backend_catalog.rs, since the probe uses a HashSet.",
+      "Escaper closers other than the probe's three: )_html, )_python[1] and )_O{lazy}.",
+      "Invalid UTF-8 inputs as such: the probe decodes lossily, so these only appear as U+FFFD.",
+      "Whether the 'new' binary was built from exactly commit c2ef1d57. It is tied to that source only by its hash and its timing.",
+      "The author's own corpora (corpus.py, mutate.py, shapes.py): I did not rerun them and built separate corpora instead.",
+      "The test-only work counters and the tests' bounds."
+     ],
+     "confirmed_the_two_probes_differ": true
+    },
+    {
+     "lens": "a source of at most 1 MiB that the changed parser still reads in more than linear time",
+     "author_reading_of_the_report": "no superlinear source found",
+     "summary": "I found no source of 1 MiB or less on which the changed parser takes time that grows faster than the length. That covers parse, parse_with_origins and escape_typed_body_literal across 189 new shape families. Two constant-factor costs per byte remain. Both predate the change; neither is in the diff. (1) Every typed expression does a full backend-catalog lookup, including a SHA-256 of the backend spec, through owns_quoted_syntax -> interface_for. This happens in parse() too. Dense expressions such as `c^()_c ` or `O^()_O ` repeated cost about 0.4-0.9 us per byte at 1 MiB, against about 13 ns per byte for spaces and about 170-340 ns per byte for one long word. The slowest 1 MiB source I measured is `c^()_c ` inside an O body: 0.44 s parse, 0.92 s parse_with_origins. (2) parse_with_origins shifts origins with Vec::insert in flush_text_before_recorded. When a let or call is preceded by text at every nesting level, every inner origin is moved once per level, up to 127 times. With `$a` innermost at 127 levels, origins cost 602 ns per byte at 1 MiB, against 147 for the same nesting without the leading text. This is bounded by the nesting limit, not quadratic, but per byte it rose from 235 (64K) through 305 (256K) to 602 (1M). I started a 1/2/4/8 MiB confirmation to tell a memory effect from real growth, but I did not read its results before this report. The machine's noise was about a factor of two between runs.",
+     "tried": [
+      "Verified the sha256 of all four probes; all match the stated values | ok",
+      "Old vs new release probe on one word of 40,000 letters (time FILE 3) | 2 runs | old: parse 893,320,236 ns, origins 882,986,221 ns, escape 810,135,717 ns; new: parse 6,967,914 ns, origins 7,243,547 ns, escape 358,632 ns. The two probes are different parsers.",
+      "Read parser.rs after the change (whole parser and escaper), plus syntax_dialect.rs, the backend_catalog.rs dialect impl and interface_for/specification_sha256, and foreign_splice::validate_body | Candidates noted: catalog lookup and spec SHA-256 per typed expression (constant per expression); Vec::insert of origins once per let or call with text before it (scaled by nesting depth, at most 128); HashSet tag iteration at every identifier byte (constant, about 38 tags); escaper hashes words of at most 11 bytes at every position (constant); escaper digit scan repeats once per registered-tag suffix of a word (at most 2, e.g. common_lisp/lisp); attribute-content scan not remembered but stops at the next `{` so scans do not overlap; closer starts_with against a long raw tag cannot overlap because attributes exclude `{`; shell_comment_start looks back over a backslash run but each run belongs to one `#`. diagnostic_position is O(n) once per error.",
+      "Status of all shapes at 4 KiB (dump): which parse and which are refused, so a fast early refusal is not read as fast parsing | 182 shapes | 170 of 182 parse. Refused: call-digits/backslash/dollars/parens/commas/late-error (bad call argument), let-late-error (line 274, late as intended), bs-in-O (unclosed), alt2 a|( and alt3 c|{a}|^( (depth > 128), alt3 let |x|=\\n (let without RHS), vb-py-text-hole-end (rejected hole at end, late as intended). Every deep128-* and letnest127 shape parses, so 128 levels are accepted.",
+      "New release probe, time with 3 repeats, 182 shapes at 64K, 256K and 1 MiB (3 processes at most, nice 19, ulimit -v 3 GB). Families: dense typed expressions for all 37 tags and aliases, and in O, quote and call contexts; py/bash with holes; attr/env tags; let/call/code splice; nested let (depth 1/32/127) and call (depth 63) with text before each, with inner $a, $!a, c^()_c, text and f(); 128-level nesting with long words, $a, long attribute values or many entries on every opener; attribute lists (many entries, long values, spaces, repeated without ^(, malformed, invalid char, empty entry, run-on line, tags inside); near-miss long closers; call arguments (spaces, comments, digits, backslashes, dollars, parens, commas, long name, long var, 127 nested, newlines, late error); let (long name, long whitespace before/after name/after =, let let, no =, tabs, in O, late error); comments; long line vs many lines; UTF-8 (2- and 4-byte runs with $a, dense é$a, lines); escaper (common_lisp[000..], tag words, 11-letter words, `{` runs, O{a}, O[1]{); backslashes (top, in O, \\$, \\c^(, \\)_O, \\O{...}^(, \\O{...}x); 16 two-unit and 5 three-unit alternations; validate_body state machines (python, bash comments and ${a}, js, sql quotes, nix); baselines | 546 timed runs | Per-byte growth from 64K to 1 MiB is within the machine noise (identical shapes swung by about 2x between runs) for every shape except origins on the nested-let-with-text shapes. Highest at 1 MiB (ns/byte parse/origins/escape): expr-c-in-O 424/882/39; callnest63-expr 460/832/39; expr-py 483/795/18; letnest127-splice 132/756/13; letnest32-expr 469/710/31; expr-O 623/688/39; letnest127-dollar 87/602/43; letnest127-call 102/584/30. Baselines: spaces 13.6/18.8/7.0; dots 13/19/7; one word 171/178/9. Escaper maximum about 60 ns/byte (esc-tagwords, alt2 a|O{). Full table in the reviewer's scratch directory/table1.txt.",
+      "Growth confirmation at 1, 2, 4 and 8 MiB, 5 repeats, for the shapes that rose: letnest127-dollar, letnest127-notext-dollar, letnest1/64-dollar, letnest127-dollarnl, letnest127-call/splice/call-dollar/escape, callnest63-dollar, deep128-dollar, expr-O/o/c/py/c-in-O, lines-dollar, dollar-dense, attr-empty-entry, alt2-O|[, base-word, base-spaces | Started in the background. Results go to the reviewer's scratch directory/g-{1048576,2097152,4194304,8388608}.txt. I had not read them when this report was due, so whether these shapes level off is unconfirmed."
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "minor",
+       "title": "Every typed expression pays a backend-catalog lookup that includes a SHA-256 of the backend spec (predates the change)",
+       "detail": "parse_typed_expr_body calls syntax_dialect.owns_quoted_syntax(&tag.lang). For the HashSet dialect that is BackendRegistry::global().interface_for(name). interface_for builds a whole BackendInterface: several linear searches of the spec table, specification_sha256 (SHA-256 over the spec fields, hex-encoded), a clone of value_capabilities and a to_vec of authorities. Only the canonical name is needed to answer the question. This runs in parse() too, not only parse_with_origins. Seven-byte expressions make it the costliest thing per byte: about 0.4-0.9 us per byte, against 13 ns for spaces and 170-340 ns for one long word. Linear, but a 1 MiB source of this shape holds a thread for about 0.5-0.9 s. Not touched by the diff.",
+       "evidence": "new-release, 1 MiB, ns/byte parse/origins: `c^()_c ` inside O^( )_O 424/882 (0.44 s / 0.92 s total); expr-O 623/688; expr-py 483/795; expr-c 407/640. Author's own shape-costs.jsonl: top/96 'py^(1)_py ' 637 ns/byte, top/93 'O^(1)_O ' 602. Code: parser.rs:743, backend_catalog.rs:936-940 and 1321-1335.",
+       "suggested_fix": "Answer owns_quoted_syntax from the spec without building an interface (canonical name == \"quote\" and InlineAst execution), or cache it per canonical name.",
+       "resolution": "Not changed here. It is older than the change, grows in step with the source, and lies outside the parser file. Recorded in the README with figures from 1 to 8 MiB, and the sentence there on what the cost for each byte is made of now names it."
+      },
+      {
+       "number": 2,
+       "severity": "minor",
+       "title": "parse_with_origins moves inner origins once per enclosing level (Vec::insert), up to 127 times (predates the change)",
+       "detail": "flush_text_before_recorded does origins.insert(origin_checkpoint, span) after a let or call succeeds, and the insert moves every origin that let or call recorded. When text precedes a let at every level (`x\\nlet a = O^(` repeated 127 times), every inner origin is moved once per level. With `$a` innermost (one origin per 2 bytes, 48 bytes each), about 3 GB is moved at 1 MiB. This is bounded by MAX_SOURCE_NESTING_DEPTH, so not quadratic. Per byte it still rose from 64K to 1M, presumably because the origin vector leaves the cache. The same nesting without the leading text does not show it.",
+       "evidence": "new-release origins ns/byte at 64K/256K/1M: letnest127-dollar 235/305/602; letnest127-notext-dollar 203/134/147; letnest1-dollar 75/74/173; letnest32-dollar 120/126/198; callnest63-dollar 183/165/348; letnest127-call 320/332/584; letnest127-splice 523/571/756. parse() for the same shapes stays at 36-131. The 1-8 MiB confirmation was started (g-*.txt in the scratch directory) but I did not read it before reporting.",
+       "suggested_fix": "Record a placeholder origin before the speculative let or call parse and fill it in afterwards, or collect the origins and reorder them once, instead of inserting into the middle of the vector.",
+       "resolution": {
+        "text": "Not changed here. The reviewer's confirmation at 1 to 8 MiB was unfinished when the report was due. The author measured seven shapes of these kinds from 1 to 8 MiB with the parser as it stands and, after round 2, the reviewer's own 189 at 64 KiB to 1 MiB and those that counted as growing up to 8 MiB: the cost for one byte with origins does not rise from 1 to 8 MiB. On one of the seven, `$a` and a line end inside 127 nested `let`s, one run of the parser before the change costs about the same for each byte. Recorded in the README with those figures.",
+        "reworded_after": "round 2, the review of the claims, finding 11",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the shifting is as old as the origins themselves"
+         }
+        ]
+       }
+      },
+      {
+       "number": 3,
+       "severity": "note",
+       "title": "No superlinear shape found in the changed scans",
+       "detail": "The remembered identifier run, the attribute stop, the column samples and the escaper's OpenerScan held across every family tried: long words, alternations with O{, $, (, [, \\, let, #, attribute lists with long values or many entries, near-miss long closers, 128-level nesting with long content or attributes on every opener, UTF-8 runs, and late errors. Every per-byte ratio from 64K to 1M outside the nested-let origins shapes was within the machine's 2x noise. Highest escaper cost about 60 ns/byte.",
+       "evidence": "the reviewer's scratch directory/table1.txt; generator the reviewer's scratch directory/gen.py; runner run.sh and status.sh in the same directory.",
+       "resolution": "Nothing to resolve."
+      }
+     ],
+     "not_checked": [
+      "Results of the 1/2/4/8 MiB confirmation run (started, not read before reporting)",
+      "Old-probe comparison of the nested-let origins shape and the dense-expression shape, to show directly that both predate the change (inferred only from the diff not touching parser.rs:743, flush_text_before_recorded or backend_catalog.rs)",
+      "Long or adversarial closers passed to the escaper: the probe fixes the escaper's closers, and time uses only )_html",
+      "Variance from HashSet iteration order across separate processes (each shape ran in one process per size)",
+      "Debug-build confirmation of any shape",
+      "Mixed shapes combining dense expressions with nested-let origin shifting (e.g. letnest127 with inner c^()_c$a$a)",
+      "Whether hosted-node callers add their own per-expression work after parsing"
+     ],
+     "confirmed_the_two_probes_differ": true
+    },
+    {
+     "lens": "a written claim the evidence does not support, and a defect the tests would not notice",
+     "author_reading_of_the_report": "tests and several written claims need work before merge",
+     "summary": "Review of branch parser-linear-scans. Its commits were amended while I worked: they are now 5c4d1d27, 93760ad9 and b3045ce0, and README.md has one further uncommitted edit (the probe link became plain text). parser.rs is byte-identical to the copy I tested.\n\nBehaviour: I found no source on which the old and new parsers differ. The probe hashes match, and old and new are different parsers: on a 40,000-letter word, old-release took 888 ms to parse and new-release 6.9 ms; old-debug took 12.1 s and new-debug 88.6 ms. I ran my own sources, a different family from the author's (long words of 1–3,000 bytes mixed with syntax, CR, CRLF, long attribute runs and nested bodies):\n- small.bundle: 20,000 sources up to 5 KB, 10,241 parse.\n- clean-small.bundle: 20,000 sources, 16,373 parse.\n- big300.bundle: 300 sources up to 51 KB, only 13 parse.\n- clean300.bundle: 300 sources up to 51 KB, only 61 parse.\nThat is 40,600 sources. Old-release and new-release gave identical digests on all four. New-debug matched old-release on small and clean-small, so there are no debug-only panics there. Few of the long sources parse, so for most of them only the error, the cursor and the escaper were compared.\n\nClaims: the totals and the 128 KiB and 1 MiB tables check out. The unsupported points are figures with no retained source, counts that the retained per-shape file does not reproduce, a 0.94 s headline that the author's own re-measurement supersedes, and unqualified wording in CLAIMS.md and CHANGELOG.\n\nTests: the real ostadix-api test build cannot be compiled under the required 3 GB address-space limit. The rustc for the lib test aborted with \"memory allocation of N bytes failed\" every time, with VmHWM about 2.5 GB at VmPeak 3.05 GB. I therefore built a minimal crate: parser.rs verbatim (non-test code), plus environment.rs, foreign_splice.rs and syntax_dialect.rs, and a stand-in dialect. It runs 42 of the 44 #[test] in parser.rs; the other two need crate::ir. The \"48\" in the task also counts 4 unrelated tests in ocore::parser::tests, which the cargo filter matches.\n\nAll 17 of the author's planted defects gave the same outcome in this harness as in measurements.json. I planted 20 of my own; 9 pass all 42 tests:\n- R01 and R02 make parsing a long word quadratic again (time ratio 13.9 and 16.0 when the source grows four times, against 4.0 at baseline).\n- R03 and R21 make escaping quadratic.\n- R18 and R20 change the remembered-scan answers on out-of-order calls, which the test that checks those answers misses.\n- R10 and R15 are mistakes in the work counter only, and R08 is equivalent.\n- R11 shows the work tests rely entirely on where the counter is placed.\n\nThe main gap: the work counter counts only the scans' byte reads. It does not count copying or hashing the word, or the escaper's per-call setup, so reverting the reorder of checks in try_parse_call goes unnoticed. Scratch: the reviewer's scratch directory (mutants.py, mlogs/summary.txt, mlogs/extra-*.log, mlogs/timing2.txt, dig-*.txt, gen.py, mini/).",
+     "tried": [
+      "Verified the four probes' SHA-256 against the task list | 4 | All four match (sha256sum in the probe directory)",
+      "Timed a 40,000-letter word ('a'*40000) with each probe, best of 3, processor time | 4 probes | Old-release parse 888,236,523 ns, new-release 6,903,408 ns. Old-debug 12,123,987,972 ns, new-debug 88,600,726 ns. Escape: old-release 806.7 ms, new-release 0.37 ms. The binaries are different parsers.",
+      "Differential digests, old against new, on my own generated sources (gen.py, seeds 7, 11, 13, 17) | 40,600 sources | 0 differing in every comparison: small.bundle (20,000 sources, 10,241 parse, up to 5,044 bytes), clean-small.bundle (20,000 sources, 16,373 parse), big300.bundle (300 sources, 13 parse, up to 51,492 bytes), clean300.bundle (300 sources, 61 parse). Release against release on all four; new-debug against old-release on small and clean-small.",
+      "Re-derived every table total and figure in README.md and measurements.json | about 60 figures | The bundle totals are consistent: 575,346 sources, 233,281 parse, 342,065 refused, and each row's parse plus refused equals its sources. The long bundles total 1,750, 1,176, 574 and 57,360,102 bytes. The 128 KiB table matches measurements.json in every cell. 9,465 ms times 64 is 606 s, about ten minutes. Commit b3045ce0's 577,096 equals 575,346 plus 1,750. 125 units times 14 contexts is 1,750. The 18 literal cases plus 30 times 2 make 78 scan cases.",
+      "Recomputed the count of shapes whose cost per byte grew, from shape-costs.jsonl, using scaling.py's grows() rule (rose at every step, ended at least 1.5 times higher, with the 200 µs and 2 ms floors) | 1,750 shapes | 120 shapes (parse 54, origins 38, escape 52), not the 130 (56, 43, 63) in measurements.json and README. Without the floors the total is 130, but the per-entry counts become 54, 50 and 52. The file's values are rounded to 0.1 ns, which can tie a strict comparison, so the counts are not reproducible from the retained file rather than shown to be wrong.",
+      "Re-timed the author's slowest 1 MiB shapes with new-release, best of 5 | 10 sources | O-attr/7 (the shape behind the 0.94 s headline) parsed in 175 ms, and 202 ms in an earlier best-of-3 run. top/96 ('py^(1)_py ') took 340 ms and O-in-python/96 346 ms. Seven 1 MiB shapes outside the author's family (long tags such as webassembly and common_lisp, in O{lazy}, O and top-level contexts) took 163–202 ms.",
+      "Built the real ostadix-api lib test in a private copy under ulimit -v 3145728 | 5 | Every attempt failed with rustc SIGABRT 'memory allocation of N bytes failed', including with debuginfo off, incremental off, one codegen unit, jemalloc narenas:1,retain:false, and 131 other modules' test blocks disabled. The last logged reading was VmPeak 3,051,068 kB, VmHWM 2,513,360 kB.",
+      "Built a minimal crate: verbatim parser.rs non-test code, environment.rs, foreign_splice.rs, syntax_dialect.rs, and a stand-in SyntaxDialect for HashSet (tag matching copied from backend_catalog.rs, the reference's alias table, quote as the only backend owning quoted syntax) | 1 | 42 of parser.rs's 44 tests pass. The two removed use crate::ir: source_origin_sidecar_preserves_existing_syntax_and_oir and source_origins_follow_canonical_plan_preorder_and_exclude_quote_bodies. It was built with rustc 1.100.0 and --offline instead of 1.97.1 and --locked.",
+      "Calibrated the harness by replaying all 17 of the author's planted defects (mutate.py) | 17 | Every outcome matches measurements.json. identifier-scan-reused-past-its-end passes all tests. call-without-the-parenthesis-check fails 9 here against the author's 10; one of the failing tests is probably among the two removed.",
+      "Planted 20 defects of my own (mutants.py R01–R21, with no R16), one at a time | 20 | 11 fail at least one test: R04, R05, R06, R07, R09, R12, R13, R14, R17, R19. Nine pass all 42: R01, R02, R03, R08, R10, R11, R15, R18, R20, R21.",
+      "Ran reviewer-only tests on the survivors: timings in a debug build (elapsed time, best of 3) and out-of-order counterexamples | 7 builds | Base word parse: 31.6 ms at 64 KiB, 125.3 ms at 256 KiB (ratio 4.0). R01: 123.1 ms, then 1,706.4 ms (ratio 13.9). R02: 10.56 s, then 168.8 s (ratio 16.0). Escape at 16 then 64 KiB: R03 0.66 s then 10.5 s (ratio 15.9); R21 2.15 s then 20.3 s (ratio 9.4). Parse of 'O{' repeated, R11: 0.63 s then 8.27 s (ratio 13.2). R20: attribute_suffix_closes_as_opener(1) on 'x}^(y' after a call at 2 returns false; a fresh reading gives true. R18: registered_opener_len(0) on 'O{a}^( O{' after a call at 7 returns None; a fresh reading gives Some(6).",
+      "Measured how far below their bounds the counted work runs in the two work tests | 420 parses | Largest parse work is 57.25 units per byte (for 'O^(' + '$!a ' with origins) against the bound of 160. The largest ratio of work per byte at 64 KiB over 4 KiB is 1.006, against 1.25. The escaper peaks at 1.87 units per byte against 3n+16."
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "major",
+       "title": "The work counter ignores copying and hashing the word, so reverting the reorder of checks in try_parse_call passes every test",
+       "detail": "count_work is called only where identifier_end, attribute_suffix_closes_as_opener, characters_before and the digit scan read bytes. The original quadratic in try_parse_call was the read, plus to_string() and the HashSet lookup on the whole remaining word. Two mutants each put back one of those and keep the remembered scan:\n- R01 copies the name before the '(' check.\n- R02 looks the name up before the '(' check, which was the original order.\nBoth pass all 42 tests, including parsing_work_grows_in_step_with_the_source. Both are quadratic. Behaviour is unchanged, so the equivalence tests cannot see them either. README and the test comment say the counter covers 'the scans that can return to a byte'. Hashing and copying the word return to every byte, but nothing counts them.",
+       "evidence": "mlogs/summary.txt: 'R01-call-name-copied-before-paren-check | test result: ok. 42 passed' and 'R02-call-tag-lookup-before-paren-check | test result: ok. 42 passed ... finished in 1250.18s' (baseline about 14–35 s). mlogs/timing2.txt (debug, one word 'a'*N, 64 KiB then 256 KiB):\n- base: parse 31,590,557 ns, then 125,290,531 ns (ratio 4.0)\n- R01: 123,114,117 ns, then 1,706,414,355 ns (ratio 13.9)\n- R02: 10,562,952,515 ns, then 168,793,051,888 ns (ratio 16.0)",
+       "suggested_fix": "Count the bytes of every slice that is copied or hashed in try_parse_call and in the tag lookups, or assert that the lookup and the copy happen only when byte name_end is '('. Alternatively, add a time-free check that try_parse_call returns before touching the name when the byte after the name is not '(', for example with a counter incremented only on the lookup path.",
+       "resolution": {
+        "text": "Fixed in part. The parser's work tests parse through a dialect of their own that counts every name the tags are asked about, and the copy of a call's name goes through a counted helper. Planted again against those tests: a lookup of the name before the parenthesis check fails `parsing_work_grows_in_step_with_the_source`, and so does a copy through the helper. A copy written some other way, which is the reviewer's first defect as written, is still not noticed; that is a row of the planted-defect table and a stated limit.",
+        "reworded_after": "round 2, the review of the claims, finding 10"
+       }
+      },
+      {
+       "number": 2,
+       "severity": "major",
+       "title": "The escaper work test drives OpenerScan directly, so the escaper's real loop and the longest-tag shortcut are untested for cost",
+       "detail": "escaping_work_grows_in_step_with_the_body builds one OpenerScan and calls registered_opener_len itself. It never calls escape_typed_body_literal, and scan.work does not count the HashSet lookup. Two mutants pass all 42 tests:\n- R21 builds a new OpenerScan for every position inside escape_typed_body_literal, a plausible refactoring slip. Nothing is remembered, and escaping is quadratic again.\n- R03 drops the 'position - start > self.longest_tag' shortcut, so each position hashes the whole remaining word.\nThe README says the escaper 'skips the tag lookup for a word longer than the longest registered tag'. Only the off-by-one form of that shortcut is tested, through output. Removing it changes cost only, and no test sees it.",
+       "evidence": "mlogs/summary.txt: 'R21-escaper-fresh-scan-per-position | test result: ok. 42 passed'; 'R03-escaper-longest-tag-shortcut-dropped | test result: ok. 42 passed'. mlogs/extra-summary.txt (debug, escape of one word, 16 KiB then 64 KiB):\n- base: 3,688,805 ns, then 14,697,352 ns (ratio 4.0)\n- R21: 2,147,297,832 ns, then 20,272,414,154 ns (ratio 9.4); escape of 'O{' repeated ratio 15.7\n- R03: 660,035,100 ns, then 10,513,643,751 ns (ratio 15.9)",
+       "suggested_fix": "Measure the work in escape_typed_body_literal itself, by exposing the OpenerScan count or counting the bytes the lookups hash. Add a test that a word longer than longest_tag reaches no HashSet lookup.",
+       "resolution": "Fixed. Work is now counted on one test-only counter for the thread, by every repeatable scan through one helper and by the escaper's lookup, so the escaper's test measures `escape_typed_body_literal` itself, in seven contexts with two closers. A fresh scan at every position and a dropped longest-tag shortcut both fail it now."
+      },
+      {
+       "number": 3,
+       "severity": "minor",
+       "title": "The work tests rely on where the counter is placed: losing a remembered scan and its count together passes",
+       "detail": "R10 (the attribute scan's count_work removed) and R15 (the escaper's digit count removed) pass, which is expected since they only touch instrumentation. R11 combines R10 with the author's 'attribute-scan-forgotten'. It brings back the quadratic 'O{' scan and passes all 42 tests. The README admits that a later scan without a count would go unnoticed. It does not mention that removing one count_work line also disables the only guard for an existing scan, and no test checks that the counter covers the scans. These are two edits, offered as a demonstration, not one small defect.",
+       "evidence": "mlogs/summary.txt: 'R10-attribute-scan-not-counted | ok. 42 passed'; 'R15-escaper-digit-scan-not-counted | ok. 42 passed'; 'R11-attribute-scan-forgotten-and-not-counted | ok. 42 passed ... finished in 581.78s'. Timing, parse of 'O{' repeated, 16 then 64 KiB, debug: R11 625,039,979 ns, then 8,268,658,947 ns (ratio 13.2); base 11,117,278 ns, then 49,469,241 ns (ratio 4.4).",
+       "suggested_fix": "Add one test per remembered scan that checks the counter rises by about the scan's length when the scan is forced fresh (for example, a source with the cache disabled through a test hook). Or have the scans count inside a shared helper so the count cannot be dropped separately.",
+       "resolution": "Fixed for the case the reviewer showed, with a limit left. Every repeatable scan reads through one helper that counts where it reads, so a scan cannot lose its count by the deletion of one line, and a new test (`every_scan_lookup_and_copy_of_a_word_is_counted`) asks each scan directly how much it counted. Planted again: the attribute scan forgotten and also rewritten outside the helper now fails that test, and so do the helper, the copy and the escaper's lookup when they stop counting. A new scan that no test asks about directly would still go unnoticed."
+      },
+      {
+       "number": 4,
+       "severity": "minor",
+       "title": "The scattered-order test misses reuse just outside a remembered range",
+       "detail": "remembered_scans_answer_as_a_fresh_reading_does claims to consult each scan 'from before, inside and after its range'. Two boundary mutants pass it:\n- R20 reuses the attribute scan for start = from - 1. It is wrong when byte from-1 is '}', '\\n' or '\\r'.\n- R18 reuses the escaper's brace scan anywhere when no '}' was found.\nBoth answers differ from a fresh reading on simple out-of-order inputs. A random permutation rarely puts the two adjacent queries back to back, and in-order traversal never does. I argue, without proof, that both are equivalent in production: the escaper's positions only move forward, and the parser's attribute-scan queries do not move backward. For the same reason the author's 'escaper-identifier-scan-reused-before-its-start' and 'escaper-brace-scan-reused-before-its-start', which the table lists as caught, probably cannot change escape_typed_body_literal's output. So the table's caught defects are not all observable defects.",
+       "evidence": "mlogs/summary.txt: 'R18-escaper-brace-none-found-reused-anywhere | ok. 42 passed'; 'R20-attribute-cache-one-before-start | ok. 42 passed'. mlogs/extra-summary.txt:\n- R20: 'REVIEWER-ATTR remembered false fresh true' (source 'x}^(y', ask 2 then 1)\n- R18: 'REVIEWER-BRACE remembered None fresh Some(6)' (source 'O{a}^( O{', ask 7 then 0)\nBase prints true/true and Some(6)/Some(6).",
+       "suggested_fix": "For each position p, ask p+1 (or the end of the scanned range) immediately before p. Say in the README which planted defects are reachable through the public entry points.",
+       "resolution": "Fixed. The test now also asks in falling order and, on sources of up to 64 bytes, at every position straight after every other from nothing remembered; the reviewer's two counterexamples are among its sources. Both of the reviewer's boundary defects fail it now. The README says that some planted defects change only what a scan answers when asked out of order, which the parser and the escaper may never do."
+      },
+      {
+       "number": 5,
+       "severity": "minor",
+       "title": "The headline '0.94 s' is one noisy reading that the author's own re-measurement supersedes",
+       "detail": "docs/REFERENCE.md, docs/HOSTED_PLACEMENT_V6.md, commit 93760ad9 and README.md all cite 'the slowest of 1,750 shapes of 1 MiB ... parsed in 0.94 s'. That shape is O-attr/7. shape-costs.jsonl gives its parse cost per byte as 329.4, 329.7 and 893.3 ns at 64 KiB, 256 KiB and 1 MiB. That meets the growth rule, so it was among the 130 shapes re-measured with 5 runs. In that re-measurement the slowest 1 MiB parse was 373.5 ms (unclosed-O/96). My own best-of-5 run of O-attr/7 at 1 MiB took 175 ms. By the retained data the real slowest is the 'py^(1)_py ' group, about 0.64–0.69 µs per byte, about 0.7 s on the first pass; I measured 340 ms. So the claim overstates the time rather than understating it, and it does not break 'under a second'. Still, 'the slowest shape parsed in 0.94 s' is wrong for that shape. It is also processor time, the fastest of 2 runs, with 3 probe jobs running in parallel at load 6–14. The docs say 'parsed in 0.94 s' without saying that.",
+       "evidence": "shape-costs.jsonl line for O-attr/7: parse [329.4, 329.7, 893.3]. measurements.json after_optimised_rising_shapes_measured_again: parse slowest_ms_at_largest_size 373.5, shape unclosed-O/96. My run: 'O-attr-7 bytes 1048590 parse_ns 175493614'; 'top-96 bytes 1048570 parse_ns 340423346'. scaling.py: --jobs default 3.",
+       "suggested_fix": "Cite the re-measured figure, or a range. Say it is processor time on a loaded machine, for the parse entry point only.",
+       "resolution": {
+        "text": "Fixed. The documents no longer cite one reading taken on a busy machine as the time of the slowest shape. They give the slowest reading of each entry point in any run made with the parser as it stands, 0.44 s to parse 1 MiB and 0.79 s with origins, and the README names the 0.94 s reading as one that did not repeat.",
+        "reworded_after": "round 2, the review of the claims, finding 2",
+        "now_reads": [
+         {
+          "file": "docs/HOSTED_PLACEMENT_V6.md",
+          "text": "parsed the slowest in 0.44 s of processor time"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "That was one reading with the machine busy, and it did not repeat."
+         }
+        ]
+       }
+      },
+      {
+       "number": 6,
+       "severity": "minor",
+       "title": "The count of 130 rising shapes (56/43/63) cannot be reproduced from the retained shape-costs.jsonl",
+       "detail": "I applied scaling.py's grows() to the retained per-byte costs: rose at every step, ended at least 1.5 times higher, with readings ignored below 200 µs at 64 KiB and 2 ms at 1 MiB. That gives 54 parse, 38 origins and 52 escape, and 120 shapes in total. Without the floors the total is 130, but the per-entry counts become 54, 50 and 52. The retained values are rounded to 0.1 ns, so ties may explain part of the gap. The raw per-run output of scaling.py is not retained, so the README's '130' and the 56/43/63 in measurements.json cannot be checked. Also, the measurements.json key 'shapes_whose_cost_per_byte_rose_at_every_step' leaves out the 1.5-times part of the rule.",
+       "evidence": "Recomputation: 'growing per key {parse: 54, origins: 38, escape: 52} any 120'; 'no threshold {parse: 54, origins: 50, escape: 52} 130'. measurements.json after_optimised: parse 56, origins 43, escape 63, shapes_rising_in_any_entry_point 130.",
+       "suggested_fix": "Retain the scaling.py output JSON for each run, or regenerate shape-costs.jsonl from the run that produced the counts, unrounded.",
+       "resolution": {
+        "text": "Fixed. For every shape of every run the fastest reading at each size is retained (the `timings-*.jsonl` files), the rule is written out in `measurements.json`, and the counts in the README are recomputed from those files when the record is assembled.",
+        "reworded_after": "round 2, the review of the claims, finding 14"
+       }
+      },
+      {
+       "number": 7,
+       "severity": "minor",
+       "title": "'None rose' at 1 to 8 MiB is contradicted by the retained data for one shape",
+       "detail": "README: 'Those 13 were then measured at 1, 2, 4 and 8 MiB, where none rose'. In measurements.json, unclosed-O/43 origins reads 143.3, 147.0, 148.8 and 149.8 ns per byte, which rose at every step. The zero comes from the 1.5-times rule, which the README does not state at that point. Separately, 'The rise below 1 MiB is the measurement and the machine's memory, not the parser' is asserted without a measurement.",
+       "evidence": "measurements.json after_optimised_still_rising_shapes_at_1_to_8_MiB: {shape: unclosed-O/43, origins: [143.3, 147.0, 148.8, 149.8]}; shapes_whose_cost_per_byte_rose_at_every_step: 0.",
+       "suggested_fix": "Write 'none rose by half again' or 'none grew by the rule above', and give the largest rise found.",
+       "resolution": {
+        "text": "Fixed. The README says how many of those shapes grew by the stated rule and gives the largest rise from 1 to 8 MiB. After round 2 the rise below 1 MiB was measured with freed memory kept in the process, and the README says what that showed and what it left unexplained.",
+        "reworded_after": "the measurements made after round 2"
+       }
+      },
+      {
+       "number": 8,
+       "severity": "minor",
+       "title": "Several figures and results have no retained source",
+       "detail": "The following have no supporting file in the evidence directory (I searched measurements.json, shape-costs.jsonl and README for the numbers):\n- CHANGELOG's '0.84 s to parse a 40,000-byte word and now needs 7 ms'. My run of the same input on the same probes gave 888 ms and 6.9 ms, which roughly agrees.\n- README's 'A word at the top level cost 17.8, 33.0 and 63.8 microseconds for each byte' before the change, unoptimised. No per-shape figures before the change are retained. My old-debug run gives about 303 µs per byte at 40,000 bytes, consistent with growth in proportion to size.\n- README's '1,971 passed and 2 failed' for the full library run.\n- The new section 'Checks run on the changed tree': Rust 1.93.1 build check, the linker's 46 unit tests, the fabric test, and 'All passed'. No logs or outputs are retained.\n- The README states the planted-defect results by name, but measurements.json records 'ten of the parser tests' without names.",
+       "evidence": "grep for '40000|40,000|0.84|17.8|63.8|1,971|1971|1.93' in README.md, measurements.json and shape-costs.jsonl finds only unrelated per-shape numbers. My 40,000-letter timings: old-release parse_ns 888236523, new-release 6903408.",
+       "suggested_fix": "Add these to measurements.json with the build, the input and the machine, or remove them.",
+       "resolution": "Fixed. `measurements.json` now holds the 40,000-byte timings of all four probes, the timings of every shape before the change, the local checks with their counts and the two tests that failed under load, and the failing tests of every planted defect by name."
+      },
+      {
+       "number": 9,
+       "severity": "minor",
+       "title": "CLAIMS.md and CHANGELOG state unqualified universal properties that the evidence itself limits",
+       "detail": "- CLAIMS.md: 'Parsing a source takes work in proportion to its length' is unqualified. The README says 'The shapes are a constructed family. A shape outside it could still cost more than its length'. The proportionality is also not shown for a custom SyntaxDialect: the trait's default match_registered_syntax_tag still reads one source identifier per call, so any implementor that does not override it would be quadratic. In this repository only the HashSet implementation exists, and it overrides it.\n- CHANGELOG: 'Each now reads its input once' contradicts the README ('a word is still asked about at each of its bytes', with a comparison against every registered tag at each byte). parse_with_origins also reads the whole source for line starts and samples.\n- CHANGELOG: 'The trees, source positions and errors the parser returns are unchanged' is stated absolutely. It rests on differential testing of 577,096 sources up to 128,950 bytes, plus my 40,600 sources, all agreeing. That is strong evidence, but a sample.\n- The nesting README marks item 4 'Closed later, in the same change'. Item 4 says the fabric closure-source path 'was not measured', and this change did not measure it either.",
+       "evidence": "docs/CLAIMS.md line 426; CHANGELOG.md 'Fixed' entry; README 'What this does not establish', first bullet; syntax_dialect.rs lines 18–34 (the default implementation scans to the end of the identifier); evidence/nesting-depth-guards-20261202/README.md item 4.",
+       "suggested_fix": "Qualify the CLAIMS sentence (for example, 'on every measured shape; see evidence'). Replace 'reads its input once' with 'no longer rereads a word or attribute list'. Note the dialect default, or make it bounded.",
+       "resolution": {
+        "text": "Fixed. The claims inventory says what was measured. The changelog says that none of the scans reads a word or an attribute list again from each of its bytes, and gives the number of sources on which no difference was found. The note on item 4 of the earlier evidence says that the quadratic count was removed and that the fabric paths were still not measured. The README notes the dialect interface's default tag matcher.",
+        "reworded_after": "round 2, the review of the claims, finding 3 and 13",
+        "now_reads": [
+         {
+          "file": "CHANGELOG.md",
+          "text": "reads a word or an attribute list again from each of its bytes any more"
+         }
+        ]
+       }
+      },
+      {
+       "number": 10,
+       "severity": "note",
+       "title": "The test count, the harness and the order of review",
+       "detail": "- The '48 parser tests' are 44 in parser.rs plus 4 in ocore::parser::tests, the O-core parser, which the 'parser::tests' filter also matches. So the baseline count includes tests unrelated to this change.\n- The commits and README were amended during this review (c2ef1d57 became b3045ce0). README.md has a further uncommitted edit that turns the probe link into plain text.\n- README's 'Review: No independent review had been made when this was written' is accurate. None of the files I read says or implies the change was reviewed before it was.\n- In the column test, an output matching the expected text is checked against an independent count from the start of the line. The remembered-scan oracles are copies of the old code. The expectation 'python($a)' giving 'p' plus the call 'ython' is copied from observed behaviour, and the README says so.\n- I found no assertion that cannot fail.\n- The work bounds have room to spare: the largest work is 57.25 units per byte against a bound of 160 (2.8 times). The largest ratio between sizes is 1.006 against 1.25. The escaper peaks at 1.87 against 3.",
+       "evidence": "grep -c '#[test]' ocore/parser.rs gives 4. mlogs/slack.log: 'REVIEWER-SLACK max work per byte 57.25 (\"O^(\" \"$!a \" \"\" origins true) ; max large/small per-byte ratio 1.006 ... ; escaper max 1.87'. git log master..HEAD: 5c4d1d27, 93760ad9, b3045ce0. git status: M README.md.",
+       "resolution": "The README and `measurements.json` now say that the filter matches the tests of `parser.rs` and four of the O-core parser. The reviewer could not build the crate's tests under the 3 GB limit the author's instructions set, and used a reduced copy of the parser with a stand-in dialect; the author's own runs of the full test binary are the ones recorded. Round 2 was given a larger limit."
+      }
+     ],
+     "not_checked": [
+      "The full ostadix-api parser::tests run (48 tests) was not run. The lib test build cannot compile under the required 3 GB address-space limit: rustc SIGABRT 'memory allocation ... failed', last logged VmPeak 3,051,068 kB and VmHWM 2,513,360 kB, still growing. All mutation results come from the minimal harness. That harness uses a stand-in SyntaxDialect (aliases and quote-ownership approximated from REFERENCE.md and backend_catalog.rs), rustc 1.100.0 instead of 1.97.1, and --offline instead of --locked. It runs 42 of parser.rs's 44 tests; the two that need crate::ir and the 4 ocore::parser tests were not run. measurements.json's 'parser_tests_unchanged: 48 passed' is therefore not checked.",
+      "Rule departures, disclosed: the first build was started with an extra 'ulimit -v 6291456' line in a subshell and stopped within seconds. The peak-memory logger, the Python generators and a few short wait loops ran without nice or ulimit. The real-crate private copy had 131 other modules' #[cfg(test)] mod blocks disabled for one build attempt (private scratch copy only).",
+      "That R18, R20 and the author's two escaper 'reused-before-its-start' defects cannot change parse, origins or escape output through the public entry points is an argument from forward-only positions. I did not run a digest test over the bundles with those defects planted.",
+      "The 0.84 s / 7 ms, 17.8/33.0/63.8 µs and test-suite-count figures were not reproduced exactly. I only checked them against my own similar runs on this machine.",
+      "Unoptimised old-versus-old and new comparisons on my long bundles (only release, plus new-debug on the two small bundles, were run). The author's own bundles were not regenerated or re-digested.",
+      "The hosted node, fabric realizer, coordinator and linker paths were not exercised end to end, and neither was memory use (the 262 MB claim).",
+      "The Python and C17 edition parsers and the O-core parser (out of scope, as the README notes)."
+     ],
+     "confirmed_the_two_probes_differ": true
+    }
+   ],
+   "author_follow_up": [
+    "The probes of the parser after the change were rebuilt from the reworked source, and every comparison and timing of the parser after the change was taken again with them.",
+    "The optimised probe of the first version, built again from its commit in a copy of the tree with a build directory of its own, has the SHA-256 of the one that was measured (`rebuilt-probes.txt`). This sentence first stood here with nothing retained behind it; the build was made again after round 2."
+   ]
+  },
+  {
+   "round": 2,
+   "reviewed": {
+    "base": "945bd290",
+    "head": "9b860624",
+    "state": "the rework after round 1: every repeatable scan read through one counting helper, eight tests, the retaken measurements, the reworded documents and the record of round 1"
+   },
+   "outcome": "Neither reviewer found a source on which the reworked parser returns anything different from the parser before the change. The first found five defects that do work outside the counted helpers and pass every test, three of them steeply quadratic, and four smaller weaknesses in the tests. The second found that the record of round 1 said things the tree did not bear out, among them that a second round had already reviewed the rework, and that a statement about the parser before the change was wrong for one of its two sources. The tests, the measurements, the documents and the record were changed in response; the code outside the tests was not.",
+   "reviewers": [
+    {
+     "lens": "a source on which the reworked parser returns something different, and a defect the reworked tests do not notice",
+     "author_reading_of_the_report": "no differing source found; the tests can still miss work done outside the counted helpers",
+     "summary": "Independent code review of the rework of branch parser-linear-scans. Worktree HEAD is 9b860624 and parser.rs sha256 is 837cd98a; I rechecked both at the end, and the worktree is unchanged by me.\n\nAIM 1: I found no source on which the reworked parser returns anything different from the parser at master. Old against new2 I compared 66,344,762 sources on the optimised probes and 7,199,002 on the unoptimised ones, with 0 differing digests and 0 non-zero exits or timeouts. Generator totals reconcile with the compared totals for every family. Reading the diff agrees with that. Each non-test edit is equivalent to the code it replaced, including at the end of the source, at an empty range, and for non-ASCII bytes:\n- the four loops now in `scan_while`\n- the two copies now in `copied`\n- the removed test-only fields\n- the escaper's `is_registered` method\n\nI also ran three further comparisons:\n- **Provenance check.** A probe I built myself (unoptimised) from the committed source plus the evidence's parse-probe.patch agrees with new2 on 2.03M sources, in both builds.\n- **1 MiB shapes the old parser cannot afford.** The first version and new2 agree on all 93.\n- **Negative control.** A probe with CR dropped from the attribute stop set is flagged DIFF. The short exhaustive families t24 L0-4, tags and columns did not reach that defect; the six-token source `O{{\\r}^(`, which belongs to the t16 L6 family, did.\n\nAIM 2: the full crate's lib tests built and ran within the 8 GB limit (49 tests, 16.5 s at baseline), so no reduced copy was needed. All 28 of the author's planted defects behave as mutate.py says: 26 noticed, 1 equivalent, and the copy made some other way not noticed. Of the ten first-round survivors, re-expressed against the reworked code:\n- **R03 as the first reviewer wrote it still passes every test.** That is the escaper's longest-tag shortcut dropped, with the lookup made directly on the HashSet (R03b). Escaping a word becomes quadratic: 0.72 s at 16 KiB, 11.4 s at 64 KiB.\n- **R01, as literally written with `.to_string()`, passes.** This is the author's acknowledged exception.\n- **R08 passes and is equivalent.**\n- **Noticed:** R01 through the counted helper, R02, R03 through the counted method, R10, R11, R15, R18, R20 and R21.\n\nOf my 12 new defects, these pass every test:\n- **N01:** columns read from the source start, with the count beside the read unchanged. Origins on 64 KiB of `$a` take 28.2 s instead of 54.6 ms.\n- **N02:** the call name put through `canonical_syntax_name`, an uncounted dialect method, before the parenthesis check. Quadratic: the extra cost goes from 142 ms to 1.71 s between 64 and 256 KiB.\n- **N10:** the escaper's lookup made on an uncounted copy, before the shortcut. Quadratic.\n- **N07:** the parser's environment digits read outside the helper. This changes only the count; that scan cannot repeat.\n- **W1:** a second counted copy at the committed call. Constant cost; it shows the call window is loose.\n\nThe order defects (N03 to N06, a remembered range widened back over an earlier start) were all noticed, each only by the one fixed scattered order.\n\nThe tests bound counted work, not work. Any whole-word read, lookup or copy outside the counted primitives, or a read that has a hand-placed count beside it, passes them, however quadratic. The README states this limit in general terms. The claim that only \"a copy made outside the counted helper\" remains among the survivors is too narrow, because R03 as written survives.\n\nAll timings are single runs of unoptimised probes on a shared machine.",
+     "tried": [
+      "Verified the six probes' SHA-256 (sha256sum in the probe directory) | 6 | All match the task list: old-debug 1acf7a09..., old-release 14de4090..., new-debug e18e34d0..., new-release ff04276e..., new2-debug def0e825..., new2-release 252a89c0....",
+      "Timed a 40,000-letter word ('a'*40000) with 'PROBE time FILE 3' (release) and 'time FILE 1' (debug) | 5 probes | old-release: parse 880,371,252 ns, origins 879,445,392, escape 818,445,038. new2-release: parse 6,764,172, origins 6,963,911, escape 375,175. new-release: parse 6,843,630. new2-debug: parse 88,269,422, escape 5,411,686. old-debug: parse 12,244,691,826, escape 10,763,341,256. Old and new2 are different parsers.",
+      "Tied new2 to the committed source. Build log names the build copy. Its crates/ostadix-api/src/parser.rs sha256 is 837cd98a, the same as 'git show HEAD:crates/ostadix-api/src/parser.rs' and as ci-results' parser.rs.good, with mtime 15:52:44, before the probe binaries (15:55 and 16:03). 'diff -r' of crates/ostadix-api against my 'git archive HEAD' copy plus parse-probe.patch shows them identical, Cargo.toml and Cargo.lock identical, and no file in parse-new's crate newer than the binary. 'diff -rq' of the whole tree, excluding .git and target, gives 24 differences, all .md, .html, .json, .jsonl or .py. I built my own dev-profile probe from the archive plus the patch, and the patched parse_probe.rs is byte-identical to ci-results' parse_probe.rs.final (sha256 4477292d). | 1 build | Behavioural tie, not bit identity. My probe agrees with new2-release on 2,030,674 sources (including the 93 1 MiB shapes) and with new2-debug on 2,030,581 (differ/out/mine.log, big1m.log). parse-new has no git history, so the tie runs through file content and digests only.",
+      "Read 'git diff 5c4d1d27 HEAD -- crates/ostadix-api/src/parser.rs' and separated the non-test edits: four loops into scan_while (escaper word, escaper digits, escaper close-brace, parser word, parser env digits, parser attribute stop), two .to_string() into copied(), the escaper's contains() into is_registered(), and the removal of #[cfg(test)] work fields and the method count_work | all non-test hunks | All equivalent by reading. scan_while(bytes, from, keep) runs the same loop as each replaced loop, starting at the same position. At from == len, or with no byte kept, it returns from, which matches bytes[from..].iter().position(...).map_or(len, ...) for from <= len; every caller has from <= len. The bytes tested are ASCII-only predicates, so non-ASCII bytes stop a word or digit scan, as before, and are skipped by the brace and attribute scans, as before. The count expression end - from + 1 cannot underflow. In the non-test build count_work is an empty #[inline(always)] function. is_registered keeps the short-circuit after the longest-tag test. copied returns text.to_string(). Nothing reorders a check.",
+      "Exhaustive differential, old-release against new2-release, using the first round's alphabets taken from independent-review.json | 60,944,563 sources | 0 differing, 0 exits. t24 L0-4: 346,201. t24 L5: 7,962,624. t16 L6: 16,777,216. t10 L7: 10,000,000. Single characters L0-6: 17,895,697. Tag tokens L0-5: 8,308,825.",
+      "Edge family for the scan_while and copied sites, exhaustive L0-5 over O python py x [ ] * { } ^( )_O 9 0 4294967295 4294967296 é 😀 ( space LF. It covers environment digits (empty, overflowing u32, at the end of the source), a word or brace ending the source, and multibyte characters next to them. | 3,368,421 release; 168,421 (L0-4) debug | 0 differing",
+      "Columns, nesting and tags corpora regenerated with the first round's columns.py, nesting.py and tags.py | 1,556,920 + 29,400 + 98,000, release and debug | 0 differing in both builds",
+      "Long sources. L1-L6 were made with the first round's long.py; I reconstructed its arguments from the review text (seeds 1-6, 64 KiB to 1 MiB and 60-66 KB, top, wrapped, tail and mixed). L7 is my own list: 15 single-construct units of 4,000 to 30,000 repeats, 15 tails, 5 contexts. | 240 long + 1,125 L7 release; L5/L6 (60) debug | 0 differing",
+      "Unoptimised builds on the longer enumerations: the last 1,000,000 of each of t24 L5, t16 L6, t10 L7, chars L6 and tag tokens L5, old-debug against new2-debug | 5,000,000 | 0 differing. Debug total over all families: 7,199,002.",
+      "1 MiB shapes the old parser cannot afford (big.py: 23 repeated units, 8 single long runs such as O[ followed by 1 MiB of digits and O{ followed by 1 MiB of letters, each in 3 contexts). The first version (new-release) against new2-release, and new2-release against my own probe. The same shapes at 64 KiB, old against new2. | 93 at 1 MiB; 93 at 64 KiB | All same, labelled as first version against reworked version at 1 MiB, and old against new2 at 64 KiB.",
+      "Negative control for the differential pipeline: a probe built with the attribute stop set lacking CR (NC-attribute-scan-ignores-cr), compared with new2 | 5 bundles | DIFF on 'O{a{\\r}^(x)_O', 'O{a{ O{b{\\r}^(x)_O' and the six-token 'O{{\\r}^(': new2 gives RawText and the control gives 'Invalid character in block attribute list'. The 200,000 t24 L0-4 sources, 20,000 tags and 900,000 columns sources showed no difference: those corpora cannot reach this defect. 'O{{\\r}^(' is in the t16 L6 alphabet.",
+      "Built the real crate in a private copy ('git archive HEAD | tar -x') with CARGO_TARGET_DIR=.../code/target under ulimit -v 8388608: 'nice -n 19 cargo test --locked -j 2 -p ostadix-api --lib -- parser::tests' | 1 cold build + 54 mutant runs + 1 pristine control | Cold build took 3m31s. 49 passed in 16.49 s (45 parser::tests and 4 ocore parser tests). Each mutant rebuild took about 40 s. The harness restored parser.rs from a pristine copy, checked its sha, asserted the edit's old text occurred exactly once, and classified compile errors, timeouts and failures separately. No compile errors and no timeouts. Pristine control at the end: 49 passed. Known-noticed control C1-identifier-scan-forgotten: noticed. Logs are in code/mlogs/, summary in code/mlogs/summary.txt.",
+      "Author's 28 planted defects (evidence mutate.py, copied to scratch and applied to the private copy) | 28 | All 28 as mutate.py's EXPECTED. 26 noticed. identifier-scan-reused-past-its-end passes and is equivalent. call-name-copied-some-other-way-before-the-parenthesis-check passes (23.9 s test time, against 16.5 s).",
+      "Aim 2(a): the ten first-round survivors, re-expressed (code/mut/mutants2.py) | 12 runs (R01 and R03 in two readings each) | PASS ALL TESTS: R01a (copy via .to_string() before the parenthesis check; cost defect, quadratic), R03b (shortcut dropped, lookup on the HashSet directly as the first reviewer wrote it; cost defect, quadratic, 1046 s test time), R08 (strict at found; equivalent). NOTICED: R01b (copy through copied), R02, R03a (shortcut dropped but lookup still through is_registered), R10 and R15 (scan written outside the helper; per-site test), R11 (forgotten and outside the helper; only the per-site test notices, after 409 s), R18 (falling order), R20 (pair test), R21 (escaping growth test).",
+      "Aim 2(b): new defects (code/mut/mutants2.py) | 12 (N01-N11, W1) | PASS ALL TESTS: N01 column read from the source start (1431 s test time); N02 canonical_syntax_name of the call name before the parenthesis check; N07 parser env digits outside the helper; N10 escaper lookup on a .to_string() copy before the shortcut (1045 s); W1 a second copied() at the committed call. NOTICED: N03, N04, N05 and N06 (attribute, brace, word and escaper-word extents merged with the earlier start), all only 'in scattered order'; N08 (parser word remembered only if at most 64 bytes); N09 (escaper word reused after a scan that reached the source end), in falling order; N11 (scan_while not counting the stop byte; counter-only, caught by the >=1000 threshold).",
+      "Cost of each behaviour-preserving survivor: built a dev-profile probe per mutant in a second private copy (tree2, target2) and ran 'PROBE time FILE 1' | 7 probes, 18 timings, single runs | Pristine word 16K/64K/256K parse: 35.8/143.9/650 then 541 ms; escape 2.3/8.8 ms. R03b escape: 721 ms / 11,363 ms (15.8x for 4x). N10 escape: 730 / 11,336 ms. R01a parse: 40.9 / 232 / 2,160 ms; excess over pristine 88 ms at 64K, 1.51 s at 256K (17x). N02 parse: 57.4 / 286 / 2,253 ms; excess 142 ms, then 1.71 s (12x). Pristine `$a`*N origins 16K/64K: 13.6 / 54.6 ms. N01 origins: 1,764 / 28,196 ms (16x for 4x).",
+      "Aim 2(c): a diagnostic test appended in tree2 (code/mut/diag_test.rs; output code/mlogs/diag.log). It reports parse outcome, error position, counted work per byte and growth ratio for all 210 parse and escape growth inputs, the call and word windows, the column delta, and scan-case answer counts. | 1 run | Of the 210 large growth sources, 179 parse. The rest fail only at their last byte: unclosed 'O^(' and one foreign splice error at byte 65550 of 65550. So no parse growth case is vacuous. Highest counted parse cost is 3.75 units per byte against a bound of 160; origins 57.5; escape 4.5 against 16; highest growth ratio 1.006. Call window: work = 3001 against a window of 3000..4100. Word window: 2000 against 1000..2100. Column: 747 with origins, 601 without. Scan cases: 81 sources; attribute answers include 8,764 true and 9,841 false; 1,102 positions where an opener is found."
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "major",
+       "title": "The tests bound counted work, not work: R03 as the first reviewer wrote it, and four more quadratic defects, pass every test",
+       "detail": "The growth and per-site tests read only the counter. Any whole-word read, lookup or copy that bypasses scan_while, copied, is_registered or CountedTags::is_registered_syntax_tag, or a read with a hand-placed count_work beside it, passes all 49 tests whatever it costs. Five behaviour-preserving defects pass, each with cost growing about 12 to 17 times when the input grows 4 times:\n- R03b: the first-round R03 as its reviewer wrote it, with the shortcut dropped and the lookup made on the HashSet directly.\n- N10: the escaper lookup made on an uncounted copy, before the shortcut.\n- N02: the call name put through the dialect's canonical_syntax_name, which CountedTags forwards without counting.\n- N01: the column computed from the start of the source while the count_work beside it is unchanged.\n- R01a: the acknowledged copy made with .to_string().\nThe README's general caveat says 'A new scan, lookup or copy that does not go through the counted helpers would not be noticed'. But the specific claim that, of the first-round survivors, only the copy outside the counted helper remains unnoticed does not hold: R03 survives when re-expressed as written. Only the reading that keeps the counted is_registered (R03a) is noticed. N01 is the costliest. The README's table says 'Columns are counted from the start of the source, not from a sample' is noticed, but that holds only if the count moves with the read. With the count unchanged, origins on 64 KiB of `$a` take 28.2 s instead of 54.6 ms.",
+       "evidence": "code/mlogs/summary.txt:\n- 'R03b-escaper-shortcut-dropped-direct-lookup | PASSED-ALL | 1068s | 49 passed ... finished in 1046.22s'\n- 'N01-column-read-from-source-start | PASSED-ALL | 1452s | ... finished in 1431.67s'\n- 'N02-call-name-canonicalised-before-paren-check | PASSED-ALL | 64s'\n- 'N10-escaper-lookup-before-shortcut-on-uncounted-copy | PASSED-ALL | 1067s'\n- 'R01a-call-name-copied-to_string-before-paren-check | PASSED-ALL | 78s'\n\ncode/mlogs/cost.txt (unoptimised mutant probes, single runs):\n- R03b escape_ns 720,889,529 at 16 KiB and 11,362,569,397 at 64 KiB; pristine 2,277,167 and 8,774,305.\n- N01 origins_ns 1,764,038,711 at 16 KiB and 28,196,186,365 at 64 KiB; pristine 13,592,565 and 54,600,264.\n- N02 parse_ns 286,241,499 at 64 KiB and 2,252,560,606 at 256 KiB; pristine 143,864,458 and 541,437,452.\n- R01a parse_ns 2,160,277,710 at 256 KiB; pristine 650,260,060.\n\nThe mutations are in code/mut/mutants2.py. N01 replaces 'samples[block] + self.source.as_bytes()[counted_from..byte]' with 'samples[0] + self.source.as_bytes()[0..byte]'. R03b replaces 'if position - start > self.longest_tag || !self.is_registered(&self.source[start..position])' with 'if !self.registered_backends.contains(&self.source[start..position])'.",
+       "suggested_fix": "Move every count inside the read:\n- Compute the column delta through a counting helper that itself iterates the bytes, for example scan_while over counted_from..byte.\n- Make CountedTags count canonical_syntax_name, match_registered_syntax_tag and owns_quoted_syntax.\n- Give the escaper a counted wrapper around the tag set instead of a counted method beside a public field, so a direct contains() cannot compile.\n\nAlso consider one coarse time or instruction-ratio check on a long word and a long line of `$a` with origins, as an ignored or bench test run in CI. A counted-work test cannot see uncounted reads. Correct the README's survivor statement so it says lookups and hand-counted reads, not only copies.",
+       "resolution": {
+        "text": "Closed in part, by tests alone; the code outside the tests is not changed. A new test, `time_to_parse_and_escape_grows_in_step_with_the_source`, compares this thread's processor time on each of the 210 shapes at 256 bytes and at 8 KiB, for parsing with origins and for escaping, and fails when the larger takes more than 192 times as long. It fails on R03b, N10 and N01. The tags that the work tests parse through now count the name handed to `canonical_syntax_name` and to `owns_quoted_syntax`, and `parsing_work_grows_in_step_with_the_source` fails on N02. R01a, a copy of the name made with `.to_string()` before the parenthesis check, is still not noticed: its squared part is small beside the rest at the sizes the tests use. Each of the five is a row of the README's table of planted defects, and the README no longer says that only a copy outside the helper is left: it says that the counted tests see only work that goes through the counted helpers, and that the time test sees a square only when it is steep at 8 KiB. The reviewer's other suggestion, to move each count inside its read (a column helper that itself iterates, a counted wrapper around the escaper's tag set so that a direct lookup cannot compile), was not taken here. It changes the code outside the tests, which is the code both rounds compared with the parser before the change. It is recorded in the README as open.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "fn time_to_parse_and_escape_grows_in_step_with_the_source()"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "The counted tests see only work that goes through the counted helpers"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "Moving each count inside its read"
+         }
+        ]
+       }
+      },
+      {
+       "number": 2,
+       "severity": "minor",
+       "title": "The call window (3000..4100) admits a second whole-name read",
+       "detail": "every_scan_lookup_and_copy_of_a_word_is_counted says 'A call with a long name: read once, looked up once, copied once', but the measured work is 3001. The upper bound 4100 admits one more 1000-byte lookup or copy. W1, a second copied(&name) at the committed call, passes every test. Its cost is constant per call, so this is slack in the assertion, not a missed quadratic.",
+       "evidence": "code/mlogs/diag.log: 'DIAG call-window work=3001'. code/mlogs/summary.txt: 'W1-call-name-copied-twice-at-commit | PASSED-ALL | 69s | 49 passed'.",
+       "suggested_fix": "Tighten to (3000..3100), as the word window (1000..2100 against a measured 2000) already is.",
+       "resolution": {
+        "text": "Fixed. The window is now 3000 to 3100 against a measured 3001. W1, a second copy when the call is taken, is planted and fails `every_scan_lookup_and_copy_of_a_word_is_counted`.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "assert!((3000..3100).contains(&work)"
+         }
+        ]
+       }
+      },
+      {
+       "number": 3,
+       "severity": "minor",
+       "title": "Two assertions in the added tests cannot fail on any change to the parser",
+       "detail": "Line 2519 'assert!(work_of(|| CountedTags(&backends).is_registered_syntax_tag(&word)) >= 1000)' tests the test module's own wrapper. No edit outside the tests can make it fail. In escaping_work_grows_in_step_with_the_body, the units \"\\\\$\" and \"é\" give zero or near-zero counted escaper work in all 7 contexts. For 28 of the 420 (context, unit, closer) cases, a growth ratio test over the repeated region cannot fail. Other units cover the escaper's scans, so this is inert coverage rather than a gap.",
+       "evidence": "parser.rs:2519 at HEAD. code/mlogs/diag.log: 12 lines 'esc/byte=0.00 ratio=0.063' and 2 lines with a NaN escaper ratio (zero counted work at 4 KiB), for units \"\\\\$\" and \"é\".",
+       "suggested_fix": "Drop line 2519, or replace it with a check through the parser. Note in a comment that those units exercise only the escaper's per-character path.",
+       "resolution": {
+        "text": "Fixed. The assertion on the test's own wrapper is removed; the call with a long name, whose window is now tight, is what shows that the name is looked up once. The escaper's growth test now says in a comment that a unit with no word, digit or brace in it reaches none of the counted scans and cannot fail there.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "reaches none of the counted scans, and its growth cannot fail"
+         }
+        ]
+       }
+      },
+      {
+       "number": 4,
+       "severity": "note",
+       "title": "The parser's environment-digit scan has no per-site count check",
+       "detail": "N07 rewrites the parser's digit scan (line 1023) as a hand loop outside scan_while, and it passes every test. By reading, this scan runs once per opener attempt and cannot be repeated from a later position, so this changes only the count, in neither behaviour nor cost. The test comment nevertheless lists 'a run of digits' among the counted scans, and only the escaper's digit scan has a per-site assertion.",
+       "evidence": "code/mlogs/summary.txt: 'N07-parser-digit-scan-read-outside-helper | PASSED-ALL | 48s | 49 passed ... finished in 16.73s'.",
+       "suggested_fix": "Either add a per-site assertion for 'O[' followed by 1000 digits through try_parse_opener, or say in the comment that this scan is not repeatable.",
+       "resolution": {
+        "text": "Fixed. `every_scan_lookup_and_copy_of_a_word_is_counted` now asks the opener of `O[` followed by a thousand digits how much it counted, and says that this scan cannot be repeated. N07 is planted and fails it.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "The digits of an environment, read from their opener."
+         }
+        ]
+       }
+      },
+      {
+       "number": 5,
+       "severity": "note",
+       "title": "Defects that need three out-of-order questions are caught only by the one fixed scattered order",
+       "detail": "N03 to N06 widen a remembered range back to an earlier start, so a wrong answer needs three questions. All four were noticed, so the tests work for them. Each failure message says 'asked in scattered order'; neither the rising, falling nor pairwise checks catch them. Detection rests on the single permutation from scattered_positions.",
+       "evidence": "mlogs/N03...log: 'attribute suffix at 22 of \"python($a) pythonx py{a}^(1)_py{a}\", asked in scattered order'. N04: 'opener at 12 of \"O{a}^(O{b}^(O{c}^(1)_O{c})_O{b})_O{a}\", asked in scattered order'. N05: 'identifier at 3 of \"xpython^(1)_python\", asked in scattered order left: Some(18) right: Some(7)'. N06: 'opener at 5 of \"O{a{ O{b{ }^(x\", asked in scattered order'.",
+       "suggested_fix": "Optional: run several seeds of scattered_positions, or every ordered triple on the shortest cases.",
+       "resolution": {
+        "text": "Taken. `remembered_scans_answer_as_a_fresh_reading_does` now asks in eight scattered orders, not one. Ordered triples were not added.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "for shuffle in 0..8"
+         }
+        ]
+       }
+      },
+      {
+       "number": 6,
+       "severity": "note",
+       "title": "No source found on which the reworked parser returns something different",
+       "detail": "The comparison covered:\n- old-release against new2-release on 66,344,762 sources;\n- old-debug against new2-debug on 7,199,002;\n- new-release against new2-release on 93 shapes of 1 MiB;\n- new2 against a probe I built from HEAD on about 2.03M sources.\nThere were 0 differences, 0 non-zero exits and 0 timeouts. Reading agrees: every non-test edit is equivalent to the code it replaced, including at from == len, an empty range and non-ASCII bytes. The comparison is evidence over finite corpora, not proof. The negative control shows the pipeline reports differences, and that the short exhaustive families do not reach some attribute-scan defects that the length-6 t16 family does.",
+       "evidence": "code/differ/out/summary.txt (every line '... not-same lines: 0'), code/differ/out/t24.release.log, code/differ/out/mine.log, code/differ/out/big1m.log, code/differ/out/negative-control.log ('nc2-0000 parse_probe-new2-release~NC-attribute-scan-ignores-cr DIFF'). The summed counts match out/gen.log totals for every family.",
+       "resolution": "Nothing to resolve. The counts are the reviewer's, and its corpora were not kept. The code outside the tests is the same in the commit that records this round as in the commit the reviewer compared: the two files are equal up to the test module, and the probes built again from each later commit have the SHA-256 of the probes the reviewer was given (`rebuilt-probes.txt`)."
+      },
+      {
+       "number": 7,
+       "severity": "note",
+       "title": "An untracked examples/ directory appeared in the read-only worktree during this review",
+       "detail": "'git --no-optional-locks status --short' in the worktree shows '?? crates/ostadix-api/examples/'. It contains parse_probe.rs, dated 2026-12-02 17:17:45. My only application of parse-probe.patch went to my private copy at 17:19:01. No probe or test of mine reads the worktree's examples/.",
+       "evidence": "ls --time-style=full-iso: worktree examples/parse_probe.rs at 17:17:45.266; my code/tree/crates/ostadix-api/examples/parse_probe.rs at 17:19:01.519. At the end, HEAD is still 9b860624 and parser.rs is still 837cd98a, both committed and on disk.",
+       "resolution": "The author's doing. At 17:17 the author applied the probe patch in the worktree to build the optimised probe again from the committed head and compare its SHA-256 with the measured probe's. Between 18:13 and 18:19 the author also planted eleven defects in the worktree's parser file, one at a time, restoring it after each. Both should have been done in a copy while a review was reading the worktree, and later runs were. The reviewer built from `git archive HEAD` in a private copy, so neither reached its results. The example file is untracked and is not part of the change."
+      }
+     ],
+     "not_checked": [
+      "Release-profile builds of the mutant probes. All mutant timings are single runs of unoptimised (dev-profile) probes on a shared machine; pristine itself varied from 541 to 650 ms on the 256 KiB word.",
+      "Whether the shipped new2 binaries are bit-identical to a build of HEAD. The tie is file content: parse-new's crate, Cargo.toml and Cargo.lock equal HEAD plus the patch, and differ only in .md, .html, .json, .jsonl and .py elsewhere. It is also behavioural: about 2.03M digests agree with my own unoptimised build from HEAD.",
+      "L1-L6 long corpora are reconstructions of the first round's long.py runs, with arguments and seeds inferred from the review text. L7, edges, big1m and big64k are my own lists, not the first round's.",
+      "Debug runs of the longer enumerations used only the last 1,000,000 sources of each, not the full families (round 1 ran 6.4M debug; I ran 7.2M, distributed differently).",
+      "Exhaustive enumeration beyond length 7, and 3-byte characters in the exhaustive alphabets. The euro sign appears only in the columns, nesting and long corpora.",
+      "Old against new2 on 1 MiB words or 1 MiB lines of 'O{'. Those used new against new2, since the old parser is quadratic there. Old against new2 was run on the same 93 shapes at 64 KiB.",
+      "Origins of a failed parse (the probe prints only the error and its cursor), a Parser reused for a second parse, the catalog-backed dialect implementation path other than the HashSet one, escaper closers other than )_html, )_python[1] and )_O{lazy}, and invalid UTF-8 as such (the probe decodes lossily).",
+      "Whether the parser or the escaper ever asks the remembered scans out of order in practice; only the tests' orders were exercised against the merge mutants.",
+      "Cost of R01a, N02 and N10 at 1 MiB. Quadratic growth was shown only between 16, 64 and 256 KiB.",
+      "The author's own corpora and timing scripts (corpus.py, shapes.py, scaling.py, largest.py), the documents and the measurements; my role was the code.",
+      "The rest of the crate's test suite and the workspace lints; I ran only 'cargo test -p ostadix-api --lib -- parser::tests'.",
+      "Rule adherence notes: while N10's test, a probe build and timings overlapped, four of my processes may briefly have run at once. The tool harness kept its own task-output files under /tmp, outside my scratch. My scratch keeps two target directories of 5.7 GB and 5.6 GB under the reviewer's scratch directory (target, target2); bundles were deleted."
+     ],
+     "confirmed_the_two_probes_differ": true
+    },
+    {
+     "lens": "a statement the retained evidence does not support, and a place where the record of the first review departs from what was reported",
+     "author_reading_of_the_report": "the record of round 1 and several reworded statements need correcting before merge",
+     "summary": "Role: claims. Most figures in the reworked README and measurements.json re-derive exactly from the retained timings-*.jsonl files when cost per byte is computed from each source's actual byte count. Under that rule, every growing count, highest cost and slowest reading in measurements.json matched. The four bundle totals also match, and 3 of the 5 small bundles plus one 32 KiB bundle re-digest to 0 differences. My probe readings were within 0.1-20% of the written ones at load 2-6.\n\nThe serious problems are in the review record and in a few of the reworded documents:\n\n(1) Committed at 17:09:38, before this round began, independent-review.json says the rework was reviewed: \"...changed in response, and a second round reviewed that\" and \"Round 2 was given a larger limit\". This contradicts the README and commit 9b860624, which say round 2 had not been made.\n\n(2) Several resolutions describe text the tree does not contain:\n- The resolution of the 0.94 s finding says the documents no longer cite one reading as the slowest shape and that the README gives the first and repeated readings. REFERENCE and HOSTED_PLACEMENT cite \"the slowest in 0.39 s\", and the README has no 0.94 s.\n- The resolution says the changelog gives the number of sources compared. It gives none.\n- REFERENCE still says \"and so reads each once\", the wording commit 7469e166 says it removed.\n- README says \"the reviewer's defects were added to the planted set\". Only 11 of 28 rows came from the reviewer or were prompted by one. 10 of the reviewer's 20 mutants (R04-R07, R09, R12-R14, R17, R19) were never re-run against the rewritten tests.\n\n(3) The old optimised parser parses 1 MiB of `O{` in 202 s of processor time, which is under 300 s. README (\"did not finish 1 MiB of O{ in 300 seconds\"), REFERENCE (\"1 MiB of either did not finish parsing in five minutes\", no build named) and commit 5c4d1d27 are therefore wrong or ambiguous for the optimised build. The 300 s limit timed parse, origins and escape together.\n\n(4) HOSTED_PLACEMENT's \"slowest 0.39 s\" leaves out slower shapes the same evidence retains. review/4 takes 0.44 s to parse at 1 MiB; I measured 0.434 s. The first round's expr-O took 0.65 s. The fabric paths use parse_with_origins, where review/2 takes 0.79 s. REFERENCE's \"182 further shapes ... under a second\" does not say they ran on the first version of the change.\n\nThe record copies every first-round finding with its severity unchanged. It drops all 11 suggested fixes. Its only other changes are scratch paths replaced by a placeholder, one of which left \"sha256sum in )\".\n\nI tied the new2 probes to HEAD as far as the files allow:\n- Every tracked file of crates/ostadix-api, plus Cargo.toml and Cargo.lock, in the build copy is byte-identical to HEAD.\n- Its parser.rs (sha256 837cd98a...) is older than both build logs.\n- Its example parse_probe.rs equals parse-probe.patch.\n- parse_probe-new2-debug contains the rework-only symbols parser::scan_while and parser::copied; neither old-debug nor new-debug does.\n- The release probe is tied only by the build log and the state of the copy; I did not rebuild it.\n\nHousekeeping: one of my Python runs with cwd in the worktree's evidence directory created a git-ignored __pycache__/shapes.cpython-314.pyc there at 17:11:42. I removed it; git status --ignored is clean again. A few small commands ran without nice or ulimit: probe \"stats\" calls, sha256sum, nm, and the Python recompute scripts.\n\nScratch is in the reviewer's scratch directory (recompute.py, cmp.py, the old-release O{ log, a copy of shapes.py and of the first-round slow reviewer's gen.py) and the reviewer's temporary directory.",
+     "tried": [
+      "Checked the SHA-256 of all six probes in the probe directory | 6 | All six match the task's list. measurements.json's probe_sha256 lists old-debug/old-release and new2-debug/new2-release (def0e825..., 252a89c0...).",
+      "Timed a word of 40,000 'a' (best of 5, processor time, nice 19, load 3.0-3.1) | 4 probes | new2-release: parse 6.79 ms, origins 7.09 ms, escape 0.375 ms (written 6.78/7.03/0.38). old-release: 902 ms parse (written 889, +1.5%). new2-debug: 88.0 ms (written 87.4, +0.8%). old-debug, best of 1 at load 3.1-4.0: 12.12 s parse (written 11.55, +5%). old and new2 are different parsers.",
+      "Tied the new2 probes to the committed source | 2 binaries | Built from the build copy: the build logs show 'Compiling ostadix-api v0.4.0 (the build copy/...)' at 15:55 and 16:03. Its parser.rs (mtime 15:52) and every git-tracked file under crates/ostadix-api, plus Cargo.toml and Cargo.lock, equal HEAD 9b860624. Its examples/parse_probe.rs equals the file the patch adds (sha256 4477292d...). nm: new2-debug has parser::scan_while (5) and parser::copied (1); old-debug and new-debug have neither. The release probe has no such symbols or path strings and is tied only by the logs and the state of the copy. Not rebuilt.",
+      "Recomputed every scaling summary from the timings-*.jsonl files with measurements.json's growing_rule (recompute.py) | 8 runs, 5,394 shape lines | Dividing by the actual 'bytes' in each line reproduces every recorded count, highest cost, shape and slowest reading in all eight runs. Dividing by the target size, as scaling.py's grows() does, changes before-unoptimised to origins 232 (recorded 236), escape 310 (311) and any 335 (338), and shifts several highest-cost shapes. README figures checked: 77, then 48, then 1; unclosed-O/11 at 44.4/52.6/54.9/98.3 and 87.2/69.0/46.1/60.8/48.1; python-env/45 rising 13.3% (53.5/52.6/59.2/60.6); 17.8/33.0/63.8 µs; 108 µs; 0.89 s; 2.3 µs; 0.30 s; 0.41 µs; 0.39/0.42/0.04 s; the 7-row Two-costs table; 620/665 ns.",
+      "Timed five 1 MiB shapes with parse_probe-new2-release (best of 3, load 3.0-3.1) | 5 | top/0: parse 177.8 ms, origins 183.0 ms (written 173.0/177.4, +3%). top/11 O{: parse 85.2 ms (written 75.6, +13%). top/40 $a: origins 139.1 ms (written 115.8, +20%). after-text/96: parse 361.1 ms (written 386.7, the '0.39 s'). python/96: origins 423.3 ms (written 420.4, the '0.42 s').",
+      "Old optimised parser on 1 MiB of 'O{' (top/11), one run, 900 s limit, nice 19, load 2.1-6.0 | 1 | parse_ns 202,155,922,826 (202 s), origins 206 s, escape 118 s. Probe user time 526 s. The parse alone finishes in under 300 s; the 300 s limit in largest.py covered all three entry points.",
+      "review/4 ('c^()_c ' in an O body) at 1 MiB, old-release and new2-release (best of 3, load 3.8-5.8) | 2 | new2: parse 433.5 ms, origins 466.4 ms. old: parse 443.3 ms, origins 21,582 ms. The parse-path catalog cost is older than the change. Origins was quadratic before the change on this one-line shape.",
+      "Re-digested the bundles | 125,784 sources re-run | The bundles still hash to the values in measurements.json, though they were rewritten at 13:45, after the old digests (12:58-13:10). tracked, shapes and programs with old-release and new2-release: 0 differing; both of my digest files equal the retained ones line for line. stats match: 96/94/2, 5250/3528/1722, 120000/60382/59618. long-0 with new2-release against the retained old-release digests: 0 differing, 438 distinct. From the retained digest files, all five small bundles show 0 differing for old-release vs new2-release and for old-debug vs new2-debug.",
+      "Compared independent-review.json with the three journal results by script (cmp.py) | 16 findings, 33 attempts | Every finding appears in order with its title, severity and detail unchanged; finding counts 3, 3 and 10. not_checked lists are identical. The differences are scratch paths replaced with \"the reviewer's scratch directory\", which left \"(sha256sum in )\" in one line, and all 11 suggested_fix fields dropped. verdict and lens are the author's own wording.",
+      "Checked each resolution against the tree: parser.rs tests and helpers, mutate.py, mutants.txt, acc-*.log, docs | 10 resolutions | Present: scan_while and copied with a test-only counter; CountedTags; escaping_work uses escape_typed_body_literal over 7 contexts and 2 closers; the counterexamples 'x}^(y' and 'O{a}^( O{' in scan_cases (21 + 30x2 = 81 sources); 45 #[test] in parser.rs against 37 at master; 49 passed unchanged; the 28 rows of mutants.txt match measurements.json; acc-lib.log shows 1974 passed and all 8 new tests ok. Not present: see the findings on 0.94 s, the changelog number, 'reads each once' and the reviewer's mutants.",
+      "Read the first-round slow reviewer's t-1m.txt and the claims reviewer's mlogs/summary.txt | 2 files | t-1m.txt has 182 lines; the largest is expr-c-in-O at 444.9 ms parse and 924.9 ms origins, so all are under 1 s. 10 of the reviewer's mutants pass all tests: R01, R02, R03, R08, R10, R11, R15, R18, R20, R21. The README's 'ten' is right and the reviewer's '9' was a miscount."
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "major",
+       "title": "The review record says the rework was already reviewed by a second round",
+       "detail": "independent-review.json, committed in 9b860624 at 17:09:38 before round 2 began, says in rounds[0].outcome: 'The tests, the counting they rest on, the documents and the retained data were changed in response, and a second round reviewed that.' The resolution of the last claims-reviewer note says 'Round 2 was given a larger limit.' Both contradict the README ('A second round, on the rework, had not been made when this was written') and the 9b860624 message ('A second round of review, on the rework, is still to come'). A reader of the JSON alone would take the rework as reviewed.",
+       "evidence": "git show HEAD:evidence/parser-linear-scans-20261202/independent-review.json | grep -n 'second round\\|Round 2' -> lines 13 and 208. git log: 9b860624 2026-12-02 17:09:38 -0500.",
+       "suggested_fix": "Say that round 2 has not been made, or record round 2 when it has. Remove 'and a second round reviewed that' and 'Round 2 was given a larger limit' until then.",
+       "resolution": "Corrected. The record was committed while the second round was being started, with two sentences written ahead of it; that was the author's error. Round 1's outcome now says only what round 1 did, and round 2 is recorded as a round of its own, with what it did not see. The sentence that round 2 was given a larger limit stays, as it now describes something that happened."
+      },
+      {
+       "number": 2,
+       "severity": "major",
+       "title": "The resolution of the 0.94 s finding describes documents the tree does not contain",
+       "detail": "The resolution says: 'The documents no longer cite one reading as the time of the slowest shape. They say that every shape measured at 1 MiB parsed in under a second of processor time on one busy machine, and the README gives the first reading, the reading when measured again, and what a single reading on a busy machine is worth.' In the tree, REFERENCE.md and HOSTED_PLACEMENT_V6.md still cite one fastest-of-3 reading, after-text/96 taken at load about 6, as the slowest time: '0.39 s'. Commit 7469e166 also deleted 'on one busy machine' from REFERENCE. The README never mentions 0.94 s or the O-attr/7 re-measurement. The 0.39 s figure is accurate as a reading; I got 361 ms. The resolution text is what is wrong.",
+       "evidence": "grep -n '0\\.94\\|under a second' README.md REFERENCE.md HOSTED_PLACEMENT_V6.md: no 0.94 anywhere. REFERENCE.md:3811 has 'under a second' only for the reviewer's 182 shapes. git show 7469e166 -- docs/REFERENCE.md shows '-... on one busy machine, the slowest parsed in 0.94 s'.",
+       "suggested_fix": "Rewrite the resolution to describe what the documents now say, or make the documents match it.",
+       "resolution": {
+        "text": "Corrected. That resolution is reworded to say what the tree says, and the record is now assembled by a script that checks every sentence quoted from a document against the file. The documents give the slowest reading of each entry point in any run made with the parser as it stands, 0.44 s to parse and 0.79 s with origins, and the README names the 0.94 s reading as one that did not repeat.",
+        "now_reads": [
+         {
+          "file": "docs/REFERENCE.md",
+          "text": "parsed the slowest in 0.44 s of processor time"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "gives 0.94 s as the slowest shape's time"
+         }
+        ]
+       }
+      },
+      {
+       "number": 3,
+       "severity": "minor",
+       "title": "The changelog does not give the number of sources compared, though the resolution says it does",
+       "detail": "The resolution of the CLAIMS/CHANGELOG finding says 'the changelog says ... that no difference was found on the sources compared, with their number.' CHANGELOG.md says only 'No difference was found ... on any source compared (evidence)', with no number. It also does not separate the 577,096 sources compared on the reworked parser from the reviewer's 63 million compared on the first version.",
+       "evidence": "git diff master..HEAD -- CHANGELOG.md: the Fixed entry has no count of sources.",
+       "suggested_fix": "Add the count and the version, for example '577,096 sources against the parser as committed; about 63 million more against its first version', or correct the resolution.",
+       "resolution": {
+        "text": "Fixed. The changelog now gives the counts, and says which were compared with the code as committed and which with its first version.",
+        "now_reads": [
+         {
+          "file": "CHANGELOG.md",
+          "text": "577,096 by the author"
+         }
+        ]
+       }
+      },
+      {
+       "number": 4,
+       "severity": "minor",
+       "title": "REFERENCE.md still says the parser reads each word 'once'",
+       "detail": "docs/REFERENCE.md:3803 says 'It keeps the answer for the word and for the attribute list it last read, and so reads each once.' Commit 7469e166 says the first wording 'said that each scan reads its input once' and that it was replaced with 'no scan rereads'. The CHANGELOG was changed; REFERENCE was not. The README itself says the tag matcher compares with every registered tag at each byte that could start one, and the commit title 5c4d1d27 and the record's 'subject' repeat 'read each word and attribute list once'. Even the CHANGELOG's replacement, 'None of them rereads a word', is literal only if prefix comparisons of up to 11 bytes against each tag are not counted as rereading.",
+       "evidence": "grep -n 'reads each' docs/REFERENCE.md -> 3803. git show 7469e166 (message).",
+       "suggested_fix": "Use the CHANGELOG's wording in REFERENCE, and say that bounded tag-prefix comparisons remain.",
+       "resolution": {
+        "text": "Fixed. The reference now says that the parser does not read a word or an attribute list again from each of its bytes, and that it still compares each byte that could start a tag with the registered tags.",
+        "now_reads": [
+         {
+          "file": "docs/REFERENCE.md",
+          "text": "it still compares each byte that could start a tag with the registered tags"
+         }
+        ]
+       }
+      },
+      {
+       "number": 5,
+       "severity": "major",
+       "title": "'1 MiB of O{ did not finish in 300 s / five minutes' is not true of one optimised parse",
+       "detail": "README ('It did not finish 1 MiB of O{ in 300 seconds either'), REFERENCE ('1 MiB of either did not finish parsing in five minutes', no build named) and commit 5c4d1d27 rest on largest.py. That script runs the old probe once with one 300 s limit covering parse, parse_with_origins and escape together. Its 128 KiB figures (2.87 s parse) already imply about 183 s for one 1 MiB parse. Measured: the old optimised parser parses it in 202 s. The original reviewer's report concerned an unoptimised build, where it holds, but REFERENCE and 5c4d1d27 do not say so. For the long word, 9.35 s x 64 gives about 600 s, so that claim holds by extrapolation, but it too was timed as the whole probe.",
+       "evidence": "the reviewer's scratch directory/old-release-O{-1MiB.txt: 'bytes 1048576 parse_ns 202155922826 origins_ns 206207831938 escape_ns 117714722269'; user 526.02 s; load 2.1 to 6.0. largest.py measure(): one subprocess, timeout=300.",
+       "suggested_fix": "Say 'the old optimised parser took 202 s to parse 1 MiB of O{ (about 3.4 minutes)', or limit the 'five minutes' statement to the unoptimised build. Say what the 300 s limit covered.",
+       "resolution": {
+        "text": "Corrected by measuring. The optimised parser before the change was run to the end on both sources, one run each: 616 s to parse 1 MiB of one word and 219 s to parse 1 MiB of `O{`. The README gives both figures; the reference and the changelog give the word's, as about 10 minutes. The README says that the 300-second limit covered the three entry points together and names the earlier commit message as wrong for `O{`.",
+        "reworded_after": "round 3, the reading of what is written, finding 2",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "took 616 s, about"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "covered parsing, parsing with origins and escaping together"
+         },
+         {
+          "file": "docs/REFERENCE.md",
+          "text": "took about 10 minutes to parse 1 MiB"
+         }
+        ]
+       }
+      },
+      {
+       "number": 6,
+       "severity": "minor",
+       "title": "HOSTED_PLACEMENT's 'slowest 0.39 s' leaves out slower 1 MiB shapes the same evidence retains",
+       "detail": "HOSTED_PLACEMENT_V6 says that of 1,750 shapes of 1 MiB 'an optimised build parsed the slowest in 0.39 s of processor time'. timings-review-shapes.jsonl, from the reworked probe, has review/4 at 419.6 ns per byte to parse at 1 MiB, about 0.44 s; I measured 433.5 ms. The first-round reviewer measured expr-O at 653 ms to parse on the first version. The hosted node parses operation source with parse() (node.rs:223), but the fabric realizer, coordinator and provider use parse_with_origins, where review/2 is 0.79 s and the reviewer's expr-c-in-O was 0.92 s. A reader takes 0.39 s as the worst known.",
+       "evidence": "timings-review-shapes.jsonl review/4 parse_ns[0]=440,... over 1,050,608 bytes -> 419.6 ns per byte. My run: 'new2-release bytes 1048578 parse_ns 433529230'. slow/t-1m.txt: expr-O parse 653.2 ms; expr-c-in-O origins 924.9 ms. hosted_remote/fabric/realizer.rs:225 parse_with_origins.",
+       "suggested_fix": "Give the highest retained figure for each entry point, 0.44 s to parse and 0.79 s with origins on the reworked probe, or say that the reviewers' shapes are slower.",
+       "resolution": {
+        "text": "Fixed. The reviewer's 189 shapes were timed with the parser as it stands, and the hosted placement document and the reference give the slowest reading over the author's shapes and those, for parsing and for parsing with origins.",
+        "now_reads": [
+         {
+          "file": "docs/HOSTED_PLACEMENT_V6.md",
+          "text": "or 0.79 s when source positions are recorded"
+         }
+        ]
+       }
+      },
+      {
+       "number": 7,
+       "severity": "minor",
+       "title": "'Up to 0.75 µs among the reviewers' shapes' covers only the 7 shapes re-measured",
+       "detail": "README ('What this does not establish') says the cost per byte is 'up to 0.75 µs among the reviewers' shapes when origins are recorded'. The reworked probe re-measured only 7 of the reviewer's 182 shapes. The reviewer's own 1 MiB readings with origins, on the first version and a busier machine, reached 882 ns per byte (expr-c-in-O), 832 (callnest63-expr), 795 (expr-py) and 756 (letnest127-splice). Of those four, only expr-c-in-O is among the seven.",
+       "evidence": "shapes.review_shapes(): review/0-6 = $a, $a\\n, $!a, f($a) in lets-127; c^()_c in O and at top; O^()_O in O. slow/t-1m.txt: 'expr-c-in-O ... origins 924.85 ms', 'callnest63-expr ... 873.41', 'expr-py ... 833.81'.",
+       "suggested_fix": "Say 'among the seven of the reviewers' shapes measured again', or quote the reviewer's own maximum (about 0.88 µs on the first version).",
+       "resolution": {
+        "text": "Fixed by measuring all of them. The README gives the highest cost for one byte among the reviewer's 189 shapes with the parser as it stands, 0.74 µs.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "0.74 µs among the reviewer's"
+         }
+        ]
+       }
+      },
+      {
+       "number": 8,
+       "severity": "minor",
+       "title": "REFERENCE's '182 further shapes ... under a second' does not say they ran on the first version",
+       "detail": "docs/REFERENCE.md says '182 further shapes that a reviewer measured on a busier machine all parsed in under a second'. Those runs used parse_probe-new-release, the first version (commit 5c4d1d27); the reworked parser was not timed on them. The README says this in its Review section; REFERENCE does not. The claim itself holds in the reviewer's data: the maximum is 924.9 ms with origins and 653 ms to parse.",
+       "evidence": "Journal review:slow attempts: 'New release probe, time with 3 repeats, 182 shapes...'; the task defines parse_probe-new-release as the first version. slow/t-1m.txt has 182 lines.",
+       "suggested_fix": "Add 'on the first version of the change', or re-run the 182 shapes with the reworked probe.",
+       "resolution": "Fixed. The sentence is gone; the reference cites the reviewer's shapes as measured with the parser as it stands. The README says that the reviewer's own readings were of the first version."
+      },
+      {
+       "number": 9,
+       "severity": "minor",
+       "title": "The reviewer's caught defects were not re-run against the rewritten tests",
+       "detail": "README Review says 'the reviewer's defects were added to the planted set above', and 9b860624 says 'now 28 with the reviewer's'. mutate.py has 28 defects, 11 of them taken from a reviewer or prompted by one. These are the reviewer's ten survivors or variants of them, plus extra counter cases. The 10 reviewer defects that had failed tests on the first version (R04, R05, R06, R07, R09, R12, R13, R14, R17, R19) are not in mutate.py or mutants.txt. The tests they depended on were rewritten (the remembered-scan, work and column tests), so it is not shown that they still fail. R08 (equivalent) is also absent.",
+       "evidence": "claims/mlogs/summary.txt: R04-R07, R09, R12-R14, R17, R19 FAILED; the others ok. mutate.py names: 17 original plus 11 new, none of which correspond to R04-R07, R09, R12-R14, R17 or R19.",
+       "suggested_fix": "Plant the reviewer's other ten defects against HEAD, or say that only the survivors were added.",
+       "resolution": {
+        "text": "Fixed. All twenty of the first reviewer's defects are planted against the code as it stands, two of them in two forms, and `mutate.py` names the origin of every defect. The ten that the first tests noticed are all noticed by the rewritten ones.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/mutate.py",
+          "text": "\"escaper-longest-tag-is-the-shortest\": \"R04\""
+         }
+        ]
+       }
+      },
+      {
+       "number": 10,
+       "severity": "minor",
+       "title": "Major finding 1 is marked 'Fixed' although its exact defect still passes",
+       "detail": "The record resolves the reviewer's first major finding (copy and lookup before the '(' check) as 'Fixed'. Its own text then says the reviewer's first defect as written, a copy made with to_string(), still passes every test. mutants.txt agrees: 'call-name-copied-some-other-way-before-the-parenthesis-check | test result: ok. 49 passed'. The lookup half is fixed; the copy half is fixed only for copies made through copied(). The README states the limit, but 'Fixed' overstates it.",
+       "evidence": "independent-review.json line 145; ci-results/parse-time/mutants.txt row 24.",
+       "suggested_fix": "Mark it 'partly fixed', naming the remaining gap.",
+       "resolution": "Corrected. It is now marked as fixed in part, with the gap named."
+      },
+      {
+       "number": 11,
+       "severity": "note",
+       "title": "The Vec::insert resolution says the author 'finished' the reviewer's confirmation",
+       "detail": "The resolution says 'The reviewer's confirmation at 1 to 8 MiB was unfinished ... The author finished it'. The author measured 7 shapes of their own (review/0-6) at 1 to 8 MiB, not the reviewer's list of about 25. The reviewer's own run, in slow/g-*.txt, covered 1 and 2 MiB only; g-4194304.txt has no readings. 'The parser before the change costs about the same on that shape' rests on review/1 ($a\\n), not on letnest127-dollar ($a), the reviewer's headline shape. Before and after there were 620 and 665 ns per byte, single readings.",
+       "evidence": "slow/g-1048576.txt and g-2097152.txt contain letnest127-dollar; no 8 MiB file. measurements.json review_shape_at_1_MiB: only review/1.",
+       "suggested_fix": "Say which shapes were re-measured, and with which probe the before/after comparison was made.",
+       "resolution": "Corrected. The resolution now says which shapes the author measured from 1 to 8 MiB, with which probe, and that the comparison with the parser before the change is one run of one shape."
+      },
+      {
+       "number": 12,
+       "severity": "minor",
+       "title": "No retained source for 'the reviewers' runs were taken with the load between 6 and 15'",
+       "detail": "README 'How the work grows now' says the reviewers' runs were made at load 6 to 15, and REFERENCE calls theirs 'a busier machine'. No first-round report gives a load for its own runs. The claims reviewer's 'load 6-14' described the author's first timing run, and the slow reviewer gave only '2x noise'. Nothing under parse-review-scratch or ci-results records one. The README's 'runs after the change were taken with the load average between 2 and 7' also excludes retained values of 1.5 and 1.6, the 1-minute averages after the one-shape run and before the unoptimised run. Those are snapshots before and after each run, not during it.",
+       "evidence": "grep for load figures in parse-review-scratch (excluding build trees): none. measurements.json load_average_before/after: minimum 1.5 (after_optimised_last_growing_shape_alone), 1.6 (after_unoptimised, at_1_MiB).",
+       "suggested_fix": "Drop the reviewers' load range, or cite its source. Say the loads are snapshots before and after.",
+       "resolution": {
+        "text": "Fixed. The sentence is removed. The README says that the load averages are those just before and just after each run, and gives the range for the runs after the change from the data.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "has the load average just before and just after each run"
+         }
+        ]
+       }
+      },
+      {
+       "number": 13,
+       "severity": "minor",
+       "title": "CLAIMS.md 'took work in proportion to its length on every input shape measured' overstates the timings",
+       "detail": "The rule-based data show 48 shapes whose time per byte rose at every step, by at least half, from 64 KiB to 1 MiB, even on re-measurement with 7 runs. One shape still met the rule at 1 to 8 MiB before being dismissed as noise. The README's own conclusion is narrower: 'no shape was found whose cost keeps rising with its size', with the rise below 1 MiB unexplained. Work, as distinct from processor time, was counted only in the tests: 30 units x 7 contexts at 4 and 64 KiB. The sentence does not say processor time on one machine. The first-round reviewer's shapes include letnest127-dollar with origins at 235, 305 and 602 ns per byte from 64 KiB to 1 MiB.",
+       "evidence": "measurements.json after_optimised_growing_shapes_again: shapes_growing_in_any_entry_point 48. README: 'Why some rise between 64 KiB and 1 MiB was not measured'.",
+       "suggested_fix": "Say 'no measured shape's cost per byte kept rising above 1 MiB', and name the processor-time basis.",
+       "resolution": {
+        "text": "Fixed. The claims inventory now says that no measured shape was found whose cost for each byte goes on rising with its size, in processor time on one machine, and what was measured past 1 MiB.",
+        "now_reads": [
+         {
+          "file": "docs/CLAIMS.md",
+          "text": "goes on rising with its size, in processor time on one machine"
+         }
+        ]
+       }
+      },
+      {
+       "number": 14,
+       "severity": "note",
+       "title": "The retained scaling.py cannot reproduce the recorded counts",
+       "detail": "growing_rule in measurements.json does not say what 'cost for one byte' divides by. The recorded figures divide by the actual source length. scaling.py's grows() divides by the target size (row['size']), which gives 335 rather than 338 for before-unoptimised (origins 232 vs 236, escape 310 vs 311) and different highest-cost shapes. Someone following 'Running the measurements again' would get other counts. Also, 'the nanoseconds of every reading of every run' are the fastest of N per size and entry point; the individual repeats are not retained.",
+       "evidence": "recompute.py output: before_unoptimised 'sizes' origins 232, escape 310, any 335; 'bytes' 236/311/338. scaling.py per_byte(): row[key] / row['size'].",
+       "suggested_fix": "Make scaling.py divide by actual bytes, or state the divisor in growing_rule. Say that only the fastest of each set of runs is kept.",
+       "resolution": {
+        "text": "Fixed. `scaling.py` now divides by the length of the source as built, as the assembled record always did; the rule in `measurements.json` states the divisor; and the README says that only the fastest run at each size is kept. The two divisors give the same counts for every run of the author's shapes after the change. For the run before the change they give 335 and 338, and for two runs of the reviewer's shapes 20 and 21, and 6 and 8.",
+        "reworded_after": "round 3, the reading of what is written, finding 1",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/scaling.py",
+          "text": "return [row[key] / row[\"bytes\"] for row in rows"
+         }
+        ]
+       }
+      },
+      {
+       "number": 15,
+       "severity": "note",
+       "title": "In the 128 KiB and 1 MiB before/after tables, 'before' is one run and 'after' the fastest of several",
+       "detail": "largest.py runs the old probe with 1 repeat and the new probe with --repeats 5 (128 KiB) or 3 (1 MiB). The README's general description, 'the fastest of several runs', does not apply to the 'before' columns. The ratios are large enough that this does not matter for the long-word rows; it slightly favours 'after' in the near-equal rows ($a parse 8.7 vs 4.8; text/93 39.2 vs 36.4).",
+       "evidence": "largest.py: 'old': measure(arguments.old_probe, path, arguments.timeout, 1); remeasure.sh uses --repeats 5 at 128 KiB.",
+       "suggested_fix": "State the repeat counts for each column.",
+       "resolution": {
+        "text": "Fixed. The README and `measurements.json` state the runs behind each column.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "figures before the change are one run each"
+         }
+        ]
+       }
+      },
+      {
+       "number": 16,
+       "severity": "note",
+       "title": "The commit messages still carry figures and claims the rework withdrew",
+       "detail": "93760ad9: 'the slowest of 1,750 shapes of 1 MiB measured on one busy machine parsed in 0.94 s' (first version, superseded). 5c4d1d27: title 'Read each word and attribute list of an O source once', 'What the parser returns is unchanged', and 'A 1 MiB source of either kind did not finish parsing in five minutes' (see above). b3045ce0: '577,096 sources on which the parser before and after the change agree' and 'seventeen planted defects' (first version). Later commits partly correct these, but the messages will be read on their own.",
+       "evidence": "git log --format=%B master..HEAD",
+       "suggested_fix": "If history may still be rewritten before publication, correct these. Otherwise, name them in the README as superseded.",
+       "resolution": {
+        "text": "The history is kept: the record and the reviewers' findings cite those commits by hash. The README has a section that names each superseded statement and what replaced it, and the message of the commit that records this round repeats them.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "Statements in earlier commit messages that no longer stand"
+         }
+        ]
+       }
+      },
+      {
+       "number": 17,
+       "severity": "note",
+       "title": "The record drops every suggested fix and shows a redaction artifact",
+       "detail": "All 16 first-round findings are in independent-review.json with title, severity, detail and evidence unchanged, apart from path redaction. All 11 suggested_fix fields are dropped. Among them are the slow reviewer's fixes for the two older costs (cache owns_quoted_syntax by canonical name; record a placeholder origin instead of Vec::insert), which were not adopted, and the claims reviewer's 'Say in the README which planted defects are reachable through the public entry points', which the README only partly does. Path redaction left 'All four match (sha256sum in )'. The 'verdict' fields are the author's wording, not the reviewers'.",
+       "evidence": "cmp.py: 'suggested_fix in record: False' for every finding; tried[0] of the claims reviewer differs only by the redacted path.",
+       "suggested_fix": "Keep the suggested_fix text, and the resolution's reason for not adopting each fix.",
+       "resolution": {
+        "text": "Fixed. Every suggested fix is kept beside its finding, the path replacement leaves neither a gap nor a doubled phrase, and the field that held the author's reading of each report is named as that. Where a suggested fix was not adopted, the resolution says so.",
+        "reworded_after": "round 3, the reading of what is written, finding 4"
+       }
+      },
+      {
+       "number": 18,
+       "severity": "note",
+       "title": "Two claims have no retained evidence",
+       "detail": "author_follow_up says 'The optimised probe of the first version, rebuilt from its commit, had the same SHA-256 as the one that had been measured.' build-new-release-final.log shows a release build of fix-parse-time at about 15:02 but no hash, and the rebuilt binary is not retained. The README's 262 MB peak for O --check is measured only before the change (check_command_before), yet the README says 'That was not changed.' The local-check logs (acc-*.log) and mutants.txt live in ci-results, not in the evidence directory; measurements.json holds only their counts.",
+       "evidence": "ci-results/parse-time/build-new-release-final.log (no sha256); measurements.json check_command_before.build = 'the installed optimised build, before the change'.",
+       "suggested_fix": "Record the rebuilt hash, or drop the sentence. Measure peak memory after the change or say it was not. Retain the logs with the evidence.",
+       "resolution": {
+        "text": "Fixed where it could be. The probes were built again from their commits in a copy with a build directory of its own, and the commands and hashes are retained (`rebuilt-probes.txt`). The probe's peak memory was measured before and after the change (`memory-peak.txt`). The output of the planted-defect runs is retained (`planted-defects.txt`). The logs of the local checks are not: `measurements.json` holds each command and its counts.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "`memory-peak.txt`"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/rebuilt-probes.txt",
+          "text": "sha256"
+         }
+        ]
+       }
+      }
+     ],
+     "not_checked": [
+      "Whether the 0-difference bundle results hold for the soup and balanced bundles and long-1..3 on re-run. I re-ran tracked, shapes, programs and long-0 myself; for soup and balanced I recomputed only from the retained digest files.",
+      "No rebuild of parse_probe-new2-release from HEAD, so its tie to the committed source rests on the build log, the byte-identical copy and the symbols in the debug probe.",
+      "The 'Two costs' 1-8 MiB table and the one-shape 16 MiB run were not re-timed. I re-timed only review/4 at 1 MiB.",
+      "The full 1,750-shape scaling runs, the 128 KiB table beyond its first row (I did not run old-release at 128 KiB), and the unoptimised after-run were not repeated; I recomputed them only from the jsonl files.",
+      "The library test run, clippy, the 1.93.1 build check and the planted-defect runs were not repeated. I read accept.sh, acc-lib.log (1974 passed, all 8 new tests ok) and mutants.txt only. Whether any check reused stale binaries from the shared target-held-dir was not examined, beyond seeing ostadix-api recompile from fix-parse-time in acc-lib.log.",
+      "Whether every scan in parser.rs that could repeat actually goes through scan_while: a code-review question, not checked line by line.",
+      "Part C gaps the README does not state, none of them checked further: escaper closers other than the probe's three, and a caller-supplied long closer (both first-round reviewers listed this); that the reviewers' 63 million sources and 182 shapes were never run against the rework; that the work-test bounds have about 2.8x slack (57.25 of 160 units per byte, per the first-round reviewer, not re-measured on HEAD); that CountedTags counts is_registered_syntax_tag but not match_registered_syntax_tag; that the work tests use 5 tags rather than the registry's roughly 38, so the 11-byte longest-tag shortcut is exercised only with 6-byte tags; variance from HashSet iteration order; and the mixed dense-expression-with-nested-let shape the slow reviewer listed.",
+      "The hosted node, fabric and linker paths end to end, and memory use after the change."
+     ],
+     "confirmed_the_two_probes_differ": true
+    }
+   ],
+   "author_follow_up": [
+    "The code outside the tests is the same in the commit that records this round as in the commit round 2 reviewed.",
+    "The reviewer's 189 shapes were timed with the parser as it stands, the shapes that counted as growing were measured again and then from 1 to 8 MiB, and the shapes still counted as growing below 1 MiB were measured with the allocator keeping freed memory.",
+    "The optimised parser before the change was run to the end on the two 1 MiB sources.",
+    "The planted set grew to 69, with every defect of both reviewers in it."
+   ],
+   "not_reviewed": "The changes made in answer to this round were not seen by its reviewers. The tests among them were looked at afterwards; see round 3."
+  },
+  {
+   "round": 3,
+   "reviewed": {
+    "base": "945bd290",
+    "head": "9dde44ea for the tests, then 08ffed2f for what is written",
+    "state": "the tests added after round 2 (the time test in its first form, the further counts, the tightened window and the eight scattered orders), and then the documents, the evidence directory and this record as they stood in commit 08ffed2f"
+   },
+   "outcome": "The reviewer found the code outside the tests unchanged since round 2, and could not make the time test fail without a defect under any condition it tried. It found three steeply quadratic defects that the time test missed for want of an entry point, a closer and a shape, and that the limit the test was said to have was too narrow. The test was widened and its limit restated; the code outside the tests was not changed. (The report's summary speaks of fifteen defects of the reviewer's own and four that fail the time test, where its list has sixteen and five, and of 129 runs of the time test, where its result files have 99.) A second reviewer then read what is written at commit 08ffed2f. It recomputed the figures from the retained files and found them as written. It found statements broader than what was measured, three resolutions that did not describe the tree or the data, raw outputs kept only outside the tree, and limits missing from the README's list. Those were answered by rewording and by retaining the outputs; nothing in the code or its tests was changed.",
+   "reviewers": [
+    {
+     "lens": "a way to make the time test fail with no defect, a defect the tests as changed after round 2 still miss, and any change outside the tests",
+     "author_reading_of_the_report": "the time test did not fail without a defect under any condition tried; it missed three steep defects for want of an entry point, a closer and a shape, and its stated limit was too narrow",
+     "summary": "Role: tests. probes_confirmed_different does not apply to this role. It is set to false.\n\nAIM 1 PASSES. In parser.rs, everything up to and including line 1561 (\"mod tests {\") is byte-identical at 9b860624 and 9dde44ea: both prefixes hash to sha256 0ea7e8c4…a079a, and cmp agrees. `git diff --stat 9b860624 9dde44ea` lists only parser.rs (+138/-16), and every hunk lies inside `mod tests`.\n\nAIM 2: I could not make the time test fail on the unchanged tree.\n- 40 runs alone (load average 5–6 from other jobs, so not a quiet machine): 0 failures, ratios 33.8 to 55.9.\n- 6 runs of the whole parser::tests filter: 0 failures, 34.0 to 47.1.\n- 25 runs under 24 busy loops and 4 256 MB memory loops (load average 33.8): 0 failures, 32.8 to 35.8.\n- 10 runs pinned to CPU 11 sharing it with a busy loop (both at nice 19): 0 failures, 34.5 to 51.1.\n- 10 runs pinned to CPU 11 with a memory loop on its hyperthread sibling CPU 5 (an asymmetric-cache condition the author did not try): 0 failures, 34.0 to 57.9.\n- A simulated coarse clock, rounding the thread clock down to 1 µs, 1 ms, 4 ms and 10 ms (2 runs each): 0 failures, 30 to 48.\n- A dump of all 420 readings: smallest 19.5. No shape parses at one size and fails at the other. 62 readings come from shapes that fail at both sizes, and none has a small ratio from failing early.\n\nThese results agree with the author's. The test leaves about a 3.4-fold margin over the largest ratio I saw. I did not run the optimised (release) profile: its test build (fat LTO, one codegen unit) ran out of memory under the 8 GB address-space limit. CI does not run this test in release: the release workflow's `cargo test --release` covers only the MCP server.\n\nAIM 3 FAILS. (a) Each of the three mutants that round 2 found passing now fails:\n- call-name-canonicalised-before-the-parenthesis-check fails every_scan_lookup_and_copy_of_a_word_is_counted (work 4001, outside 3000..3100) and parsing_work_grows_in_step_with_the_source (2147647488 units for 65536 bytes).\n- parser-digit-scan-read-outside-the-helper fails every_scan… on the digits assertion.\n- call-name-copied-twice fails every_scan… with 4001.\n- escaper-longest-tag-shortcut-dropped-with-a-direct-lookup fails the time test with \"escape_typed_body_literal of \\\"\\\" \\\"a\\\" \\\"\\\": 8192 bytes take 655 times as long as 256\".\n\n(b) I planted 15 defects, all behind one switch read once from the environment, in one build. With the switch unset, the largest ratio (47.6 and 42.0) matches the baseline. All 47 parser tests other than the time test and the two work tests passed under all 11 defects that escaped the time test, which suggests no answer changed. Four defects fail the time test:\n- D1, a reread of the rest of the source at each turn of the main loop: 702.\n- D5, a hash of the word at each byte in try_parse_call: 459.\n- D6, a search for \"^(\" at each matched tag in try_parse_opener: 261.\n- D15, a search for \")_quote\" inside quote bodies: 636.\n- D16, a count over the line in source_position: 662.\n\nEleven defects pass every test I ran. The holes are wider than the author's stated limit:\n- D14, a scan from the start of the call at each argument, costs 769 times as much on a call with 2,730 arguments. The time test still passes, because none of its 210 shapes has a call with more than one argument.\n- D3, the D1 reread active only in parse(), costs 722 times as much. It passes because the time test runs only parse_with_origins.\n- D12, a count of `}` at every escaper position active only for a closer without attributes, costs 894 times as much with `)_html`. It passes because the time test escapes only with `)_O{lazy}`.\n- D8, a newline count over the whole prefix at each `let`, reached 110. D11, a memchr search to the next `}` at every escaper position, reached 77–80. Their squared part is already about 1.5 to 2.5 times the honest cost at 8 KiB, and both still pass.\n- D2, a memchr reread of the whole rest of the source at every byte of the main loop, is quadratic over the whole source, yet it reads only 39–52 against a baseline of 29–47 and passes.\n\n(c) The other test changes are correct as far as I can see, with these limits. The count added to CountedTags is exercised only by the planted mutant: no assertion would fail if those two lines were removed. The comment about matching a tag holds for the HashSet tags only, not the trait's default method. The real cost of `{word}()` is 3001, so the window 3000..3100 leaves 99 units. The removed assertion is implied by the window's lower bound. Shuffle 0 reproduces the old order. All eight shuffles share one label in failure messages. I did not test the claim that a widened range needs three questions in order.",
+     "tried": [
+      "Aim 1: compare parser.rs from byte 0 through the line 'mod tests {' at 9b860624 and 9dde44ea (git show, head -n 1561, sha256sum, cmp); git diff --stat and --name-status between the two commits; list the diff hunks | 1 | Both prefixes have sha256 0ea7e8c49c9700a8373a319b40649a26697fbef42454e43e6e048d1ad150079a and cmp prints PREFIX_IDENTICAL. 'mod tests {' is line 1561 in both files. The only changed file is crates/ostadix-api/src/parser.rs (138 insertions, 16 deletions). All 8 hunks start after line 2388, inside mod tests, and the file ends with the test module. Nothing outside the tests changed.",
+      "Aim 2: time test on the unchanged tree (private copy of 9dde44ea, debug test binary base-debug.bin, sha256 0c23ee07…), run alone with --exact --nocapture at nice 19 | 40 (+3 probe runs) | 0 of 40 failed; ratios 33.8 to 55.9. The machine was not quiet: load average 5.65 to 6.19 from other jobs' builds.",
+      "Aim 2: whole filter 'parser::tests' (50 tests) on the unchanged binary | 6 | 0 of 6 failed; all 50 tests passed each time (17–19 s); time-test ratios 34.0 to 47.1",
+      "Aim 2: time test under deliberate load: 24 busy loops and 4 memory loops (each writes 256 MB in a loop), all at nice 19 under timeout 600, stopped by process id | 25 | 0 of 25 failed; ratios 32.8 to 35.8; load average reached 33.78",
+      "Aim 2: time test under taskset -c 11, sharing CPU 11 with one busy loop pinned there (both at nice 19) | 10 | 0 of 10 failed; ratios 34.5 to 51.1",
+      "Aim 2 (condition the author did not report): time test pinned to CPU 11 with a 256 MB memory loop pinned to its hyperthread sibling CPU 5, to try to slow the 8 KiB readings more than the 256-byte ones through shared L1/L2 | 10 | 0 of 10 failed; ratios 34.0 to 57.9 (largest seen anywhere)",
+      "Aim 2: simulated coarse thread clock: thread_time_ns rounded down to 1 µs, 1 ms, 4 ms and 10 ms (test-module variant in my build; the rounding reads an environment variable on each clock call) | 8 (2 per resolution) | 0 failed; ratios 44.2/48.1 at 1 µs, 40.0/36.0 at 1 ms, 36.0/30.0 at 4 ms, 32.0/37.0 at 10 ms. The 'clock advances' assertion never fired: with a coarse clock the fill loop simply runs until one tick passes.",
+      "Aim 2: per-shape dump of all 420 readings (210 shapes x 2 entry points) with parse_with_origins is_ok at both sizes | 1 | Smallest ratio 19.5 (python^( é )_python), largest 36.7. No shape whose outcome differs between 256 B and 8 KiB. 62 readings (31 per entry point) come from shapes that fail at both sizes, and their ratios of 24 or more show they fail late, so none is dominated by fixed cost.",
+      "Aim 2: release profile build (cargo test --release --locked -p ostadix-api --lib --no-run -j 2) under the required ulimit -v 8 GB | 1 | Build failed: 'rustc-LLVM ERROR: out of memory' while compiling the ostadix-api test crate with -C lto=fat -C codegen-units=1. No release runs. In CI, release cargo test runs only for mcp/ostadix_lang_mcp_server (native-runtime-release.yml), so this test is not run in release there.",
+      "Aim 3(a): mutate.py call-name-canonicalised-before-the-parenthesis-check, then cargo test parser::tests (rerun with --exact on the failing tests) | 1 + 2 exact reruns | 2 of 50 failed: every_scan_lookup_and_copy_of_a_word_is_counted (panics with work 4001, outside 3000..3100) and parsing_work_grows_in_step_with_the_source ('\"\" \"a\" \"\", recording origins: false: 2147647488 units for 65536 bytes'). The time test passed: the real HashSet canonical lookup does not read a long word, so the defect has a counted cost but little real cost.",
+      "Aim 3(a): mutate.py parser-digit-scan-read-outside-the-helper, then parser::tests | 1 + 2 exact reruns | 1 of 50 failed: every_scan_lookup_and_copy_of_a_word_is_counted ('assertion failed: work_of(|| parser.try_parse_opener().map(|_| ()).ok()) >= 1000', the new digits assertion). parsing_work passed. The defect cannot change cost, since this scan is never repeated, so the failure tests the instrumentation, not the parser's work.",
+      "Aim 3(a): mutate.py call-name-copied-twice, then parser::tests | 1 + 2 exact reruns | 1 of 50 failed: every_scan_lookup_and_copy_of_a_word_is_counted, panicking with 4001 against the 3000..3100 window. parsing_work passed.",
+      "Aim 3(a): mutate.py escaper-longest-tag-shortcut-dropped-with-a-direct-lookup, time test only | 1 (first attempt exited 126 when the binary was executed; rerun ran normally) | FAILED: 'escape_typed_body_literal of \"\" \"a\" \"\": 8192 bytes take 655 times as long as 256'",
+      "Aim 3(b): 15 defects of my own behind REV3_DEFECT, in one build; each wraps a discarded read in black_box. Time test run twice per defect, plus a probe test with shapes and entry points the 210 lack (a 256/8192-byte word; a call f($a,...$a) with 85/2730 arguments; runs of O; parse() without origins; escape with )_html and )_O{lazy}) | 17 settings x 2 time-test runs + 17 probe runs | D0 (switch unset): 47.6/42.0, the same as baseline. Fail the time test: D1 main-loop newline count over the rest of the source at each turn (702/704); D5 SipHash of the word at each byte in try_parse_call (462/459); D6 find(\"^(\") from each matched tag in try_parse_opener (264/261); D15 find(\")_quote\") at each turn inside quote bodies (638/636); D16 line count in source_position (662/665). Pass the time test (largest ratio): D2 memchr reread of the rest of the source at every main-loop byte (52.4/47.9); D3 = D1 only when origins are off, i.e. parse() (40.7/41.6; probe 722x on parse); D4 copy of the word at each byte in try_parse_call (37.1/46.4; probe 32.5 vs 28.6); D7 copy of the whole prefix at each let (47.8/33.4); D8 slow newline count over the prefix at each let (110.1/109.5); D9 chars().count of the line in source_position (50.5/42.9); D10 chars().count from the source start in characters_before (44.1/43.9); D11 memchr to the next '}' at every escaper position (77.3/80.4; probe 63–66); D12 slow '}' count at every escaper position, only for closers without attributes (38.2/40.1; probe 894x with )_html); D13 copy of the word in OpenerScan at each byte (45.5/45.7); D14 slow ',' count from the call start after each argument (47.9/40.5; probe 769x parse, 450x with origins, on the many-argument call).",
+      "Aim 3(b): other parser::tests for each defect that escaped the time test (all 47 except the time test, the two work tests and my probe) | 11 defects (D2,3,4,7,8,9,10,11,12,13,14) | All 47 passed for every one. Under D3 the run took 27.5 s instead of about 0.7 s, but no assertion failed.",
+      "Aim 3(b): the two counted work tests (parsing_work_grows…, escaping_work_grows…) for the cheaper escaping defects | 9 defects (D2,4,7,8,9,10,11,13,14) | Both passed for all 9. D2 and D11 took 75 s and 73 s against 18–25 s for the others: they are quadratic at 64 KiB, yet invisible to the counts. Not run for D3 and D12: their 64 KiB runs would take many minutes, and they touch no counted helper, so they cannot change a count.",
+      "Aim 3(c): read the diff 9b860624..9dde44ea in the test module; grep the callers of owns_quoted_syntax and canonical_syntax_name; read the HashSet SyntaxDialect impl (backend_catalog.rs:901) and the trait default (syntax_dialect.rs:18); measure the real work of {word}() through the copied-twice mutant's message | 1 | The work of {word}() is 3001 (copied-twice gives 4001 = 3001 + 1000), so the 3000..3100 window leaves 99 units. The removed CountedTags wrapper assertion is implied by the window's lower bound: an uncounted lookup gives about 2000. shuffle 0 gives exactly the old scattered order. Findings below."
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "major",
+       "title": "The time test never runs parse() without origins; a 722x quadratic defect there passes every parser test",
+       "detail": "time_to_parse_and_escape_grows_in_step_with_the_source times only Parser::parse_with_origins. Parser::parse, the plain entry point, is never timed, and the counted work tests see only work that goes through the counted helpers. A defect that rereads the rest of the source at each turn of the main loop, active only when plan_origins is None, costs 722 times as much from 256 bytes to 8 KiB. The time test still prints 40.7/41.6, and all 47 other parser tests pass. The same defect without the origins gate (D1) fails the time test at 702.",
+       "evidence": "Planted in the main loop: `3 if self.plan_origins.is_none() => { std::hint::black_box(self.source.as_bytes()[self.pos..].iter().filter(|b| **b == b'\\n').count()); }`. Probe 'a-word parse 722.0', 'O-units parse 715.9'. Time test: 'D3 rep1 status=0 largest ratio of times: 40.7'. Rest: 'D3 rest-without-work-tests status=0 … 47 passed; 0 failed'. Results in the reviewer's scratch directory/results-mine-time.txt, results-mine-probe.txt and results-mine-rest.txt.",
+       "suggested_fix": "Time parse() as well as parse_with_origins (both are cheap at these sizes).",
+       "resolution": {
+        "text": "Fixed. The time test now times `parse` as well as `parse_with_origins`. The reviewer's defect, a count of the line ends left at every turn of the main loop only when origins are not recorded, is planted and fails it.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "(\"parse\", times_as_long(&parse, &small, &large, BOUND)),"
+         }
+        ]
+       }
+      },
+      {
+       "number": 2,
+       "severity": "major",
+       "title": "No timed shape has a call with more than one argument; a 769x defect in parse_call_arguments passes",
+       "detail": "The only call unit in SCAN_UNITS is \"f($a) \", so no shape has a long argument list. A defect that rescans from the start of the call after each argument passes the time test (47.9/40.5), both work tests and the other 47 parser tests. On f($a,$a,…) with 2,730 arguments it costs 769 times as much without origins and 450 times as much with them. The same gap applies to any production quadratic only in argument count, nesting or list length that the 30 units do not form.",
+       "evidence": "Planted after args.push(arg): `std::hint::black_box(self.source.as_bytes()[start..self.pos].iter().filter(|b| **b == b',').count())`. Probe 'D14 many-args parse 769.1 / parse_with_origins 449.6'. 'D14 two-work-tests status=0 … 2 passed'. 'D14 rest-without-work-tests status=0 … 47 passed'.",
+       "suggested_fix": "Add units such as \"$a,\" inside a call context (\"f(\", \"$a)\"), and long attribute lists, to the shapes both the time test and the work tests use.",
+       "resolution": {
+        "text": "Fixed for the time test. It now also times six shapes that the units in their contexts do not make: four calls with many arguments and two openers with a long attribute list. The reviewer's defect, a count of the commas since the start of the call after every argument, is planted and fails it. The counted work tests were not given these shapes: a defect that goes through no counted helper is the time test's to see.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "const LONG_LISTS: [(&str, &str, &str); 6]"
+         }
+        ]
+       }
+      },
+      {
+       "number": 3,
+       "severity": "major",
+       "title": "The escaper is timed only with the closer )_O{lazy}; a defect on a closer without attributes passes at 894x",
+       "detail": "The time test calls escape_typed_body_literal only with \")_O{lazy}\". The counted escaping test uses both closers but sees only counted work. A defect gated on a closer without attributes (D12), such as the \")_html\" that source linking uses, costs 894 times as much on a word and 892 times on runs of O. It passes the time test (38.2/40.1) and every other parser test.",
+       "evidence": "Planted `12 if !closer.contains('{') => { std::hint::black_box(bytes[position..].iter().filter(|b| **b == b'}').count()); }`. Probe 'D12 a-word escape_html 894.0', 'escape_lazy 29.4'. 'D12 rest-without-work-tests status=0 … 47 passed'.",
+       "suggested_fix": "Time both closers, as escaping_work_grows_in_step_with_the_body already iterates over them.",
+       "resolution": {
+        "text": "Fixed. The time test now escapes before `)_html` and before `)_O{lazy}`. The reviewer's defect, a count of the `}` left at every position only before a closer with no attribute list, is planted and fails it.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "escape_typed_body_literal(source, \")_html\", &backends)"
+         }
+        ]
+       }
+      },
+      {
+       "number": 4,
+       "severity": "major",
+       "title": "A quadratic whose squared part is up to about 2.5 times the honest cost at 8 KiB passes; this is wider than 'one more copy of a word at each of its bytes'",
+       "detail": "The 192 bound sits about six times above linear, so in the debug profile a defect is noticed only when its squared part is about five times the honest 8 KiB cost. Defects that reread kilobytes at each position escape when they use the standard library's optimised primitives or act only at some positions:\n- D11: memchr to the next '}' at every escaper position. Fully quadratic in brace-free bodies; ratios 77.3/80.4; the two work tests took 73 s against about 20 s.\n- D8: a newline count over the whole prefix at each `let`; 110.1/109.5.\n- D2: a memchr reread of the whole rest of the source at every main-loop byte, about 32 MB per 8 KiB parse; 52.4/47.9, against a baseline as high as 55.9.\n- D7: a copy of the whole prefix at each `let`; 47.8.\n- D9: chars().count over the line per origin; 50.5.\n- D10: chars().count from the source start per origin; 44.1.\n- D13: a copy of the word in OpenerScan at each byte; 45.7.\n- D4: the copy of the word at each byte in try_parse_call that the author already lists; 46.4.\nAll pass every parser test I ran. The cheapest steep defect that escapes is D2: it rereads the whole rest of the source at every byte, yet adds only about a third at 8 KiB.",
+       "evidence": "results-mine-time.txt lines D2, D4, D7, D8, D9, D10, D11 and D13; results-mine-rest.txt (47 passed for each; work tests passed for D2, 4, 7, 8, 9, 10, 11, 13 and 14). Baseline: alone 33.8–55.9.",
+       "suggested_fix": "State the limit as 'a squared part up to about five times the linear cost at 8 KiB', or add a larger size (64 KiB) for the time comparison, where these defects grow by a further eight times relative to linear.",
+       "resolution": {
+        "text": "The limit is now stated as the reviewer measured it, and not narrowed. The test's own comment, the README's account of the tests and its list of what is not established say that a cost whose squared part is less than about five times the rest at 8 KiB does not show. The eight defects the reviewer names are rows of the planted-defect table, listed as passing every test. A larger size was not added: it would lengthen the test several times over to move the limit, not remove it.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "A cost whose squared part is less than about five times"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the squared part of each is less than about five times the rest"
+         }
+        ]
+       }
+      },
+      {
+       "number": 5,
+       "severity": "minor",
+       "title": "The digits-count assertion catches a defect that cannot change cost",
+       "detail": "The new assertion `work_of(|| parser.try_parse_opener()…) >= 1000` on \"O[777…\" is what makes parser-digit-scan-read-outside-the-helper 'noticed'. The comment itself says this scan cannot be repeated from a later byte. So the mutant cannot change what the parser does or costs: by the author's own classification it is 'equivalent', and the test catches a change to the instrumentation, not to the parser. The comment is accurate. Only counting this mutant as evidence that the tests catch growth would overstate them.",
+       "evidence": "mut-parser-digit-scan-read-outside-the-helper: 'panicked at …parser.rs:2651:9: assertion failed: work_of(|| parser.try_parse_opener().map(|_| ()).ok()) >= 1000'; parsing_work_grows… status=0.",
+       "suggested_fix": "Mark this mutant as instrumentation-only in mutate.py's EXPECTED, or say so in the README.",
+       "resolution": {
+        "text": "Taken. `mutate.py` marks seven planted defects as changing only what is counted, this one among them, and the README says of them that the tests noticing them shows the counting is checked, not that work is bounded.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/mutate.py",
+          "text": "COUNT_ONLY = {"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "shows that the counting is checked, not that work is bounded"
+         }
+        ]
+       }
+      },
+      {
+       "number": 6,
+       "severity": "note",
+       "title": "The CountedTags counts of canonical_syntax_name and owns_quoted_syntax are tested only by the planted mutant, and the matching comment holds only for the HashSet tags",
+       "detail": "Deleting the two new count_work lines would make no assertion fail on the unmutated code. Both methods are called once per opener or typed expression with a short tag name, so only call-name-canonicalised-before-the-parenthesis-check exercises them. The canonical mutant is caught by count only: the real HashSet canonical lookup does not read a long word, so the time test passes. The comment 'the tag set compares a prefix no longer than its longest tag' is true of the HashSet impl (backend_catalog.rs:901). The trait default match_registered_syntax_tag (syntax_dialect.rs:18) reads the whole identifier at the cursor, and no test covers that default.",
+       "evidence": "grep: owns_quoted_syntax is called only at parser.rs:746 (once per typed expression). The canonical mutant fails the window with 4001 and parsing_work with 2147647488 units; the time test passed in that run (2 failures, both work tests). syntax_dialect.rs lines 18–34 scan `while end < bytes.len() && (…alphanumeric…)`.",
+       "suggested_fix": "Say in the comment that it describes the HashSet tags. Note that a dialect relying on the trait default would make matching cost the square of a long word, unseen by these tests.",
+       "resolution": {
+        "text": "Taken. The comment now says that it describes a set of names, which is what the tests and every caller use, and that no test covers a dialect that keeps the interface's default match. The README says that removing the two counts would fail no test on the unchanged parser.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "no test here covers"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "would fail no test on the unchanged parser"
+         }
+        ]
+       }
+      },
+      {
+       "number": 7,
+       "severity": "minor",
+       "title": "All eight scattered orders share the label 'in scattered order'",
+       "detail": "A failure message does not say which shuffle produced it, so the failing order cannot be reproduced from the message alone. shuffle 0 equals the previous single order, so nothing was lost.",
+       "evidence": "orders.push((\"in scattered order\", scattered_positions(&source, shuffle))) in remembered_scans_answer_as_a_fresh_reading_does.",
+       "suggested_fix": "Include the shuffle number in the label.",
+       "resolution": {
+        "text": "Fixed. Each scattered order's label carries its number.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "format!(\"in scattered order {shuffle}\")"
+         }
+        ]
+       }
+      },
+      {
+       "number": 8,
+       "severity": "note",
+       "title": "The window 3000..3100 for a call with a long name is correct and leaves 99 units",
+       "detail": "The real counted work of {word}() is 3001: one scan, one lookup and one copy of 1000 bytes, plus a few units for the loop and arguments. A second copy gives 4001 and is rejected. An uncounted lookup gives about 2000 and fails the lower bound, so the removed wrapper assertion is implied. The comment 'read once, looked up once, copied once, and no fourth time' matches the code.",
+       "evidence": "call-name-copied-twice panics with 4001; 4001 - 1000 = 3001.",
+       "resolution": "Nothing to resolve."
+      },
+      {
+       "number": 9,
+       "severity": "note",
+       "title": "No false failure found for the time test under any condition tried",
+       "detail": "In 129 time-test runs on the unchanged tree, none failed: 40 alone, 6 whole-filter, 25 under heavy load, 10 sharing a CPU, 10 with a memory loop on the hyperthread sibling, and 8 with a simulated coarse clock. Ratios ranged from 30 to 57.9 against a bound of 192. This agrees with the author's numbers (33–49). The largest ratio came from the sibling-memory condition, which the author did not try, and stayed well inside the bound. Two observations: the bound is not tight; and in a release build each clock_gettime(CLOCK_THREAD_CPUTIME_ID) call is a system call charged to the small reading, which makes ratios smaller and lowers sensitivity rather than causing false failures (reasoned, not measured).",
+       "evidence": "results-alone.txt, results-filter.txt, results-heavy.txt, results-taskset-shared.txt, results-taskset-sibling-mem.txt, results-coarse.txt and dump.txt in the reviewer's scratch directory",
+       "resolution": {
+        "text": "Nothing to resolve in the finding. Two things the reviewer listed as not checked were acted on. The test is now built on Linux only: the clock it reads is not defined for every Unix target, and its room was measured nowhere else. And the test as widened in answer to this review was measured for room again by the author, under the conditions the author had used before; the reviewer's runs are of the form in commit `9dde44ea`, and the README says so.",
+        "now_reads": [
+         {
+          "file": "crates/ostadix-api/src/parser.rs",
+          "text": "#[cfg(target_os = \"linux\")]\n    #[test]\n    fn time_to_parse_and_escape_grows_in_step_with_the_source()"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "A reviewer ran the form of the test that commit `9dde44ea` has"
+         }
+        ]
+       }
+      }
+     ],
+     "not_checked": [
+      "The optimised (release) test profile: the fat-LTO test build ran out of memory under the 8 GB address-space limit.",
+      "The whole workspace test binary run in parallel as ci.yml:501 runs it (cargo test --workspace --all-targets): I ran only the parser::tests filter.",
+      "Non-Linux Unix systems (macOS, BSDs). libc 0.2.191 defines CLOCK_THREAD_CPUTIME_ID for linux_like, apple, freebsdlike, openbsd, netbsd, solarish, aix, haiku, hurd, nto and cygwin, but not for newlib-based Unix targets or redox, where the cfg(unix) test would fail to compile. Clock resolution on those systems was simulated only on Linux. CI does not run this test on macOS.",
+      "A hypervisor taking the processor from the guest (steal time): whether the thread clock excludes it was not established, and I did not repeat the author's wall-clock variant.",
+      "The author's claim that a widened remembered range shows only after three questions in order, and which of the eight shuffles catches each widened-range mutant. I did not plant those mutants, and the author's planted-run.log was empty when I looked.",
+      "The other 50 of the 54 mutate.py mutants.",
+      "D3 and D12 under the two 64 KiB counted work tests (they would take many minutes and touch no counted helper).",
+      "The quiet-machine condition: the 'alone' runs had load average 5–6 from other jobs. The sibling-memory runs had no busy loops alongside.",
+      "The author's figures for the wall-clock variant (4 failures in 60 runs at five readings, none in 120 at twelve) were not reproduced."
+     ]
+    },
+    {
+     "lens": "a statement at commit 08ffed2f that the retained evidence does not support, and a place where the record departs from what the reviewers reported or from the tree",
+     "author_reading_of_the_report": "the figures hold against the retained files; several statements were broader than what was measured, three resolutions were inaccurate, and some raw outputs and the runs in continuous integration were not retained",
+     "summary": "I reviewed what is written at HEAD 08ffed2f of the worktree, reading it from a private `git archive` copy in the reviewer's scratch directory/head. My scripts are in .../claims/work. Nothing in the worktree was changed.\n\nPart A. The round 2 and round 3 findings are all in the record, in the reviewers' order, with severity, title, detail, evidence and suggested fix unchanged. The only edits are replaced machine paths, attempts flattened to \"what | how_many | result\" strings, and an added number. Nothing is merged, dropped or softened in the findings themselves. Every `now_reads` quote exists exactly once at HEAD once whitespace is normalised. The non-test part of parser.rs is the same at 9b860624, 9dde44ea, 4cea660d and HEAD. Four problems remain:\n- One round 2 resolution is contradicted by the retained data: the two divisors do not give the same counts in every run after the change.\n- Another resolution says the changelog and the reference give 616 s and 219 s. Neither file contains either number.\n- The path replacement left a new redaction artifact, although a resolution says it no longer leaves one.\n- The README repeats the third reviewer's \"129 runs\", but the reviewer's own breakdown adds up to 99.\n\nPart B. Almost every figure I re-derived from the retained files matches, to the written rounding:\n- the growing counts in every timings file (338/17/77/48/1/0; 23/21/0; memory kept 1 and 8);\n- the highest costs and slowest readings;\n- 0.44/0.79/0.04 s at 1 MiB;\n- the family counts 1,722, 184 and 32;\n- the planted table: 69 = 17+22+12+15+3, with 59 noticed, 2 equivalent, 8 unnoticed, 11 noticed by the time test alone and 8 marked †;\n- the time-test ranges;\n- the memory figures;\n- the 1 MiB figures for the parser before the change.\n\nWhat I found:\n- Some claims are worded more broadly than measured: \"no shape kept rising above 1 MiB\", \"measured alone\", and the commit message's \"the step goes away\".\n- The CI run IDs have no retained evidence.\n- The README's list of superseded statements leaves some out, including 9dde44ea's \"Unix only\" and 9b860624's \"28 ... notice 26\".\n- The README and commit message 08ffed2f state the planted defects' outcome as fact. planted-defects.txt is a copy of the author's run output. I did not repeat that run.\n- Several raw outputs exist only in the author's results directory, not in the tree.\n\nNothing written claims that the post-round-2 changes were reviewed by more people than reviewed them. Every file the README names exists. No file in the evidence directory contains a path of the machine it was made on.\n\nMy own probe timings came within 1 to 11% of the written figures (table under \"probes timed\" below).\n\nPart C. The README's list of what is not established leaves out four things:\n- Only 87 shapes were measured beyond 1 MiB, chosen by the 1.5× rule.\n- The time test's behaviour in an optimised build is unknown: it could not be built there under an 8 GB limit, and CI does not run it optimised.\n- The quadratic cost of the uncaught defects was shown only up to 256 KiB.\n- The new figures (the 189-shape timings, the memory runs, the 1 MiB runs of the parser before the change, and the time test's room) have no independent re-measurement.",
+     "tried": [
+      "Compared rounds[1] and rounds[2] of independent-review.json at HEAD, field by field, with the type:result objects in round2-reports.jsonl (review2:code, review2:claims) and round3-tests-reports.jsonl (review3:tests): summary, attempts/tried, not_checked, and each finding's severity, title, detail, evidence and suggested_fix (scripts in .../claims/work/cmp3.py) | 3 reports, 34 findings | Same count and order (7, 18, 9) and the same severity, title, detail and suggested_fix. The evidence, summary, attempts and not_checked differ only where paths were replaced. Attempts were reformatted from objects to 'what | how_many | result' strings. One replacement produces a doubled phrase (see findings). The '/tmp' mention in review2:code's not_checked is kept (it is generic).",
+      "Checked every now_reads quote in every round's resolutions against the files at HEAD, whitespace-normalised | all quotes in 3 rounds | Each is present exactly once ('sha256' in rebuilt-probes.txt is present 9 times, as intended). Without normalisation, 14 quotes miss because of Markdown line wrapping.",
+      "Hashed the non-test part of parser.rs (up to '#[cfg(test)]\\nmod tests') at 9b860624, 9dde44ea, 4cea660d and HEAD; git diff --stat 4cea660d HEAD -- crates/ | 4 commits | The same sha256 prefix ef3c21db71231fbd at all four. HEAD changes no file under crates/ after 4cea660d. parser.rs.good4, the base of the planted-defect run, equals 4cea660d's parser.rs (fddf27e8…).",
+      "Recomputed the growing counts, highest ns per byte and slowest readings from every timings-*.jsonl using growing_rule (work/recompute.py) | 12 files | All match measurements.json and the README: 338/17/77/48/1/0, 0 (review), 23/21/0, 1 and 8 with memory kept. Parse at 1 MiB: the maximum is 439.9 ms (review/4 = reviewer/expr-c-in-O). With origins: 786.4 ms (review/2 = reviewer/letnest127-splice). Escape: 39.6 ms (quote/37). Highest cost for one byte: 408.3 ns (author's shapes) and 744.0 ns (reviewer's).",
+      "Regenerated all shapes at 1 MiB with shapes.py and reviewer_shapes.py and hashed them (work/fam.py) | 1,750 + 189 + 7 | 1,722 distinct author sources and 184 distinct reviewer sources, 32 of them shared. Of the seven review shapes, five equal reviewer shapes: letnest127-dollar, -dollarnl, -splice, expr-c-in-O and expr-c. review/3 and review/6 are new.",
+      "Recounted planted defects with 'mutate.py LIST' and planted-defects.txt; checked that planted-defects.txt equals the author's mutants.txt | 69 rows | Origins 17 author, 22 reviewer (R01–R21 without R16, R01 and R03 in two forms), 12 second reviewer, 15 third reviewer (D4 is R01), 3 prompted. Outcomes: 59 noticed, 2 equivalent, 8 unnoticed. 11 are noticed by the time test alone, 8 are † (a work test unfinished), and 7 are COUNT_ONLY. EXPECTED agrees with every outcome. The file is byte-identical to ci-results/parse-time/mutants.txt.",
+      "Parsed the sections of time-test-ratios.txt for runs, minimum, maximum and failures | 10 sections | As it stands: alone 60 runs, 35.0–51.0; whole set 20, 36.1–55.6; loaded 20, 35.9–47.9; wall clock 60, 95.1–170.2, 0 failures. Earlier five-reading form: wall clock 56 passes plus 4 panics, thread clock 60 with 0 failures. The README's ranges take the floor of the minimum and the ceiling of the maximum ('35', '171'); I found no contradiction.",
+      "Checked memory-step.txt and memory-peak.txt against the README | 2 files | $a: 23.9/24.4/47.2/48.1 (allocator's own settings) and 23.9/24.7/25.6/44.5 (memory kept). letnest127 with origins: 221.8/226.5/444.8/460.6 and 216.7/223.4/435.0/459.4. Peak 57,708 KiB = 56.4 MiB before and 58,088 KiB = 56.7 MiB after, both the minimum of three runs. All as written.",
+      "Re-applied the old divisor (nominal size; 9b860624:scaling.py line 68 divides by row['size']) to every run | 12 runs | before_unoptimised 338 vs 335, as written. reviewer_shapes_growing_again 21 vs 20, and reviewer_shapes_growing_with_memory_kept 8 vs 6. That contradicts the resolution's 'for every run after the change the two divisors give the same counts'.",
+      "Counted the shapes whose cost rose at every step from 1 MiB upwards, without the 1.5x factor | 4 files, 87 shapes | 16 of 48 (author's), 8 of 21 (reviewer's), 0 of 7 (review) and 4 of 11 (one-shape run) rose at every step. The largest such rise was 1.22 (lines-crlf-dollar, with origins); unclosed-O/11 rose 2.21 in the 8 MiB run.",
+      "Read every commit message from 5c4d1d27 to 08ffed2f against the README's section 'Statements in earlier commit messages that no longer stand' | 9 messages | Omissions are listed under findings.",
+      "Grepped the evidence directory at HEAD for the directory and user names of the machine it was made on; checked every file name in the README | 27 files | No machine paths. Every named file exists; EARLIER.json and OUT.json are placeholders in usage lines.",
+      "Checked the resolutions against the tree: CHANGELOG, REFERENCE, HOSTED_PLACEMENT_V6, CLAIMS, the earlier evidence's item 4 note, the CountedTags comment, LONG_LISTS, the closers, the shuffle label and the Linux cfg; grepped the .html twins for 0.79 s and 66,344,762 | about 40 resolutions | All present apart from the exceptions listed under findings. The HTML twins carry the new figures.",
+      "Traced figures in the reports: 129 runs, 44–110, 34–56, 88 ms and 1.5 s, 57.5/3.75/4.5, 15 and 16 defects | 8 | '129' is the reviewer's own number, but its breakdown adds up to 99. The other figures match the reports.",
+      "Timed the probes: PROBE time FILE 3 for 'a'*40000 and 'O{'*65536 (128 KiB), parse_probe-old-release (14de4090…) and parse_probe-new2-release (252a89c0…), nice 19, ulimit -v 3 GB, load 0.35–0.60 | 4 runs of 3 repeats | 40,000-byte word, parse: new2 6.72 ms (written 6.78, -1%), old 834 ms (written 889, -6%). 128 KiB of O{: new2 9.26 ms (written 8.37, +11%), old 3,146 ms (written 2,867, one run, +10%). The two probes differ by about 120x and 340x."
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "minor",
+       "title": "The record's resolution of round 2 claims finding 14 is contradicted by the retained timings",
+       "detail": "The resolution says: 'For every run after the change the two divisors give the same counts; for the run before the change they give 335 and 338.' The old divisor is the nominal size: 9b860624:evidence/parser-linear-scans-20261202/scaling.py line 68, `row[key] / row[\"size\"]`. With it, two runs made after the change give different counts. Both runs were made after round 2, so the sentence may predate them, but it stands in the HEAD record.",
+       "evidence": "work/compare-divisors (inline python over measurements.json 'scaling' and each run's timings file): 'reviewer_shapes_growing_again 21 20', 'reviewer_shapes_growing_with_memory_kept 8 6'; before_unoptimised 338 335; the other 9 runs equal.",
+       "suggested_fix": "Say that the divisors agree for the author's shapes and differ by one and two shapes in two of the reviewer-shape runs, or limit the sentence to the runs it was written about.",
+       "resolution": "Corrected. That resolution now says where the two divisors give the same counts and where they do not: 335 and 338 before the change, and 20 and 21, and 6 and 8, in two runs of the reviewer's shapes."
+      },
+      {
+       "number": 2,
+       "severity": "minor",
+       "title": "The resolution of round 2 claims finding 5 says the reference and the changelog give 616 s and 219 s; neither does",
+       "detail": "The resolution reads: 'The README, the reference and the changelog give those figures; the README says that the 300-second limit covered the three entry points together'. CHANGELOG.md and docs/REFERENCE.md give the word only, as 'about 10 minutes'. Neither file mentions 219 s or the O{ time; only the README gives both figures.",
+       "evidence": "grep -n '219\\|616' CHANGELOG.md docs/REFERENCE.md finds nothing. REFERENCE.md:3806-3807: 'an optimised build took about 10 minutes to parse 1 MiB of one word.' CHANGELOG: 'it needed about 10 minutes for 1 MiB of one word and now needs 0.17 s.'",
+       "suggested_fix": "Reword the resolution to 'The README gives both; the reference and the changelog give the word, as about 10 minutes', or add the O{ figure to the documents.",
+       "resolution": "Corrected. That resolution now says that the README gives both figures and that the reference and the changelog give the word's, as about 10 minutes."
+      },
+      {
+       "number": 3,
+       "severity": "minor",
+       "title": "The README repeats the third reviewer's '129 runs', but the reviewer's itemised runs add up to 99",
+       "detail": "The README says the reviewer ran the 9dde44ea form '129 times under conditions of its own' and 'could not make the time test fail without a defect, in 129 runs'. The reviewer's finding 9 itemises 40 alone, 6 whole filter, 25 heavy load, 10 sharing a CPU, 10 with a sibling memory loop and 8 with a coarse clock, which is 99. Its summary and attempts give the same counts; even adding the two D0 control runs gives 101. The record flags the report's 15/16 and 4/5 inconsistency in rounds[2].outcome but not this one, and the README states 129 as fact.",
+       "evidence": "round3-tests-reports.jsonl, finding 9 detail: 'In 129 time-test runs on the unchanged tree, none failed: 40 alone, 6 whole-filter, 25 under heavy load, 10 sharing a CPU, 10 with a memory loop on the hyperthread sibling, and 8 with a simulated coarse clock.' 40+6+25+10+10+8 = 99. README lines 417 and 634.",
+       "suggested_fix": "Write 'about 100 runs (the report says 129; its list adds up to 99)', and add the discrepancy to rounds[2].outcome next to the 15/16 note.",
+       "resolution": {
+        "text": "Corrected. The README says 99 runs under six conditions, and that the report says 129 where its result files have 99; the account of this round says so too.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "its result files have 99"
+         }
+        ]
+       }
+      },
+      {
+       "number": 4,
+       "severity": "note",
+       "title": "The path replacement left a new redaction artifact, although the record says it no longer does",
+       "detail": "The resolution of round 2 claims finding 17 says 'the path replacement no longer leaves a gap'. Replacing the build-copy path with 'the build copy' after the words 'in the build copy' produces doubled text in review2:claims' summary and in two of its attempts. The meaning is still recoverable. 'Paths ... replaced by a description of the place, and nothing else in their words is changed' holds otherwise; the only other difference is that attempts are now strings.",
+       "evidence": "independent-review.json rounds[1].reviewers[1].summary: '...plus Cargo.toml and Cargo.lock, in the build copy is byte-identical to HEAD.' tried: \"Built from the build copy: the build logs show 'Compiling ostadix-api v0.4.0 (the build copy/...)'\". Original: 'in the build copy (its path) is byte-identical'.",
+       "suggested_fix": "Replace the path with a phrase that reads after 'in the build copy', for example '(its directory)'.",
+       "resolution": "Fixed. Where a reviewer named a place and then gave its path, the replacement no longer says the place twice."
+      },
+      {
+       "number": 5,
+       "severity": "minor",
+       "title": "'No shape's cost for each byte was found to keep rising above 1 MiB' is broader than what was measured",
+       "detail": "Wording in REFERENCE.md, CLAIMS.md ('No measured input shape's cost for each byte kept rising above 1 MiB'), the README ('So no shape was found…') and the 08ffed2f message ('no shape's cost for each byte keeps rising from 1 to 8 MiB'):\n- Only 48 + 21 + 7 + 11 = 87 shapes were measured above 1 MiB, chosen because they grew by the 1.5x rule from 64 KiB to 1 MiB. The other 1,702 author shapes and 168 reviewer shapes were never timed above 1 MiB.\n- Read without the rule, 'kept rising' is literally true of many measured shapes: 28 of the 87 rose at every step, by 1.01 to 1.22.\n- The one shape that did grow by the rule from 1 to 8 MiB (unclosed-O/11, 44.4 to 98.3 ns per byte) was set aside on the strength of one further run.\nThe README states the rule; the reference, the claims inventory, the hosted placement document and the commit message do not.",
+       "evidence": "timings-after-optimised-to-8-MiB.jsonl: 16 of 48 rise at every step. timings-reviewer-shapes-to-8-MiB.jsonl: 8 of 21, including lines-crlf-dollar with origins 170.7, 198.3, 206.4, 208.2 (1.22). timings-after-optimised-one-shape.jsonl: 4 of 11. unclosed-O/11 parse 44.4, 52.6, 54.9, 98.3.",
+       "suggested_fix": "Say 'none of the 87 shapes measured from 1 to 8 MiB (those that grew by the stated rule below 1 MiB) grew by that rule, after one was measured again', and name the rule in the documents.",
+       "resolution": {
+        "text": "Reworded. The README says which 87 shapes were measured above 1 MiB, that one counted as growing there and did not when measured again, that 28 cost more at every step through some entry point, by at most 22 per cent that one aside, and that the shapes which did not count as growing below 1 MiB were not measured above it. The reference and the claims inventory name the rule and give that figure. The message of commit `08ffed2f` is listed among the statements that no longer stand.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "What was measured above 1 MiB is 87 shapes"
+         },
+         {
+          "file": "docs/CLAIMS.md",
+          "text": "the others rose by at most 22 per cent"
+         },
+         {
+          "file": "docs/REFERENCE.md",
+          "text": "the others rose by at most 22 per cent"
+         }
+        ]
+       }
+      },
+      {
+       "number": 6,
+       "severity": "note",
+       "title": "'Measured alone' describes a run of 11 shapes",
+       "detail": "The README says of unclosed-O/11: 'Measured alone, with 7 runs at each of 1, 2, 4, 8 and 16 MiB, it cost 87.2, 69.0, 46.1, 60.8 and 48.1'. The figures are right. The run, however, timed 11 shapes (unclosed-O/11 and unclosed-O/110 to /119), one probe at a time (probes_run_side_by_side 1). 'Alone' can be read as one shape.",
+       "evidence": "timings-after-optimised-one-shape.jsonl has 11 rows. measurements.json scaling.after_optimised_last_growing_shape_alone: shapes_measured 11, probes_run_side_by_side 1.",
+       "suggested_fix": "Say 'measured with one probe running at a time, among 11 shapes of that context'.",
+       "resolution": {
+        "text": "Reworded: measured again with one probe running at a time, together with ten other shapes of that context.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "together with 10 other shapes of that context"
+         }
+        ]
+       }
+      },
+      {
+       "number": 7,
+       "severity": "minor",
+       "title": "The 08ffed2f message and the README state the memory explanation more firmly than the data supports",
+       "detail": "The commit message says: 'The step in the cost of parsing goes away: it is the cost of fresh memory.' With memory kept, $a parses at 25.6 ns per byte at 1 MiB, but still at 44.5 at 4 MiB, against 48.1 with the allocator's own settings. The step therefore stays at 4 MiB. The README attributes the 4 MiB figure to glibc's 32 MiB mmap threshold, an explanation that was not measured (allocation sizes were not recorded). The README's 'That step is the cost of fresh memory' is likewise an inference from one shape at four sizes.",
+       "evidence": "memory-step.txt: 'dollar-dense 4194304 kept: bytes 4194304 parse_ns 186823988' (44.5 ns per byte) and 'default: parse_ns 201657265' (48.1).",
+       "suggested_fix": "Say the step went away up to 1 MiB with memory kept and remained at 4 MiB, which the 32 MiB threshold may explain (not measured).",
+       "resolution": {
+        "text": "Reworded. The README says that with memory kept the step is gone at 1 MiB and back at 4 MiB, that the 32 MiB threshold may be why and that allocation sizes were not recorded, and what the conclusion rests on. The commit message is listed among the statements that no longer stand.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the step is gone at 1 MiB and back at 4 MiB"
+         }
+        ]
+       }
+      },
+      {
+       "number": 8,
+       "severity": "minor",
+       "title": "The README's list of superseded commit-message statements leaves some out",
+       "detail": "Not named:\n- 9dde44ea says of the time test 'It exists on Unix only.' 4cea660d made it Linux only.\n- 9b860624 says 'The planted defects, now 28 with the reviewer's, are listed with the tests that notice 26 of them.' The set is now 69 with 59 noticed. The README's 9b860624 entry mentions only that 'the planted defects include the reviewer's'; 'now 69' is said under b3045ce0.\n- 9b860624 says 'One found no source the changed parser reads in more than linear time, among 182 further shapes' without saying those shapes were measured on the first version. Round 2 claims finding 8 raised exactly this about REFERENCE.\n- 08ffed2f's own message adds statements with the same problems as above: 'the step … goes away', 'no shape's cost … keeps rising from 1 to 8 MiB', 'every defect of the three reviewers' (there were six reviewer sessions, three of which planted defects) and 'on a quiet machine'.\nThe time-test-ratios.txt runs were not quiet: the load at start was 2.92/16.31/22.05, with one other process noted. The third reviewer's report also noted that the author's 'alone' runs were not quiet.",
+       "evidence": "git log 945bd290..HEAD messages; README section 'Statements in earlier commit messages that no longer stand'. time-test-ratios.txt line 2: 'start 21:55:01 load 2.92 16.31 22.05'; line 64: 'note: one other process, single-threaded, was running'.",
+       "suggested_fix": "Add the 9dde44ea 'Unix only' and the 9b860624 '28/26' and '182 shapes (first version)' items. Describe the runs as 'with one other process running', not 'quiet'.",
+       "resolution": {
+        "text": "Completed. The list now has the Unix-only statement of `9dde44ea`, the counts of 28 and 26 and the 182 shapes of `9b860624`, and six statements of `08ffed2f`. The README describes the runs in question as made with one other process busy on the machine, not as quiet.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "`9dde44ea` says the time test exists on Unix only"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "seven reviewer sessions have looked at this change"
+         }
+        ]
+       }
+      },
+      {
+       "number": 9,
+       "severity": "minor",
+       "title": "The CI runs 47013642442 and 47023488147 have no retained evidence",
+       "detail": "The README says the time test 'had run twice when this was written, once in each form (runs 47013642442 and 47023488147), and passed both times'. Neither ID appears in any file in the tree. In the author's results directory they appear only in README.template.md. I could not check them: GitHub was out of bounds for me.",
+       "evidence": "grep -rl '47013642442\\|47023488147' ci-results/parse-time finds only README.template.md; nothing in evidence/.",
+       "suggested_fix": "Retain the run URLs, their commit SHAs and the test's log lines, or drop the sentence.",
+       "resolution": {
+        "text": "Retained. `raw-outputs.txt` has both runs with their commits, and the line of the test and of the test result from each job's log.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/raw-outputs.txt",
+          "text": "actions/runs/47013642442"
+         }
+        ]
+       }
+      },
+      {
+       "number": 10,
+       "severity": "note",
+       "title": "Several figures rest on raw outputs that exist only outside the tree",
+       "detail": "At HEAD these exist only as numbers in measurements.json:\n- the 40,000-byte word timings (remeasure-word40k.txt);\n- the 616 s and 219 s runs of the parser before the change (old-release-word-1m.txt, old-release-brace-1m.txt);\n- the 1 MiB same-result digests (digest-1m-*.txt);\n- the 128 KiB and 1 MiB before/after runs;\n- the corpus comparison with the reworked probe (remeasure-same.txt);\n- the 'O --check' 262 MB peak;\n- the local-check logs (acc-*.log).\nThe README says the check logs are not kept. The others are not mentioned. I confirmed each against the author's directory: 889.02 and 6.78 ms; 616.29 and 218.64 s; equal digest pairs; 1,975 passed. Those confirmations rest on files not in the tree.\nTwo further points:\n- 'the time test had failed within seconds' (the note on the eight † defects) has no retained timing. planted-defects.txt records outcomes, not durations.\n- rebuilt-probes.txt rebuilds only the probes of the parser after the change, from 5c4d1d27, 9dde44ea and 4cea660d. The probe of the parser before the change is not rebuilt, though the 08ffed2f message says 'The optimised probes built again from their commits'.",
+       "evidence": "ci-results/parse-time/remeasure-word40k.txt: 'old-release … parse_ns 889021729', 'new2-release … parse_ns 6777302'. old-release-word-1m.txt: 'parse_ns 616286297768'. rebuilt-probes.txt has three 'commit' blocks, all for probes of the parser after the change.",
+       "suggested_fix": "Copy these small text files into the evidence directory, and say that only the probes of the parser after the change were rebuilt.",
+       "resolution": {
+        "text": "Retained where it could be. `raw-outputs.txt` has the 40,000-byte timings of the four probes, the two 1 MiB runs of the parser before the change, the digests of the two parsers on those sources, the corpus comparison with the probes of the parser as it stands, and the before-and-after runs at 128 KiB and 1 MiB. The 262 MB reading of `O --check` and the logs of the local checks are not retained. The note on the eight defects now says that the time test had already failed, with nothing about how long it took, and the README says that only the probes of the parser after the change were built again.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/raw-outputs.txt",
+          "text": "parse_ns 616286297768"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the time test had already failed"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the probe of the parser before it was not"
+         }
+        ]
+       }
+      },
+      {
+       "number": 11,
+       "severity": "note",
+       "title": "The README's account of round 2 gives one assertion where the reviewer reported two",
+       "detail": "Round 2 code finding 3 is titled 'Two assertions in the added tests cannot fail on any change to the parser'. The README's round 2 bullet says 'an assertion that no change to the parser could make fail'. The second case in the finding was 28 inert escaper growth cases. The README handles it elsewhere (the comment added to escaping_work_grows_in_step_with_the_body), so this is wording only.",
+       "evidence": "rounds[1].reviewers[0].findings[2].title; README Review section, round 2 bullet 'The code and its tests'.",
+       "suggested_fix": "Say 'two assertions, one of which only tested the test's own wrapper'.",
+       "resolution": {
+        "text": "Reworded: two assertions that could not fail, one of which tested only the test's own wrapper.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "two assertions that could not fail"
+         }
+        ]
+       }
+      },
+      {
+       "number": 12,
+       "severity": "minor",
+       "title": "The README's 'What this does not establish' leaves out some limits the reviewers reported",
+       "detail": "Missing from the list:\n(1) Growth above 1 MiB was measured only for the 87 shapes picked by the 1.5x rule below 1 MiB, under load 3 to 6, with the fastest of 3 runs. A shape that grew more slowly below 1 MiB was never followed.\n(2) The time test was never run in an optimised build: the third reviewer's could not be built under an 8 GB limit, and CI does not run it optimised. The reviewer argued, without measuring, that a release build lowers its sensitivity. The README says only that its room was measured in unoptimised builds.\n(3) The quadratic growth of the defects that pass every test (R01a, N02, N10) was shown only between 16 and 256 KiB, unoptimised and in single runs (round 2 code not_checked).\n(4) Invalid UTF-8 was never compared directly, and the origins of a failed parse were not compared (round 2 code not_checked).\n(5) Everything measured or written after 9b860624 has had no independent re-measurement or reading: the 189-shape timings, the memory runs, the 1 MiB runs of the parser before the change, the 69-defect run and the room of the time test. The Review section says this; the list of what is not established does not.",
+       "evidence": "round2-reports.jsonl review2:code not_checked: 'Cost of R01a, N02 and N10 at 1 MiB. Quadratic growth was shown only between 16, 64 and 256 KiB.' and 'invalid UTF-8 as such (the probe decodes lossily)'. round3 not_checked: 'The optimised (release) test profile: the fat-LTO test build ran out of memory under the 8 GB address-space limit.'",
+       "suggested_fix": "Add these five points to 'What this does not establish'.",
+       "resolution": {
+        "text": "Added: what was measured above 1 MiB and by what rule; that the time test was never run in an optimised build; how far the cost of the unnoticed defects was shown; sources that are not valid UTF-8 and the origins of a failed parse; and that everything measured after round 2 is the author's alone.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "The time test was never run in an optimised build"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "no one took the measurements again"
+         }
+        ]
+       }
+      }
+     ],
+     "not_checked": [
+      "Whether the eight '†' defects and the time test behave as planted-defects.txt says: I did not rebuild or re-run any tests (no builds were permitted).",
+      "The CI run IDs on GitHub (out of bounds).",
+      "The corpus comparison (577,096 sources) beyond confirming that remeasure-same.txt in the author's directory reports 0 differing with the new2 probes; I did not re-digest any bundle.",
+      "The 1 MiB runs of the old parser (616 s and 219 s) and the 128 KiB and 1 MiB before/after table beyond its figures in measurements.json; I timed only a 40,000-byte word and 128 KiB of O{.",
+      "Whether the HTML exports at HEAD match the final .md files: the export check log is from 22:10 and the commit from 22:59. I only grepped the .html files for '0.79 s' and '66,344,762' (both present).",
+      "The round 1 record (rounds[0]) beyond its six reworded_after resolutions, which are now true of the tree: the Vec::insert table, 'Fixed in part', 0.94 s named as not repeated, the timings files and rule, the largest rise given, and the CHANGELOG wording plus the item 4 note.",
+      "Whether the work-test bound of 160 applies to origins as the README says or to plain parsing as the round 2 reviewer phrased it ('3.75 units per byte against a bound of 160; origins 57.5'). I did not read the test's assertions far enough to settle it.",
+      "The 81 sources and 64 offsets of the scan and column tests (not counted).",
+      "The claim that the remembered scans are never asked out of order by the parser in practice."
+     ],
+     "confirmed_the_two_probes_differ": true
+    }
+   ],
+   "author_follow_up": [
+    "The code outside the tests is still the code round 2 reviewed: `parser.rs` is equal up to its test module in every commit since.",
+    "The planted set grew to 69 with the third reviewer's defects, and all of them were run again against the tests as they stand.",
+    "The room of the time test as widened was measured again by the author."
+   ],
+   "not_reviewed": "The time test as widened in answer to the first reviewer of this round (commit 4cea660d) has been run and read by the author only. So has the commit that answers the second reviewer of this round, which is the one that adds this sentence."
+  }
+ ]
+}

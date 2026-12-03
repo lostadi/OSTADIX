@@ -1,2 +1,21 @@
 #!/bin/sh
-exec bash "$(dirname "$0")/setup.sh" "$@"
+# Short installer entry point. Every argument goes to setup.sh unchanged.
+set -eu
+here=$0
+while [ -h "$here" ]; do
+    link=$(readlink -- "$here") || exit 1
+    case $link in
+        /*) here=$link ;;
+        *) here=$(dirname -- "$here")/$link ;;
+    esac
+done
+setup="$(dirname -- "$here")/setup.sh"
+if [ ! -f "$setup" ]; then
+    echo "install: setup.sh not found next to $here" >&2
+    exit 2
+fi
+if ! command -v bash >/dev/null 2>&1; then
+    echo "install: bash is required; install bash and retry" >&2
+    exit 2
+fi
+exec bash "$setup" "$@"
