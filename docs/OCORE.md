@@ -165,11 +165,13 @@ library entry point is `native_mir_lower::lower(module, target)`; the only
 caller is `ocorec --native-route mir` (below). `olangc`, the default native
 emitter, the native leaf adapter, the MCP server and generated runtimes never
 call it, and neither the lowering nor its driver glue is in the
-generated-runtime source set. It lowers small integer modules only. It is not
-runtime lowering, compiler lowering or qualification evidence: unit tests
+generated-runtime source set. It lowers pure-integer modules only. It is not
+runtime lowering, compiler lowering or qualification evidence. Unit tests
 compare the lowered MIR with the reference interpreter through a test-only
-MIR evaluator, and this repository retains no ISA execution evidence for the
-route and no independent attestation checker yet.
+MIR evaluator. The route check described at the end of this section replays
+the route's receipts independently and executes its objects on three ISAs
+against a Python reference; what a retained run of it establishes, and what
+it does not, is stated there and in the run's own README.
 
 The steps are: verify the module again; run an admission audit over the whole
 inventory (every function, declaration, block, instruction, operand,
@@ -195,8 +197,15 @@ placed in their own module and renamed by NativeIR function index:
 `.local`. Their source spelling never reaches the assembler. Helper functions
 for population count and leading-zero count are `native_ir_rt::ctpop`,
 `ctlz32` and `ctlz64` (`_O_native_ir_rt__*`, local). External names that are
-not identifiers, are O-core keywords, start with `_O_`, or are register
-names of the selected ISA are refused.
+not identifiers, are O-core keywords, start with `_O_`, or are names the
+selected ISA's assembler reads as a register or an operand keyword are
+refused (`symbol-register-name`). That last list was measured, not derived:
+124,275 candidate names were assembled with Clang 21.1.8 as the backends emit
+an external function and two calls to it, and a candidate passed only if it
+came out as a defined global symbol with a relocation from each call. 351
+fail on x86-64, 464 on AArch64 and none on RV64; all of those are refused,
+and so are a few names that do assemble as symbols. Another assembler
+version may read other names.
 
 **Ledger rules.** Each rule has an observability class: `exact` (the value
 at width is the reference value), `trap_class` (only the trap class is
@@ -256,6 +265,17 @@ result:
 - **D6 no step budget natively**: vectors that do not terminate are excluded.
 
 No value difference is declared.
+
+**Code size.** One limit differs by ISA, and it is stated here before any
+result. On x86-64 the assembler widens the backend's jumps and calls to
+reach 2 GiB. On RV64 the backend bounds the size of each function's emitted
+text; a function with no bound under 512 KiB is emitted with `jump LABEL, t6`
+(2 GiB) at every transfer between blocks, and a smaller one keeps `j`
+(1 MiB). On AArch64 a jump between blocks is `b` (128 MiB) and the branch
+that selects an edge is `cbnz` (1 MiB), and the assembler widens neither: a
+function over 128 MiB, or a branch whose else edge carries more than 1 MiB
+of phi moves, does not assemble there, and the compile fails with no object.
+No module of the corpus comes near the AArch64 limits.
 
 **Refusal codes.** `module-verification`, `target-mismatch`,
 `unsupported-frontend-abi`, `non-elf-profile`, `data-model`,
@@ -346,7 +366,8 @@ door, compare the assembly digest, and reassemble with `assembler_argv` to
 compare the object. That is route attribution, not semantic evidence. It does
 not show that the artifact computes what the NativeIR module computes, on any
 input or any machine; that needs execution against an independent oracle,
-which is separate work. The extracted document can also be compiled for
+which the route check below does for a declared corpus and for nothing
+else. The extracted document can also be compiled for
 another ISA through the plain door, and such an artifact has no receipt and is
 not MIR-routed NativeIR. The route does not qualify any runtime, compiler,
 ISA or `tools/ocore-runtime` requirement, and it is not a replacement for the
@@ -364,6 +385,55 @@ by the interpreter's own messages; any other interpreter error refuses the
 whole module (exit 1, no results). A results path naming the module or the
 vector file is refused (exit 1) before anything is removed. These are
 interpreter results, not native execution.
+
+**Route check.** `scripts/check_ocore_native_mir_route.py` is the execution
+harness and the attestation checker of this route. Everything it expects is
+committed before a run: the corpus (`scripts/ocore_native_mir_corpus.py`) and
+the digest of its reference results, the trap markers, the mutant matrix and
+the tool pins, all under `tests/fixtures/ocore_native_mir_route/`. For each
+corpus module and ISA it does this:
+
+- It compiles the module by both routes.
+- It replays the `mir` receipt without the route's help: the document through
+  the plain MIR door, its own assembler command, a byte comparison of the
+  object.
+- It links each object into a freestanding carrier and checks that the
+  executable holds exactly that object's code.
+- It executes the carrier and compares every result with a Python reference
+  (`scripts/ocore_native_mir_reference.py`), which shares no code with the
+  compiler. The interpreter is compared with the same reference and never
+  supplies an expected value.
+
+x86-64 executables run natively. AArch64 and RV64 executables run under
+user-mode emulation, which is not hardware. The check also runs declared
+mutants of the lowered documents, refusal and wrong-target controls, and one
+module that is not part of the corpus: a function of over 1 MiB of code,
+which fails the check unless its RV64 object holds far jumps in both
+directions.
+
+Its exit status is 0 only when every gate holds with the pinned tools; 1 for
+a failure; 31 when attestation fails closed, which is also the exit
+`--corrupt-reference` must end with; 2 for wrong usage. `--unpinned-tools`
+declares a regression check with other tools, as CI does with the compiler it
+builds: such a run is never evidence and ends with 30 where a pinned run
+would pass, never with 0. `--self-test` runs the bypass controls, each with
+its declared outcome: a wrong artifact is refused for its own reason, and a
+file swapped in after a check is never read.
+
+A green run trusts what the script's header lists under "Execution boundary".
+Inside the boundary, each tool and each executable under test is used only
+through the descriptor it was checked through. Outside it are the check's own
+scripts and the Python that runs them, the shared libraries the tools load,
+the kernel, the load of the LLVM library inside the import, and another
+process of the same user that alters the run's memory.
+
+Retained runs are directories named `evidence/ocore-native-mir-route-DATE/`.
+Each has a README that says what the run establishes and what it does not.
+A run covers this corpus on x86-64, AArch64 and RV64 only. i686 and ARMv7
+are unmet. It compares each ISA with the reference and does not compare the
+ISAs with each other pairwise. The corpus and the reference are this
+project's own, so agreement shows the route computes what they say, not that
+they say what LLVM IR means.
 
 ### Imported native instruction correspondence
 
