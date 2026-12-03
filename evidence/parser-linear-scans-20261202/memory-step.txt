@@ -1,0 +1,26 @@
+load 4.69 3.82 3.61
+dollar-dense 65536 default: bytes 65536 parse_ns 1568473 origins_ns 4346477 escape_ns 1153860
+dollar-dense 65536 kept:    bytes 65536 parse_ns 1567012 origins_ns 3724423 escape_ns 1153895
+dollar-dense 262144 default: bytes 262144 parse_ns 6398650 origins_ns 17933557 escape_ns 4611001
+dollar-dense 262144 kept:    bytes 262144 parse_ns 6485783 origins_ns 15416263 escape_ns 4610698
+dollar-dense 1048576 default: bytes 1048576 parse_ns 49537605 origins_ns 92988140 escape_ns 18423214
+dollar-dense 1048576 kept:    bytes 1048576 parse_ns 26842088 origins_ns 62554744 escape_ns 18465614
+dollar-dense 4194304 default: bytes 4194304 parse_ns 201657265 origins_ns 393623209 escape_ns 73869456
+dollar-dense 4194304 kept:    bytes 4194304 parse_ns 186823988 origins_ns 313265276 escape_ns 74097176
+letnest127-dollar 65536 default: bytes 67568 parse_ns 2024730 origins_ns 14987923 escape_ns 1183775
+letnest127-dollar 65536 kept:    bytes 67568 parse_ns 1968072 origins_ns 14645339 escape_ns 1187087
+letnest127-dollar 262144 default: bytes 264176 parse_ns 7233755 origins_ns 59845445 escape_ns 4630840
+letnest127-dollar 262144 kept:    bytes 264176 parse_ns 7016727 origins_ns 59015485 escape_ns 4649579
+letnest127-dollar 1048576 default: bytes 1050608 parse_ns 46109604 origins_ns 467304330 escape_ns 18491673
+letnest127-dollar 1048576 kept:    bytes 1050608 parse_ns 27487308 origins_ns 456971295 escape_ns 18544086
+letnest127-dollar 4194304 default: bytes 4196336 parse_ns 184980313 origins_ns 1932803939 escape_ns 71761458
+letnest127-dollar 4194304 kept:    bytes 4196336 parse_ns 107222405 origins_ns 1927760000 escape_ns 74094302
+call-args-newlines 65536 default: bytes 65541 parse_ns 947938 origins_ns 4785659 escape_ns 830362
+call-args-newlines 65536 kept:    bytes 65541 parse_ns 948118 origins_ns 3880245 escape_ns 830055
+call-args-newlines 262144 default: bytes 262149 parse_ns 4025943 origins_ns 20479012 escape_ns 3337599
+call-args-newlines 262144 kept:    bytes 262149 parse_ns 4022017 origins_ns 16635633 escape_ns 3330731
+call-args-newlines 1048576 default: bytes 1048581 parse_ns 26838402 origins_ns 96419236 escape_ns 13304408
+call-args-newlines 1048576 kept:    bytes 1048581 parse_ns 16442179 origins_ns 79174599 escape_ns 13332987
+call-args-newlines 4194304 default: bytes 4194309 parse_ns 107418064 origins_ns 425359824 escape_ns 53141772
+call-args-newlines 4194304 kept:    bytes 4194309 parse_ns 104264956 origins_ns 407767398 escape_ns 53945522
+load 3.79 3.73 3.59

@@ -36,8 +36,8 @@ use crate::project::{
 
 use super::protocol::{
     canonical_hosted_bytes, canonical_hosted_sha256, read_hosted_frame,
-    truncate_hosted_error_message, unix_time_ms, write_hosted_frame, MAX_HOSTED_FRAME_BYTES,
-    MAX_HOSTED_ID_BYTES,
+    truncate_hosted_error_message, unix_time_ms, write_hosted_frame, write_hosted_response,
+    MAX_HOSTED_FRAME_BYTES, MAX_HOSTED_ID_BYTES,
 };
 use super::tls::{
     connect_mutual_tls_mesh_v1, connect_mutual_tls_mesh_v2, ClientTlsIdentity, HostedClientStream,
@@ -957,18 +957,18 @@ impl From<&MeshExecutionLimitsV1> for MeshExecutionLimitsV2 {
         Self {
             schema: MESH_EXECUTION_LIMITS_SCHEMA_V2.to_owned(),
             wall_clock_timeout_ms: Some(value.wall_clock_timeout_ms),
-            termination_grace_period_ms: value.termination_grace_period_ms.clone(),
-            max_retained_stdout_bytes: value.max_retained_stdout_bytes.clone(),
-            max_retained_stderr_bytes: value.max_retained_stderr_bytes.clone(),
-            max_routes_per_selection: value.max_routes_per_selection.clone(),
-            max_selection_retained_output_bytes: value.max_selection_retained_output_bytes.clone(),
-            max_artifact_count: value.max_artifact_count.clone(),
-            max_artifact_scan_entries: value.max_artifact_scan_entries.clone(),
-            max_aggregate_artifact_bytes: value.max_aggregate_artifact_bytes.clone(),
-            max_single_artifact_bytes: value.max_single_artifact_bytes.clone(),
+            termination_grace_period_ms: value.termination_grace_period_ms,
+            max_retained_stdout_bytes: value.max_retained_stdout_bytes,
+            max_retained_stderr_bytes: value.max_retained_stderr_bytes,
+            max_routes_per_selection: value.max_routes_per_selection,
+            max_selection_retained_output_bytes: value.max_selection_retained_output_bytes,
+            max_artifact_count: value.max_artifact_count,
+            max_artifact_scan_entries: value.max_artifact_scan_entries,
+            max_aggregate_artifact_bytes: value.max_aggregate_artifact_bytes,
+            max_single_artifact_bytes: value.max_single_artifact_bytes,
             environment_policy: value.environment_policy.clone(),
-            process_tree_policy: value.process_tree_policy.clone(),
-            guard_behavior: value.guard_behavior.clone(),
+            process_tree_policy: value.process_tree_policy,
+            guard_behavior: value.guard_behavior,
         }
     }
 }
@@ -3790,7 +3790,13 @@ fn serve_mesh_stream_for_protocol(
         } else {
             runtime.handle_request(request)
         };
-        write_hosted_frame(stream, &response).context("failed to write mesh response")?;
+        let withheld = write_hosted_response(stream, &response, |text| MeshResponseV1::Error {
+            error: mesh_error("response-unframeable", text, false),
+        })
+        .context("failed to write mesh response")?;
+        if let Some(refusal) = withheld {
+            eprintln!("o-node: answered response-unframeable: {refusal}");
+        }
     }
 }
 

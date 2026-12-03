@@ -9,6 +9,52 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- Parsing an O source no longer takes time that grows with the square of its
+  length. One long word, or a line that repeats a tag followed by `{`, used to
+  be read again from each of its bytes. An optimised build needed 0.89 s to
+  parse a 40,000-byte word and now needs 7 ms; it needed about 10 minutes for
+  1 MiB of one word and now needs 0.17 s. No time limit applies while a hosted
+  node parses a peer's source, so such a source held one of its threads for as
+  long as the parse took. Recording source positions along one long line grew
+  the same way, and so did the escaping of literal text that the linker and
+  the fabric coordinator use. None of them reads a word or an attribute list
+  again from each of its bytes any more. No difference was found in the trees,
+  source positions and errors the parser returns on the sources compared:
+  577,096 by the author and 66,344,762 by a reviewer with the code as it
+  stands, and about 63 million by another reviewer with its first version
+  ([evidence](evidence/parser-linear-scans-20261202/README.md)).
+- A source that nests typed expressions or calls several hundred to about
+  ten thousand levels deep, depending on the build, the thread and the shape,
+  no longer aborts the process with a stack overflow. This affected
+  `O --check`, every other command that parses O source, and a hosted node
+  parsing a peer's source inside its 1 MiB limit. Such a source is now
+  refused with a parse error; see the nesting bound under Changed.
+- A hosted frame from a peer that nests arrays or maps very deeply no longer
+  aborts the reading process with a stack overflow. Frames nested more than
+  64 levels are refused as invalid frames.
+- A hosted node no longer overflows the stack while sizing a returned value.
+  In an unoptimised build this aborted the node from about 105 lists inside
+  one another.
+- The V1, V2 and mesh servers answer a response that cannot be framed with
+  the error `response-unframeable`. They used to close the connection
+  without an answer.
+- Not fixed: a program that a hosted node runs can still abort the node.
+  Measured afterwards with real processes on x86-64 Linux, with programs
+  that raise Python's recursion limit
+  ([measurements](evidence/hosted-node-depth-20261202/README.md)): an
+  unoptimised node aborts on a returned list exactly 234 deep or a
+  string-keyed dict exactly 191 deep, where the thread that reads backend
+  frames overflows (a deeper value kills only the backend proxy); on a list
+  100 deep that one Python block returns and a second Python block refers
+  to; and on 25 levels of recursive re-entry into the evaluator. None of the
+  returned values tried aborted an optimised node: the proxy dies and the
+  operation fails. An optimised node refuses recursive re-entry at its
+  default limit of 32 open sessions for a backend; no abort was found within
+  that limit, and with it raised to 128 the node aborted at 89 levels.
+  `ocorec` still aborts on an O-core source of about a hundred thousand
+  nested parentheses or unary operators.
+- Binaries built before this change keep these defects until they are
+  rebuilt.
 - Setup on Debian-family systems no longer requests the distribution `npm`
   package when Node.js comes from NodeSource, whose package bundles npm and
   conflicts with it. Setup checks `node` and `npm` after installing.
@@ -22,6 +68,21 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Changed
 
+- O source may nest typed expressions and calls at most 128 levels deep. A
+  deeper source is refused with a parse error. Sources nested more deeply
+  than that used to parse when the stack happened to be large enough.
+- A hosted operation may return a value nested at most 56 encoded levels: 27
+  lists or string-keyed maps inside one another, or 18 maps with other keys.
+  A result past that bound settles as a failed operation with
+  `result-encoding-failed`, unless it is deep enough to kill the backend
+  proxy or, in an unoptimised build, the node first; see Not fixed above. Values between that bound and several hundred
+  containers deep used to be decoded from a frame in optimised builds.
+- A hosted frame may nest at most 64 levels in either direction. A reader
+  refuses a deeper frame from a node on the older code. A node no longer
+  sends a session outcome it stored before the bound existed if that outcome
+  nests past it; a status request that would carry one is answered with
+  `response-unframeable`. A backend checkpoint carried in a migration is
+  subject to the same bound.
 - Foreign value splices now use the receiving backend's declared data renderer.
   Ordinary holes inside guest strings, comments, unsupported nested syntax or
   adjacent identifiers are rejected before evaluation. SQL templates use
@@ -45,6 +106,32 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `./install` (and `make install`) is the short installer entry point. It
+  accepts the `minimal`, `runtime` and `full` profiles, `help`, and every
+  existing `setup.sh` flag, and it follows symlinks and refuses to run without
+  `bash`. `--prefix DIR` installs the native commands, the MCP server and the
+  managed environment's `PATH` entry under `DIR/bin`; `--user` names the
+  existing `~/.local/bin` default. A relative prefix is resolved from the
+  invoking directory, and a leading `~` or `~/` means the home directory even
+  after `--prefix=`, where the shell leaves it unexpanded; `~name` is refused.
+  `--env-file` likewise expands a leading `~` or `~/` and refuses `~name`;
+  its other values, including relative paths, resolve as before. An
+  empty prefix, an existing file, or a combination with
+  `--no-local-bins` or `--user` fails before any planning, as does a prefix
+  that cannot be created or written, even under `--dry-run`. A word that
+  starts with a dash is refused after a separate `--prefix` or `--env-file`,
+  so a following flag is never taken as the value; `--prefix=-name` and
+  `--env-file=-name` still name such a path. The plan states
+  that `--prefix` leaves the `~/.cargo/bin` refresh in place. `make` reads
+  `PROFILE`, `PREFIX` and `ARGS` only from its command line and passes their
+  text as single-quoted words; `ARGS` splits on whitespace. It refuses a value
+  that contains a line break, passes an empty `PREFIX=` on for the installer
+  to refuse, and puts `--dry-run` or `--check` first so that an option left
+  without its value cannot take the flag instead. `./install` leaves a
+  `PREFIX` variable exported in the caller's environment untouched, and
+  `make` passes it on unless `PREFIX` is also given on its command line.
+  A mistyped profile now names the valid profiles. Every existing
+  `./setup.sh` form behaves as before, and tests compare the two entry points.
 - `.oc` MIR has a serialized, verified input form. `ocorec --emit mir-file`
   writes an `ocore-mir-v1` document and `--input-kind ocore-mir` reads one,
   with `--check` for verification alone. The reader requires the canonical

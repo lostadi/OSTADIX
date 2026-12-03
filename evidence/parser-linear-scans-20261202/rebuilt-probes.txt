@@ -1,0 +1,15 @@
+commit 5c4d1d2732d30b6acd1c359d6188da60ed07d628
+  parser.rs      sha256 627f3db67f807442f24f0d896bde08fa5e2ebc05fe43ec3b9f57390bc681f926
+  built again    sha256 ff04276e457cbe9996326065aa79a55682a2c015c943cc7eb210fa983a910aad   (a fresh export of the commit with the probe patch applied; cargo build --release --locked -p ostadix-api --example parse_probe; a build directory of its own)
+  measured probe sha256 ff04276e457cbe9996326065aa79a55682a2c015c943cc7eb210fa983a910aad   (parse_probe-new-release)
+  the two are the same file, byte for byte
+commit 9dde44ead4e16818f396f8c88e1c05a648a6d746
+  parser.rs      sha256 ef3df80524337e70942fef0d09ac9ebbdc76135324e2dd2d85450e43e43f7d2d
+  built again    sha256 252a89c0b0b1767e0595261071287a2c94ae1cdc07a700e6638766f051adce02   (a fresh export of the commit with the probe patch applied; cargo build --release --locked -p ostadix-api --example parse_probe; a build directory of its own)
+  measured probe sha256 252a89c0b0b1767e0595261071287a2c94ae1cdc07a700e6638766f051adce02   (parse_probe-new2-release)
+  the two are the same file, byte for byte
+commit 4cea660d11baadc9c390e89e7a98b959b718de06
+  parser.rs      sha256 fddf27e844f6cf3b3e515e1cb85ad9bda48de8e1d6877bb419239ce25e82a6d6
+  built again    sha256 252a89c0b0b1767e0595261071287a2c94ae1cdc07a700e6638766f051adce02   (a fresh export of the commit with the probe patch applied; cargo build --release --locked -p ostadix-api --example parse_probe; a build directory of its own)
+  measured probe sha256 252a89c0b0b1767e0595261071287a2c94ae1cdc07a700e6638766f051adce02   (parse_probe-new2-release)
+  the two are the same file, byte for byte

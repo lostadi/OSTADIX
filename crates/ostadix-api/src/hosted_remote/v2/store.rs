@@ -18,7 +18,7 @@ use crate::backend_state::EvaluatorStateSnapshotV1;
 use sha2::{Digest, Sha256};
 
 use super::super::protocol::{
-    canonical_hosted_bytes, read_hosted_frame, unix_time_ms, write_hosted_frame,
+    canonical_hosted_bytes, read_stored_hosted_frame, unix_time_ms, write_hosted_frame,
     MAX_HOSTED_FRAME_BYTES,
 };
 use super::crypto::{ensure_private_directory_v2, sync_directory, HostedNodeSignerV2};
@@ -1249,9 +1249,9 @@ impl DurableSessionStoreV2 {
         let path = self.operation_path(session_id, operation_id)?;
         require_regular_file(&path)?;
         let mut reader = BufReader::new(File::open(&path)?);
-        let operation = read_hosted_frame::<_, PreparedOperationV2>(&mut reader)?
+        let operation = read_stored_hosted_frame::<_, PreparedOperationV2>(&mut reader)?
             .context("durable operation file is empty")?;
-        if read_hosted_frame::<_, PreparedOperationV2>(&mut reader)?.is_some() {
+        if read_stored_hosted_frame::<_, PreparedOperationV2>(&mut reader)?.is_some() {
             bail!("durable operation file contains more than one frame");
         }
         operation.validate()?;
@@ -2306,27 +2306,28 @@ fn scan_validated_journal(
         file.read_exact(&mut frame[payload_start..])?;
         offset = frame_end;
 
-        let entry = match read_hosted_frame::<_, SignedJournalEntryV2>(&mut Cursor::new(frame)) {
-            Ok(Some(entry)) => entry,
-            Ok(None) => {
-                return Ok(corrupt_journal_scan(
-                    entries,
-                    expected_sequence,
-                    expected_previous,
-                    old_bytes,
-                    format!("complete frame at byte {frame_start} decoded as empty"),
-                ))
-            }
-            Err(error) => {
-                return Ok(corrupt_journal_scan(
-                    entries,
-                    expected_sequence,
-                    expected_previous,
-                    old_bytes,
-                    format!("complete invalid frame at byte {frame_start}: {error:#}"),
-                ))
-            }
-        };
+        let entry =
+            match read_stored_hosted_frame::<_, SignedJournalEntryV2>(&mut Cursor::new(frame)) {
+                Ok(Some(entry)) => entry,
+                Ok(None) => {
+                    return Ok(corrupt_journal_scan(
+                        entries,
+                        expected_sequence,
+                        expected_previous,
+                        old_bytes,
+                        format!("complete frame at byte {frame_start} decoded as empty"),
+                    ))
+                }
+                Err(error) => {
+                    return Ok(corrupt_journal_scan(
+                        entries,
+                        expected_sequence,
+                        expected_previous,
+                        old_bytes,
+                        format!("complete invalid frame at byte {frame_start}: {error:#}"),
+                    ))
+                }
+            };
         if let Err(error) = entry.verify() {
             return Ok(corrupt_journal_scan(
                 entries,

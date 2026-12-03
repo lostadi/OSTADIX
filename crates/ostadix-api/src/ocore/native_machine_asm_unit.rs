@@ -453,9 +453,11 @@ pub fn observe_source_declarations(parsed: &asm::ParsedAssembly,
             issues.push(issue(None, Some(body.id), "source-observation", "empty selected source body membership"));
         }
         for &record in &body.record_ids {
-            if owners.contains_key(&record) {
+            if let std::collections::btree_map::Entry::Vacant(slot) = owners.entry(record) {
+                slot.insert(index);
+            } else {
                 issues.push(issue(Some(record), Some(body.id), "source-observation", "repeated/multiple source record ownership"));
-            } else { owners.insert(record, index); }
+            }
         }
     }
     let mut sections = Vec::<unit::UnitSection>::new();
@@ -468,9 +470,11 @@ pub fn observe_source_declarations(parsed: &asm::ParsedAssembly,
     let mut record_rows = BTreeMap::new();
     for record in &parsed.records {
         let id = record.required.id;
-        if record_rows.contains_key(&id) {
+        if let std::collections::btree_map::Entry::Vacant(slot) = record_rows.entry(id) {
+            slot.insert(record);
+        } else {
             issues.push(issue(Some(id), None, "source-observation", "duplicate parsed source record ID"));
-        } else { record_rows.insert(id, record); }
+        }
         let owner = owners.get(&id).copied();
         if let Some(index) = owner {
             actual[index].push(id);

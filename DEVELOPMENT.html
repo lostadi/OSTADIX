@@ -102,6 +102,59 @@ over <code>O_BACKENDS_DIR</code>, then <code>BACKENDS_DIR</code>, then installat
 spelling. <code>scripts/o-cli.sh</code> and <code>o-node-quickstart.sh</code> remain compatibility entry
 points for existing callers. Build, kernel, capacity and backend workflows
 continue to call their authoritative implementations.</p>
+<h3>Install location and the make wrapper</h3>
+<p><code>./install</code> and <code>./setup.sh</code> accept the same flags. Add <code>--dry-run</code> to preview
+any form without changes. <code>--prefix DIR</code> installs the commands, the MCP server,
+and the environment file&#39;s <code>PATH</code> entry under <code>DIR/bin</code> instead of
+<code>~/.local/bin</code>; <code>--user</code> names that default explicitly. A relative prefix is
+resolved from the directory where you run the installer (through <code>make</code>, the
+directory <code>make</code> runs in), and a leading <code>~</code> or
+<code>~/</code> means your home directory even after <code>--prefix=</code>, where the shell does not
+expand it. <code>~name</code> is refused with exit status 2; write the absolute path
+instead. <code>--env-file</code> also expands a leading <code>~</code> or <code>~/</code> and refuses <code>~name</code>;
+its other values keep their historical meaning, so a relative <code>--env-file</code> is
+still relative to the repository root.</p>
+<pre><code class="language-sh">./install minimal --prefix &quot;$HOME/ostadix&quot;     # commands in $HOME/ostadix/bin
+./setup.sh --prefix &quot;$HOME/ostadix&quot;            # the same through the legacy entry point
+make install PROFILE=minimal PREFIX=&quot;$HOME/ostadix&quot; ARGS=&quot;-y&quot;
+</code></pre>
+<p><code>make install</code>, <code>make help</code>, <code>make dry-run</code>, and <code>make check</code> forward to
+<code>./install</code>. <code>PROFILE</code>, <code>PREFIX</code> and <code>ARGS</code> are its only inputs, and <code>make</code>
+reads them only from its command line. A variable of one of those names in the
+environment is not read as an input. It stays in the environment of the
+installer and the tools it runs, unless the same name is also given on the
+command line; in that case use <code>./install --prefix</code> if a tool needs your own
+<code>PREFIX</code>. The text of a value is passed to <code>./install</code> as single-quoted words,
+so quotes, <code>$</code>, backticks and <code>;</code> arrive as ordinary characters. A value that
+contains a line break is refused. <code>PROFILE</code> and <code>PREFIX</code> are one argument
+each; <code>ARGS</code> is split on whitespace only, so a value containing spaces needs
+<code>./install</code> itself. An empty <code>PREFIX=</code> is passed on, and the installer refuses
+it. <code>make dry-run</code> and <code>make check</code> put their flag first, so an option left
+without its value at the end of <code>ARGS</code> cannot take the flag as that value.</p>
+<p>This covers the text of a value, not how <code>make</code> is given it: <code>PREFIX:=...</code>,
+<code>PREFIX!=...</code> (GNU make 4.0 and later), <code>PREFIX+=...</code>, <code>PREFIX?=...</code> and
+definitions in <code>MAKEFLAGS</code> or <code>GNUMAKEFLAGS</code> are <code>make</code> syntax and are
+evaluated by <code>make</code> as in any Makefile. The wrapper&#39;s own variables cannot be
+replaced from the command line, and it does not hand its command-line
+variables down to a <code>make</code> that a build step runs. Steering <code>make</code> itself, for
+example with <code>-f</code>, <code>--eval</code>, <code>SHELL=</code>, <code>.SHELLFLAGS=</code> or <code>MAKEFILES</code>, is
+outside what it protects.</p>
+<p><code>--prefix</code> keeps the Cargo bin copy in place: the plan still shows the
+<code>~/.cargo/bin</code> refresh, because <code>--verify</code> exercises that copy, and the
+commands are installed in <code>DIR/bin</code> in addition. The prefix is checked before
+any build, including under <code>--dry-run</code>: if neither it nor an ancestor can be
+created and written, the installer exits with status 2. An empty prefix, an
+existing file, or <code>--prefix</code> with <code>--no-local-bins</code> or <code>--user</code> also fails
+before anything is planned. So do a prefix made only of whitespace, and a word
+that starts with a dash after a separate <code>--prefix</code> or <code>--env-file</code>, so that a
+following flag is never taken as the value; write <code>--prefix=-name</code>,
+<code>--env-file=-name</code> or <code>./-name</code> for a name that really starts with a dash.</p>
+<p><code>./install</code> leaves a <code>PREFIX</code> variable exported in your environment as it is
+for the tools it runs. Switching to <code>--prefix</code> does not remove commands that
+an earlier default install left in <code>~/.local/bin</code>. The environment file never
+moves a directory that is already on <code>PATH</code>, and it adds <code>~/.local/bin</code> ahead
+of a prefix that is, so those older copies can still be found first. Remove
+them after switching.</p>
 <p>An older terminal kit may define an <code>o()</code> shell function that shadows the native
 command. Check <code>type -a o</code> (or <code>whence -a o</code> in zsh). Remove or rename that legacy
 function in the shell configuration and start a fresh shell; <code>unfunction o</code> also

@@ -3301,11 +3301,15 @@ pub(super) fn observe_held_mixed_capture_with_python(
     if capture["schema"] != "ocore-runtime-capture-v2" {
         bail!("mixed observation requires the explicit v2 capture schema");
     }
-    fs::create_dir(output).with_context(|| format!(
-        "create new mixed observation directory {}",output.display()))?;
+    fs::create_dir(output).with_context(|| {
+        format!(
+            "create new mixed observation directory {}",
+            output.display()
+        )
+    })?;
     let output = output.canonicalize()?;
-    let outcome = source_action::observe_mixed_capture(
-        report,held_report_bytes,&output,python,policy)?;
+    let outcome =
+        source_action::observe_mixed_capture(report, held_report_bytes, &output, python, policy)?;
     outcome.write_summary(&output)?;
     outcome.check_custody()?;
     Ok(outcome)
@@ -3314,6 +3318,10 @@ pub(super) fn observe_held_mixed_capture_with_python(
 /// Reconstruct and stage a complete mixed cohort under separately held policy.
 /// This returns representation input buffers and retained refusals, never a
 /// StagedComponent, AdmittedCapture, NativeModule or completed artifact.
+#[expect(
+    dead_code,
+    reason = "staged ahead of its caller: complete mixed-cohort staging is not dispatched yet"
+)]
 pub(super) fn stage_held_mixed_capture_with_python(
     report: &Path,
     held_report_bytes: &[u8],
@@ -3328,11 +3336,17 @@ pub(super) fn stage_held_mixed_capture_with_python(
     if capture["schema"] != "ocore-runtime-capture-v2" {
         bail!("mixed staging requires the explicit v2 capture schema");
     }
-    fs::create_dir(output).with_context(|| format!("create new mixed staging directory {}", output.display()))?;
+    fs::create_dir(output)
+        .with_context(|| format!("create new mixed staging directory {}", output.display()))?;
     let output = output.canonicalize()?;
     let owner = source_action::preflight_mixed_capture(
-        report, held_report_bytes, &output, python, Some(policy),
-    )?.context("mixed staging did not return a checked reconstruction owner")?;
+        report,
+        held_report_bytes,
+        &output,
+        python,
+        Some(policy),
+    )?
+    .context("mixed staging did not return a checked reconstruction owner")?;
     let stage = owner.into_stage();
     stage.write_summary(&output)?;
     Ok(stage)

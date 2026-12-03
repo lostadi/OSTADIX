@@ -462,8 +462,56 @@ type, executable permission, and native image magic, but does not claim ABI or
 dispatchers are rejected. Each operation&#39;s admission opens, hashes, and retains
 the selected evaluator and its exact backend executable set rather than binding
 the embedding <code>o-node</code> executable.</p>
-<p>Control messages are canonical CBOR with a 2 MiB frame maximum. Operation
-source is capped at 1 MiB and returned result data at 768 KiB. Connect and TLS
+<p>Control messages are canonical CBOR with a 2 MiB frame maximum and at most
+64 levels of nesting; a frame from a peer that nests deeper is refused before
+it is lifted into a message. Operation source is capped at 1 MiB and at 128
+levels of nested typed expressions and calls. Parsing it has no deadline; its
+work grows in step with the source, and of the author&#39;s 1,750 shapes of 1 MiB
+and a reviewer&#39;s 189, measured with the parser as it stands, an optimised
+build parsed the slowest in 0.44 s of processor time, or 0.79 s when source
+positions are recorded
+(<a href="../evidence/parser-linear-scans-20261202/README.md">measurements</a>).
+Returned result data is capped
+at 768 KiB and at 56 levels of nesting: 27 lists or string-keyed maps inside
+one another around a null, or 18 maps with other keys; a leaf spends at least
+one level itself. A result past that bound that reaches the result check
+settles as a failed operation with <code>result-encoding-failed</code>. The V1, V2 and
+mesh servers answer a response that cannot be framed, such as one carrying an
+outcome stored before the bound existed, with the error <code>response-unframeable</code>
+instead of closing the connection; no test drives those servers through that
+path. Records a node reads back from its own durable store are not subject to
+the nesting bound.</p>
+<p>These bounds protect three steps: parsing a peer&#39;s source, reading a peer&#39;s
+frame, and checking a result before it is returned. They do not protect a
+node from the program it runs. A value reaches the result check only after
+the backend proxy, and then the thread of the node that reads backend frames,
+have decoded it, with no depth bound, on ordinary stacks. This was measured
+with a real node, client, proxy and Python shim on x86-64 Linux
+(<a href="../evidence/hosted-node-depth-20261202/README.md">measurements</a>), with
+programs that raise Python&#39;s own recursion limit, which otherwise refuses a
+value that deep.</p>
+<p>In an optimised build none of the returned values tried aborted the node:
+Python lists, dicts with string and with integer keys, tuples, frozensets and
+three mixtures of them. From 786
+lists or 683 string-keyed dicts deep, the proxy&#39;s reader overflows its stack,
+the proxy dies, the operation fails, and the node keeps serving. A value
+deeper than the proxy can pass never reaches the node&#39;s reader, so what that
+reader would do with one was not seen. A program that re-enters the evaluator
+recursively is refused at 32 levels by the default limit on open sessions for
+one backend, and no abort was found within that limit; with the limit raised
+to 128 the node aborted at 89 levels.</p>
+<p>In an unoptimised build the node&#39;s own reader overflows at exactly one depth
+for lists, 234, and one for string-keyed dicts, 191, and the node aborts,
+which also ends the operations on its other connections. One level deeper
+only the proxy dies. An unoptimised node also aborts when a list 100 deep
+that one Python block returns is referred to by a second Python block, and
+when a program re-enters the evaluator 25 levels deep.</p>
+<p>All of these remain open.</p>
+<p>A node no longer returns a value nested more than 27 lists or string-keyed
+maps deep, and a reader refuses a frame whose V1 response carries one nested
+more than 30. Before the change, optimised builds decoded values several
+hundred deep. A node on the older code can still send such a value, and a
+reader on the newer code refuses the frame. Connect and TLS
 handshake timeout after 10 seconds by default; ordinary I/O after 60 seconds.
 The placement core&#39;s immutable records use their domain-separated deterministic
 JSON digest projection. A decodable CBOR or JSON record is not authority.</p>

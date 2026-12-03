@@ -576,7 +576,7 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
             if pinned_worker:
                 self.assertEqual(len(replay), 1); self.assertEqual(replay[0]["exit_code"], 1)
                 self.assertEqual(stages["independent_capture_admission"]["status"], "RED")
-                self.assertIn("capture verification requires ocore-runtime-capture-v1", Path(replay[0]["stderr"]["path"]).read_text())
+                self.assertIn("unsupported source capture report version", Path(replay[0]["stderr"]["path"]).read_text())
             else:
                 self.assertEqual(replay, [])
                 self.assertEqual(stages["independent_capture_admission"]["status"], "UNVERIFIED")

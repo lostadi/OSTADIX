@@ -1,0 +1,278 @@
+--- a/crates/ostadix-api/src/hosted_remote/node.rs	2026-12-02 08:55:17.948657706 -0500
++++ b/crates/ostadix-api/src/hosted_remote/node.rs	2026-12-02 08:55:17.980234369 -0500
+@@ -816,4 +816,275 @@
+             "{outcome:?}"
+         );
+     }
++
++    // TEMPORARY MEASUREMENT PROBES (not for commit).
++    fn probe_env(name: &str) -> usize {
++        std::env::var(name).unwrap().parse().unwrap()
++    }
++    fn probe_source(depth: usize) -> String {
++        let shape = std::env::var("PROBE_SHAPE").unwrap_or_else(|_| "O".to_owned());
++        match shape.as_str() {
++            "let" => {
++                let mut text = String::new();
++                for _ in 0..depth {
++                    text.push_str("O^(\nlet x = ");
++                }
++                text.push_str("O^(\n1\n)_O\n");
++                for _ in 0..depth {
++                    text.push_str(")_O\n");
++                }
++                text
++            }
++            "call" => "a(".repeat(depth) + "$x" + &")".repeat(depth) + "\n",
++            "python-list" => format!(
++                "python^(\nx = None\nfor i in range({depth}):\n    x = [x]\nx\n)_python\n"
++            ),
++            "python-dict" => format!(
++                "python^(\nx = None\nfor i in range({depth}):\n    x = {{'k': x}}\nx\n)_python\n"
++            ),
++            lang => {
++                format!("{lang}^(\n").repeat(depth) + "1\n" + &format!(")_{lang}\n").repeat(depth)
++            }
++        }
++    }
++    fn on_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
++        std::thread::Builder::new()
++            .stack_size(probe_env("PROBE_STACK"))
++            .spawn(work)
++            .unwrap()
++            .join()
++            .unwrap()
++    }
++    #[test]
++    #[ignore]
++    fn probe_parser_depth() {
++        let source = probe_source(probe_env("PROBE_DEPTH"));
++        let outcome = on_stack(move || {
++            let backends = BackendRegistry::global().registered_backend_tags();
++            match Parser::new(&source, &backends).parse() {
++                Ok(nodes) => format!("parsed {} top-level nodes", nodes.len()),
++                Err(error) => format!("error: {error:#}"),
++            }
++        });
++        println!("PROBE-RESULT {} bytes: {outcome}", probe_source(probe_env("PROBE_DEPTH")).len());
++    }
++    #[test]
++    #[ignore]
++    fn probe_node_depth() {
++        let source = probe_source(probe_env("PROBE_DEPTH"));
++        let bytes = source.len();
++        let outcome = on_stack(move || {
++            let operation = RemotePreparedOperationV1::new(
++                "task-1",
++                "attempt-1",
++                &source,
++                BackendRegistry::global().catalog_sha256(),
++                unix_time_ms().unwrap() + 600_000,
++                1024,
++            )
++            .unwrap();
++            let runtime = HostedNodeRuntime {
++                node_id: "node-a".to_string(),
++                shim_dir: PathBuf::from("backends"),
++                runtime_executable: std::env::current_exe().unwrap(),
++                max_concurrent_connections: 1,
++            };
++            let receipt = runtime.execute_prepared(operation).unwrap();
++            match receipt.outcome {
++                HostedOperationOutcomeV1::Failed { stage, code, message } => {
++                    format!("failed {stage:?} {code}: {}", message.chars().take(120).collect::<String>())
++                }
++                HostedOperationOutcomeV1::Succeeded { .. } => "succeeded".to_owned(),
++            }
++        });
++        println!("PROBE-RESULT {bytes} bytes: {outcome}");
++    }
++    #[test]
++    #[ignore]
++    fn probe_frame_depth() {
++        let depth = probe_env("PROBE_DEPTH");
++        let mut payload = vec![0x81_u8; depth];
++        payload.push(0x00);
++        let mut framed = (payload.len() as u32).to_be_bytes().to_vec();
++        framed.extend_from_slice(&payload);
++        let bytes = framed.len();
++        let outcome = on_stack(move || {
++            match read_hosted_frame::<_, HostedRequestV1>(&mut std::io::Cursor::new(framed)) {
++                Ok(Some(_)) => "decoded a request".to_owned(),
++                Ok(None) => "no frame".to_owned(),
++                Err(error) => format!("error: {}", format!("{error:#}").chars().take(160).collect::<String>()),
++            }
++        });
++        println!("PROBE-RESULT {bytes} bytes: {outcome}");
++    }
++    fn probe_tree_depth(nodes: &[crate::parser::ONode]) -> usize {
++        use crate::parser::ONode;
++        nodes
++            .iter()
++            .map(|node| match node {
++                ONode::TypedExpr { body, .. } => 1 + probe_tree_depth(body),
++                ONode::LetBinding { expr, .. } => probe_tree_depth(std::slice::from_ref(expr)),
++                ONode::Call { args, .. } => 1 + probe_tree_depth(args),
++                _ => 0,
++            })
++            .max()
++            .unwrap_or(0)
++    }
++    #[test]
++    #[ignore]
++    fn probe_corpus_depth() {
++        let list = std::fs::read_to_string(std::env::var("PROBE_LIST").unwrap()).unwrap();
++        let backends = BackendRegistry::global().registered_backend_tags();
++        let mut rows = Vec::new();
++        let mut failed = 0;
++        for path in list.lines().filter(|line| !line.is_empty()) {
++            let Ok(source) = std::fs::read_to_string(path) else {
++                failed += 1;
++                continue;
++            };
++            match Parser::new(strip_shebang(&source), &backends).parse() {
++                Ok(nodes) => rows.push((probe_tree_depth(&nodes), path.to_owned())),
++                Err(_) => failed += 1,
++            }
++        }
++        rows.sort();
++        rows.reverse();
++        println!("PROBE-RESULT parsed {} files, {} unreadable or unparsed", rows.len(), failed);
++        for (depth, path) in rows.iter().take(8) {
++            println!("PROBE-DEPTH {depth} {path}");
++        }
++        let mut histogram = std::collections::BTreeMap::new();
++        for (depth, _) in &rows {
++            *histogram.entry(*depth).or_insert(0usize) += 1;
++        }
++        println!("PROBE-HISTOGRAM {histogram:?}");
++    }
++    #[test]
++    #[ignore]
++    fn probe_value_frame_depth() {
++        use crate::value::OValue;
++        let depth = probe_env("PROBE_DEPTH");
++        // Build and frame the response where stack is plentiful.
++        let framed = std::thread::Builder::new()
++            .stack_size(1 << 30)
++            .spawn(move || {
++                let shape = std::env::var("PROBE_SHAPE").unwrap_or_else(|_| "list".to_owned());
++                let mut value = OValue::Null;
++                for _ in 0..depth {
++                    value = match shape.as_str() {
++                        "map" => OValue::Map { v: [("k".to_owned(), value)].into_iter().collect() },
++                        "object" => OValue::Object { fields: [("k".to_owned(), value)].into_iter().collect() },
++                        "scope" => OValue::Scope { bindings: [("k".to_owned(), value)].into_iter().collect() },
++                        "entries_map" => OValue::EntriesMap { entries: vec![(OValue::Null, value)] },
++                        "seq" => OValue::Seq { kind: crate::value::SeqKind::Tuple, items: vec![value] },
++                        "set" => OValue::Set { kind: crate::value::SetKind::Unordered, items: vec![value] },
++                        "request" => OValue::Request {
++                            kind: crate::value::RequestKind::Instantiate,
++                            source: Box::new(value),
++                            fingerprint: String::new(),
++                        },
++                        _ => OValue::List { v: vec![value] },
++                    };
++                }
++                let operation = RemotePreparedOperationV1::new(
++                    "task-1",
++                    "attempt-1",
++                    "1",
++                    BackendRegistry::global().catalog_sha256(),
++                    unix_time_ms().unwrap() + 600_000,
++                    1024,
++                )
++                .unwrap();
++                let receipt = HostedOperationReceiptV1::issue(
++                    "node-a",
++                    &operation,
++                    operation.source_sha256.clone(),
++                    operation.expected_backend_catalog_sha256.clone(),
++                    1,
++                    2,
++                    HostedOperationOutcomeV1::Succeeded { value },
++                )
++                .unwrap();
++                let response = HostedResponseV1::Run { receipt };
++                let mut framed = Vec::new();
++                super::super::protocol::write_hosted_frame(&mut framed, &response).unwrap();
++                std::mem::forget(response);
++                framed
++            })
++            .unwrap()
++            .join()
++            .unwrap();
++        let bytes = framed.len();
++        let outcome = on_stack(move || {
++            match read_hosted_frame::<_, HostedResponseV1>(&mut std::io::Cursor::new(framed)) {
++                Ok(Some(HostedResponseV1::Run { receipt })) => {
++                    let ok = matches!(receipt.outcome, HostedOperationOutcomeV1::Succeeded { .. });
++                    format!("decoded a run response, succeeded={ok}")
++                }
++                Ok(Some(_)) => "decoded another response".to_owned(),
++                Ok(None) => "no frame".to_owned(),
++                Err(error) => format!("error: {}", format!("{error:#}").chars().take(160).collect::<String>()),
++            }
++        });
++        println!("PROBE-RESULT {bytes} bytes: {outcome}");
++    }
++    #[test]
++    #[ignore]
++    fn probe_value_write_depth() {
++        use crate::value::OValue;
++        let depth = probe_env("PROBE_DEPTH");
++        let shape = std::env::var("PROBE_SHAPE").unwrap_or_else(|_| "list".to_owned());
++        let value = std::thread::Builder::new()
++            .stack_size(1 << 30)
++            .spawn(move || {
++                let mut value = OValue::Null;
++                for _ in 0..depth {
++                    value = match shape.as_str() {
++                        "map" => OValue::Map { v: [("k".to_owned(), value)].into_iter().collect() },
++                        "entries_map" => OValue::EntriesMap { entries: vec![(OValue::Null, value)] },
++                        "request" => OValue::Request {
++                            kind: crate::value::RequestKind::Instantiate,
++                            source: Box::new(value),
++                            fingerprint: String::new(),
++                        },
++                        _ => OValue::List { v: vec![value] },
++                    };
++                }
++                value
++            })
++            .unwrap()
++            .join()
++            .unwrap();
++        let outcome = on_stack(move || {
++            let sized = canonical_hosted_len(&value).map_err(|error| format!("{error:#}"));
++            let operation = RemotePreparedOperationV1::new(
++                "task-1",
++                "attempt-1",
++                "1",
++                BackendRegistry::global().catalog_sha256(),
++                unix_time_ms().unwrap() + 600_000,
++                1024,
++            )
++            .unwrap();
++            let framed = HostedOperationReceiptV1::issue(
++                "node-a",
++                &operation,
++                operation.source_sha256.clone(),
++                operation.expected_backend_catalog_sha256.clone(),
++                1,
++                2,
++                HostedOperationOutcomeV1::Succeeded { value },
++            )
++            .and_then(|receipt| {
++                let response = HostedResponseV1::Run { receipt };
++                let mut framed = Vec::new();
++                let written = super::super::protocol::write_hosted_frame(&mut framed, &response);
++                std::mem::forget(response);
++                written.map(|()| framed.len())
++            })
++            .map_err(|error| format!("{error:#}"));
++            format!("sized {sized:?}; framed {framed:?}")
++        });
++        println!("PROBE-RESULT {depth} levels: {outcome}");
++    }
+ }

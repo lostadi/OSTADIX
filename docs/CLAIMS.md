@@ -418,9 +418,27 @@
 - The bounded direct-node transport uses synchronous TCP with TLS 1.3-only
   mutual X.509 authentication, a pinned CA and server name, required client
   certificate/key, and version-specific ALPN. It has no plaintext, 0-RTT, or
-  post-negotiation downgrade path. Canonical-CBOR frames are limited to 2 MiB;
-  operation source to 1 MiB; result payload to 768 KiB; connect/handshake to 10
-  seconds; and I/O to 60 seconds by default.
+  post-negotiation downgrade path. Canonical-CBOR frames are limited to 2 MiB
+  and 64 levels of nesting; operation source to 1 MiB and 128 levels of
+  nested typed expressions and calls; result payload to 768 KiB and 56
+  levels; connect/handshake to 10 seconds; and I/O to 60 seconds by default.
+  The nesting limits stop a peer's source or frame from overflowing the stack
+  while it is parsed or read. No measured input shape was found whose cost
+  for each byte goes on rising with its size, in processor time on one
+  machine: the shapes whose cost rose by half or more up to 1 MiB were
+  measured to 8 MiB, where one seemed to rise as much again and did not when
+  measured again, and the others rose by at most 22 per cent. Parsing has no
+  deadline of its own. The limits do not stop a program the node then runs
+  from aborting it. Measured on x86-64 Linux with programs that raise
+  Python's recursion limit: an unoptimised node aborts on a returned list
+  exactly 234 deep or a string-keyed dict exactly 191 deep (deeper ones kill
+  only the backend proxy), on a list 100 deep that a second Python block
+  refers to, and on 25 levels of recursive evaluation callbacks. In an
+  optimised build none of the returned values tried aborted the node (the
+  proxy dies and the operation fails), and recursive callbacks are refused at
+  the default limit of 32 open sessions for a backend; no abort was found
+  within that limit, and with it raised to 128 the node aborted at 89 levels.
+  Those paths are open.
   The embedding `o-node` process is not treated as the O backend proxy: doctor
   and serve resolve a native `ostadix-evaluator`/sibling O or an explicit
   `--runtime-binary`, reject script dispatchers, and bind that exact executable

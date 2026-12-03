@@ -4566,12 +4566,38 @@ def partition_units(units: list[dict], required: list[dict], inventory: dict | N
     issues = []
     if len(known) != len(units):
         issues.append("duplicate captured LLVM unit IDs")
+    # Only the units this report carries are verified. A journal unit outside
+    # that set is refused here when it presents a producer representation or
+    # reuses the id of a carried unit: it never meets a requirement, never
+    # becomes a lowering unit and never owns a carried unit.
+    carried, presented, journal = {}, {}, {}
+    for unit in units:
+        carried[unit["id"]] = carried.get(unit["id"], 0) + 1
+    for event in events:
+        for unit in event.get("units", []):
+            journal[unit["id"]] = journal.get(unit["id"], 0) + 1
+            if captured_producer_unit(unit):
+                presented[unit["id"]] = presented.get(unit["id"], 0) + 1
+    refused = {unit_id for unit_id, count in presented.items() if count > carried.get(unit_id, 0)}
+    refused.update(unit_id for unit_id, count in carried.items() if journal.get(unit_id, 0) > count)
+    if refused:
+        issues.append(f"{len(refused)} unit ids are presented or reused by journal units this report "
+                      "does not carry and verify: " + ", ".join(sorted(map(str, refused))))
+        for item in required:
+            if any(unit_id in refused for unit_id in item["captured_unit_ids"]):
+                item["captured_unit_ids"] = [unit_id for unit_id in item["captured_unit_ids"]
+                                             if unit_id not in refused]
+                item["complete"] = False
+                issues.append(f"required unit incomplete: {item.get('id')} ({item.get('source')})")
     # Floors establish necessary runtime capabilities; the full inventory decides
     # which source/target/stage variants are actually runtime implementations.
     selected_requirements = required[recipe_required_count:] if inventory_info else required
     lowering = {unit_id for item in selected_requirements for unit_id in item["captured_unit_ids"]}
     excluded = {}
-    owners = {unit["id"]: event for event in events for unit in event.get("units", []) if unit["id"] in known}
+    # An owner is the event of a unit this report carries, never of another
+    # journal unit that only shares its id.
+    owners = {unit["id"]: event for event in events for unit in event.get("units", [])
+              if known.get(unit["id"]) == unit}
     step_evidence = {}
     rule_ids = set()
 
@@ -4655,7 +4681,7 @@ def partition_units(units: list[dict], required: list[dict], inventory: dict | N
         except (CaptureError, OSError, KeyError, TypeError) as error:
             issues.append(f"unit role inventory: {error}")
     for event in events:
-        ids = {unit["id"] for unit in event.get("units", []) if unit["id"] in known}
+        ids = {unit["id"] for unit in event.get("units", []) if known.get(unit["id"]) == unit}
         if ids & lowering and ids & set(excluded):
             issues.append(f"frontend invocation has both runtime and non-runtime codegen units: {event['id']}")
     unclassified = sorted(set(known) - lowering - set(excluded))

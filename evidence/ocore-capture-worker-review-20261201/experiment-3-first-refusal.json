@@ -1,0 +1,402 @@
+{
+  "journal_units": {
+    "control_restored": {
+      "capture_complete": true,
+      "failed_required_units": [],
+      "issues": [],
+      "lowering_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "non_lowering_unit_ids": [],
+      "report_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "unit_roles_complete": true,
+      "verify_partition": "verified"
+    },
+    "control_unedited": {
+      "capture_complete": true,
+      "failed_required_units": [],
+      "issues": [],
+      "lowering_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "non_lowering_unit_ids": [],
+      "report_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "unit_roles_complete": true,
+      "verify_partition": "verified"
+    },
+    "edits": {
+      "extra unit reuses the two.cpp unit id, no key": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      },
+      "extra unit reuses the two.cpp unit id, representation=llvm": {
+        "capture_complete": false,
+        "failed_required_units": [
+          "cpp",
+          "all-cpp"
+        ],
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "1 journal producer units are not carried and verified by this report: <two.cpp unit>",
+          "required unit incomplete: cpp (two.cpp)"
+        ],
+        "lowering_unit_ids": [
+          "<one.c unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 captured LLVM units have no explicit lowering/non-lowering role; 1 journal producer units are not carried and verified by this report: <two.cpp unit>; required unit incomplete: cpp (two.cpp)"
+      },
+      "one.c unit loses ir, configured_assembly={}": {
+        "capture_complete": false,
+        "failed_required_units": [
+          "c",
+          "all-c"
+        ],
+        "issues": [
+          "1 journal producer units are not carried and verified by this report: <one.c unit>",
+          "required unit incomplete: c (one.c)"
+        ],
+        "lowering_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 journal producer units are not carried and verified by this report: <one.c unit>; required unit incomplete: c (one.c)"
+      },
+      "one.c unit loses ir, identity capture_policy": {
+        "capture_complete": false,
+        "failed_required_units": [
+          "c",
+          "all-c"
+        ],
+        "issues": [
+          "1 journal producer units are not carried and verified by this report: <one.c unit>",
+          "required unit incomplete: c (one.c)"
+        ],
+        "lowering_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 journal producer units are not carried and verified by this report: <one.c unit>; required unit incomplete: c (one.c)"
+      },
+      "one.c unit loses ir, no key": {
+        "capture_complete": false,
+        "failed_required_units": [
+          "c",
+          "all-c"
+        ],
+        "issues": [
+          "required unit incomplete: all-c (one.c)",
+          "required unit incomplete: c (one.c)"
+        ],
+        "lowering_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: required unit incomplete: all-c (one.c); required unit incomplete: c (one.c)"
+      },
+      "one.c unit loses ir, representation=configured-assembly": {
+        "capture_complete": false,
+        "failed_required_units": [
+          "c",
+          "all-c"
+        ],
+        "issues": [
+          "1 journal producer units are not carried and verified by this report: <one.c unit>",
+          "required unit incomplete: c (one.c)"
+        ],
+        "lowering_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 journal producer units are not carried and verified by this report: <one.c unit>; required unit incomplete: c (one.c)"
+      },
+      "one.c unit loses ir, representation=llvm": {
+        "capture_complete": false,
+        "failed_required_units": [
+          "c",
+          "all-c"
+        ],
+        "issues": [
+          "1 journal producer units are not carried and verified by this report: <one.c unit>",
+          "required unit incomplete: c (one.c)"
+        ],
+        "lowering_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 journal producer units are not carried and verified by this report: <one.c unit>; required unit incomplete: c (one.c)"
+      }
+    },
+    "unedited_capture": {
+      "capture_complete": true,
+      "capture_exit": 0,
+      "schema": "ocore-runtime-capture-v1",
+      "units": 2
+    }
+  },
+  "owner": {
+    "added event with no units, sorts last": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": false,
+        "failed_required_units": [],
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ],
+        "lowering_unit_ids": [
+          "8110ef150478423dbfc3a517b2483768:0",
+          "9eed2f052786474a89475e3b9456d608:0"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "8110ef150478423dbfc3a517b2483768:0",
+          "9eed2f052786474a89475e3b9456d608:0",
+          "<extra.c unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 captured LLVM units have no explicit lowering/non-lowering role; unit role inventory: configure-probe: excluded unit contributes to a declared runtime output: <extra.c unit>"
+      }
+    },
+    "stub with no key, event sorts first": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": false,
+        "failed_required_units": [],
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ],
+        "lowering_unit_ids": [
+          "10dbf5786879412681b236be728f3c41:0",
+          "44e82ed86a9d427f9bc6287b597669bd:0"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "10dbf5786879412681b236be728f3c41:0",
+          "44e82ed86a9d427f9bc6287b597669bd:0",
+          "<extra.c unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 captured LLVM units have no explicit lowering/non-lowering role; unit role inventory: configure-probe: excluded unit contributes to a declared runtime output: <extra.c unit>"
+      }
+    },
+    "stub with no key, event sorts last": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "46cf9b1bf5d741ae99d2c77776e3c71c:0",
+          "abf4a7ba6db64f558fc10f2efb6138e1:0"
+        ],
+        "non_lowering_unit_ids": [
+          "<extra.c unit>"
+        ],
+        "report_unit_ids": [
+          "46cf9b1bf5d741ae99d2c77776e3c71c:0",
+          "<extra.c unit>",
+          "abf4a7ba6db64f558fc10f2efb6138e1:0"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      }
+    },
+    "stub with representation=llvm, event sorts last": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": false,
+        "failed_required_units": [],
+        "issues": [
+          "1 journal producer units are not carried and verified by this report: <extra.c unit>"
+        ],
+        "lowering_unit_ids": [
+          "6f582fcd93eb453baa48392f27b8477b:0",
+          "903a43a2f1574d13ac5217a8b5c3508a:0"
+        ],
+        "non_lowering_unit_ids": [
+          "<extra.c unit>"
+        ],
+        "report_unit_ids": [
+          "6f582fcd93eb453baa48392f27b8477b:0",
+          "903a43a2f1574d13ac5217a8b5c3508a:0",
+          "<extra.c unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 journal producer units are not carried and verified by this report: <extra.c unit>"
+      }
+    }
+  },
+  "synthetic": {
+    "A unit with ir": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "B unit with no ir and no key": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [],
+      "required_complete": false,
+      "roles_complete": true,
+      "units_the_report_would_carry": []
+    },
+    "C unit with no ir, representation=llvm": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [
+        "1 journal producer units are not carried and verified by this report: e1:0"
+      ],
+      "required_complete": false,
+      "roles_complete": false,
+      "units_the_report_would_carry": []
+    },
+    "D unit with no ir, configured_assembly key": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [
+        "1 journal producer units are not carried and verified by this report: e1:0"
+      ],
+      "required_complete": false,
+      "roles_complete": false,
+      "units_the_report_would_carry": []
+    },
+    "E same id: ir unit in e1, keyed no-ir unit in e2": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [
+        "1 journal producer units are not carried and verified by this report: e1:0",
+        "1 captured LLVM units have no explicit lowering/non-lowering role"
+      ],
+      "required_complete": false,
+      "roles_complete": false,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "F same id: keyed no-ir unit in e1, ir unit in e2": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [
+        "1 journal producer units are not carried and verified by this report: e1:0",
+        "1 captured LLVM units have no explicit lowering/non-lowering role"
+      ],
+      "required_complete": false,
+      "roles_complete": false,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "G same id: ir unit in e1, no-ir unit with no key in e2": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    }
+  },
+  "worker": {
+    "bytes": 339467,
+    "label": "first-refusal",
+    "sha256": "142996db8c911813330ad174917635d7899d2b1cdb835f3d87fe528e74b90e92"
+  }
+}

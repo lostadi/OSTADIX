@@ -491,7 +491,12 @@ The allowlisted surface includes the separate <code>mcp/ostadix_lang_mcp_server<
 crate, the root LGPL-2.1-only license, <code>.mcp.json</code>, its direct stdio smoke client,
 and the focused MCP/example regression tests. CI tests and lints that crate with
 its own lockfile, builds its release binary separately from the root package,
-and runs <code>scripts/smoke_ostadix_mcp.py</code> against the real transport.</p>
+and runs <code>scripts/smoke_ostadix_mcp.py</code> against the real transport.
+<code>.mcp.json</code> must register exactly two stdio servers, each with <code>command</code> and
+<code>args</code> only: <code>ostadix</code> as <code>ostadix-mcp</code> with an empty argument list, and <code>voice</code>
+as <code>python3</code> with the single argument <code>mcp/voice/server.py</code>. That script must be
+in the archive. The voice server speaks through macOS <code>say</code>; the smoke client
+and CI do not start it.</p>
 <h2>Version synchronization points</h2>
 <p>Before tagging, verify all public version references agree:</p>
 <ul>

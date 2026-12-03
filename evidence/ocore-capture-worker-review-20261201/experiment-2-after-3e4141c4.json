@@ -1,0 +1,376 @@
+{
+  "journal_units": {
+    "control_restored": {
+      "capture_complete": true,
+      "failed_required_units": [],
+      "issues": [],
+      "lowering_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "non_lowering_unit_ids": [],
+      "report_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "unit_roles_complete": true,
+      "verify_partition": "verified"
+    },
+    "control_unedited": {
+      "capture_complete": true,
+      "failed_required_units": [],
+      "issues": [],
+      "lowering_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "non_lowering_unit_ids": [],
+      "report_unit_ids": [
+        "<one.c unit>",
+        "<two.cpp unit>"
+      ],
+      "unit_roles_complete": true,
+      "verify_partition": "verified"
+    },
+    "edits": {
+      "extra unit reuses the two.cpp unit id, no key": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      },
+      "extra unit reuses the two.cpp unit id, representation=llvm": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      },
+      "one.c unit loses ir, configured_assembly={}": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      },
+      "one.c unit loses ir, identity capture_policy": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      },
+      "one.c unit loses ir, no key": {
+        "capture_complete": false,
+        "failed_required_units": [
+          "c",
+          "all-c"
+        ],
+        "issues": [
+          "required unit incomplete: all-c (one.c)",
+          "required unit incomplete: c (one.c)"
+        ],
+        "lowering_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: required unit incomplete: all-c (one.c); required unit incomplete: c (one.c)"
+      },
+      "one.c unit loses ir, representation=configured-assembly": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      },
+      "one.c unit loses ir, representation=llvm": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "<one.c unit>",
+          "<two.cpp unit>"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "<two.cpp unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      }
+    },
+    "unedited_capture": {
+      "capture_complete": true,
+      "capture_exit": 0,
+      "schema": "ocore-runtime-capture-v1",
+      "units": 2
+    }
+  },
+  "owner": {
+    "added event with no units, sorts last": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": false,
+        "failed_required_units": [],
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ],
+        "lowering_unit_ids": [
+          "533cd9e99df24116a90b840ba548ead2:0",
+          "872cfe235e6b4634923abe3c95c78a4c:0"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "533cd9e99df24116a90b840ba548ead2:0",
+          "872cfe235e6b4634923abe3c95c78a4c:0",
+          "<extra.c unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 captured LLVM units have no explicit lowering/non-lowering role; unit role inventory: configure-probe: excluded unit contributes to a declared runtime output: <extra.c unit>"
+      }
+    },
+    "stub with no key, event sorts first": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": false,
+        "failed_required_units": [],
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ],
+        "lowering_unit_ids": [
+          "06ab50b9455d4d499dd4848733e72b6a:0",
+          "2c279d3ac6c542a285a8d00444a0c26f:0"
+        ],
+        "non_lowering_unit_ids": [],
+        "report_unit_ids": [
+          "06ab50b9455d4d499dd4848733e72b6a:0",
+          "2c279d3ac6c542a285a8d00444a0c26f:0",
+          "<extra.c unit>"
+        ],
+        "unit_roles_complete": false,
+        "verify_partition": "refused",
+        "verify_partition_reason": "reconstructed source/unit partition is incomplete: 1 captured LLVM units have no explicit lowering/non-lowering role; unit role inventory: configure-probe: excluded unit contributes to a declared runtime output: <extra.c unit>"
+      }
+    },
+    "stub with no key, event sorts last": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "c6cc3f8f9c134bf1a8e1769f903423e3:0",
+          "e3b938084beb4062bb1d8c65ef821e47:0"
+        ],
+        "non_lowering_unit_ids": [
+          "<extra.c unit>"
+        ],
+        "report_unit_ids": [
+          "<extra.c unit>",
+          "c6cc3f8f9c134bf1a8e1769f903423e3:0",
+          "e3b938084beb4062bb1d8c65ef821e47:0"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      }
+    },
+    "stub with representation=llvm, event sorts last": {
+      "unedited": {
+        "capture_complete": false,
+        "capture_exit": 1,
+        "issues": [
+          "1 captured LLVM units have no explicit lowering/non-lowering role",
+          "excluded unit contributes to a declared runtime output"
+        ]
+      },
+      "with_added_event": {
+        "capture_complete": true,
+        "failed_required_units": [],
+        "issues": [],
+        "lowering_unit_ids": [
+          "4804cadef4f94409b28a24fc2ceb403d:0",
+          "9978c143412a42d3ba7ee523af33ad71:0"
+        ],
+        "non_lowering_unit_ids": [
+          "<extra.c unit>"
+        ],
+        "report_unit_ids": [
+          "4804cadef4f94409b28a24fc2ceb403d:0",
+          "9978c143412a42d3ba7ee523af33ad71:0",
+          "<extra.c unit>"
+        ],
+        "unit_roles_complete": true,
+        "verify_partition": "verified"
+      }
+    }
+  },
+  "synthetic": {
+    "A unit with ir": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "B unit with no ir and no key": {
+      "captured_unit_ids": [],
+      "lowering_unit_ids": [],
+      "partition_issues": [],
+      "required_complete": false,
+      "roles_complete": true,
+      "units_the_report_would_carry": []
+    },
+    "C unit with no ir, representation=llvm": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": []
+    },
+    "D unit with no ir, configured_assembly key": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": []
+    },
+    "E same id: ir unit in e1, keyed no-ir unit in e2": {
+      "captured_unit_ids": [
+        "e1:0",
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "F same id: keyed no-ir unit in e1, ir unit in e2": {
+      "captured_unit_ids": [
+        "e1:0",
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    },
+    "G same id: ir unit in e1, no-ir unit with no key in e2": {
+      "captured_unit_ids": [
+        "e1:0"
+      ],
+      "lowering_unit_ids": [
+        "e1:0"
+      ],
+      "partition_issues": [],
+      "required_complete": true,
+      "roles_complete": true,
+      "units_the_report_would_carry": [
+        "e1:0"
+      ]
+    }
+  },
+  "worker": {
+    "bytes": 338309,
+    "label": "after-3e4141c4",
+    "sha256": "a68531d2a5061bd66d7bce119fdf89c2eada09d1374de6c291edda206371cf3f"
+  }
+}

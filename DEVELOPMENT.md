@@ -117,6 +117,67 @@ spelling. `scripts/o-cli.sh` and `o-node-quickstart.sh` remain compatibility ent
 points for existing callers. Build, kernel, capacity and backend workflows
 continue to call their authoritative implementations.
 
+### Install location and the make wrapper
+
+`./install` and `./setup.sh` accept the same flags. Add `--dry-run` to preview
+any form without changes. `--prefix DIR` installs the commands, the MCP server,
+and the environment file's `PATH` entry under `DIR/bin` instead of
+`~/.local/bin`; `--user` names that default explicitly. A relative prefix is
+resolved from the directory where you run the installer (through `make`, the
+directory `make` runs in), and a leading `~` or
+`~/` means your home directory even after `--prefix=`, where the shell does not
+expand it. `~name` is refused with exit status 2; write the absolute path
+instead. `--env-file` also expands a leading `~` or `~/` and refuses `~name`;
+its other values keep their historical meaning, so a relative `--env-file` is
+still relative to the repository root.
+
+```sh
+./install minimal --prefix "$HOME/ostadix"     # commands in $HOME/ostadix/bin
+./setup.sh --prefix "$HOME/ostadix"            # the same through the legacy entry point
+make install PROFILE=minimal PREFIX="$HOME/ostadix" ARGS="-y"
+```
+
+`make install`, `make help`, `make dry-run`, and `make check` forward to
+`./install`. `PROFILE`, `PREFIX` and `ARGS` are its only inputs, and `make`
+reads them only from its command line. A variable of one of those names in the
+environment is not read as an input. It stays in the environment of the
+installer and the tools it runs, unless the same name is also given on the
+command line; in that case use `./install --prefix` if a tool needs your own
+`PREFIX`. The text of a value is passed to `./install` as single-quoted words,
+so quotes, `$`, backticks and `;` arrive as ordinary characters. A value that
+contains a line break is refused. `PROFILE` and `PREFIX` are one argument
+each; `ARGS` is split on whitespace only, so a value containing spaces needs
+`./install` itself. An empty `PREFIX=` is passed on, and the installer refuses
+it. `make dry-run` and `make check` put their flag first, so an option left
+without its value at the end of `ARGS` cannot take the flag as that value.
+
+This covers the text of a value, not how `make` is given it: `PREFIX:=...`,
+`PREFIX!=...` (GNU make 4.0 and later), `PREFIX+=...`, `PREFIX?=...` and
+definitions in `MAKEFLAGS` or `GNUMAKEFLAGS` are `make` syntax and are
+evaluated by `make` as in any Makefile. The wrapper's own variables cannot be
+replaced from the command line, and it does not hand its command-line
+variables down to a `make` that a build step runs. Steering `make` itself, for
+example with `-f`, `--eval`, `SHELL=`, `.SHELLFLAGS=` or `MAKEFILES`, is
+outside what it protects.
+
+`--prefix` keeps the Cargo bin copy in place: the plan still shows the
+`~/.cargo/bin` refresh, because `--verify` exercises that copy, and the
+commands are installed in `DIR/bin` in addition. The prefix is checked before
+any build, including under `--dry-run`: if neither it nor an ancestor can be
+created and written, the installer exits with status 2. An empty prefix, an
+existing file, or `--prefix` with `--no-local-bins` or `--user` also fails
+before anything is planned. So do a prefix made only of whitespace, and a word
+that starts with a dash after a separate `--prefix` or `--env-file`, so that a
+following flag is never taken as the value; write `--prefix=-name`,
+`--env-file=-name` or `./-name` for a name that really starts with a dash.
+
+`./install` leaves a `PREFIX` variable exported in your environment as it is
+for the tools it runs. Switching to `--prefix` does not remove commands that
+an earlier default install left in `~/.local/bin`. The environment file never
+moves a directory that is already on `PATH`, and it adds `~/.local/bin` ahead
+of a prefix that is, so those older copies can still be found first. Remove
+them after switching.
+
 An older terminal kit may define an `o()` shell function that shadows the native
 command. Check `type -a o` (or `whence -a o` in zsh). Remove or rename that legacy
 function in the shell configuration and start a fresh shell; `unfunction o` also
