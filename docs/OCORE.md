@@ -197,15 +197,24 @@ placed in their own module and renamed by NativeIR function index:
 `.local`. Their source spelling never reaches the assembler. Helper functions
 for population count and leading-zero count are `native_ir_rt::ctpop`,
 `ctlz32` and `ctlz64` (`_O_native_ir_rt__*`, local). External names that are
-not identifiers, are O-core keywords, start with `_O_`, or are names the
-selected ISA's assembler reads as a register or an operand keyword are
-refused (`symbol-register-name`). That last list was measured, not derived:
-124,275 candidate names were assembled with Clang 21.1.8 as the backends emit
+not identifiers, are O-core keywords or start with `_O_` are refused
+(`symbol-name`). So is `_GLOBAL_OFFSET_TABLE_`: the x86-64 assembler gives a
+call to that name a relocation that is not a call, and the pinned linker
+defines the name itself and refuses a second definition on every ISA. Names
+the selected ISA's assembler reads as a register or an operand keyword are
+refused with `symbol-register-name`. These lists were measured, not derived.
+487,051 candidate names were assembled with Clang 21.1.8 as the backends emit
 an external function and two calls to it, and a candidate passed only if it
-came out as a defined global symbol with a relocation from each call. 351
-fail on x86-64, 464 on AArch64 and none on RV64; all of those are refused,
-and so are a few names that do assemble as symbols. Another assembler
-version may read other names.
+came out as a defined global symbol with a call relocation, and no other,
+from each call. 1,014 spellings fail on x86-64 and 944 on AArch64, which are
+352 and 464 names when case is ignored; none fails on RV64. All of them are
+refused, and so are a few names that do assemble as symbols. 93 names that
+linkers and ABIs reserve were then defined, linked with LLD 21.1.8 and
+called: the linker refused `_GLOBAL_OFFSET_TABLE_`, and the other 92 ran.
+The failing names, and how they were found, are in
+`crates/ostadix-api/src/ocore/native_mir_lower/measured_names.rs`; a test
+requires the audit to refuse each. Another assembler or linker version may
+read other names.
 
 **Ledger rules.** Each rule has an observability class: `exact` (the value
 at width is the reference value), `trap_class` (only the trap class is
@@ -407,9 +416,9 @@ corpus module and ISA it does this:
 x86-64 executables run natively. AArch64 and RV64 executables run under
 user-mode emulation, which is not hardware. The check also runs declared
 mutants of the lowered documents, refusal and wrong-target controls, and one
-module that is not part of the corpus: a function of over 1 MiB of code,
-which fails the check unless its RV64 object holds far jumps in both
-directions.
+module that is not part of the corpus: a function of over 1 MiB of code
+whose branches carry phi moves on both sides across that distance. It fails
+the check unless its RV64 object holds far jumps in both directions.
 
 Its exit status is 0 only when every gate holds with the pinned tools; 1 for
 a failure; 31 when attestation fails closed, which is also the exit
@@ -422,10 +431,17 @@ file swapped in after a check is never read.
 
 A green run trusts what the script's header lists under "Execution boundary".
 Inside the boundary, each tool and each executable under test is used only
-through the descriptor it was checked through. Outside it are the check's own
-scripts and the Python that runs them, the shared libraries the tools load,
-the kernel, the load of the LLVM library inside the import, and another
-process of the same user that alters the run's memory.
+through the descriptor it was checked through. A tool that the user of the
+run could write is also held under a kernel read lease, from before it is
+hashed until the process ends. The kernel grants that lease only while
+nobody has the file open or mapped for writing, and marks it broken before
+it lets a writer in. A run in which every lease stayed whole is therefore
+one in which nobody asked to write a leased tool, and a tool that cannot be
+leased is refused. Outside the boundary are the check's own scripts and the
+Python that runs them, the shared libraries the tools load, the kernel, a
+process with privileges that the user of the run lacks, the load of the
+LLVM library inside the import, and another process of the same user that
+alters the run's memory.
 
 Retained runs are directories named `evidence/ocore-native-mir-route-DATE/`.
 Each has a README that says what the run establishes and what it does not.
