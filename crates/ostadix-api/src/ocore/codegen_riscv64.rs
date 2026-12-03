@@ -1947,8 +1947,9 @@ fn templates_may_define_macros(mir: &MirProgram) -> bool {
 /// symbol operand are AUIPC pairs (8 bytes); a conditional branch is at most
 /// 8 bytes (an out-of-range branch is relaxed to an inverted branch over
 /// `j`); `j` and every other listed mnemonic is one 4-byte instruction. Any
-/// other line, a line with a statement separator, a block comment or a control
-/// character, and any other directive have no bound.
+/// other line, a line with a statement separator, a block comment, a comment
+/// after an instruction or a control character, and any other directive have
+/// no bound.
 fn near_code_bound(text: &str) -> Option<u64> {
     let mut total = 0u64;
     for (index, line) in text.lines().enumerate() {
@@ -1974,6 +1975,13 @@ fn line_size_bound(line: &str, first: bool) -> Option<u64> {
     let line = line.trim();
     if line.is_empty() || line.starts_with('#') {
         return Some(0);
+    }
+    // A comment after an instruction can hide its operands from the rules
+    // below (`ld t0, sym # (sp)` is eight bytes, not four). The assembler
+    // takes `#` and `//` for the start of one. The backend emits no such
+    // line; one from an assembly template has no bound.
+    if line.contains('#') || line.contains("//") {
+        return None;
     }
     if let Some(label) = line.strip_suffix(':') {
         let plain = !label.is_empty()
@@ -2532,6 +2540,155 @@ fn exchange(a: u64, b: u64, count: u64) -> u64 { return a + b + count; }
         );
     }
 
+    /// A function with no near bound whose one conditional branch carries
+    /// phi moves on both edges. The else edge swaps two values on its way
+    /// back to the loop header, across a block of 24,000 operations; the
+    /// then edge selects the result. The far form keeps the moves of each
+    /// edge, and the function computes what its near form would.
+    #[test]
+    fn far_branch_runs_the_phi_moves_of_both_edges() {
+        const PADDING: usize = 24_000;
+        const FIRST_PADDING: ValueId = 10;
+        let ast = parser::parse(
+            "phi.oc",
+            r#"
+module phis;
+@export @no_mangle
+fn exchange(a: u64, b: u64, count: u64) -> u64 { return a + b + count; }
+"#,
+        )
+        .unwrap();
+        let hir = typeck::check(&[("phi.oc".into(), ast)]).unwrap();
+        let mut mir = mir::lower(&hir).unwrap();
+        let u64_ty = hir.types.primitive("u64").unwrap();
+        let bool_ty = hir.types.primitive("bool").unwrap();
+        let local = |id| Place {
+            base: PlaceBase::Local(id),
+            projections: Vec::new(),
+            ty: u64_ty,
+        };
+        mir.functions[0].values = vec![u64_ty; FIRST_PADDING + PADDING];
+        mir.functions[0].values[8] = bool_ty;
+        mir.functions[0].blocks = vec![
+            BasicBlock {
+                instructions: vec![
+                    Instruction::Load {
+                        dst: 0,
+                        place: local(0),
+                        volatile: false,
+                    },
+                    Instruction::Load {
+                        dst: 1,
+                        place: local(1),
+                        volatile: false,
+                    },
+                ],
+                terminator: Terminator::Jump(1),
+            },
+            // The loop header.
+            BasicBlock {
+                instructions: vec![
+                    Instruction::Phi {
+                        dst: 2,
+                        incoming: vec![(0, 0), (3, 3)],
+                    },
+                    Instruction::Phi {
+                        dst: 3,
+                        incoming: vec![(0, 1), (3, 2)],
+                    },
+                ],
+                terminator: Terminator::Jump(3),
+            },
+            // Never entered. It stands between the header and the branch.
+            BasicBlock {
+                instructions: (0..PADDING)
+                    .map(|index| Instruction::Binary {
+                        dst: FIRST_PADDING + index,
+                        op: BinaryOp::Add,
+                        lhs: 0,
+                        rhs: 1,
+                    })
+                    .collect(),
+                terminator: Terminator::Unreachable,
+            },
+            // Counts down, and leaves when the count reaches zero.
+            BasicBlock {
+                instructions: vec![
+                    Instruction::Load {
+                        dst: 4,
+                        place: local(2),
+                        volatile: false,
+                    },
+                    Instruction::Const { dst: 5, value: 1 },
+                    Instruction::Binary {
+                        dst: 6,
+                        op: BinaryOp::Sub,
+                        lhs: 4,
+                        rhs: 5,
+                    },
+                    Instruction::Store {
+                        place: local(2),
+                        value: 6,
+                        volatile: false,
+                    },
+                    Instruction::Const { dst: 7, value: 0 },
+                    Instruction::Binary {
+                        dst: 8,
+                        op: BinaryOp::Eq,
+                        lhs: 6,
+                        rhs: 7,
+                    },
+                ],
+                terminator: Terminator::Branch {
+                    condition: 8,
+                    then_block: 4,
+                    else_block: 1,
+                },
+            },
+            BasicBlock {
+                instructions: vec![Instruction::Phi {
+                    dst: 9,
+                    incoming: vec![(3, 3)],
+                }],
+                terminator: Terminator::Return(Some(9)),
+            },
+        ];
+        let asm = emit_assembly(&hir, &mir).unwrap();
+        let text = function_text(&asm, "exchange");
+        assert!(near_code_bound(text).is_none());
+        // The lines of one edge: from its label to its far jump.
+        let edge = |name: &str, target: &str| {
+            let label = format!(".L_ocore_riscv64_0_bb3_{name}_edge:\n");
+            let start = text.find(&label).unwrap() + label.len();
+            let jump = format!("  jump .L_ocore_riscv64_0_bb{target}, t6\n");
+            let end = start + text[start..].find("  jump ").unwrap();
+            assert!(
+                text[end..].starts_with(&jump),
+                "{name} edge: {}",
+                &text[end..end + 60]
+            );
+            &text[start..end]
+        };
+        // Each phi move is two stores: one to stage the value on the stack,
+        // one into the phi's slot once every value of the edge is staged.
+        assert_eq!(edge("else", "1").matches("  sd t0, 0(t5)\n").count(), 4);
+        assert_eq!(edge("then", "4").matches("  sd t0, 0(t5)\n").count(), 2);
+        assert!(text.contains(
+            "  beqz t0, .L_ocore_riscv64_0_bb3_else_edge\n  jump .L_ocore_riscv64_0_bb3_then_edge, t6\n"
+        ));
+        // One pass through the else edge swaps the values; two swap them back.
+        check_object_and_optional_execution(
+            &asm,
+            "li a0, 17\nli a1, 25\nli a2, 2\ncall exchange",
+            17,
+        );
+        check_object_and_optional_execution(
+            &asm,
+            "li a0, 17\nli a1, 25\nli a2, 3\ncall exchange",
+            25,
+        );
+    }
+
     #[test]
     fn executes_overlapping_aggregate_copies_in_both_directions() {
         let asm = assembly(
@@ -2845,9 +3002,20 @@ fn exercise(limit: u64) -> u64 {{
             "  foo: nop",
             "  my_macro",
             "  .set .L_x, far",
+            // A comment after an instruction can hide its operands: this
+            // load of a symbol is eight bytes, and its text ends like a
+            // register-relative one.
+            "  ld t0, symbol # (sp)",
+            "  ld t0, symbol // (sp)",
+            "  addi t0, t0, 1 # one",
+            "  addi t0, t0, 1 // one",
+            ".L_x: # a label",
+            ".L_x: // a label",
+            "// only a comment",
         ] {
             assert_eq!(line_size_bound(line, false), None, "{line:?}");
         }
+        assert_eq!(line_size_bound("  # only a comment", false), Some(0));
     }
 
     #[test]
@@ -2865,6 +3033,13 @@ fn exercise(limit: u64) -> u64 {{
         // Only the function holding the unbounded template goes far.
         assert!(asm.contains("  j .L_ocore_riscv64_0_bb0"));
         assert!(asm.contains("  jump .L_ocore_riscv64_1_bb0, t6"));
+        // An included file may define macros too.
+        let asm = assembly(&format!(
+            "{TINY_LOOP}\n@naked @no_mangle unsafe fn entry() -> void {{ asm!(\".include other.inc\"); }}"
+        ))
+        .unwrap();
+        assert!(!asm.contains("  j .L_ocore"));
+        assert!(asm.contains("  jump .L_ocore_riscv64_0_bb0, t6"));
     }
 
     /// A far function lengthens the output; the array check labels of a later
@@ -2893,6 +3068,34 @@ module order;
         assert!(second.contains("_array_"), "{second}");
         assert_eq!(second, function_text(&far, "second"));
         assert!(near.len() < far.len());
+    }
+
+    /// The array helper section follows the rule of a function: when a
+    /// template may define macros it has no bound, and its jumps are far.
+    #[test]
+    fn array_helpers_go_far_when_a_template_may_define_macros() {
+        let program = |template: &str| {
+            format!(
+                r#"
+module helpers;
+@export @no_mangle
+fn pick(index: u64) -> u64 {{
+    let values: [u64; 4] = [10, 20, 30, 40];
+    return values[index];
+}}
+@naked @no_mangle unsafe fn entry() -> void {{ asm!("{template}"); }}
+"#
+            )
+        };
+        let near = assembly(&program("ret")).unwrap();
+        assert!(near.contains("  j .L_ocore_array_bounds_unsigned\n"));
+        assert!(!near.contains("  jump "));
+        let far = assembly(&program(".macro nothing\\n.endm")).unwrap();
+        assert!(far.contains("  jump .L_ocore_array_bounds_unsigned, t0\n"));
+        assert!(!far.contains("  j .L"));
+        for asm in [&near, &far] {
+            check_object_and_optional_execution(asm, "li a0, 2\ncall pick", 30);
+        }
     }
 
     #[test]
@@ -3008,6 +3211,9 @@ unsafe fn exercise(divisor: i64, index: u64) -> u64 {
         asm.push_str("  nop\n  ebreak\n  ld t0, 8(sp)\n  sd t0, -8(x31)\n");
         // A conditional branch the assembler must relax to its 8-byte form.
         asm.push_str("  bnez t0, .Lprobe_far_target\n  .space 8000\n.Lprobe_far_target:\n");
+        // The far jump itself, the call and the address of a symbol.
+        asm.push_str("  jump .Lprobe_far_target, t6\n  call .Lprobe_far_target\n");
+        asm.push_str("  lla t0, .Lprobe_far_target\n");
         let mut probed = String::new();
         let mut checks = Vec::new();
         for line in asm.lines() {
@@ -3075,11 +3281,65 @@ unsafe fn exercise(divisor: i64, index: u64) -> u64 {
             mnemonics.insert(line.split_whitespace().next().unwrap().to_owned());
         }
         for mnemonic in [
-            "li", "lla", "call", "jalr", "j", "bnez", "beqz", "bltu", "bgeu", "ld", "sd", "lbu",
-            "sb", "mulhu", "div", "rem", "lr.w.aq", "sc.w.rl", "fence", "unimp", "ret", "nop",
-            "ebreak",
+            "li", "lla", "call", "jump", "jalr", "j", "bnez", "beqz", "bltu", "bgeu", "ld", "sd",
+            "lbu", "sb", "mulhu", "div", "rem", "lr.w.aq", "sc.w.rl", "fence", "unimp", "ret",
+            "nop", "ebreak",
         ] {
             assert!(mnemonics.contains(mnemonic), "{mnemonic} not exercised");
+        }
+    }
+
+    /// The assembler takes `#` and `//` for the start of a comment. A load
+    /// of a symbol is eight bytes with either after it, whatever the comment
+    /// says, which is why a line with one has no bound.
+    #[test]
+    fn a_comment_after_an_instruction_is_a_comment_to_the_assembler() {
+        use std::{fs, process::Command};
+        let clang = std::env::var_os("OCORE_CLANG").unwrap_or_else(|| "clang".into());
+        if Command::new(&clang).arg("--version").output().is_err() {
+            eprintln!("Clang unavailable; RV64 comment check skipped");
+            return;
+        }
+        let lines = [
+            "  ld t0, probe_symbol # (sp)",
+            "  ld t0, probe_symbol // (sp)",
+        ];
+        let mut asm = String::from(".option norelax\n.text\n");
+        for (index, line) in lines.iter().enumerate() {
+            assert_eq!(line_size_bound(line, false), None, "{line:?}");
+            // Without the comment the same text reads as a load through sp.
+            let bare = line.replace(" # ", " ").replace(" // ", " ");
+            assert_eq!(line_size_bound(&bare, false), Some(4), "{bare:?}");
+            writeln!(asm, ".Lprobe_start_{index}:\n{line}\n.Lprobe_end_{index}:").unwrap();
+        }
+        asm.push_str(".data\nprobe_symbol: .quad 0\n.section .probe_sizes,\"a\",@progbits\n");
+        for index in 0..lines.len() {
+            writeln!(asm, "  .quad .Lprobe_end_{index} - .Lprobe_start_{index}").unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("comments.s"), &asm).unwrap();
+        let result = Command::new(&clang)
+            .args([
+                "--target=riscv64-unknown-none-elf",
+                "-march=rv64gc",
+                "-mabi=lp64",
+                "-c",
+            ])
+            .arg(dir.path().join("comments.s"))
+            .arg("-o")
+            .arg(dir.path().join("comments.o"))
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let object = fs::read(dir.path().join("comments.o")).unwrap();
+        let sizes = elf_section(&object, ".probe_sizes").unwrap();
+        assert_eq!(sizes.len(), lines.len() * 8);
+        for (line, size) in lines.iter().zip(sizes.chunks(8)) {
+            assert_eq!(u64::from_le_bytes(size.try_into().unwrap()), 8, "{line:?}");
         }
     }
 }
