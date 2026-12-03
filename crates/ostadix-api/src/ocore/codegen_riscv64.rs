@@ -12,6 +12,11 @@
 //! Supervisor intrinsics address sstatus/SFENCE.VMA; machine trap entry remains
 //! explicit operand-free @naked assembly rather than an invented interrupt ABI.
 //!
+//! Block-level jumps use `j` (JAL, +-1 MiB) in a function whose emitted text is
+//! bounded below `NEAR_CODE_LIMIT`; a function without that bound is emitted
+//! again with `jump LABEL, t6` (AUIPC+JALR, +-2 GiB) at every block-level
+//! transfer. See `near_code_bound`.
+//!
 //! References: RISC-V ELF psABI (integer calling convention), and the RISC-V
 //! Unprivileged/Privileged ISA specifications published by RISC-V International.
 
@@ -43,14 +48,22 @@ pub(crate) fn emit_assembly_with_object_sections(
     let mut out = String::new();
     out.push_str(".file \"ocore\"\n.option push\n.option norelax\n");
     emit_statics(hir, &mut out, data_sections)?;
+    let templates_may_define_macros = templates_may_define_macros(mir);
     let mut array_helpers = std::collections::BTreeSet::new();
+    let mut label_bias = 0;
     for function in &mir.functions {
-        let codegen = FunctionCodegen::new(hir, function)?;
+        let mut codegen = FunctionCodegen::new(hir, function)?;
+        codegen.label_bias = label_bias;
         array_helpers.extend(codegen.arrays.helper_shapes.iter().copied());
-        codegen.emit(&mut out, function_sections)?;
+        label_bias += codegen.emit(&mut out, function_sections, templates_may_define_macros)?;
     }
     if !array_helpers.is_empty() {
-        emit_array_helpers(&array_helpers, &mut out);
+        let start = out.len();
+        emit_array_helpers(&array_helpers, JumpRange::Near, &mut out);
+        if templates_may_define_macros || near_code_bound(&out[start..]).is_none() {
+            out.truncate(start);
+            emit_array_helpers(&array_helpers, JumpRange::Far, &mut out);
+        }
     }
     out.push_str(".option pop\n.section .note.GNU-stack,\"\",@progbits\n");
     Ok(out)
@@ -219,18 +232,26 @@ fn emit_integer(size: u64, value: u64, out: &mut String) -> Result<(), Diagnosti
     Ok(())
 }
 
-fn emit_array_helpers(shapes: &std::collections::BTreeSet<ArrayHelperShape>, out: &mut String) {
+fn emit_array_helpers(
+    shapes: &std::collections::BTreeSet<ArrayHelperShape>,
+    range: JumpRange,
+    out: &mut String,
+) {
     out.push_str(".section .text.ocore_fn.__array_bounds,\"ax\",@progbits\n.balign 16\n.type .L_ocore_array_bounds,@function\n.L_ocore_array_bounds:\n");
     for shape in shapes {
         writeln!(out, "{}:", shape.label()).unwrap();
         emit_u64("a2", shape.len, out);
         emit_u64("a3", shape.size, out);
-        writeln!(
-            out,
-            "  j .L_ocore_array_bounds_{}",
+        let target = format!(
+            ".L_ocore_array_bounds_{}",
             if shape.signed { "signed" } else { "unsigned" }
-        )
-        .unwrap();
+        );
+        // Only a0-a3 (and ra) are live here; the shared body writes t0 before
+        // reading it on every path, so t0 is free for the far form.
+        match range {
+            JumpRange::Near => writeln!(out, "  j {target}").unwrap(),
+            JumpRange::Far => writeln!(out, "  jump {target}, t0").unwrap(),
+        }
     }
     out.push_str(".L_ocore_array_bounds_signed:\n  bltz a1, .L_ocore_array_bounds_trap\n.L_ocore_array_bounds_unsigned:\n  bgeu a1, a2, .L_ocore_array_bounds_trap\n  mulhu t0, a1, a3\n  bnez t0, .L_ocore_array_bounds_trap\n  mul t0, a1, a3\n  add t1, a0, t0\n  bltu t1, a0, .L_ocore_array_bounds_trap\n  mv a0, t1\n  ret\n.L_ocore_array_bounds_trap:\n  unimp\n.size .L_ocore_array_bounds, .-.L_ocore_array_bounds\n");
 }
@@ -286,6 +307,10 @@ struct FunctionCodegen<'a> {
     frame: FrameLayout,
     label_prefix: String,
     arrays: ArrayLowering,
+    /// Bytes the far re-emission of earlier functions added to the output.
+    /// Array check labels are numbered by output length less this bias, so a
+    /// near function's labels do not depend on whether an earlier one is far.
+    label_bias: usize,
 }
 
 impl<'a> FunctionCodegen<'a> {
@@ -298,10 +323,41 @@ impl<'a> FunctionCodegen<'a> {
             frame: FrameLayout::new(&hir.types, mir)?,
             label_prefix: format!(".L_ocore_riscv64_{}", mir.source),
             arrays: ArrayLowering::new(&hir.types, mir),
+            label_bias: 0,
         })
     }
 
-    fn emit(&self, out: &mut String, function_sections: bool) -> Result<(), Diagnostic> {
+    /// Emits the function with near jumps, and again with far jumps when its
+    /// emitted text has no bound under `NEAR_CODE_LIMIT`. The near emission is
+    /// written in place, so labels derived from the output length are those a
+    /// single emission gives. Returns the bytes the far form added (zero for a
+    /// near function).
+    fn emit(
+        &self,
+        out: &mut String,
+        function_sections: bool,
+        templates_may_define_macros: bool,
+    ) -> Result<usize, Diagnostic> {
+        let start = out.len();
+        self.emit_with_range(out, function_sections, JumpRange::Near)?;
+        if !self.source.attrs.naked
+            && (templates_may_define_macros || near_code_bound(&out[start..]).is_none())
+        {
+            let near = out.len() - start;
+            out.truncate(start);
+            self.emit_with_range(out, function_sections, JumpRange::Far)?;
+            // Every far form is longer than its near form.
+            return Ok(out.len() - start - near);
+        }
+        Ok(0)
+    }
+
+    fn emit_with_range(
+        &self,
+        out: &mut String,
+        function_sections: bool,
+        range: JumpRange,
+    ) -> Result<(), Diagnostic> {
         if self.source.attrs.interrupt || self.source.abi == Abi::Interrupt {
             return Err(codegen_error("RISC-V interrupt ABI requires an explicit trap-frame convention; use operand-free @naked assembly"));
         }
@@ -349,7 +405,11 @@ impl<'a> FunctionCodegen<'a> {
             out.push_str("  mv s1, sp\n");
             self.reserve_stack(out);
             self.store_parameters(out)?;
-            writeln!(out, "  j {}_bb{}", self.label_prefix, self.mir.entry).unwrap();
+            emit_jump(
+                range,
+                &format!("{}_bb{}", self.label_prefix, self.mir.entry),
+                out,
+            );
             for (block_id, block) in self.mir.blocks.iter().enumerate() {
                 writeln!(out, "{}_bb{}:", self.label_prefix, block_id).unwrap();
                 for (instruction_index, instruction) in block.instructions.iter().enumerate() {
@@ -357,7 +417,7 @@ impl<'a> FunctionCodegen<'a> {
                         self.emit_instruction(block_id, instruction_index, instruction, out)?;
                     }
                 }
-                self.emit_terminator(block_id, &block.terminator, out)?;
+                self.emit_terminator(block_id, &block.terminator, range, out)?;
             }
         }
         writeln!(
@@ -505,7 +565,11 @@ impl<'a> FunctionCodegen<'a> {
                     *array,
                 )
                 .map_err(codegen_error)?;
-                let label = format!("{}_array_{}", self.label_prefix, out.len());
+                let label = format!(
+                    "{}_array_{}",
+                    self.label_prefix,
+                    out.len() - self.label_bias
+                );
                 let plan = array_index_plan(
                     &self.hir.types.types[self.mir.values[*index]],
                     local_constant_before(
@@ -1296,6 +1360,7 @@ impl<'a> FunctionCodegen<'a> {
         &self,
         block_id: BlockId,
         terminator: &Terminator,
+        range: JumpRange,
         out: &mut String,
     ) -> Result<(), Diagnostic> {
         match terminator {
@@ -1333,7 +1398,7 @@ impl<'a> FunctionCodegen<'a> {
             }
             Terminator::Jump(target) => {
                 self.emit_phi_moves(block_id, *target, out)?;
-                writeln!(out, "  j {}_bb{target}", self.label_prefix).unwrap();
+                emit_jump(range, &format!("{}_bb{target}", self.label_prefix), out);
             }
             Terminator::Branch {
                 condition,
@@ -1344,12 +1409,22 @@ impl<'a> FunctionCodegen<'a> {
                 self.require_same_type(self.mir.values[*condition], bool_ty, "branch condition")?;
                 let then_edge = format!("{}_bb{}_then_edge", self.label_prefix, block_id);
                 self.load_value(*condition, "t0", out);
-                writeln!(out, "  bnez t0, {then_edge}").unwrap();
+                match range {
+                    JumpRange::Near => writeln!(out, "  bnez t0, {then_edge}").unwrap(),
+                    JumpRange::Far => {
+                        // The else edge's phi moves can be arbitrarily long, so
+                        // the conditional branch only skips one far jump.
+                        let else_edge = format!("{}_bb{}_else_edge", self.label_prefix, block_id);
+                        writeln!(out, "  beqz t0, {else_edge}").unwrap();
+                        emit_jump(range, &then_edge, out);
+                        writeln!(out, "{else_edge}:").unwrap();
+                    }
+                }
                 self.emit_phi_moves(block_id, *else_block, out)?;
-                writeln!(out, "  j {}_bb{else_block}", self.label_prefix).unwrap();
+                emit_jump(range, &format!("{}_bb{else_block}", self.label_prefix), out);
                 writeln!(out, "{then_edge}:").unwrap();
                 self.emit_phi_moves(block_id, *then_block, out)?;
-                writeln!(out, "  j {}_bb{then_block}", self.label_prefix).unwrap();
+                emit_jump(range, &format!("{}_bb{then_block}", self.label_prefix), out);
             }
         }
         Ok(())
@@ -1807,6 +1882,171 @@ impl<'a> FunctionCodegen<'a> {
             Err(codegen_error(format!("{context} requires an integer type")))
         }
     }
+}
+
+/// The form of a block-level jump and of the array helper's shared-body jump.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum JumpRange {
+    /// `j` (JAL): +-1 MiB.
+    Near,
+    /// `jump LABEL, t6` (AUIPC+JALR): +-2 GiB.
+    Far,
+}
+
+/// The scratch register of a far block-level jump. Every SSA value and local
+/// lives in its frame slot: each instruction's expansion loads its operands
+/// from the frame (through t5/t6 address scratch) and stores its result back,
+/// phi moves complete through a stack buffer before the jump, parameters are
+/// stored before the entry jump, and a branch consumes its condition (t0)
+/// before any jump. No register other than sp, s0, s1 and the callee-saved
+/// registers saved in the prologue carries a value across a block boundary,
+/// and no block's code reads t6 before writing it.
+const FAR_JUMP_SCRATCH: &str = "t6";
+
+/// A function (or the array helper section) whose emitted text has an upper
+/// size bound below this keeps near jumps: no two points in it are farther
+/// apart than the bound, which is under the +-1 MiB reach of JAL and of a
+/// conditional branch the assembler relaxes into an inverted branch over `j`.
+const NEAR_CODE_LIMIT: u64 = 512 * 1024;
+
+fn emit_jump(range: JumpRange, label: &str, out: &mut String) {
+    match range {
+        JumpRange::Near => writeln!(out, "  j {label}").unwrap(),
+        JumpRange::Far => writeln!(out, "  jump {label}, {FAR_JUMP_SCRATCH}").unwrap(),
+    }
+}
+
+/// Whether some inline assembly template of the program may define a macro
+/// (or include a file that does). A macro may take the name of any mnemonic,
+/// so no line of the program's text then has a known size.
+fn templates_may_define_macros(mir: &MirProgram) -> bool {
+    mir.functions
+        .iter()
+        .flat_map(|function| &function.blocks)
+        .flat_map(|block| &block.instructions)
+        .any(|instruction| match instruction {
+            Instruction::Asm { template, .. } => {
+                let lower = template.to_ascii_lowercase();
+                lower.contains("macro") || lower.contains("include")
+            }
+            _ => false,
+        })
+}
+
+/// An upper bound on the bytes the assembler emits for `text` (one function's
+/// emitted assembly, inline assembly lines included), when it is below
+/// `NEAR_CODE_LIMIT`; `None` otherwise or when a line has no known bound.
+///
+/// Every line is bounded by its form, assuming no macro redefines a mnemonic
+/// (`templates_may_define_macros` covers that) and without crediting the
+/// compressed extension: labels, comments, `.globl`, `.local`, `.type` and
+/// `.size` emit nothing; `.section` is accepted only as the first line;
+/// `.balign N` pads at most N-1 bytes; `li` materializes a signed 12-bit value
+/// in one instruction, a signed 32-bit value in two and any 64-bit value in at
+/// most eight (32 bytes); `lla`, `call`, `jump` and a load or store with a
+/// symbol operand are AUIPC pairs (8 bytes); a conditional branch is at most
+/// 8 bytes (an out-of-range branch is relaxed to an inverted branch over
+/// `j`); `j` and every other listed mnemonic is one 4-byte instruction. Any
+/// other line, a line with a statement separator, a block comment or a control
+/// character, and any other directive have no bound.
+fn near_code_bound(text: &str) -> Option<u64> {
+    let mut total = 0u64;
+    for (index, line) in text.lines().enumerate() {
+        total = total.checked_add(line_size_bound(line, index == 0)?)?;
+        if total >= NEAR_CODE_LIMIT {
+            return None;
+        }
+    }
+    Some(total)
+}
+
+fn line_size_bound(line: &str, first: bool) -> Option<u64> {
+    if line
+        .chars()
+        .any(|character| character.is_control() && character != '\t')
+        || !line.is_ascii()
+        || line.contains(';')
+        || line.contains("/*")
+        || line.contains("*/")
+    {
+        return None;
+    }
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('#') {
+        return Some(0);
+    }
+    if let Some(label) = line.strip_suffix(':') {
+        let plain = !label.is_empty()
+            && label
+                .chars()
+                .all(|character| character.is_ascii_alphanumeric() || "._$".contains(character));
+        return plain.then_some(0);
+    }
+    let (mnemonic, operands) = line
+        .split_once(|character: char| character.is_ascii_whitespace())
+        .map_or((line, ""), |(mnemonic, operands)| {
+            (mnemonic, operands.trim())
+        });
+    let bytes = match mnemonic {
+        ".section" if first => 0,
+        ".globl" | ".local" | ".type" | ".size" => 0,
+        ".balign" => {
+            operands
+                .parse::<u64>()
+                .ok()
+                .filter(|align| align.is_power_of_two())?
+                - 1
+        }
+        "li" => {
+            let value = operands
+                .split_once(',')
+                .and_then(|(_, value)| value.trim().parse::<i64>().ok());
+            match value {
+                Some(value) if (-2048..2048).contains(&value) => 4,
+                Some(value) if i32::try_from(value).is_ok() => 8,
+                _ => 32,
+            }
+        }
+        "lla" | "call" | "jump" => 8,
+        "beqz" | "bnez" | "bltz" | "bgez" | "blez" | "bgtz" | "beq" | "bne" | "blt" | "bge"
+        | "bltu" | "bgeu" | "bgt" | "ble" | "bgtu" | "bleu" => 8,
+        "lb" | "lbu" | "lh" | "lhu" | "lw" | "lwu" | "ld" | "sb" | "sh" | "sw" | "sd" => {
+            let base = operands
+                .strip_suffix(')')
+                .and_then(|operands| operands.rsplit_once('('))
+                .map(|(_, base)| base.trim());
+            if base.is_some_and(is_integer_register_name) {
+                4
+            } else {
+                8
+            }
+        }
+        "j" | "jalr" | "ret" | "mv" | "addi" | "addiw" | "add" | "sub" | "neg" | "not" | "and"
+        | "andi" | "or" | "xor" | "xori" | "mul" | "mulhu" | "div" | "divu" | "rem" | "remu"
+        | "sll" | "srl" | "sra" | "slli" | "srli" | "srai" | "slt" | "sltu" | "seqz" | "snez"
+        | "unimp" | "csrsi" | "csrci" | "wfi" | "sfence.vma" | "ecall" | "fence"
+        | "amoswap.w.aqrl" | "amoswap.d.aqrl" | "amoadd.w.aqrl" | "amoadd.d.aqrl" | "lr.w.aq"
+        | "lr.d.aq" | "sc.w.rl" | "sc.d.rl" | "nop" | "pause" | "ebreak" => 4,
+        _ => return None,
+    };
+    Some(bytes)
+}
+
+fn is_integer_register_name(name: &str) -> bool {
+    matches!(
+        name,
+        "zero" | "ra" | "sp" | "gp" | "tp" | "fp" | "t0" | "t1" | "t2" | "t3" | "t4" | "t5" | "t6"
+    ) || [("a", 7), ("s", 11), ("x", 31)]
+        .iter()
+        .any(|(prefix, high)| {
+            name.strip_prefix(prefix)
+                .filter(|digits| {
+                    digits.bytes().all(|byte| byte.is_ascii_digit())
+                        && (digits.len() == 1 || (digits.len() == 2 && !digits.starts_with('0')))
+                })
+                .and_then(|digits| digits.parse::<u32>().ok())
+                .is_some_and(|number| number <= *high)
+        })
 }
 
 fn emit_u64(register: &str, value: u64, out: &mut String) {
@@ -2384,5 +2624,462 @@ unsafe fn exercise() -> u64 {
         assert!(checked_align_up(u64::MAX, 16).is_err());
         assert!(checked_align_up(9, 3).is_err());
         assert_eq!(checked_align_up(9, 8).unwrap(), 16);
+    }
+
+    const TINY_LOOP: &str = r#"
+module tiny;
+@export @no_mangle
+fn exercise(limit: u64) -> u64 {
+    let mut x: u64 = 1;
+    let mut i: u64 = 0;
+    while i < limit {
+        x = x * 3 + 1;
+        if x == 0 { return 1; }
+        i += 1;
+    }
+    if x > 100 { return 42; }
+    return 2;
+}
+"#;
+
+    /// The emitted text of one function: its `.section` line through its `.size`.
+    fn function_text<'a>(asm: &'a str, symbol: &str) -> &'a str {
+        let label = asm.find(&format!("\n{symbol}:\n")).unwrap();
+        let start = asm[..label].rfind(".section ").unwrap();
+        let size = format!(".size {symbol}, .-{symbol}\n");
+        let end = label + asm[label..].find(&size).unwrap() + size.len();
+        &asm[start..end]
+    }
+
+    /// Lines of `asm` that transfer control between blocks or edges.
+    fn transfer_lines(asm: &str) -> Vec<&str> {
+        asm.lines()
+            .filter(|line| {
+                ["  j ", "  jump ", "  bnez t0, ", "  beqz t0, "]
+                    .iter()
+                    .any(|prefix| line.starts_with(prefix))
+            })
+            .collect()
+    }
+
+    /// A loop whose body is `statements` dependent updates, a guard that
+    /// returns 1 when `x` is zero, and a check of the result after two
+    /// iterations (42 when it matches).
+    fn far_loop_source(statements: usize) -> (String, u64) {
+        let mut body = String::new();
+        let mut x: u64 = 1;
+        for _ in 0..2 {
+            for k in 0..statements {
+                x = x.wrapping_mul(3).wrapping_add(k as u64 % 7 + 1);
+            }
+        }
+        for k in 0..statements {
+            writeln!(body, "        x = x * 3 + {};", k % 7 + 1).unwrap();
+        }
+        let source = format!(
+            r#"
+module far;
+@export @no_mangle
+fn exercise(limit: u64) -> u64 {{
+    let mut x: u64 = 1;
+    let mut i: u64 = 0;
+    while i < limit {{
+{body}        if x == 0 {{ return 1; }}
+        i += 1;
+    }}
+    if x == {x} {{ return 42; }}
+    return 2;
+}}
+"#
+        );
+        (source, x)
+    }
+
+    #[test]
+    fn function_under_the_near_limit_keeps_the_jumps_it_had() {
+        let asm = assembly(TINY_LOOP).unwrap();
+        // The transfers the backend emitted for this function before far jumps
+        // existed (prebuilt compiler of the parent commit, `--emit asm`).
+        assert_eq!(
+            transfer_lines(&asm),
+            [
+                "  j .L_ocore_riscv64_0_bb0",
+                "  j .L_ocore_riscv64_0_bb1",
+                "  bnez t0, .L_ocore_riscv64_0_bb1_then_edge",
+                "  j .L_ocore_riscv64_0_bb3",
+                "  j .L_ocore_riscv64_0_bb2",
+                "  bnez t0, .L_ocore_riscv64_0_bb2_then_edge",
+                "  j .L_ocore_riscv64_0_bb5",
+                "  j .L_ocore_riscv64_0_bb4",
+                "  bnez t0, .L_ocore_riscv64_0_bb3_then_edge",
+                "  j .L_ocore_riscv64_0_bb8",
+                "  j .L_ocore_riscv64_0_bb7",
+                "  j .L_ocore_riscv64_0_bb6",
+                "  j .L_ocore_riscv64_0_bb1",
+                "  j .L_ocore_riscv64_0_bb9",
+            ]
+        );
+        assert!(!asm.contains("jump ") && !asm.contains("_else_edge"));
+        let bound = near_code_bound(function_text(&asm, "exercise")).unwrap();
+        assert!(bound > 0 && bound < NEAR_CODE_LIMIT);
+        check_object_and_optional_execution(&asm, "li a0, 5\ncall exercise", 42);
+    }
+
+    #[test]
+    fn function_over_the_near_limit_uses_only_far_block_jumps() {
+        let (source, _) = far_loop_source(24_000);
+        let asm = assembly(&source).unwrap();
+        let text = function_text(&asm, "exercise");
+        assert!(near_code_bound(text).is_none());
+        // Every line has a bound: the function is far by its size alone.
+        let total = text
+            .lines()
+            .enumerate()
+            .map(|(index, line)| line_size_bound(line, index == 0).unwrap())
+            .sum::<u64>();
+        assert!(total >= 2 * NEAR_CODE_LIMIT, "{total}");
+        let transfers = transfer_lines(&asm);
+        assert!(transfers
+            .iter()
+            .all(|line| !line.starts_with("  j ") && !line.starts_with("  bnez t0, ")));
+        let far = transfers
+            .iter()
+            .filter(|line| {
+                line.starts_with("  jump .L_ocore_riscv64_0_bb") && line.ends_with(", t6")
+            })
+            .count();
+        let skips = transfers
+            .iter()
+            .filter(|line| {
+                line.starts_with("  beqz t0, .L_ocore_riscv64_0_bb") && line.ends_with("_else_edge")
+            })
+            .count();
+        assert_eq!(far + skips, transfers.len());
+        // Three conditional blocks; each has its two edge jumps and one jump
+        // to its else edge's phi moves.
+        assert_eq!(skips, 3);
+        // At least three far jumps per conditional block and the entry jump.
+        assert!(far > 3 * 3);
+        // Every far jump's target is a block or then-edge label of the function,
+        // and every `beqz` skips exactly one far jump to its own else edge.
+        let lines = asm.lines().collect::<Vec<_>>();
+        for (index, line) in lines.iter().enumerate() {
+            if let Some(edge) = line.strip_prefix("  beqz t0, ") {
+                assert!(
+                    lines[index + 1].starts_with("  jump ")
+                        && lines[index + 1].ends_with("_then_edge, t6")
+                );
+                assert_eq!(lines[index + 2], format!("{edge}:"));
+            }
+        }
+        check_object_and_optional_execution(&asm, "li a0, 2\ncall exercise", 42);
+    }
+
+    /// The near form of the same large function: the assembler refuses it,
+    /// which is why the far form exists.
+    #[test]
+    fn near_form_of_a_function_over_one_mebibyte_does_not_assemble() {
+        use std::{fs, process::Command};
+        let clang = std::env::var_os("OCORE_CLANG").unwrap_or_else(|| "clang".into());
+        if Command::new(&clang).arg("--version").output().is_err() {
+            eprintln!("Clang unavailable; RV64 near-form negative control skipped");
+            return;
+        }
+        let (source, _) = far_loop_source(24_000);
+        let ast = parser::parse("riscv64-test.oc", &source).unwrap();
+        let hir = typeck::check(&[("riscv64-test.oc".into(), ast)]).unwrap();
+        let mir = mir::lower(&hir).unwrap();
+        let mut asm = String::from(".option norelax\n");
+        FunctionCodegen::new(&hir, &mir.functions[0])
+            .unwrap()
+            .emit_with_range(&mut asm, false, JumpRange::Near)
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("near.s"), &asm).unwrap();
+        let result = Command::new(&clang)
+            .args([
+                "--target=riscv64-unknown-none-elf",
+                "-march=rv64gc",
+                "-mabi=lp64",
+                "-c",
+            ])
+            .arg(dir.path().join("near.s"))
+            .arg("-o")
+            .arg(dir.path().join("near.o"))
+            .output()
+            .unwrap();
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("fixup value out of range"));
+    }
+
+    #[test]
+    fn size_bound_rejects_lines_it_cannot_bound() {
+        assert_eq!(
+            line_size_bound(".section .text,\"ax\",@progbits", true),
+            Some(0)
+        );
+        assert_eq!(
+            line_size_bound(".section .text,\"ax\",@progbits", false),
+            None
+        );
+        assert_eq!(line_size_bound(".balign 64", false), Some(63));
+        assert_eq!(line_size_bound(".balign 3", false), None);
+        assert_eq!(line_size_bound("  li t0, 2047", false), Some(4));
+        assert_eq!(line_size_bound("  li t0, -2049", false), Some(8));
+        assert_eq!(line_size_bound("  li t0, 2147483648", false), Some(32));
+        assert_eq!(line_size_bound("  li t0, 0x10", false), Some(32));
+        assert_eq!(line_size_bound("  ld t0, 0(t5)", false), Some(4));
+        assert_eq!(line_size_bound("  ld t0, symbol", false), Some(8));
+        assert_eq!(line_size_bound("  ld t0, symbol+(4)", false), Some(8));
+        assert_eq!(line_size_bound("  bnez t0, .L_x", false), Some(8));
+        assert_eq!(line_size_bound(".L_x:", false), Some(0));
+        for line in [
+            "  .space 2000000",
+            "  .fill 10, 8, 0",
+            "  .rept 100",
+            "  .option relax",
+            "  .text",
+            "  nop; .space 99",
+            "  nop\r.space 99",
+            "  /* */ .space 99",
+            "  foo: nop",
+            "  my_macro",
+            "  .set .L_x, far",
+        ] {
+            assert_eq!(line_size_bound(line, false), None, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn inline_assembly_that_may_define_macros_makes_every_function_far() {
+        let asm = assembly(&format!(
+            "{TINY_LOOP}\n@naked @no_mangle unsafe fn entry() -> void {{ asm!(\".macro twice\\nnop\\nnop\\n.endm\"); }}"
+        ))
+        .unwrap();
+        assert!(!asm.contains("  j .L_ocore"));
+        assert!(asm.contains("  jump .L_ocore_riscv64_0_bb0, t6"));
+        let asm = assembly(&format!(
+            "{TINY_LOOP}\n@export @no_mangle unsafe fn other() -> u64 {{ let mut value: u64 = 0; asm!(\".space 2000000\", out(\"t0\") value); return value; }}"
+        ))
+        .unwrap();
+        // Only the function holding the unbounded template goes far.
+        assert!(asm.contains("  j .L_ocore_riscv64_0_bb0"));
+        assert!(asm.contains("  jump .L_ocore_riscv64_1_bb0, t6"));
+    }
+
+    /// A far function lengthens the output; the array check labels of a later
+    /// near function, numbered from the output length, must not move.
+    #[test]
+    fn near_function_after_a_far_one_keeps_its_bytes() {
+        let program = |template: &str| {
+            format!(
+                r#"
+module order;
+@export @no_mangle unsafe fn first() -> u64 {{ let mut value: u64 = 0; asm!("{template}", out("t0") value); return value; }}
+@export @no_mangle fn second() -> u64 {{
+    let mut bytes: [u8; 8] = [0; 8];
+    bytes[3] = 7;
+    if bytes[3] == 7 {{ return 42; }}
+    return 1;
+}}
+"#
+            )
+        };
+        let near = assembly(&program("nop")).unwrap();
+        let far = assembly(&program("ud2")).unwrap();
+        assert!(near.contains("  j .L_ocore_riscv64_0_bb0"));
+        assert!(far.contains("  jump .L_ocore_riscv64_0_bb0, t6"));
+        let second = function_text(&near, "second");
+        assert!(second.contains("_array_"), "{second}");
+        assert_eq!(second, function_text(&far, "second"));
+        assert!(near.len() < far.len());
+    }
+
+    #[test]
+    fn array_helper_section_goes_far_past_the_near_limit() {
+        let shapes = (0..20_000u64)
+            .map(|index| ArrayHelperShape {
+                signed: index % 2 == 0,
+                len: 0x1234_5678_9abc + index,
+                size: 0x7_0000_0001 + index,
+            })
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut near = String::new();
+        emit_array_helpers(&shapes, JumpRange::Near, &mut near);
+        assert!(near_code_bound(&near).is_none());
+        let mut far = String::new();
+        emit_array_helpers(&shapes, JumpRange::Far, &mut far);
+        assert_eq!(
+            far.matches("  jump .L_ocore_array_bounds_signed, t0")
+                .count(),
+            10_000
+        );
+        assert_eq!(
+            far.matches("  jump .L_ocore_array_bounds_unsigned, t0")
+                .count(),
+            10_000
+        );
+        assert!(!far.contains("  j .L"));
+        check_object_and_optional_execution(&format!(".option norelax\n{far}"), "li a0, 0", 0);
+        let few = shapes.iter().take(3).copied().collect();
+        let mut small = String::new();
+        emit_array_helpers(&few, JumpRange::Near, &mut small);
+        assert!(near_code_bound(&small).is_some());
+    }
+
+    /// Reads one section's bytes from a little-endian ELF64 object.
+    fn elf_section(bytes: &[u8], wanted: &str) -> Option<Vec<u8>> {
+        let u16_at =
+            |offset: usize| u16::from_le_bytes([bytes[offset], bytes[offset + 1]]) as usize;
+        let u32_at = |offset: usize| {
+            u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap()) as usize
+        };
+        let u64_at = |offset: usize| {
+            u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) as usize
+        };
+        let (table, entry, count, names) = (u64_at(0x28), u16_at(0x3a), u16_at(0x3c), u16_at(0x3e));
+        let header = |index: usize| table + index * entry;
+        let names_offset = u64_at(header(names) + 0x18);
+        (0..count).find_map(|index| {
+            let name_start = names_offset + u32_at(header(index));
+            let name_end = name_start + bytes[name_start..].iter().position(|byte| *byte == 0)?;
+            (&bytes[name_start..name_end] == wanted.as_bytes()).then(|| {
+                let offset = u64_at(header(index) + 0x18);
+                bytes[offset..offset + u64_at(header(index) + 0x20)].to_vec()
+            })
+        })
+    }
+
+    /// Assembles every line the bound counts between two labels and checks the
+    /// assembled size of each line against its bound.
+    #[test]
+    fn size_bound_is_at_least_the_assembled_size_of_each_line() {
+        use std::{fs, process::Command};
+        let clang = std::env::var_os("OCORE_CLANG").unwrap_or_else(|| "clang".into());
+        if Command::new(&clang).arg("--version").output().is_err() {
+            eprintln!("Clang unavailable; RV64 line-size bound check skipped");
+            return;
+        }
+        let mut asm = assembly(
+            r#"
+module forms;
+static mut BYTE: i8 = 0;
+static mut WORD: u32 = 9;
+@packed struct Packed { tag: u8, value: i64 }
+fn sum(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64) -> u64 {
+    return a + b + c + d + e + f + g + h + i + j;
+}
+@export @no_mangle
+unsafe fn exercise(divisor: i64, index: u64) -> u64 {
+    let mut bytes: [u8; 8193] = [0; 8193];
+    let mut packed: Packed = Packed { tag: 1, value: -(9 as i64) };
+    let copy: Packed = packed;
+    bytes[index] = 7;
+    packed.value = copy.value / divisor + (copy.value % divisor);
+    let callback: fn(u64, u64, u64, u64, u64, u64, u64, u64, u64, u64) -> u64 = sum;
+    let total: u64 = callback(1, 2, 3, 4, 5, 6, 7, 8, 9, 0x123456789abcdef) + sum(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    if atomic_fetch_add(&mut BYTE, 1, acq_rel) != 0 { return 1; }
+    if atomic_compare_exchange(&mut WORD, 9, 0x80000000, acq_rel, acquire) != 9 { return 2; }
+    let pointer: *mut u32 = &mut WORD;
+    if volatile_load(pointer) == 0 { return 3; }
+    let mut extra: u64 = 0;
+    asm!("li t0, 5\nld t1, 0(sp)", out("t0") extra);
+    return total + extra + (bytes[8192] as u64) + (packed.value as u64);
+}
+"#,
+        )
+        .unwrap();
+        asm.push_str(".option norelax\n");
+        for value in [
+            0i64,
+            2047,
+            -2048,
+            2048,
+            i32::MAX as i64,
+            i32::MIN as i64,
+            1 << 32,
+            i64::MAX,
+            i64::MIN,
+            0x5555_5555_5555_5555,
+            -0x1234_5678_9abc_def1,
+        ] {
+            writeln!(asm, ".section .text.li\n  li t6, {value}").unwrap();
+        }
+        asm.push_str("  nop\n  ebreak\n  ld t0, 8(sp)\n  sd t0, -8(x31)\n");
+        // A conditional branch the assembler must relax to its 8-byte form.
+        asm.push_str("  bnez t0, .Lprobe_far_target\n  .space 8000\n.Lprobe_far_target:\n");
+        let mut probed = String::new();
+        let mut checks = Vec::new();
+        for line in asm.lines() {
+            match line_size_bound(line, true) {
+                Some(bound)
+                    if !line.trim_start().starts_with('.')
+                        && !line.trim_end().ends_with(':')
+                        && bound > 0 =>
+                {
+                    let index = checks.len();
+                    writeln!(
+                        probed,
+                        ".Lprobe_start_{index}:\n{line}\n.Lprobe_end_{index}:"
+                    )
+                    .unwrap();
+                    checks.push((line.to_owned(), bound));
+                }
+                _ => writeln!(probed, "{line}").unwrap(),
+            }
+        }
+        probed.push_str(".section .probe_sizes,\"a\",@progbits\n");
+        for index in 0..checks.len() {
+            writeln!(
+                probed,
+                "  .quad .Lprobe_end_{index} - .Lprobe_start_{index}"
+            )
+            .unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("forms.s"), &probed).unwrap();
+        let result = Command::new(&clang)
+            .args([
+                "--target=riscv64-unknown-none-elf",
+                "-march=rv64gc",
+                "-mabi=lp64",
+                "-c",
+            ])
+            .arg(dir.path().join("forms.s"))
+            .arg("-o")
+            .arg(dir.path().join("forms.o"))
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let object = fs::read(dir.path().join("forms.o")).unwrap();
+        assert!(
+            elf_section(&object, ".rela.probe_sizes").is_none(),
+            "sizes must be resolved"
+        );
+        let sizes = elf_section(&object, ".probe_sizes").unwrap();
+        assert_eq!(sizes.len(), checks.len() * 8);
+        let mut mnemonics = std::collections::BTreeSet::new();
+        for ((line, bound), size) in checks.iter().zip(sizes.chunks(8)) {
+            let size = u64::from_le_bytes(size.try_into().unwrap());
+            assert!(
+                size > 0 && size <= *bound,
+                "{line:?}: {size} bytes, bound {bound}"
+            );
+            if line.contains(".Lprobe_far_target") {
+                assert_eq!(size, 8, "the relaxed branch form");
+            }
+            mnemonics.insert(line.split_whitespace().next().unwrap().to_owned());
+        }
+        for mnemonic in [
+            "li", "lla", "call", "jalr", "j", "bnez", "beqz", "bltu", "bgeu", "ld", "sd", "lbu",
+            "sb", "mulhu", "div", "rem", "lr.w.aq", "sc.w.rl", "fence", "unimp", "ret", "nop",
+            "ebreak",
+        ] {
+            assert!(mnemonics.contains(mnemonic), "{mnemonic} not exercised");
+        }
     }
 }
