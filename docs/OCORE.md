@@ -284,7 +284,12 @@ text; a function with no bound under 512 KiB is emitted with `jump LABEL, t6`
 that selects an edge is `cbnz` (1 MiB), and the assembler widens neither: a
 function over 128 MiB, or a branch whose else edge carries more than 1 MiB
 of phi moves, does not assemble there, and the compile fails with no object.
-No module of the corpus comes near the AArch64 limits.
+No module of the corpus comes near the AArch64 limits. The RV64 bound is not
+proven for the lines of an assembly template, which the route never emits.
+The third review found two template forms that it reads too small (`lla`
+with a number, and a load whose offset is an expression); a function of
+60,000 such `lla` lines kept its near jumps, did not assemble, and no object
+was written.
 
 **Refusal codes.** `module-verification`, `target-mismatch`,
 `unsupported-frontend-abi`, `non-elf-profile`, `data-model`,
@@ -431,17 +436,21 @@ file swapped in after a check is never read.
 
 A green run trusts what the script's header lists under "Execution boundary".
 Inside the boundary, each tool and each executable under test is used only
-through the descriptor it was checked through. A tool that the user of the
-run could write is also held under a kernel read lease, from before it is
-hashed until the process ends. The kernel grants that lease only while
-nobody has the file open or mapped for writing, and marks it broken before
-it lets a writer in. A run in which every lease stayed whole is therefore
-one in which nobody asked to write a leased tool, and a tool that cannot be
-leased is refused. Outside the boundary are the check's own scripts and the
-Python that runs them, the shared libraries the tools load, the kernel, a
-process with privileges that the user of the run lacks, the load of the
-LLVM library inside the import, and another process of the same user that
-alters the run's memory.
+through the descriptor it was checked through, so a tool whose path is
+repointed, replaced or renamed after it was hashed is never executed or makes
+the run red. A tool that the user of the run could write is also held under a
+kernel read lease, from before it is hashed until the process ends. The
+kernel marks that lease broken before it lets anyone open the file for
+writing, a broken lease makes the run red, and a tool that cannot be leased
+is refused. That is what the check detects, and it holds against mistakes.
+It does not hold against a process of the run's own user that sets out to
+deceive the check. The third review made a full run green with every lease
+whole: it served a tool from a filesystem of its own, which gave the kernel
+other bytes to execute than it gave the check to hash. Such a process is
+outside the boundary. So are the check's own scripts and the Python that
+runs them, the shared libraries the tools load, the kernel, a process with
+privileges that the user of the run lacks, and the load of the LLVM library
+inside the import.
 
 Retained runs are directories named `evidence/ocore-native-mir-route-DATE/`.
 Each has a README that says what the run establishes and what it does not.
