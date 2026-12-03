@@ -1480,4 +1480,124 @@ mod native_route_cli_tests {
         aliased.native_route_receipt = Some(std::env::current_exe().unwrap());
         assert!(prepare_native_route(&aliased, &options).is_err());
     }
+
+    /// `--receipt` (the verification receipt) cannot be combined with either
+    /// route flag. Each forbidden pair is refused on its own, without
+    /// `--verify-native` or any other forbidden flag present; the argument
+    /// parser refuses it first, because `--receipt` requires `--verify-native`.
+    #[test]
+    fn route_flags_refuse_a_verification_receipt_on_their_own() {
+        for route in [
+            &["--native-route", "mir"][..],
+            &["--native-route-receipt", "r.json"][..],
+        ] {
+            let args = [
+                &["ocorec", "m.json", "--input-kind", "native-ir"][..],
+                route,
+                &["--receipt", "v.json"],
+            ]
+            .concat();
+            let refused = match Cli::try_parse_from(args.iter().copied()) {
+                // The parser refuses for this pair's own reason and no other.
+                Err(error) => {
+                    assert_eq!(
+                        error.kind(),
+                        clap::error::ErrorKind::MissingRequiredArgument,
+                        "{route:?}: {error}"
+                    );
+                    assert!(
+                        error.to_string().contains("--verify-native"),
+                        "{route:?}: {error}"
+                    );
+                    true
+                }
+                Ok(cli) => native_route_arguments(&cli).is_err(),
+            };
+            assert!(
+                refused,
+                "{route:?} with --receipt and nothing else forbidden must be refused"
+            );
+        }
+    }
+
+    /// The hand-written rule is enforced in code as well: a `Cli` value that
+    /// carries a verification receipt without `--verify-native` (which the
+    /// parser cannot produce) is refused by `native_route_arguments` itself.
+    #[test]
+    fn route_arguments_refuse_a_verification_receipt_by_itself() {
+        for (route, flag) in [
+            (&["--native-route", "mir"][..], "--native-route mir"),
+            (
+                &["--native-route-receipt", "r.json"][..],
+                "--native-route-receipt",
+            ),
+        ] {
+            let mut cli = parse(&[&["m.json", "--input-kind", "native-ir"][..], route].concat());
+            assert!(native_route_arguments(&cli).is_ok(), "{route:?}");
+            cli.receipt = Some(PathBuf::from("v.json"));
+            assert!(!cli.verify_native);
+            let result = native_route_arguments(&cli);
+            assert!(
+                result
+                    .as_ref()
+                    .is_err_and(|error| error
+                        .contains(&format!("{flag} cannot be combined with --receipt"))),
+                "{flag} with only a verification receipt must be refused naming --receipt: \
+                 {result:?}"
+            );
+        }
+    }
+
+    /// The selected `--llvm-library` is a reserved file: no route output,
+    /// retained assembly or receipt may replace it.
+    #[test]
+    fn route_reserves_the_selected_llvm_library() {
+        let cli = parse(&[
+            "m.ll",
+            "--input-kind",
+            "llvm-ir",
+            "--native-route",
+            "mir",
+            "--llvm-library",
+            "parser.so",
+            "--llvm-sha256",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+        ]);
+        let reserved = route_reserved(&cli).unwrap();
+        assert!(
+            reserved.contains(&PathBuf::from("parser.so")),
+            "the selected LLVM library must be reserved from route outputs: {reserved:?}"
+        );
+        assert_eq!(reserved[0], std::env::current_exe().unwrap());
+    }
+
+    /// The metadata diagnostics file is a reserved file as well, on both
+    /// routes: no route output, retained assembly or receipt may replace it.
+    #[test]
+    fn route_reserves_the_metadata_diagnostics_file() {
+        for route in [
+            &["--native-route", "mir"][..],
+            &["--native-route-receipt", "r.json"][..],
+        ] {
+            let cli = parse(
+                &[
+                    &[
+                        "m.ll",
+                        "--input-kind",
+                        "llvm-ir",
+                        "--llvm-metadata-diagnostics",
+                        "meta.json",
+                    ][..],
+                    route,
+                ]
+                .concat(),
+            );
+            let reserved = route_reserved(&cli).unwrap();
+            assert!(
+                reserved.contains(&PathBuf::from("meta.json")),
+                "the metadata diagnostics file must be reserved from route outputs: \
+                 {route:?}: {reserved:?}"
+            );
+        }
+    }
 }

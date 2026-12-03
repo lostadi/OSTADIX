@@ -1714,4 +1714,108 @@ fn compare() -> bool {
         assert!(!object.exists(), "invalid float program emitted an object");
         let _ = fs::remove_dir_all(dir);
     }
+
+    /// `emit_object` runs exactly the command `object_assembler_argv`
+    /// reports, with the real paths in place of `<in>` and `<out>`. The test
+    /// runs itself again as a child whose PATH selects a stand-in `clang`
+    /// that records its arguments; this process's PATH is never changed, so
+    /// concurrent tests keep the real assembler.
+    #[cfg(unix)]
+    #[test]
+    fn object_assembler_argv_is_the_command_emit_object_runs_with_a_stand_in_assembler() {
+        const CHILD: &str = "OCORE_DRIVER_TEST_STAND_IN_ASSEMBLER";
+        let mut runs = Vec::new();
+        for (target, abi) in [
+            (Target::X86_64UnknownNone, None),
+            (Target::Aarch64UnknownNone, None),
+            (Target::Riscv64UnknownNone, None),
+            (Target::Riscv64UnknownNone, Some("lp64")),
+            (Target::Riscv64UnknownNone, Some("lp64d")),
+        ] {
+            for labels in [false, true] {
+                for keep in [false, true] {
+                    runs.push((target, abi, labels, keep));
+                }
+            }
+        }
+        let output = |directory: &Path, index: usize| directory.join(format!("run{index}.o"));
+
+        if let Some(directory) = std::env::var_os(CHILD) {
+            use std::os::unix::fs::PermissionsExt as _;
+            let directory = PathBuf::from(directory);
+            let bin = directory.join("bin");
+            fs::create_dir(&bin).unwrap();
+            // Shell builtins only: the child's PATH holds nothing else. The
+            // last argument is the object path.
+            let script = bin.join("clang");
+            fs::write(
+                &script,
+                "#!/bin/sh\nfor last; do :; done\nprintf '%s\\n' \"$@\" > \"$last.argv\"\n: > \"$last\"\n",
+            )
+            .unwrap();
+            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+            for (index, (target, abi, labels, keep)) in runs.iter().enumerate() {
+                let options = CompileOptions {
+                    target: *target,
+                    emit: EmitKind::Object,
+                    output: output(&directory, index),
+                    keep_assembly: *keep,
+                };
+                emit_object(&options, "\n", *abi, *labels).unwrap();
+            }
+            return;
+        }
+
+        let scratch = PrivateScratch::new().unwrap();
+        let name = format!(
+            "{}::object_assembler_argv_is_the_command_emit_object_runs_with_a_stand_in_assembler",
+            module_path!().split_once("::").unwrap().1
+        );
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &name, "--test-threads=1"])
+            .env(CHILD, &scratch.0)
+            .env("PATH", scratch.0.join("bin"))
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        assert!(
+            String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "the child must run this test: {child:?}"
+        );
+        for (index, (target, abi, labels, keep)) in runs.into_iter().enumerate() {
+            let object = output(&scratch.0, index);
+            let recorded = object.with_extension("o.argv");
+            let ran: Vec<String> = fs::read_to_string(&recorded)
+                .unwrap_or_else(|error| panic!("{}: {error}", recorded.display()))
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            let reported = object_assembler_argv(target, abi, labels).unwrap();
+            assert_eq!(reported[0], "clang");
+            let input_at = reported.iter().position(|argument| argument == "<in>");
+            let input = if keep {
+                object.with_extension("s").display().to_string()
+            } else {
+                // Without a retained assembly the input is a private temporary.
+                input_at
+                    .and_then(|at| ran.get(at - 1))
+                    .filter(|argument| argument.ends_with("/module.s"))
+                    .cloned()
+                    .unwrap_or_else(|| "<a private module.s>".to_owned())
+            };
+            let expected: Vec<String> = reported[1..]
+                .iter()
+                .map(|argument| match argument.as_str() {
+                    "<in>" => input.clone(),
+                    "<out>" => object.display().to_string(),
+                    other => other.to_owned(),
+                })
+                .collect();
+            assert_eq!(
+                ran, expected,
+                "emit_object must run exactly the reported assembler argv: \
+                 {target:?} {abi:?} labels={labels} keep={keep}"
+            );
+        }
+    }
 }

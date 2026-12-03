@@ -377,4 +377,77 @@ mod tests {
         assert!(run(&path("m.json"), &path("bad.json"), &path("r.json")).is_err());
         assert!(!path("r.json").exists());
     }
+
+    /// A division trap is recognised only by the interpreter's own message.
+    /// Any other message that mentions division by zero, including a real
+    /// one naming a function called "by zero", refuses the module.
+    #[test]
+    fn only_the_interpreter_division_message_is_a_division_trap() {
+        let module_bytes = module();
+        let module = NativeModule::from_json(&module_bytes).unwrap();
+        let unknown = message(&module, "by zero", &[], 1000);
+        assert_eq!(
+            unknown,
+            "native reference interpreter: unknown entry function \"by zero\""
+        );
+        for text in [
+            unknown.as_str(),
+            "native reference interpreter: integer UDiv by zero",
+            "native reference interpreter: division by zero trapped",
+            "native reference interpreter: integer UDiv by zero trapped in function \"f\"",
+        ] {
+            assert_eq!(
+                classify(text),
+                None,
+                "only the interpreter's exact division message is a division trap: {text}"
+            );
+        }
+        let vectors = serde_json::to_vec(&serde_json::json!({
+            "format":VECTORS_FORMAT, "max_steps":10,
+            "vectors":[{"function":"by zero","args":[]}]
+        }))
+        .unwrap();
+        let result = evaluate(&module_bytes, &vectors);
+        assert!(
+            result
+                .as_ref()
+                .is_err_and(|error| error.contains("unknown entry function")),
+            "an unknown function named \"by zero\" must refuse the module: {:?}",
+            result.map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        );
+    }
+
+    /// A hard link to an input is that input: RESULTS naming one is refused,
+    /// as the same path or a symbolic link is, and nothing is removed.
+    #[cfg(unix)]
+    #[test]
+    fn results_hard_linked_to_an_input_are_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        std::fs::write(path("m.json"), module()).unwrap();
+        let vectors = serde_json::to_vec(&serde_json::json!({
+            "format":VECTORS_FORMAT, "max_steps":100,
+            "vectors":[{"function":"quot","args":["9","3"]}]
+        }))
+        .unwrap();
+        std::fs::write(path("v.json"), &vectors).unwrap();
+        std::fs::hard_link(path("m.json"), path("m-link.json")).unwrap();
+        std::fs::hard_link(path("v.json"), path("v-link.json")).unwrap();
+        for (link, bytes) in [("m-link.json", module()), ("v-link.json", vectors.clone())] {
+            let result = run(&path("m.json"), &path("v.json"), &path(link));
+            assert!(
+                result
+                    .as_ref()
+                    .is_err_and(|error| error.contains("would replace the input")),
+                "RESULTS hard-linked to an input must be refused: {link}: {result:?}"
+            );
+            assert_eq!(
+                std::fs::read(path(link)).unwrap(),
+                bytes,
+                "a refused RESULTS link must be left in place: {link}"
+            );
+        }
+        assert_eq!(std::fs::read(path("m.json")).unwrap(), module());
+        assert_eq!(std::fs::read(path("v.json")).unwrap(), vectors);
+    }
 }

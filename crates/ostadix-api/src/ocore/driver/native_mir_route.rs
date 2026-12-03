@@ -1171,4 +1171,543 @@ mod tests {
             "global: detail"
         );
     }
+
+    fn without_receipt() -> NativeRouteRequest<'static> {
+        NativeRouteRequest {
+            receipt: None,
+            compiler_sha256: "c".repeat(64),
+            input_kind: "native-ir",
+            input_sha256: None,
+        }
+    }
+
+    /// There is no fallback whether or not a receipt is requested: a module
+    /// the route refuses is reported as refused, and no output or retained
+    /// assembly is written for it, for either output kind.
+    #[test]
+    fn a_refused_module_without_a_receipt_is_still_refused_and_writes_nothing() {
+        let scratch = PrivateScratch::new().unwrap();
+        let refused = scratch.0.join("refused.native.json");
+        fs::write(&refused, refused_json("x86_64-unknown-linux-gnu")).unwrap();
+        let broken = scratch.0.join("broken.native.json");
+        fs::write(&broken, b"{\"format\":\"ocore-native-module-v1\"}").unwrap();
+        let foreign = scratch.0.join("foreign.native.json");
+        fs::write(&foreign, module_json("aarch64-unknown-linux-gnu", None)).unwrap();
+        for (input, code) in [
+            (&refused, "memory"),
+            (&broken, "module-verification"),
+            (&foreign, "target-mismatch"),
+        ] {
+            for (emit, name, keep) in [
+                (EmitKind::Object, "kept.o", true),
+                (EmitKind::Object, "plain.o", false),
+                (EmitKind::Assembly, "listing.s", false),
+            ] {
+                let output = scratch.0.join(name);
+                let result = compile_native_module_via_mir(
+                    input,
+                    &options(Target::X86_64UnknownNone, emit, output.clone(), keep),
+                    &without_receipt(),
+                );
+                assert!(
+                    matches!(&result, Err(NativeRouteError::Refused(_))),
+                    "a refused module without a receipt must be refused, never compiled by \
+                     another route: {code} {emit:?}: {result:?}"
+                );
+                if let Err(NativeRouteError::Refused(refusals)) = &result {
+                    assert!(
+                        refusals.iter().any(|refusal| refusal.code == code),
+                        "{code}: {refusals:?}"
+                    );
+                }
+                assert!(
+                    !output.exists(),
+                    "a refused module must not leave an output: {code} {emit:?}"
+                );
+                assert!(
+                    !output.with_extension("s").exists(),
+                    "a refused module must not leave a retained assembly: {code} {emit:?}"
+                );
+            }
+        }
+    }
+
+    /// Output preparation removes stale outputs whether or not a receipt is
+    /// requested, so a later refusal or failure cannot leave them behind.
+    #[test]
+    fn stale_outputs_are_removed_without_a_receipt_too() {
+        let scratch = PrivateScratch::new().unwrap();
+        let input = scratch.0.join("module.native.json");
+        fs::write(&input, b"module").unwrap();
+        for (emit, name, keep) in [
+            (EmitKind::Object, "kept.o", true),
+            (EmitKind::Object, "plain.o", false),
+            (EmitKind::Assembly, "listing.s", false),
+        ] {
+            let output = scratch.0.join(name);
+            let kept = output.with_extension("s");
+            fs::write(&output, b"stale").unwrap();
+            if keep {
+                fs::write(&kept, b"stale").unwrap();
+            }
+            prepare_native_route_outputs(
+                std::slice::from_ref(&input),
+                &options(Target::X86_64UnknownNone, emit, output.clone(), keep),
+                None,
+                &[],
+            )
+            .unwrap();
+            assert!(
+                !output.exists(),
+                "a stale output must be removed without a receipt: {name}"
+            );
+            assert!(
+                !kept.exists(),
+                "a stale retained assembly must be removed without a receipt: {name}"
+            );
+        }
+        assert_eq!(fs::read(&input).unwrap(), b"module");
+    }
+
+    /// Every artifact the route may write, the retained assembly as much as
+    /// the output, is checked against the inputs and the reserved files, and
+    /// a refusal removes nothing.
+    #[test]
+    fn the_retained_assembly_may_not_replace_an_input_or_reserved_file() {
+        let scratch = PrivateScratch::new().unwrap();
+        // `--keep-asm -o m.o` retains `m.s`.
+        let input = scratch.0.join("m.s");
+        fs::write(&input, b"module").unwrap();
+        let output = scratch.0.join("m.o");
+        let object = options(Target::X86_64UnknownNone, EmitKind::Object, output, true);
+        let linked = scratch.0.join("linked.native.json");
+        fs::hard_link(&input, &linked).unwrap();
+        let other_input = scratch.0.join("other.native.json");
+        fs::write(&other_input, b"other").unwrap();
+        for (inputs, reserved, receipt) in [
+            (vec![input.clone()], vec![], None),
+            (vec![linked.clone()], vec![], None),
+            (vec![input.clone()], vec![], Some(scratch.0.join("r.json"))),
+            (vec![other_input.clone()], vec![input.clone()], None),
+            (vec![other_input.clone()], vec![linked.clone()], None),
+        ] {
+            let result =
+                prepare_native_route_outputs(&inputs, &object, receipt.as_deref(), &reserved);
+            assert!(
+                result.as_ref().is_err_and(|error| error
+                    .message
+                    .contains("must not overwrite an input module, map or the compiler")),
+                "a retained assembly naming an input or reserved file must be refused: \
+                 {inputs:?} {reserved:?}: {result:?}"
+            );
+            assert_eq!(
+                fs::read(&input).unwrap(),
+                b"module",
+                "a refused preparation must not remove the file the retained assembly names"
+            );
+        }
+        assert_eq!(fs::read(&other_input).unwrap(), b"other");
+    }
+
+    /// An admitted MIR receipt states the lowering's own records: the rule
+    /// counts, the rules used in ledger order, the dropped call-target
+    /// constraints and the guarded divisions, on every target.
+    #[test]
+    fn an_admitted_receipt_states_the_lowering_records_in_ledger_order() {
+        let scratch = PrivateScratch::new().unwrap();
+        for (target, triple, abi) in TRIPLES {
+            let input = scratch.0.join("module.native.json");
+            let bytes = module_json(triple, abi);
+            fs::write(&input, &bytes).unwrap();
+            let lowered =
+                native_mir_lower::lower(&NativeModule::from_json(&bytes).unwrap(), target).unwrap();
+            for emit in [EmitKind::Object, EmitKind::Assembly] {
+                let receipt_path = scratch.0.join("records.receipt.json");
+                compile_native_module_via_mir(
+                    &input,
+                    &options(target, emit, scratch.0.join("records.out"), false),
+                    &request(&receipt_path),
+                )
+                .unwrap();
+                let receipt = read_receipt(&receipt_path);
+                assert_eq!(
+                    receipt["rule_counts"],
+                    serde_json::json!(lowered.rule_counts),
+                    "the receipt's rule counts must be the lowering's: {target:?} {emit:?}"
+                );
+                assert!(
+                    receipt["rule_counts"]
+                        .as_object()
+                        .is_some_and(|counts| !counts.is_empty()),
+                    "an admitted receipt must state its rule counts: {target:?} {emit:?}"
+                );
+                let ledger_order: Vec<&str> = ledger::RULES
+                    .iter()
+                    .map(|rule| rule.id)
+                    .filter(|id| lowered.rule_counts.get(id).is_some_and(|count| *count > 0))
+                    .collect();
+                let mut alphabetical = ledger_order.clone();
+                alphabetical.sort_unstable();
+                assert_ne!(
+                    ledger_order, alphabetical,
+                    "the fixture must use rules whose ledger order is not alphabetical"
+                );
+                assert_eq!(
+                    receipt["rules_used"],
+                    serde_json::json!(ledger_order),
+                    "rules_used lists every rule with a nonzero count, in ledger order: \
+                     {target:?} {emit:?}"
+                );
+                let constraints: usize = NativeModule::from_json(&bytes)
+                    .unwrap()
+                    .functions
+                    .iter()
+                    .filter(|function| function.entry.is_some())
+                    .map(|function| function.call_target_constraints.len())
+                    .sum();
+                assert_eq!(constraints, lowered.dropped_call_target_constraints);
+                assert_eq!(
+                    receipt["dropped_call_target_constraints"],
+                    serde_json::json!(lowered.dropped_call_target_constraints),
+                    "the receipt counts exactly the call-target constraints the lowering \
+                     dropped: {target:?} {emit:?}"
+                );
+                assert_eq!(
+                    receipt["guarded_divisions"],
+                    serde_json::json!(lowered.guarded_divisions),
+                    "{target:?} {emit:?}"
+                );
+                assert_eq!(receipt["sites"], serde_json::json!(lowered.sites));
+                assert_eq!(receipt["symbols"], serde_json::json!(lowered.symbols));
+            }
+        }
+    }
+
+    /// The emitter route's receipt binds the module it compiled (its digest
+    /// and source target) on every output kind, and for an object the
+    /// assembler command; an assembly listing has none.
+    #[test]
+    fn the_emitter_route_receipt_binds_its_module_and_assembler_command() {
+        let scratch = PrivateScratch::new().unwrap();
+        for (target, triple, abi) in TRIPLES {
+            let input = scratch.0.join("module.native.json");
+            let bytes = module_json(triple, abi);
+            fs::write(&input, &bytes).unwrap();
+            let module = NativeModule::from_json(&bytes).unwrap();
+            for (emit, name) in [
+                (EmitKind::Object, "emitted.o"),
+                (EmitKind::Assembly, "emitted.s"),
+            ] {
+                let receipt_path = scratch.0.join("emitter.receipt.json");
+                compile_native_module_via_emitter(
+                    &input,
+                    &options(target, emit, scratch.0.join(name), false),
+                    None,
+                    &request(&receipt_path),
+                )
+                .unwrap();
+                let receipt = read_receipt(&receipt_path);
+                assert_eq!(
+                    receipt["native_module_sha256"],
+                    sha256(&module.to_json().unwrap()),
+                    "the emitter receipt must bind the compiled module: {target:?} {emit:?}"
+                );
+                assert_eq!(
+                    receipt["source_target"],
+                    serde_json::json!({"triple": triple, "abi": abi}),
+                    "the emitter receipt must state the module's source target: \
+                     {target:?} {emit:?}"
+                );
+                let expected = if emit == EmitKind::Object {
+                    serde_json::json!(super::super::object_assembler_argv(
+                        target,
+                        abi,
+                        super::super::native_block_labels_required(&module),
+                    )
+                    .unwrap())
+                } else {
+                    serde_json::Value::Null
+                };
+                assert_eq!(
+                    receipt["assembler_argv"], expected,
+                    "the emitter receipt states the assembler command of an object, and \
+                     none for assembly: {target:?} {emit:?}"
+                );
+            }
+        }
+    }
+
+    /// An assembler failure is a failure, not a refusal: no receipt is
+    /// written on either route.
+    #[test]
+    fn an_assembler_failure_writes_no_receipt() {
+        let scratch = PrivateScratch::new().unwrap();
+        for (target, triple, abi) in TRIPLES {
+            let input = scratch.0.join("module.native.json");
+            fs::write(&input, module_json(triple, abi)).unwrap();
+            // The assembler cannot write its object over a directory; one
+            // that is not empty also survives the assembler's cleanup.
+            let output = scratch.0.join("directory.o");
+            fs::create_dir_all(&output).unwrap();
+            fs::write(output.join("occupied"), b"").unwrap();
+            let object = options(target, EmitKind::Object, output.clone(), false);
+            let receipt_path = scratch.0.join("failed.receipt.json");
+            let result = compile_native_module_via_mir(&input, &object, &request(&receipt_path));
+            assert!(
+                matches!(&result, Err(NativeRouteError::Failed(diagnostic))
+                    if diagnostic.message.contains("assembler failed")),
+                "an assembler failure must be reported as a failure: {target:?}: {result:?}"
+            );
+            assert!(
+                !receipt_path.exists(),
+                "an assembler failure on the MIR route must write no receipt: {target:?}"
+            );
+            let result =
+                compile_native_module_via_emitter(&input, &object, None, &request(&receipt_path));
+            assert!(
+                result
+                    .as_ref()
+                    .is_err_and(|diagnostic| diagnostic.message.contains("assembler failed")),
+                "{target:?}: {result:?}"
+            );
+            assert!(
+                !receipt_path.exists(),
+                "an assembler failure on the emitter route must write no receipt: {target:?}"
+            );
+            assert!(output.is_dir());
+        }
+    }
+
+    /// `module_json` with a callee constraint on `quot`'s one call. The
+    /// lowering keeps the call, drops the constraint and counts it.
+    fn constrained_json(triple: &str, abi: Option<&str>) -> Vec<u8> {
+        let mut module: serde_json::Value =
+            serde_json::from_slice(&module_json(triple, abi)).unwrap();
+        module["functions"][0]["call_target_constraints"] = serde_json::json!([
+            {"site":{"function":"quot", "block":0, "instruction":3, "instruction_count":1,
+                     "source_instruction":3},
+             "callees":["twice"]}]);
+        serde_json::to_vec(&module).unwrap()
+    }
+
+    /// `module_json` with one more function, which branches indirectly to a
+    /// block address, so its object needs retained block labels. The emitter
+    /// compiles it; the MIR route has no rule for an indirect branch.
+    fn labelled_json(triple: &str, abi: Option<&str>) -> Vec<u8> {
+        let mut module: serde_json::Value =
+            serde_json::from_slice(&module_json(triple, abi)).unwrap();
+        module["functions"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "name":"cold", "linkage":"external",
+                "signature":{"params":[], "result":1, "abi":"c", "variadic":false},
+                "params":[], "entry":7,
+                "blocks":[
+                    {"id":7, "instructions":[], "terminator":{"op":"indirect_branch",
+                        "address":{"kind":"block_address","ty":3,"function":"cold","block":11},
+                        "destinations":[11]}},
+                    {"id":11, "instructions":[], "terminator":{"op":"return",
+                        "value":{"kind":"int","ty":1,"bits":"17"}}}]}));
+        module["provenance"]["source_function_count"] = serde_json::json!(3);
+        serde_json::to_vec(&module).unwrap()
+    }
+
+    /// The receipt counts the call-target constraints the lowering dropped:
+    /// one for a module that carries one, none for the same module without.
+    #[test]
+    fn an_admitted_receipt_counts_the_dropped_call_target_constraints() {
+        let scratch = PrivateScratch::new().unwrap();
+        for (target, triple, abi) in TRIPLES {
+            for (bytes, dropped) in [
+                (constrained_json(triple, abi), 1_usize),
+                (module_json(triple, abi), 0),
+            ] {
+                let input = scratch.0.join("constrained.native.json");
+                fs::write(&input, &bytes).unwrap();
+                let module = NativeModule::from_json(&bytes).unwrap();
+                let constraints: usize = module
+                    .functions
+                    .iter()
+                    .map(|function| function.call_target_constraints.len())
+                    .sum();
+                assert_eq!(constraints, dropped, "the fixture's own count: {target:?}");
+                let lowered = native_mir_lower::lower(&module, target).unwrap();
+                assert_eq!(
+                    lowered.dropped_call_target_constraints, dropped,
+                    "the lowering drops and counts every constraint: {target:?}"
+                );
+                for emit in [EmitKind::Object, EmitKind::Assembly] {
+                    let receipt_path = scratch.0.join("constrained.receipt.json");
+                    compile_native_module_via_mir(
+                        &input,
+                        &options(target, emit, scratch.0.join("constrained.out"), false),
+                        &request(&receipt_path),
+                    )
+                    .unwrap();
+                    assert_eq!(
+                        read_receipt(&receipt_path)["dropped_call_target_constraints"],
+                        serde_json::json!(dropped),
+                        "the receipt states the number of constraints dropped: \
+                         {target:?} {emit:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// There is no fallback for any combination of a receipt and an output,
+    /// an assembly listing on standard output included: the module is
+    /// refused, a requested receipt is the unadmitted one, and no output file
+    /// is written.
+    #[test]
+    fn a_refused_module_is_refused_for_every_receipt_and_output() {
+        let scratch = PrivateScratch::new().unwrap();
+        let refused = scratch.0.join("refused.native.json");
+        fs::write(&refused, refused_json("x86_64-unknown-linux-gnu")).unwrap();
+        let broken = scratch.0.join("broken.native.json");
+        fs::write(&broken, b"{\"format\":\"ocore-native-module-v1\"}").unwrap();
+        let foreign = scratch.0.join("foreign.native.json");
+        fs::write(&foreign, module_json("aarch64-unknown-linux-gnu", None)).unwrap();
+        let receipt_path = scratch.0.join("matrix.receipt.json");
+        for (input, code) in [
+            (&refused, "memory"),
+            (&broken, "module-verification"),
+            (&foreign, "target-mismatch"),
+        ] {
+            for (emit, output) in [
+                (EmitKind::Assembly, PathBuf::from("-")),
+                (EmitKind::Assembly, scratch.0.join("listing.s")),
+                (EmitKind::Object, scratch.0.join("plain.o")),
+            ] {
+                for with_receipt in [true, false] {
+                    let _ = fs::remove_file(&receipt_path);
+                    let route_request = if with_receipt {
+                        request(&receipt_path)
+                    } else {
+                        without_receipt()
+                    };
+                    let result = compile_native_module_via_mir(
+                        input,
+                        &options(Target::X86_64UnknownNone, emit, output.clone(), false),
+                        &route_request,
+                    );
+                    let Err(NativeRouteError::Refused(refusals)) = &result else {
+                        panic!(
+                            "a refused module must be refused, never compiled by another \
+                             route: {code} {emit:?} {output:?} receipt={with_receipt}: {result:?}"
+                        );
+                    };
+                    assert!(
+                        refusals.iter().any(|refusal| refusal.code == code),
+                        "{code}: {refusals:?}"
+                    );
+                    assert_eq!(
+                        receipt_path.exists(),
+                        with_receipt,
+                        "a receipt is written exactly when one is requested: {code} {emit:?} \
+                         {output:?}"
+                    );
+                    if with_receipt {
+                        let receipt = read_receipt(&receipt_path);
+                        assert_eq!(receipt["route"], "mir");
+                        assert_eq!(receipt["admitted"], false, "{code} {emit:?} {output:?}");
+                        assert_eq!(receipt["refusals"][0]["code"], refusals[0].code);
+                        assert_eq!(receipt["artifact_sha256"], serde_json::Value::Null);
+                    }
+                    if output.as_path() != Path::new("-") {
+                        assert!(
+                            !output.exists(),
+                            "a refused module must not leave an output: {code} {emit:?} \
+                             {output:?} receipt={with_receipt}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// A failure that is not the assembler's is a failure too: when the
+    /// assembly listing cannot be written, neither route writes a receipt.
+    #[test]
+    fn a_listing_that_cannot_be_written_writes_no_receipt() {
+        let scratch = PrivateScratch::new().unwrap();
+        for (target, triple, abi) in TRIPLES {
+            let input = scratch.0.join("module.native.json");
+            fs::write(&input, module_json(triple, abi)).unwrap();
+            // A listing cannot be written over a directory.
+            let output = scratch.0.join("directory.s");
+            fs::create_dir_all(&output).unwrap();
+            fs::write(output.join("occupied"), b"").unwrap();
+            let listing = options(target, EmitKind::Assembly, output.clone(), false);
+            let receipt_path = scratch.0.join("unwritten.receipt.json");
+            let result = compile_native_module_via_mir(&input, &listing, &request(&receipt_path));
+            assert!(
+                matches!(&result, Err(NativeRouteError::Failed(diagnostic))
+                    if diagnostic.message.contains("failed to write")),
+                "a listing that cannot be written must be reported as a failure: \
+                 {target:?}: {result:?}"
+            );
+            assert!(
+                !receipt_path.exists(),
+                "a failed listing write on the MIR route must write no receipt: {target:?}"
+            );
+            let result =
+                compile_native_module_via_emitter(&input, &listing, None, &request(&receipt_path));
+            assert!(
+                result
+                    .as_ref()
+                    .is_err_and(|diagnostic| diagnostic.message.contains("failed to write")),
+                "{target:?}: {result:?}"
+            );
+            assert!(
+                !receipt_path.exists(),
+                "a failed listing write on the emitter route must write no receipt: {target:?}"
+            );
+            assert!(output.is_dir());
+        }
+    }
+
+    /// For a module whose object needs retained block labels, the emitter
+    /// route's receipt states the command the emitter ran, with the label
+    /// flag, not the plain command.
+    #[test]
+    fn the_emitter_route_receipt_states_the_block_label_assembler_command() {
+        let scratch = PrivateScratch::new().unwrap();
+        for (target, triple, abi) in TRIPLES {
+            let input = scratch.0.join("labelled.native.json");
+            let bytes = labelled_json(triple, abi);
+            fs::write(&input, &bytes).unwrap();
+            let module = NativeModule::from_json(&bytes).unwrap();
+            assert!(
+                super::super::native_block_labels_required(&module),
+                "the fixture must need retained block labels"
+            );
+            let with_labels = super::super::object_assembler_argv(target, abi, true).unwrap();
+            let plain = super::super::object_assembler_argv(target, abi, false).unwrap();
+            assert_ne!(with_labels, plain);
+            assert!(
+                with_labels.iter().any(|argument| argument == "-Wa,-L"),
+                "{with_labels:?}"
+            );
+            let receipt_path = scratch.0.join("labelled.receipt.json");
+            compile_native_module_via_emitter(
+                &input,
+                &options(
+                    target,
+                    EmitKind::Object,
+                    scratch.0.join("labelled.o"),
+                    false,
+                ),
+                None,
+                &request(&receipt_path),
+            )
+            .unwrap();
+            assert_eq!(
+                read_receipt(&receipt_path)["assembler_argv"],
+                serde_json::json!(with_labels),
+                "the emitter receipt must state the block-label assembler command: {target:?}"
+            );
+        }
+    }
 }

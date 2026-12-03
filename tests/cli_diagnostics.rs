@@ -1115,3 +1115,642 @@ fn native_route_output_preparation_refuses_before_removing_reserved_files() {
     );
     assert_eq!(std::fs::read(dir.join("m.o")).unwrap(), b"old object");
 }
+
+/// A refused module never produces an artifact and is never handed to the
+/// default emitter, whether or not a receipt is requested: exit 1, nothing on
+/// stdout, and stale outputs removed, for every output kind.
+#[test]
+fn native_mir_route_refusal_without_a_receipt_has_no_fallback_and_no_artifact() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    std::fs::write(
+        dir.join("refused.native.json"),
+        route_module("x86_64-unknown-linux-gnu", None, true),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("foreign.native.json"),
+        route_module("aarch64-unknown-linux-gnu", None, false),
+    )
+    .unwrap();
+    for (module, code) in [
+        ("refused.native.json", "pointer-constant: "),
+        ("foreign.native.json", "target-mismatch: "),
+    ] {
+        for (extra, outputs) in [
+            (&["--keep-asm", "-o", "out.o"][..], &["out.o", "out.s"][..]),
+            (&["-o", "plain.o"][..], &["plain.o"][..]),
+            (
+                &["--emit", "asm", "-o", "listing.s"][..],
+                &["listing.s"][..],
+            ),
+            (&["--emit", "asm", "-o", "-"][..], &[][..]),
+        ] {
+            for name in outputs {
+                std::fs::write(dir.join(name), b"stale").unwrap();
+            }
+            let arguments = [
+                &[module, "--input-kind", "native-ir", "--native-route", "mir"][..],
+                extra,
+            ]
+            .concat();
+            let refused = run(ocorec, &arguments, dir);
+            assert_eq!(
+                refused.status.code(),
+                Some(1),
+                "a refused module without a receipt must exit 1, not fall back: \
+                 {arguments:?}: {refused:?}"
+            );
+            let error = failure(&refused);
+            assert!(
+                error.contains(&format!("ocorec: native MIR route refused: {code}")),
+                "{arguments:?}: {error}"
+            );
+            assert!(
+                !error.contains("unadmitted native route receipt"),
+                "{error}"
+            );
+            for name in outputs {
+                assert!(
+                    !dir.join(name).exists(),
+                    "a refused module must leave no artifact, stale or new: \
+                     {arguments:?}: {name}"
+                );
+            }
+        }
+    }
+}
+
+/// The retained assembly of `--keep-asm -o m.o` is `m.s`; it may not replace
+/// the input module, on either route, and the refusal removes nothing.
+#[test]
+fn native_route_retained_assembly_may_not_replace_the_input() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    let module = route_module("x86_64-unknown-linux-gnu", None, false);
+    std::fs::write(dir.join("m.s"), &module).unwrap();
+    for route in [
+        &["--native-route", "mir"][..],
+        &["--native-route", "mir", "--native-route-receipt", "r.json"][..],
+        &["--native-route-receipt", "r.json"][..],
+    ] {
+        std::fs::write(dir.join("m.o"), b"old object").unwrap();
+        let arguments = [
+            &[
+                "m.s",
+                "--input-kind",
+                "native-ir",
+                "--keep-asm",
+                "-o",
+                "m.o",
+            ][..],
+            route,
+        ]
+        .concat();
+        let refused = run(ocorec, &arguments, dir);
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            refused.status.code() == Some(1)
+                && stderr.contains(
+                    "native route artifacts must not overwrite an input module, map or the compiler"
+                ),
+            "a retained assembly naming the input must be refused: {arguments:?}: {refused:?}"
+        );
+        assert_eq!(
+            std::fs::read(dir.join("m.s")).unwrap(),
+            module,
+            "the refusal must leave the input intact: {arguments:?}"
+        );
+        assert_eq!(std::fs::read(dir.join("m.o")).unwrap(), b"old object");
+        assert!(!dir.join("r.json").exists());
+    }
+}
+
+/// The selected `--llvm-library` is reserved: an output, a retained assembly
+/// or a receipt naming it is refused before import, with the library intact.
+#[test]
+fn native_route_outputs_may_not_replace_the_selected_llvm_library() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    std::fs::write(
+        dir.join("m.ll"),
+        b"target triple = \"x86_64-unknown-linux-gnu\"\n",
+    )
+    .unwrap();
+    // Never loaded: every case is refused before import.
+    let library = b"selected parser library";
+    let pin = sha256_hex(library);
+    let artifact = "native route artifacts must not overwrite an input module, map or the compiler";
+    let receipt = "route receipt must not overwrite";
+    for (name, extra, message) in [
+        ("parser.so", &["-o", "parser.so"][..], artifact),
+        ("parser.s", &["--keep-asm", "-o", "parser.o"][..], artifact),
+        (
+            "parser.so",
+            &["-o", "m.o", "--native-route-receipt", "parser.so"][..],
+            receipt,
+        ),
+    ] {
+        for route in [
+            &["--native-route", "mir"][..],
+            &["--native-route-receipt", "r.json"][..],
+        ] {
+            if extra.contains(&"--native-route-receipt") && route[0] == "--native-route-receipt" {
+                continue;
+            }
+            std::fs::write(dir.join(name), library).unwrap();
+            let arguments = [
+                &[
+                    "m.ll",
+                    "--input-kind",
+                    "llvm-ir",
+                    "--llvm-library",
+                    name,
+                    "--llvm-sha256",
+                    pin.as_str(),
+                ][..],
+                route,
+                extra,
+            ]
+            .concat();
+            let refused = run(ocorec, &arguments, dir);
+            let stderr = String::from_utf8_lossy(&refused.stderr);
+            assert!(
+                refused.status.code() == Some(1) && stderr.contains(message),
+                "a route output naming the selected LLVM library must be refused: \
+                 {arguments:?}: {refused:?}"
+            );
+            assert_eq!(
+                std::fs::read(dir.join(name)).unwrap(),
+                library,
+                "the selected LLVM library must be left intact: {arguments:?}"
+            );
+        }
+    }
+}
+
+/// The first `clang` on PATH, which the driver selects as its assembler.
+#[cfg(unix)]
+fn clang_on_path() -> std::path::PathBuf {
+    std::env::var_os("PATH")
+        .and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|directory| directory.join("clang"))
+                .find(|candidate| candidate.is_file())
+        })
+        .expect("clang is required on PATH, as for the other native route tests")
+}
+
+/// Install `script` as `clang` in `bin`, and return a PATH that selects it.
+/// A child process writes the file, so no descriptor open for writing can be
+/// inherited by a concurrent test's child when the script is executed.
+#[cfg(unix)]
+fn stand_in_clang(bin: &Path, script: &str) -> std::ffi::OsString {
+    use std::io::Write as _;
+    std::fs::create_dir_all(bin).unwrap();
+    let mut writer = Command::new("/bin/sh")
+        .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(bin.join("clang"))
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    writer
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(script.as_bytes())
+        .unwrap();
+    assert!(writer.wait().unwrap().success());
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(
+        std::iter::once(bin.to_path_buf()).chain(std::env::split_paths(&inherited)),
+    )
+    .unwrap()
+}
+
+#[cfg(unix)]
+fn run_with_path(
+    binary: &str,
+    arguments: &[&str],
+    directory: &Path,
+    path: &std::ffi::OsStr,
+) -> Output {
+    Command::new(binary)
+        .args(arguments)
+        .current_dir(directory)
+        .env_remove("O_EXECUTOR")
+        .env_remove("O_BACKENDS_DIR")
+        .env_remove("BACKENDS_DIR")
+        .env_remove("O_LANG_ROOT")
+        .env("PATH", path)
+        .output()
+        .expect("start native CLI")
+}
+
+/// The receipt's `assembler_argv` is the command that actually ran: a
+/// stand-in `clang` records its arguments and then runs the real one. Both
+/// routes, every target, with and without a retained assembly.
+#[cfg(unix)]
+#[test]
+fn native_route_receipt_assembler_argv_is_the_command_that_ran() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    let clang = clang_on_path();
+    let log = dir.join("assembler.argv");
+    for path in [&log, &clang] {
+        assert!(!path.to_str().unwrap().contains('\''), "{path:?}");
+    }
+    let path = stand_in_clang(
+        &dir.join("bin"),
+        &format!(
+            "#!/bin/sh\nfor argument in \"$@\"; do printf '%s\\n' \"$argument\"; done > '{}'\nexec '{}' \"$@\"\n",
+            log.display(),
+            clang.display()
+        ),
+    );
+    for (target, triple, abi) in [
+        ("x86_64-unknown-none", "x86_64-unknown-linux-gnu", None),
+        ("aarch64-unknown-none", "aarch64-unknown-linux-gnu", None),
+        (
+            "riscv64-unknown-none",
+            "riscv64-unknown-linux-gnu",
+            Some("lp64d"),
+        ),
+    ] {
+        std::fs::write(dir.join("m.native.json"), route_module(triple, abi, false)).unwrap();
+        for route in [&["--native-route", "mir"][..], &[][..]] {
+            for keep in [true, false] {
+                let _ = std::fs::remove_file(&log);
+                let arguments = [
+                    &[
+                        "m.native.json",
+                        "--input-kind",
+                        "native-ir",
+                        "--target",
+                        target,
+                        "-o",
+                        "out.o",
+                        "--native-route-receipt",
+                        "r.json",
+                    ][..],
+                    route,
+                    if keep { &["--keep-asm"][..] } else { &[][..] },
+                ]
+                .concat();
+                let compiled = run_with_path(ocorec, &arguments, dir, &path);
+                assert!(compiled.status.success(), "{arguments:?}: {compiled:?}");
+                let ran: Vec<String> = std::fs::read_to_string(&log)
+                    .expect("the stand-in assembler ran")
+                    .lines()
+                    .map(str::to_owned)
+                    .collect();
+                let record: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(dir.join("r.json")).unwrap()).unwrap();
+                let reported: Vec<String> =
+                    serde_json::from_value(record["assembler_argv"].clone()).unwrap_or_default();
+                assert_eq!(
+                    reported.first().map(String::as_str),
+                    Some("clang"),
+                    "the receipt names the assembler it selects: {arguments:?}"
+                );
+                // Without --keep-asm the assembly is a private temporary.
+                let input_at = reported.iter().position(|argument| argument == "<in>");
+                let input = if keep {
+                    "out.s".to_owned()
+                } else {
+                    input_at
+                        .and_then(|at| ran.get(at - 1))
+                        .filter(|argument| argument.ends_with("/module.s"))
+                        .cloned()
+                        .unwrap_or_else(|| "<a private module.s>".to_owned())
+                };
+                let expected: Vec<String> = reported
+                    .iter()
+                    .skip(1)
+                    .map(|argument| match argument.as_str() {
+                        "<in>" => input.clone(),
+                        "<out>" => "out.o".to_owned(),
+                        other => other.to_owned(),
+                    })
+                    .collect();
+                assert_eq!(
+                    ran, expected,
+                    "the receipt's assembler_argv must be exactly the command that ran: \
+                     {arguments:?}"
+                );
+            }
+        }
+    }
+}
+
+/// An assembler failure is a failure, not a refusal: exit 1, no object and
+/// no receipt (a stale one is removed), on both routes.
+#[cfg(unix)]
+#[test]
+fn native_route_assembler_failure_writes_no_receipt() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    let path = stand_in_clang(
+        &dir.join("bin"),
+        "#!/bin/sh\necho 'stand-in assembler refuses' >&2\nexit 1\n",
+    );
+    for (target, triple, abi) in [
+        ("x86_64-unknown-none", "x86_64-unknown-linux-gnu", None),
+        (
+            "riscv64-unknown-none",
+            "riscv64-unknown-linux-gnu",
+            Some("lp64d"),
+        ),
+    ] {
+        std::fs::write(dir.join("m.native.json"), route_module(triple, abi, false)).unwrap();
+        for route in [&["--native-route", "mir"][..], &[][..]] {
+            std::fs::write(dir.join("r.json"), b"stale receipt").unwrap();
+            std::fs::write(dir.join("out.o"), b"stale object").unwrap();
+            let arguments = [
+                &[
+                    "m.native.json",
+                    "--input-kind",
+                    "native-ir",
+                    "--target",
+                    target,
+                    "-o",
+                    "out.o",
+                    "--native-route-receipt",
+                    "r.json",
+                ][..],
+                route,
+            ]
+            .concat();
+            let failed = run_with_path(ocorec, &arguments, dir, &path);
+            let stderr = String::from_utf8_lossy(&failed.stderr);
+            assert!(
+                failed.status.code() == Some(1)
+                    && stderr.contains("assembler failed")
+                    && stderr.contains("stand-in assembler refuses"),
+                "an assembler failure must fail the compile: {arguments:?}: {failed:?}"
+            );
+            assert!(
+                !dir.join("r.json").exists(),
+                "an assembler failure must leave no receipt: {arguments:?}"
+            );
+            assert!(!dir.join("out.o").exists(), "{arguments:?}");
+        }
+    }
+}
+
+/// With a receipt the refusal is the same on every output, standard output
+/// included: exit 1, nothing on stdout, no artifact, and the receipt is the
+/// unadmitted one. There is no fallback to the default emitter.
+#[test]
+fn native_mir_route_refusal_with_a_receipt_has_no_fallback_on_any_output() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    std::fs::write(
+        dir.join("refused.native.json"),
+        route_module("x86_64-unknown-linux-gnu", None, true),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("foreign.native.json"),
+        route_module("aarch64-unknown-linux-gnu", None, false),
+    )
+    .unwrap();
+    for (module, code) in [
+        ("refused.native.json", "pointer-constant: "),
+        ("foreign.native.json", "target-mismatch: "),
+    ] {
+        for (extra, outputs) in [
+            (&["--keep-asm", "-o", "out.o"][..], &["out.o", "out.s"][..]),
+            (&["-o", "plain.o"][..], &["plain.o"][..]),
+            (
+                &["--emit", "asm", "-o", "listing.s"][..],
+                &["listing.s"][..],
+            ),
+            (&["--emit", "asm", "-o", "-"][..], &[][..]),
+        ] {
+            for name in outputs {
+                std::fs::write(dir.join(name), b"stale").unwrap();
+            }
+            std::fs::write(dir.join("r.json"), b"stale receipt").unwrap();
+            let arguments = [
+                &[
+                    module,
+                    "--input-kind",
+                    "native-ir",
+                    "--native-route",
+                    "mir",
+                    "--native-route-receipt",
+                    "r.json",
+                ][..],
+                extra,
+            ]
+            .concat();
+            let refused = run(ocorec, &arguments, dir);
+            assert_eq!(
+                refused.status.code(),
+                Some(1),
+                "a refused module with a receipt must exit 1, not fall back: \
+                 {arguments:?}: {refused:?}"
+            );
+            let error = failure(&refused);
+            assert!(
+                error.contains(&format!("ocorec: native MIR route refused: {code}")),
+                "{arguments:?}: {error}"
+            );
+            assert!(
+                error.contains("ocorec: wrote unadmitted native route receipt r.json"),
+                "{arguments:?}: {error}"
+            );
+            assert!(
+                !error.contains("ocorec: wrote native route receipt"),
+                "{arguments:?}: {error}"
+            );
+            let record: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(dir.join("r.json")).unwrap()).unwrap();
+            assert_eq!(record["route"], "mir", "{arguments:?}");
+            assert_eq!(
+                record["admitted"], false,
+                "the receipt of a refused module is the unadmitted one: {arguments:?}"
+            );
+            assert_eq!(record["artifact_sha256"], serde_json::Value::Null);
+            for name in outputs {
+                assert!(
+                    !dir.join(name).exists(),
+                    "a refused module must leave no artifact, stale or new: \
+                     {arguments:?}: {name}"
+                );
+            }
+        }
+    }
+}
+
+/// The metadata diagnostics file is reserved as well. A route output that is
+/// another name of the same file is refused before import, on both routes,
+/// and the file is left as it was.
+#[cfg(unix)]
+#[test]
+fn native_route_outputs_may_not_replace_the_metadata_diagnostics_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    std::fs::write(
+        dir.join("m.ll"),
+        b"target triple = \"x86_64-unknown-linux-gnu\"\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("meta.json"), b"old diagnostics").unwrap();
+    std::fs::hard_link(dir.join("meta.json"), dir.join("linked.o")).unwrap();
+    for route in [
+        &["--native-route", "mir"][..],
+        &["--native-route-receipt", "r.json"][..],
+    ] {
+        let arguments = [
+            &[
+                "m.ll",
+                "--input-kind",
+                "llvm-ir",
+                "--llvm-metadata-diagnostics",
+                "meta.json",
+                "-o",
+                "linked.o",
+            ][..],
+            route,
+        ]
+        .concat();
+        let refused = run(ocorec, &arguments, dir);
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(
+            refused.status.code() == Some(1)
+                && stderr.contains(
+                    "native route artifacts must not overwrite an input module, map or the compiler"
+                ),
+            "a route output that is another name of the metadata diagnostics file must be \
+             refused: {arguments:?}: {refused:?}"
+        );
+        for name in ["meta.json", "linked.o"] {
+            assert_eq!(
+                std::fs::read(dir.join(name)).unwrap(),
+                b"old diagnostics",
+                "the refusal must leave the diagnostics file intact: {arguments:?}: {name}"
+            );
+        }
+        assert!(!dir.join("r.json").exists(), "{arguments:?}");
+    }
+}
+
+/// `route_module` with one more function, which branches indirectly to a
+/// block address. The default emitter assembles its object with retained
+/// block labels; the MIR route has no rule for an indirect branch.
+#[cfg(unix)]
+fn route_module_with_block_labels(triple: &str, abi: Option<&str>) -> Vec<u8> {
+    let mut module: serde_json::Value =
+        serde_json::from_slice(&route_module(triple, abi, false)).unwrap();
+    module["functions"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "name":"cold", "linkage":"external",
+            "signature":{"params":[], "result":1, "abi":"c", "variadic":false},
+            "params":[], "entry":7,
+            "blocks":[
+                {"id":7, "instructions":[], "terminator":{"op":"indirect_branch",
+                    "address":{"kind":"block_address","ty":3,"function":"cold","block":11},
+                    "destinations":[11]}},
+                {"id":11, "instructions":[], "terminator":{"op":"return",
+                    "value":{"kind":"int","ty":1,"bits":"17"}}}]}));
+    module["provenance"]["source_function_count"] = serde_json::json!(3);
+    serde_json::to_vec(&module).unwrap()
+}
+
+/// For a module whose object needs retained block labels, the emitter
+/// route's receipt still states the command that ran, label flag included: a
+/// stand-in `clang` records its arguments and then runs the real one.
+#[cfg(unix)]
+#[test]
+fn native_emitter_receipt_assembler_argv_keeps_the_block_label_flag() {
+    let directory = tempfile::tempdir().unwrap();
+    let dir = directory.path();
+    let ocorec = env!("CARGO_BIN_EXE_ocorec");
+    let clang = clang_on_path();
+    let log = dir.join("assembler.argv");
+    for path in [&log, &clang] {
+        assert!(!path.to_str().unwrap().contains('\''), "{path:?}");
+    }
+    let path = stand_in_clang(
+        &dir.join("bin"),
+        &format!(
+            "#!/bin/sh\nfor argument in \"$@\"; do printf '%s\\n' \"$argument\"; done > '{}'\nexec '{}' \"$@\"\n",
+            log.display(),
+            clang.display()
+        ),
+    );
+    for (target, triple, abi) in [
+        ("x86_64-unknown-none", "x86_64-unknown-linux-gnu", None),
+        ("aarch64-unknown-none", "aarch64-unknown-linux-gnu", None),
+        (
+            "riscv64-unknown-none",
+            "riscv64-unknown-linux-gnu",
+            Some("lp64d"),
+        ),
+    ] {
+        std::fs::write(
+            dir.join("labelled.native.json"),
+            route_module_with_block_labels(triple, abi),
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(&log);
+        let arguments = [
+            "labelled.native.json",
+            "--input-kind",
+            "native-ir",
+            "--target",
+            target,
+            "--keep-asm",
+            "-o",
+            "out.o",
+            "--native-route-receipt",
+            "r.json",
+        ];
+        let compiled = run_with_path(ocorec, &arguments, dir, &path);
+        assert!(compiled.status.success(), "{arguments:?}: {compiled:?}");
+        let ran: Vec<String> = std::fs::read_to_string(&log)
+            .expect("the stand-in assembler ran")
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        assert!(
+            ran.iter().any(|argument| argument == "-Wa,-L"),
+            "the fixture's object must be assembled with retained block labels: {ran:?}"
+        );
+        let record: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("r.json")).unwrap()).unwrap();
+        assert_eq!(record["route"], "native-emitter", "{target}");
+        let reported: Vec<String> =
+            serde_json::from_value(record["assembler_argv"].clone()).unwrap_or_default();
+        assert_eq!(
+            reported.first().map(String::as_str),
+            Some("clang"),
+            "the receipt names the assembler it selects: {target}"
+        );
+        let expected: Vec<String> = reported
+            .iter()
+            .skip(1)
+            .map(|argument| match argument.as_str() {
+                "<in>" => "out.s".to_owned(),
+                "<out>" => "out.o".to_owned(),
+                other => other.to_owned(),
+            })
+            .collect();
+        assert_eq!(
+            ran, expected,
+            "the emitter receipt's assembler_argv must be exactly the command that ran, \
+             block-label flag included: {target}"
+        );
+    }
+}

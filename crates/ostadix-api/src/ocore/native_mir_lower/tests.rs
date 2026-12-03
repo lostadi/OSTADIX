@@ -3695,3 +3695,96 @@ fn requested_code_alignment_reaches_the_document() {
     let assembly = codegen::emit_assembly(&lowered.hir, &lowered.mir).unwrap();
     assert!(assembly.contains(".balign 32"), "{assembly}");
 }
+
+/// No generated-runtime source contains the name of a public item of the
+/// route file, or a name in the driver's braced re-export of it; those
+/// re-exports do not spell the module's name. This list covers the names it
+/// reads and no others. The next test checks by module instead.
+#[test]
+fn no_generated_runtime_source_names_a_listed_route_item() {
+    let route = include_str!("../driver/native_mir_route.rs");
+    let route = &route[..route.find("#[cfg(test)]").unwrap()];
+    let mut names: Vec<&str> = route
+        .lines()
+        .filter_map(|line| {
+            [
+                "pub fn ",
+                "pub struct ",
+                "pub enum ",
+                "pub const ",
+                "pub static ",
+                "pub type ",
+            ]
+            .iter()
+            .find_map(|prefix| line.strip_prefix(prefix))
+        })
+        .map(|rest| {
+            let end = rest
+                .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            &rest[..end]
+        })
+        .collect();
+    let driver = include_str!("../driver.rs");
+    let start = driver.find("pub use native_mir_route::{").unwrap();
+    let reexported: Vec<&str> = driver[start..][..driver[start..].find("};").unwrap()]
+        .trim_start_matches("pub use native_mir_route::{")
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect();
+    assert!(
+        reexported.contains(&"compile_native_module_via_mir"),
+        "{reexported:?}"
+    );
+    for name in &reexported {
+        assert!(names.contains(name), "re-export {name} is not a route item");
+    }
+    names.extend(["native_mir_route", "native_mir_lower"]);
+    for (path, text) in crate::api::aot_source::RUNTIME_OCORE_NATIVE_SOURCES {
+        for name in &names {
+            assert!(
+                !text.contains(name),
+                "generated-runtime source {path} must not reach the route; it names {name}"
+            );
+        }
+    }
+}
+
+/// The route is exported by the driver, so a name list cannot be complete: a
+/// second re-export under another name would not be on it. This check is by
+/// module instead. Outside comments, no generated-runtime source names the
+/// `driver` module at all, with one exception: the configured-assembly source,
+/// which is itself a driver file, names its own module. A re-export of the
+/// route from some third module is not seen here.
+#[test]
+fn no_generated_runtime_source_names_the_driver_module() {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let own = "::configured_assembly";
+    let mut own_paths = 0;
+    for (path, text) in crate::api::aot_source::RUNTIME_OCORE_NATIVE_SOURCES {
+        for (index, line) in text.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or("");
+            for (at, _) in code.match_indices("driver") {
+                let after = &code[at + "driver".len()..];
+                if code[..at].chars().next_back().is_some_and(word)
+                    || after.chars().next().is_some_and(word)
+                {
+                    // Part of a longer identifier.
+                    continue;
+                }
+                assert!(
+                    after.starts_with(own) && !after[own.len()..].chars().next().is_some_and(word),
+                    "generated-runtime source {path} line {} names the driver module, through \
+                     which the route is exported: {line}",
+                    index + 1
+                );
+                own_paths += 1;
+            }
+        }
+    }
+    assert!(
+        own_paths > 0,
+        "the scan must see the configured-assembly source's own paths"
+    );
+}
