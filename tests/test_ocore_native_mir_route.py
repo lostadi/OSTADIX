@@ -2011,6 +2011,8 @@ E2E_BYPASS = {"positive": None, "B1": "route-not-mir", "B2-missing": "receipt-mi
               "B11-executable-swapped": "bound-executable-ran",
               "B12-object-swapped": "attested-object-linked"}
 E2E_ATTESTATION_STEPS = [1, 2, 6, "6b", 3, 4, 5, 7, 8]
+
+
 def _rv_far_jump(displacement, upper_register=31, base_register=31, link_register=0):
     """auipc REG, HI ; jalr LINK, LO(BASE): a far jump when all are t6/zero."""
     high = (displacement + 0x800) >> 12
