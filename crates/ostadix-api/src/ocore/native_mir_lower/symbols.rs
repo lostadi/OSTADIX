@@ -215,23 +215,23 @@ const LINKER_DEFINED_NAMES: &[&str] = &["_GLOBAL_OFFSET_TABLE_"];
 
 /// Names the selected ISA's assembler reads as something other than a symbol,
 /// compared case-insensitively. On x86-64 (Intel syntax) the 64-bit general
-/// registers assemble silently as an indirect call through the register; the
-/// rest fail to assemble. The tables were measured with Clang 21.1.8's
-/// integrated assembler: for each candidate N, the definition the MIR backends
-/// emit for an external function N (`.globl`, `.type`, label, `.size`) and two
-/// callers in their own sections (`call N` in x86-64 Intel syntax, `bl N`,
-/// `call N` on RV64), with N required to be a defined global symbol and each
-/// caller to carry a relocation against it. The candidates were the
-/// enumerated register and operand keywords of each ISA and every
-/// identifier-like string of at most 12 characters in the assembler's LLVM
-/// library, lowercased (124,275 names). No upper- or mixed-case form of 300
-/// sampled passing names per ISA failed. Those forms of a failing name fail
-/// too, except on x86-64, where `db0`-`db15` fail only in lowercase and the
-/// operator and size keywords (`and`, `byte`, `qword`, ...) also assemble in
-/// mixed case; the case-insensitive comparison refuses those spellings as
-/// well. Every failing name is in the tables. A few entries assemble and stay
-/// refused as conservative: `ptr`, `oword`, `st0`-`st7` and `bnd0`-`bnd3` on
-/// x86-64, and `z0`-`z31` and `p0`-`p15` on AArch64. No RV64 name failed.
+/// registers in upper or mixed case assemble silently as an indirect call
+/// through the register; in lower case they stop the assembler, as the rest
+/// do. The tables were measured with Clang 21.1.8's integrated assembler: for
+/// each candidate N, the definition the MIR backends emit for an external
+/// function N (`.globl`, `.type`, label, `.size`) and two callers in their own
+/// sections (`call N` in x86-64 Intel syntax, `bl N`, `call N` on RV64), with
+/// N required to be a defined global symbol and each caller to carry a call
+/// relocation against it and no other. The 487,051 candidates and the names
+/// that fail are described and listed in `measured_names`. The other
+/// spellings of a failing name fail too, except on x86-64, where
+/// `db0`-`db15` fail only in lowercase and the operator and size keywords
+/// (`and`, `byte`, `qword`, ...) also assemble in mixed case; the
+/// case-insensitive comparison refuses those spellings as well. Every failing
+/// name is in the tables, except `_GLOBAL_OFFSET_TABLE_`, which is refused by
+/// name. A few entries assemble and stay refused as conservative: `ptr`,
+/// `oword`, `st0`-`st7` and `bnd0`-`bnd3` on x86-64, and `z0`-`z31` and
+/// `p0`-`p15` on AArch64. No RV64 name failed.
 pub(super) fn is_reserved_register_name(name: &str, target: Target) -> bool {
     let lower = name.to_ascii_lowercase();
     let (words, families): (&[&str], &[Family]) = match target {

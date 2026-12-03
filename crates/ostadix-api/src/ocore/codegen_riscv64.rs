@@ -1940,16 +1940,16 @@ fn templates_may_define_macros(mir: &MirProgram) -> bool {
 /// Every line is bounded by its form, assuming no macro redefines a mnemonic
 /// (`templates_may_define_macros` covers that) and without crediting the
 /// compressed extension: labels, comments, `.globl`, `.local`, `.type` and
-/// `.size` emit nothing; `.section` is accepted only as the first line;
-/// `.balign N` pads at most N-1 bytes; `li` materializes a signed 12-bit value
-/// in one instruction, a signed 32-bit value in two and any 64-bit value in at
-/// most eight (32 bytes); `lla`, `call`, `jump` and a load or store with a
-/// symbol operand are AUIPC pairs (8 bytes); a conditional branch is at most
-/// 8 bytes (an out-of-range branch is relaxed to an inverted branch over
-/// `j`); `j` and every other listed mnemonic is one 4-byte instruction. Any
-/// other line, a line with a statement separator, a block comment, a comment
-/// after an instruction or a control character, and any other directive have
-/// no bound.
+/// `.size` emit nothing; `.section` first only; `.balign N` pads at most N-1
+/// bytes; `li` takes one instruction for a signed 12-bit value, two for a
+/// signed 32-bit one and at most eight (32 bytes) for any other; `lla`,
+/// `call`, `jump` and a load or store of a symbol are taken for AUIPC pairs (8
+/// bytes); a conditional branch is at most 8 bytes (relaxed to an inverted
+/// branch over `j`); `j` and every other listed mnemonic is 4 bytes. Any other
+/// line or directive, and a line with a statement separator, a comment or a
+/// control character, has no bound. For lines of an assembly template the
+/// bound is an estimate: `lla` with a number and a load whose offset is an
+/// expression before `(reg)` are known to assemble to more than it says.
 fn near_code_bound(text: &str) -> Option<u64> {
     let mut total = 0u64;
     for (index, line) in text.lines().enumerate() {
@@ -3007,6 +3007,8 @@ fn exercise(limit: u64) -> u64 {{
             // register-relative one.
             "  ld t0, symbol # (sp)",
             "  ld t0, symbol // (sp)",
+            "  ld t0, symbol#(sp)",
+            "  ld t0, symbol//(sp)",
             "  addi t0, t0, 1 # one",
             "  addi t0, t0, 1 // one",
             ".L_x: # a label",
@@ -3033,13 +3035,23 @@ fn exercise(limit: u64) -> u64 {{
         // Only the function holding the unbounded template goes far.
         assert!(asm.contains("  j .L_ocore_riscv64_0_bb0"));
         assert!(asm.contains("  jump .L_ocore_riscv64_1_bb0, t6"));
-        // An included file may define macros too.
-        let asm = assembly(&format!(
-            "{TINY_LOOP}\n@naked @no_mangle unsafe fn entry() -> void {{ asm!(\".include other.inc\"); }}"
-        ))
-        .unwrap();
-        assert!(!asm.contains("  j .L_ocore"));
-        assert!(asm.contains("  jump .L_ocore_riscv64_0_bb0, t6"));
+        // An included file may define macros too, and the assembler reads
+        // both directives in upper case as well.
+        for template in [
+            ".include other.inc",
+            ".INCLUDE other.inc",
+            ".MACRO nothing\\n.ENDM",
+        ] {
+            let asm = assembly(&format!(
+                "{TINY_LOOP}\n@naked @no_mangle unsafe fn entry() -> void {{ asm!(\"{template}\"); }}"
+            ))
+            .unwrap();
+            assert!(!asm.contains("  j .L_ocore"), "{template}");
+            assert!(
+                asm.contains("  jump .L_ocore_riscv64_0_bb0, t6"),
+                "{template}"
+            );
+        }
     }
 
     /// A far function lengthens the output; the array check labels of a later
@@ -3303,12 +3315,14 @@ unsafe fn exercise(divisor: i64, index: u64) -> u64 {
         let lines = [
             "  ld t0, probe_symbol # (sp)",
             "  ld t0, probe_symbol // (sp)",
+            "  ld t0, probe_symbol#(sp)",
+            "  ld t0, probe_symbol//(sp)",
         ];
         let mut asm = String::from(".option norelax\n.text\n");
         for (index, line) in lines.iter().enumerate() {
             assert_eq!(line_size_bound(line, false), None, "{line:?}");
             // Without the comment the same text reads as a load through sp.
-            let bare = line.replace(" # ", " ").replace(" // ", " ");
+            let bare = line.replace("//", " ").replace('#', " ");
             assert_eq!(line_size_bound(&bare, false), Some(4), "{bare:?}");
             writeln!(asm, ".Lprobe_start_{index}:\n{line}\n.Lprobe_end_{index}:").unwrap();
         }

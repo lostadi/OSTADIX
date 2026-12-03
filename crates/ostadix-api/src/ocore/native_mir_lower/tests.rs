@@ -3846,36 +3846,22 @@ fn no_generated_runtime_source_names_a_listed_route_item() {
     }
 }
 
-/// The part of a source line before a `//` comment. A `//` inside a string
-/// literal does not start a comment. When the quotes of a line do not pair
-/// up, everything after the open quote counts as code.
-fn code_before_comment(line: &str) -> &str {
-    let bytes = line.as_bytes();
-    let mut in_string = false;
-    let mut index = 0;
-    while index < bytes.len() {
-        match bytes[index] {
-            b'\\' if in_string => index += 1,
-            b'"' => in_string = !in_string,
-            b'/' if !in_string && bytes.get(index + 1) == Some(&b'/') => return &line[..index],
-            _ => {}
-        }
-        index += 1;
-    }
-    line
-}
-
-/// Where a source text names the `driver` module outside comments: how often
-/// as the configured-assembly source's own path, and every other line.
+/// Where a source text names the `driver` module: how often as the
+/// configured-assembly source's own path, and every other line. A line that
+/// is wholly a `//` comment is not read. Every other line is read whole, a
+/// comment at its end included, so that nothing a line holds (a string, a
+/// character, a comment marker) can hide the name behind it.
 fn driver_mentions(text: &str) -> (usize, Vec<(usize, &str)>) {
     let word = |c: char| c.is_alphanumeric() || c == '_';
     let own = "::configured_assembly";
     let (mut own_paths, mut others) = (0, Vec::new());
     for (index, line) in text.lines().enumerate() {
-        let code = code_before_comment(line);
-        for (at, _) in code.match_indices("driver") {
-            let after = &code[at + "driver".len()..];
-            if code[..at].chars().next_back().is_some_and(word)
+        if line.trim_start().starts_with("//") {
+            continue;
+        }
+        for (at, _) in line.match_indices("driver") {
+            let after = &line[at + "driver".len()..];
+            if line[..at].chars().next_back().is_some_and(word)
                 || after.chars().next().is_some_and(word)
             {
                 // Part of a longer identifier.
@@ -3893,10 +3879,10 @@ fn driver_mentions(text: &str) -> (usize, Vec<(usize, &str)>) {
 
 /// The route is exported by the driver, so a name list cannot be complete: a
 /// second re-export under another name would not be on it. This check is by
-/// module instead. Outside comments, no generated-runtime source names the
-/// `driver` module at all, with one exception: the configured-assembly source,
-/// which is itself a driver file, names its own module. A re-export of the
-/// route from some third module is not seen here.
+/// module instead. No line of a generated-runtime source that is not wholly a
+/// comment names the `driver` module at all, with one exception: the
+/// configured-assembly source, which is itself a driver file, names its own
+/// module. A re-export of the route from some third module is not seen here.
 #[test]
 fn no_generated_runtime_source_names_the_driver_module() {
     let mut own_paths = 0;
@@ -3915,29 +3901,33 @@ fn no_generated_runtime_source_names_the_driver_module() {
     );
 }
 
-/// The scan itself: it sees the driver module behind an alias, a plain path
-/// and a `//` that stands inside a string, and it does not read comments.
+/// The scan itself: it sees the driver module behind an alias, a plain path,
+/// and after anything that could be taken for the start of a comment, and it
+/// does not read a line that is wholly a comment.
 #[test]
-fn the_driver_scan_reads_code_and_not_comments() {
-    assert_eq!(code_before_comment("let a = 1; // driver"), "let a = 1; ");
-    assert_eq!(code_before_comment("/// the surrounding driver"), "");
-    let quoted = r#"let s = "a \" // b"; // c"#;
-    assert_eq!(code_before_comment(quoted), r#"let s = "a \" // b"; "#);
-    let open = r#"let s = "unfinished // not a comment"#;
-    assert_eq!(code_before_comment(open), open);
+fn the_driver_scan_reads_every_line_that_is_not_a_comment() {
     for line in [
         "pub(crate) use super::driver as runtime_driver;",
         "let _ = super::driver::compile_routed;",
-        r#"#[doc = "https://example.invalid/x"] pub(crate) use super::driver as d;"#,
         "use crate::ocore::driver::{self};",
         "use super::driver;",
+        // A `//` inside a string, after a quote character, and inside a raw
+        // string: none of them starts a comment.
+        r#"#[doc = "https://example.invalid/x"] pub(crate) use super::driver as d;"#,
+        r#"const Q: char = '"'; #[doc = "//"] pub(crate) use super::driver as a;"#,
+        r##"const S: &str = r#"x"//"#; pub(crate) use super::driver as b;"##,
+        // A comment at the end of a line of code is read too.
+        "let count = 1; // the driver counts these",
+        "let count = 1; /* driver */",
     ] {
         assert_eq!(driver_mentions(line), (0, vec![(1, line)]), "{line}");
     }
     for line in [
         "// the driver::route is elsewhere",
+        "    /// the surrounding driver",
+        "//! what the driver module does",
         "let source_driver = 1;",
-        "let driver_count = drivers + 1; // driver",
+        "let driver_count = drivers + 1;",
     ] {
         assert_eq!(driver_mentions(line), (0, vec![]), "{line}");
     }
