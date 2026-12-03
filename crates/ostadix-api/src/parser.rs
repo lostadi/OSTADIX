@@ -2391,9 +2391,12 @@ mod tests {
     /// A test's tags, counting every name the parser hands them: a lookup,
     /// a canonical name or a question about quoted syntax reads the whole
     /// name, so asked at every byte of a long word it costs the square of
-    /// the word. Matching a tag at the cursor is not counted: the tag set
-    /// compares a prefix no longer than its longest tag. Every answer is the
-    /// one the tags themselves give.
+    /// the word. Matching a tag at the cursor is not counted: a set of
+    /// names, which is what these tests and every caller use, compares a
+    /// prefix no longer than its longest tag. The dialect interface's own
+    /// default for that match reads the whole word, and no test here covers
+    /// a dialect that keeps it. Every answer is the one the tags themselves
+    /// give.
     struct CountedTags<'a>(&'a HashSet<String>);
 
     impl SyntaxDialect for CountedTags<'_> {
@@ -2512,7 +2515,7 @@ mod tests {
     }
 
     /// The processor time this thread has used, in nanoseconds.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     fn thread_time_ns() -> u64 {
         let mut now = libc::timespec {
             tv_sec: 0,
@@ -2526,7 +2529,7 @@ mod tests {
 
     /// Nanoseconds of this thread's processor time for one `run`, from as
     /// many runs as fill a millisecond.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     fn time_of_one(run: &dyn Fn()) -> f64 {
         const FILL_NS: u64 = 1_000_000;
         let started = thread_time_ns();
@@ -2546,7 +2549,7 @@ mod tests {
     /// are read in turn. One pair of readings is enough when it is well
     /// inside `bound`; a pair that is not is taken to be disturbed and is
     /// read again, up to twelve times.
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     fn times_as_long(run: &dyn Fn(&str), small: &str, large: &str, bound: f64) -> f64 {
         let mut small_time = f64::INFINITY;
         let mut large_time = f64::INFINITY;
@@ -2561,7 +2564,19 @@ mod tests {
         large_time / small_time
     }
 
-    #[cfg(unix)]
+    /// Shapes that the units in their contexts do not make: a call with many
+    /// arguments, and an opener with a long attribute list.
+    #[cfg(target_os = "linux")]
+    const LONG_LISTS: [(&str, &str, &str); 6] = [
+        ("f(", "$a, ", "$a)"),
+        ("f(", "g($a), ", "$a)"),
+        ("f(", "text^(v)_text, ", "$a)"),
+        ("O^(f(", "$a, ", "$a))_O"),
+        ("O{", "a,", "a}^(1"),
+        ("O{", "a=b,", "a=b}^(1"),
+    ];
+
+    #[cfg(target_os = "linux")]
     #[test]
     fn time_to_parse_and_escape_grows_in_step_with_the_source() {
         // The counted tests above see only work that goes through the
@@ -2571,44 +2586,66 @@ mod tests {
         // so that a slow or busy machine moves both readings. For 32 times
         // the source, work in step with it costs about 32 times as much and
         // work that grows with its square about 1,024 times; the bound is
-        // 192 times. A cost whose squared part is still small at 8 KiB, such
-        // as one more copy of a word at each of its bytes, does not show.
+        // 192 times. A cost whose squared part is less than about five times
+        // the rest at 8 KiB does not show: one more copy of a word at each
+        // of its bytes, or a fast search of the rest of the source from each
+        // byte. Nor does a cost that only a shape outside these would meet.
+        // The test is built on Linux only, where its room was measured.
         const SMALL: usize = 256;
         const LARGE: usize = 8 * 1024;
         const BOUND: f64 = 6.0 * (LARGE / SMALL) as f64;
         let backends = make_backends(&["O", "quote", "python", "py", "text"]);
         let parse = |source: &str| {
             let mut parser = Parser::new(source, &backends);
+            std::hint::black_box(parser.parse().is_ok());
+        };
+        let parse_with_origins = |source: &str| {
+            let mut parser = Parser::new(source, &backends);
             std::hint::black_box(parser.parse_with_origins().is_ok());
         };
-        let escape = |source: &str| {
+        // A closer with no attribute list and one with: the escaper treats
+        // a `}` in the body differently for the two.
+        let escape_plain = |source: &str| {
+            std::hint::black_box(escape_typed_body_literal(source, ")_html", &backends));
+        };
+        let escape_with_attributes = |source: &str| {
             std::hint::black_box(escape_typed_body_literal(source, ")_O{lazy}", &backends));
         };
-        let mut largest = (0.0f64, String::new());
+        let mut shapes = Vec::new();
         for (before, after) in SCAN_CONTEXTS {
             for unit in SCAN_UNITS {
-                let small = repeated(before, unit, after, SMALL);
-                let large = repeated(before, unit, after, LARGE);
-                for (entry_point, times) in [
-                    (
-                        "parse_with_origins",
-                        times_as_long(&parse, &small, &large, BOUND),
-                    ),
-                    (
-                        "escape_typed_body_literal",
-                        times_as_long(&escape, &small, &large, BOUND),
-                    ),
-                ] {
-                    let described = format!("{entry_point} of {before:?} {unit:?} {after:?}");
-                    assert!(
-                        times <= BOUND,
-                        "{described}: {} bytes take {times:.0} times as long as {}",
-                        large.len(),
-                        small.len()
-                    );
-                    if times > largest.0 {
-                        largest = (times, described);
-                    }
+                shapes.push((before, unit, after));
+            }
+        }
+        shapes.extend(LONG_LISTS);
+        let mut largest = (0.0f64, String::new());
+        for (before, unit, after) in shapes {
+            let small = repeated(before, unit, after, SMALL);
+            let large = repeated(before, unit, after, LARGE);
+            for (entry_point, times) in [
+                ("parse", times_as_long(&parse, &small, &large, BOUND)),
+                (
+                    "parse_with_origins",
+                    times_as_long(&parse_with_origins, &small, &large, BOUND),
+                ),
+                (
+                    "escape_typed_body_literal before )_html",
+                    times_as_long(&escape_plain, &small, &large, BOUND),
+                ),
+                (
+                    "escape_typed_body_literal before )_O{lazy}",
+                    times_as_long(&escape_with_attributes, &small, &large, BOUND),
+                ),
+            ] {
+                let described = format!("{entry_point} of {before:?} {unit:?} {after:?}");
+                assert!(
+                    times <= BOUND,
+                    "{described}: {} bytes take {times:.0} times as long as {}",
+                    large.len(),
+                    small.len()
+                );
+                if times > largest.0 {
+                    largest = (times, described);
                 }
             }
         }
@@ -2853,9 +2890,15 @@ mod tests {
             // orders are asked, not one.
             let rising = (0..=source.len()).collect::<Vec<_>>();
             let falling = (0..=source.len()).rev().collect::<Vec<_>>();
-            let mut orders = vec![("in rising order", rising), ("in falling order", falling)];
+            let mut orders = vec![
+                ("in rising order".to_string(), rising),
+                ("in falling order".to_string(), falling),
+            ];
             for shuffle in 0..8 {
-                orders.push(("in scattered order", scattered_positions(&source, shuffle)));
+                orders.push((
+                    format!("in scattered order {shuffle}"),
+                    scattered_positions(&source, shuffle),
+                ));
             }
             for (order, positions) in orders {
                 let mut parser = Parser::new(&source, &backends);
@@ -2867,7 +2910,7 @@ mod tests {
                         &mut parser,
                         &mut scan,
                         position,
-                        order,
+                        &order,
                     );
                 }
             }
