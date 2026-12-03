@@ -57,8 +57,9 @@ a family 1-9 module. It is not part of the declared corpus or of its digest.
 It fails unless both legs execute every vector and agree with the reference,
 a challenge vector is compared, the function has its declared size in the
 attested object and, on RV64, that object holds jumps in both directions
-beyond the 1 MiB reach of a short jump (see large_function_builder). A run
-filtered with --only runs it only when the filter names it.
+beyond the 1 MiB reach of a short jump. Both sides of a branch carry phi
+moves across that distance (see large_function_builder). A run filtered
+with --only runs it only when the filter names it.
 
 Every tool is checked against the pins in
 tests/fixtures/ocore_native_mir_route/tool-pins.json; a tool that is not its
@@ -85,26 +86,51 @@ INSIDE: a green run means these held.
 How it holds:
  - Every process of the run (the main one, each spawned worker, which
    inherits nothing and receives the context by pickling, and the attest
-   command that --self-test starts) opens each tool once by its path, hashes
-   it through that descriptor and requires the digest and the file identity
+   command that --self-test starts) opens each tool once by its path. When
+   the user of the run could write the file, the process first takes a read
+   lease on it (fcntl F_SETLEASE). The kernel grants that lease only while
+   nobody has the file open or mapped for writing, and from then on it marks
+   the lease broken before it lets anyone open the file for writing or
+   truncate it. A tool the user could write that cannot be leased is refused
+   (someone has it open for writing, or the filesystem or the kernel grants
+   no leases): the run is red and that process never executes the tool. A
+   tool the user neither owns nor may write needs no lease, because no
+   process of that user can change it. The process then hashes the file
+   through the descriptor and requires the digest and the file identity
    (device, inode, size, modification and change time) that the main process
    recorded when it hashed the tool for the pin comparison; a tool that is
    not that file is never executed. Each tool is executed only as
    "/proc/self/fd/N" of that descriptor, with the tool's own argv[0]. Before
-   and after every execution the identity of every tool is compared again,
-   and at the end of the run every tool is hashed again through its
-   descriptor. A write, a rename or a link change moves a file's change time,
-   which a process without privileges cannot set back; a file whose change
-   time is less than 50 ms old when it is hashed is held until it is older,
-   so that on a kernel with coarse timestamps a later write cannot carry the
-   same change time.
+   and after every execution the lease and the identity of every tool are
+   read again: a broken lease means someone tried to write the file, and
+   that is a violation whether or not the bytes were changed or put back.
+   The main process holds its leases for the whole run, reads them once more
+   at the end and then hashes every tool again through its descriptor.
+ - A broken lease stays broken: the kernel never grants it again by
+   itself, and this script never asks again for a file it has opened. So
+   every check of a green run found that nobody had asked to write the tool
+   since the process leased it, and the main process's leases span the run.
+   What a red run executed before it noticed is another matter. The kernel
+   holds a writer back only for a time (/proc/sys/fs/lease-break-time, 45 s
+   by default; the report records it), and a few executions of a plain run
+   last longer than that. Such an execution can see its tool written while
+   it runs; the check after it makes the run red.
+ - That a tool's bytes are unchanged does not rest on the file's times. An
+   earlier version did, and a write through a shared mapping on a memory
+   filesystem moves neither of them. The identity comparison is kept because
+   a renamed or re-linked file shows in it; the descriptor follows neither.
  - ocorec runs "clang" by name from PATH to assemble the route's object, and
    clang runs the linker named by --ld-path. Both reach the pinned
    descriptors through a private directory of the process whose entries are
    links to "/proc/self/fd/N"; that directory is itself reached through its
    descriptor ("PATH=/proc/self/fd/D:/usr/bin:/bin", "--ld-path=
-   /proc/self/fd/D/ld.lld", whose name keeps lld's ELF driver), and its
-   identity and entries are checked with the tools'. clang is given one job
+   /proc/self/fd/D/ld.lld", whose name keeps lld's ELF driver). Its
+   entries and the target of each are compared before and after every
+   execution, with the directory's identity. A directory cannot be leased.
+   Changing an entry and putting it back moves the directory's change time,
+   which a process without privileges cannot set back; the directory is not
+   used before that time is 50 ms old, so that a later change cannot carry
+   the same time on a kernel with coarse timestamps. clang is given one job
    per command, so it never starts its compiler again by path.
  - attest() checks the module bytes the module job holds (the corpus
    entry, not the file the route compiled) and reads the receipt, object and
@@ -132,26 +158,31 @@ How it holds:
    control B6's deliberately altered copy of ocorec, which the control writes
    and executes through a descriptor it opened.
  - report["boundary"] records the mechanism, the executions through pinned
-   descriptors, the identity checks, the sealed in-memory files, the
-   end-of-run result per tool and every violation; a violation in any
-   process is a failure ("tool boundary: ..."). Logs and reports name the
-   tools as before; no descriptor path is retained ("/proc/self/fd/" is a
-   self-scan string).
+   descriptors, the lease and identity checks, which tools were leased, the
+   kernel's lease-break time, the sealed in-memory files, the end-of-run
+   result per tool and every violation; a violation in any process is a
+   failure ("tool boundary: ..."). Logs and reports name the tools as
+   before; no descriptor path is retained ("/proc/self/fd/" is a self-scan
+   string).
  - Self-test controls B11 (the bound executable's file replaced by the
    emitter's executable before it runs) and B12 (the attested object's file
    replaced by the emitter's object before the link) show on each lane that
    the replacement is never opened (observed with inotify) and every vector
-   passes. Unit and end-to-end tests swap tools in place, by rename, through
-   a swapped directory and through a repointed link (the reviewer's attack)
-   at defined points.
+   passes. Unit and end-to-end tests swap tools by rename, through a
+   swapped directory and through a repointed link (the first reviewer's
+   attack) at defined points, open a tool for writing, and write a tool
+   through a shared mapping from another process (the second reviewer's
+   attack): the writer is held back until the run has ended red.
 
 OUTSIDE: the check trusts these, and a green run says nothing if they are
 altered: the check's own scripts and fixtures and the Python that runs them;
-the shared libraries the tools load; the kernel; the load of the LLVM
-library inside ocorec's import (hashed, then loaded by path, in
-scripts/ocore_llvm_import.py); and a process of the same user that alters the
-run's memory or signals it (this includes the in-memory files above, which
-are reachable only through /proc/PID of a run process).
+the shared libraries the tools load; the kernel; a process with privileges
+that the user of the run lacks (it can write a tool that user may not
+write); the load of the LLVM library inside ocorec's import (hashed, then
+loaded by path, in scripts/ocore_llvm_import.py); and a process of the same
+user that alters the run's memory or signals it (this includes the
+in-memory files above, which are reachable only through /proc/PID of a run
+process).
 
 Not covered by INSIDE (files a tool writes and the harness reads back by
 path, with no other check of their content; a same-user process that
@@ -707,10 +738,16 @@ def _tool_limits():
 PROC_FD = "/proc/self/fd/%d"
 PROC_FD_PATTERN = re.compile(r"/proc/self/fd/\d+")
 IDENTITY_FIELDS = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
-# A file whose change time is this recent when it is hashed is held until the
-# change time is this far in the past, so a later write cannot carry the
-# same change time on a kernel with coarse file timestamps.
+# The private bin directory is compared by its identity and its entries. A
+# directory whose change time is this recent when it is recorded is held
+# until the change time is this far in the past, so that a later change of an
+# entry cannot carry the same change time on a kernel with coarse timestamps.
 SETTLE_NS = 50 * 1000 * 1000
+# The Linux values, for a Python whose fcntl module does not name them.
+F_SETLEASE = getattr(fcntl, "F_SETLEASE", 1024)
+F_GETLEASE = getattr(fcntl, "F_GETLEASE", 1025)
+F_SETSIG = getattr(fcntl, "F_SETSIG", 10)
+LEASE_BREAK_TIME = "/proc/sys/fs/lease-break-time"
 MFD_EXEC = getattr(os, "MFD_EXEC", 0x0010)
 # The Linux values, for a Python whose fcntl module does not name them.
 F_ADD_SEALS = getattr(fcntl, "F_ADD_SEALS", 1033)
@@ -721,10 +758,12 @@ EXECUTED_TOOLS = ("ocorec", "interpreter", "clang", "ld.lld", "qemu-aarch64", "q
 TOOLS_ENV = "OCORE_NATIVE_MIR_ROUTE_PINNED"
 BOUNDARY_MECHANISM = (
     "tools executed through descriptors opened and hashed once per process "
-    "(/proc/self/fd), checked by file identity before and after every execution and "
-    "by digest at the end of the run; ocorec finds clang, and clang finds ld.lld, through "
-    "a private directory reached by descriptor; executables under test and checked "
-    "inputs handed over as sealed in-memory files")
+    "(/proc/self/fd); a read lease held on every tool the user of the run could write, "
+    "taken before the tool is hashed and read again before and after every execution "
+    "and at the end of the run, with the file's identity; every tool hashed again at "
+    "the end of the run; ocorec finds clang, and clang finds ld.lld, through a private "
+    "directory reached by descriptor; executables under test and checked inputs handed "
+    "over as sealed in-memory files")
 
 
 class BoundaryError(HarnessError):
@@ -776,6 +815,51 @@ def file_identity(status):
     return [getattr(status, field) for field in IDENTITY_FIELDS]
 
 
+def hold_read_lease(fd, status, name):
+    """Take a read lease on the file of `fd` when the user of the run could
+    write it; returns whether a lease is held.
+
+    The kernel grants a read lease only while nobody has the file open for
+    writing (a writable shared mapping counts), and from then on it marks the
+    lease broken before it lets anyone open the file for writing or truncate
+    it. So the bytes of a leased file cannot change while lease_held() is
+    true, whatever the filesystem does with the file's times. A file the user
+    cannot write (another owner, no write permission) cannot be changed by a
+    process of that user and needs no lease. A file the user could write that
+    cannot be leased is refused: someone has it open or mapped for writing,
+    or it is writable and not the user's own, or the kernel or the filesystem
+    grants no leases."""
+    if status.st_uid != os.geteuid() and not os.access(PROC_FD % fd, os.W_OK,
+                                                       effective_ids=True):
+        return False
+    try:
+        # A break is announced by a signal. SIGURG is ignored unless a
+        # program asks for it; the state of the lease is read instead.
+        fcntl.fcntl(fd, F_SETSIG, signal.SIGURG)
+        fcntl.fcntl(fd, F_SETLEASE, fcntl.F_RDLCK)
+    except OSError as error:
+        raise boundary_violation("tool-not-leasable", "%s (%s): its user could write it and "
+                                 "no read lease was granted" % (
+                                     name, errno.errorcode.get(error.errno,
+                                                               type(error).__name__)))
+    return True
+
+
+def lease_held(fd):
+    try:
+        return fcntl.fcntl(fd, F_GETLEASE) == fcntl.F_RDLCK
+    except OSError:
+        return False
+
+
+def lease_break_seconds():
+    """How long the kernel holds a writer back for a lease, or None."""
+    try:
+        return int(Path(LEASE_BREAK_TIME).read_text().split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def _hash_descriptor(fd, size):
     digest, offset = hashlib.sha256(), 0
     while offset < size:
@@ -802,13 +886,16 @@ class PinnedFile:
     """A file opened once by its path, hashed through that descriptor and
     from then on used only through it ("/proc/self/fd/N"). Renaming,
     re-linking or replacing anything at the path later does not reach what
-    this descriptor runs; writing into the file itself moves its change time,
-    which check() compares before and after every use."""
+    this descriptor runs. Writing into the file itself needs it open for
+    writing, which breaks the read lease this object holds on a file its user
+    could write (hold_read_lease); check() reads the lease, and the file's
+    identity, before and after every use."""
 
     def __init__(self, path, name, expected_sha256=None, expected_identity=None):
         self.name = name
         self.path = str(path)
         self.fd = None
+        self.leased = False
         try:
             fd = os.open(self.path, os.O_RDONLY | os.O_CLOEXEC)
         except OSError as error:
@@ -818,14 +905,17 @@ class PinnedFile:
             first = os.fstat(fd)
             if not stat.S_ISREG(first.st_mode):
                 raise boundary_violation("tool-not-a-regular-file", name)
+            # The lease comes first: what is hashed next cannot change
+            # afterwards without the lease being broken.
+            self.leased = hold_read_lease(fd, first, name)
             self.identity = file_identity(first)
             self.mode = first.st_mode
             self.sha256 = _hash_descriptor(fd, first.st_size)
-            wait = first.st_ctime_ns + SETTLE_NS - time.time_ns()
-            if wait > 0:
-                time.sleep(wait / 1e9)
             if file_identity(os.fstat(fd)) != self.identity:
                 raise boundary_violation("tool-changed-while-hashed", name)
+            if self.leased and not lease_held(fd):
+                raise boundary_violation("tool-opened-for-writing",
+                                         "%s (while it was hashed)" % name)
             if expected_sha256 is not None and self.sha256 != expected_sha256:
                 raise boundary_violation("tool-digest-differs", "%s sha256 %s is not the %s "
                                          "the run hashed" % (name, self.sha256[:16],
@@ -849,11 +939,14 @@ class PinnedFile:
         _BOUNDARY["checks"] += 1
         if self.fd is None:
             raise boundary_violation("tool-closed", self.name)
+        if self.leased and not lease_held(self.fd):
+            raise boundary_violation("tool-opened-for-writing", "%s (%s)" % (self.name, when))
         if file_identity(os.fstat(self.fd)) != self.identity:
             raise boundary_violation("tool-changed-after-hash", "%s (%s)" % (self.name, when))
 
     def final_check(self):
-        """The end-of-run check: same file identity and the same digest."""
+        """The end-of-run check: the lease unbroken, the same file identity
+        and the same digest."""
         self.check("end of run")
         if _hash_descriptor(self.fd, os.fstat(self.fd).st_size) != self.sha256:
             raise boundary_violation("tool-content-changed", "%s (end of run)" % self.name)
@@ -1082,9 +1175,10 @@ def boundary_start(context):
 
 
 def boundary_finish(context):
-    """The end-of-run check (every tool this process pinned: same file
-    identity and same digest; the private bin directory unchanged) and the
-    report's "boundary" section. Closes the run's descriptors."""
+    """The end-of-run check (every tool this process pinned: its lease
+    unbroken, the same file identity and the same digest; the private bin
+    directory unchanged) and the report's "boundary" section. Closes the
+    run's descriptors, which releases the leases."""
     state = _ACTIVE_RUNS.pop(context.get("run_key"), None)
     if state is None:
         return {"mechanism": BOUNDARY_MECHANISM, "in_force": False,
@@ -1094,6 +1188,9 @@ def boundary_finish(context):
     items = list(tools.files.items()) if tools is not None else []
     if state["library"] is not None:
         items.append(("llvm-library", state["library"]))
+    leases = {"held_on": sorted(name for name, item in items if item.leased),
+              "not_needed_for": sorted(name for name, item in items if not item.leased),
+              "kernel_break_time_seconds": lease_break_seconds()}
     for name, item in items:
         try:
             item.final_check()
@@ -1111,7 +1208,7 @@ def boundary_finish(context):
     close_process_tools(context)
     return {"mechanism": BOUNDARY_MECHANISM, "in_force": True,
             "executions_through_pinned_descriptors": _BOUNDARY["executions"],
-            "identity_checks": _BOUNDARY["checks"],
+            "identity_checks": _BOUNDARY["checks"], "read_leases": leases,
             "sealed_memory_files": _BOUNDARY["memory_files"],
             "end_of_run": end, "violations": list(_BOUNDARY["violations"])}
 
@@ -3546,7 +3643,9 @@ def run_attest_cli(context, runner, work, module, receipt, obj, kept, target, em
     process = subprocess.run(argv, cwd=str(work), env=environment, capture_output=True,
                              timeout=TOOL_TIMEOUT)
     output = process.stdout.decode(errors="replace")
-    boundary = re.search(r"^BOUNDARY (\{.*\})$", output, re.M)
+    # The boundary record is the last line the command prints.
+    last = output.splitlines()[-1] if output.strip() else ""
+    boundary = re.fullmatch(r"BOUNDARY (\{.*\})", last)
     if boundary:
         boundary_merge(json.loads(boundary.group(1)))
     else:
@@ -4354,36 +4453,39 @@ E_MACHINE_RISCV = 243
 
 def large_function_builder(operations=LARGE_FUNCTION_OPERATIONS):
     """One external function, large_loop(count, start, stop), whose blocks are
-    laid out as entry, head, select, small, big, latch, trap, done.
+    laid out as entry, head, select, big, latch, trap, done.
 
     It runs (count & 3) + 1 iterations. Each starts at `head`, which traps
     when the accumulator equals `stop`. The third iteration goes through
-    `big`, a block of `operations` dependent operations; every other one goes
-    through `small`, a single addition. A call of one or two iterations
-    therefore runs a few dozen steps, within the challenge's step limit, and
-    still crosses `big` three ways: from `small` forward to `latch`, from
-    `latch` back to `head`, and from `head` forward to `trap`."""
+    `big`, a block of `operations` dependent operations; every other one adds
+    a constant in `select` and goes straight to `latch`. A call of one or two
+    iterations therefore runs a few dozen steps, within the challenge's step
+    limit, and still crosses `big` three ways: from `select` forward to
+    `latch`, from `latch` back to `head`, and from `head` forward to `trap`.
+
+    Both sides of a conditional branch carry phi moves across `big`: the
+    else edge from `select` to `latch` carries one, and the then edge from
+    `latch` to `head` carries two."""
     mask64 = (1 << 64) - 1
     rng = random.Random(LARGE_FUNCTION_SEED)
     fn = corpus.Fn(LARGE_FUNCTION_SYMBOL, [64, 64, 64], 64)
-    entry, head, select, small, big, latch, trap, done = (fn.block(i) for i in range(8))
+    entry, head, select, big, latch, trap, done = (fn.block(i) for i in range(7))
     low = fn.op(entry, 64, corpus.binary("and", fn.arg(0), corpus.const(64, 3)))
     count = fn.op(entry, 64, corpus.binary("add", low, corpus.const(64, 1)))
     fn.jump(entry, 1)
     index, acc, next_acc, next_index = 50_000_000, 50_000_001, 50_000_002, 50_000_003
     head["instructions"] += [
         {"result": {"id": index, "ty": 64},
-         "operation": corpus.phi([(0, corpus.const(64, 0)), (5, corpus.value(next_index))])},
+         "operation": corpus.phi([(0, corpus.const(64, 0)), (4, corpus.value(next_index))])},
         {"result": {"id": acc, "ty": 64},
-         "operation": corpus.phi([(0, fn.arg(1)), (5, corpus.value(next_acc))])},
+         "operation": corpus.phi([(0, fn.arg(1)), (4, corpus.value(next_acc))])},
     ]
     stop = fn.op(head, 1, corpus.icmp("eq", corpus.value(acc), fn.arg(2)))
-    fn.branch(head, stop, 6, 2)
+    fn.branch(head, stop, 5, 2)
     third = fn.op(select, 1, corpus.icmp("eq", corpus.value(index), corpus.const(64, 2)))
-    fn.branch(select, third, 4, 3)
-    stepped = fn.op(small, 64, corpus.binary("add", corpus.value(acc),
-                                              corpus.const(64, LARGE_FUNCTION_STEP)))
-    fn.jump(small, 5)
+    stepped = fn.op(select, 64, corpus.binary("add", corpus.value(acc),
+                                               corpus.const(64, LARGE_FUNCTION_STEP)))
+    fn.branch(select, third, 3, 4)
     current = corpus.value(acc)
     recent = [current]
     for _ in range(operations):
@@ -4415,13 +4517,13 @@ def large_function_builder(operations=LARGE_FUNCTION_OPERATIONS):
                 operand = recent[-rng.randrange(1, min(8, len(recent)) + 1)]
             current = fn.op(big, 64, corpus.binary(kind, current, operand))
         recent.append(current)
-    fn.jump(big, 5)
+    fn.jump(big, 4)
     latch["instructions"].append(
         {"result": {"id": next_acc, "ty": 64},
-         "operation": corpus.phi([(3, stepped), (4, current)])})
+         "operation": corpus.phi([(2, stepped), (3, current)])})
     fn.op(latch, 64, corpus.binary("add", corpus.value(index), corpus.const(64, 1)), next_index)
     more = fn.op(latch, 1, corpus.icmp("ult", corpus.value(next_index), count))
-    fn.branch(latch, more, 1, 7)
+    fn.branch(latch, more, 1, 6)
     fn.effect(trap, {"op": "trap"})
     fn.unreachable(trap)
     fn.ret(done, corpus.value(next_acc))
@@ -4916,8 +5018,9 @@ def main_run(args):
     try:
         return _main_run(args, context, report, log, runner, run_started, manifest, mutants,
                          allow_unmet)
-    except BoundaryError as error:
-        report["failures"].append("tool boundary: %s" % error)
+    except BoundaryError:
+        # The violation is on record (boundary_violation); finish() turns
+        # every recorded violation into a failure and writes the report.
         return finish(context, report, log, run_started)
 
 
@@ -5637,11 +5740,14 @@ def summary_text(report):
     if boundary.get("in_force"):
         changed = sorted(name for name, state in (boundary.get("end_of_run") or {}).items()
                          if state != "unchanged")
+        leases = boundary.get("read_leases") or {}
         lines.append("execution boundary in force: %d executions through pinned descriptors, "
-                     "%d identity checks, %d sealed in-memory files; end of run: %s; "
-                     "violations: %d" % (
+                     "%d lease and identity checks, %d sealed in-memory files; read leases "
+                     "on %s, not needed for %s; end of run: %s; violations: %d" % (
                          boundary["executions_through_pinned_descriptors"],
                          boundary["identity_checks"], boundary["sealed_memory_files"],
+                         ", ".join(leases.get("held_on") or []) or "no tool",
+                         ", ".join(leases.get("not_needed_for") or []) or "no tool",
                          "all unchanged" if not changed else "CHANGED " + ", ".join(changed),
                          len(boundary.get("violations") or [])))
     if report.get("challenge"):
@@ -5768,10 +5874,12 @@ def attest_main(argv):
                         emitter_object=Path(args.emitter_object) if args.emitter_object else None)
         print("ATTEST OK %s" % json.dumps(result["steps"]))
     except AttestationError as error:
-        print("ATTEST FAIL %s %s" % (error.reason, error.detail))
+        # One line each: a detail that quotes a tool cannot add a line that
+        # reads as a result or as the boundary record below.
+        print("ATTEST FAIL %s %s" % (error.reason, " ".join(str(error.detail).split())))
         code = EXIT_ATTEST
     except BoundaryError as error:
-        print("ATTEST ERROR %s" % error)
+        print("ATTEST ERROR %s" % " ".join(str(error).split()))
         code = EXIT_FAIL
     finally:
         tools = _PROCESS_TOOLS.get(context["run_key"])

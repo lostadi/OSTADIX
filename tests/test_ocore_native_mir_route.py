@@ -63,23 +63,29 @@ those of a machine whose tools equal tests/fixtures/ocore_native_mir_route/
 tool-pins.json; with other tools the pinned assertions fail by design.
 
 The execution boundary (the harness header's "Execution boundary"):
-PinnedFileTests check the pinned file, the sealed in-memory file, the
-runner's refusals and that no program is started outside Runner.run, on
-files the test owns. ToolSwapControlTests (controls b, c, d; they need
-OCORE_TEST_OCOREC) copy the pinned ocorec into a directory of the test,
-let the harness hash it, then rewrite it in place and put it back with its
-modification time, rename another file over it and back, or swap its
-directory and back, and require that the stand-in never runs (and that a
-rewritten or renamed tool is refused from then on). SwapRunControlTests
-(controls a, e and the object control; they need every tool, about forty
-seconds each) run the harness as a program filtered to one module under a
-driver that performs one swap at a defined point of the harness's own
-functions: the reviewer's attack (the qemu-aarch64 link repointed to a
-stand-in right after the tools are hashed), the bound mir.exe replaced on
+PinnedFileTests check the pinned file and its read lease, the sealed
+in-memory file, the runner's refusals, the private bin directory, the end
+of a run and that no program is started outside Runner.run, on files the
+test owns. One of them waits for the kernel's lease-break time (45 s by
+default). ToolSwapControlTests (controls b, b2, c, d; they need
+OCORE_TEST_OCOREC) copy the pinned ocorec into a directory of the test and
+let the harness hash it. They then open it for writing, rename another file
+over it and back, or swap its directory and back, or they map it for
+writing before the harness opens it and write a stand-in through the
+mapping; the stand-in must never run, and a tool someone asked to write, or
+a renamed one, is refused from then on. SwapRunControlTests (controls a, e,
+f, g and the object controls; they need every tool, up to forty seconds
+each) run the harness as a program filtered to one module under a driver
+that performs one swap at a defined point of the harness's own functions:
+the first reviewer's attack (the qemu-aarch64 link repointed to a stand-in
+right after the tools are hashed), the second reviewer's attack at two
+points (another process opens the hashed emulator for writing and writes a
+stand-in through a shared mapping, right after the tools are hashed and
+when a worker is about to run the emulator), the bound mir.exe replaced on
 disk by a stand-in that runs emitter.exe, and the attested mir.o replaced on
 disk by the emitter's object before the link. The stand-ins log when they
 run or are opened; the log must stay empty, the bound modules must pass, and
-the repointed emulator must make the run red by name.
+the repointed or written emulator must make the run red by name.
 
 OCORE_TEST_HARNESS names the harness script under test (default: this
 checkout's scripts/check_ocore_native_mir_route.py). It is loaded for every
@@ -96,6 +102,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import mmap
 import os
 import re
 import shutil
@@ -104,6 +111,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.dont_write_bytecode = True
 
@@ -2114,11 +2122,32 @@ class LargeFunctionControlTests(unittest.TestCase):
         functions = entry["module"]["functions"]
         self.assertEqual([f["name"] for f in functions], [harness.LARGE_FUNCTION_SYMBOL])
         blocks = functions[0]["blocks"]
-        self.assertEqual(len(blocks), 8)
-        self.assertGreaterEqual(len(blocks[4]["instructions"]),
+        self.assertEqual(len(blocks), 7)
+        self.assertGreaterEqual(len(blocks[3]["instructions"]),
                                 harness.LARGE_FUNCTION_OPERATIONS)
         self.assertTrue(all(len(block["instructions"]) < 8
-                            for index, block in enumerate(blocks) if index != 4))
+                            for index, block in enumerate(blocks) if index != 3))
+
+        def phi_moves(source, target):
+            """How many phis of block `target` take a value from `source`."""
+            return sum(1 for instruction in blocks[target]["instructions"]
+                       if instruction["operation"]["op"] == "phi"
+                       and any(item["block"] == source
+                               for item in instruction["operation"]["incoming"]))
+
+        # The large block lies between each branch below and one of its
+        # targets, and both sides of a branch carry phi moves across it: the
+        # else edge of `select` (2) to `latch` (4), and the then edge of
+        # `latch` back to `head` (1).
+        branches = {block["id"]: (block["terminator"]["on_true"],
+                                  block["terminator"]["on_false"])
+                    for block in blocks if block["terminator"]["op"] == "branch"}
+        self.assertEqual(branches, {1: (5, 2), 2: (3, 4), 4: (1, 6)})
+        self.assertEqual(blocks[3]["terminator"], {"op": "jump", "target": 4})
+        self.assertEqual({(source, target): phi_moves(source, target)
+                          for source, (on_true, on_false) in branches.items()
+                          for target in (on_true, on_false)},
+                         {(1, 5): 0, (1, 2): 0, (2, 3): 0, (2, 4): 1, (4, 1): 2, (4, 6): 0})
         # The declared kind of every vector is the Python reference's outcome.
         outcomes = corpus.reference_outcomes(entry, ref)
         self.assertEqual([o["outcome"] for o in outcomes], [v["kind"] for v in entry["vectors"]])
@@ -2820,6 +2849,19 @@ class PinnedFileTests(unittest.TestCase):
             self.assertEqual(item.sha256, hashlib.sha256(self.SCRIPT).hexdigest())
             self.assertEqual(item.exec_path, "/proc/self/fd/%d" % item.fd)
             self.assertEqual(Path(item.exec_path).read_bytes(), self.SCRIPT)
+            # The test's own file: its user could write it, so it is leased.
+            self.assertIs(item.leased, True)
+            self.assertIs(harness.lease_held(item.fd), True)
+            item.check("unit")
+            item.final_check()
+        finally:
+            item.close()
+
+    def test_a_file_its_user_may_not_write_needs_no_lease(self):
+        item = harness.PinnedFile("/bin/sh", "sh")
+        try:
+            # Root owns it. Root itself could write it and is given a lease.
+            self.assertIs(item.leased, os.geteuid() == 0)
             item.check("unit")
             item.final_check()
         finally:
@@ -2843,22 +2885,175 @@ class PinnedFileTests(unittest.TestCase):
         other.chmod(0o755)
         return other
 
-    def test_writing_into_the_file_is_seen_before_any_use_even_when_put_back(self):
+    def ask_to_write(self, path):
+        """Open `path` for writing without waiting. The kernel refuses while
+        a read lease is held on the file, and marks that lease broken."""
+        with self.assertRaises(BlockingIOError):
+            os.close(os.open(path, os.O_WRONLY | os.O_NONBLOCK))
+
+    def test_an_open_for_writing_is_seen_at_the_next_check_with_nothing_written(self):
         item = harness.PinnedFile(self.path, "tool")
         try:
-            status = os.stat(self.path)
-            with open(self.path, "r+b") as handle:
-                handle.write(b"#!/bin/sh\necho stand-in\n")
-            with self.assertRaises(harness.BoundaryError) as caught:
-                item.check("unit")
-            self.assertEqual(caught.exception.reason, "tool-changed-after-hash")
-            with open(self.path, "wb") as handle:
-                handle.write(self.SCRIPT)
-            os.utime(self.path, ns=(status.st_atime_ns, status.st_mtime_ns))
-            with self.assertRaises(harness.BoundaryError):
-                item.final_check()
+            item.check("unit")
+            self.ask_to_write(self.path)
+            # Not one byte was written and the file's identity is what it
+            # was: only the lease shows that someone asked.
+            self.assertEqual(Path(item.exec_path).read_bytes(), self.SCRIPT)
+            self.assertEqual(harness.file_identity(os.fstat(item.fd)), item.identity)
+            for check in (lambda: item.check("unit"), item.final_check):
+                with self.assertRaises(harness.BoundaryError) as caught:
+                    check()
+                self.assertEqual(caught.exception.reason, "tool-opened-for-writing")
         finally:
             item.close()
+
+    def test_the_lease_is_taken_before_the_file_is_hashed(self):
+        """A writer that comes while the file is hashed is not let in, and
+        the file is refused: what was hashed cannot have changed afterwards
+        without the lease showing it."""
+        attempts = []
+        real = harness._hash_descriptor
+
+        def hashing(fd, size):
+            digest = real(fd, size)
+            try:
+                writer = os.open(self.path, os.O_RDWR | os.O_NONBLOCK)
+            except BlockingIOError:
+                attempts.append("held back")
+            else:
+                # Let in: change a byte through a shared mapping, as the
+                # second review did.
+                with mmap.mmap(writer, 0, mmap.MAP_SHARED,
+                               mmap.PROT_READ | mmap.PROT_WRITE) as mapping:
+                    mapping[0:1] = b"!"
+                os.close(writer)
+                attempts.append("let in")
+            return digest
+
+        with mock.patch.object(harness, "_hash_descriptor", hashing):
+            with self.assertRaises(harness.BoundaryError) as caught:
+                harness.PinnedFile(self.path, "tool")
+        self.assertEqual(attempts, ["held back"])
+        self.assertEqual((caught.exception.reason, caught.exception.detail),
+                         ("tool-opened-for-writing", "tool (while it was hashed)"))
+        self.assertEqual(self.path.read_bytes(), self.SCRIPT)
+
+    def test_a_file_open_or_mapped_for_writing_cannot_be_pinned(self):
+        """The second reviewer's attack wrote a tool through a shared mapping,
+        which moves neither of the file's times on a memory filesystem. The
+        kernel grants no read lease while the file is open for writing, and a
+        writable mapping counts after its descriptor is closed."""
+        fd = os.open(self.path, os.O_RDWR)
+        try:
+            with self.assertRaises(harness.BoundaryError) as caught:
+                harness.PinnedFile(self.path, "tool")
+            self.assertEqual(caught.exception.reason, "tool-not-leasable")
+            mapping = mmap.mmap(fd, 0, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE)
+        finally:
+            os.close(fd)
+        try:
+            with self.assertRaises(harness.BoundaryError) as caught:
+                harness.PinnedFile(self.path, "tool")
+            self.assertEqual(caught.exception.reason, "tool-not-leasable")
+            self.assertEqual(caught.exception.detail, "tool (EAGAIN): its user could write it "
+                                                      "and no read lease was granted")
+        finally:
+            mapping.close()
+        # Once nobody can write it, it is pinned and leased.
+        item = harness.PinnedFile(self.path, "tool")
+        self.assertIs(item.leased, True)
+        item.close()
+
+    def test_a_writable_file_of_another_user_is_not_used_without_a_lease(self):
+        """Seen from another user who may write the file (here the owner,
+        under another effective user id): the lease is asked for all the same."""
+        other = os.geteuid() + 1
+        with mock.patch.object(harness.os, "geteuid", return_value=other):
+            item = harness.PinnedFile(self.path, "tool")
+        try:
+            self.assertIs(item.leased, True)
+            self.assertIs(harness.lease_held(item.fd), True)
+        finally:
+            item.close()
+
+    def test_a_writable_file_that_cannot_be_leased_is_refused_and_not_retried(self):
+        """A file of another user that this user may write, a filesystem
+        without leases, or leases switched off in the kernel: F_SETLEASE
+        fails, and the file is refused."""
+        calls = []
+        real = harness.fcntl.fcntl
+
+        def fcntl(fd, command, *arguments):
+            calls.append(command)
+            if command == harness.F_SETLEASE:
+                raise PermissionError(harness.errno.EACCES, "not the owner")
+            return real(fd, command, *arguments)
+
+        before = harness.boundary_snapshot()
+        with mock.patch.object(harness.fcntl, "fcntl", fcntl):
+            with self.assertRaises(harness.BoundaryError) as caught:
+                harness.PinnedFile(self.path, "tool")
+        self.assertEqual(caught.exception.reason, "tool-not-leasable")
+        self.assertEqual(calls.count(harness.F_SETLEASE), 1)
+        self.assertEqual(harness.boundary_delta(before)["violations"],
+                         ["tool-not-leasable: tool (EACCES): its user could write it and no "
+                          "read lease was granted"])
+
+    def test_a_writer_that_waits_out_the_lease_is_seen_before_and_after_it_wrote(self):
+        """The kernel holds a writer back for the lease-break time and then
+        lets it in. The checks fail from the moment the writer asked, and the
+        lease stays broken once it has written. (This test waits that time.)"""
+        seconds = harness.lease_break_seconds()
+        self.assertIsNotNone(seconds, "the kernel's lease-break time is not readable")
+        self.assertLessEqual(seconds, 90, "this test waits for the kernel's lease-break time")
+        stand_in = b"#!/bin/sh\necho STAND-IN\n"
+        item = harness.PinnedFile(self.path, "tool")
+        writer = subprocess.Popen(
+            [sys.executable, "-I", "-c", "import sys\nwith open(sys.argv[1], 'r+b') as handle:\n"
+             "    handle.write(sys.argv[2].encode())\n", str(self.path), stand_in.decode()])
+        try:
+            started = harness.time.monotonic()
+            while harness.lease_held(item.fd) and harness.time.monotonic() - started < 30:
+                harness.time.sleep(0.01)
+            self.assertIs(harness.lease_held(item.fd), False, "the writer never asked")
+            # The writer is held back: the bytes are the hashed ones.
+            self.assertIsNone(writer.poll())
+            self.assertEqual(Path(item.exec_path).read_bytes(), self.SCRIPT)
+            with self.assertRaises(harness.BoundaryError) as caught:
+                item.check("unit")
+            self.assertEqual(caught.exception.reason, "tool-opened-for-writing")
+            self.assertEqual(writer.wait(timeout=seconds + 60), 0)
+            waited = harness.time.monotonic() - started
+            self.assertGreater(waited, seconds - 3, "the writer was let in early")
+            self.assertEqual(Path(item.exec_path).read_bytes()[:len(stand_in)], stand_in)
+            for check in (lambda: item.check("unit"), item.final_check):
+                with self.assertRaises(harness.BoundaryError) as caught:
+                    check()
+                self.assertEqual(caught.exception.reason, "tool-opened-for-writing")
+        finally:
+            if writer.poll() is None:
+                writer.kill()
+                writer.wait()
+            item.close()
+
+    def test_the_second_hash_sees_bytes_that_neither_lease_nor_times_show(self):
+        """A tool without a lease (as one its user may not write), changed in
+        place by whoever may, with the file's times left out of its identity
+        (as a write through a mapping leaves them on a memory filesystem):
+        the hash at the end of the run still differs."""
+        with mock.patch.object(harness, "hold_read_lease", return_value=False), \
+                mock.patch.object(harness, "IDENTITY_FIELDS", ("st_dev", "st_ino", "st_size")):
+            item = harness.PinnedFile(self.path, "tool")
+            try:
+                self.assertIs(item.leased, False)
+                with open(self.path, "r+b") as handle:
+                    handle.write(self.SCRIPT.replace(b"pinned", b"PINNED"))
+                item.check("unit")
+                with self.assertRaises(harness.BoundaryError) as caught:
+                    item.final_check()
+                self.assertEqual(caught.exception.reason, "tool-content-changed")
+            finally:
+                item.close()
 
     def test_a_rename_over_the_path_does_not_reach_the_descriptor(self):
         item = harness.PinnedFile(self.path, "tool")
@@ -2905,12 +3100,185 @@ class PinnedFileTests(unittest.TestCase):
         finally:
             bound.close()
 
-    def _context(self):
-        args = argparse.Namespace(
-            ocorec=str(self.path), interpreter=str(self.path), clang=str(self.path),
-            ld_lld=str(self.path), qemu_aarch64=None, qemu_riscv64=None,
-            llvm_library=str(self.path), output_dir=str(self.root / "out"))
-        return harness.prepare_context(args)
+    def _context(self, output="out", **paths):
+        """A run's context whose tools and library are all the test's script,
+        except those named in `paths`."""
+        chosen = {name: str(paths.get(name, self.path))
+                  for name in ("ocorec", "interpreter", "clang", "ld_lld", "llvm_library")}
+        context = harness.prepare_context(argparse.Namespace(
+            qemu_aarch64=None, qemu_riscv64=None, output_dir=str(self.root / output), **chosen))
+        self.addCleanup(shutil.rmtree, context["scratch"], True)
+        self.addCleanup(harness.close_process_tools, context)
+        return context
+
+    def _finish(self, context):
+        """finish() of a plain run in which nothing failed: (exit, report)."""
+        report = {"mode": "clean", "failures": [], "attestation_failures": [], "unmet": [],
+                  "timings": {}}
+        stdout = sys.stdout
+        sys.stdout = open(os.devnull, "w")
+        try:
+            code = harness.finish(context, report, [], 0.0)
+        finally:
+            sys.stdout.close()
+            sys.stdout = stdout
+        return code, report
+
+    def _writer(self, target, name="writer"):
+        """A tool that asks to write `target` and ends: with 7 when the
+        kernel held it back, with 0 when it was let in."""
+        writer = self.root / name
+        writer.write_text(
+            "#!%s -I\nimport os, sys\ntry:\n"
+            "    os.close(os.open(%r, os.O_WRONLY | os.O_NONBLOCK))\n"
+            "except BlockingIOError:\n    sys.exit(7)\n" % (sys.executable, str(target)))
+        writer.chmod(0o755)
+        return writer
+
+    def test_a_tool_someone_asks_to_write_during_an_execution_is_seen_right_after_it(self):
+        victim = self._copy()
+        context = self._context(ocorec=self._writer(victim), interpreter=victim)
+        runner = harness.Runner(context, [])
+        with self.assertRaises(harness.BoundaryError) as caught:
+            runner.run([context["tools"]["ocorec"]], self.root)
+        self.assertEqual((caught.exception.reason, caught.exception.detail),
+                         ("tool-opened-for-writing", "interpreter (after ocorec)"))
+        self.assertEqual(victim.read_bytes(), self.SCRIPT)
+
+    def test_a_program_a_control_opened_is_checked_after_it_ran(self):
+        own = self._writer(self.root / "own", name="own")
+        program = harness.PinnedFile(own, "control")
+        self.addCleanup(program.close)
+        context = self._context()
+        runner = harness.Runner(context, [], programs={str(own): program})
+        with self.assertRaises(harness.BoundaryError) as caught:
+            runner.run([str(own)], self.root)
+        self.assertEqual(caught.exception.reason, "tool-opened-for-writing")
+        self.assertTrue(caught.exception.detail.startswith("control (after "),
+                        caught.exception.detail)
+        # The tools of the run were not touched.
+        harness.process_tools(context).check_all("unit")
+
+    def test_every_process_of_a_run_requires_the_file_the_main_process_hashed(self):
+        context = self._context()
+        record = harness.pinned_record(context)
+        names = ["clang", "interpreter", "ld.lld", "ocorec"]
+        self.assertEqual(sorted(record), names)
+
+        def process(pinned):
+            """The tools of another process of the run, given `pinned`."""
+            tools = harness.ProcessTools(dict(context, pinned=pinned))
+            self.addCleanup(tools.close)
+            return tools
+
+        worker = process(record)
+        self.assertEqual(worker.problems, {})
+        self.assertEqual({name: (item.sha256, item.identity)
+                          for name, item in worker.files.items()},
+                         {name: (item["sha256"], item["identity"])
+                          for name, item in record.items()})
+        # Another digest, or a tool the main process did not open.
+        other = process(dict({name: record[name] for name in names[1:]},
+                             interpreter=dict(record["interpreter"], sha256="ab" * 32)))
+        self.assertEqual(sorted(other.files), ["ld.lld", "ocorec"])
+        self.assertEqual(other.problems["clang"], "not opened by the main process")
+        self.assertTrue(other.problems["interpreter"].startswith("tool-digest-differs: "))
+        # A copy with the same bytes now stands at the path. Its digest is
+        # the hashed one; it is not the file the main process hashed.
+        os.replace(self._copy(), self.path)
+        late = process(record)
+        self.assertEqual(late.files, {})
+        self.assertEqual(late.problems, {
+            name: "tool-not-the-hashed-file: %s at its path is not the file the run hashed"
+                  % name for name in names})
+        with self.assertRaises(harness.BoundaryError) as caught:
+            late.get("ocorec")
+        self.assertEqual(caught.exception.reason, "tool-not-pinned-in-this-process")
+
+    def test_the_private_bin_is_compared_by_its_identity_and_by_its_links(self):
+        tools = harness.process_tools(self._context())
+        target = os.readlink("clang", dir_fd=tools.bin_fd)
+        self.assertEqual(target, harness.PROC_FD % tools.files["clang"].fd)
+        tools.check_bin("unit")
+        # A link removed and put back as it was: the names and the targets
+        # are the same, and the directory's change time is not.
+        os.unlink("clang", dir_fd=tools.bin_fd)
+        os.symlink(target, "clang", dir_fd=tools.bin_fd)
+        self.assertEqual(sorted(os.listdir(tools.bin_fd)), ["clang", "ld.lld"])
+        self.assertEqual(os.readlink("clang", dir_fd=tools.bin_fd), target)
+        with self.assertRaises(harness.BoundaryError) as caught:
+            tools.check_bin("unit")
+        self.assertEqual(caught.exception.reason, "private-bin-changed")
+        # A link pointed elsewhere, with the times left out of the identity:
+        # the comparison of the targets alone shows it.
+        with mock.patch.object(harness, "IDENTITY_FIELDS", ("st_dev", "st_ino")):
+            other = harness.process_tools(self._context(output="out-2"))
+            other.check_bin("unit")
+            os.unlink("ld.lld", dir_fd=other.bin_fd)
+            os.symlink("/bin/true", "ld.lld", dir_fd=other.bin_fd)
+            self.assertEqual(sorted(os.listdir(other.bin_fd)), ["clang", "ld.lld"])
+            with self.assertRaises(harness.BoundaryError) as caught:
+                other.check_bin("unit")
+            self.assertEqual(caught.exception.reason, "private-bin-changed")
+
+    def test_the_private_bin_is_not_used_before_its_change_time_is_old(self):
+        tools = harness.process_tools(self._context())
+        age = harness.time.time_ns() - os.fstat(tools.bin_fd).st_ctime_ns
+        self.assertGreaterEqual(age, harness.SETTLE_NS)
+
+    def test_the_attest_command_must_report_its_boundary(self):
+        context = self._context()
+        harness.boundary_start(context)
+        runner = harness.Runner(context, [])
+        replies = [b'ATTEST OK []\nBOUNDARY {"checks": 5, "executions": 2, "memory_files": 1, '
+                   b'"violations": ["tool-digest-differs: clang"]}\n',
+                   b"ATTEST OK []\n",
+                   # Only the last line is the command's record: a line of
+                   # that form earlier in its output is not.
+                   b'ATTEST FAIL reason detail\nBOUNDARY {"checks": 0, "executions": 0, '
+                   b'"memory_files": 0, "violations": []}\nBOUNDARY {"checks": 1, '
+                   b'"executions": 1, "memory_files": 0, "violations": ["a: later line"]}\n',
+                   b'ATTEST OK []\nBOUNDARY {"checks": 0, "executions": 0, "memory_files": 0, '
+                   b'"violations": []}\ntrailing line\n']
+        calls = []
+
+        def run(argv, **options):
+            calls.append(options)
+            # The fourth command ends with another status, so its violation
+            # reads differently from the second one's.
+            return subprocess.CompletedProcess(argv, 5 if len(calls) == 4 else 0,
+                                               replies[len(calls) - 1], b"")
+
+        record = harness.pinned_record(context)
+        before = harness.boundary_snapshot()
+        arguments = (context, runner, self.root, "m", "r", "o", "k", "x86_64-unknown-none")
+        with mock.patch.object(harness.subprocess, "run", run):
+            first = harness.run_attest_cli(*arguments)
+            reported = harness.boundary_delta(before)
+            second = harness.run_attest_cli(*arguments)
+            unreported = harness.boundary_delta(before)["violations"]
+            third = harness.run_attest_cli(*arguments)
+            last_line = harness.boundary_delta(before)
+            harness.run_attest_cli(*arguments)
+            trailing = harness.boundary_delta(before)["violations"]
+        self.assertEqual((first["result"], second["result"], third["result"], third["reason"]),
+                         ("OK", "OK", "FAIL", "reason"))
+        self.assertEqual((last_line["executions"], last_line["violations"][2:]),
+                         (3, ["a: later line"]))
+        # A record that is not the last line is no record.
+        self.assertEqual(trailing[3:], [
+            "attest-command-unreported: the attest command printed no BOUNDARY line (exit 5)"])
+        self.assertNotIn("BOUNDARY", first["output"])
+        # The command's executions and violations are this run's.
+        self.assertEqual((reported["executions"], reported["memory_files"],
+                          reported["violations"]), (2, 1, ["tool-digest-differs: clang"]))
+        # A command that reports nothing is itself a violation.
+        self.assertEqual(unreported, [
+            "tool-digest-differs: clang",
+            "attest-command-unreported: the attest command printed no BOUNDARY line (exit 0)"])
+        # It is told, in its environment, which files this run hashed.
+        self.assertEqual(json.loads(calls[0]["env"][harness.TOOLS_ENV]),
+                         {name: record[name] for name in ("clang", "ocorec")})
 
     def test_the_runner_executes_only_pinned_tools_and_bound_executables(self):
         context = self._context()
@@ -2971,32 +3339,61 @@ class PinnedFileTests(unittest.TestCase):
             harness.close_process_tools(context)
             shutil.rmtree(context["scratch"], ignore_errors=True)
 
-    def test_a_tool_changed_after_its_last_use_makes_the_run_red(self):
-        """The end-of-run check: a tool rewritten after its last execution
-        (and put back with its modification time) turns finish() red."""
+    def test_a_tool_someone_asked_to_write_after_its_last_use_makes_the_run_red(self):
+        """The end-of-run check: a tool that someone opened for writing after
+        its last execution turns finish() red, with nothing written."""
         context = self._context()
         harness.boundary_start(context)
         harness.Runner(context, []).run([context["tools"]["ocorec"]], self.root)
-        status = os.stat(self.path)
-        self.path.write_bytes(b"#!/bin/sh\necho stand-in\n")
-        self.path.write_bytes(self.SCRIPT)
-        os.utime(self.path, ns=(status.st_atime_ns, status.st_mtime_ns))
-        (self.root / "out").mkdir(exist_ok=True)
-        report = {"mode": "clean", "failures": [], "attestation_failures": [], "unmet": [],
-                  "timings": {}}
-        stdout = sys.stdout
-        sys.stdout = open(os.devnull, "w")
-        try:
-            code = harness.finish(context, report, [], 0.0)
-        finally:
-            sys.stdout.close()
-            sys.stdout = stdout
+        self.ask_to_write(self.path)
+        code, report = self._finish(context)
         self.assertEqual((code, report["status"]), (1, "red"))
-        self.assertNotEqual(report["boundary"]["end_of_run"]["ocorec"], "unchanged")
-        self.assertTrue(any(f.startswith("tool boundary: ") for f in report["failures"]),
-                        report["failures"])
-        self.assertIs(report["boundary"]["in_force"], True)
-        self.assertGreaterEqual(report["boundary"]["executions_through_pinned_descriptors"], 1)
+        boundary = report["boundary"]
+        # Every tool and the library are this one file.
+        names = ["clang", "interpreter", "ld.lld", "llvm-library", "ocorec"]
+        self.assertEqual(boundary["end_of_run"], dict(
+            {name: "tool-opened-for-writing: %s (end of run)" % name for name in names},
+            **{"private-bin": "unchanged"}))
+        self.assertEqual(sorted(boundary["violations"]),
+                         ["tool-opened-for-writing: %s (end of run)" % name for name in names])
+        self.assertEqual(sorted(report["failures"]),
+                         sorted("tool boundary: " + text for text in boundary["violations"]))
+        self.assertIs(boundary["in_force"], True)
+        self.assertEqual(boundary["executions_through_pinned_descriptors"], 1)
+        self.assertEqual(boundary["read_leases"], {
+            "held_on": names, "not_needed_for": [],
+            "kernel_break_time_seconds": harness.lease_break_seconds()})
+
+    def test_the_llvm_library_is_checked_at_the_end_of_the_run(self):
+        library = self._copy(b"bytes that stand for a library\n")
+        context = self._context(llvm_library=library)
+        harness.boundary_start(context)
+        harness.process_tools(context)
+        self.ask_to_write(library)
+        code, report = self._finish(context)
+        self.assertEqual((code, report["status"]), (1, "red"))
+        end = dict(report["boundary"]["end_of_run"])
+        self.assertEqual(end.pop("llvm-library"),
+                         "tool-opened-for-writing: llvm-library (end of run)")
+        self.assertEqual(set(end.values()), {"unchanged"})
+        self.assertEqual(report["failures"],
+                         ["tool boundary: tool-opened-for-writing: llvm-library (end of run)"])
+
+    def test_a_local_path_in_the_output_makes_the_run_red(self):
+        for output, leak in (("out-clean", None), ("out-leak", str(Path.home() / "x"))):
+            with self.subTest(leak=leak):
+                context = self._context(output=output)
+                harness.boundary_start(context)
+                harness.process_tools(context)
+                if leak:
+                    (Path(context["output_dir"]) / "note.txt").write_text(leak + "\n")
+                code, report = self._finish(context)
+                self.assertEqual(report["failures"], [
+                    "output contains local paths or names in 1 files"] if leak else [])
+                self.assertEqual((code, report["status"], report["self_scan"]["count"]),
+                                 (1, "red", 1) if leak else (0, "green", 0))
+                self.assertEqual(set(report["boundary"]["end_of_run"].values()), {"unchanged"})
+                self.assertEqual(report["boundary"]["violations"], [])
 
     def test_no_program_is_started_outside_the_runner(self):
         """The only process starts in the harness: Runner.run, and the attest
@@ -3042,9 +3439,6 @@ class ToolSwapControlTests(unittest.TestCase):
         fake = self.root / "fake"
         fake.write_text("#!/bin/sh\n")
         fake.chmod(0o755)
-        # A copy written just now: wait until its change time is in the past
-        # by more than a clock tick, as for any tool.
-        harness.time.sleep(0.1)
         self.context = harness.prepare_context(argparse.Namespace(
             ocorec=str(self.tool), interpreter=str(fake), clang=str(fake), ld_lld=str(fake),
             qemu_aarch64=None, qemu_riscv64=None, llvm_library=str(fake),
@@ -3073,25 +3467,47 @@ class ToolSwapControlTests(unittest.TestCase):
     def stand_in_ran(self):
         return self.log.is_file() and self.log.read_text() != ""
 
-    def test_b_a_tool_rewritten_in_place_and_put_back(self):
+    def test_b_a_tool_someone_asks_to_write_is_refused_from_then_on(self):
         harness.identities(self.context)
-        status = os.stat(self.tool)
-        with open(self.tool, "r+b") as handle:
-            handle.truncate(0)
-            handle.write(self.stand_in)
-        refused, _ = self.run_tool()
-        with open(self.tool, "r+b") as handle:
-            handle.truncate(0)
-            handle.write(self.original)
-        os.utime(self.tool, ns=(status.st_atime_ns, status.st_mtime_ns))
+        # Hashed and leased: a writer is not let in, and the lease is broken.
+        with self.assertRaises(BlockingIOError):
+            os.close(os.open(self.tool, os.O_RDWR | os.O_NONBLOCK))
         self.assertEqual(self.tool.read_bytes(), self.original)
+        refused, _ = self.run_tool()
         refused_after, _ = self.run_tool()
         self.assertFalse(self.stand_in_ran(), "the stand-in ran")
-        self.assertTrue(refused, "the rewritten tool was executed")
-        self.assertTrue(refused_after, "a tool rewritten and put back was executed again")
+        self.assertTrue(refused, "a tool someone asked to write was executed")
+        self.assertTrue(refused_after, "it was executed at the second try")
         # The end-of-run check sees it as well (a run would be red).
-        with self.assertRaises(harness.HarnessError):
+        with self.assertRaises(harness.HarnessError) as caught:
             harness.process_tools(self.context).get("ocorec").final_check()
+        self.assertEqual(caught.exception.reason, "tool-opened-for-writing")
+
+    def test_b2_a_tool_mapped_for_writing_before_the_run_is_never_executed(self):
+        """The second reviewer's attack in the one form a lease leaves it:
+        the writable mapping exists before the run opens the tool. The run
+        cannot lease the tool and never executes it, whatever the mapping
+        writes and puts back."""
+        fd = os.open(self.tool, os.O_RDWR)
+        mapping = mmap.mmap(fd, 0, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE)
+        os.close(fd)
+        try:
+            harness.identities(self.context)
+            problems = dict(harness.process_tools(self.context).problems)
+            stand_in = self.stand_in + b"\n" + b"#" * (
+                len(self.original) - len(self.stand_in) - 2) + b"\n"
+            mapping[:] = stand_in
+            refused, _ = self.run_tool()
+            mapping[:] = self.original
+            refused_after, _ = self.run_tool()
+        finally:
+            mapping.close()
+        self.assertEqual(self.tool.read_bytes(), self.original)
+        self.assertFalse(self.stand_in_ran(), "the stand-in ran")
+        self.assertTrue(refused, "a tool mapped for writing was executed")
+        self.assertTrue(refused_after, "it was executed once its bytes were put back")
+        self.assertEqual(problems, {"ocorec": "tool-not-leasable: ocorec (EAGAIN): its user "
+                                              "could write it and no read lease was granted"})
 
     def test_c_another_file_renamed_over_the_tool_and_back(self):
         harness.identities(self.context)
@@ -3151,6 +3567,28 @@ if CONFIG["kind"] == "emulator-symlink" and multiprocessing.parent_process() is 
         # Hashed: now point the emulator's link at the stand-in.
         os.symlink(CONFIG["stand_in"], CONFIG["link"] + ".new")
         os.replace(CONFIG["link"] + ".new", CONFIG["link"])
+        return out
+    h.identities = identities
+
+def start_writer(context):
+    """Another process now does what the second review did: it opens the
+    emulator for writing, maps it and writes a stand-in of the same size
+    through the mapping. Returns once the kernel has marked this process's
+    lease on the emulator (the writer itself is held back)."""
+    import subprocess, time
+    subprocess.Popen([sys.executable, "-I", CONFIG["writer"], CONFIG["tool"],
+                      CONFIG["stand_in"], CONFIG["notes"]], start_new_session=True)
+    item = h.process_tools(context).files["qemu-aarch64"]
+    deadline = time.monotonic() + 30
+    while h.lease_held(item.fd) and time.monotonic() < deadline:
+        time.sleep(0.005)
+
+if CONFIG["kind"] == "tool-mapped-after-hashing" and multiprocessing.parent_process() is None:
+    hashed_identities = h.identities
+    def identities(context):
+        out = hashed_identities(context)
+        # Hashed and leased by the main process; no worker exists yet.
+        start_writer(context)
         return out
     h.identities = identities
 
@@ -3214,6 +3652,12 @@ def run(self, argv, cwd, *args, **kwargs):
             with open(os.path.join(base, "module.native.json"), "wb") as handle:
                 handle.write(SAVED.pop(base))
             log("module restored after attest read it in %s" % base)
+    if CONFIG["kind"] == "tool-mapped-at-use" and "./mir.exe" in shown \
+            and "/modules/aarch64/" in cwd and not DONE:
+        # A worker is about to run the bound executable under the emulator
+        # it hashed and leased when it started.
+        DONE.add(cwd)
+        start_writer(self.context)
     lane = CONFIG.get("lane", "x86_64")
     if CONFIG["kind"] == "executable-replaced" and "./mir.exe" in shown \
             and "/modules/%s/" % lane in cwd and cwd not in DONE:
@@ -3256,6 +3700,26 @@ h.Runner.run = run
 
 if __name__ == "__main__":
     sys.exit(h.main(CONFIG["argv"]))
+'''
+
+# The other process of control (f): it opens the tool for writing (the kernel
+# holds it back while a process of the run holds a lease), writes a stand-in
+# of the tool's size through a shared mapping and notes how long it waited.
+WRITER_SCRIPT = r'''
+import json, mmap, os, sys, time
+tool, stand_in, notes = sys.argv[1:4]
+with open(stand_in, "rb") as handle:
+    script = handle.read()
+started = time.monotonic()
+fd = os.open(tool, os.O_RDWR)
+waited = time.monotonic() - started
+size = os.fstat(fd).st_size
+mapping = mmap.mmap(fd, 0, mmap.MAP_SHARED, mmap.PROT_READ | mmap.PROT_WRITE)
+mapping[:] = script + b"\n" + b"#" * (size - len(script) - 2) + b"\n"
+mapping.close()
+os.close(fd)
+with open(notes, "w") as handle:
+    json.dump({"held_back_seconds": round(waited, 3), "wrote": True}, handle)
 '''
 
 # The reviewer's stand-in for qemu-aarch64 (adapted only in its paths): it
@@ -3344,6 +3808,71 @@ class SwapRunControlTests(unittest.TestCase):
         named = [f for f in result["report"]["failures"]
                  if f.startswith("tool boundary: ") and "qemu-aarch64" in f]
         self.assertTrue(named, result["report"]["failures"])
+
+    def mapped_run(self, kind):
+        """A run during which another process opens the hashed emulator for
+        writing and writes a stand-in of the same size through a shared
+        mapping (the second reviewer's attack), started at the point `kind`
+        names. The kernel holds that process back while a process of the run
+        holds its lease, so the stand-in reaches the file only when the run
+        has let go of it. Returns the run and the emulator's failures."""
+        tool = self.root / "swap" / "qemu-aarch64"
+        tool.parent.mkdir()
+        shutil.copyfile(self.tools["qemu-aarch64"], tool)
+        tool.chmod(0o755)
+        original = tool.read_bytes()
+        stand_in = self.root / "qemu-aarch64-stand-in"
+        stand_in.write_text(EMULATOR_STAND_IN % {"real": self.tools["qemu-aarch64"],
+                                                 "log": self.root / "swap.log"})
+        writer = self.root / "writer.py"
+        writer.write_text(WRITER_SCRIPT)
+        notes = self.root / "writer.json"
+        result = swap_run(self.tools, kind, self.root,
+                          {"tool": str(tool), "stand_in": str(stand_in), "writer": str(writer),
+                           "notes": str(notes)}, replace={"qemu-aarch64": str(tool)})
+        self.assert_not_green(result)
+        report = result["report"]
+        self.assertEqual(report["boundary"]["end_of_run"]["qemu-aarch64"],
+                         "tool-opened-for-writing: qemu-aarch64 (end of run)")
+        self.assertIn("qemu-aarch64", report["boundary"]["read_leases"]["held_on"])
+        # The writer was real: it was let in once the run had ended, and the
+        # file holds the stand-in now. Nothing ran it.
+        deadline = harness.time.monotonic() + 120
+        while not notes.is_file() and harness.time.monotonic() < deadline:
+            harness.time.sleep(0.05)
+        self.assertTrue(notes.is_file(), "the writer never got in: " + result["stderr"])
+        harness.time.sleep(0.2)
+        self.assertIs(json.loads(notes.read_text())["wrote"], True)
+        written = tool.read_bytes()
+        self.assertEqual(len(written), len(original))
+        self.assertTrue(written.startswith(stand_in.read_bytes()))
+        self.assertEqual((self.root / "swap.log").read_text(), "", "the stand-in emulator ran")
+        return result, [f for f in report["failures"] if "qemu-aarch64" in f]
+
+    def test_f_the_emulator_written_through_a_mapping_right_after_it_was_hashed(self):
+        result, named = self.mapped_run("tool-mapped-after-hashing")
+        # The main process meets the broken lease before its next execution
+        # and ends the run there: no module ran.
+        self.assertEqual([f for f in named if f.startswith("tool boundary: ")], [
+            "tool boundary: tool-opened-for-writing: qemu-aarch64 (before ocorec)",
+            "tool boundary: tool-opened-for-writing: qemu-aarch64 (end of run)"])
+        self.assertEqual(result["report"]["boundary"]["violations"], [
+            "tool-opened-for-writing: qemu-aarch64 (before ocorec)",
+            "tool-opened-for-writing: qemu-aarch64 (end of run)"])
+        self.assertEqual(result["records"], {})
+
+    def test_g_the_emulator_written_through_a_mapping_when_a_worker_is_about_to_run_it(self):
+        result, named = self.mapped_run("tool-mapped-at-use")
+        # The worker that was about to run the emulator refuses to: its
+        # module fails closed, and no vector ran on that lane.
+        module = "aarch64/1-arith/%s: harness error: tool-opened-for-writing: qemu-aarch64 " \
+                 "(before qemu-aarch64)" % SWAP_ONLY
+        self.assertIn(module, named)
+        self.assertIn("tool boundary: tool-opened-for-writing: qemu-aarch64 "
+                      "(before qemu-aarch64)", named)
+        record = result["records"].get(("aarch64", "1-arith", SWAP_ONLY)) or {}
+        for leg in (record.get("legs") or {}).values():
+            self.assertFalse(leg.get("executed_values"), record)
 
     def test_e_the_bound_executable_replaced_on_disk_before_it_runs(self):
         result = swap_run(self.tools, "executable-replaced", self.root, {"lane": "x86_64"})
