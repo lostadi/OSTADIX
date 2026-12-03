@@ -423,8 +423,11 @@
   nested typed expressions and calls; result payload to 768 KiB and 56
   levels; connect/handshake to 10 seconds; and I/O to 60 seconds by default.
   The nesting limits stop a peer's source or frame from overflowing the stack
-  while it is parsed or read. No measured input shape's cost for each byte
-  kept rising above 1 MiB, in processor time on one machine; parsing has no
+  while it is parsed or read. No measured input shape was found whose cost
+  for each byte goes on rising with its size, in processor time on one
+  machine: the shapes whose cost rose by half or more up to 1 MiB were
+  measured to 8 MiB, where one seemed to rise as much again and did not when
+  measured again, and the others rose by at most 22 per cent. Parsing has no
   deadline of its own. The limits do not stop a program the node then runs
   from aborting it with a much deeper returned value or with recursive
   evaluation callbacks; those paths are open.

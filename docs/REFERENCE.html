@@ -3438,8 +3438,10 @@ source positions along one long line, and escaping literal text for the linker
 and the fabric coordinator, grew the same way and are changed in the same way.
 Of the author&#39;s 1,750 shapes and a reviewer&#39;s 189, measured at 1 MiB with the
 parser as it stands, an optimised build parsed the slowest in 0.44 s of
-processor time, and in 0.79 s when recording source positions; no shape&#39;s cost
-for each byte was found to keep rising above 1 MiB. The
+processor time, and in 0.79 s when recording source positions. The shapes
+whose cost for each byte rose by half or more between 64 KiB and 1 MiB were
+measured on to 8 MiB: one seemed to rise as much again and did not when
+measured again, and the others rose by at most 22 per cent. The
 <a href="../evidence/parser-linear-scans-20261202/README.md">measurements</a> say what
 that does and does not establish. Parsing has no time limit of its own;
 whatever limits the size of the source is what bounds it.</p>

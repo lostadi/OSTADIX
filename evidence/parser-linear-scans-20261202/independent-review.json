@@ -2,7 +2,7 @@
  "schema": "ostadix.independent-review/v1",
  "recorded": "2026-12-02",
  "subject": "The change to crates/ostadix-api/src/parser.rs that stops the O parser and the literal escaper rereading a word or an attribute list from each of its bytes, its tests, and the claims written about it in the changelog, the reference, the hosted placement document, the claims inventory and the evidence directory.",
- "how": "Each round used separate reviewer sessions with different instructions and opposite aims. Each reviewer was given the worktree, the probe binaries with their SHA-256 and the author's generators, and was told nothing about whether the change was correct. In the first two rounds each was asked to confirm first, by timing a 40,000-letter word, that the before and after probes are different parsers. The reviewers ran under limits the author set (three processes, low priority, and an address-space limit: 3 GB in round 1, which turned out too small to build the crate's own tests, and 8 GB for builds from round 2). Findings, evidence and suggested fixes are the reviewers' words. Paths of the machine they ran on are replaced by a description of the place, and nothing else in their words is changed. The resolutions and the reading of each report are the author's.",
+ "how": "Each round used separate reviewer sessions with different instructions and opposite aims. Each reviewer was given the worktree, the probe binaries with their SHA-256 and the author's generators, and was told nothing about whether the change was correct. In the first two rounds each was asked to confirm first, by timing a 40,000-letter word, that the before and after probes are different parsers. The reviewers ran under limits the author set (three processes, low priority, and an address-space limit: 3 GB in round 1, which turned out too small to build the crate's own tests, and 8 GB for builds from round 2). Findings, evidence and suggested fixes are the reviewers' words. Paths of the machine they ran on are replaced by a description of the place, and in one sentence a list of that machine's directory and user names by a description of it; nothing else in their words is changed. Each reviewer's list of what it tried is joined into one line for each thing tried. The resolutions and the reading of each report are the author's.",
  "rounds": [
   {
    "round": 1,
@@ -453,7 +453,7 @@
     {
      "lens": "a statement the retained evidence does not support, and a place where the record of the first review departs from what was reported",
      "author_reading_of_the_report": "the record of round 1 and several reworded statements need correcting before merge",
-     "summary": "Role: claims. Most figures in the reworked README and measurements.json re-derive exactly from the retained timings-*.jsonl files when cost per byte is computed from each source's actual byte count. Under that rule, every growing count, highest cost and slowest reading in measurements.json matched. The four bundle totals also match, and 3 of the 5 small bundles plus one 32 KiB bundle re-digest to 0 differences. My probe readings were within 0.1-20% of the written ones at load 2-6.\n\nThe serious problems are in the review record and in a few of the reworded documents:\n\n(1) Committed at 17:09:38, before this round began, independent-review.json says the rework was reviewed: \"...changed in response, and a second round reviewed that\" and \"Round 2 was given a larger limit\". This contradicts the README and commit 9b860624, which say round 2 had not been made.\n\n(2) Several resolutions describe text the tree does not contain:\n- The resolution of the 0.94 s finding says the documents no longer cite one reading as the slowest shape and that the README gives the first and repeated readings. REFERENCE and HOSTED_PLACEMENT cite \"the slowest in 0.39 s\", and the README has no 0.94 s.\n- The resolution says the changelog gives the number of sources compared. It gives none.\n- REFERENCE still says \"and so reads each once\", the wording commit 7469e166 says it removed.\n- README says \"the reviewer's defects were added to the planted set\". Only 11 of 28 rows came from the reviewer or were prompted by one. 10 of the reviewer's 20 mutants (R04-R07, R09, R12-R14, R17, R19) were never re-run against the rewritten tests.\n\n(3) The old optimised parser parses 1 MiB of `O{` in 202 s of processor time, which is under 300 s. README (\"did not finish 1 MiB of O{ in 300 seconds\"), REFERENCE (\"1 MiB of either did not finish parsing in five minutes\", no build named) and commit 5c4d1d27 are therefore wrong or ambiguous for the optimised build. The 300 s limit timed parse, origins and escape together.\n\n(4) HOSTED_PLACEMENT's \"slowest 0.39 s\" leaves out slower shapes the same evidence retains. review/4 takes 0.44 s to parse at 1 MiB; I measured 0.434 s. The first round's expr-O took 0.65 s. The fabric paths use parse_with_origins, where review/2 takes 0.79 s. REFERENCE's \"182 further shapes ... under a second\" does not say they ran on the first version of the change.\n\nThe record copies every first-round finding with its severity unchanged. It drops all 11 suggested fixes. Its only other changes are scratch paths replaced by a placeholder, one of which left \"sha256sum in )\".\n\nI tied the new2 probes to HEAD as far as the files allow:\n- Every tracked file of crates/ostadix-api, plus Cargo.toml and Cargo.lock, in the build copy the build copy is byte-identical to HEAD.\n- Its parser.rs (sha256 837cd98a...) is older than both build logs.\n- Its example parse_probe.rs equals parse-probe.patch.\n- parse_probe-new2-debug contains the rework-only symbols parser::scan_while and parser::copied; neither old-debug nor new-debug does.\n- The release probe is tied only by the build log and the state of the copy; I did not rebuild it.\n\nHousekeeping: one of my Python runs with cwd in the worktree's evidence directory created a git-ignored __pycache__/shapes.cpython-314.pyc there at 17:11:42. I removed it; git status --ignored is clean again. A few small commands ran without nice or ulimit: probe \"stats\" calls, sha256sum, nm, and the Python recompute scripts.\n\nScratch is in the reviewer's scratch directory (recompute.py, cmp.py, the old-release O{ log, a copy of shapes.py and of the first-round slow reviewer's gen.py) and the reviewer's temporary directory.",
+     "summary": "Role: claims. Most figures in the reworked README and measurements.json re-derive exactly from the retained timings-*.jsonl files when cost per byte is computed from each source's actual byte count. Under that rule, every growing count, highest cost and slowest reading in measurements.json matched. The four bundle totals also match, and 3 of the 5 small bundles plus one 32 KiB bundle re-digest to 0 differences. My probe readings were within 0.1-20% of the written ones at load 2-6.\n\nThe serious problems are in the review record and in a few of the reworded documents:\n\n(1) Committed at 17:09:38, before this round began, independent-review.json says the rework was reviewed: \"...changed in response, and a second round reviewed that\" and \"Round 2 was given a larger limit\". This contradicts the README and commit 9b860624, which say round 2 had not been made.\n\n(2) Several resolutions describe text the tree does not contain:\n- The resolution of the 0.94 s finding says the documents no longer cite one reading as the slowest shape and that the README gives the first and repeated readings. REFERENCE and HOSTED_PLACEMENT cite \"the slowest in 0.39 s\", and the README has no 0.94 s.\n- The resolution says the changelog gives the number of sources compared. It gives none.\n- REFERENCE still says \"and so reads each once\", the wording commit 7469e166 says it removed.\n- README says \"the reviewer's defects were added to the planted set\". Only 11 of 28 rows came from the reviewer or were prompted by one. 10 of the reviewer's 20 mutants (R04-R07, R09, R12-R14, R17, R19) were never re-run against the rewritten tests.\n\n(3) The old optimised parser parses 1 MiB of `O{` in 202 s of processor time, which is under 300 s. README (\"did not finish 1 MiB of O{ in 300 seconds\"), REFERENCE (\"1 MiB of either did not finish parsing in five minutes\", no build named) and commit 5c4d1d27 are therefore wrong or ambiguous for the optimised build. The 300 s limit timed parse, origins and escape together.\n\n(4) HOSTED_PLACEMENT's \"slowest 0.39 s\" leaves out slower shapes the same evidence retains. review/4 takes 0.44 s to parse at 1 MiB; I measured 0.434 s. The first round's expr-O took 0.65 s. The fabric paths use parse_with_origins, where review/2 takes 0.79 s. REFERENCE's \"182 further shapes ... under a second\" does not say they ran on the first version of the change.\n\nThe record copies every first-round finding with its severity unchanged. It drops all 11 suggested fixes. Its only other changes are scratch paths replaced by a placeholder, one of which left \"sha256sum in )\".\n\nI tied the new2 probes to HEAD as far as the files allow:\n- Every tracked file of crates/ostadix-api, plus Cargo.toml and Cargo.lock, in the build copy is byte-identical to HEAD.\n- Its parser.rs (sha256 837cd98a...) is older than both build logs.\n- Its example parse_probe.rs equals parse-probe.patch.\n- parse_probe-new2-debug contains the rework-only symbols parser::scan_while and parser::copied; neither old-debug nor new-debug does.\n- The release probe is tied only by the build log and the state of the copy; I did not rebuild it.\n\nHousekeeping: one of my Python runs with cwd in the worktree's evidence directory created a git-ignored __pycache__/shapes.cpython-314.pyc there at 17:11:42. I removed it; git status --ignored is clean again. A few small commands ran without nice or ulimit: probe \"stats\" calls, sha256sum, nm, and the Python recompute scripts.\n\nScratch is in the reviewer's scratch directory (recompute.py, cmp.py, the old-release O{ log, a copy of shapes.py and of the first-round slow reviewer's gen.py) and the reviewer's temporary directory.",
      "tried": [
       "Checked the SHA-256 of all six probes in the probe directory | 6 | All six match the task's list. measurements.json's probe_sha256 lists old-debug/old-release and new2-debug/new2-release (def0e825..., 252a89c0...).",
       "Timed a word of 40,000 'a' (best of 5, processor time, nice 19, load 3.0-3.1) | 4 probes | new2-release: parse 6.79 ms, origins 7.09 ms, escape 0.375 ms (written 6.78/7.03/0.38). old-release: 902 ms parse (written 889, +1.5%). new2-debug: 88.0 ms (written 87.4, +0.8%). old-debug, best of 1 at load 3.1-4.0: 12.12 s parse (written 11.55, +5%). old and new2 are different parsers.",
@@ -540,7 +540,8 @@
        "evidence": "the reviewer's scratch directory/old-release-O{-1MiB.txt: 'bytes 1048576 parse_ns 202155922826 origins_ns 206207831938 escape_ns 117714722269'; user 526.02 s; load 2.1 to 6.0. largest.py measure(): one subprocess, timeout=300.",
        "suggested_fix": "Say 'the old optimised parser took 202 s to parse 1 MiB of O{ (about 3.4 minutes)', or limit the 'five minutes' statement to the unoptimised build. Say what the 300 s limit covered.",
        "resolution": {
-        "text": "Corrected by measuring. The optimised parser before the change was run to the end on both sources, one run each: 616 s to parse 1 MiB of one word and 219 s to parse 1 MiB of `O{`. The README, the reference and the changelog give those figures; the README says that the 300-second limit covered the three entry points together and names the earlier commit message as wrong for `O{`.",
+        "text": "Corrected by measuring. The optimised parser before the change was run to the end on both sources, one run each: 616 s to parse 1 MiB of one word and 219 s to parse 1 MiB of `O{`. The README gives both figures; the reference and the changelog give the word's, as about 10 minutes. The README says that the 300-second limit covered the three entry points together and names the earlier commit message as wrong for `O{`.",
+        "reworded_after": "round 3, the reading of what is written, finding 2",
         "now_reads": [
          {
           "file": "evidence/parser-linear-scans-20261202/README.md",
@@ -660,11 +661,11 @@
        "evidence": "measurements.json after_optimised_growing_shapes_again: shapes_growing_in_any_entry_point 48. README: 'Why some rise between 64 KiB and 1 MiB was not measured'.",
        "suggested_fix": "Say 'no measured shape's cost per byte kept rising above 1 MiB', and name the processor-time basis.",
        "resolution": {
-        "text": "Fixed. The claims inventory now says that no measured shape's cost for each byte kept rising above 1 MiB, in processor time on one machine.",
+        "text": "Fixed. The claims inventory now says that no measured shape was found whose cost for each byte goes on rising with its size, in processor time on one machine, and what was measured past 1 MiB.",
         "now_reads": [
          {
           "file": "docs/CLAIMS.md",
-          "text": "kept rising above 1 MiB, in processor time on one machine"
+          "text": "goes on rising with its size, in processor time on one machine"
          }
         ]
        }
@@ -677,7 +678,8 @@
        "evidence": "recompute.py output: before_unoptimised 'sizes' origins 232, escape 310, any 335; 'bytes' 236/311/338. scaling.py per_byte(): row[key] / row['size'].",
        "suggested_fix": "Make scaling.py divide by actual bytes, or state the divisor in growing_rule. Say that only the fastest of each set of runs is kept.",
        "resolution": {
-        "text": "Fixed. `scaling.py` now divides by the length of the source as built, as the assembled record always did; the rule in `measurements.json` states the divisor; and the README says that only the fastest run at each size is kept. For every run after the change the two divisors give the same counts; for the run before the change they give 335 and 338.",
+        "text": "Fixed. `scaling.py` now divides by the length of the source as built, as the assembled record always did; the rule in `measurements.json` states the divisor; and the README says that only the fastest run at each size is kept. The two divisors give the same counts for every run of the author's shapes after the change. For the run before the change they give 335 and 338, and for two runs of the reviewer's shapes 20 and 21, and 6 and 8.",
+        "reworded_after": "round 3, the reading of what is written, finding 1",
         "now_reads": [
          {
           "file": "evidence/parser-linear-scans-20261202/scaling.py",
@@ -727,7 +729,10 @@
        "detail": "All 16 first-round findings are in independent-review.json with title, severity, detail and evidence unchanged, apart from path redaction. All 11 suggested_fix fields are dropped. Among them are the slow reviewer's fixes for the two older costs (cache owns_quoted_syntax by canonical name; record a placeholder origin instead of Vec::insert), which were not adopted, and the claims reviewer's 'Say in the README which planted defects are reachable through the public entry points', which the README only partly does. Path redaction left 'All four match (sha256sum in )'. The 'verdict' fields are the author's wording, not the reviewers'.",
        "evidence": "cmp.py: 'suggested_fix in record: False' for every finding; tried[0] of the claims reviewer differs only by the redacted path.",
        "suggested_fix": "Keep the suggested_fix text, and the resolution's reason for not adopting each fix.",
-       "resolution": "Fixed. Every suggested fix is kept beside its finding, the path replacement no longer leaves a gap, and the field that held the author's reading of each report is named as that. Where a suggested fix was not adopted, the resolution says so."
+       "resolution": {
+        "text": "Fixed. Every suggested fix is kept beside its finding, the path replacement leaves neither a gap nor a doubled phrase, and the field that held the author's reading of each report is named as that. Where a suggested fix was not adopted, the resolution says so.",
+        "reworded_after": "round 3, the reading of what is written, finding 4"
+       }
       },
       {
        "number": 18,
@@ -776,10 +781,10 @@
    "round": 3,
    "reviewed": {
     "base": "945bd290",
-    "head": "9dde44ea",
-    "state": "the tests added after round 2: the time test in its first form, the further counts, the tightened window and the eight scattered orders"
+    "head": "9dde44ea for the tests, then 08ffed2f for what is written",
+    "state": "the tests added after round 2 (the time test in its first form, the further counts, the tightened window and the eight scattered orders), and then the documents, the evidence directory and this record as they stood in commit 08ffed2f"
    },
-   "outcome": "The reviewer found the code outside the tests unchanged since round 2, and could not make the time test fail without a defect under any condition it tried. It found three steeply quadratic defects that the time test missed for want of an entry point, a closer and a shape, and that the limit the test was said to have was too narrow. The test was widened and its limit restated; the code outside the tests was not changed. (The report's summary speaks of fifteen defects of the reviewer's own and four that fail the time test; its list has sixteen and five.)",
+   "outcome": "The reviewer found the code outside the tests unchanged since round 2, and could not make the time test fail without a defect under any condition it tried. It found three steeply quadratic defects that the time test missed for want of an entry point, a closer and a shape, and that the limit the test was said to have was too narrow. The test was widened and its limit restated; the code outside the tests was not changed. (The report's summary speaks of fifteen defects of the reviewer's own and four that fail the time test, where its list has sixteen and five, and of 129 runs of the time test, where its result files have 99.) A second reviewer then read what is written at commit 08ffed2f. It recomputed the figures from the retained files and found them as written. It found statements broader than what was measured, three resolutions that did not describe the tree or the data, raw outputs kept only outside the tree, and limits missing from the README's list. Those were answered by rewording and by retaining the outputs; nothing in the code or its tests was changed.",
    "reviewers": [
     {
      "lens": "a way to make the time test fail with no defect, a defect the tests as changed after round 2 still miss, and any change outside the tests",
@@ -951,7 +956,7 @@
        "detail": "In 129 time-test runs on the unchanged tree, none failed: 40 alone, 6 whole-filter, 25 under heavy load, 10 sharing a CPU, 10 with a memory loop on the hyperthread sibling, and 8 with a simulated coarse clock. Ratios ranged from 30 to 57.9 against a bound of 192. This agrees with the author's numbers (33–49). The largest ratio came from the sibling-memory condition, which the author did not try, and stayed well inside the bound. Two observations: the bound is not tight; and in a release build each clock_gettime(CLOCK_THREAD_CPUTIME_ID) call is a system call charged to the small reading, which makes ratios smaller and lowers sensitivity rather than causing false failures (reasoned, not measured).",
        "evidence": "results-alone.txt, results-filter.txt, results-heavy.txt, results-taskset-shared.txt, results-taskset-sibling-mem.txt, results-coarse.txt and dump.txt in the reviewer's scratch directory",
        "resolution": {
-        "text": "Nothing to resolve in the finding. Two things the reviewer listed as not checked were acted on. The test is now built on Linux only: the clock it reads is not defined for every Unix target, and its room was measured nowhere else. And the test as widened in answer to this review was measured for room again by the author, under the conditions the author had used before; the reviewer's 129 runs are of the form in commit `9dde44ea`, and the README says so.",
+        "text": "Nothing to resolve in the finding. Two things the reviewer listed as not checked were acted on. The test is now built on Linux only: the clock it reads is not defined for every Unix target, and its room was measured nowhere else. And the test as widened in answer to this review was measured for room again by the author, under the conditions the author had used before; the reviewer's runs are of the form in commit `9dde44ea`, and the README says so.",
         "now_reads": [
          {
           "file": "crates/ostadix-api/src/parser.rs",
@@ -976,6 +981,246 @@
       "The quiet-machine condition: the 'alone' runs had load average 5–6 from other jobs. The sibling-memory runs had no busy loops alongside.",
       "The author's figures for the wall-clock variant (4 failures in 60 runs at five readings, none in 120 at twelve) were not reproduced."
      ]
+    },
+    {
+     "lens": "a statement at commit 08ffed2f that the retained evidence does not support, and a place where the record departs from what the reviewers reported or from the tree",
+     "author_reading_of_the_report": "the figures hold against the retained files; several statements were broader than what was measured, three resolutions were inaccurate, and some raw outputs and the runs in continuous integration were not retained",
+     "summary": "I reviewed what is written at HEAD 08ffed2f of the worktree, reading it from a private `git archive` copy in the reviewer's scratch directory/head. My scripts are in .../claims/work. Nothing in the worktree was changed.\n\nPart A. The round 2 and round 3 findings are all in the record, in the reviewers' order, with severity, title, detail, evidence and suggested fix unchanged. The only edits are replaced machine paths, attempts flattened to \"what | how_many | result\" strings, and an added number. Nothing is merged, dropped or softened in the findings themselves. Every `now_reads` quote exists exactly once at HEAD once whitespace is normalised. The non-test part of parser.rs is the same at 9b860624, 9dde44ea, 4cea660d and HEAD. Four problems remain:\n- One round 2 resolution is contradicted by the retained data: the two divisors do not give the same counts in every run after the change.\n- Another resolution says the changelog and the reference give 616 s and 219 s. Neither file contains either number.\n- The path replacement left a new redaction artifact, although a resolution says it no longer leaves one.\n- The README repeats the third reviewer's \"129 runs\", but the reviewer's own breakdown adds up to 99.\n\nPart B. Almost every figure I re-derived from the retained files matches, to the written rounding:\n- the growing counts in every timings file (338/17/77/48/1/0; 23/21/0; memory kept 1 and 8);\n- the highest costs and slowest readings;\n- 0.44/0.79/0.04 s at 1 MiB;\n- the family counts 1,722, 184 and 32;\n- the planted table: 69 = 17+22+12+15+3, with 59 noticed, 2 equivalent, 8 unnoticed, 11 noticed by the time test alone and 8 marked †;\n- the time-test ranges;\n- the memory figures;\n- the 1 MiB figures for the parser before the change.\n\nWhat I found:\n- Some claims are worded more broadly than measured: \"no shape kept rising above 1 MiB\", \"measured alone\", and the commit message's \"the step goes away\".\n- The CI run IDs have no retained evidence.\n- The README's list of superseded statements leaves some out, including 9dde44ea's \"Unix only\" and 9b860624's \"28 ... notice 26\".\n- The README and commit message 08ffed2f state the planted defects' outcome as fact. planted-defects.txt is a copy of the author's run output. I did not repeat that run.\n- Several raw outputs exist only in the author's results directory, not in the tree.\n\nNothing written claims that the post-round-2 changes were reviewed by more people than reviewed them. Every file the README names exists. No file in the evidence directory contains a path of the machine it was made on.\n\nMy own probe timings came within 1 to 11% of the written figures (table under \"probes timed\" below).\n\nPart C. The README's list of what is not established leaves out four things:\n- Only 87 shapes were measured beyond 1 MiB, chosen by the 1.5× rule.\n- The time test's behaviour in an optimised build is unknown: it could not be built there under an 8 GB limit, and CI does not run it optimised.\n- The quadratic cost of the uncaught defects was shown only up to 256 KiB.\n- The new figures (the 189-shape timings, the memory runs, the 1 MiB runs of the parser before the change, and the time test's room) have no independent re-measurement.",
+     "tried": [
+      "Compared rounds[1] and rounds[2] of independent-review.json at HEAD, field by field, with the type:result objects in round2-reports.jsonl (review2:code, review2:claims) and round3-tests-reports.jsonl (review3:tests): summary, attempts/tried, not_checked, and each finding's severity, title, detail, evidence and suggested_fix (scripts in .../claims/work/cmp3.py) | 3 reports, 34 findings | Same count and order (7, 18, 9) and the same severity, title, detail and suggested_fix. The evidence, summary, attempts and not_checked differ only where paths were replaced. Attempts were reformatted from objects to 'what | how_many | result' strings. One replacement produces a doubled phrase (see findings). The '/tmp' mention in review2:code's not_checked is kept (it is generic).",
+      "Checked every now_reads quote in every round's resolutions against the files at HEAD, whitespace-normalised | all quotes in 3 rounds | Each is present exactly once ('sha256' in rebuilt-probes.txt is present 9 times, as intended). Without normalisation, 14 quotes miss because of Markdown line wrapping.",
+      "Hashed the non-test part of parser.rs (up to '#[cfg(test)]\\nmod tests') at 9b860624, 9dde44ea, 4cea660d and HEAD; git diff --stat 4cea660d HEAD -- crates/ | 4 commits | The same sha256 prefix ef3c21db71231fbd at all four. HEAD changes no file under crates/ after 4cea660d. parser.rs.good4, the base of the planted-defect run, equals 4cea660d's parser.rs (fddf27e8…).",
+      "Recomputed the growing counts, highest ns per byte and slowest readings from every timings-*.jsonl using growing_rule (work/recompute.py) | 12 files | All match measurements.json and the README: 338/17/77/48/1/0, 0 (review), 23/21/0, 1 and 8 with memory kept. Parse at 1 MiB: the maximum is 439.9 ms (review/4 = reviewer/expr-c-in-O). With origins: 786.4 ms (review/2 = reviewer/letnest127-splice). Escape: 39.6 ms (quote/37). Highest cost for one byte: 408.3 ns (author's shapes) and 744.0 ns (reviewer's).",
+      "Regenerated all shapes at 1 MiB with shapes.py and reviewer_shapes.py and hashed them (work/fam.py) | 1,750 + 189 + 7 | 1,722 distinct author sources and 184 distinct reviewer sources, 32 of them shared. Of the seven review shapes, five equal reviewer shapes: letnest127-dollar, -dollarnl, -splice, expr-c-in-O and expr-c. review/3 and review/6 are new.",
+      "Recounted planted defects with 'mutate.py LIST' and planted-defects.txt; checked that planted-defects.txt equals the author's mutants.txt | 69 rows | Origins 17 author, 22 reviewer (R01–R21 without R16, R01 and R03 in two forms), 12 second reviewer, 15 third reviewer (D4 is R01), 3 prompted. Outcomes: 59 noticed, 2 equivalent, 8 unnoticed. 11 are noticed by the time test alone, 8 are † (a work test unfinished), and 7 are COUNT_ONLY. EXPECTED agrees with every outcome. The file is byte-identical to ci-results/parse-time/mutants.txt.",
+      "Parsed the sections of time-test-ratios.txt for runs, minimum, maximum and failures | 10 sections | As it stands: alone 60 runs, 35.0–51.0; whole set 20, 36.1–55.6; loaded 20, 35.9–47.9; wall clock 60, 95.1–170.2, 0 failures. Earlier five-reading form: wall clock 56 passes plus 4 panics, thread clock 60 with 0 failures. The README's ranges take the floor of the minimum and the ceiling of the maximum ('35', '171'); I found no contradiction.",
+      "Checked memory-step.txt and memory-peak.txt against the README | 2 files | $a: 23.9/24.4/47.2/48.1 (allocator's own settings) and 23.9/24.7/25.6/44.5 (memory kept). letnest127 with origins: 221.8/226.5/444.8/460.6 and 216.7/223.4/435.0/459.4. Peak 57,708 KiB = 56.4 MiB before and 58,088 KiB = 56.7 MiB after, both the minimum of three runs. All as written.",
+      "Re-applied the old divisor (nominal size; 9b860624:scaling.py line 68 divides by row['size']) to every run | 12 runs | before_unoptimised 338 vs 335, as written. reviewer_shapes_growing_again 21 vs 20, and reviewer_shapes_growing_with_memory_kept 8 vs 6. That contradicts the resolution's 'for every run after the change the two divisors give the same counts'.",
+      "Counted the shapes whose cost rose at every step from 1 MiB upwards, without the 1.5x factor | 4 files, 87 shapes | 16 of 48 (author's), 8 of 21 (reviewer's), 0 of 7 (review) and 4 of 11 (one-shape run) rose at every step. The largest such rise was 1.22 (lines-crlf-dollar, with origins); unclosed-O/11 rose 2.21 in the 8 MiB run.",
+      "Read every commit message from 5c4d1d27 to 08ffed2f against the README's section 'Statements in earlier commit messages that no longer stand' | 9 messages | Omissions are listed under findings.",
+      "Grepped the evidence directory at HEAD for the directory and user names of the machine it was made on; checked every file name in the README | 27 files | No machine paths. Every named file exists; EARLIER.json and OUT.json are placeholders in usage lines.",
+      "Checked the resolutions against the tree: CHANGELOG, REFERENCE, HOSTED_PLACEMENT_V6, CLAIMS, the earlier evidence's item 4 note, the CountedTags comment, LONG_LISTS, the closers, the shuffle label and the Linux cfg; grepped the .html twins for 0.79 s and 66,344,762 | about 40 resolutions | All present apart from the exceptions listed under findings. The HTML twins carry the new figures.",
+      "Traced figures in the reports: 129 runs, 44–110, 34–56, 88 ms and 1.5 s, 57.5/3.75/4.5, 15 and 16 defects | 8 | '129' is the reviewer's own number, but its breakdown adds up to 99. The other figures match the reports.",
+      "Timed the probes: PROBE time FILE 3 for 'a'*40000 and 'O{'*65536 (128 KiB), parse_probe-old-release (14de4090…) and parse_probe-new2-release (252a89c0…), nice 19, ulimit -v 3 GB, load 0.35–0.60 | 4 runs of 3 repeats | 40,000-byte word, parse: new2 6.72 ms (written 6.78, -1%), old 834 ms (written 889, -6%). 128 KiB of O{: new2 9.26 ms (written 8.37, +11%), old 3,146 ms (written 2,867, one run, +10%). The two probes differ by about 120x and 340x."
+     ],
+     "findings": [
+      {
+       "number": 1,
+       "severity": "minor",
+       "title": "The record's resolution of round 2 claims finding 14 is contradicted by the retained timings",
+       "detail": "The resolution says: 'For every run after the change the two divisors give the same counts; for the run before the change they give 335 and 338.' The old divisor is the nominal size: 9b860624:evidence/parser-linear-scans-20261202/scaling.py line 68, `row[key] / row[\"size\"]`. With it, two runs made after the change give different counts. Both runs were made after round 2, so the sentence may predate them, but it stands in the HEAD record.",
+       "evidence": "work/compare-divisors (inline python over measurements.json 'scaling' and each run's timings file): 'reviewer_shapes_growing_again 21 20', 'reviewer_shapes_growing_with_memory_kept 8 6'; before_unoptimised 338 335; the other 9 runs equal.",
+       "suggested_fix": "Say that the divisors agree for the author's shapes and differ by one and two shapes in two of the reviewer-shape runs, or limit the sentence to the runs it was written about.",
+       "resolution": "Corrected. That resolution now says where the two divisors give the same counts and where they do not: 335 and 338 before the change, and 20 and 21, and 6 and 8, in two runs of the reviewer's shapes."
+      },
+      {
+       "number": 2,
+       "severity": "minor",
+       "title": "The resolution of round 2 claims finding 5 says the reference and the changelog give 616 s and 219 s; neither does",
+       "detail": "The resolution reads: 'The README, the reference and the changelog give those figures; the README says that the 300-second limit covered the three entry points together'. CHANGELOG.md and docs/REFERENCE.md give the word only, as 'about 10 minutes'. Neither file mentions 219 s or the O{ time; only the README gives both figures.",
+       "evidence": "grep -n '219\\|616' CHANGELOG.md docs/REFERENCE.md finds nothing. REFERENCE.md:3806-3807: 'an optimised build took about 10 minutes to parse 1 MiB of one word.' CHANGELOG: 'it needed about 10 minutes for 1 MiB of one word and now needs 0.17 s.'",
+       "suggested_fix": "Reword the resolution to 'The README gives both; the reference and the changelog give the word, as about 10 minutes', or add the O{ figure to the documents.",
+       "resolution": "Corrected. That resolution now says that the README gives both figures and that the reference and the changelog give the word's, as about 10 minutes."
+      },
+      {
+       "number": 3,
+       "severity": "minor",
+       "title": "The README repeats the third reviewer's '129 runs', but the reviewer's itemised runs add up to 99",
+       "detail": "The README says the reviewer ran the 9dde44ea form '129 times under conditions of its own' and 'could not make the time test fail without a defect, in 129 runs'. The reviewer's finding 9 itemises 40 alone, 6 whole filter, 25 heavy load, 10 sharing a CPU, 10 with a sibling memory loop and 8 with a coarse clock, which is 99. Its summary and attempts give the same counts; even adding the two D0 control runs gives 101. The record flags the report's 15/16 and 4/5 inconsistency in rounds[2].outcome but not this one, and the README states 129 as fact.",
+       "evidence": "round3-tests-reports.jsonl, finding 9 detail: 'In 129 time-test runs on the unchanged tree, none failed: 40 alone, 6 whole-filter, 25 under heavy load, 10 sharing a CPU, 10 with a memory loop on the hyperthread sibling, and 8 with a simulated coarse clock.' 40+6+25+10+10+8 = 99. README lines 417 and 634.",
+       "suggested_fix": "Write 'about 100 runs (the report says 129; its list adds up to 99)', and add the discrepancy to rounds[2].outcome next to the 15/16 note.",
+       "resolution": {
+        "text": "Corrected. The README says 99 runs under six conditions, and that the report says 129 where its result files have 99; the account of this round says so too.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "its result files have 99"
+         }
+        ]
+       }
+      },
+      {
+       "number": 4,
+       "severity": "note",
+       "title": "The path replacement left a new redaction artifact, although the record says it no longer does",
+       "detail": "The resolution of round 2 claims finding 17 says 'the path replacement no longer leaves a gap'. Replacing the build-copy path with 'the build copy' after the words 'in the build copy' produces doubled text in review2:claims' summary and in two of its attempts. The meaning is still recoverable. 'Paths ... replaced by a description of the place, and nothing else in their words is changed' holds otherwise; the only other difference is that attempts are now strings.",
+       "evidence": "independent-review.json rounds[1].reviewers[1].summary: '...plus Cargo.toml and Cargo.lock, in the build copy is byte-identical to HEAD.' tried: \"Built from the build copy: the build logs show 'Compiling ostadix-api v0.4.0 (the build copy/...)'\". Original: 'in the build copy (its path) is byte-identical'.",
+       "suggested_fix": "Replace the path with a phrase that reads after 'in the build copy', for example '(its directory)'.",
+       "resolution": "Fixed. Where a reviewer named a place and then gave its path, the replacement no longer says the place twice."
+      },
+      {
+       "number": 5,
+       "severity": "minor",
+       "title": "'No shape's cost for each byte was found to keep rising above 1 MiB' is broader than what was measured",
+       "detail": "Wording in REFERENCE.md, CLAIMS.md ('No measured input shape's cost for each byte kept rising above 1 MiB'), the README ('So no shape was found…') and the 08ffed2f message ('no shape's cost for each byte keeps rising from 1 to 8 MiB'):\n- Only 48 + 21 + 7 + 11 = 87 shapes were measured above 1 MiB, chosen because they grew by the 1.5x rule from 64 KiB to 1 MiB. The other 1,702 author shapes and 168 reviewer shapes were never timed above 1 MiB.\n- Read without the rule, 'kept rising' is literally true of many measured shapes: 28 of the 87 rose at every step, by 1.01 to 1.22.\n- The one shape that did grow by the rule from 1 to 8 MiB (unclosed-O/11, 44.4 to 98.3 ns per byte) was set aside on the strength of one further run.\nThe README states the rule; the reference, the claims inventory, the hosted placement document and the commit message do not.",
+       "evidence": "timings-after-optimised-to-8-MiB.jsonl: 16 of 48 rise at every step. timings-reviewer-shapes-to-8-MiB.jsonl: 8 of 21, including lines-crlf-dollar with origins 170.7, 198.3, 206.4, 208.2 (1.22). timings-after-optimised-one-shape.jsonl: 4 of 11. unclosed-O/11 parse 44.4, 52.6, 54.9, 98.3.",
+       "suggested_fix": "Say 'none of the 87 shapes measured from 1 to 8 MiB (those that grew by the stated rule below 1 MiB) grew by that rule, after one was measured again', and name the rule in the documents.",
+       "resolution": {
+        "text": "Reworded. The README says which 87 shapes were measured above 1 MiB, that one counted as growing there and did not when measured again, that 28 cost more at every step through some entry point, by at most 22 per cent that one aside, and that the shapes which did not count as growing below 1 MiB were not measured above it. The reference and the claims inventory name the rule and give that figure. The message of commit `08ffed2f` is listed among the statements that no longer stand.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "What was measured above 1 MiB is 87 shapes"
+         },
+         {
+          "file": "docs/CLAIMS.md",
+          "text": "the others rose by at most 22 per cent"
+         },
+         {
+          "file": "docs/REFERENCE.md",
+          "text": "the others rose by at most 22 per cent"
+         }
+        ]
+       }
+      },
+      {
+       "number": 6,
+       "severity": "note",
+       "title": "'Measured alone' describes a run of 11 shapes",
+       "detail": "The README says of unclosed-O/11: 'Measured alone, with 7 runs at each of 1, 2, 4, 8 and 16 MiB, it cost 87.2, 69.0, 46.1, 60.8 and 48.1'. The figures are right. The run, however, timed 11 shapes (unclosed-O/11 and unclosed-O/110 to /119), one probe at a time (probes_run_side_by_side 1). 'Alone' can be read as one shape.",
+       "evidence": "timings-after-optimised-one-shape.jsonl has 11 rows. measurements.json scaling.after_optimised_last_growing_shape_alone: shapes_measured 11, probes_run_side_by_side 1.",
+       "suggested_fix": "Say 'measured with one probe running at a time, among 11 shapes of that context'.",
+       "resolution": {
+        "text": "Reworded: measured again with one probe running at a time, together with ten other shapes of that context.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "together with 10 other shapes of that context"
+         }
+        ]
+       }
+      },
+      {
+       "number": 7,
+       "severity": "minor",
+       "title": "The 08ffed2f message and the README state the memory explanation more firmly than the data supports",
+       "detail": "The commit message says: 'The step in the cost of parsing goes away: it is the cost of fresh memory.' With memory kept, $a parses at 25.6 ns per byte at 1 MiB, but still at 44.5 at 4 MiB, against 48.1 with the allocator's own settings. The step therefore stays at 4 MiB. The README attributes the 4 MiB figure to glibc's 32 MiB mmap threshold, an explanation that was not measured (allocation sizes were not recorded). The README's 'That step is the cost of fresh memory' is likewise an inference from one shape at four sizes.",
+       "evidence": "memory-step.txt: 'dollar-dense 4194304 kept: bytes 4194304 parse_ns 186823988' (44.5 ns per byte) and 'default: parse_ns 201657265' (48.1).",
+       "suggested_fix": "Say the step went away up to 1 MiB with memory kept and remained at 4 MiB, which the 32 MiB threshold may explain (not measured).",
+       "resolution": {
+        "text": "Reworded. The README says that with memory kept the step is gone at 1 MiB and back at 4 MiB, that the 32 MiB threshold may be why and that allocation sizes were not recorded, and what the conclusion rests on. The commit message is listed among the statements that no longer stand.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the step is gone at 1 MiB and back at 4 MiB"
+         }
+        ]
+       }
+      },
+      {
+       "number": 8,
+       "severity": "minor",
+       "title": "The README's list of superseded commit-message statements leaves some out",
+       "detail": "Not named:\n- 9dde44ea says of the time test 'It exists on Unix only.' 4cea660d made it Linux only.\n- 9b860624 says 'The planted defects, now 28 with the reviewer's, are listed with the tests that notice 26 of them.' The set is now 69 with 59 noticed. The README's 9b860624 entry mentions only that 'the planted defects include the reviewer's'; 'now 69' is said under b3045ce0.\n- 9b860624 says 'One found no source the changed parser reads in more than linear time, among 182 further shapes' without saying those shapes were measured on the first version. Round 2 claims finding 8 raised exactly this about REFERENCE.\n- 08ffed2f's own message adds statements with the same problems as above: 'the step … goes away', 'no shape's cost … keeps rising from 1 to 8 MiB', 'every defect of the three reviewers' (there were six reviewer sessions, three of which planted defects) and 'on a quiet machine'.\nThe time-test-ratios.txt runs were not quiet: the load at start was 2.92/16.31/22.05, with one other process noted. The third reviewer's report also noted that the author's 'alone' runs were not quiet.",
+       "evidence": "git log 945bd290..HEAD messages; README section 'Statements in earlier commit messages that no longer stand'. time-test-ratios.txt line 2: 'start 21:55:01 load 2.92 16.31 22.05'; line 64: 'note: one other process, single-threaded, was running'.",
+       "suggested_fix": "Add the 9dde44ea 'Unix only' and the 9b860624 '28/26' and '182 shapes (first version)' items. Describe the runs as 'with one other process running', not 'quiet'.",
+       "resolution": {
+        "text": "Completed. The list now has the Unix-only statement of `9dde44ea`, the counts of 28 and 26 and the 182 shapes of `9b860624`, and six statements of `08ffed2f`. The README describes the runs in question as made with one other process busy on the machine, not as quiet.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "`9dde44ea` says the time test exists on Unix only"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "seven reviewer sessions have looked at this change"
+         }
+        ]
+       }
+      },
+      {
+       "number": 9,
+       "severity": "minor",
+       "title": "The CI runs 47013642442 and 47023488147 have no retained evidence",
+       "detail": "The README says the time test 'had run twice when this was written, once in each form (runs 47013642442 and 47023488147), and passed both times'. Neither ID appears in any file in the tree. In the author's results directory they appear only in README.template.md. I could not check them: GitHub was out of bounds for me.",
+       "evidence": "grep -rl '47013642442\\|47023488147' ci-results/parse-time finds only README.template.md; nothing in evidence/.",
+       "suggested_fix": "Retain the run URLs, their commit SHAs and the test's log lines, or drop the sentence.",
+       "resolution": {
+        "text": "Retained. `raw-outputs.txt` has both runs with their commits, and the line of the test and of the test result from each job's log.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/raw-outputs.txt",
+          "text": "actions/runs/47013642442"
+         }
+        ]
+       }
+      },
+      {
+       "number": 10,
+       "severity": "note",
+       "title": "Several figures rest on raw outputs that exist only outside the tree",
+       "detail": "At HEAD these exist only as numbers in measurements.json:\n- the 40,000-byte word timings (remeasure-word40k.txt);\n- the 616 s and 219 s runs of the parser before the change (old-release-word-1m.txt, old-release-brace-1m.txt);\n- the 1 MiB same-result digests (digest-1m-*.txt);\n- the 128 KiB and 1 MiB before/after runs;\n- the corpus comparison with the reworked probe (remeasure-same.txt);\n- the 'O --check' 262 MB peak;\n- the local-check logs (acc-*.log).\nThe README says the check logs are not kept. The others are not mentioned. I confirmed each against the author's directory: 889.02 and 6.78 ms; 616.29 and 218.64 s; equal digest pairs; 1,975 passed. Those confirmations rest on files not in the tree.\nTwo further points:\n- 'the time test had failed within seconds' (the note on the eight † defects) has no retained timing. planted-defects.txt records outcomes, not durations.\n- rebuilt-probes.txt rebuilds only the probes of the parser after the change, from 5c4d1d27, 9dde44ea and 4cea660d. The probe of the parser before the change is not rebuilt, though the 08ffed2f message says 'The optimised probes built again from their commits'.",
+       "evidence": "ci-results/parse-time/remeasure-word40k.txt: 'old-release … parse_ns 889021729', 'new2-release … parse_ns 6777302'. old-release-word-1m.txt: 'parse_ns 616286297768'. rebuilt-probes.txt has three 'commit' blocks, all for probes of the parser after the change.",
+       "suggested_fix": "Copy these small text files into the evidence directory, and say that only the probes of the parser after the change were rebuilt.",
+       "resolution": {
+        "text": "Retained where it could be. `raw-outputs.txt` has the 40,000-byte timings of the four probes, the two 1 MiB runs of the parser before the change, the digests of the two parsers on those sources, the corpus comparison with the probes of the parser as it stands, and the before-and-after runs at 128 KiB and 1 MiB. The 262 MB reading of `O --check` and the logs of the local checks are not retained. The note on the eight defects now says that the time test had already failed, with nothing about how long it took, and the README says that only the probes of the parser after the change were built again.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/raw-outputs.txt",
+          "text": "parse_ns 616286297768"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the time test had already failed"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "the probe of the parser before it was not"
+         }
+        ]
+       }
+      },
+      {
+       "number": 11,
+       "severity": "note",
+       "title": "The README's account of round 2 gives one assertion where the reviewer reported two",
+       "detail": "Round 2 code finding 3 is titled 'Two assertions in the added tests cannot fail on any change to the parser'. The README's round 2 bullet says 'an assertion that no change to the parser could make fail'. The second case in the finding was 28 inert escaper growth cases. The README handles it elsewhere (the comment added to escaping_work_grows_in_step_with_the_body), so this is wording only.",
+       "evidence": "rounds[1].reviewers[0].findings[2].title; README Review section, round 2 bullet 'The code and its tests'.",
+       "suggested_fix": "Say 'two assertions, one of which only tested the test's own wrapper'.",
+       "resolution": {
+        "text": "Reworded: two assertions that could not fail, one of which tested only the test's own wrapper.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "two assertions that could not fail"
+         }
+        ]
+       }
+      },
+      {
+       "number": 12,
+       "severity": "minor",
+       "title": "The README's 'What this does not establish' leaves out some limits the reviewers reported",
+       "detail": "Missing from the list:\n(1) Growth above 1 MiB was measured only for the 87 shapes picked by the 1.5x rule below 1 MiB, under load 3 to 6, with the fastest of 3 runs. A shape that grew more slowly below 1 MiB was never followed.\n(2) The time test was never run in an optimised build: the third reviewer's could not be built under an 8 GB limit, and CI does not run it optimised. The reviewer argued, without measuring, that a release build lowers its sensitivity. The README says only that its room was measured in unoptimised builds.\n(3) The quadratic growth of the defects that pass every test (R01a, N02, N10) was shown only between 16 and 256 KiB, unoptimised and in single runs (round 2 code not_checked).\n(4) Invalid UTF-8 was never compared directly, and the origins of a failed parse were not compared (round 2 code not_checked).\n(5) Everything measured or written after 9b860624 has had no independent re-measurement or reading: the 189-shape timings, the memory runs, the 1 MiB runs of the parser before the change, the 69-defect run and the room of the time test. The Review section says this; the list of what is not established does not.",
+       "evidence": "round2-reports.jsonl review2:code not_checked: 'Cost of R01a, N02 and N10 at 1 MiB. Quadratic growth was shown only between 16, 64 and 256 KiB.' and 'invalid UTF-8 as such (the probe decodes lossily)'. round3 not_checked: 'The optimised (release) test profile: the fat-LTO test build ran out of memory under the 8 GB address-space limit.'",
+       "suggested_fix": "Add these five points to 'What this does not establish'.",
+       "resolution": {
+        "text": "Added: what was measured above 1 MiB and by what rule; that the time test was never run in an optimised build; how far the cost of the unnoticed defects was shown; sources that are not valid UTF-8 and the origins of a failed parse; and that everything measured after round 2 is the author's alone.",
+        "now_reads": [
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "The time test was never run in an optimised build"
+         },
+         {
+          "file": "evidence/parser-linear-scans-20261202/README.md",
+          "text": "no one took the measurements again"
+         }
+        ]
+       }
+      }
+     ],
+     "not_checked": [
+      "Whether the eight '†' defects and the time test behave as planted-defects.txt says: I did not rebuild or re-run any tests (no builds were permitted).",
+      "The CI run IDs on GitHub (out of bounds).",
+      "The corpus comparison (577,096 sources) beyond confirming that remeasure-same.txt in the author's directory reports 0 differing with the new2 probes; I did not re-digest any bundle.",
+      "The 1 MiB runs of the old parser (616 s and 219 s) and the 128 KiB and 1 MiB before/after table beyond its figures in measurements.json; I timed only a 40,000-byte word and 128 KiB of O{.",
+      "Whether the HTML exports at HEAD match the final .md files: the export check log is from 22:10 and the commit from 22:59. I only grepped the .html files for '0.79 s' and '66,344,762' (both present).",
+      "The round 1 record (rounds[0]) beyond its six reworded_after resolutions, which are now true of the tree: the Vec::insert table, 'Fixed in part', 0.94 s named as not repeated, the timings files and rule, the largest rise given, and the CHANGELOG wording plus the item 4 note.",
+      "Whether the work-test bound of 160 applies to origins as the README says or to plain parsing as the round 2 reviewer phrased it ('3.75 units per byte against a bound of 160; origins 57.5'). I did not read the test's assertions far enough to settle it.",
+      "The 81 sources and 64 offsets of the scan and column tests (not counted).",
+      "The claim that the remembered scans are never asked out of order by the parser in practice."
+     ],
+     "confirmed_the_two_probes_differ": true
     }
    ],
    "author_follow_up": [
@@ -983,7 +1228,7 @@
     "The planted set grew to 69 with the third reviewer's defects, and all of them were run again against the tests as they stand.",
     "The room of the time test as widened was measured again by the author."
    ],
-   "not_reviewed": "The time test as widened in answer to this look (commit 4cea660d), and the documents, the evidence directory and this record as they stand, had been read by the author only when this was written."
+   "not_reviewed": "The time test as widened in answer to the first reviewer of this round (commit 4cea660d) has been run and read by the author only. So has the commit that answers the second reviewer of this round, which is the one that adds this sentence."
   }
  ]
 }

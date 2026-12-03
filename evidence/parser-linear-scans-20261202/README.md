@@ -116,11 +116,12 @@ as much again as it began. In the optimised run, with 3 runs of each, 77 of
 the 1,750 shapes did. Those 77 were measured again with 7 runs of each, and 48
 still did. Those 48 were then measured at 1, 2, 4 and 8 MiB, where one grew by
 that rule: `O{` repeated in an unclosed `O` body, at 44.4, 52.6, 54.9 and 98.3
-ns for one byte to parse. Measured alone, with 7 runs at each of 1, 2, 4, 8
-and 16 MiB, it cost 87.2, 69.0, 46.1, 60.8 and 48.1: its readings differ by a
-factor of two from run to run and do not rise with its size. Among the others
-the largest rise from 1 to 8 MiB was 13% (`$_` in the `python-env` context, to
-parse: 53.5, 52.6, 59.2, 60.6 ns for one byte).
+ns for one byte to parse. Measured again with one probe running at a time,
+together with 10 other shapes of that context, with 7 runs at each of 1, 2, 4,
+8 and 16 MiB, it cost 87.2, 69.0, 46.1, 60.8 and 48.1: its readings differ by
+a factor of two from run to run and do not rise with its size. Among the
+others the largest rise from 1 to 8 MiB was 13% (`$_` in the `python-env`
+context, to parse: 53.5, 52.6, 59.2, 60.6 ns for one byte).
 
 A reviewer's 189 shapes ([`reviewer_shapes.py`](reviewer_shapes.py), 184
 different sources at 1 MiB, 32 of them also among the 1,750) were timed the
@@ -132,7 +133,15 @@ MiB, none of those did, and the largest rise among them from 1 to 8 MiB was
 22% (`lines-crlf-dollar`, with origins: 170.7, 198.3, 206.4, 208.2 ns for one
 byte).
 
-So no shape was found whose cost for one byte keeps rising above 1 MiB.
+So no shape was found that goes on growing by that rule. What was measured
+above 1 MiB is 87 shapes: the 48 and the 21 that counted as growing below 1
+MiB on both measurements, the seven of the two older costs below, and the 11
+of the run with one probe at a time. One of them counted as growing from 1 to
+8 MiB and did not when measured again. 28 of them cost more for each byte at
+every step through some entry point, the one measured again aside by at most
+22 per cent over the whole range. The shapes that did not count as growing
+below 1 MiB were not measured above it, and a shape that grows more slowly
+than the rule asks was not followed.
 
 Below 1 MiB, 48 of the author's shapes and 21 of the reviewer's do cost more
 for each byte at 1 MiB than at 256 KiB, up to about twice as much. They were
@@ -143,11 +152,14 @@ has touched. 1 of the 48 and 8 of the 21 then still counted as growing, and
 none of them in the cost of parsing. `$a` repeated costs 23.9, 24.4, 47.2,
 48.1 ns to parse one byte at 64 KiB, 256 KiB, 1 MiB and 4 MiB with the
 allocator's own settings, and 23.9, 24.7, 25.6, 44.5 with memory kept
-(`memory-step.txt`; glibc keeps allocations of 32 MiB or more out of the
-setting's reach, which is where the last figure stands). That step is the cost
-of fresh memory from the operating system, which the fastest of several runs
-leaves out only while the allocator reuses what it has. It is paid by a
-process that parses a source of that size once.
+(`memory-step.txt`). With memory kept the step is gone at 1 MiB and back at 4
+MiB. glibc keeps allocations of 32 MiB or more out of the setting's reach,
+which may be why it is back; the sizes of the allocations were not recorded.
+So the step at 1 MiB is taken to be the cost of fresh memory from the
+operating system, which the fastest of several runs leaves out only while the
+allocator reuses what it has. That rests on three shapes measured this way one
+at a time and on the counts above. A process that parses a source of that size
+once pays that cost.
 
 What is left is one shape of the author's, in escaping (`$a$b` in an unclosed
 `O` body, 17.3, 17.8 and 28.3 ns for one byte), and the reviewer's shapes that
@@ -350,10 +362,11 @@ against each (the tests of `parser.rs` and four of the O-core parser).
 | A call counts the commas since its start after every argument | `time_to_parse_and_escape_grows_in_step_with_the_source` |
 | A `quote` body searches the rest of the source for its closer at every turn | `time_to_parse_and_escape_grows_in_step_with_the_source` |
 
-† With each of these 8 defects planted, one or both of the two counted work
-tests, which read 64 KiB sources, were stopped after ten minutes without
-having finished; the time test had failed within seconds. Those two tests
-count nothing that these defects do.
+† With each of these 8 defects planted, one of the two counted work tests,
+which read 64 KiB sources, was stopped after ten minutes without having
+finished; the time test had already failed. Those two tests count nothing that
+these defects do. The planted-defect runs are the author's and were not
+repeated by a reviewer.
 
 Of the 69, 59 make a test fail. Seven of those change only what is counted,
 not what the parser does or costs (a helper that stops counting; a scan that
@@ -411,22 +424,25 @@ The time test was run on its own to see how much room it has
 51 in 60 runs with one other process busy on one of the machine's twelve
 threads; between 36 and 56 in 20 runs of the whole parser test set, whose
 tests run side by side; and, with 24 busy loops and four memory loops running
-on the machine's twelve threads, between 35 and 48 in 20 runs. The bound is
-192, and none of those runs failed. A reviewer ran the form of the test that
-commit `9dde44ea` has, which times two of the four entry points on the 210
-shapes, 129 times under conditions of its own, among them a memory loop on the
-sibling of the test's processor and a thread clock rounded down to as much as
-10 ms: none failed, and the largest ratio was 58. In the project's continuous
-integration the test had run twice when this was written, once in each form
-(runs 47013642442 and 47023488147), and passed both times.
+on the machine's twelve threads, and a build and one other process beside them
+for much of the time, between 35 and 48 in 20 runs. The bound is 192, and none
+of those runs failed. A reviewer ran the form of the test that commit
+`9dde44ea` has, which times two of the four entry points on the 210 shapes, 99
+times under six conditions of its own, among them a memory loop on the sibling
+of the test's processor and a thread clock rounded down to as much as 10 ms:
+none failed, and the largest ratio was 58. (Its report says 129 runs; its
+result files have 99.) In the project's continuous integration the test had
+run twice when this was written, once in each form, and passed both times;
+`raw-outputs.txt` has the runs and their lines.
 
 A thread's processor clock leaves out the time the thread waits for a
 processor. A virtual machine that charges stolen time to the thread does not,
-so the test was also run with the wall clock in its place, under the same
-load. None of 60 runs failed, and the largest ratio in a run was between 95
+so the test was also run with the wall clock in its place, in turn with those
+runs. None of 60 runs failed, and the largest ratio in a run was between 95
 and 171. An earlier form of the test, which read each pair at most five times
-and stopped at the bound itself, failed 4 of 60 such runs with the wall clock
-and none of 60 with the thread clock; that is why it reads up to twelve.
+and stopped at the bound itself, failed 4 of 60 runs with the wall clock and
+none of 60 with the thread clock, under the same loops with two builds beside
+them for about ten minutes; that is why it reads up to twelve.
 
 Some of the planted defects change only what a remembered scan answers when
 it is asked out of order. The parser and the escaper may never ask in such an
@@ -462,6 +478,12 @@ this change does not touch; both passed when run again on their own.
   around the escaper's tag set in place of a counted method beside the set),
   was suggested by a reviewer and is open: it changes the code outside the
   tests.
+- No planted defect exercises the two shapes of the time test that have a long
+  attribute list; that they add anything to the other shapes was not shown.
+- The time test was never run in an optimised build. A reviewer could not
+  build the crate's optimised tests within 8 GB, and the project's continuous
+  integration runs these tests unoptimised. How sensitive it is there is not
+  known.
 - The time test's room was measured on one machine, in unoptimised builds
   only, and the test is not built outside Linux. On a machine whose readings
   are disturbed more than that load disturbed them, it could fail without a
@@ -470,6 +492,19 @@ this change does not touch; both passed when run again on their own.
 - The timings are from one machine. The cost for one byte differed by a factor
   of two between runs of the same shape even with the machine lightly loaded,
   and by more with it busy.
+- That the planted defects which pass every test cost the square of the source
+  was shown by a reviewer between 16 and 256 KiB, in an unoptimised build and
+  single runs, for three of them; for the others by their largest ratio in the
+  time test and by reading.
+- Everything measured after the second round has been measured by the author
+  only: the reviewer's shapes with the parser as it stands, the runs with
+  memory kept, the parser before the change at 1 MiB, the planted-defect runs
+  and the room of the time test as it stands. A reviewer recomputed the
+  figures from the retained files and found them as written; no one took the
+  measurements again.
+- A source that is not valid UTF-8 was not compared as such (the probe reads
+  it with replacement characters), and for a parse that fails only the error
+  and the place it reports were compared, not the origins recorded before it.
 - Only the trees, spans, errors and escaped text that the probe prints were
   compared. The 32 KiB shapes were compared in the optimised build only; the
   unoptimised old parser needs about a minute for each of the slow ones. On a
@@ -487,15 +522,16 @@ this change does not touch; both passed when run again on their own.
   dense typed expressions it is the catalog lookup described above. Neither
   was changed.
 - The work tests leave room. By a reviewer's measurement of the tests as they
-  were in the second round, the largest count they saw was 57.5 units for one
-  byte against a bound of 160 when origins are recorded, 3.75 without, and 4.5
-  against 16 in the escaper. They use five tags where the registry has about
-  38, so the escaper's shortcut for words longer than the longest tag is
-  exercised with a longest tag of six bytes. The dialect the tests parse
-  through counts the names it is asked about or handed, not the prefix
-  comparisons of the tag matcher. Removing the count of a name handed for its
-  canonical form or for the question about quoted syntax would fail no test on
-  the unchanged parser; only a planted defect exercises it.
+  were in the second round, the largest count they saw against the parser's
+  bound of 160 units for one byte was 57.5 when origins are recorded and 3.75
+  when they are not, and 4.5 against 16 in the escaper. They use five tags
+  where the registry has about 38, so the escaper's shortcut for words longer
+  than the longest tag is exercised with a longest tag of six bytes. The
+  dialect the tests parse through counts the names it is asked about or
+  handed, not the prefix comparisons of the tag matcher. Removing the count of
+  a name handed for its canonical form or for the question about quoted syntax
+  would fail no test on the unchanged parser; only a planted defect exercises
+  it.
 - The escaper was compared and timed with three closers. A long closer
   supplied by a caller was not tried.
 - A source of many small nodes costs memory, and fresh memory costs time, as
@@ -543,11 +579,26 @@ their own:
   sources were compared again with the parser as it stands, and the planted
   set is now 69.
 - `9b860624` says that every reading of every run is retained, and that the
-  planted defects include the reviewer's. What is retained is the fastest
-  reading at each size, and of the reviewer's twenty defects only those that
-  had passed the first tests were in the set then. The record of the first
+  planted defects, "now 28 with the reviewer's", are listed with the tests
+  that notice 26 of them. What is retained is the fastest reading at each
+  size; of the reviewer's twenty defects only those that had passed the first
+  tests were in the set then; and the set is now 69, of which 59 are noticed.
+  It speaks of 182 further shapes read in linear time without saying that they
+  were measured with the first version of the change. The record of the first
   review in that commit also said that a second round had already reviewed the
   rework, which it had not.
+- `9dde44ea` says the time test exists on Unix only. Since `4cea660d` it is
+  built on Linux only.
+- `08ffed2f` says that no shape's cost for each byte keeps rising from 1 to 8
+  MiB. Only 87 shapes were measured above 1 MiB, and what none of them did is
+  grow by the stated rule; see above. It says that the step in the cost of
+  parsing goes away with memory kept: it does at 1 MiB and not at 4 MiB. It
+  speaks of the three reviewers: seven reviewer sessions have looked at this
+  change, three of which planted defects. It calls a machine quiet on which
+  one other process was running. It says the optimised probes were built again
+  from their commits: those of the parser after the change were, the probe of
+  the parser before it was not. And it says that what it wrote had been read
+  by the author only; a reviewer has read it since.
 
 ## A mistake in the measurements, and its correction
 
@@ -565,7 +616,7 @@ in behaviour, and each did.
 ## Review
 
 Two rounds of review by independent reviewer sessions with opposite aims,
-and a third look at the tests the second round led to. Each reviewer was given
+and a third look at what the second round led to. Each reviewer was given
 the probes, the change and the author's generators, and none was told whether
 the change was correct. Their reports, their suggested fixes and the
 resolution of every finding are in `independent-review.json`.
@@ -608,8 +659,9 @@ and timing of it above is from them.
   reviewer's dropped shortcut with the lookup made on the tag set directly,
   as the first version of the code made it, where the README had listed that
   defect as noticed. The reviewer also found a bound loose enough to admit a
-  second copy of a call's name, an assertion that no change to the parser
-  could make fail, and a scan with no check of its own.
+  second copy of a call's name, two assertions that could not fail, one of
+  which tested only the test's own wrapper, and a scan with no check of its
+  own.
 - **The claims and the record.** The record of round 1 said that a second
   round had already reviewed the rework, and several of its resolutions
   described text the tree did not contain. The statement that the parser
@@ -628,26 +680,37 @@ a document against the file. The code outside the tests is the code round 2
 reviewed: `parser.rs` is equal up to its test module, and the probes built
 again from each later commit have the same SHA-256 (`rebuilt-probes.txt`).
 
-**A third look**, at the tests that round 2 led to (commit `9dde44ea`).
+**A third look**, at what round 2 led to.
 
-The code outside the test module is byte for byte what round 2 reviewed. The
-reviewer could not make the time test fail without a defect, in 129 runs
-under conditions of its own. It planted sixteen defects that go through no
-counted helper. Five failed the time test. Three steep ones passed for want
-of an entry point, a closer and a shape that the test did not have. Eight
-passed because their squared part is small at 8 KiB, which is a wider gap
-than the README had stated; one of the eight is the first reviewer's copy of
-a call's name.
+- **The tests** (commit `9dde44ea`). The code outside the test module is byte
+  for byte what round 2 reviewed. The reviewer could not make the time test
+  fail without a defect, in 99 runs under six conditions of its own. It
+  planted sixteen defects that go through no counted helper. Five failed the
+  time test. Three steep ones passed for want of an entry point, a closer and
+  a shape that the test did not have. Eight passed because their squared
+  part is small at 8 KiB, which is a wider gap than the README had stated;
+  one of the eight is the first reviewer's copy of a call's name.
+- **What is written** (commit `08ffed2f`). A reviewer recomputed the figures
+  of this README and of the documents from the retained files and found them
+  as written, but for a count of another reviewer's runs that the README had
+  copied. It found statements broader than what was measured, among them
+  that no shape goes on rising above 1 MiB and that the step in the cost of
+  parsing is the cost of fresh memory; three resolutions in the record that
+  did not describe the tree or the data; raw outputs kept only outside the
+  tree; and limits missing from the list above.
 
-In response the time test was widened (commit `4cea660d`): it also times
-`parse`, the escaper before a second closer and six shapes with long lists,
-it is built on Linux only, and its comment states its limit as measured. The
-three steep defects fail it now, the eight are listed under Tests as passing
-every test, and the room of the widened test was measured again by the
-author.
+In response to the first, the time test was widened (commit `4cea660d`): it
+also times `parse`, the escaper before a second closer and six shapes with
+long lists, it is built on Linux only, and its comment states its limit as
+measured. The three steep defects fail it now, the eight are listed under
+Tests as passing every test, and the room of the widened test was measured
+again by the author. In response to the second, the statements were reworded,
+the resolutions corrected, the raw outputs retained (`raw-outputs.txt`) and
+the limits added; nothing in the code or its tests was changed.
 
-The widened test, and the documents, this README and the record as they stand
-in the commit that adds this paragraph, have been read by the author only.
+The widened test has been run and read by the author only, and so has the
+commit that answers the second reviewer, which is the one that adds this
+paragraph.
 
 ## Running the measurements again
 
