@@ -32,13 +32,14 @@ Execution is native on an x86-64 host and emulated with qemu-user for AArch64
 and RV64 (labelled "emulated"). A cross-ISA binary runs only under its
 emulator, after its ELF machine field is checked.
 
-Execution is bound to attestation: right before the link the MIR object is
-re-hashed against the attested receipt, and after the link every executed
-carrier (L_old, L_mir, mutants, family 11) must contain the code of the
-object it was linked from (bind_executable: same symbols at one base, the
-object's own call relocations applied by the harness, byte-identical code in
-an executable load segment); mir.exe must also differ from emitter.exe. A
-miss on L_mir is an attestation failure (exit 31).
+Execution is bound to attestation: the MIR object is linked from the bytes
+attest() checked, and every executed carrier (L_old, L_mir, mutants, family
+11) must contain the code of the object bytes it was linked from
+(bind_executable: same symbols at one base, the object's own call
+relocations applied by the harness, byte-identical code in an executable
+load segment); mir.exe must also differ from emitter.exe. A miss on L_mir is
+an attestation failure (exit 31). What runs is those bound bytes (see
+"Execution boundary" below).
 
 Execution is also bound to computation: every L_mir batch carries challenge
 vectors drawn after the link from a per-run seed (recorded in the report),
@@ -54,15 +55,133 @@ tests/fixtures/ocore_native_mir_route/tool-pins.json; a tool that is not its
 pin makes the run red. --pins FILE with other bytes than that file replaces
 the trust root: such a run is not evidence and is never green.
 
+Execution boundary. A check is worth only as much as the link between what
+it checked and what it then used. For everything INSIDE, the harness never
+checks a file and then reaches it again by its path or its name to use it.
+
+INSIDE: a green run means these held.
+ 1. Every program the check itself runs (the compiler ocorec, the
+    interpreter command, clang as assembler and as compiler of the carrier,
+    the linker, the two emulators) was the pinned file at every use, in every
+    process of the run. A tool that is given as a link and repointed,
+    replaced, renamed over, altered in place, or reached through a renamed
+    directory after it was hashed is either never executed or makes the run
+    red, whether or not it is put back afterwards.
+ 2. Every executable under test that was executed (mir.exe, emitter.exe and
+    their mutant and control variants) is the file that was bound: what runs
+    is what was bound to the attested object.
+ 3. The object that is bound is the object that was attested: the same bytes.
+
+How it holds:
+ - Every process of the run (the main one, each spawned worker, which
+   inherits nothing and receives the context by pickling, and the attest
+   command that --self-test starts) opens each tool once by its path, hashes
+   it through that descriptor and requires the digest and the file identity
+   (device, inode, size, modification and change time) that the main process
+   recorded when it hashed the tool for the pin comparison; a tool that is
+   not that file is never executed. Each tool is executed only as
+   "/proc/self/fd/N" of that descriptor, with the tool's own argv[0]. Before
+   and after every execution the identity of every tool is compared again,
+   and at the end of the run every tool is hashed again through its
+   descriptor. A write, a rename or a link change moves a file's change time,
+   which a process without privileges cannot set back; a file whose change
+   time is less than 50 ms old when it is hashed is held until it is older,
+   so that on a kernel with coarse timestamps a later write cannot carry the
+   same change time.
+ - ocorec runs "clang" by name from PATH to assemble the route's object, and
+   clang runs the linker named by --ld-path. Both reach the pinned
+   descriptors through a private directory of the process whose entries are
+   links to "/proc/self/fd/N"; that directory is itself reached through its
+   descriptor ("PATH=/proc/self/fd/D:/usr/bin:/bin", "--ld-path=
+   /proc/self/fd/D/ld.lld", whose name keeps lld's ELF driver), and its
+   identity and entries are checked with the tools'. clang is given one job
+   per command, so it never starts its compiler again by path.
+ - attest() checks the module bytes the module job holds (the corpus
+   entry, not the file the route compiled) and reads the receipt, object and
+   kept assembly once; every step checks those bytes. The plain door reads
+   the receipt's document from a sealed in-memory file (memfd) and writes
+   its assembly on standard output; the harness's assembler reads that
+   assembly from a sealed in-memory file and writes the object on standard
+   output; step 7 has the route write the module's assembly on standard
+   output again. The result carries the attested object bytes.
+ - The linker reads sealed in-memory copies of the carrier and object bytes
+   (for L_mir, the attested bytes) and writes the executable on standard
+   output. Those bytes are bound and then executed as a sealed in-memory
+   file: "/proc/self/fd/N" itself, or the emulator's argument
+   "/proc/self/fd/N". The files written beside them (mir.o, mir.exe,
+   carrier.o, mutant.o, ...) are records; nothing reads them back to use
+   them. A mutant job (another process, later) uses the receipt, vectors,
+   expectations and carrier of its module only if they still have the digests
+   the module job recorded.
+ - The pin file is read once; the pins, its digest and the --pins
+   comparison come from those bytes.
+ - Runner.run is the only place a program is executed (the attest and bind
+   controls of --self-test start this script under the Python that runs the
+   check). It refuses any program that is not a pinned tool or a bound
+   executable, and a carrier that is not bound. The one exception is
+   control B6's deliberately altered copy of ocorec, which the control writes
+   and executes through a descriptor it opened.
+ - report["boundary"] records the mechanism, the executions through pinned
+   descriptors, the identity checks, the sealed in-memory files, the
+   end-of-run result per tool and every violation; a violation in any
+   process is a failure ("tool boundary: ..."). Logs and reports name the
+   tools as before; no descriptor path is retained ("/proc/self/fd/" is a
+   self-scan string).
+ - Self-test controls B11 (the bound executable's file replaced by the
+   emitter's executable before it runs) and B12 (the attested object's file
+   replaced by the emitter's object before the link) show on each lane that
+   the replacement is never opened (observed with inotify) and every vector
+   passes. Unit and end-to-end tests swap tools in place, by rename, through
+   a swapped directory and through a repointed link (the reviewer's attack)
+   at defined points.
+
+OUTSIDE: the check trusts these, and a green run says nothing if they are
+altered: the check's own scripts and fixtures and the Python that runs them;
+the shared libraries the tools load; the kernel; the load of the LLVM
+library inside ocorec's import (hashed, then loaded by path, in
+scripts/ocore_llvm_import.py); and a process of the same user that alters the
+run's memory or signals it (this includes the in-memory files above, which
+are reachable only through /proc/PID of a run process).
+
+Not covered by INSIDE (files a tool writes and the harness reads back by
+path, with no other check of their content; a same-user process that
+replaces them is not detected): the python3 that ocorec's LLVM import runs
+by name (found in /usr/bin after the private directory); the route receipts
+of refused modules (family 12 and the wrong-target control: the refusal
+codes); the interpreter's results file (L_int; the interpreter removes the
+output path first, so it cannot write to a descriptor); the family 10 and 11
+captures (clang -emit-llvm and the LLVM import, whose module embeds the input
+path); the step 7 rerun receipt (the object's provenance rests on steps 4,
+5 and the route's assembly on standard output); and the emitter and family
+11 objects, which are not attested.
+
+--unpinned-tools declares, before the run, a regression check on a machine
+whose tools are not the pinned ones (a CI runner that builds its own ocorec).
+It cannot be combined with --pins (usage error). The tool identities are
+still recorded and compared with the committed pins: report["pins"] then has
+"mode": "unpinned", "evidence": false whatever the digests are, and the tools
+that differ listed under "differences", which are not failures. Tool
+substitution protection is not in force, so such a run is never evidence.
+Every other gate is unchanged. Where the run would have ended with its mode's
+passing exit (0 for the plain run, --self-test and --calibrate; 31 for
+--corrupt-reference) it ends with exit 30 and status
+"regression-pass-unpinned" instead, never 0 or "green"; a run that fails
+keeps its failing exit and status, and an unmet lane still denies the
+passing exit. Without the flag report["pins"]["mode"] is "pinned".
+
 Exit status: 0 when every gate is green; 1 on any failure; 31 when attestation
 fails closed (or, with --corrupt-reference, when exactly the injected
-corruptions are detected and nothing else failed); 2 for usage errors.
+corruptions are detected and nothing else failed); 30 in place of the passing
+exit of every mode under --unpinned-tools; 2 for usage errors. An unmet lane
+(--allow-unmet) turns a passing exit into 1 with status "unmet-lanes"; with
+--self-test the controls of a lane that does not run are not run and are
+recorded as not run.
 
 Usage:
   check_ocore_native_mir_route.py --ocorec P --interpreter P --clang P
       --llvm-library P --qemu-aarch64 P --qemu-riscv64 P --output-dir D [--jobs N]
       [--self-test | --corrupt-reference | --calibrate] [--allow-unmet ISA,...]
-      [--ld-lld P] [--pins FILE]
+      [--ld-lld P] [--pins FILE | --unpinned-tools]
   check_ocore_native_mir_route.py attest --ocorec P --clang P --module M
       --receipt R --object A --kept-assembly S --target T
       [--emitter-object E] --work W   (W must not exist)
@@ -74,6 +193,8 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import copy
+import errno
+import fcntl
 import getpass
 import hashlib
 import importlib.util
@@ -88,6 +209,7 @@ import secrets
 import shutil
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -120,6 +242,13 @@ LEDGER_SHA256 = "a76eabc76b4eb30ec016702e2cf0fb0cdb34b0d601d682b0a291a345819252f
 DECLARED_DIFFERENCES = ["D1", "D2", "D3", "D4", "D5", "D6"]
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE, EXIT_ATTEST = 0, 1, 2, 31
+# The passing exit of every mode under --unpinned-tools: a regression check
+# whose tools are not the pinned ones, never evidence (never 0, never 31).
+EXIT_UNPINNED = 30
+STATUS_UNPINNED = "regression-pass-unpinned"
+UNPINNED_NOTE = ("--unpinned-tools: tool-substitution protection is not in force (a tool "
+                 "that differs from its committed pin is listed, not a failure); this run is "
+                 "a regression check, not evidence")
 MASK64 = (1 << 64) - 1
 FNV_OFFSET, FNV_PRIME = 0xCBF29CE484222325, 0x100000001B3
 
@@ -292,10 +421,14 @@ def elf_header(data):
             "e_flags": struct.unpack_from("<I", data, 48)[0]}
 
 
-def check_elf_for_lane(path, lane):
-    """None when the ELF file at `path` is a 64-bit little-endian file of the
-    lane's machine (and float ABI on RV64); otherwise the reason."""
-    header = elf_header(Path(path).read_bytes()[:64])
+def check_elf_for_lane(data, lane):
+    """None when the ELF bytes `data` (or the file at a path) are a 64-bit
+    little-endian file of the lane's machine (and float ABI on RV64);
+    otherwise the reason. The harness checks the bytes it holds and
+    executes, never a file reached again by its path."""
+    if not isinstance(data, (bytes, bytearray)):
+        data = Path(data).read_bytes()
+    header = elf_header(bytes(data[:64]))
     config = LANES[lane]
     if header is None:
         return "not an ELF file"
@@ -549,23 +682,514 @@ def _tool_limits():
     resource.setrlimit(resource.RLIMIT_AS, (TOOL_ADDRESS_SPACE, TOOL_ADDRESS_SPACE))
 
 
-class Runner:
-    """Runs tools with relative paths from a working directory and logs every
-    command with the tool name instead of its path, and the working
-    directory relative to the output directory."""
+# ---------------------------------------------------------------------------
+# the execution boundary: pinned files, in-memory files and the runner
+#
+# Every program the check runs is executed through a descriptor of a file
+# that was opened once, hashed through that descriptor and compared with what
+# the main process recorded (PinnedFile, ProcessTools). Every executable under
+# test, and every input whose bytes were checked before a tool reads them,
+# is handed over as a sealed in-memory file (MemoryFile): its bytes cannot
+# change after they were checked. Runner.run is the only place a program is
+# executed (the attest and bind controls of --self-test start this script
+# itself under the Python that runs the check).
 
-    def __init__(self, context, log):
+PROC_FD = "/proc/self/fd/%d"
+PROC_FD_PATTERN = re.compile(r"/proc/self/fd/\d+")
+IDENTITY_FIELDS = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+# A file whose change time is this recent when it is hashed is held until the
+# change time is this far in the past, so a later write cannot carry the
+# same change time on a kernel with coarse file timestamps.
+SETTLE_NS = 50 * 1000 * 1000
+MFD_EXEC = getattr(os, "MFD_EXEC", 0x0010)
+# The Linux values, for a Python whose fcntl module does not name them.
+F_ADD_SEALS = getattr(fcntl, "F_ADD_SEALS", 1033)
+F_GET_SEALS = getattr(fcntl, "F_GET_SEALS", 1034)
+SEALS_ALL = (getattr(fcntl, "F_SEAL_SEAL", 1) | getattr(fcntl, "F_SEAL_SHRINK", 2)
+             | getattr(fcntl, "F_SEAL_GROW", 4) | getattr(fcntl, "F_SEAL_WRITE", 8))
+EXECUTED_TOOLS = ("ocorec", "interpreter", "clang", "ld.lld", "qemu-aarch64", "qemu-riscv64")
+TOOLS_ENV = "OCORE_NATIVE_MIR_ROUTE_PINNED"
+BOUNDARY_MECHANISM = (
+    "tools executed through descriptors opened and hashed once per process "
+    "(/proc/self/fd), checked by file identity before and after every execution and "
+    "by digest at the end of the run; ocorec finds clang, and clang finds ld.lld, through "
+    "a private directory reached by descriptor; executables under test and checked "
+    "inputs handed over as sealed in-memory files")
+
+
+class BoundaryError(HarnessError):
+    """A file the run checked is not, or is no longer, the file it uses (a
+    named reason; fail closed: it is never executed, and the run is red)."""
+
+    def __init__(self, reason, detail=""):
+        super().__init__("%s: %s" % (reason, detail) if detail else reason)
+        self.reason = reason
+        self.detail = detail
+
+
+# Per process: executions through pinned descriptors, identity checks, and
+# every violation (sent back with each job's record and folded into the
+# report by the main process).
+_BOUNDARY = {"executions": 0, "checks": 0, "memory_files": 0, "violations": []}
+
+
+def boundary_violation(reason, detail):
+    error = BoundaryError(reason, detail)
+    if str(error) not in _BOUNDARY["violations"]:
+        _BOUNDARY["violations"].append(str(error))
+    return error
+
+
+def boundary_snapshot():
+    return dict(_BOUNDARY, violations=len(_BOUNDARY["violations"]))
+
+
+def boundary_delta(before):
+    return {"executions": _BOUNDARY["executions"] - before["executions"],
+            "checks": _BOUNDARY["checks"] - before["checks"],
+            "memory_files": _BOUNDARY["memory_files"] - before["memory_files"],
+            "violations": _BOUNDARY["violations"][before["violations"]:]}
+
+
+def boundary_merge(delta):
+    """Fold a worker's (or the attest command's) counts into this process."""
+    if not delta:
+        return
+    for key in ("executions", "checks", "memory_files"):
+        _BOUNDARY[key] += int(delta.get(key) or 0)
+    for text in delta.get("violations") or []:
+        if text not in _BOUNDARY["violations"]:
+            _BOUNDARY["violations"].append(text)
+
+
+def file_identity(status):
+    return [getattr(status, field) for field in IDENTITY_FIELDS]
+
+
+def _hash_descriptor(fd, size):
+    digest, offset = hashlib.sha256(), 0
+    while offset < size:
+        chunk = os.pread(fd, min(1 << 20, size - offset), offset)
+        if not chunk:
+            break
+        digest.update(chunk)
+        offset += len(chunk)
+    return digest.hexdigest()
+
+
+def _read_descriptor(fd, size):
+    parts, offset = [], 0
+    while offset < size:
+        chunk = os.pread(fd, min(1 << 20, size - offset), offset)
+        if not chunk:
+            break
+        parts.append(chunk)
+        offset += len(chunk)
+    return b"".join(parts)
+
+
+class PinnedFile:
+    """A file opened once by its path, hashed through that descriptor and
+    from then on used only through it ("/proc/self/fd/N"). Renaming,
+    re-linking or replacing anything at the path later does not reach what
+    this descriptor runs; writing into the file itself moves its change time,
+    which check() compares before and after every use."""
+
+    def __init__(self, path, name, expected_sha256=None, expected_identity=None):
+        self.name = name
+        self.path = str(path)
+        self.fd = None
+        try:
+            fd = os.open(self.path, os.O_RDONLY | os.O_CLOEXEC)
+        except OSError as error:
+            raise boundary_violation("tool-not-openable", "%s (%s)" % (
+                name, errno.errorcode.get(error.errno, type(error).__name__)))
+        try:
+            first = os.fstat(fd)
+            if not stat.S_ISREG(first.st_mode):
+                raise boundary_violation("tool-not-a-regular-file", name)
+            self.identity = file_identity(first)
+            self.mode = first.st_mode
+            self.sha256 = _hash_descriptor(fd, first.st_size)
+            wait = first.st_ctime_ns + SETTLE_NS - time.time_ns()
+            if wait > 0:
+                time.sleep(wait / 1e9)
+            if file_identity(os.fstat(fd)) != self.identity:
+                raise boundary_violation("tool-changed-while-hashed", name)
+            if expected_sha256 is not None and self.sha256 != expected_sha256:
+                raise boundary_violation("tool-digest-differs", "%s sha256 %s is not the %s "
+                                         "the run hashed" % (name, self.sha256[:16],
+                                                             expected_sha256[:16]))
+            if expected_identity is not None and self.identity != list(expected_identity):
+                raise boundary_violation("tool-not-the-hashed-file",
+                                         "%s at its path is not the file the run hashed" % name)
+        except BaseException:
+            os.close(fd)
+            raise
+        self.fd = fd
+
+    @property
+    def exec_path(self):
+        return PROC_FD % self.fd
+
+    def executable(self):
+        return bool(self.mode & (stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+
+    def check(self, when):
+        _BOUNDARY["checks"] += 1
+        if self.fd is None:
+            raise boundary_violation("tool-closed", self.name)
+        if file_identity(os.fstat(self.fd)) != self.identity:
+            raise boundary_violation("tool-changed-after-hash", "%s (%s)" % (self.name, when))
+
+    def final_check(self):
+        """The end-of-run check: same file identity and the same digest."""
+        self.check("end of run")
+        if _hash_descriptor(self.fd, os.fstat(self.fd).st_size) != self.sha256:
+            raise boundary_violation("tool-content-changed", "%s (end of run)" % self.name)
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def __str__(self):
+        return self.name
+
+
+class MemoryFile:
+    """Bytes in a sealed in-memory file (memfd): a tool or the kernel that
+    reads "/proc/self/fd/N" reads exactly these bytes; no write, resize or
+    further seal is possible. Used for every executable under test (built
+    from the bytes that were bound) and for inputs whose bytes the harness
+    checked. `name` is what logs show."""
+
+    def __init__(self, data, name, executable=False):
+        data = bytes(data)
+        flags = os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING
+        fd = None
+        if executable:
+            try:
+                fd = os.memfd_create("ocore-route", flags | MFD_EXEC)
+            except OSError as error:
+                if error.errno != errno.EINVAL:
+                    raise
+        if fd is None:
+            fd = os.memfd_create("ocore-route", flags)
+        try:
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            fcntl.fcntl(fd, F_ADD_SEALS, SEALS_ALL)
+            if fcntl.fcntl(fd, F_GET_SEALS) & SEALS_ALL != SEALS_ALL:
+                raise boundary_violation("memory-file-not-sealed", name)
+        except BaseException:
+            os.close(fd)
+            raise
+        _BOUNDARY["memory_files"] += 1
+        self.fd = fd
+        self.name = name
+        self.data = data
+        self.sha256 = sha256(data)
+
+    @property
+    def exec_path(self):
+        return PROC_FD % self.fd
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def __str__(self):
+        return self.name
+
+
+class BoundExecutable(MemoryFile):
+    """An executable under test: the bytes bind_link() bound to the object,
+    in a sealed in-memory file. Only such a file is executed as a carrier."""
+
+    def __init__(self, data, name):
+        super().__init__(data, name, executable=True)
+
+    def __str__(self):
+        return "./" + self.name
+
+
+class MemoryOutput:
+    """A writable in-memory file a tool writes its output into by
+    "/proc/self/fd/N"; read back through the same descriptor."""
+
+    def __init__(self, name):
+        self.fd = os.memfd_create("ocore-route-out", os.MFD_CLOEXEC)
+        self.name = name
+
+    @property
+    def exec_path(self):
+        return PROC_FD % self.fd
+
+    def read(self):
+        return _read_descriptor(self.fd, os.fstat(self.fd).st_size)
+
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+            self.fd = None
+
+    def __str__(self):
+        return self.name
+
+
+class LinkerPath:
+    """The --ld-path argument: shown as the selected ld.lld, executed as the
+    pinned ld.lld reached through this process's private bin directory
+    ("/proc/self/fd/D/ld.lld", whose name keeps lld's ELF driver)."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __str__(self):
+        return "--ld-path=" + self.path
+
+
+_PROCESS_TOOLS = {}
+
+
+class ProcessTools:
+    """The pinned tools of this process for one run. Every process (the main
+    one, each spawned worker, the attest command) opens each tool itself by
+    its path and requires the digest and file identity that the main process
+    recorded when it hashed it (context["pinned"]); a tool that is not that
+    file is never executed. ocorec runs "clang" by name from PATH and clang
+    runs --ld-path: both reach the pinned descriptors through a private bin
+    directory of this process, itself reached through its descriptor
+    (PATH=/proc/self/fd/D:/usr/bin:/bin), whose identity is checked with the
+    tools'."""
+
+    def __init__(self, context):
+        self.files, self.problems = {}, {}
+        pinned = context.get("pinned") or {}
+        names = [n for n in EXECUTED_TOOLS if (context.get("tools") or {}).get(n)]
+        for name in names:
+            expected = pinned.get(name)
+            if context.get("pinned") is not None and expected is None:
+                self.problems[name] = "not opened by the main process"
+                continue
+            try:
+                self.files[name] = PinnedFile(context["tools"][name], name,
+                                              expected and expected["sha256"],
+                                              expected and expected["identity"])
+            except BoundaryError as error:
+                self.problems[name] = str(error)
+        self.by_path = {context["tools"][name]: name for name in self.files}
+        self.bin_fd = None
+        base = context.get("scratch") or tempfile.gettempdir()
+        directory = tempfile.mkdtemp(prefix="bin-", dir=base)
+        self.bin_links = {}
+        for name in ("clang", "ld.lld"):
+            if name in self.files:
+                target = PROC_FD % self.files[name].fd
+                os.symlink(target, os.path.join(directory, name))
+                self.bin_links[name] = target
+        self.bin_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        first = os.fstat(self.bin_fd)
+        wait = first.st_ctime_ns + SETTLE_NS - time.time_ns()
+        if wait > 0:
+            time.sleep(wait / 1e9)
+        self.bin_identity = file_identity(os.fstat(self.bin_fd))
+        self.check_bin("when opened")
+
+    def get(self, name):
+        if name not in self.files:
+            raise boundary_violation("tool-not-pinned-in-this-process", "%s (%s)" % (
+                name, self.problems.get(name, "not given")))
+        return self.files[name]
+
+    def check_bin(self, when):
+        _BOUNDARY["checks"] += 1
+        if file_identity(os.fstat(self.bin_fd)) != self.bin_identity or \
+                sorted(os.listdir(self.bin_fd)) != sorted(self.bin_links) or \
+                any(os.readlink(name, dir_fd=self.bin_fd) != target
+                    for name, target in self.bin_links.items()):
+            raise boundary_violation("private-bin-changed", when)
+
+    def check_all(self, when):
+        for item in self.files.values():
+            item.check(when)
+        self.check_bin(when)
+
+    def environment(self, base):
+        return dict(base, PATH=(PROC_FD % self.bin_fd) + os.pathsep + "/usr/bin"
+                    + os.pathsep + "/bin")
+
+    def descriptors(self):
+        return tuple(item.fd for item in self.files.values()) + (self.bin_fd,)
+
+    def linker_argument(self):
+        self.get("ld.lld")
+        return "--ld-path=" + (PROC_FD % self.bin_fd) + "/ld.lld"
+
+    def close(self):
+        for item in self.files.values():
+            item.close()
+        if self.bin_fd is not None:
+            os.close(self.bin_fd)
+            self.bin_fd = None
+
+
+def process_tools(context):
+    """This process's ProcessTools for the run of `context` (opened once)."""
+    key = context.get("run_key") or id(context)
+    tools = _PROCESS_TOOLS.get(key)
+    if tools is None:
+        tools = _PROCESS_TOOLS[key] = ProcessTools(context)
+    return tools
+
+
+def close_process_tools(context):
+    tools = _PROCESS_TOOLS.pop(context.get("run_key") or id(context), None)
+    if tools is not None:
+        tools.close()
+
+
+_ACTIVE_RUNS = {}
+
+
+def boundary_start(context):
+    """A run's boundary record starts empty (main process). The LLVM library
+    is not executed: ocorec's import loads it by path after checking its
+    digest (outside the boundary); it is held open here so the end of the
+    run can still compare it with what was hashed."""
+    _BOUNDARY.update(executions=0, checks=0, memory_files=0, violations=[])
+    state = _ACTIVE_RUNS[context["run_key"]] = {"library": None}
+    library = context["tools"].get("llvm-library")
+    if library and context.get("llvm_library_sha256"):
+        try:
+            state["library"] = PinnedFile(library, "llvm-library",
+                                          context["llvm_library_sha256"])
+        except BoundaryError:
+            pass
+
+
+def boundary_finish(context):
+    """The end-of-run check (every tool this process pinned: same file
+    identity and same digest; the private bin directory unchanged) and the
+    report's "boundary" section. Closes the run's descriptors."""
+    state = _ACTIVE_RUNS.pop(context.get("run_key"), None)
+    if state is None:
+        return {"mechanism": BOUNDARY_MECHANISM, "in_force": False,
+                "note": "no run of this process opened tools for this report"}
+    end = {}
+    tools = _PROCESS_TOOLS.get(context.get("run_key"))
+    items = list(tools.files.items()) if tools is not None else []
+    if state["library"] is not None:
+        items.append(("llvm-library", state["library"]))
+    for name, item in items:
+        try:
+            item.final_check()
+            end[name] = "unchanged"
+        except BoundaryError as error:
+            end[name] = str(error)
+    if tools is not None:
+        try:
+            tools.check_bin("end of run")
+            end["private-bin"] = "unchanged"
+        except BoundaryError as error:
+            end["private-bin"] = str(error)
+    if state["library"] is not None:
+        state["library"].close()
+    close_process_tools(context)
+    return {"mechanism": BOUNDARY_MECHANISM, "in_force": True,
+            "executions_through_pinned_descriptors": _BOUNDARY["executions"],
+            "identity_checks": _BOUNDARY["checks"],
+            "sealed_memory_files": _BOUNDARY["memory_files"],
+            "end_of_run": end, "violations": list(_BOUNDARY["violations"])}
+
+
+def pinned_record(context):
+    """{name: {"path", "sha256", "identity"}} of the tools this process
+    opened: what every other process of the run must find at each path."""
+    tools = process_tools(context)
+    return {name: {"path": item.path, "sha256": item.sha256, "identity": item.identity}
+            for name, item in tools.files.items()}
+
+
+class Runner:
+    """Runs tools from a working directory and logs every command with the
+    tool name instead of its path, and the working directory relative to the
+    output directory.
+
+    It is the only place a program is executed. argv[0] is a tool path of
+    the run (executed through this process's pinned descriptor), a
+    PinnedFile a control opened itself (`programs`, keyed by path), or a
+    BoundExecutable; any other program is refused. A carrier is executed
+    only as a BoundExecutable (directly or as the emulator's argument).
+    Before and after every execution every pinned tool and the private bin
+    directory are checked; a difference is a BoundaryError (never executed,
+    or red)."""
+
+    def __init__(self, context, log, programs=None):
         self.context = context
         self.log = log
+        self.programs = dict(programs or {})
+        self.owned = []
+
+    def track(self, item):
+        self.owned.append(item)
+        return item
+
+    def close(self):
+        while self.owned:
+            self.owned.pop().close()
+
+    def _program(self, first, tools):
+        if isinstance(first, (PinnedFile, MemoryFile)):
+            return first
+        key = str(first)
+        if key in self.programs:
+            return self.programs[key]
+        name = tools.by_path.get(key)
+        if name is None:
+            if key in (self.context.get("tools") or {}).values():
+                name = next(n for n, p in self.context["tools"].items() if p == key)
+                return tools.get(name)
+            raise boundary_violation("unpinned-program", "%s is not a tool of this run" % scrub(
+                key, self.context))
+        return tools.get(name)
 
     def run(self, argv, cwd, timeout=TOOL_TIMEOUT, stdin=None, carrier=False, record=True):
         names = self.context["tool_names"]
         printable = [scrub(names.get(str(a), str(a)), self.context) for a in argv]
+        tools = process_tools(self.context)
+        program = self._program(argv[0], tools)
+        if carrier and not (isinstance(program, BoundExecutable) or any(
+                isinstance(a, BoundExecutable) for a in argv[1:])):
+            raise boundary_violation("carrier-not-bound", " ".join(printable[:2]))
+        real, descriptors, shown = [], set(tools.descriptors()), {}
+        for position, item in enumerate(argv):
+            if isinstance(item, (PinnedFile, MemoryFile, MemoryOutput)):
+                descriptors.add(item.fd)
+                shown[item.exec_path] = str(item)
+                real.append(printable[0] if position == 0 else item.exec_path)
+            elif isinstance(item, LinkerPath):
+                real.append(tools.linker_argument())
+                shown[real[-1]] = str(item)
+            else:
+                real.append(str(item))
+        if isinstance(program, PinnedFile) and program not in tools.files.values():
+            descriptors.add(program.fd)
+        when = " ".join(printable[:1])
+        if isinstance(program, PinnedFile):
+            program.check("before " + when)
+        tools.check_all("before " + when)
+        environment = tools.environment(self.context["tool_env"])
         started = time.monotonic()
+        _BOUNDARY["executions"] += 1
         process = subprocess.Popen(
-            [str(a) for a in argv], cwd=str(cwd), env=self.context["tool_env"],
+            real, executable=program.exec_path, cwd=str(cwd), env=environment,
             stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+            pass_fds=tuple(sorted(descriptors)),
             preexec_fn=_carrier_limits if carrier else _tool_limits)
         timed_out = False
         try:
@@ -578,7 +1202,11 @@ class Runner:
                 pass
             stdout, stderr = process.communicate()
         seconds = time.monotonic() - started
+        if isinstance(program, PinnedFile):
+            program.check("after " + when)
+        tools.check_all("after " + when)
         rc = process.returncode
+        stderr = scrub_descriptors(stderr, shown, tools)
         stderr = scrub(stderr, self.context)
         if record:
             self.log.append({"cwd": relative_to_output(cwd, self.context), "argv": printable,
@@ -586,6 +1214,34 @@ class Runner:
                              "seconds": round(seconds, 3)})
         return {"exit": rc, "stdout": stdout, "stderr": stderr, "timed_out": timed_out,
                 "seconds": seconds}
+
+
+def scrub_descriptors(data, shown, tools):
+    """Replace descriptor paths a tool echoed by the names the log shows."""
+    if not data:
+        return data
+    text = data.decode(errors="replace") if isinstance(data, bytes) else data
+    if tools.bin_fd is not None:
+        text = text.replace((PROC_FD % tools.bin_fd) + "/", "")
+    for path, name in sorted(shown.items(), key=lambda item: -len(item[0])):
+        text = text.replace(path, name)
+    for name, item in tools.files.items():
+        text = text.replace(item.exec_path, name)
+    return PROC_FD_PATTERN.sub("<descriptor>", text)
+
+
+def run_version(context, name):
+    """The first line of "TOOL --version", run through the pinned tool."""
+    try:
+        result = Runner(context, []).run([context["tools"][name], "--version"],
+                                         context.get("scratch") or tempfile.gettempdir(),
+                                         timeout=60, record=False)
+    except BoundaryError:
+        return None
+    error = result["stderr"]
+    text = (result["stdout"] or (error.encode() if isinstance(error, str) else error)).decode(
+        errors="replace").strip()
+    return text.splitlines()[0] if result["exit"] == 0 and text else None
 
 
 def relative_to_output(path, context):
@@ -654,21 +1310,19 @@ def lane_statuses(lane_missing, allow_unmet):
     return statuses, failures, unmet
 
 
-def tool_version(path, args=("--version",)):
-    try:
-        result = subprocess.run([str(path)] + list(args), capture_output=True, timeout=60)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    text = (result.stdout or result.stderr).decode(errors="replace").strip()
-    return text.splitlines()[0] if result.returncode == 0 and text else None
-
-
-def tool_identity(path, args=("--version",)):
-    path = Path(path)
-    if not path.is_file() or not os.access(path, os.X_OK):
+def tool_identity(context, name):
+    """{"present", "version", "sha256"} of a tool as this process pinned it:
+    the digest is the one computed through the descriptor it executes, and
+    --version runs through that descriptor too. A tool that could not be
+    pinned (missing, not a regular file) is {"present": False}."""
+    tools = process_tools(context)
+    item = tools.files.get(name)
+    if item is None or not item.executable():
         return {"present": False}
-    return {"present": True, "version": tool_version(path, args),
-            "sha256": file_sha256(path.resolve())}
+    versions = context.setdefault("_versions", {})
+    if name not in versions:
+        versions[name] = run_version(context, name)
+    return {"present": True, "version": versions[name], "sha256": item.sha256}
 
 
 # ---------------------------------------------------------------------------
@@ -1101,15 +1755,27 @@ def attest(module, receipt, object, kept_assembly, target, *, tools=None, work=N
     path, "ocorec_sha256": hex}; without "runner" only the static steps run. The static steps (1, 2 and the step 6 scan)
     run first; then 3 (plain-door --check), 4 (plain-door assembly equals the
     kept assembly), 5 (the harness's own assembler gives a byte-identical
-    object), 7 (a second route run is byte-identical) and 8 (the emitter
-    object differs). Any miss raises AttestationError (exit 31). Without
-    tools, the run stops after the static steps with "tool-steps-not-run",
-    which is never a pass."""
+    object), 7 (the route's assembly for the module, emitted again, equals the
+    kept assembly, and a second route run gives a byte-identical receipt) and 8
+    (the emitter object differs). Any miss raises AttestationError (exit 31).
+    Without tools, the run stops after the static steps with
+    "tool-steps-not-run", which is never a pass.
+
+    Each input file is read once; every step checks those bytes, and the
+    result carries them ("object_bytes", "receipt_bytes", "receipt"), so
+    what is linked and bound is exactly what was attested. The tools of
+    steps 3, 4, 5 and 7 read their inputs from sealed in-memory files and
+    write the outputs compared here to their standard output; no file is
+    read back by its path."""
     def read(path):
         return Path(path).read_bytes() if path is not None and Path(path).is_file() else None
 
-    module_bytes = read(module)
+    # `module` may be the module's bytes as the caller holds them (the
+    # module job's corpus entry): the receipt must then be for those bytes.
+    module_bytes = bytes(module) if isinstance(module, (bytes, bytearray)) else read(module)
     receipt_bytes = read(receipt)
+    object_bytes = read(object)
+    kept_bytes = read(kept_assembly)
     receipt_document = None
     if receipt_bytes is not None:
         try:
@@ -1123,7 +1789,7 @@ def attest(module, receipt, object, kept_assembly, target, *, tools=None, work=N
         except (ValueError, KeyError, TypeError):
             raise AttestationError("module-unreadable")
     ocorec_sha256 = tools.get("ocorec_sha256") if tools is not None else None
-    steps = attest_static(module_bytes, receipt_document, read(object), read(kept_assembly),
+    steps = attest_static(module_bytes, receipt_document, object_bytes, kept_bytes,
                           target, ocorec_sha256, module_abi)
     if tools is None or "runner" not in tools:
         raise AttestationError("tool-steps-not-run", "static steps passed; steps 3, 4, 5, 7 "
@@ -1135,52 +1801,80 @@ def attest(module, receipt, object, kept_assembly, target, *, tools=None, work=N
         raise HarnessError("attest work directory already exists")
     work.mkdir(parents=True)
     document = receipt_document["mir_document"]
+    # Records of what was checked (written, never read back).
     (work / "document.json").write_text(document)
-    result = runner.run([ocorec, "--input-kind", "ocore-mir", "document.json", "--check"], work)
-    if result["exit"] != 0 or not result["stdout"].decode(errors="replace").startswith("ok"):
-        raise AttestationError("mir-check-failed", tail(result["stderr"]))
-    steps.append({"step": 3, "ok": True})
-    result = runner.run([ocorec, "--input-kind", "ocore-mir", "document.json", "--target", target,
-                         "--emit", "asm", "-o", "replay.s"], work)
-    if result["exit"] != 0:
-        raise AttestationError("replay-assembly-failed", tail(result["stderr"]))
-    if (work / "replay.s").read_bytes() != read(kept_assembly):
-        raise AttestationError("replay-assembly-mismatch",
-                               "plain-door assembly differs from the kept assembly")
-    steps.append({"step": 4, "ok": True})
-    fresh = work / "assemble"
-    fresh.mkdir()
-    shutil.copyfile(work / "replay.s", fresh / "replay.s")
-    result = runner.run(own_assembler_argv(target, module_abi, clang, "replay.s", "replay.o"), fresh)
-    if result["exit"] != 0:
-        raise AttestationError("reassembly-failed", tail(result["stderr"]))
-    if (fresh / "replay.o").read_bytes() != read(object):
-        raise AttestationError("reassembly-object-mismatch",
-                               "own re-assembly is not byte-identical to the object")
-    steps.append({"step": 5, "ok": True})
-    if rerun:
-        again = work / "rerun"
-        again.mkdir()
-        shutil.copyfile(module, again / "module.native.json")
-        stem = Path(object).stem
-        result = runner.run([ocorec, "module.native.json", "--input-kind", "native-ir",
-                             "--target", target, "--native-route", "mir", "--keep-asm",
-                             "--native-route-receipt", "rerun.receipt.json",
-                             "-o", stem + ".o"], again)
+    held = []
+
+    def memory(data, name):
+        item = MemoryFile(data, name)
+        held.append(item)
+        return item
+
+    try:
+        source = memory(document.encode(), "document.json")
+        result = runner.run([ocorec, "--input-kind", "ocore-mir", source, "--check"], work)
+        if result["exit"] != 0 or not result["stdout"].decode(errors="replace").startswith("ok"):
+            raise AttestationError("mir-check-failed", tail(result["stderr"]))
+        steps.append({"step": 3, "ok": True})
+        result = runner.run([ocorec, "--input-kind", "ocore-mir", source, "--target", target,
+                             "--emit", "asm", "-o", "-"], work)
         if result["exit"] != 0:
-            raise AttestationError("nondeterministic-route", "second run failed: "
-                                   + tail(result["stderr"]))
-        for produced, original in ((again / "rerun.receipt.json", receipt),
-                                   (again / (stem + ".s"), kept_assembly),
-                                   (again / (stem + ".o"), object)):
-            if read(produced) != read(original):
+            raise AttestationError("replay-assembly-failed", tail(result["stderr"]))
+        replay = result["stdout"]
+        (work / "replay.s").write_bytes(replay)
+        if replay != kept_bytes:
+            raise AttestationError("replay-assembly-mismatch",
+                                   "plain-door assembly differs from the kept assembly")
+        steps.append({"step": 4, "ok": True})
+        fresh = work / "assemble"
+        fresh.mkdir()
+        (fresh / "replay.s").write_bytes(replay)
+        result = runner.run(own_assembler_argv(target, module_abi, clang,
+                                               memory(replay, "replay.s"), "-"), fresh)
+        if result["exit"] != 0:
+            raise AttestationError("reassembly-failed", tail(result["stderr"]))
+        (fresh / "replay.o").write_bytes(result["stdout"])
+        if result["stdout"] != object_bytes:
+            raise AttestationError("reassembly-object-mismatch",
+                                   "own re-assembly is not byte-identical to the object")
+        steps.append({"step": 5, "ok": True})
+        if rerun:
+            again = work / "rerun"
+            again.mkdir()
+            # The route's assembly for this module bytes, emitted again on
+            # standard output, must be the kept assembly (with steps 4 and 5
+            # this ties the object to the route's lowering of the module).
+            result = runner.run([ocorec, memory(module_bytes, "module.native.json"),
+                                 "--input-kind", "native-ir", "--target", target,
+                                 "--native-route", "mir", "--emit", "asm", "-o", "-"], again)
+            if result["exit"] != 0:
+                raise AttestationError("nondeterministic-route", "route assembly failed: "
+                                       + tail(result["stderr"]))
+            if result["stdout"] != kept_bytes:
                 raise AttestationError("nondeterministic-route",
-                                       "%s differs on a second run" % produced.name)
-        steps.append({"step": 7, "ok": True})
-    else:
-        steps.append({"step": 7, "ok": None, "note": "not run"})
+                                       "the route's assembly differs on a second run")
+            # A second whole route run: its receipt (which carries the
+            # digests of its assembly and object) must be byte-identical.
+            (again / "module.native.json").write_bytes(module_bytes)
+            stem = Path(object).stem
+            result = runner.run([ocorec, "module.native.json", "--input-kind", "native-ir",
+                                 "--target", target, "--native-route", "mir", "--keep-asm",
+                                 "--native-route-receipt", "rerun.receipt.json",
+                                 "-o", stem + ".o"], again)
+            if result["exit"] != 0:
+                raise AttestationError("nondeterministic-route", "second run failed: "
+                                       + tail(result["stderr"]))
+            if read(again / "rerun.receipt.json") != receipt_bytes:
+                raise AttestationError("nondeterministic-route",
+                                       "rerun.receipt.json differs on a second run")
+            steps.append({"step": 7, "ok": True})
+        else:
+            steps.append({"step": 7, "ok": None, "note": "not run"})
+    finally:
+        for item in held:
+            item.close()
     if emitter_object is not None and Path(emitter_object).is_file():
-        if file_sha256(emitter_object) == sha256(read(object)):
+        if file_sha256(emitter_object) == sha256(object_bytes):
             raise AttestationError("not-distinct-from-emitter")
         steps.append({"step": 8, "ok": True})
     elif emitter_status == "not-required-failed":
@@ -1189,7 +1883,8 @@ def attest(module, receipt, object, kept_assembly, target, *, tools=None, work=N
                               "and failed as recorded"})
     else:
         raise AttestationError("emitter-object-missing", "step 8 needs the emitter object")
-    return {"ok": True, "steps": steps}
+    return {"ok": True, "steps": steps, "object_bytes": object_bytes,
+            "receipt_bytes": receipt_bytes, "receipt": receipt_document}
 
 
 # ---------------------------------------------------------------------------
@@ -1370,57 +2065,85 @@ def compile_route(runner, context, work, route, target, stem, receipt=True):
     return record
 
 
+def compile_carrier_source(runner, context, lane, work, source, name="carrier",
+                           flags=None, record_object=True):
+    """Compile C source held in memory: clang reads it on standard input
+    (named "<name>.c", so the object is byte-identical to a compile of that
+    file) and writes the object on standard output, in one job (clang runs
+    its compiler in its own process; with several jobs it would start itself
+    again by path). Returns (record, object bytes or None); <name>.c (and
+    <name>.o) are written as records."""
+    (work / (name + ".c")).write_text(source)
+    config = LANES[lane]
+    argv = ([context["tools"]["clang"], "--target=" + config["clang_target"]]
+            + config["carrier_flags"] + (CARRIER_BASE_FLAGS if flags is None else flags)
+            + ["-c", "-x", "c", "-", "-Xclang", "-main-file-name", "-Xclang", name + ".c",
+               "-o", "-"])
+    result = runner.run(argv, work, stdin=source.encode())
+    if result["exit"] != 0 or not result["stdout"]:
+        return {"ok": False, "stderr": tail(result["stderr"], 20)}, None
+    if record_object:
+        (work / (name + ".o")).write_bytes(result["stdout"])
+    return {"ok": True}, result["stdout"]
+
+
 def build_carrier(runner, context, lane, work, entry):
+    """(plan, record, carrier object bytes or None)."""
     plan = carrier_plan(entry["functions"])
     source = carrier_source(entry["functions"], "%s/%s/%s" % (entry["isa"], entry["family"],
                                                              entry["name"]))
-    (work / "carrier.c").write_text(source)
-    config = LANES[lane]
-    argv = ([context["tools"]["clang"], "--target=" + config["clang_target"]]
-            + config["carrier_flags"] + CARRIER_BASE_FLAGS + ["-c", "carrier.c", "-o", "carrier.o"])
-    result = runner.run(argv, work)
-    if result["exit"] != 0:
-        return plan, {"ok": False, "stderr": tail(result["stderr"], 20)}
-    return plan, {"ok": True}
+    record, data = compile_carrier_source(runner, context, lane, work, source)
+    return plan, record, data
 
 
 def linker_flags(context):
     """The link flags: lld, and exactly the selected (pinned) ld.lld."""
-    return CARRIER_LINK_FLAGS + ["--ld-path=" + context["tools"]["ld.lld"]]
+    return CARRIER_LINK_FLAGS + [LinkerPath(context["tools"]["ld.lld"])]
 
 
-def link_carrier(runner, context, lane, work, objects, output, symbols=(),
-                 object_sha256=None):
+def link_carrier(runner, context, lane, work, carrier, objects, output, symbols=()):
     """Link the carrier with `objects` and bind the result to them.
 
-    `object_sha256`, when given, is the digest the first object must still
-    have right before the link (the attested object). After the link, the
-    executable must contain every object's code as linked from it, and
-    every name in `symbols` (the functions the carrier calls) must be a
-    function of the first object (bind_executable). A binding miss returns
+    `carrier` is the carrier object's bytes and `objects` a list of (name,
+    bytes); the first is the object under test (for the MIR route: the bytes
+    attest() checked). The linker reads sealed in-memory copies of exactly
+    these bytes and writes the executable on its standard output. The
+    executable must contain every object's code as linked from it, and every
+    name in `symbols` (the functions the carrier calls) must be a function
+    of the first object (bind_executable). The result's "executable" is the
+    bound executable, the only thing a leg executes. A binding miss returns
     {"ok": False, "binding_failure": reason}; it is never a pass."""
     config = LANES[lane]
-    if object_sha256 is not None and file_sha256(work / objects[0]) != object_sha256:
-        return {"ok": False, "binding_failure": "object-changed-before-link",
-                "stderr": "%s is not the attested object" % objects[0]}
-    argv = ([context["tools"]["clang"], "--target=" + config["clang_target"]]
-            + config["carrier_flags"] + CARRIER_BASE_FLAGS + linker_flags(context)
-            + ["carrier.o"] + list(objects) + ["-o", output])
-    result = runner.run(argv, work)
-    if result["exit"] != 0:
+    inputs = [MemoryFile(carrier, "carrier.o")] + [MemoryFile(data, name)
+                                                   for name, data in objects]
+    try:
+        argv = ([context["tools"]["clang"], "--target=" + config["clang_target"]]
+                + config["carrier_flags"] + CARRIER_BASE_FLAGS + linker_flags(context)
+                + inputs + ["-o", "-"])
+        result = runner.run(argv, work)
+    finally:
+        for item in inputs:
+            item.close()
+    if result["exit"] != 0 or not result["stdout"]:
         return {"ok": False, "stderr": tail(result["stderr"], 20)}
-    problem = check_elf_for_lane(work / output, lane)
-    if problem:
-        return {"ok": False, "stderr": "ELF check: " + problem}
-    return bind_link(work, objects, output, symbols)
+    return bind_link(runner, work, objects, output, result["stdout"], symbols, lane)
 
 
-def bind_link(work, objects, output, symbols=()):
-    executable = (work / output).read_bytes()
+def bind_link(runner, work, objects, output, executable, symbols=(), lane=None):
+    """Bind the executable bytes to the object bytes they were linked from and
+    hold them as the BoundExecutable that is executed. `output` is written
+    as a record of those bytes (never read back)."""
+    path = work / output
+    path.write_bytes(executable)
+    path.chmod(0o755)
+    if lane is not None:
+        problem = check_elf_for_lane(executable, lane)
+        if problem:
+            return {"ok": False, "stderr": "ELF check: " + problem}
     bindings = []
     try:
-        for number, name in enumerate(objects):
-            bindings.append(dict(bind_executable((work / name).read_bytes(), executable,
+        for number, (name, data) in enumerate(objects):
+            bindings.append(dict(bind_executable(data, executable,
                                                  symbols if number == 0 else ()),
                                  object=name))
     except BindingError as error:
@@ -1431,16 +2154,21 @@ def bind_link(work, objects, output, symbols=()):
         return record
     (work / (output + ".binding.json")).write_text(json.dumps(
         {"ok": True, "bindings": bindings}, indent=1, sort_keys=True) + "\n")
-    return {"ok": True, "bindings": bindings}
+    handle = runner.track(BoundExecutable(executable, output))
+    return {"ok": True, "bindings": bindings, "executable": handle}
 
 
 def runner_argv(context, lane, executable):
+    """The argv of one carrier execution: the bound executable itself, or the
+    lane's emulator with the bound executable as its argument."""
+    if not isinstance(executable, BoundExecutable) and not getattr(executable, "bound", False):
+        raise HarnessError("only a bound executable is executed")
     kind = LANES[lane]["runner"]
     if kind == "native":
         if context["host_machine"] != HOST_MACHINE_FOR_NATIVE:
             raise HarnessError("native lane on a %s host" % context["host_machine"])
-        return ["./" + executable]
-    return [context["tools"][kind], "./" + executable]
+        return [executable]
+    return [context["tools"][kind], executable]
 
 
 def _exact_call(meta):
@@ -1591,7 +2319,7 @@ def execute_leg(runner, context, lane, work, executable, plan, entry, expected, 
     the challenge vectors travel in the same batch as the declared ones under
     random labels; only their commitment is written before the run, and
     their mismatches count as the leg's mismatches."""
-    problem = check_elf_for_lane(work / executable, lane)
+    problem = check_elf_for_lane(executable.data, lane)
     if problem:
         raise HarnessError("refusing to execute %s: %s" % (executable, problem))
     argv = runner_argv(context, lane, executable)
@@ -1613,6 +2341,7 @@ def execute_leg(runner, context, lane, work, executable, plan, entry, expected, 
     timeout = batch_timeout or (BATCH_TIMEOUT_BASE + BATCH_TIMEOUT_PER_VECTOR * len(sent))
     result = runner.run(argv, work, timeout=timeout, stdin=blob, carrier=True)
     (work / ("%s.batch.stdout" % tag)).write_bytes(result["stdout"])
+    batch_tail = result["stdout"][-200:].decode("latin-1")
     raw_batch = validate_batch(result["exit"], result["stdout"], [label for label, _, _ in sent],
                                exact_labels, result["timed_out"])
     batch = {"valid": raw_batch["valid"], "problems": raw_batch["problems"],
@@ -1675,7 +2404,7 @@ def execute_leg(runner, context, lane, work, executable, plan, entry, expected, 
     indices = {m.get("index", -1) for m in mismatches}
     return {"batch": batch_record, "trap_vectors": len(trap_items),
             "trap_observations": trap_log,
-            "batch_stdout_tail": result_tail(work / ("%s.batch.stdout" % tag)),
+            "batch_stdout_tail": batch_tail,
             "trap_failures": sum(1 for t in traps.values() if not t["ok"]),
             "executed_values": comparison["executed_values"],
             "executed_traps": comparison["executed_traps"],
@@ -1690,11 +2419,6 @@ def execute_leg(runner, context, lane, work, executable, plan, entry, expected, 
             "mismatch_indices": sorted(indices),
             "full_register_d2_count": len(comparison["full_register"]),
             "full_register_d2": comparison["full_register"][:20]}
-
-
-def result_tail(path, size=200):
-    """The last bytes of a raw output file, decoded byte for byte (latin-1)."""
-    return Path(path).read_bytes()[-size:].decode("latin-1")
 
 
 SIGNAL_LINE = re.compile(r"(?:^|\n)T (\d+)\n$")
@@ -1778,19 +2502,27 @@ def module_job(context, entry, injections=None, expected_source="reference"):
               "name": entry["name"], "module_sha256": sha256(entry["module_bytes"]),
               "vectors": len(entry["vectors"]), "failures": [], "notes": []}
     (work / "module.native.json").write_bytes(entry["module_bytes"])
-    (work / "vectors.json").write_bytes(corpus.canonical(
-        {"functions": entry["functions"], "vectors": entry["vectors"]}))
+    vectors_bytes = corpus.canonical({"functions": entry["functions"],
+                                      "vectors": entry["vectors"]})
+    (work / "vectors.json").write_bytes(vectors_bytes)
+    # The digests of what a mutant job of this module reads back from this
+    # directory (in another process): it uses those files only if they still
+    # have these digests.
+    record["_inputs"] = {"module.native.json": sha256(entry["module_bytes"]),
+                         "vectors.json": sha256(vectors_bytes)}
     try:
         _module_job(context, entry, injections or {}, expected_source, work, runner, record)
     except HarnessError as error:
         record["failures"].append("harness error: %s" % error)
+    finally:
+        runner.close()
     record["seconds"] = round(time.monotonic() - started, 2)
     with open(work / "commands.jsonl", "w") as handle:
         for item in log:
             handle.write(json.dumps(item, sort_keys=True) + "\n")
     (work / "record.json").write_text(json.dumps(
-        {k: v for k, v in record.items() if k not in ("lpy_words", "lint_words")},
-        indent=1, sort_keys=True) + "\n")
+        {k: v for k, v in record.items() if k not in ("lpy_words", "lint_words")
+         and not k.startswith("_")}, indent=1, sort_keys=True) + "\n")
     return record
 
 
@@ -1816,7 +2548,9 @@ def _module_job(context, entry, injections, expected_source, work, runner, recor
         bad = [i for i, o in enumerate(lpy) if o[0] not in ("value", "trap")]
         if bad:
             record["failures"].append("L_py gave void or step_limit on %d vectors" % len(bad))
-        (work / "lpy.results.json").write_text(json.dumps([list(o) for o in lpy]) + "\n")
+        lpy_bytes = (json.dumps([list(o) for o in lpy]) + "\n").encode()
+        (work / "lpy.results.json").write_bytes(lpy_bytes)
+        record["_inputs"]["lpy.results.json"] = sha256(lpy_bytes)
     # L_int on the clean args.
     lint, lint_record = run_interpreter(runner, context, work, entry)
     record["lint"] = lint_record
@@ -1859,11 +2593,12 @@ def _module_job(context, entry, injections, expected_source, work, runner, recor
         if lint_mismatch:
             record["failures"].append("L_int differs from L_py on %d vectors" % len(lint_mismatch))
     # Carrier.
-    plan, carrier = build_carrier(runner, context, lane, work, entry)
+    plan, carrier, carrier_bytes = build_carrier(runner, context, lane, work, entry)
     record["carrier"] = carrier
     if not carrier["ok"]:
         record["failures"].append("carrier did not compile")
         return
+    record["_inputs"]["carrier.o"] = sha256(carrier_bytes)
     # L_old: the default emitter.
     emitter_required = entry["expected"].get("emitter") != "not-required"
     emitter = compile_route(runner, context, work, "emitter", target, "emitter")
@@ -1891,8 +2626,9 @@ def _module_job(context, entry, injections, expected_source, work, runner, recor
         mir_ok = False
     else:
         mir_ok = True
+        attestation = None
         try:
-            attestation = attest(work / "module.native.json", work / "mir.receipt.json",
+            attestation = attest(entry["module_bytes"], work / "mir.receipt.json",
                                  work / "mir.o", work / "mir.s", target,
                                  tools={"runner": runner, "ocorec": context["tools"]["ocorec"],
                                         "clang": context["tools"]["clang"],
@@ -1902,6 +2638,15 @@ def _module_job(context, entry, injections, expected_source, work, runner, recor
                                  else None,
                                  emitter_status=emitter_status if emitter_status != "ok" else None)
             record["attestation"] = {"ok": True, "steps": attestation["steps"]}
+            # Everything later uses the receipt and object bytes attest()
+            # checked: the coverage gate's rules, the link and the binding.
+            attested_receipt = attestation["receipt"]
+            mir["rule_counts"] = attested_receipt.get("rule_counts")
+            mir["site_rules"] = sorted(receipt_site_rules(attested_receipt))
+            mir["guarded_divisions"] = attested_receipt.get("guarded_divisions")
+            mir["admitted"] = attested_receipt.get("admitted")
+            mir["route"] = attested_receipt.get("route")
+            record["_inputs"]["mir.receipt.json"] = sha256(attestation["receipt_bytes"])
         except AttestationError as error:
             record["attestation"] = {"ok": False, "reason": error.reason, "detail": error.detail}
             record["failures"].append("attestation failed: %s" % error)
@@ -1910,30 +2655,33 @@ def _module_job(context, entry, injections, expected_source, work, runner, recor
                                                      sort_keys=True) + "\n")
     legs = {}
     called = [name for name, _ in plan]
+    emitter_exe = None
     if emitter_status == "ok":
-        link = link_carrier(runner, context, lane, work, ["emitter.o"], "emitter.exe", called)
+        emitter_object = (work / "emitter.o").read_bytes()
+        link = link_carrier(runner, context, lane, work, carrier_bytes,
+                            [("emitter.o", emitter_object)], "emitter.exe", called)
         record["emitter_binding"] = link.get("binding_failure") or ("ok" if link["ok"] else None)
         if not link["ok"]:
             record["failures"].append("emitter carrier did not link or bind: %s" % link["stderr"])
         else:
-            legs["L_old"] = execute_leg(runner, context, lane, work, "emitter.exe", plan, entry,
+            emitter_exe = link["executable"]
+            legs["L_old"] = execute_leg(runner, context, lane, work, emitter_exe, plan, entry,
                                         expected, "emitter", "emitter")
             legs["L_old"].pop("trap_observations")   # kept in emitter.traps.jsonl
     if mir_ok:
-        # Execution is bound to attestation: the object is re-hashed against
-        # the attested receipt right before the link, and the executable must
-        # contain exactly that object's code (and differ from the emitter's).
-        attested = json.loads((work / "mir.receipt.json").read_text())["artifact_sha256"]
-        link = link_carrier(runner, context, lane, work, ["mir.o"], "mir.exe", called,
-                            object_sha256=attested)
+        # Execution is bound to attestation: the linker reads the object bytes
+        # attest() checked (not the file), the executable must contain exactly
+        # that object's code (and differ from the emitter's), and what runs is
+        # the bound executable.
+        link = link_carrier(runner, context, lane, work, carrier_bytes,
+                            [("mir.o", attestation["object_bytes"])], "mir.exe", called)
         record["mir_binding"] = link.get("binding_failure") or ("ok" if link["ok"] else None)
         if not link["ok"] and link.get("binding_failure"):
             record["failures"].append("attestation failed: executable-not-bound: %s"
                                       % link["stderr"])
         elif not link["ok"]:
             record["failures"].append("mir carrier did not link: %s" % link["stderr"])
-        elif (work / "emitter.exe").is_file() and \
-                (work / "emitter.exe").read_bytes() == (work / "mir.exe").read_bytes():
+        elif emitter_exe is not None and emitter_exe.data == link["executable"].data:
             record["mir_binding"] = "executable-not-distinct-from-emitter"
             record["failures"].append("attestation failed: executable-not-distinct-from-emitter")
         else:
@@ -1958,9 +2706,10 @@ def _module_job(context, entry, injections, expected_source, work, runner, recor
                 elif not challenge["capacity"]:
                     record["notes"].append("execution challenge: no function takes parameters "
                                            "and returns a value (no challenge capacity)")
-                legs["L_mir"] = execute_leg(runner, context, lane, work, "mir.exe", plan, entry,
-                                            expected, "mir", "mir", challenge=challenge,
-                                            rng=rng)
+                legs["L_mir"] = execute_leg(runner, context, lane, work, link["executable"],
+                                            plan, entry, expected, "mir", "mir",
+                                            challenge=challenge, rng=rng)
+                record["_inputs"]["clean_seconds"] = legs["L_mir"]["batch"]["seconds"]
                 legs["L_mir"].pop("trap_observations")   # kept in mir.traps.jsonl
     record["legs"] = legs
     for leg, result in legs.items():
@@ -2393,9 +3142,16 @@ def mutant_job(context, task):
     record = {"mutant": task["mutant"], "instance": task["instance"], "lane": lane,
               "isa": LANES[lane]["isa"], "family": family, "name": name}
     try:
-        receipt = json.loads((base / "mir.receipt.json").read_text())
-        vectors = json.loads((base / "vectors.json").read_text())
-        expected = [tuple(x) for x in json.loads((base / "lpy.results.json").read_text())]
+        inputs = task["base"]
+        # Each file of the module's run is read once and used only if it
+        # still has the digest the module job recorded when it wrote it (the
+        # receipt: the bytes attest() checked).
+        receipt = json.loads(read_recorded(base, "mir.receipt.json", inputs))
+        vectors = json.loads(read_recorded(base, "vectors.json", inputs))
+        expected = [tuple(x) for x in json.loads(read_recorded(base, "lpy.results.json",
+                                                               inputs))]
+        carrier_bytes = read_recorded(base, "carrier.o", inputs)
+        module_bytes = read_recorded(base, "module.native.json", inputs)
         entry = {"isa": lane, "family": family, "name": name,
                  "functions": vectors["functions"], "vectors": vectors["vectors"]}
         original = json.loads(receipt["mir_document"])
@@ -2413,41 +3169,49 @@ def mutant_job(context, task):
             record["scan_reason"] = error.reason
         target = LANES[lane]["target"]
         ocorec = context["tools"]["ocorec"]
-        result = runner.run([ocorec, "--input-kind", "ocore-mir", "mutant.mir.json", "--check"],
-                            work)
+        # The document, its assembly and its object travel in memory: the
+        # plain MIR door reads a sealed copy of the document and writes the
+        # assembly on standard output; the assembler likewise.
+        source = runner.track(MemoryFile(text.encode(), "mutant.mir.json"))
+        result = runner.run([ocorec, "--input-kind", "ocore-mir", source, "--check"], work)
         if result["exit"] != 0:
             record["outcome"] = "engine-error"
             record["detail"] = "plain MIR door refused the mutated document: " + tail(
                 result["stderr"])
-            return _finish_mutant(work, log, record)
-        result = runner.run([ocorec, "--input-kind", "ocore-mir", "mutant.mir.json", "--target",
-                             target, "--emit", "asm", "-o", "mutant.s"], work)
+            return _finish_mutant(work, log, record, runner)
+        result = runner.run([ocorec, "--input-kind", "ocore-mir", source, "--target",
+                             target, "--emit", "asm", "-o", "-"], work)
         if result["exit"] != 0:
             record["outcome"] = "engine-error"
             record["detail"] = "plain MIR door did not compile: " + tail(result["stderr"])
-            return _finish_mutant(work, log, record)
-        abi = json.loads((base / "module.native.json").read_text())["target"]["abi"]
+            return _finish_mutant(work, log, record, runner)
+        assembly = result["stdout"]
+        (work / "mutant.s").write_bytes(assembly)
+        abi = json.loads(module_bytes)["target"]["abi"]
         result = runner.run(own_assembler_argv(target, abi, context["tools"]["clang"],
-                                               "mutant.s", "mutant.o"), work)
-        if result["exit"] != 0:
+                                               runner.track(MemoryFile(assembly, "mutant.s")),
+                                               "-"), work)
+        if result["exit"] != 0 or not result["stdout"]:
             record["outcome"] = "engine-error"
             record["detail"] = "assembly failed: " + tail(result["stderr"])
-            return _finish_mutant(work, log, record)
-        shutil.copyfile(base / "carrier.o", work / "carrier.o")
+            return _finish_mutant(work, log, record, runner)
+        mutant_object = result["stdout"]
+        (work / "mutant.o").write_bytes(mutant_object)
         plan = carrier_plan(entry["functions"])
-        link = link_carrier(runner, context, lane, work, ["mutant.o"], "mutant.exe",
+        link = link_carrier(runner, context, lane, work, carrier_bytes,
+                            [("mutant.o", mutant_object)], "mutant.exe",
                             [name for name, _ in plan])
         if not link["ok"]:
             record["outcome"] = "engine-error"
             record["detail"] = "link or binding failed: " + link["stderr"]
-            return _finish_mutant(work, log, record)
+            return _finish_mutant(work, log, record, runner)
         # A mutant may not terminate (an edited loop or branch). Its batch gets
-        # 30 s plus twenty times the clean MIR batch's time; a timeout is an
-        # execution difference, recorded as such.
-        clean = json.loads((base / "record.json").read_text())
-        clean_seconds = ((clean.get("legs") or {}).get("L_mir") or {}).get("batch", {}).get(
-            "seconds") or BATCH_TIMEOUT_BASE
-        executed = execute_leg(runner, context, lane, work, "mutant.exe", plan, entry, expected,
+        # 30 s plus twenty times the clean MIR batch's time (as the module
+        # job measured it); a timeout is an execution difference, recorded as
+        # such.
+        clean_seconds = inputs.get("clean_seconds") or BATCH_TIMEOUT_BASE
+        executed = execute_leg(runner, context, lane, work, link["executable"], plan, entry,
+                               expected,
                                "mir", "mutant", batch_timeout=30.0 + 20.0 * clean_seconds,
                                trap_timeout=15.0)
         record["batch_timeout_seconds"] = round(30.0 + 20.0 * clean_seconds, 1)
@@ -2468,15 +3232,29 @@ def mutant_job(context, task):
         else:
             record["outcome"] = ("killed-by-execution" if differs else "killed-by-scan-only"
                                  if record["scan"] == "rejects" else "survives")
-        for path in ("mutant.exe", "carrier.o"):
-            (work / path).unlink()
+        (work / "mutant.exe").unlink()
     except (HarnessError, MutantEngineError, OSError, ValueError, KeyError) as error:
         record["outcome"] = "engine-error"
         record["detail"] = "%s: %s" % (type(error).__name__, error)
-    return _finish_mutant(work, log, record)
+    return _finish_mutant(work, log, record, runner)
 
 
-def _finish_mutant(work, log, record):
+def read_recorded(directory, name, digests):
+    """The bytes of `name` in `directory`, read once, if they still have the
+    digest recorded when the harness wrote (or attested) them."""
+    want = (digests or {}).get(name)
+    if want is None:
+        raise boundary_violation("recorded-file-without-digest", name)
+    data = (Path(directory) / name).read_bytes()
+    if sha256(data) != want:
+        raise boundary_violation("recorded-file-changed", "%s/%s" % (
+            Path(directory).name, name))
+    return data
+
+
+def _finish_mutant(work, log, record, runner=None):
+    if runner is not None:
+        runner.close()
     with open(work / "commands.jsonl", "w") as handle:
         for item in log:
             handle.write(json.dumps(item, sort_keys=True) + "\n")
@@ -2739,12 +3517,26 @@ def run_attest_cli(context, runner, work, module, receipt, obj, kept, target, em
             "--kept-assembly", kept, "--target", target, "--work", "attest-work"]
     if emitter:
         argv += ["--emitter-object", emitter]
+    # The attest command is another process of this run: it opens ocorec and
+    # clang itself and requires the digests and file identities this run
+    # recorded (TOOLS_ENV); its executions and violations come back on its
+    # "BOUNDARY" line. (It is started under the Python that runs the check.)
+    pinned = pinned_record(context)
     environment = dict(context["tool_env"], PYTHONDONTWRITEBYTECODE="1")
+    environment[TOOLS_ENV] = json.dumps({name: pinned[name] for name in ("ocorec", "clang")
+                                         if name in pinned}, sort_keys=True)
     process = subprocess.run(argv, cwd=str(work), env=environment, capture_output=True,
                              timeout=TOOL_TIMEOUT)
     output = process.stdout.decode(errors="replace")
+    boundary = re.search(r"^BOUNDARY (\{.*\})$", output, re.M)
+    if boundary:
+        boundary_merge(json.loads(boundary.group(1)))
+    else:
+        boundary_violation("attest-command-unreported", "the attest command printed no "
+                           "BOUNDARY line (exit %s)" % process.returncode)
     found = re.search(r"^ATTEST (OK|FAIL) ?(\S*)", output, re.M)
     reason = found.group(2) if found and found.group(1) == "FAIL" else None
+    output = re.sub(r"(?m)^BOUNDARY .*\n?", "", output)
     runner.log.append({"cwd": relative_to_output(work, context),
                        "argv": ["python3", "check_ocore_native_mir_route.py", "attest", "..."],
                        "exit": process.returncode})
@@ -2844,12 +3636,150 @@ def run_bind_cli(context, runner, work, obj, executable, symbols):
             "output": scrub(tail(output + process.stderr.decode(errors="replace"), 4), context)}
 
 
-def self_test(context, runner, by_name):
+# Self-test controls B11 and B12 (the reason each must record).
+CONTROL_EXPECTED = {"B11-executable-swapped": "bound-executable-ran",
+                    "B12-object-swapped": "attested-object-linked"}
+IN_ACCESS, IN_OPEN = 0x01, 0x20
+
+
+def watch_opens(path):
+    """Control instrumentation only (not part of the mechanism): an inotify
+    watch on the file now at `path`. Returns a function that reports, once,
+    whether any process opened or read that file since the watch was set."""
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    if fd < 0:
+        raise HarnessError("inotify is not available: errno %d" % ctypes.get_errno())
+    if libc.inotify_add_watch(fd, os.fsencode(str(path)), IN_OPEN | IN_ACCESS) < 0:
+        os.close(fd)
+        raise HarnessError("inotify watch failed: errno %d" % ctypes.get_errno())
+
+    def opened():
+        events = 0
+        try:
+            while True:
+                try:
+                    data = os.read(fd, 65536)
+                except BlockingIOError:
+                    break
+                offset = 0
+                while offset + 16 <= len(data):
+                    _wd, mask, _cookie, size = struct.unpack_from("iIII", data, offset)
+                    events += bool(mask & (IN_OPEN | IN_ACCESS))
+                    offset += 16 + size
+        finally:
+            os.close(fd)
+        return events > 0
+    return opened
+
+
+def _control_record(control, lane, ok, reason, result):
+    return {"control": control, "lane": lane, "exit": None, "reason": reason,
+            "expected_reason": CONTROL_EXPECTED[control], "ok": ok, "result": result}
+
+
+def control_b11(context, runner, lane, root, entry, expected, _other):
+    """B11: after mir.exe is bound and before it runs, the file mir.exe is
+    replaced (renamed over) by the emitter's executable for the same module.
+    The leg must run the bound bytes: every vector passes and the file now at
+    mir.exe is never opened."""
+    control = "B11-executable-swapped"
+    work = root / control
+    work.mkdir(parents=True)
+    (work / "module.native.json").write_bytes(entry["module_bytes"])
+    target = LANES[lane]["target"]
+    compile_route(runner, context, work, "mir", target, "mir")
+    compile_route(runner, context, work, "emitter", target, "emitter")
+    plan, carrier, carrier_bytes = build_carrier(runner, context, lane, work, entry)
+    called = [name for name, _ in plan]
+    if not carrier["ok"] or not (work / "mir.o").is_file() or not (work / "emitter.o").is_file():
+        return _control_record(control, lane, False, "setup-failed", "no carrier or object")
+    mir = link_carrier(runner, context, lane, work, carrier_bytes,
+                       [("mir.o", (work / "mir.o").read_bytes())], "mir.exe", called)
+    emitter = link_carrier(runner, context, lane, work, carrier_bytes,
+                           [("emitter.o", (work / "emitter.o").read_bytes())], "emitter.exe",
+                           called)
+    if not mir["ok"] or not emitter["ok"]:
+        return _control_record(control, lane, False, "setup-failed", "link or binding failed")
+    os.replace(work / "emitter.exe", work / "mir.exe")
+    opened = watch_opens(work / "mir.exe")
+    executed = execute_leg(runner, context, lane, work, mir["executable"], plan, entry,
+                           expected, "mir", "b11")
+    was_opened = opened()
+    swapped = (work / "mir.exe").read_bytes() == emitter["executable"].data
+    ok = swapped and not was_opened and executed["mismatch_count"] == 0 \
+        and executed["batch"]["valid"]
+    reason = "replacement-opened" if was_opened else "bound-executable-ran"
+    return _control_record(control, lane, ok, reason,
+                           "file replaced %s, replacement opened %s, mismatches %d" % (
+                               swapped, was_opened, executed["mismatch_count"]))
+
+
+def control_b12(context, runner, lane, root, entry, expected, _other):
+    """B12: after attest() checked mir.o and before the link, the file mir.o
+    is replaced (renamed over) by the emitter's object. The link must use
+    the attested bytes: the executable binds to them, every vector passes,
+    and the file now at mir.o is never opened."""
+    control = "B12-object-swapped"
+    work = root / control
+    work.mkdir(parents=True)
+    (work / "module.native.json").write_bytes(entry["module_bytes"])
+    target = LANES[lane]["target"]
+    compile_route(runner, context, work, "mir", target, "mir")
+    compile_route(runner, context, work, "emitter", target, "emitter")
+    plan, carrier, carrier_bytes = build_carrier(runner, context, lane, work, entry)
+    called = [name for name, _ in plan]
+    try:
+        attestation = attest(work / "module.native.json", work / "mir.receipt.json",
+                             work / "mir.o", work / "mir.s", target,
+                             tools={"runner": runner, "ocorec": context["tools"]["ocorec"],
+                                    "clang": context["tools"]["clang"],
+                                    "ocorec_sha256": context["ocorec_sha256"]},
+                             work=work / "attest", emitter_object=work / "emitter.o")
+    except AttestationError as error:
+        return _control_record(control, lane, False, "setup-failed", "attestation: %s" % error)
+    if not carrier["ok"]:
+        return _control_record(control, lane, False, "setup-failed", "no carrier")
+    shutil.copyfile(work / "emitter.o", work / "replacement.o")
+    os.replace(work / "replacement.o", work / "mir.o")
+    opened = watch_opens(work / "mir.o")
+    linked = link_carrier(runner, context, lane, work, carrier_bytes,
+                          [("mir.o", attestation["object_bytes"])], "mir.exe", called)
+    executed = None
+    if linked["ok"]:
+        executed = execute_leg(runner, context, lane, work, linked["executable"], plan, entry,
+                               expected, "mir", "b12")
+    was_opened = opened()
+    swapped = (work / "mir.o").read_bytes() == (work / "emitter.o").read_bytes()
+    ok = swapped and not was_opened and linked["ok"] and executed is not None \
+        and executed["mismatch_count"] == 0 and executed["batch"]["valid"]
+    reason = "replacement-opened" if was_opened else "attested-object-linked" if linked["ok"] \
+        else linked.get("binding_failure") or "link-failed"
+    return _control_record(control, lane, ok, reason,
+                           "file replaced %s, replacement opened %s, bound %s, mismatches %s" % (
+                               swapped, was_opened, linked["ok"],
+                               executed["mismatch_count"] if executed else None))
+
+
+def self_test(context, runner, by_name, lane_status):
     """B1-B8 on real artifacts for each primary lane. Each must make the
     attest command exit 31 with its named reason; the unmodified artifacts
-    must attest (exit 0) first, so a control cannot pass by a broken setup."""
+    must attest (exit 0) first, so a control cannot pass by a broken setup.
+
+    A lane whose status (lane_statuses) is not "run" has its controls not
+    run: one record with "lane_status" ("unmet" or "red") and "ok" None
+    stands for them. It is never a pass: an unmet lane denies the passing
+    exit in finish(), and a red lane is already a failure of the run."""
     results, failures = [], []
     for lane in PRIMARY_ISAS:
+        status = lane_status.get(lane)
+        if status != "run":
+            results.append({"control": "all", "lane": lane, "exit": None, "reason": None,
+                            "expected_reason": None, "ok": None,
+                            "lane_status": status or "not enumerated",
+                            "result": "controls not run: the lane does not run"})
+            continue
         divrem = by_name[(lane, "2-divrem", "divrem-w7")]
         other = by_name[(lane, "1-arith", "arith-w8")]
         refused = by_name[(lane, "12-refused", "memory")]
@@ -2956,7 +3886,14 @@ def self_test(context, runner, by_name):
             handle.write(b"\0")
         other_compiler.chmod(0o755)
         b6_context = dict(context, tools=dict(context["tools"], ocorec=str(other_compiler)))
-        compile_route(Runner(b6_context, runner.log), b6_context, work, "mir", target, "mir")
+        # The one program of the run that is not a pinned tool: this control's
+        # own altered copy, executed through the descriptor it opened.
+        altered = PinnedFile(other_compiler, "ocorec-b6")
+        try:
+            compile_route(Runner(b6_context, runner.log, programs={str(other_compiler): altered}),
+                          b6_context, work, "mir", target, "mir")
+        finally:
+            altered.close()
         compile_route(runner, context, work, "emitter", target, "emitter")
         check("B6", run_attest_cli(context, runner, work, "module.native.json",
                                    "mir.receipt.json", "mir.o", "mir.s", target, "emitter.o"))
@@ -2998,10 +3935,11 @@ def self_test(context, runner, by_name):
         # B9: the executed carrier must contain the attested object's code.
         work = fresh("B9", divrem)
         mir_and_emitter(work)
-        plan, carrier = build_carrier(runner, context, lane, work, divrem)
+        plan, carrier, carrier_bytes = build_carrier(runner, context, lane, work, divrem)
         called = [name for name, _ in plan]
-        linked = link_carrier(runner, context, lane, work, ["mir.o"], "mir.exe", called,
-                              object_sha256=file_sha256(work / "mir.o"))
+        mir_object = (work / "mir.o").read_bytes()
+        linked = link_carrier(runner, context, lane, work, carrier_bytes or b"",
+                              [("mir.o", mir_object)], "mir.exe", called)
         check("B9-positive", run_bind_cli(context, runner, work, "mir.o", "mir.exe", called),
               extra=carrier["ok"] and linked["ok"])
         config = LANES[lane]
@@ -3028,8 +3966,8 @@ def self_test(context, runner, by_name):
             divrem["module"], raw_vectors_document(divrem))["results"]]
         rng = module_rng(context, lane, "self-test", "B10")
         challenge = challenge_vectors(divrem, rng)
-        executed = execute_leg(runner, context, lane, work, "mir.exe", plan, divrem, expected,
-                               "mir", "b10-positive", challenge=challenge, rng=rng)
+        executed = execute_leg(runner, context, lane, work, linked["executable"], plan, divrem,
+                               expected, "mir", "b10-positive", challenge=challenge, rng=rng)
         ok = bool(challenge["vectors"]) and executed["mismatch_count"] == 0 \
             and executed["challenge"]["compared"] == len(challenge["vectors"])
         results.append({"control": "B10-positive", "lane": lane, "exit": None,
@@ -3042,22 +3980,22 @@ def self_test(context, runner, by_name):
                             "challenge (%s)" % (lane, results[-1]["result"]))
         replay = root / "B10-replay"
         replay.mkdir()
-        shutil.copyfile(work / "mir.o", replay / "mir.o")
-        (replay / "carrier.c").write_text(replay_carrier_source(
-            divrem, expected, context["trap_markers"][lane]["mir"]))
-        built = runner.run([context["tools"]["clang"], "--target=" + config["clang_target"]]
-                           + config["carrier_flags"] + CARRIER_BASE_FLAGS
-                           + ["-c", "carrier.c", "-o", "carrier.o"], replay)
-        linked = link_carrier(runner, context, lane, replay, ["mir.o"], "mir.exe", called,
-                              object_sha256=file_sha256(work / "mir.o")) \
-            if built["exit"] == 0 else {"ok": False, "stderr": tail(built["stderr"])}
+        (replay / "mir.o").write_bytes(mir_object)
+        built, replay_bytes = compile_carrier_source(runner, context, lane, replay,
+                                                     replay_carrier_source(
+                                                         divrem, expected,
+                                                         context["trap_markers"][lane]["mir"]))
+        replayed = link_carrier(runner, context, lane, replay, replay_bytes,
+                                [("mir.o", mir_object)], "mir.exe", called) \
+            if built["ok"] else {"ok": False, "stderr": built["stderr"]}
         record = {"control": "B10-replay", "lane": lane, "exit": None, "reason": None,
                   "expected_reason": "challenge-mismatch", "ok": False}
-        if linked["ok"]:
+        if replayed["ok"]:
             rng = module_rng(context, lane, "self-test", "B10-replay")
             challenge = challenge_vectors(divrem, rng)
-            executed = execute_leg(runner, context, lane, replay, "mir.exe", plan, divrem,
-                                   expected, "mir", "replay", challenge=challenge, rng=rng)
+            executed = execute_leg(runner, context, lane, replay, replayed["executable"], plan,
+                                   divrem, expected, "mir", "replay", challenge=challenge,
+                                   rng=rng)
             record["result"] = "bound, declared mismatches %d, challenge mismatches %d/%d" % (
                 executed["declared_mismatch_count"], executed["challenge"]["mismatch_count"],
                 len(challenge["vectors"]))
@@ -3067,10 +4005,26 @@ def self_test(context, runner, by_name):
                             and executed["challenge"]["mismatch_count"] > 0)
         else:
             record["result"] = "replay carrier did not build, link or bind: %s" % (
-                linked.get("binding_failure") or linked.get("stderr"))
+                replayed.get("binding_failure") or replayed.get("stderr"))
         results.append(record)
         if not record["ok"]:
             failures.append("bypass B10-replay on %s: %s" % (lane, record["result"]))
+        # B11, B12: what was checked is what is used. The record files of a
+        # bound executable and of an attested object are replaced on disk by
+        # the earlier emitter's (which computes the same functions); the run
+        # must execute and link the bytes it checked, and never open the
+        # replacement (observed with inotify).
+        for control in (control_b11, control_b12):
+            try:
+                record = control(context, runner, lane, root, divrem, expected, other)
+            except HarnessError as error:
+                name = "B11-executable-swapped" if control is control_b11 \
+                    else "B12-object-swapped"
+                record = _control_record(name, lane, False, "control-error", str(error))
+            results.append(record)
+            if not record["ok"]:
+                failures.append("bypass %s on %s: %s" % (record["control"], lane,
+                                                         record["result"]))
     return results, failures
 
 
@@ -3154,6 +4108,8 @@ def family11_job(context, entry):
             record["execution"] = _family11_scalar(context, runner, work, lane, entry, record)
     except HarnessError as error:
         record["failures"].append("harness error: %s" % error)
+    finally:
+        runner.close()
     with open(work / "commands.jsonl", "w") as handle:
         for item in log:
             handle.write(json.dumps(item, sort_keys=True) + "\n")
@@ -3184,40 +4140,61 @@ __asm__(".text\n.globl ostadix_nodump_start\nostadix_nodump_start:\n"
 """
 
 
+SWITCH_FLAGS = ["-O2", "-ffreestanding", "-fno-builtin", "-fno-stack-protector", "-fno-pic",
+                "-fno-pie", "-nostdlib", "-static"]
+
+
 def _family11_switch(context, runner, work, lane, entry, record):
     switch = corpus._import_test("tests.test_ocore_native_switch")
-    (work / "switch-harness.c").write_text(switch.harness())
-    (work / "nodump-entry.c").write_text(NODUMP_ENTRY)
     expected = entry["golden"].encode()
     config = LANES[lane]
     out = {}
+    # The two C sources are compiled one job each from memory (a single clang
+    # command over both would start clang's compiler again by its path).
+    sources = []
+    for name, text in (("nodump-entry", NODUMP_ENTRY), ("switch-harness", switch.harness())):
+        built, data = compile_carrier_source(runner, context, lane, work, text, name,
+                                             flags=SWITCH_FLAGS, record_object=False)
+        if not built["ok"]:
+            record["failures"].append("switch corpus %s did not compile" % name)
+            return {"mir": {"status": "harness-not-built"},
+                    "emitter": {"status": "harness-not-built"}}
+        sources.append((name + ".o", data))
     for route in ("mir", "emitter"):
         compiled = record["%s_compile" % route]
         if compiled["exit"] != 0 or not compiled["object"]:
             out[route] = {"status": "not-admitted"}
             continue
-        argv = ([context["tools"]["clang"], "--target=" + config["clang_target"]]
-                + config["carrier_flags"] + ["-O2", "-ffreestanding", "-fno-builtin",
-                                              "-fno-stack-protector", "-fno-pic", "-fno-pie",
-                                              "-nostdlib", "-static"] + linker_flags(context)
-                + ["-Wl,-e,ostadix_nodump_start", "-Wl,--build-id=none",
-                   "nodump-entry.c", "switch-harness.c", "%s.o" % route,
-                   "-o", "%s.switch.exe" % route])
-        linked = runner.run(argv, work)
-        if linked["exit"] != 0:
+        # The route's object is read once and linked from a sealed copy; the
+        # executable comes back on the linker's standard output, is bound to
+        # that object and is what runs.
+        object_bytes = (work / ("%s.o" % route)).read_bytes()
+        held = [MemoryFile(data, name) for name, data in sources] + [
+            MemoryFile(object_bytes, "%s.o" % route)]
+        try:
+            argv = ([context["tools"]["clang"], "--target=" + config["clang_target"]]
+                    + config["carrier_flags"] + SWITCH_FLAGS + linker_flags(context)
+                    + ["-Wl,-e,ostadix_nodump_start", "-Wl,--build-id=none"]
+                    + held + ["-o", "-"])
+            linked = runner.run(argv, work)
+        finally:
+            for item in held:
+                item.close()
+        if linked["exit"] != 0 or not linked["stdout"]:
             out[route] = {"status": "link-failed", "stderr": tail(linked["stderr"])}
             record["failures"].append("switch corpus %s carrier did not link" % route)
             continue
-        problem = check_elf_for_lane(work / ("%s.switch.exe" % route), lane)
+        problem = check_elf_for_lane(linked["stdout"], lane)
         if problem:
             raise HarnessError(problem)
-        bound = bind_link(work, ["%s.o" % route], "%s.switch.exe" % route)
+        bound = bind_link(runner, work, [("%s.o" % route, object_bytes)],
+                          "%s.switch.exe" % route, linked["stdout"])
         if not bound["ok"]:
             out[route] = {"status": "not-bound", "stderr": bound["stderr"]}
             record["failures"].append("switch corpus %s executable is not bound to its object: "
                                       "%s" % (route, bound["stderr"]))
             continue
-        result = runner.run(runner_argv(context, lane, "%s.switch.exe" % route), work,
+        result = runner.run(runner_argv(context, lane, bound["executable"]), work,
                             timeout=BATCH_TIMEOUT_BASE, carrier=True)
         (work / ("%s.switch.stdout" % route)).write_bytes(result["stdout"])
         ok = result["exit"] == 0 and result["stdout"] == expected
@@ -3254,7 +4231,7 @@ def _family11_scalar(context, runner, work, lane, entry, record):
                                   % lint_record.get("stderr"))
     elif lint != lpy:
         record["failures"].append("scalar edge fixtures: L_int differs from L_py")
-    plan, carrier = build_carrier(runner, context, lane, work, entry)
+    plan, carrier, carrier_bytes = build_carrier(runner, context, lane, work, entry)
     if not carrier["ok"]:
         record["failures"].append("scalar edge carrier did not compile")
         return out
@@ -3263,13 +4240,14 @@ def _family11_scalar(context, runner, work, lane, entry, record):
         if compiled["exit"] != 0 or not compiled["object"]:
             out[route] = {"status": "not-admitted"}
             continue
-        link = link_carrier(runner, context, lane, work, ["%s.o" % route], "%s.exe" % route,
-                            [name for name, _ in plan])
+        link = link_carrier(runner, context, lane, work, carrier_bytes,
+                            [("%s.o" % route, (work / ("%s.o" % route)).read_bytes())],
+                            "%s.exe" % route, [name for name, _ in plan])
         if not link["ok"]:
             record["failures"].append("scalar edge %s carrier did not link or bind: %s"
                                       % (route, link["stderr"]))
             continue
-        result = execute_leg(runner, context, lane, work, "%s.exe" % route, plan, entry, lpy,
+        result = execute_leg(runner, context, lane, work, link["executable"], plan, entry, lpy,
                              leg, route)
         out[route] = {"mismatch_count": result["mismatch_count"],
                       "executed_values": result["executed_values"],
@@ -3341,27 +4319,23 @@ def prepare_context(args):
     output.mkdir(parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="ocore-mir-route-"))
     _SCRATCH.append(str(scratch))
-    toolbin = scratch / "bin"
-    toolbin.mkdir()
     tools = {"ocorec": str(Path(args.ocorec).resolve()),
              "interpreter": str(Path(args.interpreter).resolve()),
              "clang": str(Path(args.clang).absolute()),
              "qemu-aarch64": str(Path(args.qemu_aarch64).absolute()) if args.qemu_aarch64 else "",
              "qemu-riscv64": str(Path(args.qemu_riscv64).absolute()) if args.qemu_riscv64 else ""}
-    # ocorec resolves "clang" on PATH; give it exactly the selected clang.
-    if Path(tools["clang"]).is_file():
-        os.symlink(tools["clang"], toolbin / "clang")
+    # ocorec resolves "clang" on PATH and clang runs --ld-path: each process
+    # gives them exactly the pinned clang and ld.lld through its private bin
+    # directory (ProcessTools), which it puts first on PATH.
     lld = args.ld_lld or shutil.which("ld.lld", path=str(Path(tools["clang"]).parent)) \
         or shutil.which("ld.lld")
     tools["ld.lld"] = str(Path(lld).absolute()) if lld else ""
-    if tools["ld.lld"]:
-        os.symlink(tools["ld.lld"], toolbin / "ld.lld")
     # ocorec's LLVM import (families 10 and 11) is told which library to
     # parse with and what its digest must be (llvm_import_command). Nothing is
     # found through the caller's home directory: HOME is the scratch directory.
     chosen = getattr(args, "llvm_library", None)
     tools["llvm-library"] = str(Path(chosen).resolve()) if chosen else ""
-    environment = {"PATH": str(toolbin) + os.pathsep + "/usr/bin" + os.pathsep + "/bin",
+    environment = {"PATH": "/usr/bin" + os.pathsep + "/bin",
                    "LC_ALL": "C", "TMPDIR": str(scratch), "HOME": str(scratch)}
     names = {path: name for name, path in tools.items() if path}
     names[sys.executable] = "python3"
@@ -3370,6 +4344,7 @@ def prepare_context(args):
                         key=lambda item: -len(item[0]))
     library = tools["llvm-library"]
     return {"output_dir": str(output), "scratch": str(scratch), "tools": tools,
+            "run_key": secrets.token_hex(8),
             "tool_names": names, "tool_env": environment, "scrub": scrub_list,
             "host_machine": platform.machine(),
             "llvm_library_sha256": file_sha256(library) if library and Path(library).is_file()
@@ -3388,15 +4363,19 @@ def llvm_import_command(context, source, output):
 
 
 def identities(context):
-    tools = context["tools"]
-    out = {"ocorec": {"sha256": file_sha256(tools["ocorec"])},
-           "interpreter": {"sha256": file_sha256(tools["interpreter"])},
-           "clang": tool_identity(tools["clang"]),
-           "ld.lld": tool_identity(tools["ld.lld"]) if tools["ld.lld"] else {"present": False},
-           "qemu-aarch64": tool_identity(tools["qemu-aarch64"]) if tools["qemu-aarch64"]
-           else {"present": False},
-           "qemu-riscv64": tool_identity(tools["qemu-riscv64"]) if tools["qemu-riscv64"]
-           else {"present": False},
+    """The identity of every tool, as this process pinned it (the digests are
+    those of the descriptors the run executes), and of the check itself."""
+    pinned = process_tools(context).files
+
+    def digest_only(name):
+        return {"sha256": pinned[name].sha256} if name in pinned else {"present": False}
+
+    out = {"ocorec": digest_only("ocorec"),
+           "interpreter": digest_only("interpreter"),
+           "clang": tool_identity(context, "clang"),
+           "ld.lld": tool_identity(context, "ld.lld"),
+           "qemu-aarch64": tool_identity(context, "qemu-aarch64"),
+           "qemu-riscv64": tool_identity(context, "qemu-riscv64"),
            "llvm-library": {"sha256": context["llvm_library_sha256"]}
            if context.get("llvm_library_sha256") else {"present": False},
            "python": platform.python_version(),
@@ -3424,11 +4403,12 @@ def identities(context):
     return out
 
 
-def load_pins(path):
+def load_pins(path, data=None):
     """{tool: sha256} from a pin file (format ocore-native-mir-tool-pins-v1)
-    that names every tool in PINNED_TOOLS. Raises HarnessError otherwise."""
+    that names every tool in PINNED_TOOLS (`data`: its bytes, already read
+    once). Raises HarnessError otherwise."""
     try:
-        document = json.loads(Path(path).read_text())
+        document = json.loads(Path(path).read_bytes() if data is None else data)
     except (OSError, ValueError) as error:
         raise HarnessError("pin file unreadable: %s" % type(error).__name__)
     if not isinstance(document, dict) or document.get("format") != PINS_FORMAT:
@@ -3443,15 +4423,16 @@ def load_pins(path):
     return out
 
 
-def pins_override_failures(path, committed=None):
+def pins_override_failures(path, committed=None, data=None):
     """A --pins file whose bytes differ from the committed pin file replaces
     the run's trust root: such a run is not evidence and is never green.
-    (A file with the committed bytes changes nothing.)"""
+    (A file with the committed bytes changes nothing.) `data`: the bytes of
+    the --pins file as the run read them, once."""
     if not path:
         return []
     committed = PINS_PATH if committed is None else Path(committed)
     try:
-        same = Path(path).read_bytes() == committed.read_bytes()
+        same = (Path(path).read_bytes() if data is None else data) == committed.read_bytes()
     except OSError as error:
         return ["tool pins: --pins or the committed pin file unreadable: %s"
                 % type(error).__name__]
@@ -3477,23 +4458,19 @@ def check_pins(identity, pins):
 def prerequisites(context):
     """{name: problem or None} for every tool; and per lane its status."""
     tools = context["tools"]
+    pinned = process_tools(context).files
     problems = {}
     for name in ("ocorec", "interpreter", "clang", "ld.lld", "qemu-aarch64", "qemu-riscv64"):
-        path = tools.get(name)
-        if not path or not Path(path).is_file() or not os.access(path, os.X_OK):
+        if name not in pinned or not pinned[name].executable():
             problems[name] = "missing or not executable"
             continue
         if name in ("clang", "ld.lld", "qemu-aarch64", "qemu-riscv64") and \
-                tool_version(path) is None:
+                tool_identity(context, name).get("version") is None:
             problems[name] = "--version failed"
             continue
         problems[name] = None
     library = tools.get("llvm-library")
     problems["llvm-library"] = None if library and Path(library).is_file() else "missing"
-    which = shutil.which("clang", path=context["tool_env"]["PATH"])
-    if which and tools.get("clang") and Path(which).is_file() and \
-            file_sha256(Path(which).resolve()) != file_sha256(Path(tools["clang"]).resolve()):
-        problems["clang"] = "the clang on the tool PATH is not the selected clang"
     lanes = {}
     for lane, config in LANES.items():
         needed = ["ocorec", "interpreter", "clang", "ld.lld", "llvm-library"]
@@ -3531,7 +4508,7 @@ def self_scan(output_dir, forbidden, words=()):
 
 def forbidden_strings(context):
     out = {str(Path(context["output_dir"])), str(Path.home()), str(ROOT),
-           context["scratch"], "/home/", "/srv/", "/dev/shm/", "/tmp/"}
+           context["scratch"], "/home/", "/srv/", "/dev/shm/", "/tmp/", "/proc/self/fd/"}
     for path in context["tools"].values():
         if path:
             out.add(path)
@@ -3549,20 +4526,39 @@ def forbidden_words(context):
 
 
 def run_pool(context, function, items, jobs):
+    """Run `function` over `items` in spawned workers. A worker starts from
+    nothing it inherits: it opens and verifies the tools itself (against the
+    digests and file identities in context["pinned"]) on its first
+    execution. Each result comes back with that job's boundary counts and
+    violations, which are folded into this process's and removed."""
     if not items:
         return []
     ctx = multiprocessing.get_context("spawn")
     with concurrent.futures.ProcessPoolExecutor(max_workers=jobs, mp_context=ctx) as pool:
         futures = [pool.submit(function, context, *item) for item in items]
-        return [f.result() for f in futures]
+        results = [f.result() for f in futures]
+    for result in results:
+        boundary_merge(result.pop("_boundary", None))
+    return results
+
+
+def _with_boundary(function, *args):
+    before = boundary_snapshot()
+    try:
+        result = function(*args)
+    except BoundaryError as error:
+        # A job that could not even start its record (fail closed).
+        result = {"failures": ["harness error: %s" % error], "boundary_error": str(error)}
+    result["_boundary"] = boundary_delta(before)
+    return result
 
 
 def module_job_entry(context, entry, injections, expected_source):
-    return module_job(context, entry, injections, expected_source)
+    return _with_boundary(module_job, context, entry, injections, expected_source)
 
 
 def mutant_job_entry(context, task):
-    return mutant_job(context, task)
+    return _with_boundary(mutant_job, context, task)
 
 
 def strip_entry(entry):
@@ -3581,14 +4577,16 @@ def main_run(args):
     import resource
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     context = prepare_context(args)
-    output = Path(context["output_dir"])
+    boundary_start(context)
     manifest = json.loads(MANIFEST_PATH.read_text())
     mutants = json.loads(MUTANTS_PATH.read_text())
-    context["ocorec_sha256"] = file_sha256(context["tools"]["ocorec"])
+    # Every tool is opened and hashed once, here; every later use in every
+    # process goes through a descriptor of exactly that file (ProcessTools).
+    tools = process_tools(context)
+    context["pinned"] = pinned_record(context)
+    context["ocorec_sha256"] = tools.files["ocorec"].sha256 if "ocorec" in tools.files else ""
     context["trap_markers"] = manifest["trap_markers"]["isas"]
     context["challenge_seed"] = secrets.token_hex(16)
-    documented = documented_refusal_codes()
-    rules = documented_ledger_rules()
     log = []
     runner = Runner(context, log)
     report = {"format": REPORT_FORMAT, "mode": ("self-test" if args.self_test else
@@ -3605,25 +4603,55 @@ def main_run(args):
         "does_not_establish": "that the computation used the attested object rather than "
                               "another implementation of the same functions: with "
                               "substituted tools that remains the job of the tool pins"}
+    try:
+        return _main_run(args, context, report, log, runner, run_started, manifest, mutants,
+                         allow_unmet)
+    except BoundaryError as error:
+        report["failures"].append("tool boundary: %s" % error)
+        return finish(context, report, log, run_started)
+
+
+def _main_run(args, context, report, log, runner, run_started, manifest, mutants, allow_unmet):
+    output = Path(context["output_dir"])
+    documented = documented_refusal_codes()
+    rules = documented_ledger_rules()
     failures = report["failures"]
     report["identities"] = identities(context)
     (output / "identities.json").write_text(json.dumps(report["identities"], indent=1,
                                                        sort_keys=True) + "\n")
     # Tool pins, declared before the run (the committed pin file unless
     # --pins names another one). A tool that is not its pin is red.
+    # With --unpinned-tools (declared before the run, never with --pins) the
+    # comparison is made and recorded as differences, which are not failures;
+    # the run is then never evidence.
+    unpinned = bool(getattr(args, "unpinned_tools", False))
     pin_path = Path(args.pins) if args.pins else PINS_PATH
     report["pins"] = {"source": "committed tests/fixtures/ocore_native_mir_route/tool-pins.json"
                       if not args.pins else "--pins file", "file_sha256": None, "tools": None,
-                      "failures": []}
+                      "failures": [], "mode": "unpinned" if unpinned else "pinned"}
+    # The pin file is read once: the pins, its digest and the --pins
+    # comparison all come from these bytes.
     try:
-        pins = load_pins(pin_path)
-        report["pins"]["file_sha256"] = file_sha256(pin_path)
+        pin_bytes = pin_path.read_bytes()
+    except OSError:
+        pin_bytes = None
+    try:
+        if pin_bytes is None:
+            raise HarnessError("pin file unreadable: OSError")
+        pins = load_pins(pin_path, pin_bytes)
+        report["pins"]["file_sha256"] = sha256(pin_bytes)
         report["pins"]["tools"] = pins
-        report["pins"]["failures"] = check_pins(report["identities"], pins)
+        if unpinned:
+            report["pins"]["differences"] = check_pins(report["identities"], pins)
+        else:
+            report["pins"]["failures"] = check_pins(report["identities"], pins)
     except HarnessError as error:
         report["pins"]["failures"] = ["tool pins: %s" % error]
-    report["pins"]["failures"] += pins_override_failures(args.pins)
-    report["pins"]["evidence"] = not report["pins"]["failures"]
+    report["pins"]["failures"] += pins_override_failures(args.pins, data=pin_bytes) \
+        if pin_bytes is not None else pins_override_failures(args.pins)
+    report["pins"]["evidence"] = not report["pins"]["failures"] and not unpinned
+    if unpinned:
+        report["pins"]["note"] = UNPINNED_NOTE
     failures.extend(report["pins"]["failures"])
     # Prerequisites and runner enumeration.
     problems, lane_missing = prerequisites(context)
@@ -3664,7 +4692,7 @@ def main_run(args):
 
     if args.self_test:
         started = time.monotonic()
-        results, control_failures = self_test(context, runner, by_name)
+        results, control_failures = self_test(context, runner, by_name, lane_status)
         report["bypass_controls"] = results
         failures.extend(control_failures)
         report["timings"]["self_test"] = round(time.monotonic() - started, 1)
@@ -3919,7 +4947,7 @@ def family11_execution_status(record, route):
 
 
 def family11_job_entry(context, entry):
-    return family11_job(context, entry)
+    return _with_boundary(family11_job, context, entry)
 
 
 def strip_entry_f11(entry):
@@ -3940,14 +4968,18 @@ def run_mutants(context, args, mutants, semantic, by_record, lanes_to_run, failu
             if lane not in lanes_to_run:
                 continue
             record = by_record.get((lane, entry["family"], entry["name"]))
-            receipt_path = module_dir(context, lane, entry["family"], entry["name"]) \
-                / "mir.receipt.json"
-            if record is None or not (record.get("attestation") or {}).get("ok") \
-                    or not receipt_path.is_file():
+            base = module_dir(context, lane, entry["family"], entry["name"])
+            receipt = None
+            if record is not None and (record.get("attestation") or {}).get("ok"):
+                try:
+                    receipt = json.loads(read_recorded(base, "mir.receipt.json",
+                                                       record.get("_inputs")))
+                except (OSError, BoundaryError):
+                    receipt = None
+            if receipt is None:
                 planned.setdefault((mutant, lane), {"unplannable": []})["unplannable"] = \
                     planned.get((mutant, lane), {}).get("unplannable", []) + [entry["name"]]
                 continue
-            receipt = json.loads(receipt_path.read_text())
             try:
                 plan = plan_mutant(mutant, receipt)
             except MutantEngineError as error:
@@ -3967,7 +4999,8 @@ def run_mutants(context, args, mutants, semantic, by_record, lanes_to_run, failu
                 slug = "i%04d" % number if mutant in PER_SITE_MUTANTS else "all"
                 tasks.append({"mutant": mutant, "lane": lane, "family": entry["family"],
                               "name": entry["name"], "instance": instance["id"],
-                              "slug": slug, "ops": instance["ops"]})
+                              "slug": slug, "ops": instance["ops"],
+                              "base": record["_inputs"]})
     # Control: a no-op edit of every attested module must survive. It runs the
     # same path (canonical re-encoding, plain MIR door, own assembler, the
     # module's carrier, every vector), so a kill cannot come from that path.
@@ -3979,7 +5012,7 @@ def run_mutants(context, args, mutants, semantic, by_record, lanes_to_run, failu
                 (record.get("attestation") or {}).get("ok"):
             controls.append({"mutant": NOOP_CONTROL, "lane": lane, "family": entry["family"],
                              "name": entry["name"], "instance": NOOP_CONTROL, "slug": "noop",
-                             "ops": []})
+                             "ops": [], "base": record.get("_inputs")})
     observations = run_pool(context, mutant_job_entry, [(t,) for t in tasks + controls],
                             args.jobs)
     noop = [o for o in observations if o["mutant"] == NOOP_CONTROL]
@@ -4035,8 +5068,8 @@ def run_mutants(context, args, mutants, semantic, by_record, lanes_to_run, failu
                                                         "outcome", "detail", "scan",
                                                         "execution")}
                                  for o in mine if o["outcome"] != declared["expected"][isa]][:5]})
-    result["basis_counts"] = basis_count_check(result["planned"], planned_mc_pairs(context,
-                                                                                  lanes_to_run))
+    result["basis_counts"] = basis_count_check(result["planned"], planned_mc_pairs(
+        context, lanes_to_run, by_record))
     for problem in result["basis_counts"]["differences"]:
         failures.append("mutant site count differs from the mutants.json basis: " + problem)
     for key, slot in result["planned"].items():
@@ -4100,14 +5133,20 @@ BASIS_MC_PAIRS = {"native_ir::switch_w1": 1, "native_ir::switch_w7": 8,
                   "native_ir::switch_300": 300}
 
 
-def planned_mc_pairs(context, lanes):
+def planned_mc_pairs(context, lanes, by_record=None):
     out = {}
     for lane in lanes:
-        path = module_dir(context, lane, "8-control-calls", "switches") / "mir.receipt.json"
-        if not path.is_file():
+        record = (by_record or {}).get((lane, "8-control-calls", "switches"))
+        if record is None or not (record.get("attestation") or {}).get("ok"):
+            continue
+        try:
+            receipt = json.loads(read_recorded(
+                module_dir(context, lane, "8-control-calls", "switches"), "mir.receipt.json",
+                record.get("_inputs")))
+        except (OSError, BoundaryError):
             continue
         counts = {}
-        for instance in plan_mutant("MC", json.loads(path.read_text()))["instances"]:
+        for instance in plan_mutant("MC", receipt)["instances"]:
             function = instance["id"].split(":", 1)[1].rsplit(":", 1)[0]
             counts[function] = counts.get(function, 0) + 1
         out[lane] = counts
@@ -4207,6 +5246,10 @@ def milestone_summary(records, lane_status, mutants):
 def finish(context, report, log, run_started):
     output = Path(context["output_dir"])
     report["timings"]["total"] = round(time.monotonic() - run_started, 1)
+    report["boundary"] = boundary_finish(context)
+    for text in report["boundary"].get("violations") or []:
+        if "tool boundary: " + text not in report["failures"]:
+            report["failures"].append("tool boundary: " + text)
     with open(output / "commands.jsonl", "w") as handle:
         for item in log:
             handle.write(json.dumps(item, sort_keys=True) + "\n")
@@ -4233,6 +5276,10 @@ def finish(context, report, log, run_started):
         # lanes did not pass, so the run does not end with its mode's passing
         # exit, whatever the other gates concluded.
         code, status = EXIT_FAIL, "unmet-lanes"
+    elif code == passing and (report.get("pins") or {}).get("mode") == "unpinned":
+        # --unpinned-tools: the mode's passing exit becomes the regression
+        # pass, never 0 and never 31; a failing run keeps its own verdict.
+        code, status = EXIT_UNPINNED, STATUS_UNPINNED
     report["exit"] = code
     report["status"] = status
     text = json.dumps(report, indent=1, sort_keys=True) + "\n"
@@ -4253,11 +5300,32 @@ def summary_text(report):
         lines.append(report["digest"]["line"] + (" (equal to the manifest)"
                                                 if report["digest"]["equal"] else
                                                 " (manifest: %s)" % report["digest"]["manifest_line"]))
-    if report.get("pins"):
+    if report.get("pins") and report["pins"].get("mode") == "unpinned":
+        lines.append("tool pins NOT IN FORCE (--unpinned-tools; committed file sha256 %s): %d "
+                     "tools differ from their pins (listed, not failures)%s" % (
+                         str(report["pins"].get("file_sha256"))[:16],
+                         len(report["pins"].get("differences") or []),
+                         "" if not report["pins"]["failures"]
+                         else "; %d pin failures" % len(report["pins"]["failures"])))
+        lines.append("REGRESSION CHECK, NOT EVIDENCE: " + UNPINNED_NOTE)
+        for difference in report["pins"].get("differences") or []:
+            lines.append("  differs: " + difference)
+    elif report.get("pins"):
         lines.append("tool pins (%s, file sha256 %s): %s" % (
             report["pins"]["source"], str(report["pins"].get("file_sha256"))[:16],
             "all equal" if not report["pins"]["failures"]
             else "NOT EVIDENCE: %d failures" % len(report["pins"]["failures"])))
+    boundary = report.get("boundary") or {}
+    if boundary.get("in_force"):
+        changed = sorted(name for name, state in (boundary.get("end_of_run") or {}).items()
+                         if state != "unchanged")
+        lines.append("execution boundary in force: %d executions through pinned descriptors, "
+                     "%d identity checks, %d sealed in-memory files; end of run: %s; "
+                     "violations: %d" % (
+                         boundary["executions_through_pinned_descriptors"],
+                         boundary["identity_checks"], boundary["sealed_memory_files"],
+                         "all unchanged" if not changed else "CHANGED " + ", ".join(changed),
+                         len(boundary.get("violations") or [])))
     if report.get("challenge"):
         lines.append("execution challenge seed %s" % report["challenge"]["seed"])
     for item in report.get("unmet", []):
@@ -4299,10 +5367,14 @@ def summary_text(report):
             lines.append("  %s: observed %s, declared %s" % (
                 key, mutants["observed"][key], mutants["declared"].get(key)))
     for record in report.get("bypass_controls") or []:
+        if record.get("lane_status") is not None:
+            lines.append("bypass %s: NOT RUN, lane %s (%s)" % (
+                record["lane"], record["lane_status"], record["result"]))
+            continue
         lines.append("bypass %s %s: exit %s %s (expected %s) %s%s" % (
             record["lane"], record["control"], record["exit"], record["reason"],
             record["expected_reason"], "ok" if record["ok"] else "FAILED",
-            "; " + record["result"] if record["control"].startswith("B10") else ""))
+            "; " + record["result"] if record["control"].startswith(("B10", "B11", "B12")) else ""))
     if "family11_not_executed" in report:
         lines.append("family 11 routes without an execution: %d %s" % (
             len(report["family11_not_executed"]),
@@ -4332,22 +5404,49 @@ def attest_main(argv):
         print("usage: --work %s already exists; attest never deletes a directory" % args.work,
               file=sys.stderr)
         return EXIT_USAGE
-    context = {"output_dir": str(Path.cwd().resolve()), "tool_names": {
-        str(Path(args.ocorec).resolve()): "ocorec", str(Path(args.clang).absolute()): "clang"},
-        "tool_env": dict(os.environ), "scrub": [(str(Path.cwd().resolve()), ".")]}
-    runner = Runner(context, [])
-    tools = {"runner": runner, "ocorec": str(Path(args.ocorec).resolve()),
-             "clang": str(Path(args.clang).absolute()),
-             "ocorec_sha256": file_sha256(Path(args.ocorec).resolve())}
+    ocorec, clang = str(Path(args.ocorec).resolve()), str(Path(args.clang).absolute())
+    environment = {k: v for k, v in os.environ.items() if k != TOOLS_ENV}
+    # Started by a run (--self-test): use only the files that run hashed.
+    # Started by hand: the tools are hashed here, once, and used through
+    # those descriptors.
+    pinned = None
+    if os.environ.get(TOOLS_ENV):
+        pinned = {name: item for name, item in json.loads(os.environ[TOOLS_ENV]).items()
+                  if item.get("path") in (ocorec, clang)}
+    scratch = tempfile.mkdtemp(prefix="ocore-mir-attest-")
+    context = {"output_dir": str(Path.cwd().resolve()),
+               "tool_names": {ocorec: "ocorec", clang: "clang"},
+               "tools": {"ocorec": ocorec, "clang": clang}, "pinned": pinned,
+               "run_key": secrets.token_hex(8), "scratch": scratch,
+               "tool_env": environment, "scrub": [(str(Path.cwd().resolve()), ".")]}
+    before = boundary_snapshot()
+    code = EXIT_OK
     try:
+        runner = Runner(context, [])
+        tools = process_tools(context)
+        tools_record = {"runner": runner, "ocorec": ocorec, "clang": clang,
+                        "ocorec_sha256": tools.get("ocorec").sha256}
         result = attest(Path(args.module), Path(args.receipt), Path(args.object),
-                        Path(args.kept_assembly), args.target, tools=tools, work=work,
+                        Path(args.kept_assembly), args.target, tools=tools_record, work=work,
                         emitter_object=Path(args.emitter_object) if args.emitter_object else None)
+        print("ATTEST OK %s" % json.dumps(result["steps"]))
     except AttestationError as error:
         print("ATTEST FAIL %s %s" % (error.reason, error.detail))
-        return EXIT_ATTEST
-    print("ATTEST OK %s" % json.dumps(result["steps"]))
-    return EXIT_OK
+        code = EXIT_ATTEST
+    except BoundaryError as error:
+        print("ATTEST ERROR %s" % error)
+        code = EXIT_FAIL
+    finally:
+        tools = _PROCESS_TOOLS.get(context["run_key"])
+        if tools is not None:
+            try:
+                tools.check_all("end of the attest command")
+            except BoundaryError:
+                code = EXIT_FAIL
+        close_process_tools(context)
+        shutil.rmtree(scratch, ignore_errors=True)
+        print("BOUNDARY %s" % json.dumps(boundary_delta(before), sort_keys=True))
+    return code
 
 
 def bind_main(argv):
@@ -4387,10 +5486,15 @@ def main(argv=None):
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--allow-unmet", default="")
-    parser.add_argument("--pins", default="",
+    parser.add_argument("--pins", default=None,
                         help="a tool pin file in place of the committed one (recorded in the "
                              "report); unless its bytes equal the committed file the run is "
                              "not evidence and never green")
+    parser.add_argument("--unpinned-tools", action="store_true",
+                        help="declared regression check with tools that are not the pinned "
+                             "ones: differences from the committed pins are listed, not "
+                             "failures; the run is never evidence and its passing exit is 30 "
+                             "in every mode (not with --pins)")
     parser.add_argument("--only", default="",
                         help="development only: comma-separated module names to run; a "
                              "filtered run is always red")
@@ -4401,6 +5505,9 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if not 1 <= args.jobs <= 8:
         print("usage: --jobs must be between 1 and 8", file=sys.stderr)
+        return EXIT_USAGE
+    if args.unpinned_tools and args.pins is not None:
+        print("usage: --unpinned-tools and --pins exclude each other", file=sys.stderr)
         return EXIT_USAGE
     try:
         return main_run(args)

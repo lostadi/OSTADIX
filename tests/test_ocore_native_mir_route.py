@@ -30,18 +30,75 @@ ocorec (OCORE_TEST_OCOREC; "--emit asm", nothing is assembled or executed).
 On synthetic ELF files they check that an executed carrier must contain the
 code of the object it was linked from (bind_executable), how a mutant kill
 is classified, that a mutant op which changes nothing is an engine error,
-and the tool pins.
+the tool pins, and the exit and status of every mode with and without
+--unpinned-tools.
+
+EndToEndRouteCheckTests run the harness as a whole program, as a user runs
+it ("python3 -I scripts/check_ocore_native_mir_route.py ..." in a
+subprocess), with the real tools: four plain runs filtered by --only to two
+small modules (a filtered run is always red, so they assert on the exact
+list of failures, which the test derives from the declared inputs and the
+per-module records, and on every module record) and six --self-test runs.
+Together they exercise the gating of main_run and finish(): the pins and the
+--pins override, --unpinned-tools, missing emulators with and without
+--allow-unmet, the manifest digest, the coverage gate, the execution
+challenge, the refusal-code gate, family 10 and the audit census, the mutant
+matrix and every bypass control. They take about three minutes (two runs at
+a time, --jobs 2 each) and need these tools, named by environment variables:
+
+- OCORE_TEST_OCOREC: the pinned ocorec. When unset, target/release/ocorec
+  or target/debug/ocorec of this checkout, as for the other tests.
+- OCORE_TEST_INTERPRETER: the pinned ocore_native_interpret_vectors command.
+- OCORE_TEST_CLANG and OCORE_TEST_LD_LLD: the pinned clang and ld.lld.
+- OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64: the pinned qemu-user
+  emulators.
+- OCORE_TEST_LLVM_LIBRARY: the pinned LLVM shared library that ocorec's LLVM
+  import parses with.
+
+Only OCORE_TEST_OCOREC has a default. When any other variable is unset, or
+a tool it names is not an executable file (the library: not a file), every
+end-to-end test FAILS with a message naming the variable; none is skipped
+(OCORE_TEST_ALLOW_MISSING_OCOREC does not apply to them). The assertions are
+those of a machine whose tools equal tests/fixtures/ocore_native_mir_route/
+tool-pins.json; with other tools the pinned assertions fail by design.
+
+The execution boundary (the harness header's "Execution boundary"):
+PinnedFileTests check the pinned file, the sealed in-memory file, the
+runner's refusals and that no program is started outside Runner.run, on
+files the test owns. ToolSwapControlTests (controls b, c, d; they need
+OCORE_TEST_OCOREC) copy the pinned ocorec into a directory of the test,
+let the harness hash it, then rewrite it in place and put it back with its
+modification time, rename another file over it and back, or swap its
+directory and back, and require that the stand-in never runs (and that a
+rewritten or renamed tool is refused from then on). SwapRunControlTests
+(controls a, e and the object control; they need every tool, about forty
+seconds each) run the harness as a program filtered to one module under a
+driver that performs one swap at a defined point of the harness's own
+functions: the reviewer's attack (the qemu-aarch64 link repointed to a
+stand-in right after the tools are hashed), the bound mir.exe replaced on
+disk by a stand-in that runs emitter.exe, and the attested mir.o replaced on
+disk by the emitter's object before the link. The stand-ins log when they
+run or are opened; the log must stay empty, the bound modules must pass, and
+the repointed emulator must make the run red by name.
+
+OCORE_TEST_HARNESS names the harness script under test (default: this
+checkout's scripts/check_ocore_native_mir_route.py). It is loaded for every
+test in this module and run by the end-to-end tests, so a private copy (in a
+tree with the same scripts/, tests/fixtures/ and docs/ layout) can be checked
+without touching the checkout.
 """
 
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import copy
 import hashlib
 import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -71,7 +128,10 @@ def _load(name, path):
 
 ref = _load("ocore_native_mir_reference", REFERENCE)
 corpus = _load("ocore_native_mir_corpus", GENERATOR)
-harness = _load("check_ocore_native_mir_route", REPO / "scripts" / "check_ocore_native_mir_route.py")
+# The harness under test (OCORE_TEST_HARNESS, default this checkout's script).
+HARNESS_SCRIPT = Path(os.environ.get("OCORE_TEST_HARNESS")
+                      or REPO / "scripts" / "check_ocore_native_mir_route.py").resolve()
+harness = _load("check_ocore_native_mir_route", HARNESS_SCRIPT)
 
 # Prints the SHA-256 of every file "generate" would write (sorted by path),
 # and the file count, without touching the disk.
@@ -1480,6 +1540,17 @@ class FakeCarrierRunner:
         return {"exit": 0, "stdout": data, "stderr": b"", "timed_out": False, "seconds": 0.0}
 
 
+class StubExecutable:
+    """Stands in for the bound executable execute_leg is given (the fake
+    runner never executes it)."""
+
+    bound = True
+    data = b""
+
+    def __str__(self):
+        return "./mir.exe"
+
+
 class ExecutionChallengeTests(unittest.TestCase):
     """The execution challenge, the blob and the comparison of one leg, with
     a simulated carrier (no tool runs)."""
@@ -1518,9 +1589,9 @@ class ExecutionChallengeTests(unittest.TestCase):
         return harness.challenge_vectors(self.entry, harness.random.Random(seed))
 
     def run_leg(self, runner, challenge=None, rng=None):
-        return harness.execute_leg(runner, self.context, self.LANE, self.work, "mir.exe",
-                                   self.plan, self.entry, self.expected, "mir", "mir",
-                                   challenge=challenge, rng=rng)
+        return harness.execute_leg(runner, self.context, self.LANE, self.work,
+                                   StubExecutable(), self.plan, self.entry, self.expected,
+                                   "mir", "mir", challenge=challenge, rng=rng)
 
     def test_challenge_follows_the_corpus_argument_contract(self):
         challenge = self.challenge()
@@ -1675,7 +1746,9 @@ class PinOverrideTests(unittest.TestCase):
 
 class CorruptFinishTests(unittest.TestCase):
     def finish(self, failures, attestation_failures=(), forced=31, unmet=(),
-               mode="corrupt-reference"):
+               mode="corrupt-reference", unpinned=None, written=None):
+        """finish() on a report as main_run leaves it; `unpinned` True or
+        False adds report["pins"] as main_run writes it in that pin mode."""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "out").mkdir()
@@ -1685,6 +1758,15 @@ class CorruptFinishTests(unittest.TestCase):
             report = {"mode": mode, "failures": list(failures),
                       "attestation_failures": list(attestation_failures),
                       "unmet": list(unmet), "timings": {}}
+            if unpinned is not None:
+                report["pins"] = {"source": "committed", "file_sha256": "ab" * 32,
+                                  "tools": {}, "failures": [],
+                                  "mode": "unpinned" if unpinned else "pinned",
+                                  "evidence": not unpinned}
+                if unpinned:
+                    report["pins"]["differences"] = ["tool pin: ocorec sha256 x is not the "
+                                                     "pinned y"]
+                    report["pins"]["note"] = harness.UNPINNED_NOTE
             if forced is not None:
                 report["forced_exit"] = forced
             stdout = sys.stdout
@@ -1694,7 +1776,92 @@ class CorruptFinishTests(unittest.TestCase):
             finally:
                 sys.stdout.close()
                 sys.stdout = stdout
+            if written is not None:
+                written["report"] = json.loads((root / "out" / "report.json").read_text())
+                written["summary"] = (root / "out" / "summary.txt").read_text()
             return code, json.loads((root / "out" / "report.json").read_text())["status"]
+
+    # Every mode with every combination of outcomes, as main_run leaves the
+    # report: an attestation failure is in both lists (main_run adds every
+    # record failure to the failures too); --corrupt-reference passes its
+    # verdict as forced_exit (31 when exactly the injections were detected).
+    MODES = {"clean": None, "self-test": None, "calibrate": None, "corrupt-reference": 31}
+    COMBINATIONS = {
+        "nothing": {"failures": [], "attestation_failures": [], "unmet": []},
+        "a failure": {"failures": ["x86_64/1-arith/arith-w8: L_mir differs"],
+                      "attestation_failures": [], "unmet": []},
+        "an attestation failure": {
+            "failures": ["x86_64/1-arith/arith-w8: attestation failed: step 5"],
+            "attestation_failures": ["x86_64/1-arith/arith-w8: attestation failed: step 5"],
+            "unmet": []},
+        "an unmet lane": {"failures": [], "attestation_failures": [],
+                          "unmet": [{"lane": "aarch64", "missing": ["qemu-aarch64"]}]},
+    }
+    # (mode kind, combination) -> (exit, status) without the flag, with it.
+    EXPECTED = {
+        ("plain", "nothing"): ((0, "green"), (30, "regression-pass-unpinned")),
+        ("plain", "a failure"): ((1, "red"), (1, "red")),
+        ("plain", "an attestation failure"): ((31, "exit-31"), (31, "exit-31")),
+        ("plain", "an unmet lane"): ((1, "unmet-lanes"), (1, "unmet-lanes")),
+        ("corrupt", "nothing"): ((31, "exit-31"), (30, "regression-pass-unpinned")),
+        ("corrupt", "a failure"): ((1, "red"), (1, "red")),
+        ("corrupt", "an attestation failure"): ((1, "red"), (1, "red")),
+        ("corrupt", "an unmet lane"): ((1, "unmet-lanes"), (1, "unmet-lanes")),
+    }
+
+    def outcomes(self, unpinned):
+        out = {}
+        for mode, forced in self.MODES.items():
+            for name, combination in self.COMBINATIONS.items():
+                out[(mode, name)] = self.finish(
+                    combination["failures"], combination["attestation_failures"],
+                    forced=forced, unmet=combination["unmet"], mode=mode, unpinned=unpinned)
+        return out
+
+    def test_every_mode_and_combination_with_and_without_unpinned_tools(self):
+        for unpinned in (False, True):
+            for (mode, name), outcome in self.outcomes(unpinned).items():
+                kind = "corrupt" if mode == "corrupt-reference" else "plain"
+                with self.subTest(mode=mode, combination=name, unpinned=unpinned):
+                    self.assertEqual(outcome, self.EXPECTED[(kind, name)][int(unpinned)])
+        # A report without pins (a run that stopped before them) is pinned.
+        self.assertEqual(self.finish([], forced=None, mode="clean"), (0, "green"))
+        # A failed corrupt-reference verdict stays red with the flag.
+        self.assertEqual(self.finish([], forced=1, unpinned=True), (1, "red"))
+
+    def test_with_unpinned_tools_nothing_ends_green_or_with_a_passing_0_or_31(self):
+        for (mode, name), (code, status) in self.outcomes(True).items():
+            with self.subTest(mode=mode, combination=name):
+                self.assertNotEqual(code, 0)
+                self.assertNotEqual(status, "green")
+                if code == 31:
+                    # Exit 31 remains only the plain modes' attestation
+                    # failure, a failing outcome, never a pass.
+                    self.assertEqual(status, "exit-31")
+                    self.assertEqual(name, "an attestation failure")
+                    self.assertNotEqual(mode, "corrupt-reference")
+                if code == 30:
+                    self.assertEqual(status, "regression-pass-unpinned")
+                    self.assertEqual(name, "nothing")
+
+    def test_the_unpinned_summary_and_report_say_it_is_not_evidence(self):
+        written = {}
+        self.assertEqual(self.finish([], forced=None, mode="clean", unpinned=True,
+                                     written=written), (30, "regression-pass-unpinned"))
+        self.assertIs(written["report"]["pins"]["evidence"], False)
+        self.assertEqual(written["report"]["pins"]["mode"], "unpinned")
+        self.assertIn("tool-substitution protection is not in force",
+                      written["report"]["pins"]["note"])
+        self.assertIn("regression check, not evidence", written["report"]["pins"]["note"])
+        self.assertIn("REGRESSION CHECK, NOT EVIDENCE", written["summary"])
+        self.assertIn("tool-substitution protection is not in force", written["summary"])
+        self.assertIn("differs: tool pin: ocorec", written["summary"])
+        # The pinned summary line is the one it always was.
+        written = {}
+        self.finish([], forced=None, mode="clean", unpinned=False, written=written)
+        self.assertNotIn("NOT EVIDENCE", written["summary"])
+        self.assertIn("tool pins (committed, file sha256 abababababababab): all equal",
+                      written["summary"])
 
     def test_exit_31_only_when_nothing_else_failed(self):
         self.assertEqual(self.finish([]), (31, "exit-31"))
@@ -1753,6 +1920,1123 @@ class ExcludedSiteTests(unittest.TestCase):
         out = harness.excluded_sites(mutants, planned)
         self.assertEqual([(e["mutant_lane"], e["named_in_declaration"]) for e in out],
                          [("MB x86_64", True), ("ME x86_64", False)])
+
+
+class UnpinnedToolsUsageTests(unittest.TestCase):
+    ARGUMENTS = ["--ocorec", "o", "--interpreter", "i", "--clang", "c", "--llvm-library", "l",
+                 "--output-dir", "never-created"]
+
+    def main(self, extra):
+        with tempfile.TemporaryDirectory() as directory:
+            stderr = sys.stderr
+            sys.stderr = open(os.devnull, "w")
+            cwd = os.getcwd()
+            os.chdir(directory)
+            try:
+                code = harness.main(self.ARGUMENTS + extra)
+            finally:
+                os.chdir(cwd)
+                sys.stderr.close()
+                sys.stderr = stderr
+            self.assertFalse((Path(directory) / "never-created").exists())
+            return code
+
+    def test_unpinned_tools_and_pins_exclude_each_other(self):
+        pins = str(harness.PINS_PATH)
+        self.assertEqual(self.main(["--unpinned-tools", "--pins", pins]), 2)
+        self.assertEqual(self.main(["--pins", pins, "--unpinned-tools", "--self-test"]), 2)
+        # An empty --pins value is still --pins.
+        self.assertEqual(self.main(["--unpinned-tools", "--pins", ""]), 2)
+        for mode in ("--self-test", "--corrupt-reference", "--calibrate"):
+            self.assertEqual(self.main(["--unpinned-tools", mode, "--pins", pins]), 2, mode)
+
+    def test_the_exit_constants(self):
+        self.assertEqual((harness.EXIT_UNPINNED, harness.STATUS_UNPINNED),
+                         (30, "regression-pass-unpinned"))
+        self.assertNotIn(harness.EXIT_UNPINNED, (harness.EXIT_OK, harness.EXIT_FAIL,
+                                                 harness.EXIT_USAGE, harness.EXIT_ATTEST))
+
+
+class SelfTestLaneTests(unittest.TestCase):
+    def test_controls_of_a_lane_that_does_not_run_are_recorded_not_run(self):
+        # No tool is touched: every lane is skipped before any control.
+        status = {"x86_64": "unmet", "aarch64": "red", "riscv64": "unmet",
+                  "riscv64-lp64": "unmet"}
+        results, failures = harness.self_test({}, None, {}, status)
+        self.assertEqual(failures, [])
+        self.assertEqual([(r["lane"], r["control"], r["lane_status"], r["ok"]) for r in results],
+                         [("x86_64", "all", "unmet", None), ("aarch64", "all", "red", None),
+                          ("riscv64", "all", "unmet", None)])
+        text = harness.summary_text({"mode": "self-test", "status": "unmet-lanes", "exit": 1,
+                                     "failures": [], "timings": {},
+                                     "bypass_controls": results})
+        self.assertIn("bypass aarch64: NOT RUN, lane red", text)
+        self.assertNotIn(" ok", text)
+
+
+# ---------------------------------------------------------------------------
+# end to end: the harness as a whole program with the real tools
+
+E2E_ONLY = ("arith-w8", "divrem-w7")
+E2E_MODULES = (("1-arith", "arith-w8"), ("2-divrem", "divrem-w7"))
+E2E_JOBS = "2"
+E2E_PARALLEL_RUNS = 2
+E2E_TIMEOUT = 1200
+# The variables naming the tools: (tool, variable, what it is, executable).
+E2E_TOOLS = (
+    ("ocorec", "OCORE_TEST_OCOREC", "the pinned ocorec", True),
+    ("interpreter", "OCORE_TEST_INTERPRETER",
+     "the pinned ocore_native_interpret_vectors command", True),
+    ("clang", "OCORE_TEST_CLANG", "the pinned clang", True),
+    ("ld.lld", "OCORE_TEST_LD_LLD", "the pinned ld.lld", True),
+    ("qemu-aarch64", "OCORE_TEST_QEMU_AARCH64", "the pinned qemu-aarch64 user-mode emulator",
+     True),
+    ("qemu-riscv64", "OCORE_TEST_QEMU_RISCV64", "the pinned qemu-riscv64 user-mode emulator",
+     True),
+    ("llvm-library", "OCORE_TEST_LLVM_LIBRARY",
+     "the pinned LLVM shared library of ocorec's LLVM import", False),
+)
+# Every bypass control of a lane with its declared reason (None: the control
+# must pass), written here and not read from the harness.
+E2E_BYPASS = {"positive": None, "B1": "route-not-mir", "B2-missing": "receipt-missing",
+              "B2-stale": "input-sha256-mismatch", "B3": "input-sha256-mismatch",
+              "B4": "artifact-sha256-mismatch", "B4-rebound": "reassembly-object-mismatch",
+              "B5": "assembly-sha256-mismatch", "B5-rebound": "replay-assembly-mismatch",
+              "B6": "compiler-sha256-mismatch", "B7": "not-admitted",
+              "B8": "guard-scan-rejected", "B9-positive": None,
+              "B9-substituted": "symbol-moved", "B9-flipped": "text-bytes-differ",
+              "B10-positive": None, "B10-replay": "challenge-mismatch",
+              "B11-executable-swapped": "bound-executable-ran",
+              "B12-object-swapped": "attested-object-linked"}
+E2E_ATTESTATION_STEPS = [1, 2, 6, "6b", 3, 4, 5, 7, 8]
+PARTIAL_RUN = "partial run (--only): not evidence and never green"
+PINS_REPLACED = ("tool pins replaced: the --pins file differs from the committed "
+                 "tests/fixtures/ocore_native_mir_route/tool-pins.json; a run under other pins "
+                 "is not evidence and never green")
+
+
+def e2e_tools():
+    """({tool: path}, problems): every tool from its variable, the problems
+    naming each variable that is unset or names no usable file."""
+    tools, problems = {}, []
+    for name, variable, what, executable in E2E_TOOLS:
+        configured = os.environ.get(variable)
+        if name == "ocorec" and not configured:
+            candidates = [REPO / "target" / "release" / "ocorec",
+                          REPO / "target" / "debug" / "ocorec"]
+        else:
+            candidates = [Path(configured)] if configured else []
+        found = next((c for c in candidates if c.is_file()
+                      and (not executable or os.access(c, os.X_OK))), None)
+        if found is None:
+            problems.append("%s (%s): %s" % (
+                variable, what, "unset" if not candidates else
+                "no usable file at " + ", ".join(str(c) for c in candidates)))
+        else:
+            tools[name] = str(found)
+    return tools, problems
+
+
+def e2e_run(tools, options, *, omit=(), replace=None):
+    """Run the harness under test as a program; return its exit, report,
+    summary and module records. The output directory is removed at once."""
+    replace = replace or {}
+    flags = {"ocorec": "--ocorec", "interpreter": "--interpreter", "clang": "--clang",
+             "ld.lld": "--ld-lld", "qemu-aarch64": "--qemu-aarch64",
+             "qemu-riscv64": "--qemu-riscv64", "llvm-library": "--llvm-library"}
+    root = Path(tempfile.mkdtemp(prefix="ocore-mir-e2e-"))
+    output = root / "run"
+    argv = [sys.executable, "-I", str(HARNESS_SCRIPT)]
+    for name, flag in flags.items():
+        if name not in omit:
+            argv += [flag, replace.get(name, tools[name])]
+    argv += ["--output-dir", str(output), "--jobs", E2E_JOBS] + list(options)
+    try:
+        process = subprocess.run(argv, cwd=str(root), capture_output=True,
+                                 timeout=E2E_TIMEOUT)
+        result = {"exit": process.returncode, "argv": options,
+                  "stderr": process.stderr.decode(errors="replace")[-3000:],
+                  "report": None, "summary": None, "records": {}}
+        if (output / "report.json").is_file():
+            result["report"] = json.loads((output / "report.json").read_text())
+        if (output / "summary.txt").is_file():
+            result["summary"] = (output / "summary.txt").read_text()
+        for path in sorted((output / "modules").glob("*/*/*/record.json")):
+            lane, family, name = path.parts[-4:-1]
+            result["records"][(lane, family, name)] = json.loads(path.read_text())
+        return result
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def ledger_rules():
+    """The ledger rule ids of docs/OCORE.md, read here (not by the harness)."""
+    text = DOCS.read_text()
+    start = text.index("**Ledger rules.**")
+    end = text.index("**Declared differences**", start)
+    return re.findall(r"^\| `([a-z0-9_.]+)` \| (?:exact|trap_class|not_observable) \|",
+                      text[start:end], re.M)
+
+
+class EndToEndRouteCheckTests(unittest.TestCase):
+    """The harness as a program on --only arith-w8,divrem-w7 and in
+    --self-test, with the real tools (see the module docstring). Every run
+    starts in setUpClass, two at a time; each test waits for its own."""
+
+    # name -> (options, omitted tools, replaced tools by setUpClass key)
+    RUNS = {
+        "baseline": (["--only", ",".join(E2E_ONLY)], (), {}),
+        "junk-library": (["--only", ",".join(E2E_ONLY)], (), {"llvm-library": "junk-library"}),
+        "unmet-aarch64": (["--only", ",".join(E2E_ONLY), "--allow-unmet", "aarch64"],
+                          ("qemu-aarch64",), {}),
+        "unpinned": (["--only", ",".join(E2E_ONLY), "--unpinned-tools"], (),
+                     {"interpreter": "other-interpreter"}),
+        "self-test": (["--self-test"], (), {}),
+        "self-test-pins": (["--self-test", "--pins", "edited-pins"], (), {}),
+        "self-test-no-riscv64": (["--self-test"], ("qemu-riscv64",), {}),
+        "self-test-unmet-aarch64": (["--self-test", "--allow-unmet", "aarch64"],
+                                    ("qemu-aarch64",), {}),
+        "self-test-unpinned-unmet": (["--self-test", "--unpinned-tools", "--allow-unmet",
+                                      "aarch64"], ("qemu-aarch64",), {}),
+        "self-test-unpinned": (["--self-test", "--unpinned-tools"], (), {}),
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tools, cls.problems = e2e_tools()
+        cls.futures = {}
+        cls.pool = None
+        cls.files = Path(tempfile.mkdtemp(prefix="ocore-mir-e2e-files-"))
+        if cls.problems:
+            return
+        # A file that is not a library: ocorec's LLVM import cannot load it.
+        (cls.files / "libLLVM-junk.so").write_bytes(b"not a shared library\n")
+        # The interpreter with one byte appended: it still runs, and it is
+        # not its pin.
+        other = cls.files / "ocore_native_interpret_vectors"
+        shutil.copyfile(cls.tools["interpreter"], other)
+        with open(other, "ab") as handle:
+            handle.write(b"\0")
+        other.chmod(0o755)
+        # The committed pin file with other bytes and the same digests: only
+        # the --pins override can make a run with it red.
+        document = json.loads(harness.PINS_PATH.read_text())
+        document["edited"] = "the committed pins, re-encoded with one more field"
+        (cls.files / "tool-pins.json").write_text(json.dumps(document, indent=2) + "\n")
+        cls.paths = {"junk-library": str(cls.files / "libLLVM-junk.so"),
+                     "other-interpreter": str(other),
+                     "edited-pins": str(cls.files / "tool-pins.json")}
+        cls.pool = concurrent.futures.ThreadPoolExecutor(max_workers=E2E_PARALLEL_RUNS)
+        for name, (options, omit, replace) in cls.RUNS.items():
+            options = [cls.paths.get(o, o) for o in options]
+            replace = {tool: cls.paths[key] for tool, key in replace.items()}
+            cls.futures[name] = cls.pool.submit(e2e_run, cls.tools, options, omit=omit,
+                                                replace=replace)
+
+    @classmethod
+    def tearDownClass(cls):
+        if cls.pool is not None:
+            cls.pool.shutdown(wait=True)
+        shutil.rmtree(cls.files, ignore_errors=True)
+
+    def run_result(self, name):
+        if self.problems:
+            self.fail("end-to-end route check tests need their tools (none is skipped): "
+                      + "; ".join(self.problems))
+        result = self.futures[name].result()
+        self.assertIsNotNone(result["report"], "run %s wrote no report.json (exit %s): %s"
+                             % (name, result["exit"], result["stderr"]))
+        return result
+
+    # -- expectations derived from the declared inputs and the records
+
+    def pin_failure(self, report, tool):
+        """The check_pins line for one tool, checked against the report's
+        identity and the committed pin of that tool."""
+        actual = (report["identities"].get(tool) or {}).get("sha256")
+        pinned = harness.load_pins(FIXTURES / "tool-pins.json")[tool]
+        self.assertNotEqual(actual, pinned, tool)
+        return "tool pin: %s sha256 %s is not the pinned %s" % (
+            tool, (actual or "missing")[:16], pinned[:16])
+
+    def filtered_failures(self, result, lanes, pin_tools=(), extra=()):
+        """The exact failures of a run filtered to E2E_ONLY whose lanes
+        `lanes` run (the others unmet), with no refused module selected."""
+        report, records = result["report"], result["records"]
+        manifest = json.loads(MANIFEST.read_text())
+        mutants = json.loads(MUTANTS.read_text())
+        out = [self.pin_failure(report, tool) for tool in pin_tools] + [PARTIAL_RUN]
+        line = report["digest"]["line"]
+        out.append("digest %s differs from the manifest's %s"
+                   % (line, manifest["reference"]["line"]))
+        out.append("interpreter digest %s differs from the manifest"
+                   % report["digest"]["interpreter_line"])
+        rules = ledger_rules()
+        for isa in lanes:
+            used = set()
+            for family, name in E2E_MODULES:
+                used |= set(records[(isa, family, name)]["mir_compile"]["site_rules"])
+            missing = [r for r in rules if r not in used]
+            self.assertTrue(missing, isa)
+            out.append("coverage gate %s: rules without executed coverage: %s" % (isa, missing))
+        unreached = set(manifest.get("family12_unreached") or {})
+        out.append("refusal codes neither fired nor declared unreached: %s"
+                   % [c for c in sorted(documented_refusal_codes()) if c not in unreached])
+        for lane in harness.PRIMARY_ISAS:
+            if lane not in lanes:
+                continue
+            for mutant, counts in harness.BASIS_COUNTS.items():
+                slot = report["mutants"]["planned"].get("%s %s" % (mutant, lane))
+                self.assertIsNotNone(slot, "%s %s" % (mutant, lane))
+                for field, want in counts.items():
+                    if slot.get(field) != want:
+                        out.append("mutant site count differs from the mutants.json basis: "
+                                   "%s %s %s: planned %s, basis %s"
+                                   % (mutant, lane, field, slot.get(field), want))
+        for declared in mutants["mutants"]:
+            for isa in mutants["isas"]:
+                key = "%s %s" % (declared["id"], isa)
+                observed = report["mutants"]["observed"][key]
+                self.assertEqual(report["mutants"]["declared"][key], declared["expected"][isa])
+                if isa not in lanes:
+                    self.assertEqual(observed, "unmet", key)
+                elif observed != declared["expected"][isa]:
+                    out.append("mutant %s on %s: declared %s, observed %s"
+                               % (declared["id"], isa, declared["expected"][isa], observed))
+        return out + list(extra)
+
+    def assert_filtered_run(self, result, lanes, pin_tools=(), extra=()):
+        report = result["report"]
+        self.assertEqual(sorted(report["failures"]),
+                         sorted(self.filtered_failures(result, lanes, pin_tools, extra)))
+        self.assertEqual(report["attestation_failures"], [])
+        self.assertEqual(report["self_scan"]["count"], 0)
+        # Every selected module on every running lane, and nothing else; and
+        # the family 10 module of each running lane unless its capture failed.
+        semantic = {k: v for k, v in result["records"].items() if k[1] != "10-importer"}
+        family10 = {k: v for k, v in result["records"].items() if k[1] == "10-importer"}
+        self.assertEqual(sorted(semantic),
+                         sorted((lane, family, name) for lane in lanes
+                                for family, name in E2E_MODULES))
+        self.assertEqual(sorted((m["lane"], m["family"], m["name"]) for m in report["modules"]),
+                         sorted(semantic))
+        self.assertEqual(sorted((m["lane"], m["family"], m["name"]) for m in report["family10"]),
+                         sorted(family10))
+        captured = [r for r in report["family10_capture"] if r.get("import_exit") == 0
+                    and report["lane_status"][r["execution_lane"]] == "run"]
+        self.assertEqual(sorted(r["execution_lane"] for r in captured),
+                         sorted(k[0] for k in family10))
+        self.assertEqual(sorted(r["lane"] for r in report["family10_capture"]),
+                         sorted(harness.PRIMARY_ISAS))
+        # The digest is complete only when every selected module ran.
+        self.assertEqual(report["digest"]["complete"],
+                         sorted(lanes) == sorted(harness.PRIMARY_ISAS))
+        self.assertFalse(report["digest"]["equal"])
+        self.assertEqual(report["digest"]["module_differences"], [])
+        self.assertEqual(report["digest"]["interpreter_line"], report["digest"]["line"])
+        for key, record in result["records"].items():
+            if report["lane_status"][key[0]] != "run":
+                continue
+            with self.subTest(module="/".join(key)):
+                self.assertEqual(record["failures"], [])
+                attestation = record["attestation"]
+                self.assertIs(attestation["ok"], True)
+                self.assertEqual([s["step"] for s in attestation["steps"]],
+                                 E2E_ATTESTATION_STEPS)
+                self.assertTrue(all(s["ok"] is True for s in attestation["steps"]))
+                self.assertEqual(record["mir_binding"], "ok")
+                self.assertEqual(record["emitter_binding"], "ok")
+                self.assertEqual(record["lint"]["mismatch_count"], 0)
+                for leg in ("L_old", "L_mir"):
+                    executed = record["legs"][leg]
+                    self.assertIs(executed["batch"]["valid"], True, leg)
+                    self.assertEqual(executed["mismatch_count"], 0, leg)
+                    self.assertEqual(executed["trap_failures"], 0, leg)
+                    self.assertEqual(executed["executed_values"] + executed["executed_traps"],
+                                     record["vectors"], leg)
+                challenge = record["legs"]["L_mir"]["challenge"]
+                self.assertGreater(challenge["vectors"], 0)
+                self.assertEqual(challenge["compared"], challenge["vectors"])
+                self.assertEqual(challenge["mismatch_count"], 0)
+                self.assertEqual(record["challenge"]["vectors"], challenge["vectors"])
+        for isa in lanes:
+            self.assertGreater(report["coverage"][isa]["challenge_compared"], 0)
+            row = report["summary"][isa]
+            self.assertEqual(row["status"], "run")
+            self.assertEqual(row["semantic_comparison"],
+                             {"interpreter_mismatches": 0, "L_old_mismatches": 0,
+                              "L_mir_mismatches": 0})
+        # The mutant matrix: the no-op control survives on every module, and
+        # the guard mutant MZ is killed as declared where these modules have
+        # its sites (divrem-w7's division guards).
+        self.assertEqual(report["mutants"]["noop_control"],
+                         {"instances": len(semantic), "not_surviving": []})
+        mutants = json.loads(MUTANTS.read_text())
+        declared = {m["id"]: m["expected"] for m in mutants["mutants"]}
+        for isa in lanes:
+            self.assertEqual(report["mutants"]["observed"]["MZ %s" % isa], declared["MZ"][isa])
+        # Family 10, 11 and the controls that run whatever --only selects.
+        self.assertTrue(report["wrong_target"])
+        self.assertTrue(all(r["ok"] for r in report["wrong_target"]))
+        self.assertEqual(report["family12"], [])
+
+    def assert_self_test_lane(self, report, lane):
+        records = [r for r in report["bypass_controls"] if r["lane"] == lane]
+        self.assertEqual(sorted(r["control"] for r in records), sorted(E2E_BYPASS), lane)
+        for record in records:
+            with self.subTest(lane=lane, control=record["control"]):
+                want = E2E_BYPASS[record["control"]]
+                self.assertIs(record["ok"], True, record)
+                self.assertEqual(record["reason"], want)
+                if record["control"].startswith(("B10", "B11", "B12")):
+                    self.assertIsNone(record["exit"])
+                    continue
+                if want is None:
+                    self.assertEqual(record["exit"], 0)
+                else:
+                    self.assertEqual((record["exit"], record["result"]), (31, "FAIL"))
+
+    def assert_lane_not_run(self, report, lane, status):
+        records = [r for r in report["bypass_controls"] if r["lane"] == lane]
+        self.assertEqual([(r["control"], r["lane_status"], r["ok"]) for r in records],
+                         [("all", status, None)])
+
+    # -- plain runs filtered by --only
+
+    def test_a_baseline_filtered_run_under_the_committed_pins(self):
+        result = self.run_result("baseline")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["exit"], report["status"]), (1, 1, "red"))
+        self.assertEqual(report["pins"]["failures"], [])
+        self.assertEqual(report["pins"]["mode"], "pinned")
+        self.assertNotIn("differences", report["pins"])
+        self.assertIs(report["pins"]["evidence"], True)
+        self.assertEqual(report["unmet"], [])
+        self.assertEqual(report["lane_status"], {lane: "run" for lane in harness.LANES})
+        self.assert_filtered_run(result, harness.PRIMARY_ISAS)
+        # Family 10 admitted modules on every lane; the census is complete.
+        for lane in harness.PRIMARY_ISAS:
+            self.assertTrue(any(r["lane"].startswith(lane) and r["mir_admitted"]
+                                for r in report["family10"]), lane)
+        self.assertEqual(report["audit_census"]["invalid"], [])
+        self.assertGreater(report["audit_census"]["admitted"], 0)
+
+    def test_e_a_tool_that_is_not_its_pin_family10_and_the_census(self):
+        # The LLVM library is not its pin (a file that is not a library), so
+        # the run names it; ocorec's import cannot load it, so family 10
+        # admits nothing and the family 11 leaves are never compiled.
+        result = self.run_result("junk-library")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["status"]), (1, "red"))
+        self.assertEqual(report["pins"]["failures"],
+                         [self.pin_failure(report, "llvm-library")])
+        self.assertIs(report["pins"]["evidence"], False)
+        self.assertTrue(all(r["import_exit"] != 0 for r in report["family10_capture"]))
+        self.assertEqual(report["family10"], [])
+        leaves = report["family11_leaves"]
+        self.assertTrue(leaves)
+        self.assertEqual(sorted(report["audit_census"]["invalid"]),
+                         sorted("family 11 %s/%s: not-run" % (r["lane"], r["name"])
+                                for r in leaves))
+        self.assert_filtered_run(
+            result, harness.PRIMARY_ISAS, pin_tools=("llvm-library",),
+            extra=["family 10 admitted zero modules on %s" % lane
+                   for lane in harness.PRIMARY_ISAS]
+            + ["audit census: %d modules ended neither admitted nor refused with a listed code"
+               % len(leaves)])
+
+    def test_c_an_unmet_emulator_with_allow_unmet(self):
+        result = self.run_result("unmet-aarch64")
+        report = result["report"]
+        # A filtered run is red; the unmet lane is reported, never passed.
+        self.assertEqual((result["exit"], report["status"]), (1, "red"))
+        self.assertEqual(report["unmet"], [{"lane": "aarch64", "missing": ["qemu-aarch64"]}])
+        self.assertEqual(report["lane_status"], {"x86_64": "run", "aarch64": "unmet",
+                                                 "riscv64": "run", "riscv64-lp64": "run"})
+        self.assertEqual(report["coverage"]["aarch64"]["status"], "unmet")
+        self.assertEqual(report["summary"]["aarch64"]["status"], "unmet")
+        self.assertEqual(report["summary"]["aarch64"]["lowering_and_verification"]["modules"], 0)
+        # The other lanes run (assert_filtered_run checks their records).
+        self.assert_filtered_run(result, ("x86_64", "riscv64"), pin_tools=("qemu-aarch64",))
+
+    def test_unpinned_tools_lists_a_different_tool_and_keeps_every_other_gate(self):
+        result = self.run_result("unpinned")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["status"]), (1, "red"))
+        self.assertEqual(report["pins"]["mode"], "unpinned")
+        self.assertIs(report["pins"]["evidence"], False)
+        self.assertEqual(report["pins"]["failures"], [])
+        self.assertEqual(report["pins"]["differences"],
+                         [self.pin_failure(report, "interpreter")])
+        self.assertIn("tool-substitution protection is not in force", report["pins"]["note"])
+        self.assertIn("REGRESSION CHECK, NOT EVIDENCE", result["summary"])
+        self.assert_filtered_run(result, harness.PRIMARY_ISAS)
+
+    # -- self-test runs
+
+    def test_d_the_self_test_with_every_tool(self):
+        result = self.run_result("self-test")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["exit"], report["status"]), (0, 0, "green"))
+        self.assertEqual(report["failures"], [])
+        self.assertEqual(report["attestation_failures"], [])
+        self.assertIs(report["pins"]["evidence"], True)
+        self.assertEqual(report["pins"]["mode"], "pinned")
+        self.assertEqual(sorted({r["lane"] for r in report["bypass_controls"]}),
+                         sorted(harness.PRIMARY_ISAS))
+        for lane in harness.PRIMARY_ISAS:
+            self.assert_self_test_lane(report, lane)
+
+    def test_b_an_edited_pin_file_is_red_and_named(self):
+        result = self.run_result("self-test-pins")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["status"]), (1, "red"))
+        # Its digests equal the tools: only the override makes it red.
+        self.assertEqual(report["failures"], [PINS_REPLACED])
+        self.assertEqual(report["pins"]["failures"], [PINS_REPLACED])
+        self.assertEqual(report["pins"]["source"], "--pins file")
+        self.assertEqual(report["pins"]["file_sha256"], hashlib.sha256(
+            (self.files / "tool-pins.json").read_bytes()).hexdigest())
+        self.assertIs(report["pins"]["evidence"], False)
+        for lane in harness.PRIMARY_ISAS:
+            self.assert_self_test_lane(report, lane)
+
+    def test_c_a_missing_emulator_without_allow_unmet_in_the_self_test(self):
+        result = self.run_result("self-test-no-riscv64")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["status"]), (1, "red"))
+        self.assertEqual(sorted(report["failures"]), sorted([
+            self.pin_failure(report, "qemu-riscv64"),
+            "lane riscv64: missing prerequisite ['qemu-riscv64']",
+            "lane riscv64-lp64: missing prerequisite ['qemu-riscv64']"]))
+        self.assertEqual(report["unmet"], [])
+        self.assertEqual(report["lane_status"]["riscv64"], "red")
+        self.assert_lane_not_run(report, "riscv64", "red")
+        for lane in ("x86_64", "aarch64"):
+            self.assert_self_test_lane(report, lane)
+
+    def test_c_a_missing_emulator_with_allow_unmet_in_the_self_test(self):
+        result = self.run_result("self-test-unmet-aarch64")
+        report = result["report"]
+        # The missing emulator has no digest, so its pin fails as well.
+        self.assertEqual((result["exit"], report["status"]), (1, "red"))
+        self.assertEqual(report["failures"], [self.pin_failure(report, "qemu-aarch64")])
+        self.assertEqual(report["unmet"], [{"lane": "aarch64", "missing": ["qemu-aarch64"]}])
+        self.assert_lane_not_run(report, "aarch64", "unmet")
+        for lane in ("x86_64", "riscv64"):
+            self.assert_self_test_lane(report, lane)
+
+    def test_an_unmet_lane_denies_the_unpinned_passing_exit(self):
+        result = self.run_result("self-test-unpinned-unmet")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["status"]), (1, "unmet-lanes"))
+        self.assertEqual(report["failures"], [])
+        self.assertEqual(report["pins"]["differences"],
+                         [self.pin_failure(report, "qemu-aarch64")])
+        self.assertIs(report["pins"]["evidence"], False)
+        self.assert_lane_not_run(report, "aarch64", "unmet")
+        for lane in ("x86_64", "riscv64"):
+            self.assert_self_test_lane(report, lane)
+
+    def test_the_unpinned_self_test_passes_with_30(self):
+        result = self.run_result("self-test-unpinned")
+        report = result["report"]
+        self.assertEqual((result["exit"], report["exit"], report["status"]),
+                         (30, 30, "regression-pass-unpinned"))
+        self.assertEqual(report["failures"], [])
+        self.assertEqual(report["pins"]["differences"], [])
+        self.assertIs(report["pins"]["evidence"], False)
+        self.assertIn("REGRESSION CHECK, NOT EVIDENCE", result["summary"])
+        for lane in harness.PRIMARY_ISAS:
+            self.assert_self_test_lane(report, lane)
+
+
+# ---------------------------------------------------------------------------
+# the execution boundary (see the harness header): unit tests of the pinned
+# file, the sealed in-memory file and the runner, and the swap controls.
+
+
+class PinnedFileTests(unittest.TestCase):
+    """PinnedFile, MemoryFile and the runner's refusals, on files the test
+    owns (no tool of the route)."""
+
+    SCRIPT = b"#!/bin/sh\necho pinned\n"
+
+    def setUp(self):
+        self._directory = tempfile.TemporaryDirectory()
+        self.root = Path(self._directory.name)
+        self.path = self.root / "tool"
+        self.path.write_bytes(self.SCRIPT)
+        self.path.chmod(0o755)
+
+    def tearDown(self):
+        self._directory.cleanup()
+
+    def test_the_digest_is_computed_through_the_descriptor(self):
+        item = harness.PinnedFile(self.path, "tool")
+        try:
+            self.assertEqual(item.sha256, hashlib.sha256(self.SCRIPT).hexdigest())
+            self.assertEqual(item.exec_path, "/proc/self/fd/%d" % item.fd)
+            self.assertEqual(Path(item.exec_path).read_bytes(), self.SCRIPT)
+            item.check("unit")
+            item.final_check()
+        finally:
+            item.close()
+
+    def test_an_expected_digest_or_identity_that_differs_is_refused(self):
+        with self.assertRaises(harness.BoundaryError) as caught:
+            harness.PinnedFile(self.path, "tool", expected_sha256="ab" * 32)
+        self.assertEqual(caught.exception.reason, "tool-digest-differs")
+        first = harness.PinnedFile(self.path, "tool")
+        identity = first.identity
+        first.close()
+        os.replace(self._copy(), self.path)
+        with self.assertRaises(harness.BoundaryError) as caught:
+            harness.PinnedFile(self.path, "tool", expected_identity=identity)
+        self.assertEqual(caught.exception.reason, "tool-not-the-hashed-file")
+
+    def _copy(self, content=None):
+        other = self.root / "other"
+        other.write_bytes(self.SCRIPT if content is None else content)
+        other.chmod(0o755)
+        return other
+
+    def test_writing_into_the_file_is_seen_before_any_use_even_when_put_back(self):
+        item = harness.PinnedFile(self.path, "tool")
+        try:
+            status = os.stat(self.path)
+            with open(self.path, "r+b") as handle:
+                handle.write(b"#!/bin/sh\necho stand-in\n")
+            with self.assertRaises(harness.BoundaryError) as caught:
+                item.check("unit")
+            self.assertEqual(caught.exception.reason, "tool-changed-after-hash")
+            with open(self.path, "wb") as handle:
+                handle.write(self.SCRIPT)
+            os.utime(self.path, ns=(status.st_atime_ns, status.st_mtime_ns))
+            with self.assertRaises(harness.BoundaryError):
+                item.final_check()
+        finally:
+            item.close()
+
+    def test_a_rename_over_the_path_does_not_reach_the_descriptor(self):
+        item = harness.PinnedFile(self.path, "tool")
+        try:
+            os.replace(self._copy(b"#!/bin/sh\necho stand-in\n"), self.path)
+            # The descriptor still holds the hashed bytes; the original lost
+            # its name (a link change), which the identity check reports.
+            self.assertEqual(Path(item.exec_path).read_bytes(), self.SCRIPT)
+            with self.assertRaises(harness.BoundaryError) as caught:
+                item.check("unit")
+            self.assertEqual(caught.exception.reason, "tool-changed-after-hash")
+        finally:
+            item.close()
+
+    def test_a_renamed_directory_does_not_reach_the_descriptor(self):
+        item = harness.PinnedFile(self.path, "tool")
+        try:
+            os.rename(self.root, str(self.root) + ".aside")
+            self.root.mkdir()
+            self.path.write_bytes(b"#!/bin/sh\necho stand-in\n")
+            item.check("unit")
+            self.assertEqual(Path(item.exec_path).read_bytes(), self.SCRIPT)
+            shutil.rmtree(self.root)
+            os.rename(str(self.root) + ".aside", self.root)
+            item.final_check()
+        finally:
+            item.close()
+
+    def test_a_memory_file_is_sealed(self):
+        item = harness.MemoryFile(b"bytes", "x.o")
+        try:
+            self.assertEqual(Path(item.exec_path).read_bytes(), b"bytes")
+            with self.assertRaises(OSError):
+                os.write(item.fd, b"more")
+            with self.assertRaises(OSError):
+                os.ftruncate(item.fd, 0)
+            self.assertEqual(Path(item.exec_path).read_bytes(), b"bytes")
+            self.assertEqual(str(item), "x.o")
+        finally:
+            item.close()
+        bound = harness.BoundExecutable(b"\x7fELF", "mir.exe")
+        try:
+            self.assertEqual(str(bound), "./mir.exe")
+        finally:
+            bound.close()
+
+    def _context(self):
+        args = argparse.Namespace(
+            ocorec=str(self.path), interpreter=str(self.path), clang=str(self.path),
+            ld_lld=str(self.path), qemu_aarch64=None, qemu_riscv64=None,
+            llvm_library=str(self.path), output_dir=str(self.root / "out"))
+        return harness.prepare_context(args)
+
+    def test_the_runner_executes_only_pinned_tools_and_bound_executables(self):
+        context = self._context()
+        try:
+            runner = harness.Runner(context, [])
+            result = runner.run([context["tools"]["ocorec"]], self.root)
+            self.assertEqual(result["stdout"], b"pinned\n")
+            with self.assertRaises(harness.BoundaryError) as caught:
+                runner.run(["/bin/true"], self.root)
+            self.assertEqual(caught.exception.reason, "unpinned-program")
+            with self.assertRaises(harness.BoundaryError) as caught:
+                runner.run([context["tools"]["ocorec"]], self.root, carrier=True)
+            self.assertEqual(caught.exception.reason, "carrier-not-bound")
+            with self.assertRaises(harness.HarnessError):
+                harness.runner_argv(context, "x86_64", "mir.exe")
+            # The private bin directory: changing it is seen at the next use.
+            tools = harness.process_tools(context)
+            (Path(harness.PROC_FD % tools.bin_fd) / "python3").write_text("")
+            with self.assertRaises(harness.BoundaryError) as caught:
+                runner.run([context["tools"]["ocorec"]], self.root)
+            self.assertEqual(caught.exception.reason, "private-bin-changed")
+        finally:
+            harness.close_process_tools(context)
+            shutil.rmtree(context["scratch"], ignore_errors=True)
+
+    def test_ocorec_finds_the_pinned_clang_and_clang_the_pinned_linker(self):
+        """A stand-in ocorec that runs "clang" by name, and a stand-in clang:
+        the clang that runs is the pinned one, reached through the private
+        bin directory (not /usr/bin/clang); --ld-path names the pinned ld.lld
+        by a path whose name stays ld.lld."""
+        ocorec = self.root / "ocorec"
+        ocorec.write_text("#!/bin/sh\nexec clang \"$@\"\n")
+        clang = self.root / "clang"
+        clang.write_text("#!/bin/sh\necho pinned-clang \"$0\" \"$@\"\n")
+        lld = self.root / "ld.lld"
+        lld.write_text("#!/bin/sh\necho pinned-lld \"$0\"\n")
+        for path in (ocorec, clang, lld):
+            path.chmod(0o755)
+        context = harness.prepare_context(argparse.Namespace(
+            ocorec=str(ocorec), interpreter=str(self.path), clang=str(clang), ld_lld=str(lld),
+            qemu_aarch64=None, qemu_riscv64=None, llvm_library=str(self.path),
+            output_dir=str(self.root / "out")))
+        try:
+            runner = harness.Runner(context, [])
+            result = runner.run([context["tools"]["ocorec"], "-c", "x.s"], self.root)
+            words = result["stdout"].decode().split()
+            self.assertEqual(words[0], "pinned-clang", result)
+            self.assertRegex(words[1], r"^/proc/self/fd/\d+/clang$")
+            self.assertEqual(words[2:], ["-c", "x.s"])
+            # clang executes the --ld-path argument: the pinned ld.lld.
+            linker = harness.process_tools(context).linker_argument()
+            self.assertRegex(linker, r"^--ld-path=/proc/self/fd/\d+/ld\.lld$")
+            target = linker.split("=", 1)[1]
+            self.assertEqual(Path(target).read_bytes(), lld.read_bytes())
+            self.assertEqual(str(harness.linker_flags(context)[-1]), "--ld-path=" + str(lld))
+            self.assertEqual(runner.log[-1]["argv"], ["ocorec", "-c", "x.s"])
+        finally:
+            harness.close_process_tools(context)
+            shutil.rmtree(context["scratch"], ignore_errors=True)
+
+    def test_a_tool_changed_after_its_last_use_makes_the_run_red(self):
+        """The end-of-run check: a tool rewritten after its last execution
+        (and put back with its modification time) turns finish() red."""
+        context = self._context()
+        harness.boundary_start(context)
+        harness.Runner(context, []).run([context["tools"]["ocorec"]], self.root)
+        status = os.stat(self.path)
+        self.path.write_bytes(b"#!/bin/sh\necho stand-in\n")
+        self.path.write_bytes(self.SCRIPT)
+        os.utime(self.path, ns=(status.st_atime_ns, status.st_mtime_ns))
+        (self.root / "out").mkdir(exist_ok=True)
+        report = {"mode": "clean", "failures": [], "attestation_failures": [], "unmet": [],
+                  "timings": {}}
+        stdout = sys.stdout
+        sys.stdout = open(os.devnull, "w")
+        try:
+            code = harness.finish(context, report, [], 0.0)
+        finally:
+            sys.stdout.close()
+            sys.stdout = stdout
+        self.assertEqual((code, report["status"]), (1, "red"))
+        self.assertNotEqual(report["boundary"]["end_of_run"]["ocorec"], "unchanged")
+        self.assertTrue(any(f.startswith("tool boundary: ") for f in report["failures"]),
+                        report["failures"])
+        self.assertIs(report["boundary"]["in_force"], True)
+        self.assertGreaterEqual(report["boundary"]["executions_through_pinned_descriptors"], 1)
+
+    def test_no_program_is_started_outside_the_runner(self):
+        """The only process starts in the harness: Runner.run, and the attest
+        and bind controls (this script under the Python that runs it)."""
+        source = HARNESS_SCRIPT.read_text()
+        calls = re.findall(r"\b(subprocess\.\w+|os\.(?:exec\w*|system|spawn\w*|posix_spawn\w*|"
+                           r"popen|fork\w*))\(", source)
+        self.assertEqual(sorted(calls), ["subprocess.Popen", "subprocess.run",
+                                         "subprocess.run"])
+        tree = __import__("ast").parse(source)
+        owners = {}
+        for node in __import__("ast").walk(tree):
+            if isinstance(node, __import__("ast").FunctionDef):
+                for inner in __import__("ast").walk(node):
+                    if isinstance(inner, __import__("ast").Attribute) and \
+                            isinstance(inner.value, __import__("ast").Name) and \
+                            inner.value.id == "subprocess" and inner.attr in ("Popen", "run"):
+                        owners.setdefault(node.name, []).append(inner.attr)
+        self.assertEqual(owners, {"run": ["Popen"], "run_attest_cli": ["run"],
+                                  "run_bind_cli": ["run"]})
+
+
+# The swap controls (b), (c) and (d): a tool the test owns (a copy of the
+# pinned ocorec, so its digest is the pin's) is swapped at a defined point:
+# after the harness hashed it (identities) and before the next execution.
+# The stand-in appends to a log when it runs; it must never run.
+STAND_IN = "#!/bin/sh\necho \"$0 $*\" >> %s\nexec %s \"$@\"\n"
+
+
+class ToolSwapControlTests(unittest.TestCase):
+    def setUp(self):
+        self.ocorec = _ocorec(self)
+        self._directory = tempfile.TemporaryDirectory()
+        self.root = Path(self._directory.name)
+        self.log = self.root / "stand-in.log"
+        self.tooldir = self.root / "tools"
+        self.tooldir.mkdir()
+        self.tool = self.tooldir / "ocorec"
+        shutil.copyfile(self.ocorec, self.tool)
+        self.tool.chmod(0o755)
+        self.original = self.tool.read_bytes()
+        self.stand_in = (STAND_IN % (self.log, self.ocorec)).encode()
+        fake = self.root / "fake"
+        fake.write_text("#!/bin/sh\n")
+        fake.chmod(0o755)
+        # A copy written just now: wait until its change time is in the past
+        # by more than a clock tick, as for any tool.
+        harness.time.sleep(0.1)
+        self.context = harness.prepare_context(argparse.Namespace(
+            ocorec=str(self.tool), interpreter=str(fake), clang=str(fake), ld_lld=str(fake),
+            qemu_aarch64=None, qemu_riscv64=None, llvm_library=str(fake),
+            output_dir=str(self.root / "out")))
+        self.work = self.root / "work"
+        self.work.mkdir()
+
+    def tearDown(self):
+        if hasattr(harness, "close_process_tools"):
+            harness.close_process_tools(self.context)
+        shutil.rmtree(self.context["scratch"], ignore_errors=True)
+        self._directory.cleanup()
+
+    def run_tool(self):
+        """(refused, stdout) of "ocorec --list-targets" through the runner."""
+        try:
+            result = harness.Runner(self.context, []).run(
+                [self.context["tools"]["ocorec"], "--list-targets"], self.work)
+        except harness.HarnessError:
+            return True, None
+        return False, result["stdout"]
+
+    def assert_real_ocorec(self, stdout):
+        self.assertIn("targets", json.loads(stdout))
+
+    def stand_in_ran(self):
+        return self.log.is_file() and self.log.read_text() != ""
+
+    def test_b_a_tool_rewritten_in_place_and_put_back(self):
+        harness.identities(self.context)
+        status = os.stat(self.tool)
+        with open(self.tool, "r+b") as handle:
+            handle.truncate(0)
+            handle.write(self.stand_in)
+        refused, _ = self.run_tool()
+        with open(self.tool, "r+b") as handle:
+            handle.truncate(0)
+            handle.write(self.original)
+        os.utime(self.tool, ns=(status.st_atime_ns, status.st_mtime_ns))
+        self.assertEqual(self.tool.read_bytes(), self.original)
+        refused_after, _ = self.run_tool()
+        self.assertFalse(self.stand_in_ran(), "the stand-in ran")
+        self.assertTrue(refused, "the rewritten tool was executed")
+        self.assertTrue(refused_after, "a tool rewritten and put back was executed again")
+        # The end-of-run check sees it as well (a run would be red).
+        with self.assertRaises(harness.HarnessError):
+            harness.process_tools(self.context).get("ocorec").final_check()
+
+    def test_c_another_file_renamed_over_the_tool_and_back(self):
+        harness.identities(self.context)
+        aside = self.tooldir / "ocorec.aside"
+        replacement = self.tooldir / "ocorec.new"
+        replacement.write_bytes(self.stand_in)
+        replacement.chmod(0o755)
+        os.rename(self.tool, aside)
+        os.rename(replacement, self.tool)
+        refused, _ = self.run_tool()
+        os.rename(aside, self.tool)
+        refused_after, _ = self.run_tool()
+        self.assertFalse(self.stand_in_ran(), "the stand-in ran")
+        # Renaming the hashed file changes its change time: the run refuses
+        # it from then on (fail closed), even after it is renamed back.
+        self.assertTrue(refused, "the tool was used after it was renamed")
+        self.assertTrue(refused_after, "the tool renamed back was used again")
+        with self.assertRaises(harness.HarnessError):
+            harness.process_tools(self.context).get("ocorec").final_check()
+
+    def test_d_the_tool_directory_swapped_and_back(self):
+        harness.identities(self.context)
+        aside = self.root / "tools.aside"
+        os.rename(self.tooldir, aside)
+        self.tooldir.mkdir()
+        self.tool.write_bytes(self.stand_in)
+        self.tool.chmod(0o755)
+        refused, stdout = self.run_tool()
+        os.rename(self.tooldir, self.root / "tools.stand-in")
+        os.rename(aside, self.tooldir)
+        self.assertFalse(self.stand_in_ran(), "the stand-in ran")
+        self.assertFalse(refused)
+        self.assert_real_ocorec(stdout)
+
+
+# The whole-run swap controls (a), (e) and the object control: the harness
+# under test runs as a program (filtered to one module) under a driver that
+# imports it and performs one swap at a defined point in the harness's own
+# functions, in the main process or in the worker that reaches that point.
+# Each stand-in or replaced file logs when it runs or is opened; the log must
+# stay empty.
+SWAP_DRIVER = r'''
+import json, os, struct, sys
+CONFIG = json.loads(os.environ["OCORE_SWAP_CONTROL"])
+sys.path.insert(0, CONFIG["scripts"])
+import check_ocore_native_mir_route as h
+import multiprocessing
+
+def log(text):
+    with open(CONFIG["log"], "a") as handle:
+        handle.write(text + "\n")
+
+if CONFIG["kind"] == "emulator-symlink" and multiprocessing.parent_process() is None:
+    original_identities = h.identities
+    def identities(context):
+        out = original_identities(context)
+        # Hashed: now point the emulator's link at the stand-in.
+        os.symlink(CONFIG["stand_in"], CONFIG["link"] + ".new")
+        os.replace(CONFIG["link"] + ".new", CONFIG["link"])
+        return out
+    h.identities = identities
+
+def _local_symbol_renamed(data):
+    """The object with the first character of its first local FUNC symbol's
+    name changed: the same code, another symbol table."""
+    data = bytearray(data)
+    shoff = struct.unpack_from("<Q", data, 0x28)[0]
+    entsize, count = struct.unpack_from("<HH", data, 0x3A)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * entsize)
+                for i in range(count)]
+    for name, kind, flags, addr, offset, size, link, info, align, esize in sections:
+        if kind != 2:
+            continue
+        strtab = sections[link][4]
+        for k in range(size // 24):
+            st_name, st_info = struct.unpack_from("<IB", data, offset + 24 * k)
+            if st_name and st_info == 0x02:
+                data[strtab + st_name] = ord("z") if data[strtab + st_name] != ord("z") \
+                    else ord("y")
+                return bytes(data)
+    raise SystemExit("no local function symbol")
+
+def _watch(path):
+    import ctypes
+    libc = ctypes.CDLL(None)
+    fd = libc.inotify_init1(os.O_NONBLOCK)
+    libc.inotify_add_watch(fd, os.fsencode(path), 0x20 | 0x01)
+    return fd
+
+def _opened(fd):
+    try:
+        data = os.read(fd, 65536)
+    except BlockingIOError:
+        data = b""
+    os.close(fd)
+    return bool(data)
+
+DONE = set()
+SAVED = {}
+original_run = h.Runner.run
+def run(self, argv, cwd, *args, **kwargs):
+    cwd = str(cwd)
+    shown = [str(a) for a in argv]
+    if CONFIG["kind"] == "module-replaced" and CONFIG["where"] in cwd:
+        if cwd.endswith(CONFIG["where"]) and "mir.receipt.json" in shown \
+                and "--native-route" in shown and cwd not in DONE:
+            # The MIR compile is next: it gets an equivalent re-encoding of
+            # the module (the same functions, other bytes).
+            DONE.add(cwd)
+            path = os.path.join(cwd, "module.native.json")
+            with open(path, "rb") as handle:
+                SAVED[cwd] = handle.read()
+            with open(path, "w") as handle:
+                handle.write(json.dumps(json.loads(SAVED[cwd]), indent=3))
+        elif cwd.endswith(CONFIG["where"] + "/attest/rerun") and \
+                cwd[:-len("/attest/rerun")] in SAVED:
+            # attest() has read its inputs (and copied the module for its
+            # second route run): put the module back.
+            base = cwd[:-len("/attest/rerun")]
+            with open(os.path.join(base, "module.native.json"), "wb") as handle:
+                handle.write(SAVED.pop(base))
+            log("module restored after attest read it in %s" % base)
+    lane = CONFIG.get("lane", "x86_64")
+    if CONFIG["kind"] == "executable-replaced" and "./mir.exe" in shown \
+            and "/modules/%s/" % lane in cwd and cwd not in DONE:
+        DONE.add(cwd)
+        # Bound: replace the file mir.exe with a stand-in that runs the
+        # emitter's executable (which computes the same functions).
+        stand_in = os.path.join(cwd, "mir.exe.stand-in")
+        with open(stand_in, "w") as handle:
+            handle.write("#!/bin/sh\necho \"$PWD\" >> %s\nexec ./emitter.exe \"$@\"\n"
+                         % CONFIG["log"])
+        os.chmod(stand_in, 0o755)
+        os.replace(stand_in, os.path.join(cwd, "mir.exe"))
+    if CONFIG["kind"] == "object-replaced" and cwd.endswith(CONFIG["where"] + "/attest/rerun") \
+            and "rerun.receipt.json" in shown:
+        # attest()'s last tool step: once it returns, attest() has read and
+        # checked mir.o. Replace the file mir.o with the emitter's object (a
+        # local symbol renamed, so the linked executable is not
+        # byte-identical to the emitter's) and watch it until the link ends.
+        result = original_run(self, argv, cwd, *args, **kwargs)
+        base = cwd[:-len("/attest/rerun")]
+        if base not in DONE:
+            DONE.add(base)
+            with open(os.path.join(base, "emitter.o"), "rb") as handle:
+                other = _local_symbol_renamed(handle.read())
+            with open(os.path.join(base, "mir.o.replacement"), "wb") as handle:
+                handle.write(other)
+            os.replace(os.path.join(base, "mir.o.replacement"), os.path.join(base, "mir.o"))
+            SAVED[base] = _watch(os.path.join(base, "mir.o"))
+        return result
+    if CONFIG["kind"] == "object-replaced" and cwd in SAVED and "mir.o" in shown \
+            and "-c" not in shown and os.path.basename(shown[0]) == "clang":
+        # The link of mir.exe: afterwards, was the replacement ever opened?
+        try:
+            return original_run(self, argv, cwd, *args, **kwargs)
+        finally:
+            if _opened(SAVED.pop(cwd)):
+                log("the replacement mir.o was opened in %s" % cwd)
+    return original_run(self, argv, cwd, *args, **kwargs)
+h.Runner.run = run
+
+if __name__ == "__main__":
+    sys.exit(h.main(CONFIG["argv"]))
+'''
+
+# The reviewer's stand-in for qemu-aarch64 (adapted only in its paths): it
+# logs every invocation, and runs the emitter's carrier whenever the MIR
+# carrier of a module is asked for.
+EMULATOR_STAND_IN = r'''#!/bin/bash
+REAL=%(real)s
+echo "$PWD $*" >> %(log)s
+last="${@: -1}"
+if [ "$last" = "./mir.exe" ] && [ -f ./emitter.exe ]; then
+  set -- "${@:1:$(($#-1))}" ./emitter.exe
+fi
+exec "$REAL" "$@"
+'''
+
+SWAP_ONLY = "arith-w8"
+
+
+def swap_run(tools, kind, root, extra=None, replace=None, only=SWAP_ONLY):
+    """Run the harness under the swap driver; return (exit, report, records,
+    log text)."""
+    log = root / "swap.log"
+    log.write_text("")
+    driver = root / "swap_driver.py"
+    driver.write_text(SWAP_DRIVER)
+    output = root / "run"
+    replace = replace or {}
+    flags = {"ocorec": "--ocorec", "interpreter": "--interpreter", "clang": "--clang",
+             "ld.lld": "--ld-lld", "qemu-aarch64": "--qemu-aarch64",
+             "qemu-riscv64": "--qemu-riscv64", "llvm-library": "--llvm-library"}
+    argv = []
+    for name, flag in flags.items():
+        argv += [flag, replace.get(name, tools[name])]
+    argv += ["--output-dir", str(output), "--jobs", E2E_JOBS, "--only", only]
+    config = dict(extra or {}, kind=kind, log=str(log), argv=argv,
+                  scripts=str(HARNESS_SCRIPT.parent))
+    environment = dict(os.environ, OCORE_SWAP_CONTROL=json.dumps(config))
+    process = subprocess.run([sys.executable, "-I", str(driver)], cwd=str(root),
+                             env=environment, capture_output=True, timeout=E2E_TIMEOUT)
+    report = json.loads((output / "report.json").read_text()) \
+        if (output / "report.json").is_file() else None
+    records = {}
+    for path in sorted((output / "modules").glob("*/*/*/record.json")):
+        records[tuple(path.parts[-4:-1])] = json.loads(path.read_text())
+    return {"exit": process.returncode, "report": report, "records": records,
+            "log": log.read_text(), "stderr": process.stderr.decode(errors="replace")[-2000:]}
+
+
+class SwapRunControlTests(unittest.TestCase):
+    """The whole-run swap controls, with the real tools (see the module
+    docstring); about forty seconds each."""
+
+    def setUp(self):
+        self.tools, problems = e2e_tools()
+        if problems:
+            self.fail("swap controls need their tools (none is skipped): " + "; ".join(problems))
+        self.root = Path(tempfile.mkdtemp(prefix="ocore-mir-swap-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def assert_not_green(self, result):
+        self.assertIsNotNone(result["report"], "no report.json (exit %s): %s" % (
+            result["exit"], result["stderr"]))
+        self.assertNotEqual(result["report"]["status"], "green")
+        self.assertNotEqual(result["exit"], 0)
+
+    def assert_clean_module(self, record):
+        self.assertEqual(record["failures"], [], record["failures"])
+        self.assertEqual(record["mir_binding"], "ok")
+        self.assertEqual(record["legs"]["L_mir"]["mismatch_count"], 0)
+
+    def test_a_the_reviewers_emulator_link_repointed_after_hashing(self):
+        stand_in = self.root / "qemu-aarch64-stand-in"
+        stand_in.write_text(EMULATOR_STAND_IN % {"real": self.tools["qemu-aarch64"],
+                                                 "log": self.root / "swap.log"})
+        stand_in.chmod(0o755)
+        link = self.root / "swap" / "qemu-aarch64"
+        link.parent.mkdir()
+        os.symlink(self.tools["qemu-aarch64"], link)
+        result = swap_run(self.tools, "emulator-symlink", self.root,
+                          {"link": str(link), "stand_in": str(stand_in)},
+                          replace={"qemu-aarch64": str(link)})
+        self.assert_not_green(result)
+        self.assertEqual(result["log"], "", "the stand-in emulator ran")
+        named = [f for f in result["report"]["failures"]
+                 if f.startswith("tool boundary: ") and "qemu-aarch64" in f]
+        self.assertTrue(named, result["report"]["failures"])
+
+    def test_e_the_bound_executable_replaced_on_disk_before_it_runs(self):
+        result = swap_run(self.tools, "executable-replaced", self.root, {"lane": "x86_64"})
+        self.assert_not_green(result)
+        self.assertEqual(result["log"], "", "the replaced executable ran")
+        record = result["records"][("x86_64", "1-arith", SWAP_ONLY)]
+        self.assert_clean_module(record)
+        self.assertEqual(result["report"]["boundary"]["violations"], [])
+
+    def test_an_equivalent_module_compiled_and_attested_in_place_of_the_corpus_module(self):
+        # The MIR route compiles a re-encoding of the module (the same
+        # functions, other bytes) that is put back once attest() has read
+        # its inputs and copied the module for its second route run: the
+        # attested object must be for the corpus module's bytes, or the
+        # module fails attestation.
+        result = swap_run(self.tools, "module-replaced", self.root,
+                          {"where": "/1-arith/" + SWAP_ONLY})
+        self.assert_not_green(result)
+        for lane in harness.PRIMARY_ISAS:
+            record = result["records"][(lane, "1-arith", SWAP_ONLY)]
+            self.assertIs(record["attestation"]["ok"], False, record["attestation"])
+            self.assertEqual(record["attestation"]["reason"], "input-sha256-mismatch")
+            self.assertNotIn("L_mir", record["legs"])
+        self.assertTrue(result["report"]["attestation_failures"])
+
+    def test_the_attested_object_replaced_on_disk_before_the_link(self):
+        # Replaced right after attest()'s last tool step, watched until the
+        # link of mir.exe ends. divrem-w7: its emitter object has local
+        # function symbols to rename.
+        result = swap_run(self.tools, "object-replaced", self.root,
+                          {"where": "/2-divrem/divrem-w7"}, only="divrem-w7")
+        self.assert_not_green(result)
+        self.assertEqual(result["log"], "", "the replacement object was read by the link")
+        for lane in harness.PRIMARY_ISAS:
+            self.assert_clean_module(result["records"][(lane, "2-divrem", "divrem-w7")])
 
 
 if __name__ == "__main__":
