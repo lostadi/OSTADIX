@@ -2980,24 +2980,71 @@ class PinnedFileTests(unittest.TestCase):
         """A file of another user that this user may write, a filesystem
         without leases, or leases switched off in the kernel: F_SETLEASE
         fails, and the file is refused."""
-        calls = []
         real = harness.fcntl.fcntl
+        for number in (harness.errno.EACCES, harness.errno.EINVAL, harness.errno.EAGAIN,
+                       harness.errno.ENOLCK):
+            calls = []
 
-        def fcntl(fd, command, *arguments):
-            calls.append(command)
-            if command == harness.F_SETLEASE:
-                raise PermissionError(harness.errno.EACCES, "not the owner")
-            return real(fd, command, *arguments)
+            def fcntl(fd, command, *arguments):
+                calls.append(command)
+                if command == harness.F_SETLEASE:
+                    raise OSError(number, "no lease")
+                return real(fd, command, *arguments)
 
-        before = harness.boundary_snapshot()
-        with mock.patch.object(harness.fcntl, "fcntl", fcntl):
+            name = harness.errno.errorcode[number]
+            with self.subTest(errno=name):
+                before = harness.boundary_snapshot()
+                with mock.patch.object(harness.fcntl, "fcntl", fcntl):
+                    with self.assertRaises(harness.BoundaryError) as caught:
+                        harness.PinnedFile(self.path, "tool")
+                self.assertEqual(caught.exception.reason, "tool-not-leasable")
+                self.assertEqual(calls.count(harness.F_SETLEASE), 1)
+                self.assertEqual(harness.boundary_delta(before)["violations"],
+                                 ["tool-not-leasable: tool (%s): its user could write it and "
+                                  "no read lease was granted" % name])
+
+    def test_a_lease_that_cannot_be_read_is_not_a_held_lease(self):
+        fd = os.open(self.path, os.O_RDONLY)
+        os.close(fd)
+        self.assertIs(harness.lease_held(fd), False)
+        fd = os.open(self.path, os.O_RDONLY)
+        try:
+            # Open and never leased.
+            self.assertIs(harness.lease_held(fd), False)
+        finally:
+            os.close(fd)
+
+    def test_a_file_its_user_owns_is_leased_whatever_its_mode(self):
+        """The owner can give itself the write bit back at any time."""
+        self.path.chmod(0o555)
+        item = harness.PinnedFile(self.path, "tool")
+        try:
+            self.assertIs(item.leased, True)
+            self.assertIs(harness.lease_held(item.fd), True)
+        finally:
+            item.close()
+
+    def test_a_file_whose_identity_moves_while_it_is_hashed_is_refused(self):
+        """Its times are set while it is hashed: no open for writing, so the
+        lease stays whole, and the identity after the hash is another."""
+        real = harness._hash_descriptor
+
+        def hashing(fd, size):
+            digest = real(fd, size)
+            os.utime(self.path, ns=(1, 1))
+            return digest
+
+        with mock.patch.object(harness, "_hash_descriptor", hashing):
             with self.assertRaises(harness.BoundaryError) as caught:
                 harness.PinnedFile(self.path, "tool")
-        self.assertEqual(caught.exception.reason, "tool-not-leasable")
-        self.assertEqual(calls.count(harness.F_SETLEASE), 1)
-        self.assertEqual(harness.boundary_delta(before)["violations"],
-                         ["tool-not-leasable: tool (EACCES): its user could write it and no "
-                          "read lease was granted"])
+        self.assertEqual(caught.exception.reason, "tool-changed-while-hashed")
+
+    def test_only_a_regular_file_is_a_tool(self):
+        for path in (self.root, "/dev/null"):
+            with self.subTest(path=str(path)):
+                with self.assertRaises(harness.BoundaryError) as caught:
+                    harness.PinnedFile(path, "tool")
+                self.assertEqual(caught.exception.reason, "tool-not-a-regular-file")
 
     def test_a_writer_that_waits_out_the_lease_is_seen_before_and_after_it_wrote(self):
         """The kernel holds a writer back for the lease-break time and then
@@ -3145,6 +3192,23 @@ class PinnedFileTests(unittest.TestCase):
                          ("tool-opened-for-writing", "interpreter (after ocorec)"))
         self.assertEqual(victim.read_bytes(), self.SCRIPT)
 
+    def test_every_tool_of_the_run_is_checked_before_an_execution(self):
+        victim = self._copy()
+        marker = self.root / "ran"
+        program = self.root / "program"
+        program.write_text("#!/bin/sh\necho ran > %s\n" % marker)
+        program.chmod(0o755)
+        context = self._context(ocorec=program, interpreter=victim)
+        runner = harness.Runner(context, [])
+        harness.process_tools(context)
+        self.ask_to_write(victim)
+        with self.assertRaises(harness.BoundaryError) as caught:
+            runner.run([context["tools"]["ocorec"]], self.root)
+        self.assertEqual((caught.exception.reason, caught.exception.detail),
+                         ("tool-opened-for-writing", "interpreter (before ocorec)"))
+        self.assertFalse(marker.exists(), "the program ran although a tool of the run was "
+                                          "no longer what was hashed")
+
     def test_a_program_a_control_opened_is_checked_after_it_ran(self):
         own = self._writer(self.root / "own", name="own")
         program = harness.PinnedFile(own, "control")
@@ -3243,6 +3307,9 @@ class PinnedFileTests(unittest.TestCase):
         calls = []
 
         def run(argv, **options):
+            # Isolated from the user's site directory and PYTHON* variables.
+            self.assertEqual(argv[1:3], ["-I", "-B"])
+            self.assertEqual(argv[4], "attest")
             calls.append(options)
             # The fourth command ends with another status, so its violation
             # reads differently from the second one's.
@@ -3361,8 +3428,22 @@ class PinnedFileTests(unittest.TestCase):
         self.assertIs(boundary["in_force"], True)
         self.assertEqual(boundary["executions_through_pinned_descriptors"], 1)
         self.assertEqual(boundary["read_leases"], {
-            "held_on": names, "not_needed_for": [],
+            "held_on": names, "not_taken_for": [],
             "kernel_break_time_seconds": harness.lease_break_seconds()})
+
+    def test_the_private_bin_is_checked_at_the_end_of_the_run(self):
+        context = self._context()
+        harness.boundary_start(context)
+        tools = harness.process_tools(context)
+        (Path(harness.PROC_FD % tools.bin_fd) / "python3").write_text("")
+        code, report = self._finish(context)
+        self.assertEqual((code, report["status"]), (1, "red"))
+        end = dict(report["boundary"]["end_of_run"])
+        self.assertEqual(end.pop("private-bin"), "private-bin-changed: end of run")
+        self.assertEqual(set(end.values()), {"unchanged"})
+        self.assertEqual(report["boundary"]["violations"], ["private-bin-changed: end of run"])
+        self.assertEqual(report["failures"],
+                         ["tool boundary: private-bin-changed: end of run"])
 
     def test_the_llvm_library_is_checked_at_the_end_of_the_run(self):
         library = self._copy(b"bytes that stand for a library\n")

@@ -73,11 +73,15 @@ checks a file and then reaches it again by its path or its name to use it.
 INSIDE: a green run means these held.
  1. Every program the check itself runs (the compiler ocorec, the
     interpreter command, clang as assembler and as compiler of the carrier,
-    the linker, the two emulators) was the pinned file at every use, in every
-    process of the run. A tool that is given as a link and repointed,
-    replaced, renamed over, altered in place, or reached through a renamed
+    the linker, the two emulators) was executed through the descriptor it was
+    hashed through, in every process of the run. A tool that is given as a
+    link and repointed, replaced, renamed over, or reached through a renamed
     directory after it was hashed is either never executed or makes the run
-    red, whether or not it is put back afterwards.
+    red, whether or not it is put back afterwards. So is a leased tool that
+    is opened for writing or truncated, when its filesystem serves the bytes
+    it stores. Item 1 holds against mistakes and against those changes. It
+    does not hold against a process of the run's own user that sets out to
+    deceive the check: see OUTSIDE.
  2. Every executable under test that was executed (mir.exe, emitter.exe and
     their mutant and control variants) is the file that was bound: what runs
     is what was bound to the attested object.
@@ -94,10 +98,10 @@ How it holds:
    truncate it. A tool the user could write that cannot be leased is refused
    (someone has it open for writing, or the filesystem or the kernel grants
    no leases): the run is red and that process never executes the tool. A
-   tool the user neither owns nor may write needs no lease, because no
-   process of that user can change it. The process then hashes the file
-   through the descriptor and requires the digest and the file identity
-   (device, inode, size, modification and change time) that the main process
+   tool the user neither owns nor may write, by what its filesystem reports,
+   gets no lease. The process then hashes the file through the descriptor
+   and requires the digest and the file identity (device, inode, size,
+   modification and change time) that the main process
    recorded when it hashed the tool for the pin comparison; a tool that is
    not that file is never executed. Each tool is executed only as
    "/proc/self/fd/N" of that descriptor, with the tool's own argv[0]. Before
@@ -106,19 +110,22 @@ How it holds:
    that is a violation whether or not the bytes were changed or put back.
    The main process holds its leases for the whole run, reads them once more
    at the end and then hashes every tool again through its descriptor.
- - A broken lease stays broken: the kernel never grants it again by
-   itself, and this script never asks again for a file it has opened. So
-   every check of a green run found that nobody had asked to write the tool
-   since the process leased it, and the main process's leases span the run.
-   What a red run executed before it noticed is another matter. The kernel
-   holds a writer back only for a time (/proc/sys/fs/lease-break-time, 45 s
-   by default; the report records it), and a few executions of a plain run
-   last longer than that. Such an execution can see its tool written while
-   it runs; the check after it makes the run red.
- - That a tool's bytes are unchanged does not rest on the file's times. An
-   earlier version did, and a write through a shared mapping on a memory
-   filesystem moves neither of them. The identity comparison is kept because
-   a renamed or re-linked file shows in it; the descriptor follows neither.
+ - A lease shows one thing: whether the file was opened for writing or
+   truncated, through the filesystem the lease is on, since it was taken.
+   The kernel does not grant a broken lease again by itself, and this script
+   never asks again for a file it has opened. A lease does not show that the
+   bytes a process gets from the file are the bytes that were hashed: the
+   third review made a full run green with every lease whole (see OUTSIDE).
+   The kernel also holds a writer back only for a time
+   (/proc/sys/fs/lease-break-time, 45 s by default; the report records it),
+   and a few executions of a plain run last longer than that. Such an
+   execution can see its tool written while it runs; the check after it
+   makes the run red.
+ - The check does not take a file's times for a sign that it was not
+   written. An earlier version did, and a write through a shared mapping on
+   a memory filesystem moves neither of them. The identity comparison is
+   kept because a renamed or re-linked file shows in it; the descriptor
+   follows neither.
  - ocorec runs "clang" by name from PATH to assemble the route's object, and
    clang runs the linker named by --ld-path. Both reach the pinned
    descriptors through a private directory of the process whose entries are
@@ -179,10 +186,24 @@ altered: the check's own scripts and fixtures and the Python that runs them;
 the shared libraries the tools load; the kernel; a process with privileges
 that the user of the run lacks (it can write a tool that user may not
 write); the load of the LLVM library inside ocorec's import (hashed, then
-loaded by path, in scripts/ocore_llvm_import.py); and a process of the same
-user that alters the run's memory or signals it (this includes the
-in-memory files above, which are reachable only through /proc/PID of a run
-process).
+loaded by path, in scripts/ocore_llvm_import.py); and a process of the run's
+own user that sets out to deceive the check. Such a process can alter the
+run's memory or signal it (this includes the in-memory files above, which
+are reachable only through /proc/PID of a run process). The third review
+showed three more ways, each with a green run or a passing check at its end:
+ - A tool served from a filesystem that the process controls: a FUSE mount,
+   or an overlay mount whose upper layer it writes. Such a filesystem gave
+   the kernel other bytes to execute than it gave the check to hash. No file
+   was opened for writing, so every lease stayed whole, and a full plain run
+   under the committed pins ended green while a wrapper ran in place of an
+   emulator.
+ - An owner or a mode that such a filesystem misreports, so that the tool
+   gets no lease at all.
+ - A child of the run (a tool, or a carrier under test) that gives up a
+   lease through the descriptor it inherits, writes the tool and takes the
+   lease again.
+The check does not try to close these. A process that can do the first can
+as well change the check's own scripts.
 
 Not covered by INSIDE (files a tool writes and the harness reads back by
 path, with no other check of their content; a same-user process that
@@ -822,13 +843,14 @@ def hold_read_lease(fd, status, name):
     The kernel grants a read lease only while nobody has the file open for
     writing (a writable shared mapping counts), and from then on it marks the
     lease broken before it lets anyone open the file for writing or truncate
-    it. So the bytes of a leased file cannot change while lease_held() is
-    true, whatever the filesystem does with the file's times. A file the user
-    cannot write (another owner, no write permission) cannot be changed by a
-    process of that user and needs no lease. A file the user could write that
-    cannot be leased is refused: someone has it open or mapped for writing,
-    or it is writable and not the user's own, or the kernel or the filesystem
-    grants no leases."""
+    it. So while lease_held() is true the file was not opened for writing or
+    truncated through this filesystem, whatever its times say. That is all a
+    lease shows: a filesystem that does not serve what it stores can give a
+    reader other bytes with the lease whole (OUTSIDE, in the header). A file
+    that the filesystem reports as another owner's and not writable by this
+    user gets no lease. A file the user could write that cannot be leased is
+    refused: someone has it open or mapped for writing, or it is writable and
+    not the user's own, or the kernel or the filesystem grants no leases."""
     if status.st_uid != os.geteuid() and not os.access(PROC_FD % fd, os.W_OK,
                                                        effective_ids=True):
         return False
@@ -1189,7 +1211,7 @@ def boundary_finish(context):
     if state["library"] is not None:
         items.append(("llvm-library", state["library"]))
     leases = {"held_on": sorted(name for name, item in items if item.leased),
-              "not_needed_for": sorted(name for name, item in items if not item.leased),
+              "not_taken_for": sorted(name for name, item in items if not item.leased),
               "kernel_break_time_seconds": lease_break_seconds()}
     for name, item in items:
         try:
@@ -3626,7 +3648,10 @@ def census_outcome(mir_record, documented):
 def run_attest_cli(context, runner, work, module, receipt, obj, kept, target, emitter=None):
     """Spawn this script's attest command, so a control observes the real
     exit status and the named reason."""
-    argv = [sys.executable, "-B", str(Path(__file__).resolve()), "attest",
+    # -I: no site directory of the user and no PYTHON* variable is read (the
+    # run's HOME is its scratch directory); -B, because -I also ignores
+    # PYTHONDONTWRITEBYTECODE.
+    argv = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "attest",
             "--ocorec", context["tools"]["ocorec"], "--clang", context["tools"]["clang"],
             "--module", module, "--receipt", receipt, "--object", obj,
             "--kept-assembly", kept, "--target", target, "--work", "attest-work"]
@@ -3736,7 +3761,7 @@ def replay_carrier_source(entry, expected, markers):
 
 
 def run_bind_cli(context, runner, work, obj, executable, symbols):
-    argv = [sys.executable, "-B", str(Path(__file__).resolve()), "bind", "--object", obj,
+    argv = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "bind", "--object", obj,
             "--executable", executable]
     for name in symbols:
         argv += ["--symbol", name]
@@ -5743,11 +5768,11 @@ def summary_text(report):
         leases = boundary.get("read_leases") or {}
         lines.append("execution boundary in force: %d executions through pinned descriptors, "
                      "%d lease and identity checks, %d sealed in-memory files; read leases "
-                     "on %s, not needed for %s; end of run: %s; violations: %d" % (
+                     "on %s, none on %s; end of run: %s; violations: %d" % (
                          boundary["executions_through_pinned_descriptors"],
                          boundary["identity_checks"], boundary["sealed_memory_files"],
                          ", ".join(leases.get("held_on") or []) or "no tool",
-                         ", ".join(leases.get("not_needed_for") or []) or "no tool",
+                         ", ".join(leases.get("not_taken_for") or []) or "no tool",
                          "all unchanged" if not changed else "CHANGED " + ", ".join(changed),
                          len(boundary.get("violations") or [])))
     if report.get("challenge"):
