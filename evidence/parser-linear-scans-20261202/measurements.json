@@ -1,0 +1,2510 @@
+{
+ "date": "2026-12-02",
+ "commit_before": "945bd29006de7d28752a2079e0adb8fd2626f9e6",
+ "machine": "x86-64 Linux, 6 cores and 12 threads, shared with other work throughout (see the load averages)",
+ "toolchain": "rustc 1.97.1; unoptimised is the dev profile, optimised is the release profile (fat LTO)",
+ "time_measured": "processor time of the measuring thread, fastest of the stated number of runs",
+ "growing_rule": "a shape is counted as growing when its cost for one byte (nanoseconds divided by the source's actual length in bytes) rose at every step and ended at least half as much again as it began; a shape whose reading is under 0.2 ms at the smallest size and under 2 ms at the largest is not counted; a shape that did not complete counts as growing",
+ "readings_retained": "for each shape, size and entry point, the fastest of the stated number of runs; the other runs are not kept",
+ "probe_sha256": {
+  "before-unoptimised": "1acf7a094f3ece56ab3a33ee77e4f993b62177553d285539c7271cf3e6c47e75",
+  "after-unoptimised": "def0e82510d8caff3dd2c08165b5880f2cfcb78cafa6065b72524d0b40d24cd0",
+  "before-optimised": "14de4090ca6d2107e1543f9f8929e982a43e4c9c777d247ba0093b2a311e4362",
+  "after-optimised": "252a89c0b0b1767e0595261071287a2c94ae1cdc07a700e6638766f051adce02"
+ },
+ "word_of_40000_bytes": {
+  "before-unoptimised": {
+   "bytes": 40000,
+   "parse_ms": 11552.04,
+   "origins_ms": 11987.3,
+   "escape_ms": 10607.03
+  },
+  "after-unoptimised": {
+   "bytes": 40000,
+   "parse_ms": 87.38,
+   "origins_ms": 88.89,
+   "escape_ms": 5.35
+  },
+  "before-optimised": {
+   "bytes": 40000,
+   "parse_ms": 889.02,
+   "origins_ms": 889.86,
+   "escape_ms": 800.28
+  },
+  "after-optimised": {
+   "bytes": 40000,
+   "parse_ms": 6.78,
+   "origins_ms": 7.03,
+   "escape_ms": 0.38
+  }
+ },
+ "same_results": {
+  "one_MiB_sources_the_parser_before_needs_minutes_for": {
+   "word": {
+    "same": true,
+    "sha256_of_everything_the_parser_returns": "f1db44f5a24470a4e8e0af31c7f520f98e99371d86b8681e32a97c604cb5e96a"
+   },
+   "brace": {
+    "same": true,
+    "sha256_of_everything_the_parser_returns": "374608c48e78f9c1bcff307a5f2bd97425d7d1cb9e7bca59ba3392781ae337f6"
+   }
+  },
+  "bundles": [
+   {
+    "bundle": "tracked",
+    "sha256": "59ebe940e522f21884cfeb4d1cbfb1ac61c71a798420a1e761bbdef2f21f84cf",
+    "sources": 96,
+    "distinct_results": 92,
+    "parse": 94,
+    "refused": 2,
+    "bytes": 222373,
+    "longest_source_bytes": 128950,
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
+   },
+   {
+    "bundle": "shapes",
+    "sha256": "acc7b123eaca1ef4f47dfc6eb9e71eb3715eca998edc7dd4879b708b63308ecd",
+    "sources": 5250,
+    "distinct_results": 5166,
+    "parse": 3528,
+    "refused": 1722,
+    "bytes": 5560288,
+    "longest_source_bytes": 2522,
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
+   },
+   {
+    "bundle": "programs",
+    "sha256": "7f138a71be95e228c51ce0a0a362d2cff1f59cbddd6841b232e21c0b894ee917",
+    "sources": 120000,
+    "distinct_results": 113832,
+    "parse": 60382,
+    "refused": 59618,
+    "bytes": 9419457,
+    "longest_source_bytes": 663,
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
+   },
+   {
+    "bundle": "soup",
+    "sha256": "61dc6e1f84f1a8474354e48c046cebdcafcd1676a295da01f164fe3f1e0f6f3c",
+    "sources": 300000,
+    "distinct_results": 291911,
+    "parse": 41280,
+    "refused": 258720,
+    "bytes": 31860938,
+    "longest_source_bytes": 352,
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
+   },
+   {
+    "bundle": "balanced",
+    "sha256": "423b196c68138c0f3ab5531945a7bdfc77629f1766d6af907210f80ea795e298",
+    "sources": 150000,
+    "distinct_results": 109285,
+    "parse": 127997,
+    "refused": 22003,
+    "bytes": 9124611,
+    "longest_source_bytes": 1446,
+    "differing_unoptimised_before_and_after": 0,
+    "differing_optimised_before_and_after": 0,
+    "differing_unoptimised_before_and_optimised_after": 0
+   }
+  ],
+  "total": {
+   "sources": 575346,
+   "parse": 233281,
+   "refused": 342065,
+   "bytes": 56187667,
+   "differing_unoptimised_before_and_after": 0,
+   "differing_optimised_before_and_after": 0,
+   "differing_unoptimised_before_and_optimised_after": 0
+  },
+  "long_sources": {
+   "what": "every scaling shape at 32 KiB, compared between the optimised probes only",
+   "bundles": [
+    {
+     "bundle": "long-0",
+     "sha256": "f1da7f0e9d60a84aa44d699e067fd45f70c682b613706dff29344c23fe9b047a",
+     "sources": 438,
+     "distinct_results": 438,
+     "parse": 286,
+     "refused": 152,
+     "bytes": 14356396,
+     "longest_source_bytes": 32790,
+     "differing_optimised_before_and_after": 0
+    },
+    {
+     "bundle": "long-1",
+     "sha256": "69c0061c08f1e4235d04aac7ab328098c41f353da67d4a4faefc394e0de0998b",
+     "sources": 438,
+     "distinct_results": 438,
+     "parse": 302,
+     "refused": 136,
+     "bytes": 14356418,
+     "longest_source_bytes": 32790,
+     "differing_optimised_before_and_after": 0
+    },
+    {
+     "bundle": "long-2",
+     "sha256": "0f59668359d7fa7dde37ae1d7a99bcbff294460cfaaeabbe54354e72fab733c9",
+     "sources": 437,
+     "distinct_results": 437,
+     "parse": 297,
+     "refused": 140,
+     "bytes": 14323648,
+     "longest_source_bytes": 32790,
+     "differing_optimised_before_and_after": 0
+    },
+    {
+     "bundle": "long-3",
+     "sha256": "05c4c074fadf242d5c832b9646db9e92a6262c73b91c2f1baf72d9a0668bbc25",
+     "sources": 437,
+     "distinct_results": 437,
+     "parse": 291,
+     "refused": 146,
+     "bytes": 14323640,
+     "longest_source_bytes": 32790,
+     "differing_optimised_before_and_after": 0
+    }
+   ],
+   "total": {
+    "sources": 1750,
+    "parse": 1176,
+    "refused": 574,
+    "bytes": 57360102,
+    "differing_optimised_before_and_after": 0
+   }
+  }
+ },
+ "shape_families": {
+  "author_shapes": 1750,
+  "author_different_sources_at_1_MiB": 1722,
+  "reviewer_shapes": 189,
+  "reviewer_different_sources_at_1_MiB": 184,
+  "reviewer_sources_also_among_the_author's": 32,
+  "seven_taken_to_8_MiB_also_among_the_reviewer's": [
+   "reviewer/expr-c",
+   "reviewer/expr-c-in-O",
+   "reviewer/letnest127-dollar",
+   "reviewer/letnest127-dollarnl",
+   "reviewer/letnest127-splice"
+  ]
+ },
+ "measured_above_1_MiB": {
+  "shapes": 87,
+  "which": "the 48 and the 21 that counted as growing below 1 MiB on both measurements, the seven of the two older costs, and 11 of one context measured with one probe at a time",
+  "costing_more_at_every_step_in_some_entry_point": 28,
+  "largest_such_rise_apart_from_the_shape_measured_again": 1.22
+ },
+ "scaling": {
+  "before_unoptimised": {
+   "sizes_bytes": [
+    2048,
+    4096,
+    8192
+   ],
+   "runs_of_each": 2,
+   "probes_run_side_by_side": 3,
+   "load_average_before": [
+    1.4,
+    4.9,
+    6.8
+   ],
+   "load_average_after": [
+    6.8,
+    5.7,
+    6.7
+   ],
+   "shapes_measured": 1750,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 108157.5,
+    "highest_shape": "after-text/8",
+    "slowest_ms_at_largest_size": 886.5,
+    "slowest_shape": "after-text/8",
+    "shapes_growing_by_the_rule": 230
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 64662.5,
+    "highest_shape": "unclosed-O/7",
+    "slowest_ms_at_largest_size": 530.7,
+    "slowest_shape": "O-in-python/8",
+    "shapes_growing_by_the_rule": 236
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 90649.7,
+    "highest_shape": "after-text/7",
+    "slowest_ms_at_largest_size": 743.0,
+    "slowest_shape": "unclosed-python/4",
+    "shapes_growing_by_the_rule": 311
+   },
+   "shapes_growing_in_any_entry_point": 338,
+   "timings": "timings-before-unoptimised.jsonl"
+  },
+  "after_unoptimised": {
+   "sizes_bytes": [
+    8192,
+    32768,
+    131072
+   ],
+   "runs_of_each": 2,
+   "probes_run_side_by_side": 3,
+   "load_average_before": [
+    1.6,
+    2.1,
+    3.4
+   ],
+   "load_average_after": [
+    3.1,
+    2.8,
+    3.3
+   ],
+   "shapes_measured": 1750,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 2343.9,
+    "highest_shape": "let-O/6",
+    "slowest_ms_at_largest_size": 297.7,
+    "slowest_shape": "O/5",
+    "shapes_growing_by_the_rule": 16
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 2327.5,
+    "highest_shape": "let-O/5",
+    "slowest_ms_at_largest_size": 304.3,
+    "slowest_shape": "let-O/52",
+    "shapes_growing_by_the_rule": 15
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 477.6,
+    "highest_shape": "call/27",
+    "slowest_ms_at_largest_size": 58.5,
+    "slowest_shape": "call/56",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 17,
+   "timings": "timings-after-unoptimised.jsonl"
+  },
+  "after_optimised": {
+   "sizes_bytes": [
+    65536,
+    262144,
+    1048576
+   ],
+   "runs_of_each": 3,
+   "probes_run_side_by_side": 3,
+   "load_average_before": [
+    6.5,
+    5.2,
+    5.9
+   ],
+   "load_average_after": [
+    6.4,
+    5.8,
+    5.9
+   ],
+   "shapes_measured": 1750,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 376.9,
+    "highest_shape": "quote/96",
+    "slowest_ms_at_largest_size": 386.7,
+    "slowest_shape": "after-text/96",
+    "shapes_growing_by_the_rule": 73
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 408.3,
+    "highest_shape": "python/96",
+    "slowest_ms_at_largest_size": 420.4,
+    "slowest_shape": "python/96",
+    "shapes_growing_by_the_rule": 22
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 57.6,
+    "highest_shape": "call/27",
+    "slowest_ms_at_largest_size": 39.6,
+    "slowest_shape": "quote/37",
+    "shapes_growing_by_the_rule": 4
+   },
+   "shapes_growing_in_any_entry_point": 77,
+   "timings": "timings-after-optimised.jsonl"
+  },
+  "after_optimised_growing_shapes_again": {
+   "sizes_bytes": [
+    65536,
+    262144,
+    1048576
+   ],
+   "runs_of_each": 7,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    6.4,
+    5.8,
+    5.9
+   ],
+   "load_average_after": [
+    5.0,
+    5.6,
+    5.8
+   ],
+   "shapes_measured": 77,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 126.1,
+    "highest_shape": "let-O/26",
+    "slowest_ms_at_largest_size": 115.2,
+    "slowest_shape": "text/64",
+    "shapes_growing_by_the_rule": 47
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 177.2,
+    "highest_shape": "unclosed-O/43",
+    "slowest_ms_at_largest_size": 168.5,
+    "slowest_shape": "O/43",
+    "shapes_growing_by_the_rule": 9
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 28.1,
+    "highest_shape": "top/41",
+    "slowest_ms_at_largest_size": 25.5,
+    "slowest_shape": "unclosed-python/26",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 48,
+   "timings": "timings-after-optimised-again.jsonl"
+  },
+  "after_optimised_still_growing_shapes_to_8_MiB": {
+   "sizes_bytes": [
+    1048576,
+    2097152,
+    4194304,
+    8388608
+   ],
+   "runs_of_each": 3,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    5.0,
+    5.6,
+    5.8
+   ],
+   "load_average_after": [
+    3.1,
+    4.5,
+    5.4
+   ],
+   "shapes_measured": 48,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 98.3,
+    "highest_shape": "unclosed-O/11",
+    "slowest_ms_at_largest_size": 824.4,
+    "slowest_shape": "unclosed-O/11",
+    "shapes_growing_by_the_rule": 1
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 164.0,
+    "highest_shape": "python-env/43",
+    "slowest_ms_at_largest_size": 1369.2,
+    "slowest_shape": "python/43",
+    "shapes_growing_by_the_rule": 1
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 20.3,
+    "highest_shape": "unclosed-O/11",
+    "slowest_ms_at_largest_size": 170.1,
+    "slowest_shape": "unclosed-O/11",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 1,
+   "timings": "timings-after-optimised-to-8-MiB.jsonl",
+   "largest_rise_from_1_to_8_MiB_among_the_others": {
+    "ratio": 1.133,
+    "shape": "python-env/45",
+    "entry_point": "parse",
+    "ns_for_one_byte": [
+     53.5,
+     52.6,
+     59.2,
+     60.6
+    ]
+   }
+  },
+  "after_optimised_last_growing_shape_alone": {
+   "sizes_bytes": [
+    1048576,
+    2097152,
+    4194304,
+    8388608,
+    16777216
+   ],
+   "runs_of_each": 7,
+   "probes_run_side_by_side": 1,
+   "load_average_before": [
+    2.7,
+    2.7,
+    3.3
+   ],
+   "load_average_after": [
+    1.5,
+    2.2,
+    3.0
+   ],
+   "shapes_measured": 11,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 134.6,
+    "highest_shape": "unclosed-O/112",
+    "slowest_ms_at_largest_size": 2159.5,
+    "slowest_shape": "unclosed-O/112",
+    "shapes_growing_by_the_rule": 0
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 139.0,
+    "highest_shape": "unclosed-O/112",
+    "slowest_ms_at_largest_size": 2109.5,
+    "slowest_shape": "unclosed-O/112",
+    "shapes_growing_by_the_rule": 0
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 22.3,
+    "highest_shape": "unclosed-O/11",
+    "slowest_ms_at_largest_size": 374.7,
+    "slowest_shape": "unclosed-O/11",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 0,
+   "timings": "timings-after-optimised-one-shape.jsonl"
+  },
+  "review_shapes_to_8_MiB": {
+   "sizes_bytes": [
+    1048576,
+    2097152,
+    4194304,
+    8388608
+   ],
+   "runs_of_each": 3,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    3.1,
+    2.8,
+    3.3
+   ],
+   "load_average_after": [
+    2.5,
+    2.7,
+    3.2
+   ],
+   "shapes_measured": 7,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 419.6,
+    "highest_shape": "review/4",
+    "slowest_ms_at_largest_size": 3386.4,
+    "slowest_shape": "review/4",
+    "shapes_growing_by_the_rule": 0
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 748.5,
+    "highest_shape": "review/2",
+    "slowest_ms_at_largest_size": 6219.0,
+    "slowest_shape": "review/2",
+    "shapes_growing_by_the_rule": 0
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 18.3,
+    "highest_shape": "review/0",
+    "slowest_ms_at_largest_size": 150.1,
+    "slowest_shape": "review/0",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 0,
+   "timings": "timings-review-shapes.jsonl"
+  },
+  "reviewer_shapes_after_optimised": {
+   "sizes_bytes": [
+    65536,
+    262144,
+    1048576
+   ],
+   "runs_of_each": 3,
+   "probes_run_side_by_side": 3,
+   "load_average_before": [
+    2.8,
+    3.0,
+    3.6
+   ],
+   "load_average_after": [
+    4.0,
+    3.4,
+    3.7
+   ],
+   "shapes_measured": 189,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 423.1,
+    "highest_shape": "reviewer/letnest1-expr",
+    "slowest_ms_at_largest_size": 438.4,
+    "slowest_shape": "reviewer/callnest63-expr",
+    "shapes_growing_by_the_rule": 12
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 744.0,
+    "highest_shape": "reviewer/letnest127-splice",
+    "slowest_ms_at_largest_size": 781.6,
+    "slowest_shape": "reviewer/letnest127-splice",
+    "shapes_growing_by_the_rule": 11
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 26.9,
+    "highest_shape": "reviewer/esc-tagwords",
+    "slowest_ms_at_largest_size": 28.1,
+    "slowest_shape": "reviewer/esc-tagwords",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 23,
+   "timings": "timings-reviewer-shapes.jsonl"
+  },
+  "reviewer_shapes_growing_again": {
+   "sizes_bytes": [
+    65536,
+    262144,
+    1048576
+   ],
+   "runs_of_each": 7,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    2.5,
+    2.7,
+    3.3
+   ],
+   "load_average_after": [
+    3.5,
+    2.9,
+    3.3
+   ],
+   "shapes_measured": 23,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 100.8,
+    "highest_shape": "reviewer/callnest63-call",
+    "slowest_ms_at_largest_size": 105.7,
+    "slowest_shape": "reviewer/callnest63-call",
+    "shapes_growing_by_the_rule": 13
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 706.0,
+    "highest_shape": "reviewer/letnest127-splice",
+    "slowest_ms_at_largest_size": 741.7,
+    "slowest_shape": "reviewer/letnest127-splice",
+    "shapes_growing_by_the_rule": 10
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 21.1,
+    "highest_shape": "reviewer/alt3-a|O{|$a",
+    "slowest_ms_at_largest_size": 22.2,
+    "slowest_shape": "reviewer/alt3-a|O{|$a",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 21,
+   "timings": "timings-reviewer-shapes-again.jsonl"
+  },
+  "reviewer_shapes_still_growing_to_8_MiB": {
+   "sizes_bytes": [
+    1048576,
+    2097152,
+    4194304,
+    8388608
+   ],
+   "runs_of_each": 3,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    3.5,
+    2.9,
+    3.3
+   ],
+   "load_average_after": [
+    4.5,
+    3.7,
+    3.6
+   ],
+   "shapes_measured": 21,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 102.9,
+    "highest_shape": "reviewer/callnest63-call",
+    "slowest_ms_at_largest_size": 863.6,
+    "slowest_shape": "reviewer/callnest63-call",
+    "shapes_growing_by_the_rule": 0
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 748.8,
+    "highest_shape": "reviewer/letnest127-splice",
+    "slowest_ms_at_largest_size": 6160.4,
+    "slowest_shape": "reviewer/letnest127-splice",
+    "shapes_growing_by_the_rule": 0
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 21.0,
+    "highest_shape": "reviewer/alt3-a|O{|$a",
+    "slowest_ms_at_largest_size": 175.6,
+    "slowest_shape": "reviewer/alt3-a|O{|$a",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 0,
+   "timings": "timings-reviewer-shapes-to-8-MiB.jsonl",
+   "largest_rise_from_1_to_8_MiB": {
+    "ratio": 1.22,
+    "shape": "reviewer/lines-crlf-dollar",
+    "entry_point": "origins",
+    "ns_for_one_byte": [
+     170.7,
+     198.3,
+     206.4,
+     208.2
+    ]
+   }
+  },
+  "after_optimised_growing_shapes_with_memory_kept": {
+   "sizes_bytes": [
+    65536,
+    262144,
+    1048576
+   ],
+   "runs_of_each": 7,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    2.9,
+    3.4,
+    3.5
+   ],
+   "load_average_after": [
+    3.6,
+    3.5,
+    3.5
+   ],
+   "shapes_measured": 48,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 59.6,
+    "highest_shape": "unclosed-O/11",
+    "slowest_ms_at_largest_size": 53.4,
+    "slowest_shape": "python-env/43",
+    "shapes_growing_by_the_rule": 0
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 112.1,
+    "highest_shape": "top/40",
+    "slowest_ms_at_largest_size": 117.5,
+    "slowest_shape": "top/40",
+    "shapes_growing_by_the_rule": 0
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 28.3,
+    "highest_shape": "unclosed-O/41",
+    "slowest_ms_at_largest_size": 29.7,
+    "slowest_shape": "unclosed-O/41",
+    "shapes_growing_by_the_rule": 1
+   },
+   "shapes_growing_in_any_entry_point": 1,
+   "timings": "timings-after-optimised-memory-kept.jsonl",
+   "allocator_settings": "MALLOC_MMAP_THRESHOLD_=33554432 MALLOC_TRIM_THRESHOLD_=4294967295 MALLOC_TOP_PAD_=268435456"
+  },
+  "reviewer_shapes_growing_with_memory_kept": {
+   "sizes_bytes": [
+    65536,
+    262144,
+    1048576
+   ],
+   "runs_of_each": 7,
+   "probes_run_side_by_side": 2,
+   "load_average_before": [
+    3.6,
+    3.5,
+    3.5
+   ],
+   "load_average_after": [
+    3.9,
+    3.6,
+    3.6
+   ],
+   "shapes_measured": 21,
+   "shapes_not_completed": 0,
+   "parse": {
+    "highest_ns_for_one_byte": 84.5,
+    "highest_shape": "reviewer/letnest127-call",
+    "slowest_ms_at_largest_size": 84.5,
+    "slowest_shape": "reviewer/letnest127-call",
+    "shapes_growing_by_the_rule": 0
+   },
+   "origins": {
+    "highest_ns_for_one_byte": 679.0,
+    "highest_shape": "reviewer/letnest127-dollarnl",
+    "slowest_ms_at_largest_size": 713.4,
+    "slowest_shape": "reviewer/letnest127-dollarnl",
+    "shapes_growing_by_the_rule": 8
+   },
+   "escape": {
+    "highest_ns_for_one_byte": 20.9,
+    "highest_shape": "reviewer/alt3-a|O{|$a",
+    "slowest_ms_at_largest_size": 21.8,
+    "slowest_shape": "reviewer/alt3-a|O{|$a",
+    "shapes_growing_by_the_rule": 0
+   },
+   "shapes_growing_in_any_entry_point": 8,
+   "timings": "timings-reviewer-shapes-memory-kept.jsonl",
+   "allocator_settings": "MALLOC_MMAP_THRESHOLD_=33554432 MALLOC_TRIM_THRESHOLD_=4294967295 MALLOC_TOP_PAD_=268435456"
+  }
+ },
+ "slowest_reading_at_1_MiB_in_any_run_after_the_change": {
+  "parse": {
+   "ms": 439.9,
+   "shape": "review/4",
+   "unit": "c^()_c ",
+   "run": "review_shapes_to_8_MiB"
+  },
+  "origins": {
+   "ms": 786.4,
+   "shape": "review/2",
+   "unit": "$!a ",
+   "run": "review_shapes_to_8_MiB"
+  },
+  "escape": {
+   "ms": 39.6,
+   "shape": "quote/37",
+   "unit": "a{b}",
+   "run": "after_optimised"
+  }
+ },
+ "fresh_memory": {
+  "what": "the cost for one byte at 64 KiB, 256 KiB, 1 MiB and 4 MiB, the fastest of seven runs in one process, with the allocator's own settings and with freed memory kept in the process",
+  "allocator_settings_for_memory_kept": "MALLOC_MMAP_THRESHOLD_=33554432 MALLOC_TRIM_THRESHOLD_=4294967295 MALLOC_TOP_PAD_=268435456",
+  "retained": "memory-step.txt",
+  "readings": [
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 65536,
+    "allocator": "its own settings",
+    "bytes": 65536,
+    "parse_ns_for_one_byte": 23.9,
+    "origins_ns_for_one_byte": 66.3
+   },
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 65536,
+    "allocator": "freed memory kept",
+    "bytes": 65536,
+    "parse_ns_for_one_byte": 23.9,
+    "origins_ns_for_one_byte": 56.8
+   },
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 262144,
+    "allocator": "its own settings",
+    "bytes": 262144,
+    "parse_ns_for_one_byte": 24.4,
+    "origins_ns_for_one_byte": 68.4
+   },
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 262144,
+    "allocator": "freed memory kept",
+    "bytes": 262144,
+    "parse_ns_for_one_byte": 24.7,
+    "origins_ns_for_one_byte": 58.8
+   },
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 1048576,
+    "allocator": "its own settings",
+    "bytes": 1048576,
+    "parse_ns_for_one_byte": 47.2,
+    "origins_ns_for_one_byte": 88.7
+   },
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 1048576,
+    "allocator": "freed memory kept",
+    "bytes": 1048576,
+    "parse_ns_for_one_byte": 25.6,
+    "origins_ns_for_one_byte": 59.7
+   },
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 4194304,
+    "allocator": "its own settings",
+    "bytes": 4194304,
+    "parse_ns_for_one_byte": 48.1,
+    "origins_ns_for_one_byte": 93.8
+   },
+   {
+    "shape": "reviewer/dollar-dense",
+    "target_bytes": 4194304,
+    "allocator": "freed memory kept",
+    "bytes": 4194304,
+    "parse_ns_for_one_byte": 44.5,
+    "origins_ns_for_one_byte": 74.7
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 65536,
+    "allocator": "its own settings",
+    "bytes": 67568,
+    "parse_ns_for_one_byte": 30.0,
+    "origins_ns_for_one_byte": 221.8
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 65536,
+    "allocator": "freed memory kept",
+    "bytes": 67568,
+    "parse_ns_for_one_byte": 29.1,
+    "origins_ns_for_one_byte": 216.7
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 262144,
+    "allocator": "its own settings",
+    "bytes": 264176,
+    "parse_ns_for_one_byte": 27.4,
+    "origins_ns_for_one_byte": 226.5
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 262144,
+    "allocator": "freed memory kept",
+    "bytes": 264176,
+    "parse_ns_for_one_byte": 26.6,
+    "origins_ns_for_one_byte": 223.4
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 1048576,
+    "allocator": "its own settings",
+    "bytes": 1050608,
+    "parse_ns_for_one_byte": 43.9,
+    "origins_ns_for_one_byte": 444.8
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 1048576,
+    "allocator": "freed memory kept",
+    "bytes": 1050608,
+    "parse_ns_for_one_byte": 26.2,
+    "origins_ns_for_one_byte": 435.0
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 4194304,
+    "allocator": "its own settings",
+    "bytes": 4196336,
+    "parse_ns_for_one_byte": 44.1,
+    "origins_ns_for_one_byte": 460.6
+   },
+   {
+    "shape": "reviewer/letnest127-dollar",
+    "target_bytes": 4194304,
+    "allocator": "freed memory kept",
+    "bytes": 4196336,
+    "parse_ns_for_one_byte": 25.6,
+    "origins_ns_for_one_byte": 459.4
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 65536,
+    "allocator": "its own settings",
+    "bytes": 65541,
+    "parse_ns_for_one_byte": 14.5,
+    "origins_ns_for_one_byte": 73.0
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 65536,
+    "allocator": "freed memory kept",
+    "bytes": 65541,
+    "parse_ns_for_one_byte": 14.5,
+    "origins_ns_for_one_byte": 59.2
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 262144,
+    "allocator": "its own settings",
+    "bytes": 262149,
+    "parse_ns_for_one_byte": 15.4,
+    "origins_ns_for_one_byte": 78.1
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 262144,
+    "allocator": "freed memory kept",
+    "bytes": 262149,
+    "parse_ns_for_one_byte": 15.3,
+    "origins_ns_for_one_byte": 63.5
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 1048576,
+    "allocator": "its own settings",
+    "bytes": 1048581,
+    "parse_ns_for_one_byte": 25.6,
+    "origins_ns_for_one_byte": 92.0
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 1048576,
+    "allocator": "freed memory kept",
+    "bytes": 1048581,
+    "parse_ns_for_one_byte": 15.7,
+    "origins_ns_for_one_byte": 75.5
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 4194304,
+    "allocator": "its own settings",
+    "bytes": 4194309,
+    "parse_ns_for_one_byte": 25.6,
+    "origins_ns_for_one_byte": 101.4
+   },
+   {
+    "shape": "reviewer/call-args-newlines",
+    "target_bytes": 4194304,
+    "allocator": "freed memory kept",
+    "bytes": 4194309,
+    "parse_ns_for_one_byte": 24.9,
+    "origins_ns_for_one_byte": 97.2
+   }
+  ]
+ },
+ "before_and_after_optimised": {
+  "runs": "before: one run; after: the fastest of five at 128 KiB and of three at 1 MiB; the time limit covers the three entry points of one probe run together",
+  "at_128_KiB": {
+   "bytes": 131072,
+   "time_limit_seconds": 300.0,
+   "load_average": [
+    2.1,
+    3.7,
+    5.0
+   ],
+   "shapes": [
+    {
+     "shape": "top/0",
+     "context": "top",
+     "unit": "a",
+     "bytes": 131072,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 27.05,
+      "parse_ms": 9350.18,
+      "origins_ms": 9254.74,
+      "escape_ms": 8409.56
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.25,
+      "parse_ms": 21.94,
+      "origins_ms": 22.99,
+      "escape_ms": 1.2
+     }
+    },
+    {
+     "shape": "top/11",
+     "context": "top",
+     "unit": "O{",
+     "bytes": 131072,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 7.48,
+      "parse_ms": 2867.48,
+      "origins_ms": 2839.34,
+      "escape_ms": 1766.27
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.1,
+      "parse_ms": 8.37,
+      "origins_ms": 9.04,
+      "escape_ms": 2.54
+     }
+    },
+    {
+     "shape": "top/24",
+     "context": "top",
+     "unit": "O[1]{",
+     "bytes": 131070,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 2.98,
+      "parse_ms": 1137.53,
+      "origins_ms": 1130.16,
+      "escape_ms": 706.52
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.08,
+      "parse_ms": 6.42,
+      "origins_ms": 7.18,
+      "escape_ms": 1.68
+     }
+    },
+    {
+     "shape": "top/26",
+     "context": "top",
+     "unit": "py{",
+     "bytes": 131070,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 5.23,
+      "parse_ms": 2036.75,
+      "origins_ms": 2047.75,
+      "escape_ms": 1144.41
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.12,
+      "parse_ms": 10.31,
+      "origins_ms": 10.94,
+      "escape_ms": 2.95
+     }
+    },
+    {
+     "shape": "top/27",
+     "context": "top",
+     "unit": "python{x",
+     "bytes": 131072,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 1.96,
+      "parse_ms": 765.85,
+      "origins_ms": 756.29,
+      "escape_ms": 431.73
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.22,
+      "parse_ms": 19.8,
+      "origins_ms": 20.55,
+      "escape_ms": 3.24
+     }
+    },
+    {
+     "shape": "O/9",
+     "context": "O",
+     "unit": "xpython",
+     "bytes": 131074,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 27.07,
+      "parse_ms": 9377.29,
+      "origins_ms": 9280.3,
+      "escape_ms": 8405.79
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.25,
+      "parse_ms": 23.32,
+      "origins_ms": 24.35,
+      "escape_ms": 1.24
+     }
+    },
+    {
+     "shape": "python/0",
+     "context": "python",
+     "unit": "a",
+     "bytes": 131088,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 8.56,
+      "parse_ms": 22.09,
+      "origins_ms": 22.53,
+      "escape_ms": 8506.99
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.23,
+      "parse_ms": 21.24,
+      "origins_ms": 22.39,
+      "escape_ms": 1.2
+     }
+    },
+    {
+     "shape": "python/13",
+     "context": "python",
+     "unit": "O{a,",
+     "bytes": 131088,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 3.78,
+      "parse_ms": 1448.71,
+      "origins_ms": 1454.35,
+      "escape_ms": 878.47
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.12,
+      "parse_ms": 10.06,
+      "origins_ms": 10.76,
+      "escape_ms": 2.49
+     }
+    },
+    {
+     "shape": "top/40",
+     "context": "top",
+     "unit": "$a ",
+     "bytes": 131070,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 0.63,
+      "parse_ms": 8.69,
+      "origins_ms": 614.3,
+      "escape_ms": 1.68
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.13,
+      "parse_ms": 4.76,
+      "origins_ms": 13.53,
+      "escape_ms": 1.84
+     }
+    },
+    {
+     "shape": "text/93",
+     "context": "text",
+     "unit": "O^(1)_O ",
+     "bytes": 131084,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 0.47,
+      "parse_ms": 39.22,
+      "origins_ms": 426.27,
+      "escape_ms": 1.75
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.41,
+      "parse_ms": 36.38,
+      "origins_ms": 41.35,
+      "escape_ms": 1.72
+     }
+    },
+    {
+     "shape": "top/124",
+     "context": "top",
+     "unit": "text^(é)_text ",
+     "bytes": 131070,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 0.26,
+      "parse_ms": 22.68,
+      "origins_ms": 232.35,
+      "escape_ms": 1.79
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.25,
+      "parse_ms": 22.38,
+      "origins_ms": 24.67,
+      "escape_ms": 1.68
+     }
+    },
+    {
+     "shape": "top/69",
+     "context": "top",
+     "unit": "let a = text^(v)_text\n",
+     "bytes": 131054,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 0.05,
+      "parse_ms": 18.79,
+      "origins_ms": 22.57,
+      "escape_ms": 2.08
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.21,
+      "parse_ms": 15.55,
+      "origins_ms": 21.73,
+      "escape_ms": 2.12
+     }
+    },
+    {
+     "shape": "unclosed-O/52",
+     "context": "unclosed-O",
+     "unit": "\\a",
+     "bytes": 131075,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 0.06,
+      "parse_ms": 25.54,
+      "origins_ms": 24.98,
+      "escape_ms": 2.39
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.25,
+      "parse_ms": 22.44,
+      "origins_ms": 23.83,
+      "escape_ms": 2.21
+     }
+    },
+    {
+     "shape": "quote/5",
+     "context": "quote",
+     "unit": "O",
+     "bytes": 131086,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 26.93,
+      "parse_ms": 9231.07,
+      "origins_ms": 9321.87,
+      "escape_ms": 8372.22
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.24,
+      "parse_ms": 22.0,
+      "origins_ms": 23.37,
+      "escape_ms": 1.13
+     }
+    }
+   ]
+  },
+  "at_1_MiB": {
+   "bytes": 1048576,
+   "time_limit_seconds": 300.0,
+   "load_average": [
+    1.6,
+    2.1,
+    3.4
+   ],
+   "shapes": [
+    {
+     "shape": "top/0",
+     "context": "top",
+     "unit": "a",
+     "bytes": 1048576,
+     "before": {
+      "status": "not finished",
+      "limit_seconds": 300.0
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 1.09,
+      "parse_ms": 173.01,
+      "origins_ms": 177.36,
+      "escape_ms": 9.71
+     }
+    },
+    {
+     "shape": "top/11",
+     "context": "top",
+     "unit": "O{",
+     "bytes": 1048576,
+     "before": {
+      "status": "not finished",
+      "limit_seconds": 300.0
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.54,
+      "parse_ms": 75.61,
+      "origins_ms": 81.09,
+      "escape_ms": 20.44
+     }
+    },
+    {
+     "shape": "top/40",
+     "context": "top",
+     "unit": "$a ",
+     "bytes": 1048575,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 36.57,
+      "parse_ms": 64.8,
+      "origins_ms": 36479.56,
+      "escape_ms": 13.61
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 0.59,
+      "parse_ms": 63.19,
+      "origins_ms": 115.83,
+      "escape_ms": 13.78
+     }
+    }
+   ]
+  },
+  "review_shape_at_1_MiB": {
+   "bytes": 1048576,
+   "time_limit_seconds": 300.0,
+   "load_average": [
+    2.5,
+    2.7,
+    3.2
+   ],
+   "shapes": [
+    {
+     "shape": "review/1",
+     "context": "lets-127",
+     "unit": "$a\n",
+     "bytes": 1050607,
+     "before": {
+      "status": "ok",
+      "elapsed_seconds": 0.75,
+      "parse_ms": 73.86,
+      "origins_ms": 651.41,
+      "escape_ms": 14.78
+     },
+     "after": {
+      "status": "ok",
+      "elapsed_seconds": 2.37,
+      "parse_ms": 66.6,
+      "origins_ms": 698.48,
+      "escape_ms": 15.43
+     }
+    }
+   ]
+  },
+  "before_at_1_MiB_run_to_the_end": {
+   "word": {
+    "shape": "one word at the top level",
+    "bytes": 1048576,
+    "runs": 1,
+    "parse_seconds": 616.3,
+    "origins_seconds": 608.5,
+    "escape_seconds": 548.8,
+    "load_average_before": [
+     3.05,
+     3.36,
+     3.67
+    ],
+    "load_average_after": [
+     3.72,
+     3.5,
+     3.9
+    ]
+   },
+   "brace": {
+    "shape": "`O{` repeated at the top level",
+    "bytes": 1048576,
+    "runs": 1,
+    "parse_seconds": 218.6,
+    "origins_seconds": 221.1,
+    "escape_seconds": 118.2,
+    "load_average_before": [
+     3.05,
+     3.36,
+     3.67
+    ],
+    "load_average_after": [
+     5.96,
+     6.08,
+     5.0
+    ]
+   }
+  }
+ },
+ "probes_built_again_from_their_commits": "rebuilt-probes.txt",
+ "check_command_before": {
+  "shape": "$a  repeated to 512 KiB",
+  "peak_resident_MB": 262,
+  "processor_seconds": 0.28,
+  "build": "the installed optimised build, before the change"
+ },
+ "probe_peak_memory": {
+  "shape": "$a  repeated to 512 KiB",
+  "what": "one run of the three entry points",
+  "peak_resident_KiB_before": [
+   57792,
+   57708,
+   57800
+  ],
+  "peak_resident_KiB_after": [
+   58088,
+   58104,
+   58096
+  ],
+  "retained": "memory-peak.txt"
+ },
+ "tests": {
+  "filter": "parser::tests, which matches the tests of parser.rs and four of the O-core parser",
+  "unchanged": {
+   "passed": 50,
+   "failed": 0
+  },
+  "planted_defects": [
+   {
+    "defect": "identifier-scan-forgotten",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "identifier-scan-reused-past-its-end",
+    "origin": "author",
+    "expected": "equivalent",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "identifier-scan-reused-before-its-start",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-forgotten",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-reused-before-its-start",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-reused-one-byte-before-its-start",
+    "origin": "reviewer R20",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-reused-after-its-stop",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-samples-ignored",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-sample-off-by-one",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "columns_count_characters_wherever_the_line_and_the_samples_fall"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-continuation-mask-wrong",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "columns_count_characters_wherever_the_line_and_the_samples_fall"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-identifier-scan-forgotten",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "escaping_work_grows_in_step_with_the_body",
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-identifier-scan-reused-before-its-start",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-brace-scan-forgotten",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "escaping_work_grows_in_step_with_the_body",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-brace-scan-reused-before-its-start",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-brace-scan-reused-after-its-stop",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "escaped_text_is_the_same_with_remembered_scans",
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-brace-scan-reused-anywhere-when-none-was-found",
+    "origin": "reviewer R18",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-longest-tag-off-by-one",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "escaped_text_is_the_same_with_remembered_scans",
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-longest-tag-shortcut-dropped",
+    "origin": "reviewer R03",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "escaping_work_grows_in_step_with_the_body",
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-fresh-scan-at-every-position",
+    "origin": "reviewer R21",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "escaping_work_grows_in_step_with_the_body",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-name-not-checked-against-tags",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "syntax_that_starts_inside_a_word_is_still_found"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-without-the-parenthesis-check",
+    "origin": "author",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 39,
+    "tests_failed": 11,
+    "failing_tests": [
+     "alias_tags_are_canonicalized",
+     "attribute_like_text_without_an_opener_remains_raw",
+     "columns_count_characters_wherever_the_line_and_the_samples_fall",
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "malformed_attribute_lists_keep_their_outcomes_when_they_repeat",
+     "reconstruct_roundtrips_raw_text",
+     "registered_name_followed_by_ordinary_braces_remains_raw_text",
+     "registered_tag_prefixes_do_not_capture_longer_identifiers",
+     "source_origin_sidecar_preserves_existing_syntax_and_oir",
+     "source_origins_keep_raw_text_before_speculatively_parsed_nodes_in_order",
+     "syntax_that_starts_inside_a_word_is_still_found"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-name-looked-up-before-the-parenthesis-check",
+    "origin": "reviewer R02",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-name-copied-before-the-parenthesis-check",
+    "origin": "reviewer R01",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-name-copied-some-other-way-before-the-parenthesis-check",
+    "origin": "reviewer R01",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "scan-helper-does-not-count",
+    "origin": "prompted by the review",
+    "expected": "noticed",
+    "changes_only_what_is_counted": true,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "copy-helper-does-not-count",
+    "origin": "prompted by the review",
+    "expected": "noticed",
+    "changes_only_what_is_counted": true,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-lookup-does-not-count",
+    "origin": "prompted by the review",
+    "expected": "noticed",
+    "changes_only_what_is_counted": true,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-forgotten-and-read-outside-the-helper",
+    "origin": "reviewer R11",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-longest-tag-is-the-shortest",
+    "origin": "reviewer R04",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "escaped_text_is_the_same_with_remembered_scans",
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-ignores-a-carriage-return",
+    "origin": "reviewer R05",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "malformed_attribute_lists_keep_their_outcomes_when_they_repeat",
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-suffix-checks-only-the-caret",
+    "origin": "reviewer R06",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "malformed_attribute_lists_keep_their_outcomes_when_they_repeat",
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-cursor-moved-before-the-tag-check",
+    "origin": "reviewer R07",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "syntax_that_starts_inside_a_word_is_still_found"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-sample-pushed-after-its-block",
+    "origin": "reviewer R09",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 45,
+    "tests_failed": 5,
+    "failing_tests": [
+     "columns_count_characters_wherever_the_line_and_the_samples_fall",
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source",
+     "source_origins_report_half_open_utf8_byte_line_and_scalar_columns",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-line-start-taken-in-bytes",
+    "origin": "reviewer R12",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 46,
+    "tests_failed": 4,
+    "failing_tests": [
+     "columns_count_characters_wherever_the_line_and_the_samples_fall",
+     "parsing_work_grows_in_step_with_the_source",
+     "source_origins_report_half_open_utf8_byte_line_and_scalar_columns",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-word-remembered-only-if-short",
+    "origin": "reviewer R13",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "escaping_work_grows_in_step_with_the_body",
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-remembered-only-at-a-brace",
+    "origin": "reviewer R14",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-sample-block-one-byte-short",
+    "origin": "reviewer R17",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "columns_count_characters_wherever_the_line_and_the_samples_fall"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "identifier-scan-consulted-before-the-start-check",
+    "origin": "reviewer R19",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-brace-scan-reused-only-before-the-brace",
+    "origin": "reviewer R08",
+    "expected": "equivalent",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-read-outside-the-helper",
+    "origin": "reviewer R10",
+    "expected": "noticed",
+    "changes_only_what_is_counted": true,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-digit-scan-read-outside-the-helper",
+    "origin": "reviewer R15",
+    "expected": "noticed",
+    "changes_only_what_is_counted": true,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-longest-tag-shortcut-dropped-with-a-direct-lookup",
+    "origin": "reviewer R03",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "escaping_work_grows_in_step_with_the_body"
+    ]
+   },
+   {
+    "defect": "column-read-from-the-source-start-with-its-count-unchanged",
+    "origin": "second reviewer N01",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "parsing_work_grows_in_step_with_the_source"
+    ]
+   },
+   {
+    "defect": "call-name-canonicalised-before-the-parenthesis-check",
+    "origin": "second reviewer N02",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 2,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "attribute-scan-widened-to-an-earlier-start",
+    "origin": "second reviewer N03",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-brace-scan-widened-to-an-earlier-start",
+    "origin": "second reviewer N04",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "identifier-scan-widened-to-an-earlier-start",
+    "origin": "second reviewer N05",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-identifier-scan-widened-to-an-earlier-start",
+    "origin": "second reviewer N06",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "parser-digit-scan-read-outside-the-helper",
+    "origin": "second reviewer N07",
+    "expected": "noticed",
+    "changes_only_what_is_counted": true,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "identifier-scan-remembered-only-if-short",
+    "origin": "second reviewer N08",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 47,
+    "tests_failed": 3,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted",
+     "parsing_work_grows_in_step_with_the_source",
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-identifier-scan-reused-anywhere-once-it-reached-the-end",
+    "origin": "second reviewer N09",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "remembered_scans_answer_as_a_fresh_reading_does"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-lookup-on-an-uncounted-copy-before-the-shortcut",
+    "origin": "second reviewer N10",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "escaping_work_grows_in_step_with_the_body"
+    ]
+   },
+   {
+    "defect": "scan-helper-does-not-count-the-byte-that-stops-it",
+    "origin": "second reviewer N11",
+    "expected": "noticed",
+    "changes_only_what_is_counted": true,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-name-copied-twice",
+    "origin": "second reviewer W1",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "every_scan_lookup_and_copy_of_a_word_is_counted"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "main-loop-counts-the-lines-left-at-every-turn",
+    "origin": "third reviewer D1",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "parsing_work_grows_in_step_with_the_source"
+    ]
+   },
+   {
+    "defect": "main-loop-searches-the-source-left-at-every-turn",
+    "origin": "third reviewer D2",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "main-loop-counts-the-lines-left-when-origins-are-off",
+    "origin": "third reviewer D3",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "parsing_work_grows_in_step_with_the_source"
+    ]
+   },
+   {
+    "defect": "call-name-hashed-before-the-parenthesis-check",
+    "origin": "third reviewer D5",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "parsing_work_grows_in_step_with_the_source"
+    ]
+   },
+   {
+    "defect": "opener-searches-for-its-caret-at-every-tag",
+    "origin": "third reviewer D6",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "let-copies-everything-before-it",
+    "origin": "third reviewer D7",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "let-counts-the-lines-before-it",
+    "origin": "third reviewer D8",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-also-counts-the-characters-of-its-line",
+    "origin": "third reviewer D9",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "column-also-counts-the-bytes-of-its-line",
+    "origin": "third reviewer D16",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "parsing_work_grows_in_step_with_the_source"
+    ]
+   },
+   {
+    "defect": "column-also-counts-the-characters-from-the-source-start",
+    "origin": "third reviewer D10",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-searches-for-a-brace-at-every-position",
+    "origin": "third reviewer D11",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "escaper-counts-the-braces-left-before-a-plain-closer",
+    "origin": "third reviewer D12",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 48,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": [
+     "escaping_work_grows_in_step_with_the_body"
+    ]
+   },
+   {
+    "defect": "escaper-copies-the-word-at-every-byte",
+    "origin": "third reviewer D13",
+    "expected": "not noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 50,
+    "tests_failed": 0,
+    "failing_tests": [],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "call-counts-its-commas-after-every-argument",
+    "origin": "third reviewer D14",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   },
+   {
+    "defect": "quote-body-searches-for-its-closer-at-every-turn",
+    "origin": "third reviewer D15",
+    "expected": "noticed",
+    "changes_only_what_is_counted": false,
+    "tests_passed": 49,
+    "tests_failed": 1,
+    "failing_tests": [
+     "time_to_parse_and_escape_grows_in_step_with_the_source"
+    ],
+    "tests_stopped_unfinished_after_ten_minutes": []
+   }
+  ],
+  "time_test_largest_ratio_in_a_run": {
+   "bound": 192,
+   "alone_machine_otherwise_idle": {
+    "runs": 60,
+    "failed": 0,
+    "lowest_in_a_passing_run": 35.0,
+    "highest_in_a_passing_run": 51.0,
+    "median": 37.6,
+    "load_average_before": 2.92,
+    "load_average_after": 2.04,
+    "one_other_process_was_busy_on_one_thread": true
+   },
+   "whole_parser_test_set": {
+    "runs": 20,
+    "failed": 0,
+    "lowest_in_a_passing_run": 36.1,
+    "highest_in_a_passing_run": 55.6,
+    "median": 39.4,
+    "load_average_before": 2.04,
+    "load_average_after": 2.78
+   },
+   "alone_with_24_busy_loops_and_4_memory_loops": {
+    "runs": 20,
+    "failed": 0,
+    "lowest_in_a_passing_run": 35.9,
+    "highest_in_a_passing_run": 47.9,
+    "median": 38.8,
+    "load_average_before": 13.8,
+    "load_average_after": 32.32
+   },
+   "the_same_with_the_wall_clock_in_place_of_the_thread_clock": {
+    "runs": 60,
+    "failed": 0,
+    "lowest_in_a_passing_run": 95.1,
+    "highest_in_a_passing_run": 170.2,
+    "median": 121.7,
+    "load_average_before": 13.8,
+    "load_average_after": 32.32
+   },
+   "earlier_form_reading_at_most_five_times": {
+    "thread_clock_under_the_same_load": {
+     "runs": 60,
+     "failed": 0,
+     "lowest_in_a_passing_run": 32.7,
+     "highest_in_a_passing_run": 47.9,
+     "median": 34.8,
+     "load_average_before": 25.47,
+     "load_average_after": 29.57
+    },
+    "wall_clock_under_the_same_load": {
+     "runs": 60,
+     "failed": 4,
+     "lowest_in_a_passing_run": 133.6,
+     "highest_in_a_passing_run": 191.2,
+     "median": 178.3,
+     "load_average_before": 25.47,
+     "load_average_after": 29.57
+    }
+   },
+   "the_form_in_commit_9dde44ea": {
+    "alone_machine_otherwise_idle": {
+     "runs": 100,
+     "failed": 0,
+     "lowest_in_a_passing_run": 33.3,
+     "highest_in_a_passing_run": 44.8,
+     "median": 34.5,
+     "load_average_before": 1.78,
+     "load_average_after": 1.41
+    },
+    "whole_parser_test_set": {
+     "runs": 30,
+     "failed": 0,
+     "lowest_in_a_passing_run": 34.4,
+     "highest_in_a_passing_run": 48.5,
+     "median": 37.1,
+     "load_average_before": 1.41,
+     "load_average_after": 1.74
+    },
+    "alone_with_24_busy_loops_and_4_memory_loops": {
+     "runs": 40,
+     "failed": 0,
+     "lowest_in_a_passing_run": 33.2,
+     "highest_in_a_passing_run": 40.2,
+     "median": 34.6,
+     "load_average_before": 25.09,
+     "load_average_after": 29.41
+    },
+    "the_same_with_the_wall_clock_in_place_of_the_thread_clock": {
+     "runs": 120,
+     "failed": 0,
+     "lowest_in_a_passing_run": 94.8,
+     "highest_in_a_passing_run": 177.6,
+     "median": 119.4,
+     "load_average_before": 25.09,
+     "load_average_after": 29.41
+    }
+   }
+  }
+ },
+ "local_checks": {
+  "on": "the tree as committed with this record: the tests of commit 4cea660d and the documents as reworded",
+  "checks": [
+   {
+    "check": "the library's tests",
+    "command": "cargo test --locked -p ostadix-api --lib",
+    "passed": 1975,
+    "failed": 0,
+    "ignored": 3
+   },
+   {
+    "check": "formatting",
+    "command": "cargo fmt --all -- --check",
+    "result": "passed"
+   },
+   {
+    "check": "the workspace lints, warnings as errors",
+    "command": "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+    "result": "passed"
+   },
+   {
+    "check": "the linker's unit tests",
+    "command": "cargo test --locked --package o-lang --bin o-link",
+    "passed": 46,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the parser's property tests",
+    "command": "cargo test --locked --package o-lang --test parser_proptest",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the linker's round-trip property tests",
+    "command": "cargo test --locked --package o-lang --test olink_roundtrip_proptest",
+    "passed": 5,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the linker's project tests",
+    "command": "cargo test --locked --package o-lang --test olink_project",
+    "passed": 20,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the command-line diagnostics tests",
+    "command": "cargo test --locked --package o-lang --test cli_diagnostics",
+    "passed": 8,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the two-node fabric test",
+    "command": "cargo test --locked --package o-lang --test execution_fabric_two_node",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0
+   },
+   {
+    "check": "the architecture boundaries",
+    "command": "python3 scripts/check_architecture_boundaries.py",
+    "result": "passed"
+   },
+   {
+    "check": "the contract surfaces",
+    "command": "python3 scripts/contract_surfaces.py validate",
+    "result": "passed"
+   },
+   {
+    "check": "the language sources",
+    "command": "python3 scripts/check_language_sources.py validate",
+    "result": "passed"
+   },
+   {
+    "check": "the HTML exports",
+    "command": "python3 scripts/render_docs.py check",
+    "result": "passed"
+   },
+   {
+    "check": "a build check with Rust 1.93.1",
+    "command": "cargo +1.93.1 check --locked --workspace --all-targets --all-features",
+    "result": "passed"
+   }
+  ],
+  "earlier_full_library_run_under_load": {
+   "passed": 1971,
+   "failed": 2,
+   "failing_tests": [
+    "eval::tests::bash_child_killed_mid_block_fails_fast_and_loses_its_session",
+    "eval::tests::hanging_numbered_bash_block_hits_the_step_limit_and_loses_its_session"
+   ],
+   "both_pass_alone": true,
+   "on": "the first version of the change"
+  },
+  "text": "Formatting; the workspace lints with warnings as errors; a build check with\nRust 1.93.1; the library's tests (1,975 passed, none failed, 3 ignored); the\nlinker's 46 unit tests, its 20 project tests and its 5 round-trip property\ntests; the parser's 2 property tests; the 8 command-line diagnostics tests;\nthe two-node fabric test; and the architecture, contract-surface,\nlanguage-source and HTML-export checks. All passed. An earlier full run of the\nlibrary's tests, on the first version of the change and with the machine\nloaded, failed two time bounds in the evaluator's Bash session tests, which\nthis change does not touch; both passed when run again on their own."
+ }
+}

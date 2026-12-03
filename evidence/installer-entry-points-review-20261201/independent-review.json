@@ -1,0 +1,374 @@
+{
+  "schema": "ostadix.independent-review/v1",
+  "recorded": "2026-12-01",
+  "subject": "The installer work merged by 29ca347d from branch ergonomic-install-commands (seven commits, 1440913f to 9ba2655c), and the fix that follows it",
+  "how": "A separate reviewer session was given the merged diff and told to find real defects, with instructions never to run a real install. Each finding reported as blocker or major went to a further session whose task was to refute it.",
+  "rounds": [
+    {
+      "round": 1,
+      "reviewed": {
+        "base": "b125854a",
+        "merge": "29ca347d",
+        "tree": "3850187d"
+      },
+      "outcome": "Objection: not fit to merge as it stood. One finding verified as major (make dry-run and make check could become a real install) and one verified as minor after being reported as major (an exported PREFIX was emptied for child processes). Three further minor findings and one note.",
+      "reviewer": {
+        "verdict": "objection",
+        "summary": "I reviewed the installer work that merge 29ca347d brings in (7 commits, 13 files), tested at 3850187d in a private detached worktree with HOME and TMPDIR inside scratch. Results:\n- tests.test_setup: 62 tests OK.\n- tests.test_source_release: 136 tests OK.\n- With no --prefix, ./install dry-run and --check output is byte-identical to b125854a for 8 common forms. Only --help differs.\n- The install launcher handles relative and absolute links, chains, a link through a directory, names with spaces or a leading dash, and missing bash or setup.sh. Every argument (empty, newline, '*', '$HOME') reaches setup.sh unchanged.\n- setup.sh writes nothing outside the chosen prefix or HOME that I could find. There is no rm -rf on a possibly empty variable.\n- setup_components.py --local-bin-dir works and keeps its default.\n- No AI attribution, credentials, private hosts or home paths in the commit messages or the added lines.\n\nTwo defects block the merge:\n1. setup.sh now does PREFIX=\"\" unconditionally. An exported PREFIX from the user's environment keeps its export attribute and reaches every child as empty. I confirmed with a stub cargo: b125854a's children see \"PREFIX=/sentinel\", 3850187d's see \"PREFIX=\". Termux exports PREFIX by default, so for those users the default install is not unchanged.\n2. `make dry-run` and `make check` put the mode flag after the user's ARGS. setup.sh's --env-file (unchanged from b125854a) takes any next word, so `make dry-run ARGS=\"--env-file $UNSET\"` runs ./install with --dry-run as the env-file name. That is a real install. Confirmed directly: `./install minimal --env-file --dry-run` gets past option parsing with dry_run off.\n\nSmaller problems:\n- The Makefile, DEVELOPMENT.md, CHANGELOG.md and the test name say make values are never evaluated. A newline in a value runs as a shell command under make -i.\n- `make install PREFIX=` silently does a default install, while ./install refuses an empty prefix.\n- When the prefix bin is already on PATH, a stale ~/.local/bin copy wins over it.\n- Some doc wording is inaccurate.\n\nVerdict: not fit to merge until 1 and 2 are fixed. The rest can follow or be fixed at the same time.",
+        "not_done": [
+          "HTML exports were not checked with the pinned renderer: render_docs.py check failed with 'No such file or directory: marked' (the rc=0 shown was tail's status). I compared stripped HTML text with the Markdown by eye only.",
+          "shellcheck is not installed, so I did not lint setup.sh or install. Only bash -n, sh -n and dash -n were run.",
+          "Not tested with make 3.81 (macOS), BSD make, GNU coreutils readlink, or a case-insensitive filesystem.",
+          "No real (non-stubbed) install was run, by instruction. Real-install behavior was checked only with stub cargo, rustup and make in scratch.",
+          "I did not confirm which specific child tools (npm, Termux pkg, build scripts) misbehave when PREFIX is empty; only that the exported value now arrives empty.",
+          "The evidence packet and the capture-worker commits 7ae98eba..3850187d were outside this installer review and were not examined."
+        ],
+        "findings": [
+          {
+            "title": "setup.sh clobbers an exported PREFIX for every child process",
+            "severity_reported": "major",
+            "claim": "setup.sh now uses PREFIX as its internal option variable and assigns PREFIX=\"\" at startup. Bash keeps the export attribute of an inherited variable, so a user who exports PREFIX (Termux does this by default) runs every child with PREFIX empty: cargo and build scripts, pip, npm and make. This happens even without --prefix, so the default behavior is not unchanged for those users.",
+            "evidence": "Stubbed real install (`./install runtime -y --no-system-packages --no-nix --no-env --no-mcp ...`) with PREFIX=/sentinel exported, where the stub cargo logs ${PREFIX-unset}. b125854a: `cargo PREFIX=/sentinel`. 3850187d: `cargo PREFIX=`. The repository has Termux-specific code (scripts/setup_components.py:164-166, scripts/ostadix_assistant_service.py:21).",
+            "verification": {
+              "performed": true,
+              "refuted": false,
+              "severity_after_verification": "minor",
+              "reasoning": "I could not refute the mechanism, and the change introduces it. At b125854a, setup.sh never mentions PREFIX; its only references are to CONDA_PREFIX, at lines 1156 and 1550. At 3850187d, setup.sh line 35 runs `PREFIX=\"\"` before it parses any options. Bash keeps the export attribute on a variable it inherited from the environment. So when PREFIX is exported, every child process setup.sh starts sees PREFIX as empty, even when --prefix is not given. Nothing in setup.sh puts the inherited value back: grep finds no `export -n`, `unset PREFIX` or saved copy. I confirmed the shell behavior directly. The new Makefile makes a related change of its own: `unexport PROFILE PREFIX ARGS` (line 19). Its comment says \"a variable of the same name in the environment is ignored\", which also means `make install` runs ./install with PREFIX unset. That too is new in this change.\n\nI am lowering the severity from major to minor for three reasons:\n(1) setup.sh has no Termux support path. A grep for termux or android finds only the --no-apps help text. The Termux code the finding points to (scripts/setup_components.py:164-166) uses TERMUX_PREFIX, not PREFIX.\n(2) setup.sh runs no third-party make install, configure, meson or cmake step that would install according to an empty PREFIX. Its make and gmake hits are package-manager package names and a tool check. cargo, pip and npm do not take their install location from a bare PREFIX.\n(3) So the harm I can show is a changed child environment for users who export PREFIX. I could not show a concrete misbehavior. The fix is trivial: rename the variable, for example to INSTALL_PREFIX. A regression test that an inherited PREFIX reaches children unchanged is worth adding.\n\nI did not re-run the reporter's stubbed `./install runtime` experiment. I relied on reading the code at both commits and on the minimal bash reproduction below.",
+              "evidence": "`git show 3850187d:setup.sh | sed -n 35p` -> `PREFIX=\"\"`. `git show b125854a:setup.sh | grep -n PREFIX` -> only `1156: ...${VIRTUAL_ENV:-}${CONDA_PREFIX:-}...` and `1550: ...CONDA_PREFIX...`. `git show 3850187d:setup.sh | grep -nE 'export -n|unset PREFIX|ORIG_PREFIX|declare.*PREFIX'` -> no output. Shell reproduction: `PREFIX=/sentinel bash -c 'PREFIX=\"\"; sh -c \"echo child=\\${PREFIX-unset}\"'` -> `child=` (empty, not `/sentinel`, not `unset`). The Makefile at 3850187d, line 19, has `unexport PROFILE PREFIX ARGS`; this Makefile is added by the change (`git diff --stat b125854a 3850187d`: Makefile +45). `git show 3850187d:setup.sh | grep -niE 'termux|android'` -> only `123: --no-apps ... Android app ...`. The make and gmake hits in setup.sh (lines 599-840, 1442) are package names in package lists and a tool check, not builds that read PREFIX."
+            },
+            "resolution": "Fixed in 328c5212: the script's own variable is now INSTALL_PREFIX, so an exported PREFIX reaches child processes unchanged with and without --prefix. The stubbed real-install test now exports a PREFIX and checks what the stub toolchain sees."
+          },
+          {
+            "title": "make dry-run / make check can become a real install",
+            "severity_reported": "major",
+            "claim": "The dry-run and check recipes put --dry-run or --check after $(INSTALL_ARGS). setup.sh's --env-file accepts any non-empty next word; the new --prefix has a '-*' guard, but --env-file does not. ARGS ending in --env-file, for example `make dry-run ARGS=\"--env-file $UNSET\"`, therefore makes --dry-run the env-file name and drops the mode flag, so ./install runs a real install. The --env-file behavior predates this change, but the wrapper's argument order turns it into a dry-run that is not one.",
+            "evidence": "`make -n dry-run ARGS=--env-file` -> `./install   '--env-file' --dry-run`. `./install minimal --env-file x.sh --dry-run --check` -> 'Error: --check and --dry-run are mutually exclusive', rc=2. `./install minimal --env-file --dry-run --check` and `./install minimal --env-file --dry-run` both print '=== O-lang cross-platform setup ===' and continue past option parsing with dry_run off. They stopped only because of the test-override guard ('OSTADIX_SETUP_PLATFORM/DISTRO are test-only and require --dry-run'). I did not run a real install.",
+            "verification": {
+              "performed": true,
+              "refuted": false,
+              "severity_after_verification": "major",
+              "reasoning": "I reproduced the finding. In a private detached worktree of 3850187d, the Makefile recipes add the mode flag after the user's words: `dry-run: ./install $(INSTALL_ARGS) --dry-run` and `check: ./install $(INSTALL_ARGS) --check`.\n\nIn setup.sh at 3850187d, `--env-file` takes the next word if it is non-empty (`[[ $# -ge 2 && -n \"$2\" ]]`). Unlike `--prefix`, it has no `\"$2\" != -*` guard. It and `--prefix` are the only options that take a separate value word. If ARGS or PROFILE ends in `--env-file`, setup.sh therefore uses `--dry-run` or `--check` as the env-file path, and the mode flag is lost. This can happen through an empty shell variable, as in `ARGS=\"--env-file $UNSET\"`. The run then continues with dry_run=false and check=false, which is a real install.\n\nThe permissive `--env-file` parsing is not new: b125854a has the same code. The Makefile is new, though; it does not exist at b125854a (`git show b125854a:Makefile` gives 'exists on disk, but not in b125854a'). It arrived with the merged installer branch, in commit 1440913f and later. The direct command `./install --dry-run --env-file` is refused with a usage error. Only the wrapper's word order turns a dangling flag into a silent loss of the safety mode. The problem is therefore introduced by this change.\n\nTriggering it takes malformed input, a dangling `--env-file`. But the purpose of the dry-run and check targets is to promise no side effects, and that promise fails silently here. I keep the severity at major.\n\nThe fix is to put the mode flag first (`./install --dry-run $(INSTALL_ARGS)`) and to give `--env-file` the same `-*` refusal that `--prefix` has. Add a regression test for `make dry-run ARGS=--env-file`.\n\nI did not run a real install. In the failing cases, the test-override guard stopped the script before any action that changes the system. The guard fires only when DRY_RUN is false, so it shows that dry-run was dropped. Before it, setup.sh only parses options, resolves paths and detects the platform (I read that code).",
+              "evidence": "I ran these in a private worktree of 3850187d (since removed) at <scratch>/verify-installer/tree.\n\nMake expansion:\n- `make -n dry-run ARGS=--env-file` -> `./install   '--env-file' --dry-run`\n- `make -n check ARGS=--env-file` -> `./install   '--env-file' --check`\n- `make -n dry-run PROFILE=--env-file` -> `./install '--env-file'   --dry-run`\n\nBehavior, using the test-override guard (setup.sh:394) as a probe that fires only when dry-run is off:\n- `OSTADIX_SETUP_TEST_OVERRIDES=1 OSTADIX_SETUP_PLATFORM=linux make dry-run ARGS=--env-file` -> 'Error: OSTADIX_SETUP_PLATFORM/DISTRO are test-only and require --dry-run plus OSTADIX_SETUP_TEST_OVERRIDES=1.' and 'make: *** [Makefile:42: dry-run] Error 2'.\n- The same with `make check` -> same error, 'Makefile:45: check'.\n- Control, `make dry-run ARGS=\"--env-file <tmp>/e.sh\"` -> passes the guard, and its Options line shows 'check=false ... dry_run=true'.\n- `./install --dry-run --env-file` with the mode flag first -> refused with usage output.\n\nsetup.sh:176-177 at 3850187d reads `--env-file) [[ $# -ge 2 && -n \"$2\" ]] || ...`, with no '-*' guard. setup.sh:185 has the `--prefix` guard `\"$2\" != -*`. b125854a:setup.sh:155-156 has the same permissive `--env-file` code. b125854a has no Makefile.\n\nThe Makefile entered through the merge 29ca347d, from installer-branch commits 1440913f and 02c32d6a. I found no test that exercises `make dry-run` or `make check` with a dangling value flag."
+            },
+            "resolution": "Fixed in 328c5212: make dry-run and make check put their flag first, and --env-file refuses a following word that starts with a dash, as --prefix did. Tested through make and directly; the tests tell a lost mode flag apart by the test-only platform guard."
+          },
+          {
+            "title": "A newline in a make variable is executed as a shell command under make -i",
+            "severity_reported": "minor",
+            "claim": "Make splits the expanded recipe at an embedded newline and runs each line as its own command. The first line always fails (an unterminated quote), but with -i (or .IGNORE) the following line runs, so value text is evaluated. This contradicts the Makefile comment, DEVELOPMENT.md, CHANGELOG.md and the name of test_make_variable_text_is_never_evaluated_by_make_or_the_shell. Without -i the value fails closed.",
+            "evidence": "`make -i -s install PREFIX=$'x\\ntouch <scratch>/mk/canary #'` with a stub ./install printed '/bin/sh: 1: Syntax error: Unterminated quoted string' and the canary file was then created. Without -i: rc=2 and no canary.",
+            "verification": {
+              "performed": false,
+              "note": "only findings reported as blocker or major were sent to a verifier"
+            },
+            "resolution": "Fixed in 328c5212: the Makefile stops with an error when PROFILE, PREFIX or ARGS contains a line break, before any recipe runs. Tested with and without -i and -k for every target."
+          },
+          {
+            "title": "make install PREFIX= silently installs to ~/.local/bin",
+            "severity_reported": "minor",
+            "claim": "An empty or whitespace-only PREFIX on the make command line is dropped by $(if ...), so the result is a default install. `./install --prefix=` refuses an empty prefix. A script running `make install PREFIX=\"$DEST\"` with DEST unset therefore installs into the user's home. This contradicts the comment that the installer's checks and errors are unchanged.",
+            "evidence": "`make -s install PREFIX= PROFILE= ARGS=` with the stub -> ARGC=0. `make -s install 'PREFIX= '` -> ARGC=0. `./install --prefix=` -> 'Error: --prefix requires a directory', rc=2 (covered by an existing test).",
+            "verification": {
+              "performed": false,
+              "note": "only findings reported as blocker or major were sent to a verifier"
+            },
+            "resolution": "Fixed in 328c5212: a PREFIX given on the command line is always passed on, so an empty one reaches the installer, which refuses it."
+          },
+          {
+            "title": "A stale ~/.local/bin binary shadows the prefix install when the prefix bin is already on PATH",
+            "severity_reported": "minor",
+            "claim": "The managed env file prepends target/release, the Cargo bin and ~/.local/bin, and then calls _ostadix_prepend_path for the prefix. That call does nothing when the directory is already on PATH (for example /usr/local/bin or ~/bin). Leftover binaries from an earlier default install in ~/.local/bin then come before the prefix copy, contrary to the documented effect of the PATH entry.",
+            "evidence": "After the stubbed prefix install, with a stale ~/.local/bin/o and PATH=/usr/bin:<prefix>/bin:/bin: `. env.sh; command -v o` -> <home>/.local/bin/o. With the prefix not already on PATH -> <prefix>/bin/o.",
+            "verification": {
+              "performed": false,
+              "note": "only findings reported as blocker or major were sent to a verifier"
+            },
+            "resolution": "Documented in 328c5212 rather than changed: the developer guide says that earlier copies in ~/.local/bin stay in place and can be found first when the prefix is already on PATH behind it."
+          },
+          {
+            "title": "Documentation inaccuracies",
+            "severity_reported": "minor",
+            "claim": "(1) 'An empty or dash-prefixed prefix ... fails': `--prefix=-name` is accepted, and the error message itself recommends it, as does `make PREFIX=-y` (which becomes --prefix=-y). (2) 'A relative prefix is resolved from the directory where you run the installer': through make it resolves from make's directory (the repository, or the -C directory). (3) 'never evaluated' is too strong: see the newline finding, and make's own `PREFIX:=`, `PREFIX!=` and MAKEFLAGS forms evaluate, the same as in any Makefile. (4) 'ignores variables of those names in the environment' does not cover definitions supplied through the MAKEFLAGS environment variable, which are used.",
+            "evidence": "Stub output: `make -s install PREFIX=-y` -> [--prefix=-y]. `env MAKEFLAGS='PREFIX=/viaflags' make -s install` -> [--prefix=/viaflags]. setup.sh line 184 error text: 'use ./-name or --prefix=-name for a name that starts with a dash'.",
+            "verification": {
+              "performed": false,
+              "note": "only findings reported as blocker or major were sent to a verifier"
+            },
+            "resolution": "Corrected in 328c5212: the developer guide, the changelog and the Makefile comment now say that --prefix=-name is accepted, that through make a relative prefix resolves from make's directory, that make's own syntax and MAKEFLAGS definitions are evaluated by make, and that environment variables of those names are neither read nor passed on."
+          },
+          {
+            "title": "Test-quality gaps in tests/test_setup.py",
+            "severity_reported": "note",
+            "claim": "(1) test_make_variable_text... runs the install and check targets without --dry-run for ARGS payloads, and check for PREFIX payloads, against the real repository. It is safe only because every payload's first word is rejected or the prefix is relative. Its listdir(PROJECT_ROOT) equality can fail if another process writes to the repository root during the run. (2) No test runs the non-dry-run MCP copy or the env-file PATH entry under --prefix; the real-install test passes --no-mcp and --no-env. (3) The real-install test's subprocess env omits TMPDIR. (4) Two tests expect both 'O' and 'o' entries, which would fail on a case-insensitive filesystem. (5) No test covers the exported-PREFIX case or the dangling --env-file case.",
+            "evidence": "Code reading of the test diff, plus a strace of the real-install test (hermetic in practice) and my own stubbed install with the MCP build and env file enabled (it worked).",
+            "verification": {
+              "performed": false,
+              "note": "only findings reported as blocker or major were sent to a verifier"
+            },
+            "resolution": "Partly addressed in 328c5212: the injection test no longer runs the install target for ARGS payloads, and regression tests were added for both major findings, the line break and the empty prefix. Not changed: the real-install stub test still passes --no-mcp and --no-env, and two tests expect both O and o entries, which a case-insensitive filesystem would merge."
+          }
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "reviewed": {
+        "commit": "328c5212",
+        "parent": "3850187d"
+      },
+      "outcome": "No regression. The mode flag could not be lost in 1,896 fuzzed invocations and the quoting held in 636 cases. One reviewer objected: the wrapper's own variables could be replaced from the command line, an exported PREFIX still did not reach the installer through make, and the form --env-file=-name that the new refusal recommends did not work. All fixed in 9cbc076d.",
+      "reviewers": [
+        {
+          "task": "Try to defeat the fix: lose the mode flag, get a line break through, break the quoting, or find another exported variable the script now changes.",
+          "verdict": "objection",
+          "summary": "I reviewed 328c5212 adversarially, using GNU Make 4.4.1, GNU bash 5.3.9(1)-release, dash as the recipe /bin/sh, and /usr/bin/python3 3.14. The work was done in a private worktree at <scratch>/breakit/tree, with a stub ./install and a parser-only copy of setup.sh. Claim 1 holds. I found no PROFILE/PREFIX/ARGS value that turns both dry-run and check off. In the parser, DRY_RUN and CHECK_ONLY are only ever set to true. Only --env-file and --prefix consume a following word (`shift 2`), and the mode flag now comes first. ENV_FILE is sourced only when not in dry-run mode, after the --check exit. A fuzz of 1896 make invocations lost the mode 0 times. Claim 3 holds for the four targets: 636 quoting cases failed 0 times and no canary file was created. An empty or whitespace-only `PREFIX=` is refused by the installer. Claim 2 is defeated through a third category of input. It is neither PROFILE/PREFIX/ARGS value text nor the `:=` / `!=` / MAKEFLAGS syntax the Makefile comment excludes: other Makefile variables set on the command line. `line_break=ZZ` on the command line, in MAKEFLAGS, or in the environment with `-e` disables the guard. With `-i`, the text after the line break then runs as `./install` without `--dry-run`; the real installer reached its test-only stop that is only hit when dry-run is off. A newline in `INSTALL_ARGS` on the command line runs a second command even without `-i`. Claim 4 holds for setup.sh itself: an exported PREFIX reaches its children unchanged, with and without --prefix, while the parent 3850187d emptied it. Two problems remain:\n- The Makefile's `unexport PREFIX` strips an inherited PREFIX from the installer and all its children for every make target. The Termux case is still broken when entered through make. - The merged installer work, measured from b125854a, added six startup assignments: INSTALL_PREFIX, INVOCATION_DIR, LOCAL_BIN_DIR, LOCAL_BIN_LABEL, USER_INSTALL and ENV_FILE_GIVEN, plus prefix_ancestor when --prefix is given. Each clobbers an inherited exported value for children; I measured this in real child processes. 328c5212 itself added only INSTALL_PREFIX. I made no commits, merges or pushes.",
+          "not_done": [
+            "Did not merge any branch or commit.",
+            "Did not run tests/test_setup.py; the claims were tested directly instead.",
+            "The parser fuzz ran a truncated copy of setup.sh (lines 1-304 plus an echo). I did not fuzz full real-script runs in --check mode, because the test overrides require --dry-run and an unguarded --check run would touch the machine.",
+            "Left the private worktree <scratch>/breakit/tree registered in ci-final's git worktree list. Its stub ./install, install.real, parse_only.sh and setup.parent.sh are uncommitted files there. Scripts are in <scratch>/breakit/ (quote_test.py, fuzz_mode.py, shim/python3, mk/*.mk). <tmp> was removed."
+          ],
+          "findings": [
+            {
+              "title": "Line-break guard is disabled by setting line_break on the command line, in MAKEFLAGS, or in the environment with -e",
+              "severity_reported": "major",
+              "claim": "A line break in PROFILE, PREFIX or ARGS is not always refused before a recipe runs. The guard compares against a variable defined without `override`, so any command-line, MAKEFLAGS or `-e` environment definition of `line_break` replaces it. With -i, the text after the newline runs as its own command without the --dry-run or --check flag.",
+              "evidence": "`make -i dry-run line_break=ZZ \"PROFILE=x<NL>./install REAL-INSTALL minimal #\"` printed 'make: [Makefile:64: dry-run] Error 2 (ignored)', then ran the stub with [REAL-INSTALL] [minimal]. With the real installer under test overrides it printed 'Error: OSTADIX_SETUP_PLATFORM/DISTRO are test-only and require --dry-run ...'. MAKEFLAGS='line_break=ZZ' and `line_break=ZZ make -e` gave the same result. This is neither value text nor the :=/!=/MAKEFLAGS-definition syntax the comment excludes.",
+              "verification": {
+                "performed": true,
+                "refuted": false,
+                "severity_after_verification": "note",
+                "reasoning": "The finding is real. I reproduced it on 328c5212 with GNU Make 4.4.1 and GNU bash 5.3.9(1)-release, using a private worktree and a stub ./install that prints each argument it gets. The guard on Makefile lines 36-42 compares against `line_break`, which is defined with `define` but without `override`. A command-line or MAKEFLAGS definition replaces it, and so does an environment definition under `make -e`. Without -e, an environment `line_break` does not get past the guard. With the guard bypassed, `make -i` runs the text after the newline as its own recipe line, without --dry-run. The parent 3850187d has no newline guard at all. I ran the parent Makefile with the same newline PROFILE and no override, and it was injected the same way. So 328c5212 does not introduce this behavior. It closes the plain case and leaves the case where the caller also controls one more make variable assignment. That is no worse than the parent, so the severity is note under the task's rules. The bypass is also not specific to `line_break`. Any command-line definition of one of the Makefile's own helper names gets past the protections. For example, `PROFILE_TEXT=$(shell ...)` on the command line runs the shell command, which is a stronger escape than the newline one. The real defect is that the Makefile header says only `PREFIX:=`, `PREFIX!=` and MAKEFLAGS definitions are excluded, but it guarantees nothing about command-line variables other than PROFILE, PREFIX and ARGS. The documented statement \"A value that contains a line break is refused\" holds only when no other make variables are set. This needs a one-line fix in the Makefile comment, DEVELOPMENT.md and CHANGELOG.md, or `override define line_break` plus `override` on the helper variables (cli_only, PROFILE_TEXT, PREFIX_TEXT, ARGS_TEXT, PREFIX_GIVEN, INSTALL_ARGS). It does not block the merge."
+              },
+              "resolution": "Fixed in 9cbc076d: the names the Makefile defines for itself are marked override, so the command line, MAKEFLAGS and -e cannot replace them. The comment and the developer guide say that PROFILE, PREFIX and ARGS are the only inputs and that steering make itself is outside what the wrapper protects. Tested."
+            },
+            {
+              "title": "INSTALL_ARGS (and other internal names) set on the command line inject a second recipe command even without -i",
+              "severity_reported": "major",
+              "claim": "The protections apply only to the names PROFILE, PREFIX and ARGS. A command-line INSTALL_ARGS containing a newline splits the recipe into two lines. When the first line is valid, the second runs with no mode flag, without -i.",
+              "evidence": "`make -s dry-run \"INSTALL_ARGS=minimal<NL>./install IA-INJ\"` printed 'STUB argc=2 [--dry-run] [minimal]', then 'STUB argc=1 [IA-INJ]'. In the same category, `make dry-run SHELL=/bin/echo` printed '-c ./install --dry-run'. A caller with an arbitrary make command line can already run anything this way, so this matters mainly because the documentation scopes the claim only by excluding make syntax.",
+              "verification": {
+                "performed": true,
+                "refuted": false,
+                "severity_after_verification": "note",
+                "reasoning": "I reproduced the behavior. It is real, but it is not introduced by 328c5212 and the commit does not make it worse. The Makefile did not exist at b125854a. At the parent 3850187d, the same command-line INSTALL_ARGS override already injected a second recipe line, and there the first line also lacked the mode flag, because --dry-run came after the arguments. At 328c5212 the first line keeps --dry-run and only the injected second line lacks it, so the result is the same or slightly better. The fix's stated scope covers the text of PROFILE, PREFIX and ARGS. The Makefile comment at lines 20-22 already excludes \"how make is told about it\" (make syntax, MAKEFLAGS). Replacing internal variables such as INSTALL_ARGS or SHELL on the command line is the same kind of make-level control: anyone who can do it can already run any command. The commit does not claim to protect INSTALL_ARGS, and it does what it claims for PROFILE, PREFIX and ARGS. Overriding PROFILE_TEXT is caught by the line-break check. Overriding line_break bypasses that check, but the quoted word then breaks across lines, so the shell reports a syntax error and nothing is injected. A one-line clarification in the comment or DEVELOPMENT.md (or `override` on the internal names) would be a fair improvement, but this is a note, not a major finding."
+              },
+              "resolution": "Fixed in 9cbc076d: the names the Makefile defines for itself are marked override, so the command line, MAKEFLAGS and -e cannot replace them. The comment and the developer guide say that PROFILE, PREFIX and ARGS are the only inputs and that steering make itself is outside what the wrapper protects. Tested."
+            },
+            {
+              "title": "Inherited exported PREFIX is still stripped from the installer and its children when entered through make",
+              "severity_reported": "major",
+              "claim": "The commit gives the Termux case (an exported PREFIX that must reach children) as its motivation, but `unexport PREFIX PROFILE ARGS` removes the inherited PREFIX from ./install and everything it runs, for every make target.",
+              "evidence": "`PREFIX=/data/termux/usr PROFILE=p ARGS=a make -s install|dry-run|check|help` with a stub that prints ${PREFIX-UNSET} reported 'envPREFIX=[UNSET]' for all four targets. Run directly, setup.sh keeps it: children logged PREFIX=[/data/termux/usr].",
+              "verification": {
+                "performed": false,
+                "note": "at most two serious findings per reviewer were sent to a verifier"
+              },
+              "resolution": "Fixed in 9cbc076d: only a value given on the make command line is withheld. A value from the environment goes back into the environment unchanged and unexpanded. When PREFIX is given both ways, the environment value is not passed on; the developer guide says to use ./install --prefix in that case. Tested with a stand-in installer."
+            },
+            {
+              "title": "New startup assignments in setup.sh clobber inherited exported variables for children",
+              "severity_reported": "minor",
+              "claim": "Claim 4 says no other variable a user might export is now assigned at startup. Compared with b125854a, setup.sh now assigns INSTALL_PREFIX, INVOCATION_DIR, LOCAL_BIN_DIR, LOCAL_BIN_LABEL, USER_INSTALL and ENV_FILE_GIVEN at startup, plus prefix_ancestor under --prefix. Bash keeps the export attribute, so children receive the new value. INSTALL_PREFIX, introduced by 328c5212 itself, is a generic build-system name a user may plausibly export.",
+              "evidence": "The python3 shim logged child environments with those names pre-exported: INSTALL_PREFIX=[] (or the resolved --prefix), LOCAL_BIN_DIR=[...<home>/bin], LOCAL_BIN_LABEL=[~/.local/bin], USER_INSTALL=[false], INVOCATION_DIR=[...breakit], ENV_FILE_GIVEN=[false], and prefix_ancestor=[.../pfx] with --prefix. The inherited values were /opt/user-inst, /u/lbd, ulabel, uval, /u/inv, ueg and /u/pa.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Left as found, and recorded in the README. setup.sh keeps its option state in plain shell variables, as it did before this work for about forty names; a caller's exported variable of the same name is replaced for child processes. PREFIX is the name callers are known to export and is no longer used."
+            },
+            {
+              "title": "A whitespace-only PREFIX produced by make syntax installs into a directory named by spaces",
+              "severity_reported": "note",
+              "claim": "Not a default install, but `--prefix=' '` is accepted and resolves to '<cwd>/ '. Plain `PREFIX=' '` is safe because make strips leading whitespace and the empty value is refused.",
+              "evidence": "`make -s dry-run PROFILE=minimal 'PREFIX!=printf \" \"'` with the real script printed 'dry_run=true prefix=<scratch>/breakit/tree/ ' (trailing space).",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Fixed in 9cbc076d: a prefix made only of whitespace is refused in both spellings."
+            },
+            {
+              "title": "Mode flag cannot be consumed or reset through PROFILE/PREFIX/ARGS (claim 1 holds)",
+              "severity_reported": "note",
+              "claim": "I found no PROFILE/PREFIX/ARGS value that makes `make dry-run` or `make check` run with both modes off.",
+              "evidence": "Only lines 173 and 199 set the flags, and only to true. Only two options use `shift 2`, and both refuse a word starting with '-'. ENV_FILE is sourced only when not in dry-run, after the check exit. The parser fuzz gave 'lost 0' over 1896 cases; every zero exit contained help or -h.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "No change needed."
+            }
+          ]
+        },
+        {
+          "task": "Look for regressions and inaccurate statements: the rename, the new refusal for --env-file, the Makefile text, the tests, and the documentation.",
+          "verdict": "no_objection",
+          "summary": "I found no regressions in 328c5212. The 52 dry-run/check/help comparisons I diffed between 3850187d and 328c5212 are byte-identical, except where the commit says behavior changed: the --env-file argument that starts with a dash is now refused. Every part of the fix is covered by a test that fails when that part alone is reverted. The full suite passes: 65 tests in 79.0 s. Two accuracy problems need fixing in the text:\n(1) The new --env-file error message, DEVELOPMENT.md, CHANGELOG.md and the commit message all recommend \"--env-file=-name\". That form fails. setup.sh calls `dirname \"$ENV_FILE\"` without `--`, so the run exits 1. A real install would fail only after system packages, Rust and the other earlier steps had already run. \"./-name\" and absolute paths work. The test that covers this case uses an absolute path, so it never tries a value that starts with a dash. (2) The new DEVELOPMENT.md sentence about stale ~/.local/bin copies is correct for the case it names but incomplete. The managed env file itself puts ~/.local/bin ahead of a prefix already on PATH whenever ~/.local/bin was not on PATH before. In that case \"put the prefix earlier\" does not help. Minor points:\n- The Makefile comment says a line break makes make run the rest as a second command. That happens only when errors are ignored, for example with -i. - On macOS's GNU make 3.81, \"PREFIX!=...\" is not make syntax: `!=` arrived in 4.0. - Under make, the installer sees no PREFIX at all because of `unexport`. This was already true before the commit, but it means the Termux fix does not reach `make install` users. Tools: GNU Make 4.4.1, GNU bash 5.3.9(1)-release, Python 3.14.4, uutils coreutils dirname 0.10.0.",
+          "not_done": [
+            "GNU make 3.81 was not run. Item 3's 3.81 verdict is reasoned from the manual and NEWS. The tarball is still in the scratch directory.",
+            "`python3 scripts/render_docs.py check` could not run (`[Errno 2] No such file or directory: 'marked'`), so the byte-exact HTML regeneration is unverified. I checked only that the changed phrases are present and the removed phrases absent.",
+            "GNU coreutils dirname was not run. The host dirname is uutils 0.10.0, and the GNU behavior for a leading-dash operand is stated from knowledge.",
+            "Bash 3.2 (macOS) was not tested.",
+            "A real (non-dry-run) install was never run, by design. The claim that `--env-file=-name` would fail late in a real install comes from reading the main call order (setup.sh:1966-1987).",
+            "The private worktrees .../review-131c/regress/tree (328c5212) and .../review-131c/regress/old (3850187d) are still registered in the ci-final repository's worktree list. I did not remove them because that would change shared repository metadata.",
+            "This task was review-only: no merge, commit, push or PR."
+          ],
+          "findings": [
+            {
+              "title": "--env-file=-name, recommended by the new error message and docs, fails",
+              "severity_reported": "minor",
+              "claim": "Several places recommend `--env-file=-name` for a path that starts with a dash: the new parse error at setup.sh:177, DEVELOPMENT.md (\"write `--prefix=-name`, `--env-file=-name` or `./-name`\"), CHANGELOG.md (\"`--env-file=-name` still name such a path\") and the commit message. That form fails, because write_environment_file runs `dirname \"$ENV_FILE\"` without `--`, and --env-file is not made absolute. This predates the commit, but the commit now advertises the form, and in a real install it fails only after packages, Rust and the other earlier steps have run.",
+              "evidence": "`./install minimal --dry-run --env-file=-env.sh` gave rc=1 with `error: unexpected argument '-e' found` and `Usage: dirname [OPTION] NAME...` (uutils coreutils 0.10.0; GNU dirname was not run). The same thing happened at 3850187d. `--env-file ./-y` and `--env-file=./-x` exit rc=0. The test meant to cover this uses `--env-file={home}/-env.sh`, an absolute path, so it never exercises a leading dash.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Fixed in 9cbc076d: a relative environment-file path that starts with a dash becomes ./-name once after parsing, so the form the refusal recommends works. Tested with the relative form."
+            },
+            {
+              "title": "The stale ~/.local/bin sentence misses the case the env file itself creates",
+              "severity_reported": "minor",
+              "claim": "\"If the prefix's bin is already on PATH behind ~/.local/bin, those older copies are found first; remove them or put the prefix earlier\" covers only one case. When the prefix's bin is already on PATH and ~/.local/bin is not, the managed env file prepends ~/.local/bin and leaves the prefix where it is, so ~/.local/bin wins even if the prefix was first. In that case \"put the prefix earlier\" does not help.",
+              "evidence": "pathorder.sh: start `PREFIX:/usr/bin:/bin` -> `1:LOCAL 6:PREFIX`; start `/usr/bin:PREFIX:/bin` -> `1:LOCAL 7:PREFIX`. The cause is that _ostadix_prepend_path is a no-op when the directory is already present (setup.sh render_environment_file).",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Corrected in 9cbc076d: the developer guide now says the environment file puts ~/.local/bin first and does not move a prefix that is already on PATH."
+            },
+            {
+              "title": "Under make, the installer sees no PREFIX at all, so the Termux fix does not reach make users",
+              "severity_reported": "minor",
+              "claim": "`unexport PROFILE PREFIX ARGS` also strips an environment PREFIX, such as the one Termux exports, from ./install and every process it runs. The commit makes ./install leave PREFIX untouched, but `make install` users still lose it: their children now see it unset rather than empty. The Makefile and DEVELOPMENT.md document this (\"neither read nor passed on\"), and it predates the commit.",
+              "evidence": "Stub ./install run with `env -i PATH=... PREFIX=/data/termux make -s dry-run`: it printed `env PREFIX=unset PROFILE=unset ARGS=unset`. The result was the same with make -e and with PREFIX also given on the command line.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Fixed in 9cbc076d; see the same finding from the other reviewer."
+            },
+            {
+              "title": "The Makefile comment overstates the line-break hazard; PREFIX!= is not make syntax on GNU make 3.81",
+              "severity_reported": "note",
+              "claim": "\"because make would run the text after it as a second command\" is only true when errors are ignored (make -i or MAKEFLAGS=i). The first recipe line always ends in an unterminated quote, so it fails and stops make. The commit message states this condition correctly. Separately, `PREFIX!=...` is described in the Makefile and DEVELOPMENT.md as make syntax that make evaluates. The `!=` operator arrived in GNU make 4.0, so on macOS's 3.81 it defines a variable named `PREFIX!` and PREFIX is not given.",
+              "evidence": "Old Makefile: `make -s dry-run \"PREFIX=a<NL>touch pwn #\"` gave a shell syntax error, rc=2 and no file. With -i, rc=0 and the file was created. /usr/share/doc/make NEWS lists `New feature: \"!=\" shell assignment operator` under Version 4.0 (09 Oct 2013).",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Corrected in 9cbc076d: the comment says make runs the rest only when errors are ignored, and that != needs GNU make 4.0 or later."
+            },
+            {
+              "title": "Rename moves the export collision to INSTALL_PREFIX instead of removing it",
+              "severity_reported": "note",
+              "claim": "setup.sh still assigns a plain global at startup. If a caller exports INSTALL_PREFIX, children receive setup.sh's value (empty or the absolute prefix). No repository component reads INSTALL_PREFIX from the environment, so this has no current effect.",
+              "evidence": "`git grep -w INSTALL_PREFIX` outside setup.sh finds only tests/test_setup.py:1223 and vendored CMake grammars.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Left as found: no component reads INSTALL_PREFIX from the environment. Covered by the README's note on the script's plain variables."
+            },
+            {
+              "title": "test_prefix_install_stage only follows the rename",
+              "severity_reported": "note",
+              "claim": "This touched test injects INSTALL_PREFIX into extracted functions, so with the rename reverted it fails because of the name, not because of a behavior. The behavioral check for the rename is the `child PREFIX=` assertion in test_real_prefix_install_..., which does fail without the rename. The modified never-evaluated test also stopped sending ARGS payloads to the install target, which slightly reduces coverage of that target.",
+              "evidence": "Reverting the rename (C) made the stage test fail with `'--prefix does not move this step' not found`, and the real-install test with `'child PREFIX='` / `'child PREFIX=<tmp>/prefix/pre fix'`.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "No change needed. The behavior check for the rename is the child-environment assertion in the stubbed real-install test."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "reviewed": {
+        "commit": "9cbc076d",
+        "parent": "2680b7ec"
+      },
+      "outcome": "No objection. All five claims of the commit hold, the dry-run and check output is unchanged for 23 compared invocations, the suite passes, and each part of the commit is covered by a test that fails when that part is reverted, with two gaps. Six minor findings and notes, most about behavior older than this work.",
+      "reviewer": {
+        "task": "Test the five claims of the second fix, look for regressions against the first fix, check the new tests by reverting each part of the commit, and compare the documentation with observed behavior.",
+        "verdict": "no_objection",
+        "tools": "GNU Make 4.4.1, GNU bash 5.3.9",
+        "claims": [
+          {
+            "claim": "A relative --env-file path that starts with a dash works",
+            "result": "holds",
+            "detail": "Refused through dirname before; now planned as ./-name. Absolute paths, a leading ~/, the default and an ordinary relative path are unchanged. A separate word that starts with a dash is still refused."
+          },
+          {
+            "claim": "Only command-line values are withheld from the installer's environment",
+            "result": "holds",
+            "detail": "An exported value containing $HOME, $(shell ...) and backticks arrived unchanged and unexpanded. With the same name on the command line, or supplied through MAKEFLAGS, the environment value is not passed on."
+          },
+          {
+            "claim": "The wrapper's own variables cannot be replaced",
+            "result": "holds",
+            "detail": "Tried on the command line, in MAKEFLAGS and in the environment with -e for six names; the installer received only its mode flag each time, and the line-break refusal stayed on."
+          },
+          {
+            "claim": "A prefix made only of whitespace is refused",
+            "result": "holds",
+            "detail": "Both spellings, with spaces, a tab and a line break. Prefixes that merely contain spaces are accepted."
+          },
+          {
+            "claim": "The documentation matches the behavior",
+            "result": "holds",
+            "detail": "With the imprecision listed in findings 3, 4 and 5."
+          }
+        ],
+        "findings": [
+          {
+            "title": "A command-line PROFILE, PREFIX or ARGS still reaches processes below through MAKEFLAGS",
+            "severity_reported": "minor",
+            "older_than_this_work": true,
+            "resolution": "Fixed in 5c38c48f: the wrapper clears the command-line variables it would hand down, so MAKEFLAGS in the installer's environment carries none. Tested with a stand-in installer."
+          },
+          {
+            "title": "A relative --env-file is relative to the repository root, also in the persisted shell hook",
+            "severity_reported": "minor",
+            "older_than_this_work": true,
+            "resolution": "Left as found. It is the same for every relative path and is stated in the developer guide; --prefix alone resolves from the invoking directory."
+          },
+          {
+            "title": "The list of ways to steer make reads as complete but is not",
+            "severity_reported": "minor",
+            "older_than_this_work": false,
+            "resolution": "Corrected in 5c38c48f: the Makefile comment and the developer guide say 'for example', and name .SHELLFLAGS, GNUMAKEFLAGS, += and ?= as well."
+          },
+          {
+            "title": "'Made only of spaces' is narrower than the code",
+            "severity_reported": "note",
+            "older_than_this_work": false,
+            "resolution": "Corrected in 5c38c48f: the developer guide and the test name say whitespace."
+          },
+          {
+            "title": "The sentence about older copies in ~/.local/bin omits a common case",
+            "severity_reported": "note",
+            "older_than_this_work": false,
+            "resolution": "Reworded in 5c38c48f: the environment file never moves a directory already on PATH, and adds ~/.local/bin ahead of a prefix that is."
+          },
+          {
+            "title": "Two test gaps: override on PREFIX_TEXT, and PROFILE and ARGS from the environment",
+            "severity_reported": "minor",
+            "older_than_this_work": false,
+            "resolution": "Closed in 5c38c48f: the test gives a real input together with a replacement for each of the three names, and checks that all three pass through from the environment and are withheld when given on the command line."
+          }
+        ],
+        "not_done": [
+          "GNU make 3.81 was not run; the reviewer reasoned from the manual that the constructs used are valid there.",
+          "The generated HTML was checked for the new sentences but not regenerated byte for byte by the reviewer.",
+          "--check was compared only through option parsing and prefix validation, because the test-only platform setting stops it there.",
+          "Not tested on macOS or BSD."
+        ]
+      },
+      "after_this_round": "5c38c48f applies this reviewer's suggestions. It was checked by the installer suite and by hand, not by a further reviewer."
+    }
+  ]
+}

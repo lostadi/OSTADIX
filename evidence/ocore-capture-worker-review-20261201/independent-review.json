@@ -1,0 +1,521 @@
+{
+  "schema": "ostadix.independent-review/v1",
+  "recorded": "2026-12-01",
+  "subject": "The capture worker refusals, their tests, the pin updates and the assembly-action harness",
+  "how": "Each reviewer was a separate working session given a task, the repository and the worker revisions, and told to treat the author's statements as claims to test. Each finding reported as blocker or major went to a further session whose task was to refute it, at most two per reviewer.",
+  "rounds": [
+    {
+      "round": 1,
+      "reviewed": {
+        "base": "b125854a",
+        "head": "88bd59cf",
+        "retained_on_branch": "repair-capture-pins-round1",
+        "worker_sha256": "142996db8c911813330ad174917635d7899d2b1cdb835f3d87fe528e74b90e92"
+      },
+      "outcome": "Objections from three of four reviewers. One new defect (a stub reusing a unit id takes over its owner), found twice independently; two overstated sentences in commit messages; gaps in what the tests guard; inaccuracies in this packet. No pin or CI gate was found broken, and no way around the first refusal was found.",
+      "reviewers": [
+        {
+          "task": "Establish by experiment what each worker revision does with edited journals, then try to defeat the refusal on the branch head.",
+          "verdict": "objection",
+          "summary": "Yes, attacks succeeded. On the branch-head worker (142996db, at 88bd59cf), make_report returned capture_complete true and verify_partition returned verified true while required source one.c had no unit in report[\"units\"]. This happened in three journal edits (a24, a25, a26). In two more (a12, a22), one.c's unit carried IR whose file matched its record, but the IR was not one.c's. Every one of these behaves the same on 3d43ce75 (c0b02c32), so none of them is a way around the new refusal block in partition_units. I found no way around that block. In Part 1, and on every other attempt that left a keyed unit without \"ir\", head refuses where a68531d2 (3e4141c4) admits the unit with capture_complete true and verified true. One regression matters for the pin move in this branch (3d43ce75 -> 142996db). It came in at 3e4141c4 and is still in head. A keyless, no-\"ir\" stub unit that reuses the id of a contributing unit, placed in an added event file, lets that contributing unit be classed host_build_tool. Head then verifies it; 3d43ce75 refuses. The real inventory builders for libc, cpython, rust, lua and others use non_lowering_units. \"Required\" here means the pre-edit recipe and inventory: one.c and two.cpp.",
+          "not_done": [
+            "Did not check whether the rust recipes' glob floors ('compiler/rustc_driver*/src/lib.rs') are backed by exact inventories; I read only libc/build_inventory.py.",
+            "Non-string 'representation' values on a unit that keeps 'ir' were covered by code reading only (make_report raises 'unsupported producer representation' for anything outside {None,'llvm'}); not run.",
+            "No mixed-schema (clang_assembly_capture) recipes were tested, as the task scope excludes them.",
+            "Did not test whether a32 reproduces against a real recipe inventory (libc, cpython, etc.); I tested only the fixture's omit-cold mode."
+          ],
+          "findings": [
+            {
+              "title": "Head (and 3e4141c4) classes a contributing unit as non-lowering via a keyless duplicate-id stub; 3d43ce75 refuses",
+              "severity_reported": "major",
+              "claim": "Since 3e4141c4, partition_units resolves each unit's owning event with `owners = {unit[\"id\"]: event for event in events for unit in event.get(\"units\", []) if unit[\"id\"] in known}`. Any unit object with a known id, including a keyless no-'ir' stub in an added event, overrides the real owner (last event wins). A non_lowering_units source-selector rule then checks runtime-output membership against the stub's event. This branch moves the pins from 3d43ce75 to 142996db, so it brings this regression into the pinned worker. The new refusal block does not catch it, because the stub carries none of the keys that captured_producer_unit looks for.",
+              "evidence": "results/detail-88bd59cf-a32.json: capture_complete True, non_lowering [['1fcc67cb...:0','host_build_tool','configure-probe']], extra.c's invocation in contributing_invocation_ids = True, verify_rebuilt_report {'verified': True}. results/detail-c0b02c32-a32.json: refused 'excluded unit contributes to a declared runtime output'. Control a33 (same added event, units=[]) is refused on all three. Real inventory builders for libc, cpython, rust, lua and others use non_lowering_units.",
+              "verification": {
+                "performed": true,
+                "refuted": true,
+                "severity_after_verification": "note",
+                "reasoning": "The mechanism is real and I reproduced it. It does not come from this change, and the change does not make it worse, so the finding is refuted as a merge finding.\n\n1) Reproduction. In my own scratch tree I extracted the three worker revisions, each next to its own registry, and re-ran the a31, a32 and a33 cases with a byte-identical copy of the reporter's driver. That driver runs a real NativeCaptureTests capture with the host clang in omit-cold mode.\n- At 3e4141c4 and at 88bd59cf, the a32 owner stub turns a capture whose baseline is incomplete into capture_complete=True with issues=[], and verify_partition returns verified=True.\n- At c0b02c32 (3d43ce75), a32 stays refused with 'excluded unit contributes to a declared runtime output'.\n- The a33 control (same added event, units=[]) and the a31 control are refused at all three revisions.\n- By direct reading, the head's partition_units builds `owners = {unit[\"id\"]: event for event in events for unit in event.get(\"units\", []) if unit[\"id\"] in known}`, where 3d43 filtered on `if \"ir\" in unit`. The source-selector branch and the contributing_invocation_ids check both use owners[unit_id]. captured_producer_unit (88bd59cf line 3315) keys only on ir, representation, configured_assembly or capture_policy, so a stub stripped of 'ir' is not counted by the new refusal block.\n\n2) The defect is already on master. 3e4141c4 is an ancestor of the base b125854a. scripts/ocore_runtime_capture.py at b125854a hashes to a68531d2, the same file as 3e4141c4, and its owners line (line 4574) is identical. The branch's only change to the worker is the added refusal block. It neither introduces nor removes the owners resolution. My 3e4141c4 run is therefore a run of master's own worker, and it gives the same result as the head.\n\n3) The pin moves do not widen exposure.\n- In ci.yml, the change only updates SOURCE_SHA256 test-source hashes for the capture62 job. Master's pin (3d43ce75) no longer matched master's actual file (a68531d2), which is why the pins needed repair. That pin does not admit a worker for any production capture.\n- tools/ocore-runtime/libc/build_inventory.py adds 142996db to WORKER_SHAS. But the libc inventory emits `\"non_lowering_units\": []` (build_inventory.py:277), so the source-selector rule loop that this attack needs never runs for libc.\n- cpython is the in-tree builder that actually emits source-selector exclusions (cpython/build_inventory.py:128-134). It does not pin a worker hash at all, so on master it already runs against the a68531d2 worker. The branch does not change that.\n- The claim that rust and lua 'use non_lowering_units' is misleading. rust/build_inventory.py:739 and lua/build_inventory.py:223 emit empty lists.\n- The head's partial guard (the refusal block) is a strict addition. The finding shows a hole it does not cover, not a regression it causes.\n\nThis is a genuine pre-existing weakness in master's partition_units and should be tracked as a separate issue. The suggested fix is reasonable: require exactly one owning event per carried unit id, whatever keys the unit has. It is not a defect introduced or worsened by repair-capture-pins."
+              },
+              "resolution": "Fixed, although it predates this branch: the branch would have pinned it. partition_units now refuses any reuse of a carried unit id and takes owners only from carried units. Guarded by test_added_event_reusing_a_unit_id_cannot_take_over_its_owner and the keyless case of test_journal_unit_reusing_a_carried_unit_id_is_refused."
+            },
+            {
+              "title": "session.json rewrite inside the capture directory yields verified capture with a required source missing (all revisions)",
+              "severity_reported": "major",
+              "claim": "verify_report takes the 'original' recipe from session['manifest']['path'] and the inventory from session['inventory_artifact'], both of which are in session.json under the capture directory. Re-pointing them to forged copies placed in the capture directory removes a requirement, and both make_report and verify_partition then accept a capture in which one.c has no unit. This is not specific to the change under review.",
+              "evidence": "Attempt a24 on all three revisions: capture_complete true, unit_roles_complete true, failed_required_units [], one.c has no unit in report['units'], verify_partition {'verified': True}.",
+              "verification": {
+                "performed": true,
+                "refuted": true,
+                "severity_after_verification": "not_a_finding",
+                "reasoning": "Reading the code, the weakness looks real: the verifier trusts a recipe path and an inventory path that it reads from the same session.json an attacker would rewrite. But it is pre-existing, and the change does not touch it or make it worse. The finding says so itself (\"This is not specific to the change under review\"). Under the review rule, pre-existing behaviour that the change does not worsen counts as refuted.\n\nHow verify_report works at head 88bd59cf, scripts/ocore_runtime_capture.py:\n- It loads `session = read_json(directory / \"session.json\")`. `directory` is derived from the report's unit paths.\n- Line 5390 reads the original recipe from `Path(session[\"manifest\"][\"path\"])`.\n- Lines 5394-5397 only check that recipe against `session[\"recipe\"]` and `session[\"manifest\"]`, which come from the same journal.\n- Lines 5398-5402 take the inventory from `session[\"inventory_artifact\"]` and check it only against itself and `session[\"inventory_path\"]`.\n- verify_worker (lines 252-279) binds only the worker sha256 the caller supplies, the registry snapshot (against REGISTERED_PRODUCER_REGISTRY_SHA256), the Python interpreter and the wrappers. Nothing caller-supplied binds session.json, the manifest or the inventory.\n- So a journal rewrite that is consistent with itself, pointing at a forged recipe and inventory, is not detected by these checks.\n- The reported line, 5358, is slightly off: verify_report begins at 5363 and the relevant reads are at 5390 and 5398.\n\nWhy this is not attributable to the change:\n- `git diff b125854a 88bd59cf -- scripts/ocore_runtime_capture.py` has one hunk: about 20 added lines in partition_units (line ~4569). They add a refusal for journal producer units the report does not carry, mark the affected requirements incomplete, and append an issue.\n- That hunk only adds refusals and never trusts more journal data. It does not touch verify_report, verify_worker or how the manifest and inventory are sourced.\n- I extracted the verify_report function body from c0b02c32, 3e4141c4, b125854a and 88bd59cf. It is byte-identical in all four (sha256 e0274ee9...). The reviewer's own attempt (a24) also shows the same result on all three worker revisions.\n- The held-mixed path already anchors its inventory to caller pins (line 5178, `pins[\"inventory\"]`). Extending the same caller-pin approach to verify_report is reasonable follow-up hardening, separate from this branch.\n\nWhat I did not do: I did not re-run the a24 forgery myself. I confirmed it by reading the code, and confirmed that it is pre-existing by comparing the function across revisions."
+              },
+              "resolution": "Not changed here: it is the same in every revision, including the last pinned one. Recorded in the README under weaknesses present in every revision."
+            },
+            {
+              "title": "IR is not bound to the unit's source; a cloned or hand-written .ll verifies for one.c (all revisions)",
+              "severity_reported": "major",
+              "claim": "make_report checks only that ir_info(unit['ir']['path']) equals the unit's own 'ir' record. A unit labelled source one.c can carry two.cpp's IR or a hand-written module and still be counted, made a lowering unit and verified. This is not specific to the change under review.",
+              "evidence": "a12 (clone of two.cpp's unit, id 'forged:0', source=one.c) and a22 (hand-written capture/units/forged/unit-0.ll): verify_partition {'verified': True} on all three; independent predicate one.c unit_with_original_ir_record=False.",
+              "verification": {
+                "performed": false,
+                "note": "not sent to a verifier: at most two serious findings per reviewer were verified"
+              },
+              "resolution": "Not changed here: it is the same in every revision, including the last pinned one. Recorded in the README under weaknesses present in every revision."
+            },
+            {
+              "title": "Glob requirements in both recipe and inventory let one source lose its unit silently (all revisions)",
+              "severity_reported": "minor",
+              "claim": "check_requirements needs only at least one unit matching the glob. When recipe and inventory both use a glob, removing a unit or its 'ir' (with no new key) still verifies. The real libc inventories are exact per source, so they correspond to a29, which is refused.",
+              "evidence": "a25/a26 (glob-both setup): capture_complete true, verified True on all three, with no one.c unit. a27 (with a representation key): head refuses, while 3d43 and a685 verify.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Not changed here: it is the same in every revision, including the last pinned one. Recorded in the README under weaknesses present in every revision."
+            },
+            {
+              "title": "Head raises uncaught exceptions on malformed ids where 3d43ce75 returns an incomplete report",
+              "severity_reported": "minor",
+              "claim": "An unhashable id makes the new block raise TypeError. A missing id raises KeyError in check_requirements (with a key) or in owners (without). These fail closed, but as crashes rather than CaptureError issues.",
+              "evidence": "a02: head \"TypeError: cannot use 'list' as a dict key\" at partition_units:4578; a04: KeyError 'id' at check_requirements:3974; a05: KeyError 'id' at partition_units:4594; 3d43 returns capture_complete false with required-unit issues for all three.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Left as found: it fails closed. Recorded in the README under 'Left as found'."
+            },
+            {
+              "title": "failed_required_units lists inventory items that have no issue line",
+              "severity_reported": "note",
+              "claim": "When the new block sets an inventory requirement's complete=False after issues have been collected, only recipe items are re-reported. failed_required_units lists 'all-c' but the issues list has no 'required unit incomplete: all-c'. capture_complete is still false because the refusal issue is present.",
+              "evidence": "Head p1_repr_llvm: failed ['c','all-c'], issues ['1 journal producer units are not carried ...: <one.c unit>', 'required unit incomplete: c (one.c)'].",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Fixed: each requirement the refusal marks incomplete is now named in the issues, and the journal tests assert that the two lists agree."
+            }
+          ]
+        },
+        {
+          "task": "Decide whether the refusal can fire, or change any result, for a journal the worker itself writes, by reading every place that writes units and by running the suites.",
+          "verdict": "no_objection",
+          "summary": "I checked this by reading the code and by running it. The new block in partition_units (88bd59cf, lines 4569-4588) cannot fire on any journal the worker writes itself, in any flow the worker supports.\n\nReading: make_report passes partition_units every event unit when the recipe selects clang_assembly_capture (schema v2). Otherwise (schema v1) it passes only units that carry \"ir\". In v2 the units passed in are a superset of the presented units, so carried >= presented for every id and the block can never fire, whatever the journal holds. In v1 it fires only for a unit that has no \"ir\" but has \"representation\", \"configured_assembly\" or capture_policy == clang-identity-assembly-v1. The worker writes such units in exactly two places, reconstruct_identity_assembly_unit at line 3885 and retain_identity_assembly_refusal_units at line 3401. Both are guarded by \"clang_assembly_capture is not None\" (lines 3882 and 3404), the same condition capture_report_schema uses (line 3326), so they occur only in v2. Every other unit the worker writes either carries \"ir\" (clang replay, rustc replay, and Rust embedded CGUs under rust-embedded-bc-v1) or presents no producer key (a failed clang replay). Precompiled-header (PCH), query, native-tool and native-failure invocations write no units.\n\nRunning: all eight required suites pass on the branch head, rust_cgu included once I supplied its four variables myself. An instrumented copy of the worker recorded every partition_units call during the suites: 78 calls from test_capture.py and 3 from the held-mixed suite. The block fired 10 times, all on journals that the two new tamper tests edited by hand. On the 68 untampered calls it never fired. Output differed from 3e4141c4 only on those 10 tampered calls.\n\nReal captures driven by the unmodified head worker covered:\n- v1 C, C++, stdin, PCH and a failing compile\n- a v1 rustc replay\n- a v2 identity-assembly unit that is complete (capture_complete true, report complete)\n- a v2 refusal unit (refusal_row true)\n- a mixed v2 capture with assembly and C units\n- assembly sources under a recipe without the policy\n- the real three-crate cargo workspace under the embedded policy\n\nrefused was [] in every one. make_report with the 3e4141c4 partition and with the head partition gave identical results on every directory except the real cargo journal, where make_report was not run (its session.json has no coverage section); a direct partition_units comparison there was also identical.\n\nOn the held-mixed suite's inputs the two revisions give identical partition_units results and identical mutated `required`: 3 cases, 0 differences. Only that one file calls partition_units directly, not the two the task names.\n\nCrash paths add no new failure that the old code did not already have:\n- A non-string id that is None or an int, on a no-ir unit, now gets a \"not carried\" issue in v1. That fails closed. The old code ignored such a unit or crashed in sorted(lowering).\n- A list or dict id, or a missing id, crashes in both revisions with the same exception type, exit code 1, and report.json not rewritten. Only the raising line moves: head line 4578 instead of the `owners` line (4574 in 3e4141c4) or the `lowering` line (4572).\n\nNet effect: the block changes results only for hand-edited v1 journals, and in v2 it is dead code.",
+          "not_done": [
+            "CI's exact setup for the rust_cgu suite (its prepared frontends and the full CI LLVM profile) was not reproduced. I supplied the four variables myself: rustup's 1.97.1 rustc and cargo, and LLVM 22.1.6 bin extracted from <scratch>/tools/LLVM-22.1.6-Linux-X64.tar.xz. With those, all 21 tests passed.",
+            "make_report was not run on the real cargo/embedded-CGU journal, because its session.json (written by the test) has no recipe coverage. Only the block predicate and a direct partition_units comparison of old and head were run on it, and both were clean.",
+            "A failed clang replay (native compile succeeds, replay fails) was not reproduced in my own capture. It was observed only in one existing test_capture.py case through the probe, where it did not fire and old and new were identical.",
+            "tests.test_ocore_runtime_capture_assembly_action could not run against the instrumented worker copy because of its sha pin. It passed 33/33 on the unmodified head.",
+            "tests.test_prepare_ci_llvm_profile and cargo builds were not run, per the instructions.",
+            "My scratch worktree <scratch>/honest/tree (restored to 88bd59cf, clean) and the run directories under review-131/honest/runs were left in place. <tmp> was removed."
+          ],
+          "findings": [
+            {
+              "title": "The new block never fires on journals the worker writes",
+              "severity_reported": "note",
+              "claim": "No unit the worker writes, in any flow, can make the block fire. It only adds an issue for journals edited after capture, and only in the v1 schema.",
+              "evidence": "Reading: identity-assembly units (the only producer units without ir) are written only under clang_assembly_capture (lines 3882 and 3404), which is the same condition that selects v2, where make_report carries every unit (line 4812). Running: 68 untampered partition_units calls in test_capture.py and 7 real capture directories (including complete and refusal identity-assembly units and the real cargo embedded-CGU workspace) all gave refused []. All 10 firings came from the two new tamper tests.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Accepted. The same argument was extended to the second refusal; its re-check is round 2."
+            },
+            {
+              "title": "In the v2 (mixed) schema the block is dead code",
+              "severity_reported": "note",
+              "claim": "Under v2, make_report passes every event unit to partition_units, so carried >= presented holds for every id whatever the journal holds. The refusal can never trigger for mixed captures, including tampered ones.",
+              "evidence": "make_report line 4812: units includes every event unit when capture_report_schema(recipe) == MIXED_REPORT_SCHEMA. Crash-path runs in v2 showed no refusal issue in any case.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Accepted, and stated in the README."
+            },
+            {
+              "title": "Malformed ids: no new crash; int/None ids now fail closed instead of crashing",
+              "severity_reported": "note",
+              "claim": "List or dict ids and missing ids crash in both revisions with the same exception type and CLI outcome (exit 1, report.json not rewritten); only the raising line moves earlier. A None or int id on a v1 no-ir producer unit, which crashed or was silently ignored before, now yields a report with a 'not carried' issue and capture_complete False.",
+              "evidence": "CLI tracebacks: 3e4141c4 'line 4574, in partition_units' vs head 'line 4578, in partition_units', both 'TypeError: cannot use 'list' as a dict key', report_rewritten false. Direct call: old 'TypeError at line 4664 sorted(lowering)' vs head 'ok complete=False issues=[... not carried ...: 7]'.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Accepted. The exceptions that remain are recorded in the README under 'Left as found'."
+            },
+            {
+              "title": "The task names two suites that call partition_units directly; only one exists",
+              "severity_reported": "note",
+              "claim": "Only tests/test_ocore_held_mixed_capture_verifier.py calls partition_units directly (3 calls). Its results and mutated `required` are identical between 3e4141c4 and the head.",
+              "evidence": "git grep -ln partition_units lists only that test file besides docs, evidence and the worker. compare_held_all.py: 'partition_units calls 3 differences 0'.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Accepted: the review task named two suites in error; one exists."
+            }
+          ]
+        },
+        {
+          "task": "Check every pin, search for missed pins, judge the harness change, verify the commit messages' claims independently, and look for overstatement in the packet.",
+          "verdict": "objection",
+          "summary": "I reviewed b125854a..88bd59cf (commits 9edba90c, 08cd0918, 8acb1124, 88bd59cf), leaving out the logic of the new partition_units block. All work was in a private worktree at <scratch>/pins/tree. The read-only worktree is still at 88bd59cf and its status is unchanged.\n\n(a) Every edited digest and byte count matches the files at 88bd59cf.\n(b) No other live check pins the identity of the old or new worker, registry or helper and was left stale by this change. a68531d2a5061bd6 appears only under evidence/ocore-capture-worker-review-20261201.\n(c) The 33 controls still catch what they caught before, and they fail closed on any byte change. They only show that the identity hooks stay inert. Several identity-route mutations, and inverting the importer-refusal condition, are noticed by no CI suite.\n(d) Claims in 08cd0918:\n- Confirmed by my own AST closure tool: native_archive_members and everything it reaches are unchanged, and the musl recipes select no assembly policy.\n- False as worded: \"the worker's imports and module-level statements are unchanged\". Imports are identical, but six literal constants were added and REGISTERED_PRODUCER_REGISTRY_SHA256 changed.\n(f) The workflow parses and its validators pass. No exact-count gate is affected. The three Contract-surfaces steps, the all62 step and the edited 4-module CI line all pass in a minimal environment.\n- 8acb1124 says the held-mixed suite \"also guards the journal refusal\". It does not: the suite passes 16/16 on the worker without the refusal.\n(g) The packet's experiments and structure files reproduce exactly. A few sentences in the packet are inaccurate or overstated; they are listed in the findings.\n\nVerdict: objection, for the two false commit-message sentences. No pin or gate is broken.",
+          "not_done": [
+            "Did not rerun 'cargo +1.97.1 test --locked --package o-lang --bin olangc' (401 tests in validation.json); no cargo build was run.",
+            "render_docs.py check could not be reproduced: 'html-exports: [Errno 2] No such file or directory: 'marked''. The change adds no paired .md/.html.",
+            "Did not run tests/test_ocore_runtime_capture_rust_cgu.py with its CI-prepared toolchain variables, or tests.test_prepare_ci_llvm_profile (excluded by instruction).",
+            "Nothing ran on GitHub CI, AArch64 or RV64. The all62 step ran once (attempt 1) on the x86-64 host with Python 3.14.4, not the CI runner's Python.",
+            "Minimal-environment caveat: every 'env -i' run also set HOME and TMPDIR. The Rust-dependent runs used PATH=<home>/.cargo/bin:/usr/bin:/bin with HOME=<home> and RUSTUP_TOOLCHAIN=1.97.1. The 47-test and 94-test lines were also run with PATH=/usr/bin:/bin only.",
+            "Did not review the logic of the new partition_units block (out of scope). I only mutated it once, to test the 8acb1124 claim.",
+            "The private worktree <scratch>/pins/tree (detached at 88bd59cf, clean apart from target/ci-capture-native62 and other target/ output) and the scratch files in <scratch>/pins/ were left in place. <tmp> was removed."
+          ],
+          "findings": [
+            {
+              "title": "Commit 08cd0918 says the worker's module-level statements are unchanged; they changed",
+              "severity_reported": "major",
+              "claim": "The commit message says 'the worker's imports and module-level statements are unchanged' since the last pinned revision. That is false. Imports are unchanged, but module-level assignments were added and one was changed.",
+              "evidence": "My AST diff of c0b02c32 against 88bd59cf: 'imports equal: True'. There are 40 module-level statements in c0b02c32 and 46 at head. Added: MIXED_REPORT_SCHEMA, IDENTITY_ASSEMBLY_POLICY, IDENTITY_ASSEMBLY_FORMAT, HELD_MIXED_CONTEXT_SCHEMA, HELD_MIXED_VERIFICATION_SCHEMA, _HELD_MIXED_ROLES. Changed: REGISTERED_PRODUCER_REGISTRY_SHA256 from 62d74350\u2026 to abc0b506\u2026. All are plain literal Name assignments, so there is no new import-time effect on build_inventory.py; only the sentence is wrong. The README's narrower wording ('besides imports, constants and definitions') is accurate.",
+              "verification": {
+                "performed": true,
+                "refuted": false,
+                "severity_after_verification": "minor",
+                "reasoning": "I reproduced the finding. The worker that 08cd0918 pins (sha256 142996db\u2026, the same bytes at 9edba90c, 08cd0918 and 88bd59cf) differs from the last pinned worker c0b02c32 (3d43ce75\u2026) at module level. Imports are identical. Six module-level literal assignments were added, and REGISTERED_PRODUCER_REGISTRY_SHA256 changed. That makes the commit message's sentence \"the worker's imports and module-level statements are unchanged\" false as written.\n\nThe reviewer's mitigation is also right. Every added or changed statement is a plain string or tuple literal assigned to a name. None adds an import-time effect. build_inventory.py only calls worker[\"native_archive_members\"], so the musl helper's behaviour is not affected. The evidence README at 88bd59cf (line 38) already uses the accurate, narrower wording (\"The only module-level statements besides imports, ...\").\n\nSo the defect is an inaccurate claim in commit history, with no effect on code. It still matters in this repository: AGENTS.md requires accurate evidence statements, and once the branch is fast-forwarded to master the message cannot be changed. It should be reworded before merge. Because it changes no behaviour, I rate it minor rather than major."
+              },
+              "resolution": "Corrected before merge by rewriting the unmerged history: the pins commit now says imports are unchanged, six literal constants were added and the registry digest constant changed."
+            },
+            {
+              "title": "Commit 8acb1124 says the held-mixed suite guards the journal refusal; it does not detect its removal",
+              "severity_reported": "major",
+              "claim": "The message says 'The held mixed-capture suite calls partition_units directly, so it also guards the journal refusal added two commits earlier.' The suite still passes when the refusal is absent.",
+              "evidence": "Head tests with the 3e4141c4 worker (sha a68531d2a5061bd6, no refusal) give 'tests.test_ocore_held_mixed_capture_verifier: Ran 16 tests ... OK'. Only an over-triggering mutation is caught: 'count >= carried' gives FAILED (failures=2), test_genuine_partition_contributing_probe_refusal_is_retained and test_genuine_partition_positive_projects_unit_id_and_hashed_evidence. The refusal itself is guarded only by the two new tests in tools/ocore-runtime/test_capture.py, which fail 5 times on a68531d2.",
+              "verification": {
+                "performed": true,
+                "refuted": false,
+                "severity_after_verification": "minor",
+                "reasoning": "I reproduced the finding. In commit 8acb1124 the message says: \"The held mixed-capture suite calls partition_units directly, so it also guards the journal refusal added two commits earlier.\" The suite does call partition_units (tests/test_ocore_held_mixed_capture_verifier.py line 180). It loads the worker from the tree's own scripts/ocore_runtime_capture.py (lines 14-19). But none of its 16 tests detects the refusal going missing. I checked this two ways. First, with the actual 3e4141c4 worker, which has no refusal. Second, with the head worker with the refusal turned off (`refused=[]` placed before the `if refused:` block that 9edba90c adds at about line 4579 of scripts/ocore_runtime_capture.py). The suite passes in both cases. The suite only catches the refusal firing when it should not: changing `count > carried` to `count >= carried` fails 2 tests. So the suite checks that the refusal does not fire on legitimate mixed journals. The refusal itself is guarded by tools/ocore-runtime/test_capture.py, which CI also runs and which fails against the 3e4141c4 worker. The commit message therefore overstates what the suite guards. The code and the CI coverage of the refusal are sound. Only the description of the evidence is wrong. AGENTS.md asks for accurate evidence claims, so the message should be corrected. But no code defect exists and the refusal is still guarded in CI, so I rate this minor, not major."
+              },
+              "resolution": "Corrected before merge: the commit now says the suites check that the refusals do not fire on legitimate mixed journals, and that the tests in test_capture.py guard the refusals."
+            },
+            {
+              "title": "Comment above WORKER_SHAS calls 142996db independently reviewed before its review",
+              "severity_reported": "minor",
+              "claim": "The unedited first sentence of the comment, 'Independently reviewed exact worker revisions', now covers 142996db. The packet says that revision's review was pending when it was committed.",
+              "evidence": "validation.json independent_review.of_the_refusal_tests_and_pins says 'pending'. The README says 'had not been checked by a separate reviewer'. WORKER_SHAS at line 36 contains 142996db\u2026.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "The first-round worker 142996db is no longer pinned anywhere. The comment now applies to the worker with both refusals, whose review is round 2."
+            },
+            {
+              "title": "The 33 controls show only that the identity hooks stay inert",
+              "severity_reported": "minor",
+              "claim": "The README says the 33 controls 'now assert' that _identity_before returns nothing and _identity_after returns at once. They assert only that no identity context or event record is created. Wiring and gating mutations are not detected, and no CI suite exercises the selected-policy route of identity_assembly_policy, _identity_before or _identity_after.",
+              "evidence": "Each mutation below had its digest and size recomputed in a private copy of the test. M4 (delete the _identity_after call), M5 (call _identity_before for every kind), M6 (policy always None), M8 (policy read from the wrong key) and M10 (statement added after the try) each give 'Ran 33 tests ... OK'. M4, M5, M6 and M8 also give 31 OK for the identity suite and 16 OK for the held-mixed suite. M9 (identity_assembly_policy always raises) passes all 47 new tests. M1 is caught by KeyError and NameError paths, not by the new assertIsNone checks.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "README wording narrowed. The controls now also check that both hooks are called once and that the after hook receives no context and the recorded status; deleting the after-hook call or passing it a wrong status now fails them. What they still do not cover is stated in the README."
+            },
+            {
+              "title": "No test guards the condition on the assembly importer refusal",
+              "severity_reported": "minor",
+              "claim": "The comment and README say the musl recipes keep their importer refusal. That is true by code reading, but no CI suite checks the condition: the harness only checks that the message text exists.",
+              "evidence": "Inverting the condition at line 3882 ('is None' to 'is not None') leaves these passing: assembly_action 33 OK, stdin 14 OK, identity 31 OK, held_mixed 16 OK, tools/ocore-runtime/test_capture.py 49 OK. git grep shows the message only at tests/test_ocore_runtime_capture_assembly_action.py:82, a substring presence check.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Added test_assembly_source_keeps_the_importer_refusal_without_an_assembly_policy. Inverting the condition fails it."
+            },
+            {
+              "title": "README miscounts changed definitions and diff hunks",
+              "severity_reported": "minor",
+              "claim": "The README says 'Nine top-level definitions changed' and 'Every hunk ... (22 hunks)'. The nine are eight functions and one constant, and the diff has 24 hunks.",
+              "evidence": "compare_workers 'changed' lists REGISTERED_PRODUCER_REGISTRY_SHA256 plus eight functions. 'git diff c0b02c32 3e4141c4 -- scripts/ocore_runtime_capture.py | grep -c ^@@' gives 24 under the default, patience, histogram and minimal algorithms, 19 with -U5 and 18 with -U10. I found no setting that gives 22.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Corrected: eight functions and one constant changed; 24 hunks in the default diff."
+            },
+            {
+              "title": "README description of the two unmoved stale tests is incomplete",
+              "severity_reported": "note",
+              "claim": "The README says these tests 'pin other, older bytes'. Both also pin registry 62d74350, the same registry this change repinned elsewhere. Both were already failing before 3e4141c4 because of other stale pins.",
+              "evidence": "test_ocore_general_order_bridge.py:108 pins general_source_order_join.py 87476f09; the actual file has been 74db34b7 at c0b02c32, b125854a and 88bd59cf. Its line 112 pins registry 62d74350. test_ocore_rust_native_byte_edges.py:8 pins worker 03956b10/167292 and registry 62d74350; I ran it and all 15 fail. Neither appears in any .github workflow.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Corrected: both tests were added already pinned to bytes no committed revision has, and also pin the earlier registry."
+            },
+            {
+              "title": "compare_workers.py can report no change when module-level code changed",
+              "severity_reported": "note",
+              "claim": "The packet's comparison misses assignments to non-Name targets, tuple rebinding of names the helper reaches, side effects in class bodies, and helper uses other than worker[\"\u2026\"]. Its 'other_module_level_statements_identical' excludes Assign nodes altogether.",
+              "evidence": "On a head-worker copy with module-level os.environ['OCORE_INJECTED']='1', native_archive_members.__defaults__=None, 'CaptureError, _shadow = RuntimeError, 0' and a class body that writes a file, it reported changed [], imports_identical true, other_module_level_statements_identical true, helper_reach_same_set true and helper_reach_changed_or_added []. These patterns are absent from the real change; my own full module-level listing and closure tool confirm that.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "compare_workers.py now compares every module-level statement, lists code that runs when a definition executes, prints the helper's other mentions of the worker, and states its limits."
+            },
+            {
+              "title": "The claim of independent authorship of the 3e4141c4 review cannot be checked from the repository",
+              "severity_reported": "note",
+              "claim": "The packet says the review of 3e4141c4 was 'made here, by someone other than that change's author'. The repository cannot confirm or refute this.",
+              "evidence": "git log shows author 'Lee Daghlar Ostadi' on 3e4141c4 and on all four branch commits.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "The README now states which working sessions wrote and reviewed what, and that the repository history cannot show it."
+            }
+          ]
+        },
+        {
+          "task": "Read the whole worker change in 3e4141c4 again for any other behavior, without the assembly policy, that admits what the earlier revision refused.",
+          "verdict": "objection",
+          "summary": "I found one other admission, and it is still present at the branch head (88bd59cf). For a recipe without `clang_assembly_capture`, 3e4141c4 changed how `partition_units` picks each unit's owning event. It now takes owners from every journal unit whose id the report carries, where c0b02c32 used only units with IR, and the last event in filename order wins. So a journal event added after capture can reuse a carried unit's id without IR and without any of the four new keys. That event becomes the unit's \"owner\", and the check that refuses an excluded unit which contributes to a declared runtime output then looks at the wrong event. I reproduced this end to end with the repository's real-frontend fixture in mode `omit-cold`: c0b02c32 refuses it, while 3e4141c4 and 88bd59cf rebuild a complete report and `verify_partition` returns `verified: true`. The branch's refusal does not catch it, because it counts only units that carry IR or one of the new keys. The branch's id-reuse test uses only a keyed unit. Precondition: someone has to change the journal after capture, the same kind of precondition as the known finding.\n\nThe other changes I tested are stricter than c0b02c32, or fail where it failed, or only change diagnostics. One change affects the original build action. If `session.json` has no `recipe` key, `_identity_before` raises `KeyError` before `subprocess.run` for every clang call, so the original compile never runs and the wrapper exits 1 with a traceback. c0b02c32 ran that compile. `capture()` always writes a validated recipe, so this needs an edited session. With a well-formed session, the arguments, environment and stdin of the original compile were identical across all three revisions. Of the 11 README rows, 5 are confirmed, 4 incomplete and 2 wrong.",
+          "not_done": [
+            "I did not run the repository's own test suites (test_capture.py, the identity-assembly and held-mixed suites, the 33 assembly-action controls, the 62-fixture CI step, olangc unit tests). The README's 'What was run' table was not re-verified.",
+            "No cargo build; olangc's consumption of the admitted owner-swap receipt was only read in source, not executed.",
+            "Recipes that select clang_assembly_capture (and verify-mixed-report on a real v2 journal) were not exercised beyond confirming that v1 captures are refused.",
+            "Rust (rustc) capture paths were not driven end to end; the changed code is gated on kind == 'clang' or on the policy.",
+            "Everything ran on one x86-64 host with clang 21.1.8 and Python 3.14; nothing ran on AArch64 or RV64.",
+            "The README's 'What was read' structural claims (compare_workers.py output, nine changed definitions, the musl helper) were not re-verified."
+          ],
+          "findings": [
+            {
+              "title": "Owner reassignment in partition_units admits an excluded unit that contributes to a runtime output (still present at 88bd59cf)",
+              "severity_reported": "major",
+              "claim": "Since 3e4141c4, owners = {unit['id']: event for event in events for unit in event.get('units', []) if unit['id'] in known}. A later-sorting journal event that reuses a carried unit's id, with no IR and no new key, replaces the real owner. The non-lowering checks (owners[unit_id]['id'] in membership['contributing_invocation_ids'] and step_for(owners[unit_id])) then look at the fake event. A unit linked into a declared runtime output gets accepted as host_build_tool. The branch refusal counts only captured_producer_unit units, so a plain duplicate passes.",
+              "evidence": "e2e_owner.py, mode omit-cold. c0b02c32: rebuilt issues ['1 captured LLVM units have no explicit lowering/non-lowering role', 'unit role inventory: configure-probe: excluded unit contributes to a declared runtime output: <X>'], verify_partition refused. 88bd59cf (and 3e4141c4): rebuilt capture_complete=true, issues=[], verify_partition {verified: true, non_lowering_is_X: true}. Controls: fake event sorted first gives a refusal; a fresh id gives a refusal; the keyed variant is refused at 88bd59cf. Precondition: the journal is changed after capture.",
+              "verification": {
+                "performed": true,
+                "refuted": true,
+                "severity_after_verification": "note",
+                "reasoning": "The finding does not reproduce as a defect of this change. It describes behaviour that already exists on the base. The cited line is `owners = {unit[\"id\"]: event for event in events for unit in event.get(\"units\", []) if unit[\"id\"] in known}` (88bd59cf scripts/ocore_runtime_capture.py:4591). The branch does not touch it: the same line appears verbatim on origin/master b125854a at line 4574. The finding itself says it was introduced in 3e4141c4, and `git merge-base --is-ancestor 3e4141c4 b125854a` confirms that commit is already on master.\n\nThe branch's whole change to scripts/ocore_runtime_capture.py is one additive hunk of 20 lines, inserted before the owners computation (diff @@ -4566,6 +4566,26 @@). The hunk only does three things: it counts carried and presented `captured_producer_unit` ids, it appends an issue, and it strips refused ids from `required[*].captured_unit_ids` while setting `complete=False`. It never changes `owners`, `known`, `step_for`, or the non_lowering rule checks. It can only add issues and narrow the lowering set. So any journal that 88bd59cf accepts is also accepted by master b125854a: the unkeyed duplicate-id owner override passes on master exactly as it does on the branch.\n\nThe branch's refusal does not cover this separate pre-existing hole. That makes the fix incomplete, not a regression. It is worth tracking as a follow-up (for example, refuse any journal unit id that occurs more than once, whatever keys it has), but it is not a reason to block this merge.\n\nI did not re-run e2e_owner.py; this conclusion comes from direct reading of the code and the diff. The finding's own evidence says 3e4141c4 behaves the same as 88bd59cf, which is consistent with this."
+              },
+              "resolution": "Fixed, although it predates this branch: the branch would have pinned it. partition_units now refuses any reuse of a carried unit id and takes owners only from carried units. Guarded by test_added_event_reusing_a_unit_id_cannot_take_over_its_owner and the keyless case of test_journal_unit_reusing_a_carried_unit_id_is_refused."
+            },
+            {
+              "title": "_identity_before can prevent the original compile for a recipe without the policy",
+              "severity_reported": "minor",
+              "claim": "For every clang invocation, _identity_before reads session['recipe'] before the original subprocess.run, outside the error handling that protects the native action. If session.json has no 'recipe', or has a non-dict recipe, the original compile or link is never executed. The wrapper exits 1 with a traceback (event exit_code 127), and _assembly_capture_only_after is skipped. c0b02c32 did not read session['recipe'] on the clang path before the native run (toolchain=null already crashed in verify_worker in c0b02c32).",
+              "evidence": "recipe_missing_c: c0b02c32 rc=0, object made, 2 stub calls; 3e4141c4 and 88bd59cf rc=1, no object, 0 stub calls, 'KeyError: 'recipe'' at line 3202. capture() always writes the validated recipe, so this needs an edited session. With a well-formed session, argv, env and stdin of the original call were identical across all revisions (.c, stdin, .s, --no-default-config, -xassembler, -xnone).",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Left as found: it fails closed. Recorded in the README under 'Left as found'."
+            },
+            {
+              "title": "Branch id-reuse test and README claim cover only keyed duplicates",
+              "severity_reported": "minor",
+              "claim": "test_journal_unit_reusing_a_carried_unit_id_is_refused appends a duplicate with representation='llvm' only, in a journal without non-lowering rules. The README says the branch 'refuses a journal in which two units share an id', which does not hold for a duplicate without the keys.",
+              "evidence": "Branch test source; synthetic dup_plain_noir_after at 88bd59cf gives complete=true, issues=[]; e2e plain variant verified=true.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Fixed: the id-reuse test now covers a duplicate without a key, a takeover test was added, and the README sentence was corrected."
+            },
+            {
+              "title": "validate_recipe raises TypeError, not CaptureError, for an unhashable representation",
+              "severity_reported": "note",
+              "claim": "`item.get('representation') not in {None, 'llvm', 'configured-assembly'}` raises TypeError for a list or dict. c0b02c32 accepted the recipe. main() and make_report's inventory validation catch only (CaptureError, OSError, ValueError), so the failure is an uncaught traceback, not a reported refusal. The result is fail-closed, not an admission.",
+              "evidence": "synth validate_recipe 'list': c0b02c32 ok; 3e4141c4 and 88bd59cf 'TypeError: cannot use 'list' as a set element (unhashable type: 'list')'.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Left as found: it fails closed. Recorded in the README under 'Left as found'."
+            },
+            {
+              "title": "New uncaught KeyError for journal units without 'id'",
+              "severity_reported": "note",
+              "claim": "make_report's unit_owners and partition_units' owners now index unit['id'] for every journal unit, not only IR units. A journal unit without an id now crashes make_report, where c0b02c32 ignored it and reported complete. This is stricter (the report fails) but appears as a traceback, not as a retained issue.",
+              "evidence": "unit_without_id: c0b02c32 capture_complete=true; 3e4141c4 and 88bd59cf raised 'KeyError: 'id''.",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "Left as found: it fails closed. Recorded in the README under 'Left as found'."
+            },
+            {
+              "title": "Joined -x<lang> and --no-default-config now accepted in the capture-only grammar without a policy check",
+              "severity_reported": "note",
+              "claim": "Without the policy, joined -x of any language (including -xc and -xnone) passes. The capture-only record now reports required=true and selection_complete=true and retains original object bytes, and the event loses one capture_error. It does not admit anything, because the importer error 'assembly translation unit requires an explicit target-specific importer' still fails the event, and no code outside the policy-gated functions reads the record.",
+              "evidence": "compiler cases asm_nodefcfg, asm_xjoined and asm_xjoined_none: capture_errors went from 2 entries (c0b02c32) to 1 entry (new); aco_object_bytes_retained [false] became [true].",
+              "verification": {
+                "performed": false
+              },
+              "resolution": "The README row now says that every joined -x form is accepted and that the record retains the object. Left as found: it fails closed. Recorded in the README under 'Left as found'."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "round": 2,
+      "reviewed": {
+        "base": "b125854a",
+        "head": "3850187d",
+        "worker_sha256": "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56",
+        "note": "the packet was read from the working tree before it was committed; a fifth reviewer of the same round examined the merged installer work, which is recorded in evidence/installer-entry-points-review-20261201/"
+      },
+      "outcome": "No finding against the worker change. Three reviewers had no objection. One objected to wording in this packet and to the allowlist comment standing before this round was recorded; both are resolved.",
+      "reviewers": [
+        {
+          "task": "Find any edited capture directory that the final worker admits and the last pinned worker refuses or reports incomplete.",
+          "verdict": "no_objection",
+          "summary": "I made 77 paired attempts across 7 capture setups: 6 fixture modes plus a variant of \"normal\" whose recipe uses a '*' requirement glob. Each attempt edits the journal after capture and asks each worker revision for make_report and verify_partition. In none of them did the final worker (dda68b5b) report capture_complete true or return verified while the last pinned worker (3d43ce75) refused or reported the capture incomplete.\n\nThe harness was checked first. On the worker that master has now (a68531d2, from 3e4141c4) it reproduces the known escapes, while pinned and final both refuse them: C02, C03, C09, C14 (omit-cold), A02 (omit-archive), N27, G02, G03 and F04.\n\nReading the code agrees with this. Whenever the new counting block refuses nothing, every carried id occurs exactly once in the journal, as the carried object itself. In that case the equality-based owner map and the per-event id sets reduce to the pinned worker's \"has ir\" sets. The broader requirement counting also reduces to the pinned unit set, because any unit without ir that carries a key produces a refused id.\n\nThere are 19 attempts where pinned verifies and final refuses. None of them is a capture the worker could write itself for a recipe without the assembly policy. The worker writes a unit without ir only when LLVM replay fails, and that unit has a unique id and a capture error. Ids are always f\"{event_id}:{index}\". It only writes representation, configured_assembly or the identity capture_policy in reconstruct_identity_assembly_unit, which is reached only under the policy.\n\nBehavior shared with the pinned worker, so not a finding against this change: if the linked extra.c unit, ir included, is moved into an added event with no outputs (C04, C05, A03), the refused omit-cold and omit-archive captures verify on all three revisions.\n\nAnswer to the closing question: no. I found no capture directory that the final worker admits and the last pinned worker refuses.",
+          "not_done": [
+            "No real capture with an assembly (.s/.S) source under a recipe without the policy was driven. That capture-time path (the -x<lang>/--no-default-config grammar change and the importer refusal) was checked by reading only.",
+            "Recipes that select toolchain.clang_assembly_capture were out of scope and not tested.",
+            "Only x86-64 with host clang 21.1.8 was used. Nothing was run on AArch64 or RV64.",
+            "The fixture's 'conflict', 'pch', 'thin-archive', 'lld' and 'linker-bypass' modes were not used.",
+            "The private worktree <scratch>/attack/tree is still registered as a worktree of ci-final (detached at 3850187d, unmodified). The scratch results remain under <scratch>/attack/. <tmp> was removed.",
+            "This step was review-only, and the task forbids commits and merges in the worktree."
+          ],
+          "findings": []
+        },
+        {
+          "task": "Decide whether the final worker's changes to partition_units can alter any result for a journal the worker itself writes, by reading and with an instrumented worker.",
+          "verdict": "no_objection",
+          "summary": "I found no objection. For journals the worker writes itself, the 3850187d partition_units returned the same results as the 3e4141c4 version in every flow I read and every flow I ran. That covers issues, the mutated required rows, lowering ids, non-lowering units, unclassified ids, owners and completeness. Why, from reading the code:\n- Every journal unit id is f\"{event_id}:{index}\". event_id is uuid4().hex, and each event is stored as events/<event_id>.json. Within an event the index comes from enumerate(replay_inputs), enumerate(rust .ll paths) or len(saved_cgus). The identity refusal path checks first whether a unit with that id already exists and appends only when none does. So two worker-written units never share an id. - Under REPORT_SCHEMA (v1), make_report carries only units that have \"ir\". The only worker-written journal units without \"ir\" are failed clang replays, and those carry none of the keys captured_producer_unit looks for. Units that do carry those keys without \"ir\" (identity assembly) are created only when toolchain.clang_assembly_capture is set. That same condition selects MIXED_REPORT_SCHEMA (v2), which carries every unit. - So for a worker-written journal the \"presented\" ids are a subset of the carried ids, each carried count equals its journal count (both 1), \"refused\" is empty, and the new block adds no issue and touches no required row. - For the two changed lines: `units` is built in make_report from the same dict objects held in `events`, so known[id] is the journal unit itself. Dict equality compares values with an identity shortcut, so a unit always equals itself, even after mutation and even with NaN inside. - A journal unit that is not carried has an id that is not in known. The old `id in known` and the new `known.get(id) == unit` are therefore both false for it. By running: I built an instrumented copy of the final worker. On every call it ran the 3e4141c4 partition_units on deep copies of the arguments and compared both the returned value and the mutated required list. There were 105 calls in total and 14 differed. All 14 came from the three tests that deliberately edit journals after capture. No call on an unedited, worker-written journal differed. Performance: with 5,000 units, each having 200 extra keys and 2,000 dependency rows, the old function took 7.8 to 17.5 ms and the new one 78 to 88 ms. That is the path make_report takes, because it passes the same objects. If a caller passes deep-copied units, the new function takes about 1.4 s, because equality then compares contents. No production caller does this. Either figure is small next to make_report's existing per-unit IR re-hash. The pinned-digest suite tests.test_ocore_runtime_capture_assembly_action ran 33 tests OK on an uninstrumented copy of 3850187d. Scratch outputs (logs, driver, instrumentation, benchmark) are in <scratch>/honest/. This step was review only, and the worktree was read-only for me.",
+          "not_done": [
+            "This step was review only, and the worktree was read-only for me.",
+            "The cargo embedded-CGU (rust_capture_policy embedded) capture flow was checked by reading only; I did not run a cargo embedded capture.",
+            "test_capture.py and my driver were run only in my instrumented copy (sha ad8e6b9a...). The pinned-digest assembly-action suite was run in my uninstrumented 3850187d copy, not in the ci-final working tree, which differs only by the staged evidence/ files according to git status.",
+            "I did not compare against the last pinned worker c0b02c32 (3d43ce75) or against 88bd59cf. The comparison is 3850187d against 3e4141c4 only, as the task asked.",
+            "The instrumented tree is still at <scratch>/honest/tree, registered as a detached worktree of ci-final's repository. I did not remove it."
+          ],
+          "findings": []
+        },
+        {
+          "task": "Check every checkable statement in the commit messages, the packet README and the round-1 resolutions against the code and against the reviewer's own reruns.",
+          "verdict": "objection",
+          "summary": "I checked the checkable statements in the commit messages of 7ae98eba, 09d0b51b and b32e7677, in the staged README and in the round-1 \"resolution\" fields of independent-review.json against 3850187d, and reran what could be rerun. Almost everything holds:\n- All pinned digests and byte counts are correct, and neither a68531d2\u2026 nor 142996db\u2026 appears outside evidence/.\n- The diff counts are right (1281 lines added, 23 removed, 24 hunks; 8 functions changed; 28 functions and 1 class added; 6 constants added and 1 changed).\n- My reruns of experiment.py for all four workers match the four committed JSON files except for random unit ids, and match both README result tables cell by cell. compare_workers.py reproduces the three structure files byte for byte.\n- The claims in the Tests section hold for which tests fail on which worker and how many checks fail (7 on each of 3e4141c4 and 88bd59cf).\n- The two control mutations the README names (deleting the _identity_after call, passing it a wrong status) fail the 33 controls.\n- Inverting the importer-refusal condition fails the new test.\n- The \"Left as found\" items and the three \"same in every revision\" items reproduce.\n- All five CI steps I was asked to run pass: 17, 33, 16, 70 and 62 tests.\n\nStatements found false, overstated or unsupported: (1) The README twice cites validation.json, which is not in the packet. (2) The README says that on the first-refusal worker the other five checks \"fail there only on the wording of the issue\". In fact they also fail on a missing \"required unit incomplete: all-c / all-cpp\" issue line. (3) The build_inventory.py comment \"Independently reviewed exact worker revisions\" now covers dda68b5b, but round 2 of independent-review.json is still \"pending\". This repeats round-1 finding 2, which its resolution says it fixed. (4) The round-1 resolution of the reviewer-2 finding 0 says this item was \"Corrected before merge\" by rewriting the history. The reworded 09d0b51b message is accurate, but the same packet says the first round is kept on repair-capture-pins-round1, so that branch still carries the old sentence. I did not open that branch. (5) The README speaks of \"four keys\" and, a few lines later, of \"the three keys\". (6) Smaller wording points about the strength of the controls, listed under findings.\n\nNot attributable to this change, but worth recording: the round-1 verifier's sentence that verify_report is \"byte-identical in all four\" revisions is false. verify_report changed in 3e4141c4, although the session-path weakness that the sentence was used to support is still present.",
+          "not_done": [
+            "No cargo builds or Rust tests. Not verified: olangc 400 pass / 1 ignored, the workspace check at Rust 1.93.1, the 255 contract-surface tests, and the Rust 1.93.1 fix in 3850187d.",
+            "GitHub CI history was not checked, as instructed. Unverified: 'GitHub CI ran on 88bd59cf... every job passed except the Rust 1.93.1 job', 'first run since about 2026-11-25 to get past the first job', and 09d0b51b's 'the first CI job has failed on them since'.",
+            "The retained branch repair-capture-pins-round1 was not inspected.",
+            "Round 2 of the independent review is pending and was not checked. The claim that the second refusal cannot fire on journals the worker writes was not re-run with an instrumented worker over the suites.",
+            "The '_identity_before raises before the original compile, wrapper exits 1' item was checked by code reading only; the wrapper was not run with an edited session.json.",
+            "The same-in-every-revision glob weakness was checked by code reading of check_requirements, not by experiment.",
+            "Who wrote or reviewed what in which session cannot be checked from the repository.",
+            "One env -i run of the identity/held suites ran with TMPDIR unset, so Python's tempfile default (/tmp) applied for that 0.5 s run. TMPDIR was set for every other run.",
+            "Results and scripts remain under <scratch>/claims (out/, mlog/, tools/, steps/). The private worktrees were removed and <tmp> was deleted."
+          ],
+          "findings": [
+            {
+              "title": "README cites validation.json, which is not in the packet",
+              "severity_reported": "minor",
+              "claim": "Unsupported: 'validation.json holds the identities and numbers' and, in 'What was run', 'Listed in validation.json.'",
+              "evidence": "The staged files in evidence/ocore-capture-worker-review-20261201/ are README.md, compare_workers.py, experiment.py, independent-review.json, experiment-1..4-*.json and structure-1..3-*.json. There is no validation.json. The 'What was run' figures not covered by my reruns (olangc 400 pass / 1 ignored, 255 contract-surface tests, Rust 1.93.1 workspace check, 51/31/16/15/14/31/16/8 suite counts) therefore have no retained record. My runs agree with 51, 31, 16, 33, 16, 70, 62, 17 and with 29 for link_maps+stdin (15+14) and 8 pax.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "validation.json is in the packet as committed. The reviewer saw the packet before that file had been written from the final validation run."
+            },
+            {
+              "title": "'Fail there only on the wording of the issue' is overstated",
+              "severity_reported": "minor",
+              "claim": "README Tests: 'the other five checks fail there only on the wording of the issue, which the second fix changed.'",
+              "evidence": "On 88bd59cf, with the wording assertion widened to accept the old text, all five still fail: \"AssertionError: 'required unit incomplete: all-c (one.c)' not found in ['1 journal producer units are not carried and verified by this report: ...', 'required unit incomplete: c (one.c)']\" (all-cpp for the keyed reuse). They pass only after the per-requirement issue assertion is also removed. They fail on two issue-text differences: the wording, and the missing issue that names each incomplete inventory requirement (round-1 reviewer 0, finding 5).",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Corrected: the README now says the five checks fail on the issue text, both the refusal's wording and the missing line that names each incomplete inventory requirement."
+            },
+            {
+              "title": "WORKER_SHAS comment calls dda68b5b independently reviewed while its review is pending",
+              "severity_reported": "minor",
+              "claim": "build_inventory.py says 'Independently reviewed exact worker revisions', and the allowlist now includes dda68b5b. The round-1 resolution of reviewer 2, finding 2 says 'The comment now applies to the worker with both refusals, whose review is round 2.'",
+              "evidence": "independent-review.json round 2 is {\"status\": \"pending\"}, and the README says the second refusal's argument 'was not yet re-run by a reviewer'. This repeats the defect that finding 2 reported for 142996db, now for dda68b5b.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Round 2 is complete and recorded in this file, so the comment holds for the worker the allowlist names."
+            },
+            {
+              "title": "Round-1 resolution says the commit-message correction was made by rewriting history, yet the first round is retained",
+              "severity_reported": "note",
+              "claim": "Reviewer 2, finding 0 resolution: 'Corrected before merge by rewriting the unmerged history.' The README says: 'All of that is corrected in the final history' and 'The first round is retained on the branch repair-capture-pins-round1.'",
+              "evidence": "The rewritten 09d0b51b message is accurate: 'The worker's imports are unchanged. Six literal constants were added and the registry digest constant changed.' This matches compare_workers. The retained round-1 branch still carries the original sentence. I did not check that branch.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "The README now says the round-1 branch keeps its original commit messages, as the record of what was reviewed."
+            },
+            {
+              "title": "'Three keys' and 'four keys' used for the same set",
+              "severity_reported": "note",
+              "claim": "The README uses 'any of four keys' (result table) and 'gains one of the four keys' (Tests), but also 'The worker writes the three keys in one place'.",
+              "evidence": "There are three keys (representation, configured_assembly, capture_policy) and four edit variants, because representation takes two values. The test iterates over four (key, value) pairs.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "Corrected: three keys, four variants."
+            },
+            {
+              "title": "Wrong-status control relies on small-int identity",
+              "severity_reported": "note",
+              "claim": "README Pins: 'Deleting the after-hook call, or passing it a wrong status, now fails the controls.'",
+              "evidence": "True as tested: _identity_after(..., None) fails 32 of 33 controls. A constant 0 fails only 4 of 33 ('0 is not 7', '0 is not None', '0 is not False'), because the check is assertIs and 0 is the same object as the real status. The CI step still fails on it.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "The README now says a constant status fails only the controls whose status differs from it."
+            },
+            {
+              "title": "Gating mutations pass every suite, as the README says",
+              "severity_reported": "note",
+              "claim": "README: 'They do not show that the hooks are skipped for other producer kinds, and they do not exercise a recipe that selects the policy.'",
+              "evidence": "Calling _identity_before for every kind, identity_assembly_policy always returning None, and dropping event['clang_identity_assembly_capture'] after the try each pass all suites I ran (33 + 47 + 47 + 16 + 17 + 51 + 29 + 8 + 25). The README states this limit accurately; listed so the uncovered mutations are on record.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "No change needed. The limits are stated in the README."
+            }
+          ]
+        },
+        {
+          "task": "Review the three updated controls, the new CI step, the import fix for the supported Rust floor, and the CI line that adds two suites.",
+          "verdict": "no_objection",
+          "summary": "I found no problems in c8ccccbc, 18db9962, 3850187d or b32e7677, and none of the three controls was weakened.\n\nc8ccccbc: the three old expectations stopped matching because the code they read changed on purpose. 34b8fab9 respelled the host guard comparison in native_leaf.rs. 3e4141c4 reworded the capture verifier's schema refusal. Run against current code, the old test files fail exactly as described (1 error, 2 failures). The guard is still there: same message, still before `let tool_working_directory`, and its meaning is unchanged because `MachineAbi::from_frontend` and `.target()` give back the same ISA. The capture worker still refuses an invalid report with exit 1, and the acceptance stage is still RED. The new expectations are as strict as the old ones. Removing the guard, rewording its message, moving it after the tool lookup, or disabling the verifier's schema gate each makes the matching updated test fail.\n\n18db9962: the YAML parses, and the embedded script exits 0 when run exactly as extracted in an empty environment. The count of 70 is exact (55 + 12 + 3). The suites also pass under Python 3.11 and under 3.14 when run alone or two at a time. Repeated and parallel runs gave no flakiness, and I found no timing, network or ordering dependence. They need only git and a Python at /usr/bin/python3, which a GitHub ubuntu-latest runner has.\n\n3850187d: both import spellings bind the same module. At 1.93.1 the workspace check and the MCP check pass, and putting the old line back reproduces the reported error (E0432 unresolved import `super`). rustfmt accepts the file at 1.97.1.\n\nb32e7677: the module names are right, and the two suites run 47 tests and pass in the empty environment.",
+          "not_done": [
+            "Did not run Python 3.12 itself: none is installed, and installing one would mean a download. I covered it from both sides by running 3.11.18 (117 tests OK) and 3.14 (OK).",
+            "Did not run clippy, cargo fmt for the whole workspace, or the 400 olangc tests at 1.97.1, which the commit message claims. I only ran rustfmt --check on the changed file.",
+            "Did not verify that the first CI job was failing on master, or that the rust-msrv job had not run since aaf8a945. That needs GitHub, which is off-limits.",
+            "Did not run tests.test_prepare_ci_llvm_profile (excluded by the task).",
+            "Did not review the evidence packet's capture-worker claims in depth; they are outside these four commits."
+          ],
+          "findings": [
+            {
+              "title": "The control updates follow intentional code changes and keep their strictness",
+              "severity_reported": "note",
+              "claim": "Each of the three updated expectations matches the current text of the guard or refusal it protects. Each still pins that exact guard or refusal, and still detects its removal, rewording or move.",
+              "evidence": "Old tests against 3850187d: FAILED (failures=2, errors=1). Mutations M1-M4 each turn the relevant new test red. In M4 the worker still exits nonzero through later refusals, but the message assertion still fails.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "No change needed."
+            },
+            {
+              "title": "The new CI step gates the root job and depends only on git and /usr/bin/python3",
+              "severity_reported": "note",
+              "claim": "The step is in `contracts`, which every other job needs, so any future failure in these 70 tests blocks all of CI. The tests need git and /usr/bin/python3 and nothing else, and showed no flakiness.",
+              "evidence": "rust-msrv and ocore-qemu both declare `needs: contracts`. The extracted step passed in env -i under Python 3.14, and the suites passed under 3.11.18, across sequential and concurrent runs.",
+              "verification": {
+                "performed": false,
+                "note": "only findings reported as blocker or major were sent to a verifier"
+              },
+              "resolution": "No change needed. Noted: a failure in these 70 tests would block every CI job, which is intended for controls of this kind."
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "annotations": [
+    {
+      "about": "round 1, the verifier's reasoning on the session-file finding",
+      "note": "That reasoning says verify_report is byte-identical in every revision. It is not: verify_report changed in 3e4141c4. The weakness the finding describes is nevertheless present in every revision, which a round-2 reviewer confirmed."
+    }
+  ]
+}

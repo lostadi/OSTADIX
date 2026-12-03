@@ -36,6 +36,390 @@ pub(crate) fn encoded_len<T: Serialize>(message: &T) -> Result<usize> {
     encoded_value_len(&value)
 }
 
+/// [`encode`], refusing a message that nests deeper than `max_depth` as
+/// [`decode_bounded`] counts it, so that what is written can be read back
+/// under the same bound. The refusal is made before the message is lowered
+/// to a wire value, because that lowering descends once per level with no
+/// bound of its own.
+pub(crate) fn encode_within_depth<T: Serialize>(message: &T, max_depth: usize) -> Result<Vec<u8>> {
+    require_message_depth(message, max_depth)?;
+    let value = serde_json::to_value(message).context("failed to lower message to wire value")?;
+    // The probe and the lowering agree for a `Serialize` that is a function
+    // of its value. This second check decides for one that is not.
+    require_depth(&value, max_depth)?;
+    let mut out = Vec::new();
+    encode_value(&value, &mut out)?;
+    Ok(out)
+}
+
+/// [`encoded_len`] with the depth refusal of [`encode_within_depth`].
+pub(crate) fn encoded_len_within_depth<T: Serialize>(
+    message: &T,
+    max_depth: usize,
+) -> Result<usize> {
+    require_message_depth(message, max_depth)?;
+    let value = serde_json::to_value(message).context("failed to lower message to wire value")?;
+    require_depth(&value, max_depth)?;
+    encoded_value_len(&value)
+}
+
+/// Refuse `message` when its wire value would nest deeper than `max_depth`,
+/// without building that value. Serializing into [`DepthProbe`] visits the
+/// message as the lowering would and stops one level past the bound. For a
+/// message whose `Serialize` opens an array or object at every step of its
+/// recursion, as the derived implementations of the hosted messages do, the
+/// stack this uses does not grow with the message. It does grow for a type
+/// that recurses without opening one, or that serde buffers before
+/// serializing (a struct or tuple variant inside an internally tagged
+/// newtype variant, or under `flatten`); no hosted message has that shape.
+fn require_message_depth<T: Serialize + ?Sized>(message: &T, max_depth: usize) -> Result<()> {
+    match message.serialize(DepthProbe {
+        depth: 0,
+        max_depth,
+    }) {
+        Ok(()) => Ok(()),
+        Err(DepthProbeError::Exceeded) => {
+            bail!("canonical payload nesting depth exceeds bounded maximum {max_depth}")
+        }
+        Err(DepthProbeError::Lowering(reason)) => {
+            bail!("failed to lower message to wire value: {reason}")
+        }
+    }
+}
+
+/// Depth is counted as the bounded decoder counts it: the root is at depth 0
+/// and every array element, map key and map value is one deeper than its
+/// container. The walk stops descending as soon as the bound is passed.
+fn require_depth(value: &Value, max_depth: usize) -> Result<()> {
+    fn exceeds(value: &Value, depth: usize, max_depth: usize) -> bool {
+        depth > max_depth
+            || match value {
+                Value::Array(items) => items.iter().any(|item| exceeds(item, depth + 1, max_depth)),
+                Value::Object(map) => map.values().any(|item| exceeds(item, depth + 1, max_depth)),
+                _ => false,
+            }
+    }
+    if exceeds(value, 0, max_depth) {
+        bail!("canonical payload nesting depth exceeds bounded maximum {max_depth}");
+    }
+    Ok(())
+}
+
+/// A serializer that produces nothing and only follows how deep the wire
+/// value of a message would nest. It mirrors the lowering to the JSON data
+/// model: a sequence, tuple or byte string is an array; a map or struct is an
+/// object; an enum variant that carries data is an object around that data;
+/// an option and a newtype struct are their content. `depth` is where the
+/// value being serialized sits, counted as [`require_depth`] counts it.
+struct DepthProbe {
+    depth: usize,
+    max_depth: usize,
+}
+
+#[derive(Debug)]
+enum DepthProbeError {
+    Exceeded,
+    Lowering(String),
+}
+
+impl std::fmt::Display for DepthProbeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Exceeded => f.write_str("nesting depth exceeded"),
+            Self::Lowering(reason) => f.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for DepthProbeError {}
+
+impl serde::ser::Error for DepthProbeError {
+    fn custom<T: std::fmt::Display>(message: T) -> Self {
+        Self::Lowering(message.to_string())
+    }
+}
+
+/// The inside of an array or object whose elements sit at `depth`.
+struct DepthProbeInside {
+    depth: usize,
+    max_depth: usize,
+}
+
+impl DepthProbe {
+    /// Open an array or object at this value's depth plus `wrappers`.
+    fn inside(self, wrappers: usize) -> Result<DepthProbeInside, DepthProbeError> {
+        let container = self.depth + wrappers;
+        if container > self.max_depth {
+            return Err(DepthProbeError::Exceeded);
+        }
+        Ok(DepthProbeInside {
+            depth: container + 1,
+            max_depth: self.max_depth,
+        })
+    }
+}
+
+impl DepthProbeInside {
+    fn element<T: Serialize + ?Sized>(&self, value: &T) -> Result<(), DepthProbeError> {
+        if self.depth > self.max_depth {
+            return Err(DepthProbeError::Exceeded);
+        }
+        value.serialize(DepthProbe {
+            depth: self.depth,
+            max_depth: self.max_depth,
+        })
+    }
+
+    /// A key is a leaf at the elements' depth.
+    fn key(&self) -> Result<(), DepthProbeError> {
+        if self.depth > self.max_depth {
+            return Err(DepthProbeError::Exceeded);
+        }
+        Ok(())
+    }
+}
+
+impl serde::Serializer for DepthProbe {
+    type Ok = ();
+    type Error = DepthProbeError;
+    type SerializeSeq = DepthProbeInside;
+    type SerializeTuple = DepthProbeInside;
+    type SerializeTupleStruct = DepthProbeInside;
+    type SerializeTupleVariant = DepthProbeInside;
+    type SerializeMap = DepthProbeInside;
+    type SerializeStruct = DepthProbeInside;
+    type SerializeStructVariant = DepthProbeInside;
+
+    fn serialize_bool(self, _: bool) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_i8(self, _: i8) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_i16(self, _: i16) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_i32(self, _: i32) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_i64(self, _: i64) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_i128(self, _: i128) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_u8(self, _: u8) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_u16(self, _: u16) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_u32(self, _: u32) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_u64(self, _: u64) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_u128(self, _: u128) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_f32(self, _: f32) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_f64(self, _: f64) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_char(self, _: char) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_str(self, _: &str) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    /// A byte string lowers to an array of numbers.
+    fn serialize_bytes(self, bytes: &[u8]) -> Result<(), DepthProbeError> {
+        let inside = self.inside(0)?;
+        if bytes.is_empty() {
+            Ok(())
+        } else {
+            inside.key()
+        }
+    }
+    fn serialize_none(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), DepthProbeError> {
+        value.serialize(self)
+    }
+    fn serialize_unit(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_unit_struct(self, _: &'static str) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_unit_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+    ) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+    fn serialize_newtype_struct<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        value: &T,
+    ) -> Result<(), DepthProbeError> {
+        value.serialize(self)
+    }
+    /// `{"variant": value}`.
+    fn serialize_newtype_variant<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        value: &T,
+    ) -> Result<(), DepthProbeError> {
+        self.inside(0)?.element(value)
+    }
+    fn serialize_seq(self, _: Option<usize>) -> Result<DepthProbeInside, DepthProbeError> {
+        self.inside(0)
+    }
+    fn serialize_tuple(self, _: usize) -> Result<DepthProbeInside, DepthProbeError> {
+        self.inside(0)
+    }
+    fn serialize_tuple_struct(
+        self,
+        _: &'static str,
+        _: usize,
+    ) -> Result<DepthProbeInside, DepthProbeError> {
+        self.inside(0)
+    }
+    /// `{"variant": [..]}`: the array is one level inside the object.
+    fn serialize_tuple_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<DepthProbeInside, DepthProbeError> {
+        self.inside(1)
+    }
+    fn serialize_map(self, _: Option<usize>) -> Result<DepthProbeInside, DepthProbeError> {
+        self.inside(0)
+    }
+    fn serialize_struct(
+        self,
+        _: &'static str,
+        _: usize,
+    ) -> Result<DepthProbeInside, DepthProbeError> {
+        self.inside(0)
+    }
+    /// `{"variant": {..}}`: the inner object is one level inside the outer.
+    fn serialize_struct_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<DepthProbeInside, DepthProbeError> {
+        self.inside(1)
+    }
+}
+
+impl serde::ser::SerializeSeq for DepthProbeInside {
+    type Ok = ();
+    type Error = DepthProbeError;
+    fn serialize_element<T: Serialize + ?Sized>(
+        &mut self,
+        value: &T,
+    ) -> Result<(), DepthProbeError> {
+        self.element(value)
+    }
+    fn end(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+}
+
+impl serde::ser::SerializeTuple for DepthProbeInside {
+    type Ok = ();
+    type Error = DepthProbeError;
+    fn serialize_element<T: Serialize + ?Sized>(
+        &mut self,
+        value: &T,
+    ) -> Result<(), DepthProbeError> {
+        self.element(value)
+    }
+    fn end(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+}
+
+impl serde::ser::SerializeTupleStruct for DepthProbeInside {
+    type Ok = ();
+    type Error = DepthProbeError;
+    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), DepthProbeError> {
+        self.element(value)
+    }
+    fn end(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+}
+
+impl serde::ser::SerializeTupleVariant for DepthProbeInside {
+    type Ok = ();
+    type Error = DepthProbeError;
+    fn serialize_field<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), DepthProbeError> {
+        self.element(value)
+    }
+    fn end(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+}
+
+impl serde::ser::SerializeMap for DepthProbeInside {
+    type Ok = ();
+    type Error = DepthProbeError;
+    fn serialize_key<T: Serialize + ?Sized>(&mut self, _: &T) -> Result<(), DepthProbeError> {
+        self.key()
+    }
+    fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), DepthProbeError> {
+        self.element(value)
+    }
+    fn end(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+}
+
+impl serde::ser::SerializeStruct for DepthProbeInside {
+    type Ok = ();
+    type Error = DepthProbeError;
+    fn serialize_field<T: Serialize + ?Sized>(
+        &mut self,
+        _: &'static str,
+        value: &T,
+    ) -> Result<(), DepthProbeError> {
+        self.element(value)
+    }
+    fn end(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+}
+
+impl serde::ser::SerializeStructVariant for DepthProbeInside {
+    type Ok = ();
+    type Error = DepthProbeError;
+    fn serialize_field<T: Serialize + ?Sized>(
+        &mut self,
+        _: &'static str,
+        value: &T,
+    ) -> Result<(), DepthProbeError> {
+        self.element(value)
+    }
+    fn end(self) -> Result<(), DepthProbeError> {
+        Ok(())
+    }
+}
+
 pub(crate) fn decode<T: DeserializeOwned>(payload: &[u8]) -> Result<T> {
     let mut decoder = CborDecoder::new(payload);
     let value = decoder.decode_value()?;
@@ -569,5 +953,192 @@ mod tests {
             hex::encode(registry_public_key_id(&[0x42; 32])),
             "c17f43f677080cb8f77403e60826cd0b00c516e05038837f673b316fbcd46361"
         );
+    }
+
+    /// The smallest bound a check accepts is the depth it sees.
+    fn depth_seen(accepts: impl Fn(usize) -> bool) -> usize {
+        (0..64).find(|max_depth| accepts(*max_depth)).unwrap()
+    }
+
+    fn assert_probe_agrees<T: Serialize>(message: &T) {
+        let lowered = serde_json::to_value(message).unwrap();
+        let by_value = depth_seen(|max_depth| require_depth(&lowered, max_depth).is_ok());
+        let by_probe = depth_seen(|max_depth| require_message_depth(message, max_depth).is_ok());
+        assert_eq!(by_probe, by_value, "{lowered}");
+        // Encoding and decoding agree with both.
+        let encoded = encode_within_depth(message, by_value).unwrap();
+        let limits = |max_depth| DecodeLimits {
+            max_bytes: encoded.len(),
+            max_items: encoded.len(),
+            max_depth,
+        };
+        decode_bounded::<Value>(&encoded, limits(by_value)).unwrap();
+        if by_value > 0 {
+            assert!(encode_within_depth(message, by_value - 1).is_err());
+            assert!(decode_bounded::<Value>(&encoded, limits(by_value - 1)).is_err());
+        }
+    }
+
+    /// The probe that refuses a deep message before it is lowered sees the
+    /// depth of the lowered value, for every way a message can lower.
+    #[test]
+    fn depth_probe_agrees_with_the_lowered_value() {
+        use crate::value::{OValue, SeqKind, SetKind};
+
+        #[derive(Serialize)]
+        enum External {
+            Unit,
+            Newtype(Vec<u8>),
+            Tuple(u8, Vec<Option<u8>>),
+            EmptyTuple(),
+            Struct { inner: Vec<Vec<u8>> },
+            EmptyStruct {},
+        }
+        #[derive(Serialize)]
+        struct Newtype(Vec<Vec<u8>>);
+        #[derive(Serialize)]
+        struct TupleStruct(u8, Vec<u8>);
+        #[derive(Serialize)]
+        struct UnitStruct;
+        #[derive(Serialize)]
+        #[serde(tag = "kind")]
+        enum Internal {
+            Fields { items: Vec<u8> },
+            Map(BTreeMap<String, Vec<u8>>),
+        }
+        #[derive(Serialize)]
+        #[serde(tag = "kind", content = "body")]
+        enum Adjacent {
+            Items(Vec<Vec<u8>>),
+        }
+        #[derive(Serialize)]
+        #[serde(untagged)]
+        enum Untagged {
+            Items(Vec<Vec<u8>>),
+        }
+        #[derive(Serialize)]
+        struct Flattened {
+            own: u8,
+            #[serde(flatten)]
+            rest: BTreeMap<String, Vec<u8>>,
+        }
+        struct Bytes(&'static [u8]);
+        impl Serialize for Bytes {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.serialize_bytes(self.0)
+            }
+        }
+
+        assert_probe_agrees(&7_u8);
+        assert_probe_agrees(&"text");
+        assert_probe_agrees(&());
+        assert_probe_agrees(&Option::<Vec<u8>>::None);
+        assert_probe_agrees(&Some(vec![1_u8]));
+        assert_probe_agrees(&Vec::<u8>::new());
+        assert_probe_agrees(&vec![Vec::<u8>::new()]);
+        assert_probe_agrees(&(1_u8, vec![vec![2_u8]]));
+        assert_probe_agrees(&BTreeMap::<String, u8>::new());
+        assert_probe_agrees(&BTreeMap::from([("k".to_owned(), vec![vec![1_u8]])]));
+        assert_probe_agrees(&External::Unit);
+        assert_probe_agrees(&External::Newtype(vec![1]));
+        assert_probe_agrees(&External::Newtype(vec![]));
+        assert_probe_agrees(&External::Tuple(1, vec![Some(2), None]));
+        assert_probe_agrees(&External::EmptyTuple());
+        assert_probe_agrees(&External::Struct {
+            inner: vec![vec![1]],
+        });
+        assert_probe_agrees(&External::EmptyStruct {});
+        assert_probe_agrees(&Newtype(vec![vec![1]]));
+        assert_probe_agrees(&TupleStruct(1, vec![2]));
+        assert_probe_agrees(&UnitStruct);
+        assert_probe_agrees(&Internal::Fields { items: vec![1] });
+        assert_probe_agrees(&Internal::Map(BTreeMap::from([("k".to_owned(), vec![1])])));
+        assert_probe_agrees(&Adjacent::Items(vec![vec![1]]));
+        assert_probe_agrees(&Untagged::Items(vec![vec![1]]));
+        assert_probe_agrees(&Flattened {
+            own: 1,
+            rest: BTreeMap::from([("k".to_owned(), vec![1])]),
+        });
+        assert_probe_agrees(&Bytes(&[]));
+        assert_probe_agrees(&Bytes(&[1, 2]));
+        assert_probe_agrees(&vec![Bytes(&[1])]);
+        assert_probe_agrees(&serde_json::json!({"a": [1, {"b": [[], {}]}], "c": null}));
+
+        let leaves = [
+            OValue::Null,
+            OValue::int(2),
+            OValue::float(1.5),
+            OValue::text("leaf"),
+        ];
+        let containers: [fn(OValue) -> OValue; 7] = [
+            |value| OValue::List { v: vec![value] },
+            |value| OValue::Map {
+                v: [("k".to_owned(), value)].into_iter().collect(),
+            },
+            |value| OValue::Object {
+                fields: [("k".to_owned(), value)].into_iter().collect(),
+            },
+            |value| OValue::Scope {
+                bindings: [("k".to_owned(), value)].into_iter().collect(),
+            },
+            |value| OValue::EntriesMap {
+                entries: vec![(OValue::Null, value)],
+            },
+            |value| OValue::Seq {
+                kind: SeqKind::Tuple,
+                items: vec![value],
+            },
+            |value| OValue::Set {
+                kind: SetKind::Unordered,
+                items: vec![value],
+            },
+        ];
+        for leaf in &leaves {
+            assert_probe_agrees(leaf);
+            for outer in containers {
+                assert_probe_agrees(&outer(leaf.clone()));
+                for inner in containers {
+                    assert_probe_agrees(&outer(inner(leaf.clone())));
+                }
+            }
+        }
+    }
+
+    /// A message far past the bound is refused on a small stack: neither the
+    /// refusal nor anything before it descends the whole message. A request
+    /// holds its source directly, so it is the value that costs the probe
+    /// most stack for each level.
+    #[test]
+    fn deep_message_is_refused_before_it_is_lowered() {
+        use crate::value::{OValue, RequestKind};
+        let wrappers: [fn(OValue) -> OValue; 2] = [
+            |value| OValue::List { v: vec![value] },
+            |value| OValue::Request {
+                kind: RequestKind::Instantiate,
+                source: Box::new(value),
+                fingerprint: String::new(),
+            },
+        ];
+        for wrap in wrappers {
+            std::thread::Builder::new()
+                .stack_size(2 * 1024 * 1024)
+                .spawn(move || {
+                    let mut deep = OValue::Null;
+                    for _ in 0..100_000 {
+                        deep = wrap(deep);
+                    }
+                    for max_depth in [56, 64] {
+                        let error = encoded_len_within_depth(&deep, max_depth).unwrap_err();
+                        assert!(error.to_string().contains("nesting depth"), "{error}");
+                        let error = encode_within_depth(&deep, max_depth).unwrap_err();
+                        assert!(error.to_string().contains("nesting depth"), "{error}");
+                    }
+                    // Dropping it would descend the whole value.
+                    std::mem::forget(deep);
+                })
+                .unwrap()
+                .join()
+                .unwrap();
+        }
     }
 }

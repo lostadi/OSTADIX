@@ -208,7 +208,7 @@ def plan(root: Path, *, system: str | None = None, machine: str | None = None,
     return result
 
 
-def execute(components: list[Component], *, dry_run=False, check=False, local_bins=True) -> int:
+def execute(components: list[Component], *, dry_run=False, check=False, local_bins=True, local_bin_dir: Path | None = None) -> int:
     failures = []
     for item in components:
         if item.name == "aicore-ostadix-extension" and not (check or dry_run):
@@ -240,7 +240,7 @@ def execute(components: list[Component], *, dry_run=False, check=False, local_bi
                 break
         if item.name == "mobile-console" and item.name not in failures and local_bins:
             source = item.cwd / item.artifact
-            destination = Path.home() / ".local/bin/mobile-console"
+            destination = (local_bin_dir or Path.home() / ".local/bin") / "mobile-console"
             if dry_run:
                 print(f"[DRY] install native {source} into {destination}")
             else:
@@ -268,6 +268,7 @@ def main(argv=None) -> int:
     parser.add_argument("--no-native", action="store_true")
     parser.add_argument("--no-kernel", action="store_true")
     parser.add_argument("--no-local-bins", action="store_true")
+    parser.add_argument("--local-bin-dir", type=Path, help="Directory for installed native commands (default: ~/.local/bin)")
     parser.add_argument("--assume-wasi", action="store_true", help="Dry-run only: WASI standard library is scheduled by setup.sh")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
@@ -282,7 +283,8 @@ def main(argv=None) -> int:
         print(json.dumps([{"name": item.name, "available": not item.missing, "missing": item.missing, "note": item.note,
                            "commands": item.commands, "cwd": str(item.cwd), "env": item.env, "artifact": item.artifact} for item in components], indent=2))
         return 0
-    return int(execute(components, dry_run=args.dry_run, check=args.check, local_bins=not args.no_local_bins))
+    return int(execute(components, dry_run=args.dry_run, check=args.check, local_bins=not args.no_local_bins,
+                        local_bin_dir=args.local_bin_dir))
 
 
 if __name__ == "__main__":

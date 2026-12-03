@@ -347,6 +347,11 @@ crate, the root LGPL-2.1-only license, `.mcp.json`, its direct stdio smoke clien
 and the focused MCP/example regression tests. CI tests and lints that crate with
 its own lockfile, builds its release binary separately from the root package,
 and runs `scripts/smoke_ostadix_mcp.py` against the real transport.
+`.mcp.json` must register exactly two stdio servers, each with `command` and
+`args` only: `ostadix` as `ostadix-mcp` with an empty argument list, and `voice`
+as `python3` with the single argument `mcp/voice/server.py`. That script must be
+in the archive. The voice server speaks through macOS `say`; the smoke client
+and CI do not start it.
 
 ## Version synchronization points
 

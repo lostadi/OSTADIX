@@ -256,10 +256,21 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             fragment_entry = '[[compiled_fragment]]\npath = "crates/ostadix-api/src/ocore/native_machine_asm_reader_inventory.rs"\nowner = "ocore"\nincluded_from = "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs"\nmodule_path = ["ocore", "native_machine_asm_reader", "inventory"]\n'
             self.assertEqual(original_manifest.count(fragment_entry), 1)
             updated_manifest = original_manifest.replace(fragment_entry, "", 1)
+            # The manifest excludes only the crate entrypoint and declared
+            # fragments; the ordinary child is enumerated production source,
+            # so its exclusion is withdrawn together with the fragment entry.
+            excluded_entry = f'"{expected_fragment["path"]}", '
+            self.assertEqual(original_manifest.count(excluded_entry), 1)
+            updated_manifest = updated_manifest.replace(excluded_entry, "", 1)
             expected_policy = dict(before_policy)
             expected_policy["compiled_fragment"] = [
                 entry for entry in before_policy["compiled_fragment"]
                 if entry["path"] != expected_fragment["path"]
+            ]
+            expected_policy["production"] = dict(before_policy["production"])
+            expected_policy["production"]["excluded_files"] = [
+                excluded for excluded in before_policy["production"]["excluded_files"]
+                if excluded != expected_fragment["path"]
             ]
             self.assertEqual(tomllib.loads(updated_manifest), expected_policy)
             manifest_path.write_text(updated_manifest, encoding="utf-8")

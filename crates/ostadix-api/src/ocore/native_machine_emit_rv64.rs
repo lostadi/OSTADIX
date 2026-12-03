@@ -987,7 +987,7 @@ fn select_body_impl(
     native_machine_verify::verify_with_tail_targets(body, inventory, target, tail_targets)
         .map_err(|e| format!("machine structural verification: {e:?}"))?;
     need(
-        (body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT),
+        body.format == COMPUTED_CONTROL_FORMAT || body.format == DIRECT_TAIL_CONTROL_FORMAT,
         "native selection rejects legacy return-marker format",
     )?;
     abi(body, initial.is_some())?;

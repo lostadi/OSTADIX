@@ -202,7 +202,6 @@ pub fn construct_configured_assembly(
     })
 }
 
-
 /// Construct through the same held-input boundary as machine-unit output, then
 /// plan the exact constructed unit without serializing and reopening it.
 ///
@@ -233,7 +232,6 @@ pub fn plan_configured_assembly(
     })
 }
 
-
 /// Plan the same constructed unit with independently caller-held typed initial
 /// CIE facts. They are forwarded to the existing explicit-CIE planner without
 /// defaults or derivation from fresh output. Its complete body/map/profile
@@ -253,9 +251,7 @@ pub fn plan_configured_assembly_with_initial_cies(
     >,
 ) -> Result<crate::ocore::native_machine_emit::MachineAssemblyPlan, Diagnostic> {
     #[cfg(unix)]
-    let result = native::plan_with_initial_cies(
-        configured, descriptor, sha, target, initial_cies,
-    );
+    let result = native::plan_with_initial_cies(configured, descriptor, sha, target, initial_cies);
     #[cfg(not(unix))]
     let result: Result<crate::ocore::native_machine_emit::MachineAssemblyPlan, String> = {
         let _ = (configured, descriptor, sha, target, initial_cies);
@@ -475,11 +471,17 @@ mod native {
                     let row = &mut self.dirs[parent];
                     let metadata = row.file.metadata().map_err(err)?;
                     row.before = Some(Native::of(&metadata));
+                    // Adding or removing an entry, or anything else that
+                    // touches only a directory's link count, size or
+                    // timestamps, does not change which directory it is. The
+                    // held descriptor and the name are therefore compared by
+                    // device, inode, mode and owner, as the postguard
+                    // compares them; full equality here refused whenever
+                    // another process touched a shared ancestor between the
+                    // two reads.
                     let named = fs::symlink_metadata(&row.path).map_err(err)?;
-                    if !metadata.is_dir()
-                        || !named.is_dir()
-                        || Native::of(&named) != *row.before.as_ref().unwrap()
-                    {
+                    let held = Native::of(&metadata);
+                    if !metadata.is_dir() || !named.is_dir() || !held.core(&Native::of(&named)) {
                         return Err("physical directory held/named identity differs".into());
                     }
                 }
@@ -687,12 +689,16 @@ mod native {
                 &held.inputs[checked.inventory].raw,
                 &held.inputs[checked.configured].raw,
                 target,
-            ).map_err(|failure| serde_json::json!({
-                "format":"ocore-configured-machine-unit-plan-failure-v1",
-                "qualification":false,
-                "source_or_native_admission":false,
-                "failure":failure,
-            }).to_string())
+            )
+            .map_err(|failure| {
+                serde_json::json!({
+                    "format":"ocore-configured-machine-unit-plan-failure-v1",
+                    "qualification":false,
+                    "source_or_native_admission":false,
+                    "failure":failure,
+                })
+                .to_string()
+            })
         })
     }
 
@@ -714,12 +720,16 @@ mod native {
                 &held.inputs[checked.configured].raw,
                 target,
                 initial_cies,
-            ).map_err(|failure| serde_json::json!({
-                "format":"ocore-configured-machine-unit-plan-failure-v1",
-                "qualification":false,
-                "source_or_native_admission":false,
-                "failure":failure,
-            }).to_string())
+            )
+            .map_err(|failure| {
+                serde_json::json!({
+                    "format":"ocore-configured-machine-unit-plan-failure-v1",
+                    "qualification":false,
+                    "source_or_native_admission":false,
+                    "failure":failure,
+                })
+                .to_string()
+            })
         })
     }
 
@@ -737,12 +747,16 @@ mod native {
                 &held.inputs[checked.inventory].raw,
                 &held.inputs[checked.configured].raw,
                 target,
-            ).map_err(|failure| serde_json::json!({
-                "format":"ocore-configured-machine-unit-plan-failure-v1",
-                "qualification":false,
-                "source_or_native_admission":false,
-                "failure":failure,
-            }).to_string())?;
+            )
+            .map_err(|failure| {
+                serde_json::json!({
+                    "format":"ocore-configured-machine-unit-plan-failure-v1",
+                    "qualification":false,
+                    "source_or_native_admission":false,
+                    "failure":failure,
+                })
+                .to_string()
+            })?;
             let errors = held.guards();
             if !errors.is_empty() {
                 return Err(errors.join("; "));
@@ -884,14 +898,17 @@ mod native {
                 configured_assembly:&held.inputs[ci].raw,syntax_selection:syntax_floor.selection(),syntax_inventory_json:syntax_floor.inventory_json(),
                 unit_selection:&unit_selection,unit_inventory_json:&held.inputs[ui].raw,body_floors:&floors,target,
             }).map_err(|failure|{let f=*failure;serde_json::json!({"format":"ocore-configured-machine-unit-construction-failure-v1","qualification":false,"inputs":f.inputs,"records":f.records,"bodies":f.bodies,"issues":f.issues}).to_string()})?;
-            consume(&mut held, ConstructedAssembly {
-                selected,
-                syntax_floor,
-                configured: ci,
-                inventory: ui,
-                selection: unit_selection,
-                constructed,
-            })
+            consume(
+                &mut held,
+                ConstructedAssembly {
+                    selected,
+                    syntax_floor,
+                    configured: ci,
+                    inventory: ui,
+                    selection: unit_selection,
+                    constructed,
+                },
+            )
         })();
         let mut errors = vec![];
         if let Err(e) = &body {
@@ -1012,6 +1029,79 @@ mod file_route_tests {
         assert_eq!(value["source_or_native_admission"], false);
         assert_eq!(value["unit"]["bodies"].as_array().unwrap().len(), 1);
         assert_eq!(value["records"].as_array().unwrap().len(), 7);
+    }
+    /// Entries come and go in the directories above an owner while a
+    /// construction holds them: other tests and other processes share the
+    /// temporary directory. That may change an ancestor's link count, size
+    /// and timestamps, not which directory it is, so it must not refuse the
+    /// construction.
+    #[test]
+    fn ordinary_driver_constructs_while_a_sibling_directory_comes_and_goes() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize};
+        use std::sync::Mutex;
+        struct StopOnDrop<'a>(&'a AtomicBool);
+        impl Drop for StopOnDrop<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Relaxed);
+            }
+        }
+        let owner = Owner::new();
+        let (_, descriptor, sha) = selected(&owner);
+        let sibling = owner.0.with_file_name(format!(
+            "{}-sibling",
+            owner.0.file_name().unwrap().to_string_lossy()
+        ));
+        let _ = std::fs::remove_dir(&sibling);
+        let output = owner.0.join("typed.machine.json");
+        let stop = AtomicBool::new(false);
+        let cycles = AtomicUsize::new(0);
+        let helper_error = Mutex::new(None);
+        let mut failure = None;
+        let mut cycles_during_rounds = 0;
+        std::thread::scope(|scope| {
+            // Stops the helper however this closure ends, a panic included.
+            let _stop = StopOnDrop(&stop);
+            scope.spawn(|| {
+                while !stop.load(Ordering::Relaxed) {
+                    let cycle =
+                        std::fs::create_dir(&sibling).and_then(|()| std::fs::remove_dir(&sibling));
+                    if let Err(error) = cycle {
+                        *helper_error.lock().unwrap() = Some(error.to_string());
+                        break;
+                    }
+                    cycles.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+            // The sibling must be coming and going before the first round.
+            while cycles.load(Ordering::Relaxed) == 0 && helper_error.lock().unwrap().is_none() {
+                std::thread::yield_now();
+            }
+            let before = cycles.load(Ordering::Relaxed);
+            for round in 0..32 {
+                let result = construct_configured_assembly(
+                    &owner.0.join("source.s"),
+                    &descriptor,
+                    &sha,
+                    Target::Riscv64UnknownNone,
+                    &output,
+                );
+                let removed = std::fs::remove_file(&output);
+                if let Err(error) = result {
+                    failure = Some(format!("round {round}: {}", error.message));
+                    break;
+                }
+                if let Err(error) = removed {
+                    failure = Some(format!("round {round}: output not written: {error}"));
+                    break;
+                }
+            }
+            cycles_during_rounds = cycles.load(Ordering::Relaxed) - before;
+        });
+        let _ = std::fs::remove_dir(&sibling);
+        assert_eq!(failure, None);
+        // Without these the test could pass having exercised nothing.
+        assert_eq!(*helper_error.lock().unwrap(), None);
+        assert!(cycles_during_rounds > 0);
     }
     #[test]
     fn ordinary_driver_refuses_independent_target_mismatch_without_output() {

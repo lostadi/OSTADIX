@@ -1,0 +1,182 @@
+diff --git a/crates/ostadix-api/examples/parse_probe.rs b/crates/ostadix-api/examples/parse_probe.rs
+new file mode 100644
+index 00000000..a2fc85ce
+--- /dev/null
++++ b/crates/ostadix-api/examples/parse_probe.rs
+@@ -0,0 +1,176 @@
++//! Measurement tool for the O parser: canonical dumps of what it returns, and
++//! timings of its entry points on a given source.
++//!
++//! `digest BUNDLE` and `dump BUNDLE INDEX` read a bundle of sources (each a
++//! little-endian `u32` byte length followed by that many bytes). `digest`
++//! prints one SHA-256 per source over everything the parser returns for it
++//! through `parse`, `parse_with_origins` and the two literal escapers; `dump`
++//! prints that text for one source. Two builds of the parser agree on a
++//! source exactly when their digests agree.
++//!
++//! `time FILE [REPEATS]` prints the fastest of `REPEATS` runs of each entry
++//! point on one source, in nanoseconds of processor time used by this thread,
++//! which other work on the machine does not lengthen as it does elapsed time.
++//!
++//! `stats BUNDLE` counts how many sources of a bundle parse.
++
++use std::collections::HashSet;
++use std::fmt::Write as _;
++use std::io::Write as _;
++
++use ostadix_api::ir::BackendRegistry;
++use ostadix_api::parser::{escape_typed_body_literal, Parser};
++use sha2::{Digest, Sha256};
++
++fn sources_of(bundle: &[u8]) -> Vec<String> {
++    let mut sources = Vec::new();
++    let mut position = 0;
++    while position < bundle.len() {
++        let length = u32::from_le_bytes(
++            bundle[position..position + 4]
++                .try_into()
++                .expect("a length prefix is four bytes"),
++        ) as usize;
++        position += 4;
++        sources.push(String::from_utf8_lossy(&bundle[position..position + length]).into_owned());
++        position += length;
++    }
++    sources
++}
++
++/// Everything observable from one source: both trees, the origin sidecar, the
++/// error text and the cursor a failed parse reports, and the escaped forms.
++fn dump_of(source: &str, tags: &HashSet<String>) -> String {
++    let mut out = String::new();
++
++    let mut parser = Parser::new(source, tags);
++    match parser.parse() {
++        Ok(nodes) => writeln!(out, "parse ok {nodes:?}").unwrap(),
++        Err(error) => writeln!(
++            out,
++            "parse error {:?} at {:?}",
++            format!("{error:#}"),
++            parser.diagnostic_position()
++        )
++        .unwrap(),
++    }
++
++    let mut parser = Parser::new(source, tags);
++    match parser.parse_with_origins() {
++        Ok(document) => writeln!(
++            out,
++            "origins ok {:?} {:?} {} {:?}",
++            document.nodes(),
++            document.plan_origins(),
++            document.source_len(),
++            document.source_sha256()
++        )
++        .unwrap(),
++        Err(error) => writeln!(
++            out,
++            "origins error {:?} at {:?}",
++            format!("{error:#}"),
++            parser.diagnostic_position()
++        )
++        .unwrap(),
++    }
++
++    for closer in [")_html", ")_python[1]", ")_O{lazy}"] {
++        writeln!(
++            out,
++            "escape {closer} {:?}",
++            escape_typed_body_literal(source, closer, tags)
++        )
++        .unwrap();
++    }
++    out
++}
++
++/// Processor time this thread has used, in nanoseconds.
++fn thread_time() -> u128 {
++    let mut now = libc::timespec {
++        tv_sec: 0,
++        tv_nsec: 0,
++    };
++    // SAFETY: `now` is a valid timespec for the call to fill in.
++    let status = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) };
++    assert_eq!(status, 0, "the thread clock is readable");
++    now.tv_sec as u128 * 1_000_000_000 + now.tv_nsec as u128
++}
++
++fn fastest(repeats: usize, mut run: impl FnMut()) -> u128 {
++    (0..repeats)
++        .map(|_| {
++            let start = thread_time();
++            run();
++            thread_time() - start
++        })
++        .min()
++        .expect("at least one repeat")
++}
++
++fn main() {
++    let arguments = std::env::args().collect::<Vec<_>>();
++    let tags = BackendRegistry::global().registered_backend_tags();
++    let stdout = std::io::stdout();
++    let mut stdout = stdout.lock();
++    match arguments.get(1).map(String::as_str) {
++        Some("digest") => {
++            let bundle = std::fs::read(&arguments[2]).expect("the bundle is readable");
++            for source in sources_of(&bundle) {
++                let digest = Sha256::digest(dump_of(&source, &tags).as_bytes());
++                writeln!(stdout, "{}", hex::encode(digest)).unwrap();
++            }
++        }
++        Some("dump") => {
++            let bundle = std::fs::read(&arguments[2]).expect("the bundle is readable");
++            let index = arguments[3].parse::<usize>().expect("an index");
++            write!(stdout, "{}", dump_of(&sources_of(&bundle)[index], &tags)).unwrap();
++        }
++        Some("time") => {
++            let bytes = std::fs::read(&arguments[2]).expect("the source is readable");
++            let source = String::from_utf8_lossy(&bytes).into_owned();
++            let repeats = arguments
++                .get(3)
++                .map_or(1, |text| text.parse::<usize>().expect("a repeat count"));
++            let parse = fastest(repeats, || {
++                let _ = std::hint::black_box(Parser::new(&source, &tags).parse());
++            });
++            let origins = fastest(repeats, || {
++                let _ = std::hint::black_box(Parser::new(&source, &tags).parse_with_origins());
++            });
++            let escape = fastest(repeats, || {
++                let _ = std::hint::black_box(escape_typed_body_literal(&source, ")_html", &tags));
++            });
++            writeln!(
++                stdout,
++                "bytes {} parse_ns {parse} origins_ns {origins} escape_ns {escape}",
++                source.len()
++            )
++            .unwrap();
++        }
++        Some("stats") => {
++            let bundle = std::fs::read(&arguments[2]).expect("the bundle is readable");
++            let sources = sources_of(&bundle);
++            let parsed = sources
++                .iter()
++                .filter(|source| Parser::new(source, &tags).parse().is_ok())
++                .count();
++            let bytes = sources.iter().map(String::len).sum::<usize>();
++            let longest = sources.iter().map(String::len).max().unwrap_or(0);
++            writeln!(
++                stdout,
++                "sources {} parse {parsed} refused {} bytes {bytes} longest {longest}",
++                sources.len(),
++                sources.len() - parsed
++            )
++            .unwrap();
++        }
++        _ => {
++            eprintln!(
++                "usage: parse_probe digest BUNDLE | dump BUNDLE INDEX | stats BUNDLE | time FILE [REPEATS]"
++            );
++            std::process::exit(2);
++        }
++    }
++}

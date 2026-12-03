@@ -33,6 +33,14 @@ The first two are [recorded semantic witnesses](benchmarks/fidelity/README.md), 
 
 From the checkout, install the minimal hosted tools and run the example.
 
+In one line:
+
+```sh
+git clone https://github.com/lostadi/OSTADIX.git && cd OSTADIX && ./install minimal
+```
+
+Add `--dry-run` to any `./install` form to preview it, or `--prefix DIR` to place the commands in `DIR/bin`. `make install PROFILE=minimal` is equivalent, and `./setup.sh` accepts every option too. The [developer guide](DEVELOPMENT.md#install-location-and-the-make-wrapper) covers install locations and the make wrapper.
+
 ```sh
 ./install minimal
 . "$HOME/.config/ostadix/env.sh"

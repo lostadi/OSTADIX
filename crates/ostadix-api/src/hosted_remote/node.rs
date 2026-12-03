@@ -12,13 +12,15 @@ use crate::backend_catalog::BackendRegistry;
 use crate::eval::Evaluator;
 use crate::parser::Parser;
 use crate::runtime_exec::validate_native_runtime_binary;
+use crate::value::OValue;
 
 use super::fabric::{serve_fabric_stream_v1, FabricAttemptProviderV1};
 use super::protocol::{
     canonical_hosted_len, canonical_hosted_sha256, read_hosted_frame, sha256_hex, unix_time_ms,
-    write_hosted_frame, HostedFailureStageV1, HostedOperationOutcomeV1, HostedOperationReceiptV1,
-    HostedProtocolErrorV1, HostedRequestV1, HostedResponseV1, NodeDoctorCheckV1, NodeDoctorV1,
-    NodeProfileV1, RemotePreparedOperationV1, NODE_DOCTOR_SCHEMA_V1,
+    write_hosted_frame, write_hosted_response, HostedFailureStageV1, HostedOperationOutcomeV1,
+    HostedOperationReceiptV1, HostedProtocolErrorV1, HostedRequestV1, HostedResponseV1,
+    NodeDoctorCheckV1, NodeDoctorV1, NodeProfileV1, RemotePreparedOperationV1,
+    NODE_DOCTOR_SCHEMA_V1,
 };
 use super::tls::{
     accept_mutual_tls, accept_mutual_tls_with_execution_fabric_v1, build_server_config,
@@ -239,25 +241,29 @@ impl HostedNodeRuntime {
                 "evaluation-failed",
                 format!("{error:#}"),
             ),
-            Ok(value) => match canonical_hosted_len(&value) {
-                Err(error) => HostedOperationOutcomeV1::failed(
-                    HostedFailureStageV1::Output,
-                    "result-encoding-failed",
-                    format!("{error:#}"),
-                ),
-                Ok(len) if len > operation.output_limit_bytes as usize => {
-                    HostedOperationOutcomeV1::failed(
-                        HostedFailureStageV1::Output,
-                        "result-too-large",
-                        format!(
-                            "serialized result length {} exceeds prepared output limit {}",
-                            len, operation.output_limit_bytes
-                        ),
-                    )
-                }
-                Ok(_) => HostedOperationOutcomeV1::Succeeded { value },
-            },
+            Ok(value) => settle_value(value, operation.output_limit_bytes),
         }
+    }
+}
+
+/// The outcome for an evaluated value: it succeeds only when the value can
+/// be framed and stays within the prepared output limit.
+fn settle_value(value: OValue, output_limit_bytes: u64) -> HostedOperationOutcomeV1 {
+    match canonical_hosted_len(&value) {
+        Err(error) => HostedOperationOutcomeV1::failed(
+            HostedFailureStageV1::Output,
+            "result-encoding-failed",
+            format!("{error:#}"),
+        ),
+        Ok(len) if len > output_limit_bytes as usize => HostedOperationOutcomeV1::failed(
+            HostedFailureStageV1::Output,
+            "result-too-large",
+            format!(
+                "serialized result length {} exceeds prepared output limit {}",
+                len, output_limit_bytes
+            ),
+        ),
+        Ok(_) => HostedOperationOutcomeV1::Succeeded { value },
     }
 }
 
@@ -466,7 +472,13 @@ pub(crate) fn serve_v1_stream(
         }
     };
     let response = runtime.handle_request(request);
-    write_hosted_frame(&mut *stream, &response).context("failed to write hosted response")?;
+    let withheld = write_hosted_response(&mut *stream, &response, |text| HostedResponseV1::Error {
+        error: HostedProtocolErrorV1::new("response-unframeable", text),
+    })
+    .context("failed to write hosted response")?;
+    if let Some(refusal) = withheld {
+        eprintln!("o-node: answered response-unframeable: {refusal}");
+    }
     Ok(())
 }
 
@@ -674,5 +686,134 @@ mod tests {
                 ..
             } if code == "runtime-executable-invalid"
         ));
+    }
+
+    fn execute_source(source: String) -> HostedOperationOutcomeV1 {
+        assert!(source.len() <= crate::hosted_remote::protocol::MAX_HOSTED_SOURCE_BYTES);
+        let operation = RemotePreparedOperationV1::new(
+            "task-1",
+            "attempt-1",
+            source,
+            BackendRegistry::global().catalog_sha256(),
+            unix_time_ms().unwrap() + 600_000,
+            1024,
+        )
+        .unwrap();
+        let runtime = HostedNodeRuntime {
+            node_id: "node-a".to_string(),
+            shim_dir: PathBuf::from("backends"),
+            runtime_executable: std::env::current_exe().unwrap(),
+            max_concurrent_connections: 1,
+        };
+        let receipt = runtime.execute_prepared(operation).unwrap();
+        receipt.validate().unwrap();
+        receipt.outcome
+    }
+
+    /// A peer's source nested past the parser's bound is answered with a
+    /// parse-failure receipt. It used to overflow the connection thread's
+    /// stack and abort the node.
+    #[test]
+    fn source_nested_past_the_bound_is_a_parse_failure_receipt() {
+        // A connection thread has the default 2 MiB stack. Run there, so the
+        // test does not depend on how large the test harness makes its own.
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(nested_sources_on_this_thread)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn nested_sources_on_this_thread() {
+        let bound = crate::parser::MAX_SOURCE_NESTING_DEPTH;
+        let typed = |depth: usize| "O^(\n".repeat(depth) + "1\n" + &")_O\n".repeat(depth);
+        let lets = |depth: usize| {
+            "O^(\nlet x = ".repeat(depth - 1) + "O^(\n1\n)_O\n" + &")_O\n".repeat(depth - 1)
+        };
+        let calls = |depth: usize| "a(".repeat(depth) + "$x" + &")".repeat(depth) + "\n";
+
+        for source in [
+            typed(bound + 1),
+            lets(bound + 1),
+            calls(bound + 1),
+            typed(100_000),
+            lets(60_000),
+            calls(300_000),
+        ] {
+            let outcome = execute_source(source);
+            assert!(
+                matches!(
+                    outcome,
+                    HostedOperationOutcomeV1::Failed {
+                        stage: HostedFailureStageV1::Parse,
+                        ref code,
+                        ref message,
+                    } if code == "parse-failed" && message.contains("nested more than")
+                ),
+                "{outcome:?}"
+            );
+        }
+
+        // At the bound the whole path, evaluation included, completes.
+        for source in [typed(bound), lets(bound)] {
+            let outcome = execute_source(source);
+            assert!(
+                matches!(outcome, HostedOperationOutcomeV1::Succeeded { .. }),
+                "{outcome:?}"
+            );
+        }
+        let outcome = execute_source(calls(bound));
+        assert!(
+            matches!(
+                outcome,
+                HostedOperationOutcomeV1::Failed {
+                    stage: HostedFailureStageV1::Evaluate,
+                    ..
+                }
+            ),
+            "{outcome:?}"
+        );
+    }
+
+    /// An evaluated value that nests past the value bound, or exceeds the
+    /// prepared output limit, settles as a failed operation.
+    #[test]
+    fn evaluated_value_past_a_bound_settles_as_a_failed_operation() {
+        let nested = |levels: usize| {
+            let mut value = OValue::Null;
+            for _ in 0..levels {
+                value = OValue::List { v: vec![value] };
+            }
+            value
+        };
+        assert!(matches!(
+            settle_value(nested(27), 1024),
+            HostedOperationOutcomeV1::Succeeded { .. }
+        ));
+        let outcome = settle_value(nested(28), 1024);
+        assert!(
+            matches!(
+                outcome,
+                HostedOperationOutcomeV1::Failed {
+                    stage: HostedFailureStageV1::Output,
+                    ref code,
+                    ref message,
+                } if code == "result-encoding-failed" && message.contains("nesting depth")
+            ),
+            "{outcome:?}"
+        );
+        let outcome = settle_value(OValue::text("x".repeat(2048)), 1024);
+        assert!(
+            matches!(
+                outcome,
+                HostedOperationOutcomeV1::Failed {
+                    stage: HostedFailureStageV1::Output,
+                    ref code,
+                    ..
+                } if code == "result-too-large"
+            ),
+            "{outcome:?}"
+        );
     }
 }

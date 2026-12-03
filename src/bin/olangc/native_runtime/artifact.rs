@@ -246,10 +246,7 @@ impl Artifact {
     }
 
     // Observer output is usable only after this entire reader succeeds.
-    fn from_bytes_with_observer(
-        bytes: &[u8],
-        on_module: impl FnMut(NativeModule),
-    ) -> Result<Self> {
+    fn from_bytes_with_observer(bytes: &[u8], on_module: impl FnMut(NativeModule)) -> Result<Self> {
         let mut artifact: Self =
             serde_json::from_slice(bytes).context("decode native module-set")?;
         let inventory = artifact.inventory_with(on_module)?;

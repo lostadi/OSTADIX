@@ -1,0 +1,6 @@
+old-release run 1: peak resident 57792 KiB, user 9.62 s, elapsed 9.69 s
+old-release run 2: peak resident 57708 KiB, user 9.76 s, elapsed 9.79 s
+old-release run 3: peak resident 57800 KiB, user 9.71 s, elapsed 9.76 s
+new2-release run 1: peak resident 58088 KiB, user 0.07 s, elapsed 0.10 s
+new2-release run 2: peak resident 58104 KiB, user 0.07 s, elapsed 0.10 s
+new2-release run 3: peak resident 58096 KiB, user 0.07 s, elapsed 0.10 s
