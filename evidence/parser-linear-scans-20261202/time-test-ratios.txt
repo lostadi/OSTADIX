@@ -1,0 +1,602 @@
+== the test as it stands: alone, on a quiet machine
+start 21:55:01 load 2.92 16.31 22.05
+largest ratio of times: 36.0 (parse_with_origins of "café " "python{x" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.63s
+largest ratio of times: 51.0 (escape_typed_body_literal before )_html of "" "python[2]{a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.76s
+largest ratio of times: 37.0 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.75s
+largest ratio of times: 38.0 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.77s
+largest ratio of times: 36.4 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.76s
+largest ratio of times: 37.7 (escape_typed_body_literal before )_O{lazy} of "let x = O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.74s
+largest ratio of times: 41.6 (escape_typed_body_literal before )_html of "O^(" "O{a," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.81s
+largest ratio of times: 43.6 (escape_typed_body_literal before )_html of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.73s
+largest ratio of times: 36.6 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.77s
+largest ratio of times: 36.3 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.78s
+largest ratio of times: 38.1 (escape_typed_body_literal before )_html of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.82s
+largest ratio of times: 35.4 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.82s
+largest ratio of times: 37.4 (escape_typed_body_literal before )_O{lazy} of "" "O{a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.69s
+largest ratio of times: 37.0 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.66s
+largest ratio of times: 36.7 (escape_typed_body_literal before )_O{lazy} of "python^(" "1a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.73s
+largest ratio of times: 37.2 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.69s
+largest ratio of times: 35.1 (parse of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.76s
+largest ratio of times: 37.3 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.81s
+largest ratio of times: 36.4 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.76s
+largest ratio of times: 50.8 (escape_typed_body_literal before )_html of "let x = O^(" "O{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.75s
+largest ratio of times: 37.6 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.77s
+largest ratio of times: 36.3 (escape_typed_body_literal before )_O{lazy} of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.82s
+largest ratio of times: 40.6 (parse of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.82s
+largest ratio of times: 35.8 (parse of "" "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.88s
+largest ratio of times: 39.3 (parse of "O^(" "O{a=b," ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.66s
+largest ratio of times: 35.5 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.64s
+largest ratio of times: 44.2 (escape_typed_body_literal before )_O{lazy} of "O^(" "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.61s
+largest ratio of times: 37.1 (parse of "café " "_" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.70s
+largest ratio of times: 38.3 (parse of "" "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.73s
+largest ratio of times: 36.8 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.63s
+largest ratio of times: 38.6 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.66s
+largest ratio of times: 37.5 (escape_typed_body_literal before )_html of "" "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.64s
+largest ratio of times: 37.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.71s
+largest ratio of times: 36.8 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.69s
+largest ratio of times: 37.9 (escape_typed_body_literal before )_O{lazy} of "O^(" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.75s
+largest ratio of times: 41.5 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.76s
+largest ratio of times: 38.9 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.70s
+largest ratio of times: 37.8 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.66s
+largest ratio of times: 45.4 (escape_typed_body_literal before )_O{lazy} of "café " "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.68s
+largest ratio of times: 35.9 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.66s
+largest ratio of times: 37.7 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.69s
+largest ratio of times: 40.1 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.71s
+largest ratio of times: 39.1 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.72s
+largest ratio of times: 35.0 (escape_typed_body_literal before )_O{lazy} of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.60s
+largest ratio of times: 39.2 (escape_typed_body_literal before )_O{lazy} of "O^(" "O{ " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.63s
+largest ratio of times: 39.8 (parse of "" "a\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.73s
+largest ratio of times: 37.3 (parse of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.61s
+largest ratio of times: 35.9 (parse of "" "O{a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.68s
+largest ratio of times: 40.0 (escape_typed_body_literal before )_O{lazy} of "O^(" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.66s
+largest ratio of times: 37.8 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.74s
+largest ratio of times: 41.5 (escape_typed_body_literal before )_O{lazy} of "O^(" "a\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.66s
+largest ratio of times: 39.2 (escape_typed_body_literal before )_html of "" "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.63s
+largest ratio of times: 37.6 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.73s
+largest ratio of times: 35.2 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.83s
+largest ratio of times: 39.3 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.76s
+largest ratio of times: 37.9 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.73s
+largest ratio of times: 37.1 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.79s
+largest ratio of times: 36.5 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.72s
+largest ratio of times: 36.9 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.68s
+largest ratio of times: 37.5 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 3.64s
+end 21:58:44 load 2.04 8.76 17.74
+note: one other process, single-threaded, was running on the machine during these runs
+== the test as it stands: the whole parser test set
+start 21:58:44 load 2.04 8.76 17.74
+largest ratio of times: 38.1 (parse of "" "$a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.31s
+largest ratio of times: 36.6 (parse of "" "$a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.25s
+largest ratio of times: 43.0 (parse_with_origins of "O^(" "😀 $a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.71s
+largest ratio of times: 48.2 (escape_typed_body_literal before )_html of "" "O[1" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.76s
+largest ratio of times: 37.3 (escape_typed_body_literal before )_O{lazy} of "python^(" "O{ " ")_python") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.69s
+largest ratio of times: 41.4 (escape_typed_body_literal before )_html of "café " "f($a) " "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.72s
+largest ratio of times: 39.4 (parse_with_origins of "café " "python" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.47s
+largest ratio of times: 38.8 (escape_typed_body_literal before )_O{lazy} of "O^(" "python{x" ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 17.10s
+largest ratio of times: 36.1 (parse of "" "$a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.67s
+largest ratio of times: 47.2 (escape_typed_body_literal before )_O{lazy} of "" "\\$" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 17.13s
+largest ratio of times: 44.0 (escape_typed_body_literal before )_O{lazy} of "O^(" "python[2]{a" ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.73s
+largest ratio of times: 42.2 (escape_typed_body_literal before )_html of "O^(" "😀 $a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.99s
+largest ratio of times: 36.7 (escape_typed_body_literal before )_html of "python^(" "py{" ")_python") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.37s
+largest ratio of times: 55.6 (escape_typed_body_literal before )_O{lazy} of "" "O[1]{" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 17.19s
+largest ratio of times: 39.4 (escape_typed_body_literal before )_html of "let x = O^(" "python{x" ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.42s
+largest ratio of times: 43.2 (escape_typed_body_literal before )_html of "O^(" "😀 $a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.23s
+largest ratio of times: 40.0 (escape_typed_body_literal before )_O{lazy} of "O^(" "f($a) " "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.86s
+largest ratio of times: 36.2 (parse of "" "$a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.18s
+largest ratio of times: 36.4 (parse of "" "$a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.28s
+largest ratio of times: 39.2 (parse_with_origins of "O^(" "\\O^(" ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.99s
+end 22:04:17 load 2.78 4.77 13.21
+note: one other process, single-threaded, was running on the machine during these runs
+== the test as it stands: alone, 24 busy loops and 4 memory loops
+start 21:27:09 load 13.80 6.07 7.64 busy loops 24 memory loops 4
+largest ratio of times: 36.4 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.38s
+largest ratio of times: 36.1 (parse_with_origins of "" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.64s
+largest ratio of times: 43.5 (parse of "café " "py{" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.81s
+largest ratio of times: 47.9 (parse of "café " "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.60s
+largest ratio of times: 37.1 (parse of "" "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.99s
+largest ratio of times: 38.8 (parse of "quote^(" "text^(é)_text " ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.08s
+largest ratio of times: 41.7 (parse of "café " "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.82s
+largest ratio of times: 39.8 (parse of "python^(" "O^(1)_O " ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.47s
+largest ratio of times: 39.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.45s
+largest ratio of times: 36.5 (parse of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.73s
+largest ratio of times: 38.4 (parse_with_origins of "let x = O^(" "O^(1)_O " ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.25s
+largest ratio of times: 39.2 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.23s
+largest ratio of times: 37.5 (parse of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.22s
+largest ratio of times: 37.5 (parse of "café " "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.75s
+largest ratio of times: 37.5 (parse of "" "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.65s
+largest ratio of times: 35.9 (parse of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.45s
+largest ratio of times: 37.8 (parse of "" "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.06s
+largest ratio of times: 40.4 (parse_with_origins of "let x = O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.59s
+largest ratio of times: 39.8 (parse of "" "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.50s
+largest ratio of times: 39.1 (parse of "café " "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.84s
+end 21:51:13 load 32.32 31.92 27.43
+== the test as it stands: the same, wall clock in place of the thread clock
+start 21:27:09 load 13.80 6.07 7.64 busy loops 24 memory loops 4
+largest ratio of times: 117.9 (escape_typed_body_literal before )_O{lazy} of "python^(" "😀 $a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 20.20s
+largest ratio of times: 131.8 (escape_typed_body_literal before )_html of "" "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 20.65s
+largest ratio of times: 128.2 (escape_typed_body_literal before )_O{lazy} of "python^(" "\\$" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.18s
+largest ratio of times: 117.8 (escape_typed_body_literal before )_html of "café " "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.83s
+largest ratio of times: 170.2 (escape_typed_body_literal before )_html of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.53s
+largest ratio of times: 137.6 (escape_typed_body_literal before )_html of "" "_" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.23s
+largest ratio of times: 113.8 (escape_typed_body_literal before )_O{lazy} of "quote^(" "a" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 18.21s
+largest ratio of times: 112.7 (escape_typed_body_literal before )_O{lazy} of "" "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.59s
+largest ratio of times: 134.1 (parse of "" "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.21s
+largest ratio of times: 115.7 (escape_typed_body_literal before )_O{lazy} of "café " "python[2]{a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 18.53s
+largest ratio of times: 122.8 (escape_typed_body_literal before )_html of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.69s
+largest ratio of times: 95.1 (parse_with_origins of "let x = O^(" "1a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.35s
+largest ratio of times: 102.2 (escape_typed_body_literal before )_html of "café " "O" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.64s
+largest ratio of times: 139.2 (escape_typed_body_literal before )_html of "café " "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 23.05s
+largest ratio of times: 126.4 (escape_typed_body_literal before )_O{lazy} of "" "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 21.79s
+largest ratio of times: 113.2 (escape_typed_body_literal before )_html of "café " "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 20.27s
+largest ratio of times: 122.4 (escape_typed_body_literal before )_html of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 18.05s
+largest ratio of times: 135.0 (escape_typed_body_literal before )_O{lazy} of "let x = O^(" "O{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 22.43s
+largest ratio of times: 126.4 (escape_typed_body_literal before )_O{lazy} of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 24.16s
+largest ratio of times: 95.6 (parse of "café " "O[*]{" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.61s
+largest ratio of times: 134.4 (escape_typed_body_literal before )_html of "café " "_" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.79s
+largest ratio of times: 95.4 (parse of "quote^(" "let a = text^(v)_text\n" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.55s
+largest ratio of times: 122.9 (escape_typed_body_literal before )_html of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.11s
+largest ratio of times: 121.7 (escape_typed_body_literal before )_O{lazy} of "" "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.44s
+largest ratio of times: 125.9 (escape_typed_body_literal before )_O{lazy} of "" "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.47s
+largest ratio of times: 148.1 (escape_typed_body_literal before )_O{lazy} of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.43s
+largest ratio of times: 117.4 (escape_typed_body_literal before )_O{lazy} of "" "O{a," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.46s
+largest ratio of times: 139.2 (escape_typed_body_literal before )_html of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.42s
+largest ratio of times: 143.0 (escape_typed_body_literal before )_html of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 21.85s
+largest ratio of times: 115.8 (escape_typed_body_literal before )_html of "let x = O^(" "_" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.95s
+largest ratio of times: 95.8 (parse of "café " "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.19s
+largest ratio of times: 116.8 (escape_typed_body_literal before )_O{lazy} of "O^(" "O" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.42s
+largest ratio of times: 107.9 (escape_typed_body_literal before )_html of "python^(" "1a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.08s
+largest ratio of times: 118.2 (escape_typed_body_literal before )_html of "café " "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.87s
+largest ratio of times: 130.4 (escape_typed_body_literal before )_O{lazy} of "O^(" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.64s
+largest ratio of times: 135.5 (escape_typed_body_literal before )_html of "café " "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 23.39s
+largest ratio of times: 132.9 (escape_typed_body_literal before )_html of "O^(" "_" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 20.38s
+largest ratio of times: 117.0 (escape_typed_body_literal before )_O{lazy} of "let x = O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.69s
+largest ratio of times: 125.8 (escape_typed_body_literal before )_O{lazy} of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 21.07s
+largest ratio of times: 130.2 (escape_typed_body_literal before )_O{lazy} of "python^(" "😀 $a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.50s
+largest ratio of times: 126.8 (escape_typed_body_literal before )_O{lazy} of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 24.56s
+largest ratio of times: 127.4 (escape_typed_body_literal before )_O{lazy} of "python^(" "😀 $a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.13s
+largest ratio of times: 95.7 (escape_typed_body_literal before )_O{lazy} of "quote^(" "a\n" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.10s
+largest ratio of times: 117.1 (escape_typed_body_literal before )_html of "O^(" "xpython" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 18.28s
+largest ratio of times: 106.4 (escape_typed_body_literal before )_O{lazy} of "quote^(" "py" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.49s
+largest ratio of times: 116.9 (escape_typed_body_literal before )_html of "café " "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.61s
+largest ratio of times: 129.7 (escape_typed_body_literal before )_html of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.07s
+largest ratio of times: 95.9 (escape_typed_body_literal before )_html of "" "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.53s
+largest ratio of times: 116.9 (escape_typed_body_literal before )_html of "O^(" "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.01s
+largest ratio of times: 116.4 (escape_typed_body_literal before )_html of "O^(" "1a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 20.29s
+largest ratio of times: 119.5 (escape_typed_body_literal before )_html of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 18.52s
+largest ratio of times: 120.1 (escape_typed_body_literal before )_html of "café " "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 16.03s
+largest ratio of times: 117.5 (escape_typed_body_literal before )_html of "café " "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 18.34s
+largest ratio of times: 96.0 (parse of "café " "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.96s
+largest ratio of times: 141.7 (escape_typed_body_literal before )_html of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 23.31s
+largest ratio of times: 120.3 (escape_typed_body_literal before )_O{lazy} of "python^(" "😀 $a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.80s
+largest ratio of times: 128.2 (escape_typed_body_literal before )_O{lazy} of "café " "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 23.64s
+largest ratio of times: 127.4 (escape_typed_body_literal before )_O{lazy} of "let x = O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 19.68s
+largest ratio of times: 118.0 (escape_typed_body_literal before )_O{lazy} of "" "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 15.89s
+largest ratio of times: 137.9 (escape_typed_body_literal before )_html of "" "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 17.50s
+end 21:51:13 load 32.32 31.92 27.43
+== the form in commit 9dde44ea (two entry points, 210 shapes): alone, on a quiet machine
+start 20:25:16 load 1.78 16.68 23.50
+largest ratio of times: 38.1 (parse_with_origins of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 35.0 (escape_typed_body_literal of "" "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.97s
+largest ratio of times: 37.4 (escape_typed_body_literal of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 38.1 (escape_typed_body_literal of "let x = O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 36.8 (escape_typed_body_literal of "café " "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 35.0 (escape_typed_body_literal of "O^(" "O{" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 36.5 (escape_typed_body_literal of "" "a\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.6 (parse_with_origins of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 39.3 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.97s
+largest ratio of times: 34.6 (escape_typed_body_literal of "O^(" "f($a) " ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 33.6 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 33.7 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 35.2 (escape_typed_body_literal of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 34.2 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.2 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 34.0 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 36.5 (escape_typed_body_literal of "quote^(" "$a" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 33.6 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 40.0 (escape_typed_body_literal of "" "python{x" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.99s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.97s
+largest ratio of times: 33.5 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 34.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.97s
+largest ratio of times: 34.0 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.90s
+largest ratio of times: 33.9 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 35.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 37.4 (escape_typed_body_literal of "café " "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 34.4 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 34.0 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 35.2 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 39.2 (parse_with_origins of "let x = O^(" "xpython" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.90s
+largest ratio of times: 35.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.2 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 35.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 35.7 (escape_typed_body_literal of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 33.8 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 34.3 (escape_typed_body_literal of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 35.1 (parse_with_origins of "café " "\\O^(" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 34.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 33.8 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.6 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 33.5 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.97s
+largest ratio of times: 35.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.9 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.8 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 35.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 33.8 (parse_with_origins of "" "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 44.8 (parse_with_origins of "O^(" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 34.2 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 33.8 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 33.9 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 36.4 (parse_with_origins of "café " "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 34.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 35.1 (escape_typed_body_literal of "O^(" "python[2]{a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 33.4 (parse_with_origins of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.2 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.3 (parse_with_origins of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 35.0 (escape_typed_body_literal of "" "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 33.9 (escape_typed_body_literal of "" "python[2]{a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.97s
+largest ratio of times: 36.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 33.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.4 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 33.3 (parse_with_origins of "" "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 33.6 (escape_typed_body_literal of "O^(" "f($a) " ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.98s
+largest ratio of times: 34.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 34.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 33.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 33.8 (escape_typed_body_literal of "" "O{ " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+largest ratio of times: 34.4 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 34.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 35.2 (escape_typed_body_literal of "" "O[1]{" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.4 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.6 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 39.8 (parse_with_origins of "quote^(" "_" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.96s
+largest ratio of times: 34.0 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.92s
+largest ratio of times: 34.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.93s
+largest ratio of times: 34.8 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 37.0 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.94s
+largest ratio of times: 34.9 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.95s
+largest ratio of times: 34.3 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 1.91s
+end 20:28:31 load 1.41 9.31 19.28
+== the form in commit 9dde44ea: the whole parser test set
+start 20:28:31 load 1.41 9.31 19.28
+largest ratio of times: 43.5 (escape_typed_body_literal of "café " "O{ " "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.26s
+largest ratio of times: 37.5 (escape_typed_body_literal of "quote^(" "O^(1)_O " ")_quote") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.60s
+largest ratio of times: 34.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.72s
+largest ratio of times: 42.5 (escape_typed_body_literal of "O^(" "xpython" ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.69s
+largest ratio of times: 40.9 (parse_with_origins of "O^(" "xpython" ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.15s
+largest ratio of times: 48.5 (escape_typed_body_literal of "O^(" "O^(1)_O " ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.70s
+largest ratio of times: 34.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.00s
+largest ratio of times: 37.3 (escape_typed_body_literal of "quote^(" "O{" ")_quote") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.77s
+largest ratio of times: 34.8 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.62s
+largest ratio of times: 37.2 (escape_typed_body_literal of "O^(" "O{a=b," "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.64s
+largest ratio of times: 34.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.93s
+largest ratio of times: 37.9 (escape_typed_body_literal of "O^(" "python" ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.05s
+largest ratio of times: 34.5 (escape_typed_body_literal of "O^(" "python{x" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.02s
+largest ratio of times: 34.8 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.09s
+largest ratio of times: 40.7 (escape_typed_body_literal of "" "py{" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.42s
+largest ratio of times: 34.8 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.85s
+largest ratio of times: 34.8 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.52s
+largest ratio of times: 35.0 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.75s
+largest ratio of times: 42.6 (escape_typed_body_literal of "" "O[1" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.95s
+largest ratio of times: 37.1 (escape_typed_body_literal of "let x = O^(" "O{a=b," ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.26s
+largest ratio of times: 40.5 (escape_typed_body_literal of "café " "$!a " "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.84s
+largest ratio of times: 34.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.05s
+largest ratio of times: 35.8 (escape_typed_body_literal of "" "O^(1)_O " "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.56s
+largest ratio of times: 40.7 (escape_typed_body_literal of "O^(" "O[1]{" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.95s
+largest ratio of times: 35.7 (parse_with_origins of "O^(" "$!a " ")_O") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.14s
+largest ratio of times: 34.9 (escape_typed_body_literal of "" "O{a=b," "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.66s
+largest ratio of times: 35.0 (escape_typed_body_literal of "O^(" "$a$b" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.29s
+largest ratio of times: 39.1 (escape_typed_body_literal of "O^(" "O{a=b," "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.14s
+largest ratio of times: 34.4 (escape_typed_body_literal of "python^(" "O[1]{" ")_python") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 16.08s
+largest ratio of times: 41.1 (parse_with_origins of "O^(" "😀 $a" "") test result: ok. 50 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 15.83s
+end 20:36:31 load 1.74 3.24 12.17
+== the form in commit 9dde44ea: alone, 24 busy loops and 4 memory loops
+start 19:56:29 load 25.09 28.26 22.67 busy loops 24 memory loops 4
+largest ratio of times: 33.9 (parse_with_origins of "café " "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.78s
+largest ratio of times: 34.1 (escape_typed_body_literal of "" "O[1]{" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.08s
+largest ratio of times: 34.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.50s
+largest ratio of times: 37.9 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.36s
+largest ratio of times: 35.8 (parse_with_origins of "" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.07s
+largest ratio of times: 34.2 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.84s
+largest ratio of times: 35.6 (parse_with_origins of "python^(" "O^(1)_O " ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.16s
+largest ratio of times: 34.2 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.39s
+largest ratio of times: 34.7 (parse_with_origins of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.64s
+largest ratio of times: 34.2 (parse_with_origins of "" "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.66s
+largest ratio of times: 34.7 (escape_typed_body_literal of "python^(" "$a$b" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.19s
+largest ratio of times: 37.5 (parse_with_origins of "O^(" "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.28s
+largest ratio of times: 34.4 (parse_with_origins of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.72s
+largest ratio of times: 34.1 (escape_typed_body_literal of "O^(" "O{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.43s
+largest ratio of times: 33.2 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.63s
+largest ratio of times: 33.4 (escape_typed_body_literal of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.89s
+largest ratio of times: 33.3 (escape_typed_body_literal of "python^(" "let a = text^(v)_text\n" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.90s
+largest ratio of times: 34.6 (escape_typed_body_literal of "café " "é" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.10s
+largest ratio of times: 40.2 (parse_with_origins of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.34s
+largest ratio of times: 33.6 (parse_with_origins of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.72s
+largest ratio of times: 34.0 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.21s
+largest ratio of times: 35.1 (parse_with_origins of "" "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.17s
+largest ratio of times: 34.5 (escape_typed_body_literal of "O^(" "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.54s
+largest ratio of times: 36.7 (parse_with_origins of "café " "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.19s
+largest ratio of times: 39.6 (parse_with_origins of "" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.40s
+largest ratio of times: 35.0 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.34s
+largest ratio of times: 35.9 (parse_with_origins of "café " "$a$b" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 6.89s
+largest ratio of times: 35.0 (parse_with_origins of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.79s
+largest ratio of times: 35.4 (parse_with_origins of "" "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.05s
+largest ratio of times: 33.6 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.04s
+largest ratio of times: 36.5 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.50s
+largest ratio of times: 35.4 (parse_with_origins of "O^(" "f($a) " ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.90s
+largest ratio of times: 34.3 (parse_with_origins of "O^(" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.04s
+largest ratio of times: 36.8 (escape_typed_body_literal of "O^(" "py{" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.31s
+largest ratio of times: 34.2 (parse_with_origins of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.29s
+largest ratio of times: 35.7 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.20s
+largest ratio of times: 34.3 (parse_with_origins of "quote^(" "let a = text^(v)_text\n" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.50s
+largest ratio of times: 33.5 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.04s
+largest ratio of times: 34.4 (parse_with_origins of "let x = O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.32s
+largest ratio of times: 35.1 (parse_with_origins of "O^(" "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.29s
+end 20:22:26 load 29.41 29.40 28.21
+== the form in commit 9dde44ea: the same, wall clock in place of the thread clock
+start 19:56:29 load 25.09 28.26 22.67 busy loops 24 memory loops 4
+largest ratio of times: 138.0 (parse_with_origins of "quote^(" "let a = text^(v)_text\n" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.37s
+largest ratio of times: 132.1 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.61s
+largest ratio of times: 127.2 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.81s
+largest ratio of times: 177.6 (escape_typed_body_literal of "" "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.33s
+largest ratio of times: 109.4 (escape_typed_body_literal of "let x = O^(" "py" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.80s
+largest ratio of times: 137.3 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.21s
+largest ratio of times: 117.4 (escape_typed_body_literal of "café " "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.58s
+largest ratio of times: 95.5 (escape_typed_body_literal of "quote^(" "a\n" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.33s
+largest ratio of times: 110.2 (escape_typed_body_literal of "python^(" "_" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.60s
+largest ratio of times: 133.7 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.88s
+largest ratio of times: 109.4 (escape_typed_body_literal of "let x = O^(" "xpython" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.74s
+largest ratio of times: 132.9 (escape_typed_body_literal of "café " "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.98s
+largest ratio of times: 119.1 (escape_typed_body_literal of "O^(" "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.68s
+largest ratio of times: 150.4 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.38s
+largest ratio of times: 101.6 (escape_typed_body_literal of "quote^(" "_" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.36s
+largest ratio of times: 129.6 (escape_typed_body_literal of "" "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.22s
+largest ratio of times: 99.7 (parse_with_origins of "let x = O^(" "a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.34s
+largest ratio of times: 109.4 (escape_typed_body_literal of "let x = O^(" "_" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.72s
+largest ratio of times: 125.9 (escape_typed_body_literal of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 14.16s
+largest ratio of times: 119.5 (escape_typed_body_literal of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.04s
+largest ratio of times: 110.3 (escape_typed_body_literal of "O^(" "1a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.69s
+largest ratio of times: 121.7 (escape_typed_body_literal of "" "_" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.15s
+largest ratio of times: 95.6 (escape_typed_body_literal of "let x = O^(" "py{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.24s
+largest ratio of times: 119.7 (escape_typed_body_literal of "" "_" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.14s
+largest ratio of times: 126.3 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.50s
+largest ratio of times: 95.5 (parse_with_origins of "let x = O^(" "xpython" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.50s
+largest ratio of times: 95.9 (escape_typed_body_literal of "" "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.83s
+largest ratio of times: 132.4 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.52s
+largest ratio of times: 116.9 (escape_typed_body_literal of "let x = O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.72s
+largest ratio of times: 110.2 (escape_typed_body_literal of "let x = O^(" "xpython" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.35s
+largest ratio of times: 111.2 (escape_typed_body_literal of "O^(" "python[2]{a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.33s
+largest ratio of times: 132.8 (escape_typed_body_literal of "O^(" "😀 $a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.13s
+largest ratio of times: 118.8 (escape_typed_body_literal of "café " "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.80s
+largest ratio of times: 123.9 (escape_typed_body_literal of "" "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.61s
+largest ratio of times: 106.0 (parse_with_origins of "café " "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.73s
+largest ratio of times: 122.0 (escape_typed_body_literal of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.80s
+largest ratio of times: 128.0 (escape_typed_body_literal of "" "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.25s
+largest ratio of times: 129.1 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.71s
+largest ratio of times: 121.0 (escape_typed_body_literal of "" "O" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.90s
+largest ratio of times: 124.1 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.30s
+largest ratio of times: 124.5 (escape_typed_body_literal of "" "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.74s
+largest ratio of times: 122.2 (escape_typed_body_literal of "" "O" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.32s
+largest ratio of times: 124.8 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.92s
+largest ratio of times: 107.8 (escape_typed_body_literal of "café " "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.64s
+largest ratio of times: 122.9 (escape_typed_body_literal of "" "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.78s
+largest ratio of times: 119.2 (escape_typed_body_literal of "O^(" "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.83s
+largest ratio of times: 132.5 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.34s
+largest ratio of times: 116.5 (escape_typed_body_literal of "let x = O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.01s
+largest ratio of times: 112.7 (escape_typed_body_literal of "quote^(" "1a" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.62s
+largest ratio of times: 132.1 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.57s
+largest ratio of times: 118.7 (escape_typed_body_literal of "let x = O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.39s
+largest ratio of times: 112.5 (escape_typed_body_literal of "café " "O{a," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.57s
+largest ratio of times: 95.9 (escape_typed_body_literal of "O^(" "a\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.88s
+largest ratio of times: 115.2 (escape_typed_body_literal of "quote^(" "xpython" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.09s
+largest ratio of times: 117.7 (escape_typed_body_literal of "café " "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.46s
+largest ratio of times: 95.4 (escape_typed_body_literal of "let x = O^(" "python" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.57s
+largest ratio of times: 117.8 (escape_typed_body_literal of "café " "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.04s
+largest ratio of times: 127.8 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.54s
+largest ratio of times: 100.9 (escape_typed_body_literal of "python^(" "python[2]{a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.51s
+largest ratio of times: 122.2 (escape_typed_body_literal of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.83s
+largest ratio of times: 95.1 (escape_typed_body_literal of "python^(" "py{" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.06s
+largest ratio of times: 110.2 (escape_typed_body_literal of "quote^(" "O{a," ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.90s
+largest ratio of times: 115.8 (escape_typed_body_literal of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.10s
+largest ratio of times: 121.6 (escape_typed_body_literal of "café " "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.87s
+largest ratio of times: 119.7 (escape_typed_body_literal of "" "O" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.79s
+largest ratio of times: 117.8 (escape_typed_body_literal of "O^(" "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.25s
+largest ratio of times: 102.7 (escape_typed_body_literal of "café " "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.53s
+largest ratio of times: 110.1 (escape_typed_body_literal of "" "1a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.77s
+largest ratio of times: 96.0 (parse_with_origins of "café " "python{x" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.64s
+largest ratio of times: 126.3 (escape_typed_body_literal of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.14s
+largest ratio of times: 120.3 (escape_typed_body_literal of "" "_" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.38s
+largest ratio of times: 96.0 (escape_typed_body_literal of "quote^(" "😀 $a" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.06s
+largest ratio of times: 140.2 (escape_typed_body_literal of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.71s
+largest ratio of times: 94.8 (escape_typed_body_literal of "" "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.50s
+largest ratio of times: 110.9 (escape_typed_body_literal of "let x = O^(" "xpython" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.11s
+largest ratio of times: 121.3 (escape_typed_body_literal of "" "_" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.89s
+largest ratio of times: 95.5 (parse_with_origins of "café " "O{a," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.36s
+largest ratio of times: 161.4 (escape_typed_body_literal of "café " "O" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.85s
+largest ratio of times: 130.1 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.43s
+largest ratio of times: 131.2 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.40s
+largest ratio of times: 95.8 (escape_typed_body_literal of "" "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.03s
+largest ratio of times: 120.8 (escape_typed_body_literal of "" "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.02s
+largest ratio of times: 128.8 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.78s
+largest ratio of times: 95.4 (parse_with_origins of "O^(" "\\O^(" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.11s
+largest ratio of times: 119.4 (escape_typed_body_literal of "O^(" "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.06s
+largest ratio of times: 104.9 (escape_typed_body_literal of "O^(" "O{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.76s
+largest ratio of times: 118.0 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.65s
+largest ratio of times: 119.2 (escape_typed_body_literal of "O^(" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.26s
+largest ratio of times: 115.1 (escape_typed_body_literal of "café " "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.56s
+largest ratio of times: 96.0 (escape_typed_body_literal of "quote^(" "let a = text^(v)_text\n" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.22s
+largest ratio of times: 128.8 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.08s
+largest ratio of times: 108.0 (escape_typed_body_literal of "python^(" "\\$" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.61s
+largest ratio of times: 111.8 (escape_typed_body_literal of "café " "O{ " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.68s
+largest ratio of times: 139.4 (escape_typed_body_literal of "python^(" "1a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.85s
+largest ratio of times: 99.1 (escape_typed_body_literal of "let x = O^(" "1a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.95s
+largest ratio of times: 159.9 (escape_typed_body_literal of "café " "O" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.31s
+largest ratio of times: 122.7 (escape_typed_body_literal of "" "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.25s
+largest ratio of times: 141.7 (escape_typed_body_literal of "" "O" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.50s
+largest ratio of times: 111.4 (escape_typed_body_literal of "python^(" "1a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.58s
+largest ratio of times: 117.5 (escape_typed_body_literal of "café " "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.40s
+largest ratio of times: 111.6 (escape_typed_body_literal of "let x = O^(" "1a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.76s
+largest ratio of times: 122.8 (escape_typed_body_literal of "" "a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.35s
+largest ratio of times: 111.1 (escape_typed_body_literal of "O^(" "O{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.10s
+largest ratio of times: 122.7 (escape_typed_body_literal of "quote^(" "😀 $a" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.96s
+largest ratio of times: 124.9 (escape_typed_body_literal of "" "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.51s
+largest ratio of times: 128.3 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.34s
+largest ratio of times: 132.8 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.51s
+largest ratio of times: 131.2 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.62s
+largest ratio of times: 126.3 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.88s
+largest ratio of times: 153.1 (escape_typed_body_literal of "quote^(" "_" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.89s
+largest ratio of times: 116.3 (escape_typed_body_literal of "let x = O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.86s
+largest ratio of times: 124.7 (escape_typed_body_literal of "O^(" "\\$" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 11.22s
+largest ratio of times: 131.3 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.85s
+largest ratio of times: 120.6 (escape_typed_body_literal of "" "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.07s
+largest ratio of times: 95.1 (escape_typed_body_literal of "O^(" "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.55s
+largest ratio of times: 118.5 (escape_typed_body_literal of "O^(" "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 12.82s
+largest ratio of times: 124.1 (escape_typed_body_literal of "café " "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 13.05s
+largest ratio of times: 123.1 (escape_typed_body_literal of "" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.06s
+largest ratio of times: 105.1 (escape_typed_body_literal of "python^(" "python[2]{a" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.69s
+largest ratio of times: 98.0 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.95s
+end 20:22:26 load 29.41 29.40 28.21
+== an earlier form reading each pair at most five times: alone, 24 busy loops and 4 memory loops
+start 19:38:58 load 25.47 15.60 7.79 busy loops 24 memory loops 4
+largest ratio of times: 39.2 (parse_with_origins of "café " "O^(1)_O " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.66s
+largest ratio of times: 33.5 (parse_with_origins of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.02s
+largest ratio of times: 37.3 (parse_with_origins of "let x = O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.20s
+largest ratio of times: 35.0 (parse_with_origins of "python^(" "let a = text^(v)_text\n" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.30s
+largest ratio of times: 33.7 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 5.87s
+largest ratio of times: 34.4 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.60s
+largest ratio of times: 34.3 (escape_typed_body_literal of "O^(" "a\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.18s
+largest ratio of times: 35.0 (parse_with_origins of "" "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.01s
+largest ratio of times: 33.5 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.72s
+largest ratio of times: 35.0 (escape_typed_body_literal of "" "O{a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.57s
+largest ratio of times: 33.8 (escape_typed_body_literal of "quote^(" "O[1" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.57s
+largest ratio of times: 35.3 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.08s
+largest ratio of times: 38.3 (parse_with_origins of "O^(" "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.85s
+largest ratio of times: 34.5 (parse_with_origins of "café " "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.84s
+largest ratio of times: 37.0 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.43s
+largest ratio of times: 38.2 (parse_with_origins of "" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.53s
+largest ratio of times: 34.9 (parse_with_origins of "O^(" "O^(1)_O " ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.81s
+largest ratio of times: 34.1 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.40s
+largest ratio of times: 34.5 (escape_typed_body_literal of "café " "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.52s
+largest ratio of times: 34.8 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.11s
+largest ratio of times: 36.4 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.17s
+largest ratio of times: 35.3 (parse_with_origins of "O^(" "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.76s
+largest ratio of times: 37.7 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 6.60s
+largest ratio of times: 35.6 (parse_with_origins of "" "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.89s
+largest ratio of times: 33.6 (escape_typed_body_literal of "" "O{" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.64s
+largest ratio of times: 34.3 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.22s
+largest ratio of times: 34.2 (parse_with_origins of "café " "f($a) " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.60s
+largest ratio of times: 34.4 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.44s
+largest ratio of times: 33.9 (parse_with_origins of "café " "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.20s
+largest ratio of times: 34.9 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.42s
+largest ratio of times: 36.2 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.82s
+largest ratio of times: 35.2 (escape_typed_body_literal of "quote^(" "py{" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.57s
+largest ratio of times: 34.3 (escape_typed_body_literal of "" "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.68s
+largest ratio of times: 33.4 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 6.29s
+largest ratio of times: 35.3 (escape_typed_body_literal of "" "python{x" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.92s
+largest ratio of times: 47.9 (escape_typed_body_literal of "O^(" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.49s
+largest ratio of times: 33.6 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.91s
+largest ratio of times: 34.4 (escape_typed_body_literal of "" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 6.50s
+largest ratio of times: 35.0 (parse_with_origins of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 5.91s
+largest ratio of times: 35.6 (parse_with_origins of "O^(" "let a = text^(v)_text\n" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.78s
+largest ratio of times: 33.5 (escape_typed_body_literal of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.94s
+largest ratio of times: 33.8 (escape_typed_body_literal of "python^(" "py{" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.10s
+largest ratio of times: 35.0 (escape_typed_body_literal of "O^(" "\\O^(" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.54s
+largest ratio of times: 35.1 (parse_with_origins of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.26s
+largest ratio of times: 35.0 (parse_with_origins of "O^(" "O^(1)_O " ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 5.86s
+largest ratio of times: 33.5 (parse_with_origins of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.47s
+largest ratio of times: 34.7 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.83s
+largest ratio of times: 33.7 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.85s
+largest ratio of times: 36.3 (parse_with_origins of "O^(" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.85s
+largest ratio of times: 38.0 (parse_with_origins of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.31s
+largest ratio of times: 35.5 (parse_with_origins of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.26s
+largest ratio of times: 34.6 (escape_typed_body_literal of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.54s
+largest ratio of times: 32.7 (escape_typed_body_literal of "quote^(" "O{a," ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.30s
+largest ratio of times: 34.0 (escape_typed_body_literal of "" "O{a=b," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.46s
+largest ratio of times: 33.7 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.62s
+largest ratio of times: 34.9 (parse_with_origins of "café " "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.24s
+largest ratio of times: 47.9 (escape_typed_body_literal of "let x = O^(" "_" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.20s
+largest ratio of times: 34.3 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.41s
+largest ratio of times: 34.3 (escape_typed_body_literal of "O^(" "a\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.42s
+largest ratio of times: 34.4 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.44s
+end 19:55:44 load 29.57 29.71 22.85
+== that earlier form: the same, wall clock in place of the thread clock
+start 19:38:58 load 25.47 15.60 7.79 busy loops 24 memory loops 4
+largest ratio of times: 171.8 (escape_typed_body_literal of "let x = O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.35s
+largest ratio of times: 190.8 (escape_typed_body_literal of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.50s
+largest ratio of times: 179.3 (escape_typed_body_literal of "python^(" "é" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.65s
+largest ratio of times: 186.1 (escape_typed_body_literal of "O^(" "😀 $a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.72s
+largest ratio of times: 176.9 (escape_typed_body_literal of "let x = O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.64s
+largest ratio of times: 184.3 (escape_typed_body_literal of "O^(" "O[1]{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.89s
+largest ratio of times: 182.0 (escape_typed_body_literal of "quote^(" "O{" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.39s
+largest ratio of times: 185.8 (parse_with_origins of "" "O[1" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.64s
+largest ratio of times: 188.3 (escape_typed_body_literal of "python^(" "é" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.39s
+largest ratio of times: 145.3 (escape_typed_body_literal of "O^(" "$a$b" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.89s
+largest ratio of times: 177.7 (escape_typed_body_literal of "python^(" "é" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.71s
+largest ratio of times: 182.3 (escape_typed_body_literal of "" "O{ " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.81s
+largest ratio of times: 173.5 (escape_typed_body_literal of "let x = O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.67s
+largest ratio of times: 172.3 (escape_typed_body_literal of "quote^(" "é" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.62s
+largest ratio of times: 184.2 (escape_typed_body_literal of "O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.41s
+largest ratio of times: 190.2 (parse_with_origins of "café " "O{ " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.49s
+largest ratio of times: 176.6 (escape_typed_body_literal of "O^(" "O" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.37s
+largest ratio of times: 185.4 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.53s
+largest ratio of times: 182.9 (escape_typed_body_literal of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.02s
+largest ratio of times: 172.9 (escape_typed_body_literal of "O^(" "xpython" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.21s
+largest ratio of times: 155.1 (escape_typed_body_literal of "let x = O^(" "text^(é)_text " ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.02s
+largest ratio of times: 170.8 (escape_typed_body_literal of "quote^(" "é" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.31s
+largest ratio of times: 186.8 (escape_typed_body_literal of "café " "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.89s
+largest ratio of times: 161.1 (escape_typed_body_literal of "O^(" "py{" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 6.46s
+largest ratio of times: 189.7 (escape_typed_body_literal of "O^(" "é" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.29s
+largest ratio of times: 184.1 (escape_typed_body_literal of "" "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.80s
+largest ratio of times: 172.6 (escape_typed_body_literal of "" "O{a," "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.28s
+largest ratio of times: 191.2 (escape_typed_body_literal of "O^(" "a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.63s
+largest ratio of times: 171.6 (escape_typed_body_literal of "" "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.18s
+thread 'parser::tests::time_to_parse_and_escape_grows_in_step_with_the_source' (4187359) panicked at crates/ostadix-api/src/parser.rs:2601:21: escape_typed_body_literal of "café " "xpython" "": 8196 bytes take 204 times as long as 258 test result: FAILED. 0 pa
+largest ratio of times: 163.4 (escape_typed_body_literal of "quote^(" "O[1]{" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.52s
+largest ratio of times: 168.0 (escape_typed_body_literal of "café " "$a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.57s
+largest ratio of times: 188.2 (escape_typed_body_literal of "" "O{ " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.71s
+thread 'parser::tests::time_to_parse_and_escape_grows_in_step_with_the_source' (4187765) panicked at crates/ostadix-api/src/parser.rs:2601:21: escape_typed_body_literal of "O^(" "😀 $a" "": 8193 bytes take 192 times as long as 255 test result: FAILED. 0 passed;
+largest ratio of times: 190.4 (escape_typed_body_literal of "café " "é" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.78s
+largest ratio of times: 179.2 (escape_typed_body_literal of "quote^(" "O[*]{" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.47s
+largest ratio of times: 179.3 (escape_typed_body_literal of "O^(" "O{a," ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.02s
+largest ratio of times: 188.6 (escape_typed_body_literal of "python^(" "\\$" ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.51s
+largest ratio of times: 168.8 (escape_typed_body_literal of "café " "😀 $a" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.96s
+largest ratio of times: 180.3 (escape_typed_body_literal of "quote^(" "é" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.11s
+largest ratio of times: 184.6 (escape_typed_body_literal of "" "python" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.48s
+largest ratio of times: 181.2 (escape_typed_body_literal of "" "é" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.02s
+largest ratio of times: 155.3 (escape_typed_body_literal of "" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.28s
+largest ratio of times: 178.3 (escape_typed_body_literal of "quote^(" "é" ")_quote") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.10s
+largest ratio of times: 173.2 (escape_typed_body_literal of "O^(" "😀 $a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.98s
+largest ratio of times: 150.3 (escape_typed_body_literal of "café " "$!a " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.47s
+largest ratio of times: 171.6 (escape_typed_body_literal of "let x = O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.66s
+largest ratio of times: 188.2 (escape_typed_body_literal of "O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 10.58s
+largest ratio of times: 172.0 (escape_typed_body_literal of "let x = O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.55s
+largest ratio of times: 176.1 (escape_typed_body_literal of "python^(" "O{ " ")_python") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.57s
+largest ratio of times: 180.1 (escape_typed_body_literal of "" "\\$" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.24s
+thread 'parser::tests::time_to_parse_and_escape_grows_in_step_with_the_source' (4190331) panicked at crates/ostadix-api/src/parser.rs:2601:21: escape_typed_body_literal of "O^(" "python" "": 8193 bytes take 209 times as long as 255 test result: FAILED. 0 passe
+largest ratio of times: 178.4 (escape_typed_body_literal of "O^(" "xpython" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 8.90s
+largest ratio of times: 170.5 (escape_typed_body_literal of "" "py" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.60s
+largest ratio of times: 133.6 (escape_typed_body_literal of "O^(" "😀 $a" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 6.49s
+thread 'parser::tests::time_to_parse_and_escape_grows_in_step_with_the_source' (4190931) panicked at crates/ostadix-api/src/parser.rs:2601:21: escape_typed_body_literal of "" "😀 $a" "": 8190 bytes take 195 times as long as 252 test result: FAILED. 0 passed; 1
+largest ratio of times: 174.5 (escape_typed_body_literal of "let x = O^(" "é" ")_O") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.07s
+largest ratio of times: 171.8 (escape_typed_body_literal of "café " "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 7.72s
+largest ratio of times: 173.0 (escape_typed_body_literal of "" "let a = text^(v)_text\n" "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 9.03s
+largest ratio of times: 165.1 (escape_typed_body_literal of "O^(" "text^(é)_text " "") test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1977 filtered out; finished in 6.00s
+end 19:55:44 load 29.57 29.71 22.85

@@ -466,8 +466,10 @@ the embedding <code>o-node</code> executable.</p>
 64 levels of nesting; a frame from a peer that nests deeper is refused before
 it is lifted into a message. Operation source is capped at 1 MiB and at 128
 levels of nested typed expressions and calls. Parsing it has no deadline; its
-work grows in step with the source, and of 1,750 shapes of 1 MiB measured an
-optimised build parsed the slowest in 0.39 s of processor time
+work grows in step with the source, and of the author&#39;s 1,750 shapes of 1 MiB
+and a reviewer&#39;s 189, measured with the parser as it stands, an optimised
+build parsed the slowest in 0.44 s of processor time, or 0.79 s when source
+positions are recorded
 (<a href="../evidence/parser-linear-scans-20261202/README.md">measurements</a>).
 Returned result data is capped
 at 768 KiB and at 56 levels of nesting: 27 lists or string-keyed maps inside

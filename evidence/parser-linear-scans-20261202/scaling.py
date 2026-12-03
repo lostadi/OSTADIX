@@ -4,10 +4,11 @@ the shapes whose cost for each byte grows with their size.
 usage: scaling.py PROBE WORKDIR OUT.json [--sizes 8192,32768,131072]
                   [--jobs 3] [--timeout 60] [--repeats 3]
                   [--only NAME_PREFIX] [--again EARLIER.json]
-                  [--family shapes|review]
+                  [--family shapes|review|reviewer]
 
 The probe reports processor time, which a busy machine lengthens much less
-than elapsed time but still lengthens. Work that is linear in the source
+than elapsed time but still lengthens. It reports the fastest of the runs it
+makes; the other runs are not kept. Work that is linear in the source
 costs about the same for each byte at every size; quadratic work costs twice
 as much for each byte whenever the source doubles. A shape is reported as
 growing when its cost for each byte rose at every step and ended at least
@@ -53,7 +54,8 @@ def measure(probe, path, timeout, repeats):
 def one_shape(arguments, name, context, unit):
     rows = []
     for size in arguments.sizes:
-        path = Path(arguments.workdir) / f"{name.replace('/', '-')}-{size}.O"
+        safe = "".join(ch if ch.isalnum() or ch in "-_." else "%02x" % ord(ch) for ch in name)
+        path = Path(arguments.workdir) / f"{safe}-{size}.O"
         path.write_bytes(shapes.build(context, unit, size))
         row = measure(arguments.probe, path, arguments.timeout, arguments.repeats)
         row["size"] = size
@@ -65,7 +67,8 @@ def one_shape(arguments, name, context, unit):
 
 
 def per_byte(rows, key):
-    return [row[key] / row["size"] for row in rows if row["status"] == "ok"]
+    """Nanoseconds for one byte of the source as it was actually built."""
+    return [row[key] / row["bytes"] for row in rows if row["status"] == "ok"]
 
 
 def grows(rows, key):
@@ -91,12 +94,13 @@ def main():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--only", default="")
     parser.add_argument("--again", default="")
-    parser.add_argument("--family", default="shapes", choices=("shapes", "review"))
+    parser.add_argument("--family", default="shapes", choices=("shapes", "review", "reviewer"))
     arguments = parser.parse_args()
     arguments.sizes = [int(size) for size in arguments.sizes.split(",")]
     os.makedirs(arguments.workdir, exist_ok=True)
 
-    family = shapes.review_shapes() if arguments.family == "review" else shapes.all_shapes()
+    family = {"shapes": shapes.all_shapes, "review": shapes.review_shapes,
+              "reviewer": shapes.reviewer_shapes}[arguments.family]()
     todo = [shape for shape in family if shape[0].startswith(arguments.only)]
     if arguments.again:
         earlier = json.loads(Path(arguments.again).read_text())

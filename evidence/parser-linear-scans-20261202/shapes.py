@@ -62,6 +62,8 @@ CONTEXTS = [
 def build(context, unit, target_bytes):
     """The shape's source at about `target_bytes` bytes."""
     _, before, after = context
+    if callable(before):
+        return before(target_bytes)
     unit_bytes = unit.encode("utf-8")
     count = max(1, target_bytes // len(unit_bytes))
     return before.encode("utf-8") + unit_bytes * count + after.encode("utf-8")
@@ -91,3 +93,10 @@ REVIEW_SHAPES = [
 def review_shapes():
     for index, (context, unit) in enumerate(REVIEW_SHAPES):
         yield f"review/{index}", context, unit
+
+
+def reviewer_shapes():
+    """The reviewer's own 182 shapes, each built by the reviewer's function."""
+    import reviewer_shapes as theirs
+    for name, make in theirs.S.items():
+        yield f"reviewer/{name}", ("reviewer", make, None), name

@@ -3800,15 +3800,17 @@ The parser's work grows in step with the length of the source. An opener or a
 call may start at any byte of a word, and a malformed attribute list is an
 error only when a `}` with `^(` after it closes the list on its own line, so
 the parser has something to ask at every byte. It keeps the answer for the
-word and for the attribute list it last read, and so reads each once. Before
-it kept them, a source of one long word, or of `O{` repeated along a line,
-cost the square of its length: 1 MiB of either did not finish parsing in five
-minutes. Recording source positions along one long line, and escaping literal
-text for the linker and the fabric coordinator, grew the same way and are
-changed in the same way. Of 1,750 input shapes measured at 1 MiB, an optimised
-build parsed the slowest in 0.39 s of processor time, and in 0.42 s when
-recording source positions; 182 further shapes that a reviewer measured on a
-busier machine all parsed in under a second. The
+word and for the attribute list it last read, and so does not read either
+again from each of its bytes; it still compares each byte that could start a
+tag with the registered tags. Before it kept those answers, a source of one
+long word, or of `O{` repeated along a line, cost the square of its length: an
+optimised build took about 10 minutes to parse 1 MiB of one word. Recording
+source positions along one long line, and escaping literal text for the linker
+and the fabric coordinator, grew the same way and are changed in the same way.
+Of the author's 1,750 shapes and a reviewer's 189, measured at 1 MiB with the
+parser as it stands, an optimised build parsed the slowest in 0.44 s of
+processor time, and in 0.79 s when recording source positions; no shape's cost
+for each byte was found to keep rising above 1 MiB. The
 [measurements](../evidence/parser-linear-scans-20261202/README.md) say what
 that does and does not establish. Parsing has no time limit of its own;
 whatever limits the size of the source is what bounds it.
