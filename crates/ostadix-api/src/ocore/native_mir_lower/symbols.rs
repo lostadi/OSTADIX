@@ -187,6 +187,12 @@ pub(super) fn external_name_refusal(name: &str, target: Target) -> Option<(&'sta
             format!("external name `{name}` uses the reserved `_O_` prefix"),
         ));
     }
+    if LINKER_DEFINED_NAMES.contains(&name) {
+        return Some((
+            "symbol-name",
+            format!("external name `{name}` is a symbol the linker defines"),
+        ));
+    }
     if is_reserved_register_name(name, target) {
         return Some((
             "symbol-register-name",
@@ -198,6 +204,14 @@ pub(super) fn external_name_refusal(name: &str, target: Target) -> Option<(&'sta
     }
     None
 }
+
+/// Names a module may not define on any ISA, because the linker defines them,
+/// in this exact spelling. The x86-64 assembler also treats a reference to
+/// `_GLOBAL_OFFSET_TABLE_` specially: `call _GLOBAL_OFFSET_TABLE_` assembles
+/// with a GOT-relative relocation, not a call relocation, so the object would
+/// not call the function. The pinned linker refuses to link a definition of
+/// it on all three ISAs.
+const LINKER_DEFINED_NAMES: &[&str] = &["_GLOBAL_OFFSET_TABLE_"];
 
 /// Names the selected ISA's assembler reads as something other than a symbol,
 /// compared case-insensitively. On x86-64 (Intel syntax) the 64-bit general

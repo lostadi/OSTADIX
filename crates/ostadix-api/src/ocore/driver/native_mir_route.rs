@@ -1478,15 +1478,42 @@ mod tests {
         }
     }
 
-    /// `module_json` with a callee constraint on `quot`'s one call. The
-    /// lowering keeps the call, drops the constraint and counts it.
+    /// `module_json` with three callee constraints: two on calls in `quot`
+    /// (which gets a second call) and one in a further function. The lowering
+    /// keeps the calls, drops the constraints and counts each of them.
     fn constrained_json(triple: &str, abi: Option<&str>) -> Vec<u8> {
         let mut module: serde_json::Value =
             serde_json::from_slice(&module_json(triple, abi)).unwrap();
-        module["functions"][0]["call_target_constraints"] = serde_json::json!([
-            {"site":{"function":"quot", "block":0, "instruction":3, "instruction_count":1,
-                     "source_instruction":3},
-             "callees":["twice"]}]);
+        let call = |result: u64, argument: u64| {
+            serde_json::json!({"result":{"id":result,"ty":1},"operation":{"op":"call",
+                "callee":{"kind":"symbol","ty":3,"name":"twice"},
+                "signature":{"params":[1], "result":1, "abi":"c", "variadic":false},
+                "args":[{"kind":"value","id":argument}]}})
+        };
+        let site = |function: &str, instruction: u64| {
+            serde_json::json!({"site":{"function":function, "block":0,
+                "instruction":instruction, "instruction_count":1,
+                "source_instruction":instruction}, "callees":["twice"]})
+        };
+        let quot = &mut module["functions"][0];
+        quot["blocks"][0]["instructions"]
+            .as_array_mut()
+            .unwrap()
+            .push(call(6, 5));
+        quot["blocks"][0]["terminator"] =
+            serde_json::json!({"op":"return","value":{"kind":"value","id":6}});
+        quot["call_target_constraints"] = serde_json::json!([site("quot", 3), site("quot", 4)]);
+        module["functions"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({
+                "name":"again", "linkage":"external",
+                "signature":{"params":[1], "result":1, "abi":"c", "variadic":false},
+                "params":[{"id":0,"ty":1}], "entry":0,
+                "blocks":[{"id":0, "instructions":[call(1, 0)],
+                    "terminator":{"op":"return","value":{"kind":"value","id":1}}}],
+                "call_target_constraints":[site("again", 0)]}));
+        module["provenance"]["source_function_count"] = serde_json::json!(3);
         serde_json::to_vec(&module).unwrap()
     }
 
@@ -1514,13 +1541,14 @@ mod tests {
     }
 
     /// The receipt counts the call-target constraints the lowering dropped:
-    /// one for a module that carries one, none for the same module without.
+    /// three for a module that carries two in one function and one in
+    /// another, none for the same module without them.
     #[test]
     fn an_admitted_receipt_counts_the_dropped_call_target_constraints() {
         let scratch = PrivateScratch::new().unwrap();
         for (target, triple, abi) in TRIPLES {
             for (bytes, dropped) in [
-                (constrained_json(triple, abi), 1_usize),
+                (constrained_json(triple, abi), 3_usize),
                 (module_json(triple, abi), 0),
             ] {
                 let input = scratch.0.join("constrained.native.json");
@@ -1612,7 +1640,18 @@ mod tests {
                         let receipt = read_receipt(&receipt_path);
                         assert_eq!(receipt["route"], "mir");
                         assert_eq!(receipt["admitted"], false, "{code} {emit:?} {output:?}");
-                        assert_eq!(receipt["refusals"][0]["code"], refusals[0].code);
+                        let codes: Vec<&str> =
+                            refusals.iter().map(|refusal| refusal.code).collect();
+                        assert_eq!(
+                            receipt["refusals"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .map(|refusal| refusal["code"].as_str().unwrap())
+                                .collect::<Vec<_>>(),
+                            codes,
+                            "the receipt lists every refusal: {code} {emit:?} {output:?}"
+                        );
                         assert_eq!(receipt["artifact_sha256"], serde_json::Value::Null);
                     }
                     if output.as_path() != Path::new("-") {

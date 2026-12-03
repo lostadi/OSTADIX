@@ -2494,6 +2494,101 @@ fn measured_assembler_names_are_refused_on_their_isa_only() {
     );
 }
 
+/// The retained measurement (`measured_names` says how it was made): every
+/// name that failed on an ISA is refused there, with symbol-register-name, or
+/// with symbol-name for the one name the linker defines.
+#[test]
+fn every_measured_failing_name_is_refused_on_its_isa() {
+    use super::measured_names as measured;
+    let code = |name: &str, target: Target, triple: &str| -> Vec<&'static str> {
+        let mut function = binary_function(name, BinaryOp::Add, 32);
+        function.linkage = "external".into();
+        let mut module = module_with(vec![function]);
+        module.target.triple = triple.into();
+        audit(&module, target)
+            .iter()
+            .map(|refusal| refusal.code)
+            .collect()
+    };
+    let [x86_64, aarch64, riscv64] = TRIPLES;
+    let lists = [
+        (
+            x86_64,
+            measured::X86_64_DOES_NOT_ASSEMBLE,
+            "symbol-register-name",
+            965,
+        ),
+        (
+            x86_64,
+            measured::X86_64_NO_RELOCATION,
+            "symbol-register-name",
+            48,
+        ),
+        (x86_64, measured::X86_64_NOT_A_CALL, "symbol-name", 1),
+        (
+            aarch64,
+            measured::AARCH64_DOES_NOT_ASSEMBLE,
+            "symbol-register-name",
+            944,
+        ),
+        // What the linker refuses, it refuses on every ISA.
+        (x86_64, measured::LINKER_REFUSES, "symbol-name", 1),
+        (aarch64, measured::LINKER_REFUSES, "symbol-name", 1),
+        (riscv64, measured::LINKER_REFUSES, "symbol-name", 1),
+    ];
+    for ((target, triple), names, expected, count) in lists {
+        let names: Vec<&str> = names.split_whitespace().collect();
+        assert_eq!(names.len(), count, "{expected} on {triple}");
+        let distinct: BTreeSet<&str> = names.iter().copied().collect();
+        assert_eq!(distinct.len(), count, "a name is listed twice for {triple}");
+        for name in names {
+            assert_eq!(code(name, target, triple), [expected], "{name} on {triple}");
+        }
+    }
+    // The linker was tried with the name it refuses and with 92 others.
+    let tried: BTreeSet<&str> = measured::LINKER_TRIED.split_whitespace().collect();
+    assert_eq!(tried.len(), 93);
+    assert!(measured::LINKER_REFUSES
+        .split_whitespace()
+        .all(|name| tried.contains(name)));
+    assert_eq!(measured::CANDIDATES, 487_051);
+    assert!(measured::ASSEMBLER.contains("clang version 21.1.8"));
+    assert!(measured::LINKER.contains("LLD 21.1.8"));
+}
+
+/// `_GLOBAL_OFFSET_TABLE_` is refused as an external name on every ISA, in
+/// that spelling only. On x86-64 a call to it assembles with a relocation
+/// that is not a call; on every ISA the pinned linker defines the name
+/// itself and refuses a second definition.
+#[test]
+fn the_name_the_linker_defines_is_refused_on_every_isa() {
+    for (target, triple) in TRIPLES {
+        let refusals = |name: &str| {
+            let mut function = binary_function(name, BinaryOp::Add, 32);
+            function.linkage = "external".into();
+            let mut module = module_with(vec![function]);
+            module.target.triple = triple.into();
+            audit(&module, target)
+        };
+        let refused = refusals("_GLOBAL_OFFSET_TABLE_");
+        assert_eq!(refused.len(), 1, "{triple}");
+        assert_eq!(refused[0].code, "symbol-name");
+        assert_eq!(
+            refused[0].detail,
+            "external name `_GLOBAL_OFFSET_TABLE_` is a symbol the linker defines"
+        );
+        // Measured neighbours: each assembles with a call relocation.
+        for name in [
+            "_global_offset_table_",
+            "_GLOBAL_OFFSET_TABLE",
+            "GLOBAL_OFFSET_TABLE_",
+            "__GLOBAL_OFFSET_TABLE_",
+        ] {
+            assert!(refusals(name).is_empty(), "{name} on {triple}");
+        }
+    }
+}
+
 #[test]
 fn the_ledger_hash_is_pinned() {
     assert_eq!(ledger::RULES.len(), 20);
@@ -3751,6 +3846,51 @@ fn no_generated_runtime_source_names_a_listed_route_item() {
     }
 }
 
+/// The part of a source line before a `//` comment. A `//` inside a string
+/// literal does not start a comment. When the quotes of a line do not pair
+/// up, everything after the open quote counts as code.
+fn code_before_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut in_string = false;
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' if in_string => index += 1,
+            b'"' => in_string = !in_string,
+            b'/' if !in_string && bytes.get(index + 1) == Some(&b'/') => return &line[..index],
+            _ => {}
+        }
+        index += 1;
+    }
+    line
+}
+
+/// Where a source text names the `driver` module outside comments: how often
+/// as the configured-assembly source's own path, and every other line.
+fn driver_mentions(text: &str) -> (usize, Vec<(usize, &str)>) {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let own = "::configured_assembly";
+    let (mut own_paths, mut others) = (0, Vec::new());
+    for (index, line) in text.lines().enumerate() {
+        let code = code_before_comment(line);
+        for (at, _) in code.match_indices("driver") {
+            let after = &code[at + "driver".len()..];
+            if code[..at].chars().next_back().is_some_and(word)
+                || after.chars().next().is_some_and(word)
+            {
+                // Part of a longer identifier.
+                continue;
+            }
+            if after.starts_with(own) && !after[own.len()..].chars().next().is_some_and(word) {
+                own_paths += 1;
+            } else {
+                others.push((index + 1, line));
+            }
+        }
+    }
+    (own_paths, others)
+}
+
 /// The route is exported by the driver, so a name list cannot be complete: a
 /// second re-export under another name would not be on it. This check is by
 /// module instead. Outside comments, no generated-runtime source names the
@@ -3759,32 +3899,54 @@ fn no_generated_runtime_source_names_a_listed_route_item() {
 /// route from some third module is not seen here.
 #[test]
 fn no_generated_runtime_source_names_the_driver_module() {
-    let word = |c: char| c.is_alphanumeric() || c == '_';
-    let own = "::configured_assembly";
     let mut own_paths = 0;
     for (path, text) in crate::api::aot_source::RUNTIME_OCORE_NATIVE_SOURCES {
-        for (index, line) in text.lines().enumerate() {
-            let code = line.split("//").next().unwrap_or("");
-            for (at, _) in code.match_indices("driver") {
-                let after = &code[at + "driver".len()..];
-                if code[..at].chars().next_back().is_some_and(word)
-                    || after.chars().next().is_some_and(word)
-                {
-                    // Part of a longer identifier.
-                    continue;
-                }
-                assert!(
-                    after.starts_with(own) && !after[own.len()..].chars().next().is_some_and(word),
-                    "generated-runtime source {path} line {} names the driver module, through \
-                     which the route is exported: {line}",
-                    index + 1
-                );
-                own_paths += 1;
-            }
-        }
+        let (own, others) = driver_mentions(text);
+        assert!(
+            others.is_empty(),
+            "generated-runtime source {path} names the driver module, through which the route \
+             is exported: {others:?}"
+        );
+        own_paths += own;
     }
     assert!(
         own_paths > 0,
         "the scan must see the configured-assembly source's own paths"
+    );
+}
+
+/// The scan itself: it sees the driver module behind an alias, a plain path
+/// and a `//` that stands inside a string, and it does not read comments.
+#[test]
+fn the_driver_scan_reads_code_and_not_comments() {
+    assert_eq!(code_before_comment("let a = 1; // driver"), "let a = 1; ");
+    assert_eq!(code_before_comment("/// the surrounding driver"), "");
+    let quoted = r#"let s = "a \" // b"; // c"#;
+    assert_eq!(code_before_comment(quoted), r#"let s = "a \" // b"; "#);
+    let open = r#"let s = "unfinished // not a comment"#;
+    assert_eq!(code_before_comment(open), open);
+    for line in [
+        "pub(crate) use super::driver as runtime_driver;",
+        "let _ = super::driver::compile_routed;",
+        r#"#[doc = "https://example.invalid/x"] pub(crate) use super::driver as d;"#,
+        "use crate::ocore::driver::{self};",
+        "use super::driver;",
+    ] {
+        assert_eq!(driver_mentions(line), (0, vec![(1, line)]), "{line}");
+    }
+    for line in [
+        "// the driver::route is elsewhere",
+        "let source_driver = 1;",
+        "let driver_count = drivers + 1; // driver",
+    ] {
+        assert_eq!(driver_mentions(line), (0, vec![]), "{line}");
+    }
+    assert_eq!(
+        driver_mentions("use crate::ocore::driver::configured_assembly::*;"),
+        (1, vec![])
+    );
+    assert_eq!(
+        driver_mentions("use crate::ocore::driver::configured_assembly_other::*;").0,
+        0
     );
 }

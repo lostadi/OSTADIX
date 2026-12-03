@@ -33,6 +33,8 @@ mod audit;
 mod builder;
 mod control;
 pub mod ledger;
+#[cfg(test)]
+mod measured_names;
 mod rules;
 mod sites;
 mod symbols;
