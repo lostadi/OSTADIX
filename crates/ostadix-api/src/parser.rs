@@ -2388,10 +2388,12 @@ mod tests {
         SCAN_WORK.with(|work| work.get()) - before
     }
 
-    /// A test's tags, counting every name the parser asks them about: a
-    /// lookup reads the whole name, so asked at every byte of a long word it
-    /// costs the square of the word. Everything else is the answer the tags
-    /// themselves give.
+    /// A test's tags, counting every name the parser hands them: a lookup,
+    /// a canonical name or a question about quoted syntax reads the whole
+    /// name, so asked at every byte of a long word it costs the square of
+    /// the word. Matching a tag at the cursor is not counted: the tag set
+    /// compares a prefix no longer than its longest tag. Every answer is the
+    /// one the tags themselves give.
     struct CountedTags<'a>(&'a HashSet<String>);
 
     impl SyntaxDialect for CountedTags<'_> {
@@ -2408,10 +2410,12 @@ mod tests {
         }
 
         fn canonical_syntax_name(&self, name: &str) -> String {
+            count_work(name.len());
             self.0.canonical_syntax_name(name)
         }
 
         fn owns_quoted_syntax(&self, canonical_name: &str) -> bool {
+            count_work(canonical_name.len());
             self.0.owns_quoted_syntax(canonical_name)
         }
     }
@@ -2475,7 +2479,9 @@ mod tests {
     fn escaping_work_grows_in_step_with_the_body() {
         // Through the escaper itself, so that its loop, the scans it keeps
         // and the shortcut for words longer than any tag are all in the
-        // count.
+        // count. A unit with no word, digit or brace in it, such as `\\$`,
+        // reaches none of the counted scans, and its growth cannot fail
+        // here; the units that have them are what this test rests on.
         const WORK_PER_BYTE: u64 = 16;
         let backends = make_backends(&["O", "quote", "python", "py", "text"]);
         for (before, after) in SCAN_CONTEXTS {
@@ -2505,6 +2511,111 @@ mod tests {
         }
     }
 
+    /// The processor time this thread has used, in nanoseconds.
+    #[cfg(unix)]
+    fn thread_time_ns() -> u64 {
+        let mut now = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: `now` is a timespec the call may fill.
+        let status = unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut now) };
+        assert_eq!(status, 0, "the thread's processor clock can be read");
+        now.tv_sec as u64 * 1_000_000_000 + now.tv_nsec as u64
+    }
+
+    /// Nanoseconds of this thread's processor time for one `run`, from as
+    /// many runs as fill a millisecond.
+    #[cfg(unix)]
+    fn time_of_one(run: &dyn Fn()) -> f64 {
+        const FILL_NS: u64 = 1_000_000;
+        let started = thread_time_ns();
+        let mut runs = 0u32;
+        loop {
+            run();
+            runs += 1;
+            let spent = thread_time_ns() - started;
+            if spent >= FILL_NS || runs == 1 << 16 {
+                return spent as f64 / f64::from(runs);
+            }
+        }
+    }
+
+    /// How many times as long one `run` on `large` takes as one on `small`.
+    /// Each time is the fastest of the readings taken so far, and the two
+    /// are read in turn. One pair of readings is enough when it is well
+    /// inside `bound`; a pair that is not is taken to be disturbed and is
+    /// read again, up to twelve times.
+    #[cfg(unix)]
+    fn times_as_long(run: &dyn Fn(&str), small: &str, large: &str, bound: f64) -> f64 {
+        let mut small_time = f64::INFINITY;
+        let mut large_time = f64::INFINITY;
+        for _ in 0..12 {
+            small_time = small_time.min(time_of_one(&|| run(small)));
+            large_time = large_time.min(time_of_one(&|| run(large)));
+            if large_time <= bound / 2.0 * small_time {
+                break;
+            }
+        }
+        assert!(small_time > 0.0, "the thread's processor clock advances");
+        large_time / small_time
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn time_to_parse_and_escape_grows_in_step_with_the_source() {
+        // The counted tests above see only work that goes through the
+        // counted helpers. This one sees all of it, coarsely. It is not a
+        // time limit: it compares this thread's processor time on a shape of
+        // 256 bytes with its time on the same shape at 8 KiB, read in turn,
+        // so that a slow or busy machine moves both readings. For 32 times
+        // the source, work in step with it costs about 32 times as much and
+        // work that grows with its square about 1,024 times; the bound is
+        // 192 times. A cost whose squared part is still small at 8 KiB, such
+        // as one more copy of a word at each of its bytes, does not show.
+        const SMALL: usize = 256;
+        const LARGE: usize = 8 * 1024;
+        const BOUND: f64 = 6.0 * (LARGE / SMALL) as f64;
+        let backends = make_backends(&["O", "quote", "python", "py", "text"]);
+        let parse = |source: &str| {
+            let mut parser = Parser::new(source, &backends);
+            std::hint::black_box(parser.parse_with_origins().is_ok());
+        };
+        let escape = |source: &str| {
+            std::hint::black_box(escape_typed_body_literal(source, ")_O{lazy}", &backends));
+        };
+        let mut largest = (0.0f64, String::new());
+        for (before, after) in SCAN_CONTEXTS {
+            for unit in SCAN_UNITS {
+                let small = repeated(before, unit, after, SMALL);
+                let large = repeated(before, unit, after, LARGE);
+                for (entry_point, times) in [
+                    (
+                        "parse_with_origins",
+                        times_as_long(&parse, &small, &large, BOUND),
+                    ),
+                    (
+                        "escape_typed_body_literal",
+                        times_as_long(&escape, &small, &large, BOUND),
+                    ),
+                ] {
+                    let described = format!("{entry_point} of {before:?} {unit:?} {after:?}");
+                    assert!(
+                        times <= BOUND,
+                        "{described}: {} bytes take {times:.0} times as long as {}",
+                        large.len(),
+                        small.len()
+                    );
+                    if times > largest.0 {
+                        largest = (times, described);
+                    }
+                }
+            }
+        }
+        // Shown with `--nocapture`, for whoever wants to see the room left.
+        println!("largest ratio of times: {:.1} ({})", largest.0, largest.1);
+    }
+
     #[test]
     fn every_scan_lookup_and_copy_of_a_word_is_counted() {
         // The two tests above see nothing that is not counted. Each scan,
@@ -2516,7 +2627,6 @@ mod tests {
         let mut parser = Parser::new(&word, &backends);
         assert!(work_of(|| parser.identifier_end(0)) >= 1000);
         assert_eq!(work_of(|| parser.identifier_end(500)), 0, "remembered");
-        assert!(work_of(|| CountedTags(&backends).is_registered_syntax_tag(&word)) >= 1000);
         assert!(work_of(|| copied(&word)) >= 1000);
         assert!(work_of(|| scan_while(word.as_bytes(), 0, |_| true)) >= 1000);
 
@@ -2531,11 +2641,18 @@ mod tests {
         // The attribute list itself, read from its opener.
         parser.pos = 0;
         assert!(work_of(|| parser.try_parse_opener().map(|_| ()).ok()) >= 1000);
+        // The digits of an environment, read from their opener. This scan
+        // cannot be repeated from a later byte, since a digit starts no tag;
+        // it is counted like the others so that the count has no exceptions.
+        let digits = format!("O[{}", "7".repeat(1000));
+        let mut parser = Parser::new(&digits, &backends);
+        assert!(work_of(|| parser.try_parse_opener().map(|_| ()).ok()) >= 1000);
 
-        // A call with a long name: read once, looked up once, copied once.
+        // A call with a long name: read once, looked up once, copied once,
+        // and no fourth time.
         let call = format!("{word}()");
         let work = parse_work(&call, &backends, false);
-        assert!((3000..4100).contains(&work), "{work}");
+        assert!((3000..3100).contains(&work), "{work}");
         // The same word with no call after it: read once, and neither looked
         // up nor copied, at any of its thousand bytes.
         let work = parse_work(&word, &backends, false);
@@ -2599,10 +2716,12 @@ mod tests {
 
     /// Every position of `source` once, in an order that jumps about, so a
     /// remembered scan is consulted from before, inside and after its range.
-    fn scattered_positions(source: &str) -> Vec<usize> {
+    /// Each `shuffle` gives another such order.
+    fn scattered_positions(source: &str, shuffle: u64) -> Vec<usize> {
         let count = source.len() + 1;
         let mut positions = (0..count).collect::<Vec<_>>();
-        let mut state = 0x9E37_79B9_7F4A_7C15_u64 ^ count as u64;
+        let mut state = (0x9E37_79B9_7F4A_7C15_u64 ^ count as u64)
+            .wrapping_add(shuffle.wrapping_mul(0xD1B5_4A32_D192_ED03));
         for index in (1..count).rev() {
             state = state
                 .wrapping_mul(6_364_136_223_846_793_005)
@@ -2728,14 +2847,17 @@ mod tests {
         for source in scan_cases() {
             // Every position in rising, falling and scattered order. Falling
             // order asks each position straight after the one above it, which
-            // is where a remembered range used one byte too early shows.
+            // is where a remembered range used one byte too early shows. A
+            // range wrongly widened by a later question shows only after
+            // three questions in the right order, so several scattered
+            // orders are asked, not one.
             let rising = (0..=source.len()).collect::<Vec<_>>();
             let falling = (0..=source.len()).rev().collect::<Vec<_>>();
-            for (order, positions) in [
-                ("in rising order", rising),
-                ("in falling order", falling),
-                ("in scattered order", scattered_positions(&source)),
-            ] {
+            let mut orders = vec![("in rising order", rising), ("in falling order", falling)];
+            for shuffle in 0..8 {
+                orders.push(("in scattered order", scattered_positions(&source, shuffle)));
+            }
+            for (order, positions) in orders {
                 let mut parser = Parser::new(&source, &backends);
                 let mut scan = OpenerScan::new(&source, &backends);
                 for position in positions {
