@@ -165,11 +165,19 @@ or a source a peer supplies.
    shapes were not measured on this path. Before the change, and in its
    first version, the result check itself overflowed at about 105 lists; a
    reviewer traced that with a debugger, and the check now measures depth
-   before it lowers the value.
+   before it lowers the value. Measured later with a real node, client,
+   proxy and shim on x86-64 Linux; see `evidence/hosted-node-depth-20261202/`.
+   None of the returned values tried (Python lists, dicts and six other
+   shapes) aborted an optimised node. An unoptimised one aborts at exactly
+   one depth for lists, 234, and one for string-keyed dicts, 191 (not from
+   192), and one level deeper only the backend proxy dies.
 2. **Recursive evaluation callbacks abort the node.** A Python block that
    calls `O.eval` on a source that calls it again overflowed a 2 MiB stack
    within 30 levels. Each re-entry parses afresh, so the source bound does
-   not limit it. Reproduced by a reviewer only.
+   not limit it. Reproduced by a reviewer only. Measured later with real
+   processes, in the same directory: an unoptimised node aborts at 25
+   levels, and an optimised one refuses at 32 by its default limit on open
+   sessions for a backend, with no abort found within that limit.
 3. **Parsing is quadratic on some inputs.** One long identifier, or a
    repeated `O{`, takes time proportional to the square of its length. A
    1 MiB source did not finish in 300 s for a reviewer, and no deadline

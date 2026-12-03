@@ -1,0 +1,308 @@
+== dev-calib
+  small:
+    N=0 (1 probes): succeeded next-op-ok
+  list:
+    N=20 (1 probes): succeeded next-op-ok
+    N=27 (1 probes): succeeded next-op-ok
+    N=28 (1 probes): failed result-encoding-failed next-op-ok
+    N=100 (1 probes): failed result-encoding-failed next-op-ok
+    N=233 (1 probes): failed result-encoding-failed next-op-ok
+    N=234 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=300 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=800 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=4000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=27 (1 probes): succeeded next-op-ok
+    N=28 (1 probes): failed result-encoding-failed next-op-ok
+    N=191 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=192 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=800 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  eval:
+    N=1..3 , every N probed (3 probes): succeeded next-op-ok
+    N=5 (1 probes): succeeded next-op-ok
+    N=10 (1 probes): succeeded next-op-ok
+== dev-eval-bisect-contaminated-client-timeout
+  eval:
+    N=20 (1 probes): failed next-op-ok
+    N=25 (1 probes): failed next-op-ok
+    N=26..27 , every N probed (2 probes): node-died [<unknown>] next-op-NOT-served
+    N=30 (1 probes): node-died [<unknown>] next-op-NOT-served
+== dev-eval-bisect2
+  eval:
+    N=15 (1 probes): succeeded next-op-ok
+    N=21 (1 probes): succeeded next-op-ok
+    N=24 (3 probes): succeeded next-op-ok
+    N=25..27 , every N probed (6 probes): node-died [<unknown>] next-op-NOT-served
+    N=40 (1 probes): node-died [<unknown>] next-op-NOT-served
+== dev-eval-ladder
+  eval:
+    N=20 (1 probes): succeeded next-op-ok
+    N=30 (1 probes): node-died [<unknown>] next-op-NOT-served
+    N=45 (1 probes): node-died [<unknown>] next-op-NOT-served
+    N=60 (1 probes): node-died [<unknown>] next-op-NOT-served
+== dev-scan
+  list:
+    N=28..233 , every N probed (206 probes): failed result-encoding-failed next-op-ok
+    N=234 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=235..240 , every N probed (6 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=28..190 , every N probed (163 probes): failed result-encoding-failed next-op-ok
+    N=191 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=192..195 , every N probed (4 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+== dev-strace
+  list:
+    N=233 (1 probes): failed result-encoding-failed next-op-ok
+    N=234 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=235 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=191 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=192 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  eval:
+    N=24 (1 probes): succeeded next-op-ok
+    N=25 (1 probes): node-died [<unknown>] next-op-NOT-served
+== dev-v2-attempt1-module-global
+  small:
+    N=0 (1 probes): succeeded next-op-ok
+  list:
+    N=27 (1 probes): failed state-checkpoint-failed next-op-NOT-served
+    N=28 (1 probes): ? next-op-NOT-served
+    N=233..235 , every N probed (3 probes): ? next-op-NOT-served
+  dict:
+    N=190..192 , every N probed (3 probes): ? next-op-NOT-served
+  eval:
+    N=3 (1 probes): ? next-op-NOT-served
+== dev-v2-eval
+  eval-hidden:
+    N=3 (1 probes): failed prepared-authority-refused next-op-ok
+    N=24..25 , every N probed (2 probes): failed prepared-authority-refused next-op-ok
+== dev-v2-ladder
+  list:
+    N=100 (1 probes): failed result-encoding-failed next-op-ok
+    N=200 (1 probes): failed result-encoding-failed next-op-ok
+    N=235 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+    N=4000 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+  dict:
+    N=100 (1 probes): failed result-encoding-failed next-op-ok
+    N=192 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+    N=4000 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+== dev-v2
+  small:
+    N=0 (1 probes): succeeded next-op-ok
+  list:
+    N=27 (1 probes): succeeded next-op-ok
+    N=28 (1 probes): failed result-encoding-failed next-op-ok
+    N=233 (1 probes): failed result-encoding-failed next-op-ok
+    N=234 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=235 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+  dict:
+    N=190 (1 probes): failed result-encoding-failed next-op-ok
+    N=191 (1 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=192 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+  eval:
+    N=3 (1 probes): ? next-op-ok
+== dev-values
+  list:
+    N=1 (1 probes): succeeded next-op-ok
+    N=16 (1 probes): succeeded next-op-ok
+    N=24 (1 probes): succeeded next-op-ok
+    N=26..27 , every N probed (2 probes): succeeded next-op-ok
+    N=28 (1 probes): failed result-encoding-failed next-op-ok
+    N=32 (1 probes): failed result-encoding-failed next-op-ok
+    N=63 (1 probes): failed result-encoding-failed next-op-ok
+    N=100 (1 probes): failed result-encoding-failed next-op-ok
+    N=125 (1 probes): failed result-encoding-failed next-op-ok
+    N=167 (1 probes): failed result-encoding-failed next-op-ok
+    N=200 (1 probes): failed result-encoding-failed next-op-ok
+    N=217 (1 probes): failed result-encoding-failed next-op-ok
+    N=225 (1 probes): failed result-encoding-failed next-op-ok
+    N=229 (1 probes): failed result-encoding-failed next-op-ok
+    N=231..233 , every N probed (9 probes): failed result-encoding-failed next-op-ok
+    N=234 (5 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=235..236 , every N probed (5 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=238 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=240 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=242 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=250 (4 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=267 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=300 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=500 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=785..786 , every N probed (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1000 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2000 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=4000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=1 (1 probes): succeeded next-op-ok
+    N=16 (1 probes): succeeded next-op-ok
+    N=24 (1 probes): succeeded next-op-ok
+    N=26..27 , every N probed (2 probes): succeeded next-op-ok
+    N=28 (2 probes): failed result-encoding-failed next-op-ok
+    N=32 (1 probes): failed result-encoding-failed next-op-ok
+    N=63 (1 probes): failed result-encoding-failed next-op-ok
+    N=109 (1 probes): failed result-encoding-failed next-op-ok
+    N=125 (1 probes): failed result-encoding-failed next-op-ok
+    N=150 (1 probes): failed result-encoding-failed next-op-ok
+    N=170 (1 probes): failed result-encoding-failed next-op-ok
+    N=180 (1 probes): failed result-encoding-failed next-op-ok
+    N=185 (1 probes): failed result-encoding-failed next-op-ok
+    N=188..190 , every N probed (9 probes): failed result-encoding-failed next-op-ok
+    N=191 (5 probes): node-died [ostadix-backend-reader-<pid>] next-op-NOT-served
+    N=192..194 , every N probed (7 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=197 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=204 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=218 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=245 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=250 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=300 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=500 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1000 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=4000 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+== rel-bisect
+  list:
+    N=1 (1 probes): succeeded next-op-ok
+    N=16 (1 probes): succeeded next-op-ok
+    N=24 (1 probes): succeeded next-op-ok
+    N=26..27 , every N probed (2 probes): succeeded next-op-ok
+    N=28 (2 probes): failed result-encoding-failed next-op-ok
+    N=32 (1 probes): failed result-encoding-failed next-op-ok
+    N=63 (1 probes): failed result-encoding-failed next-op-ok
+    N=125 (1 probes): failed result-encoding-failed next-op-ok
+    N=250 (1 probes): failed result-encoding-failed next-op-ok
+    N=500 (1 probes): failed result-encoding-failed next-op-ok
+    N=524 (1 probes): failed result-encoding-failed next-op-ok
+    N=772 (1 probes): failed result-encoding-failed next-op-ok
+    N=779 (1 probes): failed result-encoding-failed next-op-ok
+    N=783 (1 probes): failed result-encoding-failed next-op-ok
+    N=785 (1 probes): failed result-encoding-failed next-op-ok
+    N=786..787 , every N probed (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=803 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=834 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=896 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1021 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2014 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=4000 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=1 (1 probes): succeeded next-op-ok
+    N=16 (1 probes): succeeded next-op-ok
+    N=24 (1 probes): succeeded next-op-ok
+    N=26..27 , every N probed (2 probes): succeeded next-op-ok
+    N=28 (2 probes): failed result-encoding-failed next-op-ok
+    N=32 (1 probes): failed result-encoding-failed next-op-ok
+    N=63 (1 probes): failed result-encoding-failed next-op-ok
+    N=125 (1 probes): failed result-encoding-failed next-op-ok
+    N=250 (1 probes): failed result-encoding-failed next-op-ok
+    N=500 (1 probes): failed result-encoding-failed next-op-ok
+    N=524 (1 probes): failed result-encoding-failed next-op-ok
+    N=648 (1 probes): failed result-encoding-failed next-op-ok
+    N=679 (1 probes): failed result-encoding-failed next-op-ok
+    N=682 (1 probes): failed result-encoding-failed next-op-ok
+    N=683..684 , every N probed (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=686 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=694 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=710 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=772 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1021 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2014 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=4000 (2 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+== rel-eval-bisect
+  eval:
+    N=25 (1 probes): succeeded next-op-ok
+    N=30..31 , every N probed (3 probes): succeeded next-op-ok
+    N=32 (2 probes): failed evaluation-failed next-op-ok
+    N=34 (1 probes): failed evaluation-failed next-op-ok
+    N=37 (1 probes): failed evaluation-failed next-op-ok
+    N=50 (1 probes): failed evaluation-failed next-op-ok
+    N=2000 (1 probes): failed evaluation-failed next-op-ok
+== rel-eval-ladder
+  eval:
+    N=10 (1 probes): succeeded next-op-ok
+    N=25 (1 probes): succeeded next-op-ok
+    N=50 (1 probes): failed evaluation-failed next-op-ok
+    N=100 (1 probes): failed evaluation-failed next-op-ok
+    N=150 (1 probes): failed evaluation-failed next-op-ok
+== rel-ladder
+  small:
+    N=0 (1 probes): succeeded next-op-ok
+  list:
+    N=27 (1 probes): succeeded next-op-ok
+    N=28 (1 probes): failed result-encoding-failed next-op-ok
+    N=200 (1 probes): failed result-encoding-failed next-op-ok
+    N=234 (1 probes): failed result-encoding-failed next-op-ok
+    N=400 (1 probes): failed result-encoding-failed next-op-ok
+    N=600 (1 probes): failed result-encoding-failed next-op-ok
+    N=700 (1 probes): failed result-encoding-failed next-op-ok
+    N=750 (1 probes): failed result-encoding-failed next-op-ok
+    N=780 (1 probes): failed result-encoding-failed next-op-ok
+    N=785 (1 probes): failed result-encoding-failed next-op-ok
+    N=786 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=790 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=800 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1500 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=4000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=27 (1 probes): succeeded next-op-ok
+    N=28 (1 probes): failed result-encoding-failed next-op-ok
+    N=191 (1 probes): failed result-encoding-failed next-op-ok
+    N=300 (1 probes): failed result-encoding-failed next-op-ok
+    N=400 (1 probes): failed result-encoding-failed next-op-ok
+    N=500 (1 probes): failed result-encoding-failed next-op-ok
+    N=600 (1 probes): failed result-encoding-failed next-op-ok
+    N=700 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=800 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=1000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=2000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+    N=4000 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+== rel-scan
+  list:
+    N=28..785 , every N probed (758 probes): failed result-encoding-failed next-op-ok
+    N=786..790 , every N probed (5 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=28..682 , every N probed (655 probes): failed result-encoding-failed next-op-ok
+    N=683..690 , every N probed (8 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+== rel-strace
+  list:
+    N=785 (1 probes): failed result-encoding-failed next-op-ok
+    N=786 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  dict:
+    N=682 (1 probes): failed result-encoding-failed next-op-ok
+    N=683 (1 probes): child-died evaluation-failed [ostadix-proxy-reader] next-op-ok
+  eval:
+    N=31 (1 probes): succeeded next-op-ok
+    N=32 (1 probes): failed evaluation-failed next-op-ok
+== rel-v2-786
+  list:
+    N=786 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+== rel-v2-ladder
+  list:
+    N=100 (1 probes): failed result-encoding-failed next-op-ok
+    N=200 (1 probes): failed result-encoding-failed next-op-ok
+    N=400 (1 probes): failed result-encoding-failed next-op-ok
+    N=600 (1 probes): failed result-encoding-failed next-op-ok
+    N=780 (1 probes): failed result-encoding-failed next-op-ok
+    N=786 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+    N=4000 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+  dict:
+    N=100 (1 probes): failed result-encoding-failed next-op-ok
+    N=400 (1 probes): failed result-encoding-failed next-op-ok
+    N=600 (1 probes): failed result-encoding-failed next-op-ok
+    N=683 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+    N=4000 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+== rel-v2
+  small:
+    N=0 (1 probes): succeeded next-op-ok
+  list:
+    N=27 (1 probes): succeeded next-op-ok
+    N=28 (1 probes): failed result-encoding-failed next-op-ok
+    N=785 (1 probes): failed result-encoding-failed next-op-ok
+    N=786 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+  dict:
+    N=682 (1 probes): failed result-encoding-failed next-op-ok
+    N=683 (1 probes): ambiguous [ostadix-proxy-reader] next-op-NOT-served
+  eval-hidden:
+    N=3 (1 probes): failed prepared-authority-refused next-op-ok
