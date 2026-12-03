@@ -548,19 +548,23 @@ with a real node, client, proxy and Python shim on x86-64 Linux
 programs that raise Python's own recursion limit, which otherwise refuses a
 value that deep.
 
-In an optimised build no returned value was found that aborts the node. From
-786 Python lists or 683 string-keyed dicts deep, the proxy's reader overflows
-its stack, the proxy dies, the operation fails, and the node keeps serving.
-A program that re-enters the evaluator recursively is refused at 32 levels by
-the default limit on open sessions for one backend; with that limit raised to
-128 the node aborts at 89 levels.
+In an optimised build none of the returned values tried aborted the node:
+Python lists, dicts with string and with integer keys, tuples, frozensets and
+three mixtures of them. From 786
+lists or 683 string-keyed dicts deep, the proxy's reader overflows its stack,
+the proxy dies, the operation fails, and the node keeps serving. A value
+deeper than the proxy can pass never reaches the node's reader, so what that
+reader would do with one was not seen. A program that re-enters the evaluator
+recursively is refused at 32 levels by the default limit on open sessions for
+one backend, and no abort was found within that limit; with the limit raised
+to 128 the node aborted at 89 levels.
 
 In an unoptimised build the node's own reader overflows at exactly one depth
-for each shape of value, 234 for lists and 191 for string-keyed dicts, and
-the node aborts, which also ends the operations on its other connections. One
-level deeper only the proxy dies. An unoptimised node also aborts when a list
-100 deep that one Python block returns is used by a second, and when a
-program re-enters the evaluator 25 levels deep.
+for lists, 234, and one for string-keyed dicts, 191, and the node aborts,
+which also ends the operations on its other connections. One level deeper
+only the proxy dies. An unoptimised node also aborts when a list 100 deep
+that one Python block returns is referred to by a second Python block, and
+when a program re-enters the evaluator 25 levels deep.
 
 All of these remain open.
 

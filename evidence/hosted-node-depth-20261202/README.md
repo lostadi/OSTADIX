@@ -34,7 +34,13 @@ session's summary of its probes. The raw record of each probe is not
 retained.
 
 The programs raised Python's own recursion limit, which otherwise refuses a
-value a few hundred levels deep before any of this happens.
+value a few hundred levels deep before any of this happens. The shim ran
+under Python 3.14.4. Every node ran with a 4 GiB limit on its address space
+and with core dumps off; in the first session it also ran inside a control
+group limited to 4 GiB of memory and 2,000 tasks, with `MALLOC_ARENA_MAX=2`.
+`octl` was given an I/O timeout of 600 or 900 seconds in place of its default
+of 60: with the default, the client gave up at 20 and at 25 levels of
+recursion in the unoptimised build while the node went on evaluating.
 
 ## A returned value nested N deep
 
@@ -57,21 +63,27 @@ through `octl node run`:
 - Where only the proxy dies, the proxy's own reader thread
   (`ostadix-proxy-reader`) overflows its stack. The operation fails with
   `evaluation-failed`, and the same node process serves the next request. 140
-  such deaths in a row on one optimised node, and 40 on one unoptimised node,
-  left it serving, with no sessions leaked against the session limit.
+  such deaths in a row on one optimised node left it serving, and a recursion
+  that needs all 32 of a backend's sessions then succeeded, so none had
+  leaked. 40 in a row on one unoptimised node left it serving; the recursion
+  tried after them needs 25 sessions, so up to seven leaked ones would not
+  have shown.
 - Where the node dies, the thread inside the node that reads that backend's
   frames (`ostadix-backend-reader-<proxy pid>`) overflows first. The node
   exits on `SIGABRT`, and the client sees the connection close with no
   receipt. In the unoptimised build this happens at exactly one depth for
-  each shape of value: one level shallower the result bound refuses the
-  value, and one level deeper the proxy's reader overflows first.
+  lists and one for string-keyed dicts, with every depth from 28 probed: one
+  level shallower the result bound refuses the value, and one level deeper
+  the proxy's reader overflows first.
 - In the optimised build no depth was found at which the node dies.
 
-The second session tried other shapes. Unoptimised, the one depth at which
-the node dies is 231 for tuples and for frozensets, 210 for lists and dicts
-alternating, 233 in total for a deep list inside three wrapping levels, and
-234 for sixteen deep chains side by side. Dicts with integer keys have no such
-depth: 122 fails cleanly and 123 kills only the proxy. Optimised, none of
+The second session tried six other shapes, at depths found by bisection and
+then sampled around them, not at every depth. Unoptimised, five of them had
+one depth at which the node dies, with a clean failure just below and a
+proxy death just above: 231 for tuples and for frozensets, 210 for lists and
+dicts alternating, 233 in total for a deep list inside three wrapping
+levels, and 234 for sixteen deep chains side by side. Dicts with integer keys
+had none: 122 fails cleanly and 123 kills only the proxy. Optimised, none of
 these shapes killed the node; the proxy first dies at 776 (tuples,
 frozensets), 533 (integer-keyed dicts), 731 (alternating) and 786 (wrapped,
 side by side).
@@ -90,14 +102,18 @@ other operations.
 
 Found by the second session. In the unoptimised build, a list 100 deep that
 one Python block returns and a second Python block then refers to kills the
-node: three times of three at 100, and never at 99. The thread that overflows
+node: six times of six at 100 across that session's runs, and none of four
+at 99. The thread that overflows
 is the first unnamed thread the node creates after the connection, which is
 taken to be the connection's own thread; that was not shown. Which step
 recurses was not identified. A second block that does not refer to the value,
 or a Bash block that does (it receives text), is harmless at 100 and at 233.
 
-In the optimised build the same program succeeds up to 494 levels and from 495
-fails cleanly, with a Python error in the shim's decoder; the node survives.
+In the optimised build the same program was tried from 400 to 785 levels. It
+succeeds up to 494, and from 495 fails with `evaluation-failed`, a Python
+error in the shim's decoder; the node survives. A second block that wraps a
+400-deep value it was passed until the result is 786 deep kills the proxy,
+as a value returned at that depth does.
 
 Only lists passed into a Python block were tried on this path.
 
@@ -145,15 +161,16 @@ before sending it, and the node refuses at run time one that hides the call.
 
 ## Noticed and left as it is
 
-A JavaScript array nested 127 deep fails cleanly with
-`result-encoding-failed`. At 129, 240 and 1,000 deep it comes back as text,
-with status `succeeded`; the second session's reading is that the JSON
-parser in that backend turns anything 128 or more deep into text. The node
-survives. The value's type changes without an error.
+In the unoptimised build, a JavaScript block that prints a JSON array nested
+127 deep fails cleanly with `result-encoding-failed`. At 129, 240 and 1,000
+deep the value comes back as text, with status `succeeded`; the second
+session's reading is that the JSON parser in that backend turns anything 128
+or more deep into text. 128 itself was not tried, nor the optimised build.
+The node survives. The value's type changes without an error.
 
 The first session's report gives seven node deaths of seven probes at 234
-lists and six of six at 191 dicts. Its raw records have eight of each. Every
-record is a death.
+lists and six of six at 191 dicts. Its raw records have eight of each on the
+V1 path and one more of each on the session path. Every record is a death.
 
 ## What this does not establish
 
@@ -161,8 +178,15 @@ record is a death.
   target; none of these depths carries over.
 - The binaries measured were built for this purpose from `945bd290`. Installed
   binaries and later commits were not measured. Nothing merged since changes
-  the backend wire or the reader threads.
-- Default stack sizes only.
+  the backend wire or the reader threads. The parser, which every `O.eval`
+  re-entry runs, was rewritten since; the recursion depths were not measured
+  again.
+- Default stack sizes only, under the limits named above. Without the
+  address-space limit, with core dumps on, with another allocator setting or
+  with another Python, the depths may differ; the optimised second-block
+  limit is an error raised inside Python.
+- Shapes other than lists and string-keyed dicts were sampled around their
+  thresholds, not probed at every depth.
 - In the optimised build each depth from 28 to the proxy's limit was probed
   once for lists and once for dicts. Whether the node's reader would overflow
   on a value deeper than the proxy can pass was not tested: the proxy dies
@@ -178,6 +202,16 @@ record is a death.
   inference from the order in which the node creates its threads.
 - Why the unoptimised node dies when a deep value is passed to a second block
   is not known.
+
+## The raw records
+
+The record of each probe (about 7 MB for the two sessions, with client
+output and process ids) is kept on the machine that made it and is not
+published here. A reviewer of this text counted its figures again from those
+records, 2,115 of the first session and 617 of the second, and found none
+that they contradict; its findings were about wording and are in
+`review.json`. Publishing the records to the project's artifact store is
+left to the maintainer.
 
 ## What remains open
 

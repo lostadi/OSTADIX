@@ -429,12 +429,16 @@
   measured to 8 MiB, where one seemed to rise as much again and did not when
   measured again, and the others rose by at most 22 per cent. Parsing has no
   deadline of its own. The limits do not stop a program the node then runs
-  from aborting an unoptimised node with a much deeper returned value or
-  with recursive evaluation callbacks. In an optimised build, measured on
-  x86-64 Linux, no returned value was found that aborts the node (the backend
+  from aborting it. Measured on x86-64 Linux with programs that raise
+  Python's recursion limit: an unoptimised node aborts on a returned list
+  exactly 234 deep or a string-keyed dict exactly 191 deep (deeper ones kill
+  only the backend proxy), on a list 100 deep that a second Python block
+  refers to, and on 25 levels of recursive evaluation callbacks. In an
+  optimised build none of the returned values tried aborted the node (the
   proxy dies and the operation fails), and recursive callbacks are refused at
-  the default limit of 32 open sessions for a backend and abort the node only
-  when that limit is raised. Those paths are open.
+  the default limit of 32 open sessions for a backend; no abort was found
+  within that limit, and with it raised to 128 the node aborted at 89 levels.
+  Those paths are open.
   The embedding `o-node` process is not treated as the O backend proxy: doctor
   and serve resolve a native `ostadix-evaluator`/sibling O or an explicit
   `--runtime-binary`, reject script dispatchers, and bind that exact executable

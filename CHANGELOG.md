@@ -38,18 +38,21 @@ Package SemVer is only one of the independent coordinates documented in
 - The V1, V2 and mesh servers answer a response that cannot be framed with
   the error `response-unframeable`. They used to close the connection
   without an answer.
-- Not fixed: a program that a hosted node runs can still abort an
-  unoptimised node by returning a value nested a few hundred containers deep,
-  which overflows the thread that reads backend frames, by passing a list a
-  hundred deep from one block to another, or by re-entering the evaluator
-  recursively. Measured afterwards with real processes on x86-64 Linux, no
-  returned value was found that aborts an optimised node: the backend proxy
-  dies and the operation fails. An optimised node refuses recursive re-entry
-  at its default limit of 32 open sessions for a backend, and aborts only
-  with that limit raised
-  ([measurements](evidence/hosted-node-depth-20261202/README.md)). `ocorec`
-  still aborts on an O-core source of about a hundred thousand nested
-  parentheses or unary operators.
+- Not fixed: a program that a hosted node runs can still abort the node.
+  Measured afterwards with real processes on x86-64 Linux, with programs
+  that raise Python's recursion limit
+  ([measurements](evidence/hosted-node-depth-20261202/README.md)): an
+  unoptimised node aborts on a returned list exactly 234 deep or a
+  string-keyed dict exactly 191 deep, where the thread that reads backend
+  frames overflows (a deeper value kills only the backend proxy); on a list
+  100 deep that one Python block returns and a second Python block refers
+  to; and on 25 levels of recursive re-entry into the evaluator. None of the
+  returned values tried aborted an optimised node: the proxy dies and the
+  operation fails. An optimised node refuses recursive re-entry at its
+  default limit of 32 open sessions for a backend; no abort was found within
+  that limit, and with it raised to 128 the node aborted at 89 levels.
+  `ocorec` still aborts on an O-core source of about a hundred thousand
+  nested parentheses or unary operators.
 - Binaries built before this change keep these defects until they are
   rebuilt.
 - Setup on Debian-family systems no longer requests the distribution `npm`
