@@ -1082,11 +1082,15 @@ jobs:
       # other tools from the runner, so it declares --unpinned-tools: every
       # other gate is in force on all three lanes, the run is not evidence,
       # and it passes with exit 30, never 0.
+      # The runner starts this script with errexit on, and a passing mode
+      # ends with exit 30, not 0. errexit is switched off so that every mode
+      # runs and its own exit status is compared below.
       - name: Run the route check on every lane, its bypass controls and its corrupted reference
         run: |
+          set +e
           set -uo pipefail
           library="$(find "$(rustc +1.97.1 --print sysroot)/lib" -maxdepth 1 -type f -name 'libLLVM.so*')"
-          test -f "$library"
+          test -f "$library" || exit 1
           status=0
           for mode in clean self-test corrupt-reference; do
             flag=()

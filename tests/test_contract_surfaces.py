@@ -327,6 +327,12 @@ class ContractSurfacesTests(unittest.TestCase):
         # unpinned, passes only with exit 30, and may name no other pin file.
         self.assertIn("--unpinned-tools", job)
         self.assertIn('[[ "$code" == 30 ]] || status=1', job)
+        # The passing exit is not 0, so the step must not stop at the first
+        # mode: the runner's shell starts with errexit on.
+        step = job[job.index("for mode in clean self-test corrupt-reference; do") - 400 :]
+        self.assertIn("          set +e\n          set -uo pipefail\n", step)
+        self.assertIn('code="${PIPESTATUS[0]}"', job)
+        self.assertIn('exit "$status"', job)
         self.assertNotIn("--pins", job)
         # Every lane runs: an unmet lane is never allowed, and no subset.
         self.assertNotIn("--allow-unmet", job)
