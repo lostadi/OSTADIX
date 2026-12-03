@@ -1,0 +1,52 @@
+OCORE-NATIVE-MIR route check: mode clean, status green, exit 0
+OCORE-NATIVE-MIR digest=23e74f17ddadfd67 cases=997646 traps=1584 (equal to the manifest)
+tool pins (committed tests/fixtures/ocore_native_mir_route/tool-pins.json, file sha256 f9420041175df08f): all equal
+execution challenge seed 2c43ba75fd250dc9352e9b76623682c5
+x86_64 [run]: admitted 135/135, attested 135, bound 135, execution native; L_old 331927 values + 528 traps, 0 mismatches; L_mir 331935 values + 528 traps, 0 mismatches; interpreter mismatches 0
+  x86_64 L_mir execution challenge: 6728 vectors, 6728 compared, 0 mismatches
+aarch64 [run]: admitted 135/135, attested 135, bound 135, execution emulated (qemu-aarch64 user-mode); L_old 331927 values + 528 traps, 0 mismatches; L_mir 331935 values + 528 traps, 0 mismatches; interpreter mismatches 0
+  aarch64 L_mir execution challenge: 6728 vectors, 6728 compared, 0 mismatches
+riscv64 [run]: admitted 136/136, attested 136, bound 136, execution emulated (qemu-riscv64 user-mode); L_old 332192 values + 528 traps, 0 mismatches; L_mir 332192 values + 528 traps, 0 mismatches; interpreter mismatches 0
+  riscv64 L_mir execution challenge: 6791 vectors, 6791 compared, 0 mismatches
+mutants: 2002 instances run, 0 differences from mutants.json
+  kill kinds (instances): {"signal": 9, "timeout": 18, "trap": 41, "value": 1342}
+  excluded equivalent sites: 9, not named in the declaration: 3 ["ME aarch64 8-control-calls/calls native_ir_local::f4 sink", "ME riscv64 8-control-calls/calls native_ir_local::f4 sink", "ME x86_64 8-control-calls/calls native_ir_local::f4 sink"]
+  MB aarch64: observed killed-by-execution, declared killed-by-execution
+  MB riscv64: observed killed-by-execution, declared killed-by-execution
+  MB x86_64: observed killed-by-execution, declared killed-by-execution
+  MC aarch64: observed killed-by-execution, declared killed-by-execution
+  MC riscv64: observed killed-by-execution, declared killed-by-execution
+  MC x86_64: observed killed-by-execution, declared killed-by-execution
+  ME aarch64: observed killed-by-execution, declared killed-by-execution
+  ME riscv64: observed killed-by-execution, declared killed-by-execution
+  ME x86_64: observed killed-by-execution, declared killed-by-execution
+  MI aarch64: observed killed-by-execution, declared killed-by-execution
+  MI riscv64: observed killed-by-execution, declared killed-by-execution
+  MI x86_64: observed killed-by-execution, declared killed-by-execution
+  MN aarch64: observed killed-by-execution, declared killed-by-execution
+  MN riscv64: observed killed-by-execution, declared killed-by-execution
+  MN x86_64: observed killed-by-execution, declared killed-by-execution
+  MO aarch64: observed killed-by-execution, declared killed-by-execution
+  MO riscv64: observed killed-by-execution, declared killed-by-execution
+  MO x86_64: observed killed-by-execution, declared killed-by-execution
+  MP aarch64: observed killed-by-execution, declared killed-by-execution
+  MP riscv64: observed killed-by-execution, declared killed-by-execution
+  MP x86_64: observed killed-by-execution, declared killed-by-execution
+  MR aarch64: observed killed-by-execution, declared killed-by-execution
+  MR riscv64: observed killed-by-execution, declared killed-by-execution
+  MR x86_64: observed killed-by-execution, declared killed-by-execution
+  MS aarch64: observed killed-by-execution, declared killed-by-execution
+  MS riscv64: observed killed-by-execution, declared killed-by-execution
+  MS x86_64: observed killed-by-execution, declared killed-by-execution
+  MW aarch64: observed killed-by-execution, declared killed-by-execution
+  MW riscv64: observed killed-by-execution, declared killed-by-execution
+  MW x86_64: observed killed-by-execution, declared killed-by-execution
+  MX aarch64: observed killed-by-execution, declared killed-by-execution
+  MX riscv64: observed killed-by-execution, declared killed-by-execution
+  MX x86_64: observed killed-by-execution, declared killed-by-execution
+  MZ aarch64: observed killed-by-scan-only, declared killed-by-scan-only
+  MZ riscv64: observed killed-by-scan-only, declared killed-by-scan-only
+  MZ x86_64: observed killed-by-execution, declared killed-by-execution
+family 11 routes without an execution: 0 []
+failures: 0
+timings (s): {"controls": 55.6, "families_10_11": 20.7, "families_1_9": 93.8, "mutants": 162.5, "total": 342.7}
