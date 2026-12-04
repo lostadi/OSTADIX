@@ -152,7 +152,7 @@ class WireFrameCapParityTests(unittest.TestCase):
         caps = {
             "rust wire.rs": _frame_cap_expr(
                 ROOT / "crates" / "ostadix-api" / "src" / "wire.rs",
-                r"^const MAX_FRAME_LEN: usize = ([^;]+);",
+                r"^(?:pub\(crate\) )?const MAX_FRAME_LEN: usize = ([^;]+);",
             ),
             "c17 value.c": _frame_cap_expr(
                 ROOT / "c_cpp" / "src" / "value.c",
