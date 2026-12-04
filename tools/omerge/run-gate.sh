@@ -53,4 +53,20 @@ bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/hel
 [[ $status -eq 42 ]] || { echo "O4 FAIL: hello-ocore exited $status, expected 42" >&2; exit 1; }
 [[ -x "$ROOT/usr/bin/ocorec" ]] || { echo "O4 FAIL: no ocorec in the root" >&2; exit 1; }
 echo "O4 PASS: ocorec built in the root; O-core package built, tested and run (exit 42)"
-echo "omerge gates O0-O4: PASS"
+
+# OC1: the compartment toolchain and the compartmented Linux slot are built
+# by omerge: Linux 6.18 through sfi-cc with the machine profile's -march,
+# verified by sfi_verify.py, booted confined in src_test, and run again
+# from the installed package.
+FEATURES=test "${OMERGE[@]}" --quiet-build --oneshot dev-ostadix/compartment-tools dev-ostadix/lkl-compartment
+CLOG="$(ls -t "$ROOT"/var/log/portage/dev-ostadix:lkl-compartment-*.log | head -1)"
+grep -q "KCFLAGS=.* $MARCH" "$CLOG" || { echo "OC1 FAIL: Linux not built with $MARCH ($CLOG)" >&2; exit 1; }
+VERIFY="$(grep -a '^SFI VERIFY: PASS' "$CLOG" | tail -1)"
+[[ -n "$VERIFY" ]] || { echo "OC1 FAIL: no verifier pass in $CLOG" >&2; exit 1; }
+RUN="$(bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/lkl-compartment 2>&1)"
+for marker in 'forwarded uname -> Linux 6.18.0' 'forwarded getpid -> 1' \
+  'refused console write outside the compartment' 'OKSLOT compartment: PASS'; do
+  grep -qF "$marker" <<<"$RUN" || { echo "OC1 FAIL: installed run lacks: $marker" >&2; exit 1; }
+done
+echo "OC1 PASS: Linux built by omerge into a compartment with $MARCH; $VERIFY; boots confined"
+echo "omerge gates O0-O4, OC1: PASS"

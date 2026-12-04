@@ -59,11 +59,27 @@ compiles an <code>.oc</code> source through <code>ocore.eclass</code>, links it 
 instruction start-up stub into a static Linux executable, and its
 <code>src_test</code> and the gate both see exit status 42.</p>
 </li>
+<li><p><strong>OC1</strong> (2026-12-04) <code>dev-ostadix/compartment-tools</code> installs the
+compiler-enforced compartment toolchain (<code>ocore/compartment</code>, with
+<code>sfi-cc</code>). <code>dev-ostadix/lkl-compartment</code> then builds the OKernel Linux slot
+into a verified compartment. The pinned LKL tarball&#39;s BLAKE2B/SHA512 are
+in its Manifest. Linux 6.18 is built with the root&#39;s GCC 16.2 through
+<code>sfi-cc</code>, with <code>KCFLAGS</code> carrying the machine profile&#39;s
+<code>-march=broadwell</code>. The image is linked with <code>compartment.eclass</code> and
+passes <code>sfi_verify.py</code> (592,652 instructions). <code>src_test</code> boots it
+confined and checks the S2-hosted markers, and the installed
+<code>/usr/bin/lkl-compartment</code> passes them again. Building with GCC 16 found
+one rewriter bug, quoted symbol names, which is now fixed in the
+toolchain.</p>
+<p>Until the compartment branch reaches the public repository, point
+<code>git-r3</code> at a local mirror inside the root:
+<code>EGIT_OVERRIDE_REPO_LOSTADI_OSTADIX=file:///var/lib/ostadix-src.git</code>.</p>
+</li>
 </ul>
 <h2>Ostadix overlay</h2>
 <p><code>tools/omerge/overlay</code> is bind-mounted read-only as the <code>ostadix</code> repository
-(<code>masters = gentoo</code>). It contains only Ostadix&#39;s own files: <code>ocore.eclass</code>
-and <code>dev-ostadix/*</code> ebuilds. Gentoo eclasses (<code>cargo</code>, <code>git-r3</code>, <code>edo</code>,
+(<code>masters = gentoo</code>). It contains only Ostadix&#39;s own files: <code>ocore.eclass</code>,
+<code>compartment.eclass</code> and <code>dev-ostadix/*</code> ebuilds. Gentoo eclasses (<code>cargo</code>, <code>git-r3</code>, <code>edo</code>,
 <code>toolchain-funcs</code>, ...) are inherited from the fetched Gentoo tree, never
 copied. <code>ocore.eclass</code> takes <code>ocorec --emit asm</code> and assembles it with GNU
 <code>as</code>, because <code>ocorec</code>&#39;s own object path needs clang, which would otherwise

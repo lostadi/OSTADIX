@@ -65,11 +65,28 @@ Portage 3.0.83:
   instruction start-up stub into a static Linux executable, and its
   `src_test` and the gate both see exit status 42.
 
+- **OC1** (2026-12-04) `dev-ostadix/compartment-tools` installs the
+  compiler-enforced compartment toolchain (`ocore/compartment`, with
+  `sfi-cc`). `dev-ostadix/lkl-compartment` then builds the OKernel Linux slot
+  into a verified compartment. The pinned LKL tarball's BLAKE2B/SHA512 are
+  in its Manifest. Linux 6.18 is built with the root's GCC 16.2 through
+  `sfi-cc`, with `KCFLAGS` carrying the machine profile's
+  `-march=broadwell`. The image is linked with `compartment.eclass` and
+  passes `sfi_verify.py` (592,652 instructions). `src_test` boots it
+  confined and checks the S2-hosted markers, and the installed
+  `/usr/bin/lkl-compartment` passes them again. Building with GCC 16 found
+  one rewriter bug, quoted symbol names, which is now fixed in the
+  toolchain.
+
+  Until the compartment branch reaches the public repository, point
+  `git-r3` at a local mirror inside the root:
+  `EGIT_OVERRIDE_REPO_LOSTADI_OSTADIX=file:///var/lib/ostadix-src.git`.
+
 ## Ostadix overlay
 
 `tools/omerge/overlay` is bind-mounted read-only as the `ostadix` repository
-(`masters = gentoo`). It contains only Ostadix's own files: `ocore.eclass`
-and `dev-ostadix/*` ebuilds. Gentoo eclasses (`cargo`, `git-r3`, `edo`,
+(`masters = gentoo`). It contains only Ostadix's own files: `ocore.eclass`,
+`compartment.eclass` and `dev-ostadix/*` ebuilds. Gentoo eclasses (`cargo`, `git-r3`, `edo`,
 `toolchain-funcs`, ...) are inherited from the fetched Gentoo tree, never
 copied. `ocore.eclass` takes `ocorec --emit asm` and assembles it with GNU
 `as`, because `ocorec`'s own object path needs clang, which would otherwise
