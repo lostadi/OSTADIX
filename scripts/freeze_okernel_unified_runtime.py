@@ -307,6 +307,8 @@ exec "$runtime/tools/lib/%s" --library-path "$runtime/tools/lib" \\
 ''' % Path(loader).name)
     qemu.chmod(0o555)
     record["wrapper"] = repro.identity(qemu)
+    record["elf_interpreter"] = ("captured PT_INTERP " + loader + " copied to tools/lib and executed by the "
+                                 "wrapper with --library-path tools/lib; no host interpreter is used")
     checked_qemu = subprocess.run([str(qemu), "--version"], capture_output=True, text=True, timeout=20)
     evidence["frozen_qemu_version_check"] = {"exit_status": checked_qemu.returncode, "stdout": checked_qemu.stdout,
                                               "stderr": checked_qemu.stderr}
@@ -349,8 +351,6 @@ exec "$runtime/tools/lib/%s" --library-path "$runtime/tools/lib" \\
         repro.matches(Path(item["frozen"]["path"]), item["frozen"])
     for item in evidence["qemu_data"].values():
         repro.matches(Path(item["requested_source"]), item["original"])
-    for path, expected in evidence["host_elf_interpreters"].items():
-        repro.matches(Path(path), expected)
     repro.check_inventory(output, retained)
     evidence.update(passed=True, sources_build_tools_unchanged=True)
     repro.write_json(output / "runtime.json", evidence)

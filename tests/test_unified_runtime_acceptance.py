@@ -213,6 +213,8 @@ class RuntimeOracleTests(unittest.TestCase):
         loader = self.file("tools/lib/ld-linux-x86-64.so.2", self.elf(62) + b"captured loader")
         manifest["inventory"]["tools/lib/ld-linux-x86-64.so.2"] = module.identity(loader)
         manifest["host_elf_interpreters"] = {}
+        manifest["captured_elf_interpreter"] = {"declared_pt_interp": "/lib64/ld-linux-x86-64.so.2",
+                                                "runtime_path": "tools/lib/ld-linux-x86-64.so.2"}
         kernel = session / "inputs/monitor.elf"
         (process / "exe").unlink()
         (process / "exe").symlink_to(loader)
@@ -225,6 +227,22 @@ class RuntimeOracleTests(unittest.TestCase):
             cmdline(loader, "--library-path", self.runtime / "tools/lib")
             result = module.inspect_owned_qemu(self.runtime, manifest, state, session, record, 10, proc)
             self.assertEqual(result["argv"][0], str(native))
+            self.assertEqual(result["launched_by"], module.identity(loader))
+            # another captured library, an undeclared loader or a changed loader is not the engine
+            for exe, change in ((library, None), (loader, "runtime_path"), (loader, "bytes")):
+                (process / "exe").unlink()
+                (process / "exe").symlink_to(exe)
+                cmdline(exe, "--library-path", self.runtime / "tools/lib")
+                saved = json.loads(json.dumps(manifest))
+                if change == "runtime_path":
+                    manifest["captured_elf_interpreter"]["runtime_path"] = "tools/lib/ld-other.so.2"
+                elif change == "bytes":
+                    manifest["inventory"]["tools/lib/ld-linux-x86-64.so.2"] = {"bytes": 1, "sha256": "0" * 64}
+                with self.subTest(exe=exe.name, change=change), self.assertRaises(ValueError):
+                    module.inspect_owned_qemu(self.runtime, manifest, state, session, record, 10, proc)
+                manifest.clear(); manifest.update(saved)
+            (process / "exe").unlink()
+            (process / "exe").symlink_to(loader)
             for prefix in ((loader, "--library-path", self.root),
                            (loader, "--preload", self.runtime / "tools/lib"),
                            (loader,)):

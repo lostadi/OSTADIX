@@ -3,9 +3,10 @@
 
 All guest commands are automated terminal keystrokes. The verifier neither
 constructs a runtime nor invokes a checkout runner. It starts, detaches,
-reattaches, saves, restarts and saves the selected private fork. Python3.10+,
-the recorded host shell/tmux and declared QEMU ELF interpreter remain external
-host dependencies. A failed check preserves evidence and never replays work.
+reattaches, saves, restarts and saves the selected private fork. Python3.10+
+and the recorded host shell/tmux remain external host dependencies; runtimes
+frozen before the captured-interpreter wrapper also declare a host QEMU ELF
+interpreter. A failed check preserves evidence and never replays work.
 """
 from __future__ import annotations
 
@@ -231,10 +232,12 @@ def inspect_owned_qemu(runtime, manifest, state, session, record, pane_pid, proc
         # The only other admitted form: the captured ELF interpreter starts the
         # frozen engine against the captured library directory.
         loader = executable
-        if (loader.parent != runtime / "tools/lib" or not loader.name.startswith("ld-")
+        declared = manifest.get("captured_elf_interpreter", {}).get("runtime_path")
+        if (not isinstance(declared, str) or loader != runtime / declared
+                or loader.parent != runtime / "tools/lib" or declared not in manifest.get("inventory", {})
                 or argv[:4] != [str(loader), "--library-path", str(runtime / "tools/lib"), str(native)]):
             raise ValueError("owned QEMU does not execute the frozen native engine")
-        checked(loader, manifest["inventory"]["tools/lib/" + loader.name])
+        checked(loader, manifest["inventory"][declared])
         argv = argv[3:]
     kernel = session / "inputs/monitor.elf"
     if (Path(argv[0]) != native or "-kernel" not in argv
@@ -284,7 +287,8 @@ def inspect_owned_qemu(runtime, manifest, state, session, record, pane_pid, proc
     if not set(interpreters) <= {Path(item["path"]) for item in mapped}:
         raise ValueError("declared host ELF interpreter was not observed in owned QEMU maps")
     return {"pid": pid, "controller_pid": controller, "start_ticks": started,
-            "executable": identity(native), "argv": argv, "maps": maps, "mapped_files": mapped}
+            "executable": identity(native), "launched_by": identity(executable) if executable != native else None,
+            "argv": argv, "maps": maps, "mapped_files": mapped}
 
 
 class AttachedTerminal:
@@ -728,7 +732,7 @@ class Verification:
                            checks=["frozen entry launched from /tmp under selected host Python",
                                    "real controlling-PTY attach/detach/reattach restores all terminal attributes",
                                    "detach preserves exact private controller/QEMU identity",
-                                   "owned QEMU executable/mapped host ELF closure is frozen or declared interpreter",
+                                   "owned QEMU executable/mapped host ELF closure is frozen, its captured loader or a declared interpreter",
                                    "actual patched guest client rejects both malformed history cases with125 and no submission",
                                    "Linux package install-by-name and original guest cc source executable persist unchanged across restart",
                                    "fresh original Plan9 echo and optional installed program validate actual wire receipts",
