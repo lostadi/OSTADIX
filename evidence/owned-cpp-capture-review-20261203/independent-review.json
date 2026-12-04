@@ -1,0 +1,23 @@
+{
+ "schema": "ostadix.independent-review/v1",
+ "recorded": "2026-12-03",
+ "subject": "Recovered clang-owned-cpp-assembly-v1 capture route, its tests and the worker pin move (865d8d90..bf46ba73)",
+ "how": "One separate reviewer session was given the repository, the commit range and AGENTS.md, told to treat commit messages as claims to test, and worked in a scratch worktree with host clang 21. Findings marked demonstrated were reproduced by experiment; the others are from reading.",
+ "verdict": "Pin move justified and behaviour for recipes that do not select the policy unchanged. The policy itself must not be selected: four demonstrated ways to obtain capture_complete true with an unheld influence, and a hang on Popen failure.",
+ "findings": [
+  {"id": 1, "severity": "major", "demonstrated": "real wrapper", "summary": "An @response-file argument whose literal name resolves to the source passes the positional check; clang expands the file in both runs, smuggling -D/-Wp flags and inputs."},
+  {"id": 2, "severity": "major", "demonstrated": "function level", "summary": "Without --no-default-config clang reads unheld <target>-clang.cfg/clang.cfg files beside the driver; a cfg -D reached the output. Environment filter also admits LD_AUDIT, LD_LIBRARY_PATH, GLIBC_TUNABLES; libclang-cpp/libLLVM are not pinned."},
+  {"id": 3, "severity": "major", "demonstrated": "function level", "summary": "A symlinked -I directory swapped during the run let an unheld header reach the output while the dependency file named the held one; intermediate path components are not sealed."},
+  {"id": 4, "severity": "major", "demonstrated": "function level", "summary": "Assembler .include/.incbin directives survive preprocessing and are neither refused nor part of the recorded closure."},
+  {"id": 5, "severity": "major", "demonstrated": "function level", "summary": "Any Popen failure (EACCES, EAGAIN) is parked as UNKNOWN and hangs the wrapper, ignoring SIGINT; the original compile outcome is never returned."},
+  {"id": 6, "severity": "major", "demonstrated": "reading", "summary": "With both clang_assembly_capture and clang_owned_cpp_assembly selected, an owned unit satisfies an identity-required occurrence."},
+  {"id": 7, "severity": "minor", "demonstrated": "reading", "summary": "validate_recipe never validates the owned policy; an owned-only recipe cannot declare a configured-assembly required unit; _registered_assembly_report_policy is unused."},
+  {"id": 8, "severity": "minor", "demonstrated": "function level", "summary": "The preprocessing environment is not recorded (SOURCE_DATE_EPOCH changes __DATE__ output)."},
+  {"id": 9, "severity": "minor", "demonstrated": "cargo check", "summary": "The uncalled Rust module adds 21 dead-code warnings; CI clippy -D warnings would fail."},
+  {"id": 10, "severity": "minor", "demonstrated": "reading", "summary": "required_output() ignores the *_verified() gates; check_transform does not check argv/dispositions/dependency bytes; the identity-mapped source selection compares the intermediate with itself."},
+  {"id": 11, "severity": "major (tests)", "demonstrated": "mutation run", "summary": "New tests do not exercise the action, reconstruction or verification; removing five guards left all 24 passing. The suite is not in ci.yml; the fixture falls back to /bin/sh without clang."},
+  {"id": 12, "severity": "nit", "demonstrated": "reading", "summary": "bf46ba73 omits that REGISTERED_PRODUCER_REGISTRY_SHA256 also changed."}
+ ],
+ "no_problem_found": ["unselected recipes (AST diff, gated branches, suites rerun)", "all worker, registry, helper and CI pins consistent", "native_archive_members closure unchanged", "__has_include, -include, CPATH, #error, post-seal header change, nonzero reference exit, -Wp/-Xpreprocessor in argv, bare @rsp, -MT injection all refused", "no descriptor leaks on refusal paths"],
+ "resolution": "Recorded before any fix. The branch stays off both masters until the major findings are fixed and re-reviewed."
+}
