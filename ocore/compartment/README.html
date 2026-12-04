@@ -25,7 +25,7 @@ into or out of a compartment costs about a function call.</p>
 </tr>
 <tr>
 <td><code>compart.ld</code>, <code>gate.S</code></td>
-<td>Flat image layout; first bundle reserved for the exit gate</td>
+<td>Flat image layout; the first four bundles are host gates (exit, console write, clock, halt)</td>
 <td>layout only</td>
 </tr>
 <tr>
@@ -121,14 +121,36 @@ multi-byte nops, which the build changes to int3 fill. Every rewritten
 code section also ends on a bundle boundary, so no linker padding can
 straddle one.</li>
 </ul>
-<p>C1a shows only that Linux compiles and verifies as a compartment, not that
-it runs. Next is <strong>C1</strong>: boot that image and pass the S2-hosted markers. To
-get there:</p>
+<h2>Gate C1 — passed 2026-12-04 on the development PC (i7-6800K)</h2>
+<p><code>ocore/compartment/lkl/run-gate.sh WORK_DIR</code> runs C1a, then builds one
+compartment image holding Linux, the OKernel Linux slot (<code>okslot.c</code>,
+unchanged), the S2-hosted harness and the slot&#39;s context switch. The whole
+image verifies (about 591,000 instructions) and is booted by
+<code>lkl/host.c</code>. <strong>Linux boots and passes every S2-hosted marker while
+confined:</strong> 36 of 40 host operations installed, <code>Run /init</code>, forwarded
+uname (<code>Linux 6.18.0+ lkl</code>), getpid 1, a 2-second nanosleep with no heap
+growth, and halt.</p>
 <ul>
-<li>The slot&#39;s host operations must be entered through verified gates.</li>
-<li>The host&#39;s allocations for Linux must come from inside the region.</li>
-<li>The host must check every pointer Linux passes it.</li>
+<li><strong>Only four ways out.</strong> The image reaches the host only through the four
+gate bundles: exit, console write, monotonic clock and halt. Threads,
+locks, timers and the allocator all run inside the compartment, and the
+96 MiB arena and every thread stack are compartment memory.</li>
+<li><strong>Pointers are checked.</strong> The console gate writes only buffers lying
+wholly inside the region. The harness asks it to print host memory, and
+the host refuses.</li>
+<li><strong>Gate returns are untrusted.</strong> A gate returns through the same masked
+return as compartment code, because its return address sits in
+compartment memory.</li>
+<li><strong>Cost.</strong> A gate round trip, including the clock read, takes 16 ns. The
+whole run takes the same wall time confined as unconfined (2.05 s against
+2.02–2.10 s), but that run is dominated by the 2-second sleep, so it is
+not a throughput benchmark.</li>
 </ul>
+<p>One compiler flag was added for this: <code>-fno-ipa-ra</code>. Without it, GCC&#39;s
+interprocedural register allocation assumes a callee leaves r11 alone. The
+rewritten return uses r11, so a value kept there across a call was lost
+(the first boot faulted in <code>__next_mem_range</code>). The fault stayed inside the
+compartment.</p>
 <h2>Limits (version 1)</h2>
 <ul>
 <li><strong>Trusted decoder.</strong> The verifier uses binutils <code>objdump</code> as its x86
@@ -136,8 +158,11 @@ decoder, so that decoder is trusted. A self-contained decoder in the
 verifier is planned.</li>
 <li><strong>Hosted only.</strong> C0 runs in an ordinary Linux process, not at ring 0
 inside O-core.</li>
-<li><strong>No compartment-to-host calls yet.</strong> Only the exit gate exists. C1 adds
-verified gates for the Linux slot&#39;s host operations.</li>
+<li><strong>Fixed gate set.</strong> The four gates are written by the loader into fixed
+bundles. Adding a host operation means a new bundle and a new checked
+host function.</li>
+<li><strong>Faults are not yet recoverable.</strong> A fault ends the whole compartment;
+the host survives, but the Linux instance does not restart itself.</li>
 <li><strong>Recompiled code only.</strong> Binary-only code cannot be compartmented this
 way.</li>
 <li><strong>No DMA confinement.</strong> A device&#39;s DMA is not confined by any CPU-side

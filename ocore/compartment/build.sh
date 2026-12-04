@@ -11,7 +11,7 @@ BASE=0x200000000000
 CFLAGS=(-O2 -masm=intel -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns
   -ffixed-r14 -ffixed-r15 -fno-jump-tables -mno-red-zone -mgeneral-regs-only
   -fno-stack-protector -fcf-protection=none -fpie -fvisibility=hidden
-  -fno-omit-frame-pointer -fno-asynchronous-unwind-tables -fno-exceptions)
+  -fno-omit-frame-pointer -fno-asynchronous-unwind-tables -fno-exceptions -fno-ipa-ra)
 mkdir -p "$OUT"
 objects=("$OUT/gate.o")
 gcc -c "$HERE/gate.S" -o "$OUT/gate.o"

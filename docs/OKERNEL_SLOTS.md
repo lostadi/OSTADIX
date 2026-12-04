@@ -219,7 +219,7 @@ the same acceptance gate:
 | S8 | omerge `.deb` import | A Debian package installs with receipt and runs under the Linux personality |
 | C0 | Compiler-enforced compartment | **Passed 2026-12-04** (`ocore/compartment/run-gate.sh`: control breaches 5 of 5, compartment contains 5 of 5 with identical results, verifier rejects the control and 6 of 6 tampered images) |
 | C1a | Linux compiles as a compartment | **Passed 2026-12-04** (`ocore/compartment/lkl/build-verify.sh`: the pinned LKL, every file through the rewriter, links into one image whose 584,669 instructions all pass the verifier) |
-| C1 | Linux library instance in a compartment | The pinned LKL, built through the rewriter and verified, passes the S2-hosted markers with host operations entered through gates |
+| C1 | Linux library instance in a compartment | **Passed 2026-12-04** (`ocore/compartment/lkl/run-gate.sh`: Linux, the slot and the harness in one verified image; every S2-hosted marker passes confined; four host gates; the console gate refuses host buffers) |
 | S9 | QEMU removed from the shipped system | ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively |
 
 ## 9. Owner decisions

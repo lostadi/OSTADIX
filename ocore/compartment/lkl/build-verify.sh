@@ -28,7 +28,15 @@ make -C "$SRC" -s ARCH=lkl olddefconfig
 cmp -s "$SLOT/lkl.config" "$SRC/.config" || { echo "error: pinned config drifted" >&2; exit 1; }
 build() { make -C "$SRC" -s ARCH=lkl -j"$(nproc)" CC="$COMPART/sfi-cc" KCFLAGS="$KCFLAGS" >>"$WORK/build.log" 2>&1; }
 : >"$WORK/build.log"
+# kbuild cannot see changes inside the wrapper or the rewriter: rebuild from
+# clean whenever either changes.
+STAMP="$SRC/.compart-tools"
+tools="$(cat "$COMPART/sfi-cc" "$COMPART/sfi_rewrite.py" | sha256sum | cut -d' ' -f1)"
+if [[ "$(cat "$STAMP" 2>/dev/null)" != "$tools" ]]; then
+  make -C "$SRC" -s ARCH=lkl clean
+fi
 build
+printf '%s' "$tools" >"$STAMP"
 # LKL's generated linker script aligns code groups and pads them with
 # multi-byte nops that can straddle a bundle; pad code with int3 instead.
 LDS="$SRC/arch/lkl/kernel/vmlinux.lds"
@@ -48,7 +56,7 @@ OUT="$WORK/image"
 mkdir -p "$OUT"
 gcc -c "$COMPART/gate.S" -o "$OUT/gate.o"
 gcc -O2 -S -masm=intel -ffreestanding -ffixed-r14 -ffixed-r15 -fno-jump-tables -mno-red-zone \
-  -mgeneral-regs-only -fcf-protection=none -fpie -fno-stack-protector -fno-asynchronous-unwind-tables \
+  -mgeneral-regs-only -fcf-protection=none -fpie -fno-stack-protector -fno-asynchronous-unwind-tables -fno-ipa-ra \
   "$HERE/stubs.c" -o "$OUT/stubs.s"
 python3 "$COMPART/sfi_rewrite.py" "$OUT/stubs.s" "$OUT/stubs.sfi.s"
 as "$OUT/stubs.sfi.s" -o "$OUT/stubs.o"

@@ -12,7 +12,7 @@ into or out of a compartment costs about a function call.
 |---|---|---|
 | `sfi_rewrite.py` | Rewrites Intel-syntax assembly from any compiler (GCC, ocorec) | no |
 | `sfi_verify.py` | Checks the final linked machine code | **yes** |
-| `compart.ld`, `gate.S` | Flat image layout; first bundle reserved for the exit gate | layout only |
+| `compart.ld`, `gate.S` | Flat image layout; the first four bundles are host gates (exit, console write, clock, halt) | layout only |
 | `build.sh` | compile, rewrite, assemble, link, verify | no |
 | `sfi-cc` | compiler wrapper for whole projects (kbuild: `make CC=sfi-cc`) | no |
 | `test/host.c` | Reference loader: reserves the region, writes the exit gate, enters, contains faults | yes |
@@ -89,12 +89,37 @@ Two whole-kernel details are handled:
   code section also ends on a bundle boundary, so no linker padding can
   straddle one.
 
-C1a shows only that Linux compiles and verifies as a compartment, not that
-it runs. Next is **C1**: boot that image and pass the S2-hosted markers. To
-get there:
-- The slot's host operations must be entered through verified gates.
-- The host's allocations for Linux must come from inside the region.
-- The host must check every pointer Linux passes it.
+## Gate C1 — passed 2026-12-04 on the development PC (i7-6800K)
+
+`ocore/compartment/lkl/run-gate.sh WORK_DIR` runs C1a, then builds one
+compartment image holding Linux, the OKernel Linux slot (`okslot.c`,
+unchanged), the S2-hosted harness and the slot's context switch. The whole
+image verifies (about 591,000 instructions) and is booted by
+`lkl/host.c`. **Linux boots and passes every S2-hosted marker while
+confined:** 36 of 40 host operations installed, `Run /init`, forwarded
+uname (`Linux 6.18.0+ lkl`), getpid 1, a 2-second nanosleep with no heap
+growth, and halt.
+
+- **Only four ways out.** The image reaches the host only through the four
+  gate bundles: exit, console write, monotonic clock and halt. Threads,
+  locks, timers and the allocator all run inside the compartment, and the
+  96 MiB arena and every thread stack are compartment memory.
+- **Pointers are checked.** The console gate writes only buffers lying
+  wholly inside the region. The harness asks it to print host memory, and
+  the host refuses.
+- **Gate returns are untrusted.** A gate returns through the same masked
+  return as compartment code, because its return address sits in
+  compartment memory.
+- **Cost.** A gate round trip, including the clock read, takes 16 ns. The
+  whole run takes the same wall time confined as unconfined (2.05 s against
+  2.02–2.10 s), but that run is dominated by the 2-second sleep, so it is
+  not a throughput benchmark.
+
+One compiler flag was added for this: `-fno-ipa-ra`. Without it, GCC's
+interprocedural register allocation assumes a callee leaves r11 alone. The
+rewritten return uses r11, so a value kept there across a call was lost
+(the first boot faulted in `__next_mem_range`). The fault stayed inside the
+compartment.
 
 ## Limits (version 1)
 
@@ -103,8 +128,11 @@ get there:
   verifier is planned.
 - **Hosted only.** C0 runs in an ordinary Linux process, not at ring 0
   inside O-core.
-- **No compartment-to-host calls yet.** Only the exit gate exists. C1 adds
-  verified gates for the Linux slot's host operations.
+- **Fixed gate set.** The four gates are written by the loader into fixed
+  bundles. Adding a host operation means a new bundle and a new checked
+  host function.
+- **Faults are not yet recoverable.** A fault ends the whole compartment;
+  the host survives, but the Linux instance does not restart itself.
 - **Recompiled code only.** Binary-only code cannot be compartmented this
   way.
 - **No DMA confinement.** A device's DMA is not confined by any CPU-side

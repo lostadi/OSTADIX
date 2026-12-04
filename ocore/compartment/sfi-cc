@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REAL = os.environ.get("SFI_CC_REAL", "gcc")
 EXTRA = ["-masm=intel", "-ffixed-r14", "-ffixed-r15", "-fno-jump-tables",
          "-mno-red-zone", "-mgeneral-regs-only", "-fcf-protection=none",
-         "-fpie", "-fno-stack-protector"]
+         "-fpie", "-fno-stack-protector", "-fno-ipa-ra"]
 
 
 def main(args):
