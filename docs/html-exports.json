@@ -117,6 +117,7 @@
     "tools/ocore-runtime/rust-crates/README.md",
     "tools/ocore-runtime/rust/README.md",
     "tools/ocore-runtime/unwind/README.md",
+    "tools/omerge/README.md",
     "tools/syntax/README.md",
     "tools/syntax/vscode/README.md"
   ]

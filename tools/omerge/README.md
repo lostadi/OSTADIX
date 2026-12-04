@@ -1,0 +1,64 @@
+# omerge
+
+Ostadix's package manager, in userspace. `omerge` runs Gentoo's real,
+unmodified Portage (`emerge`) inside a verified Gentoo root through an
+unprivileged bubblewrap user namespace: no root access, nothing installed on
+the host, and no Gentoo code stored in this repository.
+
+```sh
+tools/omerge/omerge.py setup                 # fetch + verify + unpack, then profile
+tools/omerge/omerge.py --oneshot app-misc/hello
+tools/omerge/omerge.py shell                 # shell inside the root
+```
+
+`OMERGE_HOME` selects where the root lives (default `~/.local/share/omerge`).
+
+## Trust
+
+- Signing keys come from Gentoo's published service keyring; omerge accepts
+  only signatures by two pinned primary keys: release engineering
+  `13EBBDBEDE7A12775DFDB1BABB572E0E2D182910` for the stage3 listing and
+  tarball, and the ebuild repository key
+  `DCD05B71EAB94199527F44ACDB6B8C1F96D8BF6D` for the Portage tree snapshot.
+- After that, Portage's own Manifest checks cover every source download.
+- `etc/portage/omerge-root.json` in the root records the stage3, both
+  SHA-256 digests and the signers.
+
+## Machine profile
+
+`omerge profile` (run by `setup`) writes `/etc/portage/omerge-machine.conf`:
+
+- `-march=native` is expanded **with the root's own GCC** into the explicit
+  `-march`, `-mtune`, every `-m<feature>`/`-mno-<feature>` and the cache-size
+  `--param`s for this CPU. The word `native` never appears.
+- `CPU_FLAGS_X86` comes from `app-portage/cpuid2cpuflags`, built first.
+- `RUSTFLAGS="-C target-cpu=<march>"`.
+- `PKGDIR` is keyed by the profile hash, so binary packages built for one
+  machine are never offered to another.
+
+## Unprivileged operation
+
+The bubblewrap namespace maps a single uid, so Portage runs as the only user
+it has (`PORTAGE_USERNAME=root`) with its own privilege-dropping sandboxes
+off, the same arrangement Gentoo Prefix uses. Packages that insist on
+changing ownership to other users will not install this way.
+
+## Gates
+
+`tools/omerge/run-gate.sh OMERGE_HOME` — passed on the development PC
+(i7-6800K, broadwell) on 2026-12-04 with stage3 20261129T170102Z and
+Portage 3.0.83:
+
+- **O0** verified Gentoo root runs real `emerge` unprivileged;
+- **O1** profile `-march=broadwell` with 113 explicit flags and 18
+  CPU_FLAGS_X86, no `native`;
+- **O2** GNU hello builds; 83 of 83 compile commands in the build log carry
+  `-march=broadwell`; the binary runs.
+
+Planned: **O3** a Rust package with the profile's `target-cpu`
+(`dev-lang/rust-bin` toolchain); **O4** an O-core (`.oc`) package through an
+`ocore` eclass in an Ostadix overlay that inherits the fetched Gentoo
+eclasses rather than copying them; **O5** Debian `.deb` import using the
+signed-index verification from `scripts/okernel_fetch_sources.py`, no
+maintainer scripts; later, the source-capture hook and the bridge from
+Portage's package database to `ocore.package/v1` objects.

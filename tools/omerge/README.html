@@ -1,0 +1,55 @@
+<h1>omerge</h1>
+<p>Ostadix&#39;s package manager, in userspace. <code>omerge</code> runs Gentoo&#39;s real,
+unmodified Portage (<code>emerge</code>) inside a verified Gentoo root through an
+unprivileged bubblewrap user namespace: no root access, nothing installed on
+the host, and no Gentoo code stored in this repository.</p>
+<pre><code class="language-sh">tools/omerge/omerge.py setup                 # fetch + verify + unpack, then profile
+tools/omerge/omerge.py --oneshot app-misc/hello
+tools/omerge/omerge.py shell                 # shell inside the root
+</code></pre>
+<p><code>OMERGE_HOME</code> selects where the root lives (default <code>~/.local/share/omerge</code>).</p>
+<h2>Trust</h2>
+<ul>
+<li>Signing keys come from Gentoo&#39;s published service keyring; omerge accepts
+only signatures by two pinned primary keys: release engineering
+<code>13EBBDBEDE7A12775DFDB1BABB572E0E2D182910</code> for the stage3 listing and
+tarball, and the ebuild repository key
+<code>DCD05B71EAB94199527F44ACDB6B8C1F96D8BF6D</code> for the Portage tree snapshot.</li>
+<li>After that, Portage&#39;s own Manifest checks cover every source download.</li>
+<li><code>etc/portage/omerge-root.json</code> in the root records the stage3, both
+SHA-256 digests and the signers.</li>
+</ul>
+<h2>Machine profile</h2>
+<p><code>omerge profile</code> (run by <code>setup</code>) writes <code>/etc/portage/omerge-machine.conf</code>:</p>
+<ul>
+<li><code>-march=native</code> is expanded <strong>with the root&#39;s own GCC</strong> into the explicit
+<code>-march</code>, <code>-mtune</code>, every <code>-m&lt;feature&gt;</code>/<code>-mno-&lt;feature&gt;</code> and the cache-size
+<code>--param</code>s for this CPU. The word <code>native</code> never appears.</li>
+<li><code>CPU_FLAGS_X86</code> comes from <code>app-portage/cpuid2cpuflags</code>, built first.</li>
+<li><code>RUSTFLAGS=&quot;-C target-cpu=&lt;march&gt;&quot;</code>.</li>
+<li><code>PKGDIR</code> is keyed by the profile hash, so binary packages built for one
+machine are never offered to another.</li>
+</ul>
+<h2>Unprivileged operation</h2>
+<p>The bubblewrap namespace maps a single uid, so Portage runs as the only user
+it has (<code>PORTAGE_USERNAME=root</code>) with its own privilege-dropping sandboxes
+off, the same arrangement Gentoo Prefix uses. Packages that insist on
+changing ownership to other users will not install this way.</p>
+<h2>Gates</h2>
+<p><code>tools/omerge/run-gate.sh OMERGE_HOME</code> — passed on the development PC
+(i7-6800K, broadwell) on 2026-12-04 with stage3 20261129T170102Z and
+Portage 3.0.83:</p>
+<ul>
+<li><strong>O0</strong> verified Gentoo root runs real <code>emerge</code> unprivileged;</li>
+<li><strong>O1</strong> profile <code>-march=broadwell</code> with 113 explicit flags and 18
+CPU_FLAGS_X86, no <code>native</code>;</li>
+<li><strong>O2</strong> GNU hello builds; 83 of 83 compile commands in the build log carry
+<code>-march=broadwell</code>; the binary runs.</li>
+</ul>
+<p>Planned: <strong>O3</strong> a Rust package with the profile&#39;s <code>target-cpu</code>
+(<code>dev-lang/rust-bin</code> toolchain); <strong>O4</strong> an O-core (<code>.oc</code>) package through an
+<code>ocore</code> eclass in an Ostadix overlay that inherits the fetched Gentoo
+eclasses rather than copying them; <strong>O5</strong> Debian <code>.deb</code> import using the
+signed-index verification from <code>scripts/okernel_fetch_sources.py</code>, no
+maintainer scripts; later, the source-capture hook and the bridge from
+Portage&#39;s package database to <code>ocore.package/v1</code> objects.</p>
