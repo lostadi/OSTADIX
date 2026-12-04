@@ -3,7 +3,7 @@ use std::io::{Read, Write};
 use anyhow::{bail, Context, Result};
 use serde::{de::DeserializeOwned, Serialize};
 
-const MAX_FRAME_LEN: usize = 128 * 1024 * 1024;
+pub(crate) const MAX_FRAME_LEN: usize = 128 * 1024 * 1024;
 
 /// Encode one canonical CBOR message with the O backend frame prefix.
 pub fn write_frame<W, T>(writer: &mut W, message: &T) -> Result<()>
@@ -34,7 +34,18 @@ where
     write_frame_payload(writer, &payload)
 }
 
+/// The reader on the other end refuses anything past MAX_FRAME_LEN, so a
+/// larger frame can only kill the peer. Every writer refuses it before any
+/// byte goes out.
+pub(crate) fn check_frame_len(len: usize) -> Result<()> {
+    if len > MAX_FRAME_LEN {
+        bail!("wire frame length {len} exceeds maximum {MAX_FRAME_LEN}");
+    }
+    Ok(())
+}
+
 pub(crate) fn write_frame_payload<W: Write>(writer: &mut W, payload: &[u8]) -> Result<()> {
+    check_frame_len(payload.len())?;
     let len: u32 = payload
         .len()
         .try_into()
@@ -166,6 +177,45 @@ mod tests {
             header_only.is_empty(),
             "only the length prefix was consumed"
         );
+    }
+
+    #[test]
+    fn default_write_refuses_a_frame_the_reader_would_reject() {
+        let oversized = vec![0_u8; MAX_FRAME_LEN + 1];
+        let mut frame = Vec::new();
+
+        let error = write_frame_payload(&mut frame, &oversized).unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "wire frame length {} exceeds maximum {MAX_FRAME_LEN}",
+                MAX_FRAME_LEN + 1
+            )
+        );
+        assert!(frame.is_empty(), "nothing is written for a refused frame");
+    }
+
+    #[test]
+    fn default_write_accepts_a_frame_exactly_at_the_limit() {
+        // Count the bytes instead of buffering them so the test holds one
+        // MAX_FRAME_LEN payload, not a second copy of the frame.
+        struct CountingWriter(usize);
+        impl Write for CountingWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0 += buf.len();
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let at_limit = vec![0_u8; MAX_FRAME_LEN];
+        let mut counter = CountingWriter(0);
+
+        write_frame_payload(&mut counter, &at_limit).unwrap();
+
+        assert_eq!(counter.0, 4 + MAX_FRAME_LEN);
     }
 
     #[test]

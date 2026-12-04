@@ -124,5 +124,66 @@ command_loop(handle_exec, handle_cleanup=handle_cleanup, handle_ping=handle_ping
         )
 
 
+
+def _frame_cap_expr(path, pattern):
+    import ast
+
+    match = re.search(pattern, path.read_text(encoding="utf-8"), re.M)
+    if match is None:
+        raise AssertionError(f"{path.relative_to(ROOT)} no longer declares its wire frame cap")
+    expr = re.sub(r"(?<=\d)[uU]\b", "", match.group(1))
+    tree = ast.parse(expr, mode="eval")
+    allowed = (ast.Expression, ast.BinOp, ast.Mult, ast.Constant)
+    for node in ast.walk(tree):
+        if not isinstance(node, allowed):
+            raise AssertionError(f"unexpected wire frame cap expression {expr!r} in {path}")
+    return eval(compile(tree, str(path), "eval"), {"__builtins__": {}})
+
+
+class WireFrameCapParityTests(unittest.TestCase):
+    """The O wire frame cap is written by hand in Rust, C17 and two Python copies."""
+
+    SHIM_COPIES = (
+        BACKENDS / "o_shim_common.py",
+        ROOT / "crates" / "ostadix-api" / "backends" / "o_shim_common.py",
+    )
+
+    def test_every_hand_written_frame_cap_agrees(self):
+        caps = {
+            "rust wire.rs": _frame_cap_expr(
+                ROOT / "crates" / "ostadix-api" / "src" / "wire.rs",
+                r"^const MAX_FRAME_LEN: usize = ([^;]+);",
+            ),
+            "c17 value.c": _frame_cap_expr(
+                ROOT / "c_cpp" / "src" / "value.c",
+                r"^#define OWIRE_MAX_FRAME_LEN \(([^)]+)\)",
+            ),
+        }
+        for copy in self.SHIM_COPIES:
+            caps[str(copy.relative_to(ROOT))] = _frame_cap_expr(
+                copy, r"^MAX_FRAME_LEN = (.+)$"
+            )
+        self.assertEqual(set(caps.values()), {wire.MAX_FRAME_LEN}, caps)
+
+    def test_python_shim_copies_have_not_diverged(self):
+        first, second = (copy.read_bytes() for copy in self.SHIM_COPIES)
+        self.assertEqual(first, second, "the two o_shim_common.py copies differ")
+
+    def test_write_refuses_a_frame_the_reader_would_reject(self):
+        original = wire.MAX_FRAME_LEN
+        message = {"status": "ok", "value": {"t": "str", "v": "x" * 64}}
+        try:
+            wire.MAX_FRAME_LEN = len(wire.cbor_encode(message)) - 1
+            stream = io.BytesIO()
+            with self.assertRaisesRegex(ValueError, "exceeds maximum"):
+                wire.write_wire_message(message, stream)
+            self.assertEqual(stream.getvalue(), b"", "nothing is written for a refused frame")
+
+            wire.MAX_FRAME_LEN += 1
+            wire.write_wire_message(message, stream)
+            self.assertEqual(decode_frames(stream.getvalue()), [message])
+        finally:
+            wire.MAX_FRAME_LEN = original
+
 if __name__ == "__main__":
     unittest.main()

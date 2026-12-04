@@ -9,6 +9,13 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- The O wire writers now refuse a frame larger than the 128 MiB cap the
+  readers already enforce. Rust `write_frame` and the Python shim's
+  `write_wire_message` used to send it anyway, so the peer rejected the length
+  and the backend died; now the sender reports the error and writes nothing.
+  C17 already checked on write. A parity test fails if the Rust, C17 and both
+  Python copies of the cap disagree, or if the two `o_shim_common.py` copies
+  diverge.
 - Parsing an O source no longer takes time that grows with the square of its
   length. One long word, or a line that repeats a tag followed by `{`, used to
   be read again from each of its bytes. An optimised build needed 0.89 s to
