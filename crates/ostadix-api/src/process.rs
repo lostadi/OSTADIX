@@ -1507,6 +1507,9 @@ impl BackendProcess {
             .ok_or_else(|| anyhow!("backend command channel is closed"))?;
         let payload =
             wire::encode_message(command).context("failed to write backend wire command")?;
+        // checked before choosing a write path: the bounded path below builds
+        // its own length prefix and would otherwise stream an oversized frame.
+        wire::check_frame_len(payload.len()).context("failed to write backend wire command")?;
         // the plain blocking write unless the frame can outgrow the pipe and
         // something can end the wait (the step limit or a cancellation
         // token). an empty pipe always holds a small frame; without either an
@@ -6007,6 +6010,46 @@ mod tests {
                 registry.registry.is_empty(),
                 "deaf backend stayed in the pool"
             );
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn oversized_frame_is_refused_on_the_cancellable_write_path() -> Result<()> {
+        // with a cancellation token set, frames above the pipe size take the
+        // polled write path; an oversized one must still be refused before
+        // any byte is written, not streamed to a reader that will reject it.
+        let temp = tempfile::tempdir()?;
+        let shim = silent_shim(temp.path(), "deaf", false)?;
+        guarded(move || {
+            let sandbox = BackendSandboxPolicy::none();
+            let mut registry = ProcessRegistry::new();
+            let token = crate::cancellation::CancellationToken::new();
+            registry.set_request_cancellation(Some(token.clone()));
+            let bindings = HashMap::from([(
+                "big".to_string(),
+                OValue::str_("x".repeat(crate::wire::MAX_FRAME_LEN + 1)),
+            )]);
+            let started = Instant::now();
+            let error = registry
+                .send_exec(
+                    "python",
+                    6,
+                    "x = 1",
+                    bindings,
+                    test_launch_context(&shim, &sandbox, "deaf-oversized"),
+                )
+                .expect_err("an oversized frame must be refused");
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "{:?}",
+                started.elapsed()
+            );
+            assert!(
+                format!("{error:#}").contains("exceeds maximum"),
+                "{error:#}"
+            );
+            assert!(!token.is_cancelled());
             Ok(())
         })
     }

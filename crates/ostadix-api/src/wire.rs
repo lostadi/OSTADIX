@@ -3,7 +3,7 @@ use std::io::{Read, Write};
 use anyhow::{bail, Context, Result};
 use serde::{de::DeserializeOwned, Serialize};
 
-const MAX_FRAME_LEN: usize = 128 * 1024 * 1024;
+pub(crate) const MAX_FRAME_LEN: usize = 128 * 1024 * 1024;
 
 /// Encode one canonical CBOR message with the O backend frame prefix.
 pub fn write_frame<W, T>(writer: &mut W, message: &T) -> Result<()>
@@ -34,15 +34,18 @@ where
     write_frame_payload(writer, &payload)
 }
 
-pub(crate) fn write_frame_payload<W: Write>(writer: &mut W, payload: &[u8]) -> Result<()> {
-    // The reader on the other end refuses anything past MAX_FRAME_LEN, so a
-    // larger frame can only kill the peer. Refuse it here, before any byte goes out.
-    if payload.len() > MAX_FRAME_LEN {
-        bail!(
-            "wire frame length {} exceeds maximum {MAX_FRAME_LEN}",
-            payload.len()
-        );
+/// The reader on the other end refuses anything past MAX_FRAME_LEN, so a
+/// larger frame can only kill the peer. Every writer refuses it before any
+/// byte goes out.
+pub(crate) fn check_frame_len(len: usize) -> Result<()> {
+    if len > MAX_FRAME_LEN {
+        bail!("wire frame length {len} exceeds maximum {MAX_FRAME_LEN}");
     }
+    Ok(())
+}
+
+pub(crate) fn write_frame_payload<W: Write>(writer: &mut W, payload: &[u8]) -> Result<()> {
+    check_frame_len(payload.len())?;
     let len: u32 = payload
         .len()
         .try_into()
