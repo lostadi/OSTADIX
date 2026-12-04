@@ -18,9 +18,17 @@ mdev -s
 # new HID child aliases during modprobe, after this initial alias snapshot.
 mv /run/okernel/mdev.conf /etc/mdev.conf
 [ -x /usr/bin/mdev ]
-printf '%s\n' /usr/bin/mdev > /proc/sys/kernel/hotplug
-[ "$(cat /proc/sys/kernel/hotplug)" = /usr/bin/mdev ]
-echo 'OKERNEL X12 HOTPLUG DRIVER HELPER: /usr/bin/mdev' >/dev/console
+if [ -e /proc/sys/kernel/hotplug ]; then
+    printf '%s\n' /usr/bin/mdev > /proc/sys/kernel/hotplug
+    [ "$(cat /proc/sys/kernel/hotplug)" = /usr/bin/mdev ]
+    echo 'OKERNEL X12 HOTPLUG DRIVER HELPER: /usr/bin/mdev' >/dev/console
+else
+    # Kernels built without CONFIG_UEVENT_HELPER (Debian's, for example)
+    # deliver the same uevents over netlink to the mdev daemon.
+    mdev -d
+    kill -0 "$(pidof mdev)"
+    echo 'OKERNEL X12 HOTPLUG DRIVER HELPER: /usr/bin/mdev netlink daemon' >/dev/console
+fi
 # Load matching original Linux modules by actual modalias. Module presence is
 # recorded separately from peripheral functionality and user-space services.
 echo 'OKERNEL X12 ORIGINAL MODULE PROBE: starting' >/dev/console

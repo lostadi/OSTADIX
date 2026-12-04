@@ -253,6 +253,67 @@ def attribution_append(stage: Path, original: dict) -> dict:
             "optional_dash": identity(directory / "dash"), "missing_package_notice_paths": missing}
 
 
+def packaged_attributions(stage: Path, original: dict, root: Path, carrier: dict) -> dict:
+    """Retain each carrier package's own notice plus host notices for the runtime."""
+    licenses = stage / "licenses"; licenses.mkdir()
+    captures = []; missing = []
+    def copy(source, relative):
+        pin = identity(source)
+        target = licenses / relative; target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target); target.chmod(0o444)
+        if sha(target) != pin["sha256"]: raise ValueError("notice source changed")
+        captures.append({"source": {"bytes": pin["bytes"], "sha256": pin["sha256"]}, "media_path": "/licenses/" + relative})
+    names = sorted({item["package"] for item in carrier["packages"]})
+    for package in names:
+        source = root / "usr/share/doc" / package / "copyright"
+        if source.is_file(): copy(source, "packages/" + package + "/copyright")
+        else: missing.append("/usr/share/doc/" + package + "/copyright")
+    common = root / "usr/share/common-licenses"
+    if common.is_dir():
+        for source in sorted(common.iterdir()):
+            if source.is_file(): copy(source, "common/" + source.name)
+    runtime = json.loads(Path(original["runtime"]["manifest"]["path"]).read_bytes())
+    inputs = set()
+    def paths(value):
+        if isinstance(value, dict):
+            if isinstance(value.get("path"), str) and value["path"].startswith(("/usr/", "/lib/", "/lib64/", "/bin/", "/sbin/")):
+                inputs.add(value["path"])
+            for item in value.values(): paths(item)
+        elif isinstance(value, list):
+            for item in value: paths(item)
+    paths(runtime)
+    def usrpath(path):
+        return "/usr" + path if path.startswith(("/bin/", "/sbin/", "/lib/", "/lib64/")) else path
+    wanted = {usrpath(path) for path in inputs}; host_packages = set(); matched = set()
+    for listing in sorted(Path("/var/lib/dpkg/info").glob("*.list")):
+        members = {usrpath(line) for line in listing.read_text(errors="strict").splitlines()}
+        hits = wanted & members
+        if hits: host_packages.add(listing.name[:-5].split(":")[0]); matched.update(hits)
+    for package in sorted(host_packages):
+        source = Path("/usr/share/doc") / package / "copyright"
+        if source.is_file(): copy(source, "runtime-host/" + package + "/copyright")
+        else: missing.append(str(source))
+    notice = {"schema": "ostadix.x12-media-attributions/v1", "carrier_profile": carrier.get("profile"),
+        "captured_notices": captures, "missing_package_notice_paths": missing,
+        "carrier_packages": names, "runtime_host_packages": sorted(host_packages),
+        "unmatched_recorded_runtime_paths": sorted(wanted - matched),
+        "active_carrier_shell": "BusyBox /bin/sh from the carrier packages",
+        "scope": "copyright notices shipped by every carrier package, plus installed host notices for the frozen runtime's captured binaries; this is not complete corresponding source provenance"}
+    save(licenses / "manifest.json", notice)
+    (licenses / "README.txt").write_text("Copyright notices of every carrier package and of the runtime's captured host programs are retained here.\nOn the running ISO this directory is /media/okernel/licenses.\nThis development image is volatile and Linux-hosted; it does not qualify native driver lowering or physical hardware.\n")
+    return {"manifest": identity(licenses / "manifest.json"), "inventory": inventory(licenses),
+            "missing_package_notice_paths": missing}
+
+
+def carrier_python(root: Path, data: dict) -> list:
+    """Interpreter for the runtime self-check: the carrier's own when it is packaged."""
+    payload = data.get("python_payload", {})
+    if data.get("packages") and str(payload.get("path", "")).startswith("/usr/bin/"):
+        loader = root / "usr/lib64/ld-linux-x86-64.so.2"
+        return [loader, "--library-path", root / "usr/lib/x86_64-linux-gnu", root / payload["path"].lstrip("/")]
+    return [PAYLOAD_PYTHON]
+
+
 def repack(args, output: Path, record: dict) -> None:
     prior = args.from_build.resolve(strict=True)
     receipt = prior / "result.json"
@@ -595,14 +656,17 @@ def build(args, output: Path, record: dict) -> None:
     root = output / "root"
     run(record, "copy-carrier", [tool("cp"), "-a", "--reflink=auto", carrier / "root", root], output)
     record["carrier"] = identity(carrier / "carrier.json")
-    extra = Capture(root, record)
-    extra.elf(tool("setfont"), "/usr/bin/setfont")
-    extra.file(Path("/usr/share/consolefonts/Uni3-TerminusBold32x16.psf.gz"),
-               "/usr/share/consolefonts/Uni3-TerminusBold32x16.psf.gz")
-    if Path("/usr/share/doc/kbd").is_dir():
-        extra.tree(Path("/usr/share/doc/kbd"), "/usr/share/doc/kbd")
+    font = "usr/share/consolefonts/Uni3-TerminusBold32x16.psf.gz"
+    if not ((root / "usr/bin/setfont").exists() and (root / font).exists()):
+        # A captured host carrier lacks the console font tools; a packaged
+        # carrier (for example Debian's) supplies its own and keeps them.
+        extra = Capture(root, record)
+        extra.elf(tool("setfont"), "/usr/bin/setfont")
+        extra.file(Path("/" + font), "/" + font)
+        if Path("/usr/share/doc/kbd").is_dir():
+            extra.tree(Path("/usr/share/doc/kbd"), "/usr/share/doc/kbd")
     record["runtime"] = copy_runtime(args.runtime, root / "opt/okernel/runtime")
-    run(record, "runtime-self-check", [PAYLOAD_PYTHON, "-B", root / "opt/okernel/runtime/okernel-unified", "check"], output)
+    run(record, "runtime-self-check", [*carrier_python(root, data), "-B", root / "opt/okernel/runtime/okernel-unified", "check"], output)
     record["seed"] = saved_seed(args.state_seed, root / "opt/okernel/seed")
     for source, destination in (("init", "usr/sbin/init"), ("session", "usr/local/sbin/okernel-live-session"),
                                  ("network", "usr/local/sbin/okernel-network"), ("dhcp", "usr/lib/okernel/dhcp"),
@@ -643,27 +707,52 @@ def build(args, output: Path, record: dict) -> None:
     for directory in ("bin", "sbin", "etc", "dev", "proc", "sys", "usr/lib/modules"):
         (bootstrap / directory).mkdir(parents=True, exist_ok=True)
     shutil.copyfile(root / "usr/bin/busybox", bootstrap / "bin/busybox"); (bootstrap / "bin/busybox").chmod(0o555)
-    for name in subprocess.check_output(["/usr/bin/busybox", "--list"], text=True).splitlines():
+    for name in subprocess.check_output([str(root / "usr/bin/busybox"), "--list"], text=True).splitlines():
         path = bootstrap / "bin" / name
         if not path.exists(): path.symlink_to("busybox")
     (bootstrap / "lib").symlink_to("usr/lib")
     # Preserve exactly the closure selected by depmod/modprobe in the copied tree.
     module_root = root / "usr/lib/modules" / data["release"]
     required = set()
-    for module in ("isofs", "overlay", "loop", "usb_storage", "uas", "sd_mod", "sr_mod", "ahci", "ata_piix", "virtio_pci", "virtio_blk"):
+    extra_modules = [str(name) for name in data.get("bootstrap_modules", [])]
+    for module in ("isofs", "overlay", "loop", "usb_storage", "uas", "sd_mod", "sr_mod", "ahci", "ata_piix", "virtio_pci", "virtio_blk", *extra_modules):
         query = subprocess.run([str(tool("modprobe")), "-d", str(root), "-S", data["release"], "--show-depends", module], capture_output=True, text=True, timeout=30)
         if query.returncode: raise ValueError("bootstrap module closure missing: " + module + ": " + query.stderr)
         for line in query.stdout.splitlines():
             if line.startswith("insmod "):
                 path = Path(line.split()[1]).resolve(strict=True); required.add(path)
+    compressed = any(source.name.endswith((".ko.xz", ".ko.gz", ".ko.zst")) for source in required)
     for source in required:
         relative = source.relative_to(module_root)
         target = bootstrap / "usr/lib/modules" / data["release"] / relative
-        target.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(source, target)
-    for source in module_root.glob("modules.*"):
-        if source.is_file():
-            target = bootstrap / "usr/lib/modules" / data["release"] / source.name
-            target.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(source, target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if compressed:
+            # BusyBox modprobe in the bootstrap may lack decompression; store
+            # the same module bytes uncompressed and index them with depmod.
+            if source.name.endswith(".ko.xz"):
+                import lzma
+                target.with_suffix("").write_bytes(lzma.decompress(source.read_bytes()))
+            elif source.name.endswith(".ko.gz"):
+                import gzip
+                target.with_suffix("").write_bytes(gzip.decompress(source.read_bytes()))
+            elif source.name.endswith(".ko"):
+                shutil.copyfile(source, target)
+            else:
+                raise ValueError("unsupported compressed bootstrap module: " + source.name)
+        else:
+            shutil.copyfile(source, target)
+    if compressed:
+        for name in ("modules.builtin", "modules.builtin.modinfo", "modules.order"):
+            if (module_root / name).is_file():
+                shutil.copyfile(module_root / name, bootstrap / "usr/lib/modules" / data["release"] / name)
+        run(record, "bootstrap-depmod", [tool("depmod"), "-b", bootstrap, data["release"]], output)
+    else:
+        for source in module_root.glob("modules.*"):
+            if source.is_file():
+                target = bootstrap / "usr/lib/modules" / data["release"] / source.name
+                target.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(source, target)
+    if extra_modules:
+        (bootstrap / "etc/okernel-bootstrap.modules").write_text("".join(name + "\n" for name in extra_modules))
     shutil.copyfile(LIVE / "bootstrap-init", bootstrap / "init"); (bootstrap / "init").chmod(0o555)
     (bootstrap / "etc/okernel-rootfs.identity").write_text("ROOTFS_SHA256=" + squash["sha256"] + "\n")
     archive = output / "bootstrap.cpio"; newc(bootstrap, archive)
@@ -689,8 +778,12 @@ menuentry "OKernel serial test console (ttyS0)" --hotkey=s {
 }
 '''
     (stage / "boot/grub/grub.cfg").write_text(config)
-    record["attributions"] = (retained_attributions(args.notices_from, stage)
-        if args.notices_from else attribution_append(stage, record))
+    if args.notices_from:
+        record["attributions"] = retained_attributions(args.notices_from, stage)
+    elif data.get("packages"):
+        record["attributions"] = packaged_attributions(stage, record, root, data)
+    else:
+        record["attributions"] = attribution_append(stage, record)
     record["stage_inventory"] = inventory(stage)
     assemble(stage, output, record)
     record.update(squashfs=squash, bootstrap=identity(stage / "boot/initramfs.gz"),
