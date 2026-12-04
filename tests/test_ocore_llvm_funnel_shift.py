@@ -14,6 +14,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from scripts import ocore_llvm_import as importer
 from tests.ocore_llvm_source_inventory import Reader, check_inventory, InventoryMismatch
@@ -65,14 +66,29 @@ class FunnelSourceControls(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         after = [identity(path) for path in cls.sources + cls.tools]
+        native_before = [row[key] for row in cls.records
+                         for key in ("candidate_native", "actual_compiler_output") if key in row]
+        native_after, native_errors = [], []
+        for row in native_before:
+            try:
+                native_after.append(identity(row["path"]))
+            except OSError as error:
+                native_after.append(None)
+                native_errors.append({"path": row["path"], "expected": row,
+                                      "error_type": type(error).__name__, "message": str(error)})
+        native_preserved = not native_errors and native_before == native_after
         report = {"schema": "ocore-funnel-source-controls-v1", "commands": cls.commands,
                   "records": cls.records, "before": cls.before, "after": after,
                   "stable": cls.before == after, "candidate_worker_only": True,
+                  "native_artifact_pins_before": native_before, "native_artifact_pins_after": native_after,
+                  "native_artifact_errors": native_errors, "native_artifacts_preserved": native_preserved,
                   "new_compiler_embedded": False, "native_behavior_qualified": False,
                   "original_runtime_complete": False, "provider_closure_complete": False}
         (cls.directory / "receipt.json").write_text(json.dumps(report, indent=2) + "\n")
         if cls.before != after:
             raise AssertionError("source/tool bytes changed during source controls")
+        if not native_preserved:
+            raise AssertionError("recorded candidate or compiled native artifact was overwritten or missing")
 
     @classmethod
     def command(cls, argv, success=True):
@@ -92,7 +108,7 @@ class FunnelSourceControls(unittest.TestCase):
         path = self.directory / (label + (".bc" if raw.startswith(b"BC") else ".ll"))
         path.write_bytes(raw)
         module = importer.import_module(path, LIBRARY, expected_sha256=PIN)
-        native = self.directory / (label + ".native.json")
+        native = self.directory / (label + ".candidate.native.json")
         native.write_text(json.dumps(module, indent=2) + "\n")
         original = self.reader.read(path)
         source_inventory = self.directory / (label + ".source-inventory.json")
@@ -291,6 +307,114 @@ class FunnelNativeControls(FunnelSourceControls):
         for fault in ("mask63", "wrong-zero-input", "wrong-direction", "nowrap"):
             path = self.directory / (fault + ".native.json")
             self.command([self.compiler, path, "--input-kind", "native-ir", "--verify-native"])
+
+
+class FunnelCollectorCustodyControls(unittest.TestCase):
+    def test_candidate_and_compiled_artifacts_have_separate_preserved_paths(self):
+        """Exercise the real collector paths with inert stand-ins; no native semantics."""
+        retain = os.environ.get("OCORE_FUNNEL_CUSTODY_RETAIN")
+        directory = Path(tempfile.mkdtemp(prefix="funnel-custody-", dir=retain))
+        probe = FunnelNativeControls()
+        probe.directory, probe.records = directory, []
+        probe.compiler = directory / "not-executed-compiler"
+        probe.reader = type("CustodyOnlyReader", (), {
+            "read": staticmethod(lambda path: {"custody_only_source": identity(path)})})()
+
+        def candidate_import(path, *args, **kwargs):
+            return {"custody_only_producer": "candidate", "source": identity(path)}
+
+        def command(argv, success=True):
+            argv = list(map(str, argv))
+            if "-o" in argv:
+                destination = Path(argv[argv.index("-o") + 1])
+                if "--emit" in argv and argv[argv.index("--emit") + 1] == "mir":
+                    destination.write_text(json.dumps({"custody_only_producer": "compiled",
+                                                       "source": identity(argv[1])}) + "\n")
+                else:
+                    destination.write_bytes(b"custody-only stand-in; not an ELF object\n")
+            elif "--receipt" in argv:
+                Path(argv[argv.index("--receipt") + 1]).write_text("{\"custody_only\":true}\n")
+            else:
+                raise AssertionError("unexpected collector-only command")
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+
+        probe.command = command
+        corpus = directory / "collector-only-original-paths"
+        for profile in ("x86_64", "aarch64", "riscv64-lp64", "riscv64-lp64d"):
+            original = corpus / profile / "multf3/original.ll"
+            original.parent.mkdir(parents=True)
+            original.write_bytes(b"; inert collector path stand-in, not an implementation\n")
+        with patch.object(importer, "import_module", side_effect=candidate_import), \
+             patch.dict(globals(), {"check_inventory": lambda *args: {"custody_only": True}}), \
+             patch.dict(os.environ, {"OCORE_FUNNEL_MULTF3_ROOT": str(corpus)}):
+            probe.test_independent_native_verification_and_real_object_emission()
+            probe.test_whole_original_multf3_native_verification_and_objects_keep_actual_abi()
+        candidates = [row["candidate_native"] for row in probe.records if "candidate_native" in row]
+        compiled = [row["actual_compiler_output"] for row in probe.records if "actual_compiler_output" in row]
+        candidate_after = [identity(row["path"]) for row in candidates]
+        compiled_after = [identity(row["path"]) for row in compiled]
+        self.custody_observations = {"directory": str(directory), "candidate_before": candidates,
+                                     "candidate_after": candidate_after, "compiled_before": compiled,
+                                     "compiled_after": compiled_after, "native_execution_performed": False}
+        self.assertEqual(len(candidates), 7)
+        self.assertEqual(len(compiled), 7)
+        self.assertTrue({row["path"] for row in candidates}.isdisjoint(row["path"] for row in compiled),
+                        "candidate and compiled artifact paths must be disjoint")
+        self.assertEqual(candidate_after, candidates, "candidate evidence was overwritten")
+        self.assertEqual(compiled_after, compiled, "compiled evidence was overwritten")
+
+
+    def custody_finalizer_fixture(self, label):
+        directory = Path(tempfile.mkdtemp(prefix="funnel-finalizer-",
+                                         dir=os.environ.get("OCORE_FUNNEL_CUSTODY_RETAIN")))
+        candidate, compiled = directory / "candidate.native.json", directory / "compiled.native.json"
+        candidate.write_bytes(b"inert candidate custody fixture\n")
+        compiled.write_bytes(b"inert compiled custody fixture\n")
+        records = [{"candidate_native": identity(candidate), "actual_compiler_output": identity(compiled)}]
+        collector = type("CustodyOnlyCollector", (), {
+            "directory": directory, "records": records, "sources": [], "tools": [], "before": [],
+            "commands": [{"custody_only_marker": label}]})
+        FunnelSourceControls.tearDownClass.__func__(collector)
+        baseline = json.loads((directory / "receipt.json").read_text())
+        self.assertTrue(baseline["native_artifacts_preserved"])
+        self.assertEqual(baseline["native_artifact_errors"], [])
+        return collector, candidate, compiled, baseline
+
+    def test_teardown_retains_report_for_overwritten_native_artifact(self):
+        collector, candidate, compiled, baseline = self.custody_finalizer_fixture("overwritten")
+        candidate.write_bytes(b"changed inert candidate custody fixture\n")
+        with self.assertRaisesRegex(AssertionError, "recorded candidate or compiled native artifact"):
+            FunnelSourceControls.tearDownClass.__func__(collector)
+        receipt = collector.directory / "receipt.json"
+        report = json.loads(receipt.read_text())
+        self.assertFalse(report["native_artifacts_preserved"])
+        self.assertEqual(report["native_artifact_pins_before"], baseline["native_artifact_pins_before"])
+        self.assertEqual(report["commands"], baseline["commands"])
+        self.assertEqual(report["records"], baseline["records"])
+        self.assertEqual(report["native_artifact_errors"], [])
+        self.assertEqual(report["native_artifact_pins_after"], [identity(candidate), identity(compiled)])
+        self.custody_observations = {"positive_baseline": baseline, "failure_report": identity(receipt),
+                                     "retained_failure": report, "native_execution_performed": False}
+
+    def test_teardown_retains_report_for_missing_native_artifact(self):
+        collector, candidate, compiled, baseline = self.custody_finalizer_fixture("missing")
+        compiled.unlink()
+        with self.assertRaisesRegex(AssertionError, "recorded candidate or compiled native artifact"):
+            FunnelSourceControls.tearDownClass.__func__(collector)
+        receipt = collector.directory / "receipt.json"
+        report = json.loads(receipt.read_text())
+        self.assertFalse(report["native_artifacts_preserved"])
+        self.assertEqual(report["native_artifact_pins_before"], baseline["native_artifact_pins_before"])
+        self.assertEqual(report["commands"], baseline["commands"])
+        self.assertEqual(report["records"], baseline["records"])
+        self.assertEqual(report["native_artifact_pins_after"], [identity(candidate), None])
+        self.assertEqual(len(report["native_artifact_errors"]), 1)
+        error = report["native_artifact_errors"][0]
+        self.assertEqual(error["path"], str(compiled.resolve()))
+        self.assertEqual(error["expected"], baseline["native_artifact_pins_before"][1])
+        self.assertEqual(error["error_type"], "FileNotFoundError")
+        self.custody_observations = {"positive_baseline": baseline, "failure_report": identity(receipt),
+                                     "retained_failure": report, "native_execution_performed": False}
 
 
 if __name__ == "__main__":
