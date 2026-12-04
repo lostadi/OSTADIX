@@ -49,11 +49,25 @@ itself** rather than imitating its internals:
   built against a small arch layer whose only job is to obtain memory,
   threads, interrupts, timers and DMA mappings from O-core. That arch layer is
   the slot. Everything above it is genuine Linux.
-- **Binary modules.** Linux `.ko` files load only into the exact build they
-  were made for (vermagic and symbol CRCs). To load Debian's own modules, the
-  slotted Linux is built from Debian's kernel source package with Debian's
-  configuration, by omerge. The Debian 13 carrier's 6.12.118 modules (4230
-  `.ko.xz`) are the first target set.
+- **The slot interface, measured.** LKL upstream (github.com/lkl/linux,
+  checked 2026-12-04 at 6dd755005, Linux 6.18) keeps its whole port in
+  `arch/lkl` (about 5,200 lines) and asks its host for 40 operations:
+  print/panic; semaphores and mutexes; threads and thread-local storage;
+  memory and page allocation; time and one-shot timers; `ioremap`/I/O-memory
+  access; a jump buffer; `mmap`/`munmap` and shared memory. An O-core
+  implementation of those 40 operations is the first concrete Linux slot.
+- **Binary modules need a second instance kind.** LKL is its own
+  architecture (`ARCH=lkl`) and has no loadable-module support, so Debian's
+  x86-64 `.ko` files can never load into it; their layouts and calls are tied
+  to Debian's x86-64 build. Two instance kinds therefore exist:
+  - *library instance* (LKL): Linux compiled for the slot; drivers are reused
+    at source level (omerge builds them from Debian's or upstream source for
+    `ARCH=lkl`). Cheapest to host; no binary `.ko` reuse.
+  - *native instance*: Debian's own x86-64 kernel image and its unmodified
+    `.ko` set, running with its own hardware-translated physical address view
+    (VT-x/EPT) and O-core owning the machine underneath. This is the only way
+    to reuse Debian's binary modules byte for byte. It uses the CPU's address
+    translation, not instruction emulation.
 - **Syscalls without reimplementation.** The Linux personality forwards Linux
   system calls from Linux-personality processes to a slotted Linux instance,
   which already implements them. O-core keeps only identity, scheduling and
@@ -169,11 +183,11 @@ the same acceptance gate:
 |---|---|---|
 | S0 | This design accepted into the plan | Owner review |
 | S1 | Native x86-64 O-core boots from the X12 ISO with serial console | Physical X12 boot log, no QEMU in the image |
-| S2 | Linux `okernel` arch port (LKL-style) builds from pinned Linux source | Reproducible build receipt via omerge |
+| S2 | O-core implements LKL's 40 host operations | LKL (pinned commit) links against the O-core slot and boots to its init inside O-core |
 | S3 | One Linux instance runs inside O-core | Instance boots, answers a forwarded `uname`/`write` from a Linux-personality process |
 | S4 | Crash and replace | Injected panic: generation N revoked, N+1 serves the same process; warm-spare swap time recorded |
 | S5 | Virtual devices | virtio-net/blk front ends in one instance backed by another instance's real driver; backend restart without consumer failure |
-| S6 | Debian modules | Instance built from Debian's 6.12.118 source/config loads Debian's own `.ko` set for X12 hardware |
+| S6 | Debian modules | A native instance runs Debian's own 6.12.118 kernel image and loads its unmodified `.ko` set for X12 hardware |
 | S7 | Heterogeneous GPUs | Two GPUs needing different NVIDIA branches run concurrently in separate instances |
 | S8 | omerge `.deb` import | A Debian package installs with receipt and runs under the Linux personality |
 | S9 | QEMU removed from the shipped system | ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively |

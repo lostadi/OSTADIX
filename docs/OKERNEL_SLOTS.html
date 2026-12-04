@@ -64,11 +64,27 @@ Linux Kernel Library (LKL): unmodified Linux core, drivers and subsystems,
 built against a small arch layer whose only job is to obtain memory,
 threads, interrupts, timers and DMA mappings from O-core. That arch layer is
 the slot. Everything above it is genuine Linux.</li>
-<li><strong>Binary modules.</strong> Linux <code>.ko</code> files load only into the exact build they
-were made for (vermagic and symbol CRCs). To load Debian&#39;s own modules, the
-slotted Linux is built from Debian&#39;s kernel source package with Debian&#39;s
-configuration, by omerge. The Debian 13 carrier&#39;s 6.12.118 modules (4230
-<code>.ko.xz</code>) are the first target set.</li>
+<li><strong>The slot interface, measured.</strong> LKL upstream (github.com/lkl/linux,
+checked 2026-12-04 at 6dd755005, Linux 6.18) keeps its whole port in
+<code>arch/lkl</code> (about 5,200 lines) and asks its host for 40 operations:
+print/panic; semaphores and mutexes; threads and thread-local storage;
+memory and page allocation; time and one-shot timers; <code>ioremap</code>/I/O-memory
+access; a jump buffer; <code>mmap</code>/<code>munmap</code> and shared memory. An O-core
+implementation of those 40 operations is the first concrete Linux slot.</li>
+<li><strong>Binary modules need a second instance kind.</strong> LKL is its own
+architecture (<code>ARCH=lkl</code>) and has no loadable-module support, so Debian&#39;s
+x86-64 <code>.ko</code> files can never load into it; their layouts and calls are tied
+to Debian&#39;s x86-64 build. Two instance kinds therefore exist:<ul>
+<li><em>library instance</em> (LKL): Linux compiled for the slot; drivers are reused
+at source level (omerge builds them from Debian&#39;s or upstream source for
+<code>ARCH=lkl</code>). Cheapest to host; no binary <code>.ko</code> reuse.</li>
+<li><em>native instance</em>: Debian&#39;s own x86-64 kernel image and its unmodified
+<code>.ko</code> set, running with its own hardware-translated physical address view
+(VT-x/EPT) and O-core owning the machine underneath. This is the only way
+to reuse Debian&#39;s binary modules byte for byte. It uses the CPU&#39;s address
+translation, not instruction emulation.</li>
+</ul>
+</li>
 <li><strong>Syscalls without reimplementation.</strong> The Linux personality forwards Linux
 system calls from Linux-personality processes to a slotted Linux instance,
 which already implements them. O-core keeps only identity, scheduling and
@@ -195,8 +211,8 @@ decision.</li>
 </tr>
 <tr>
 <td>S2</td>
-<td>Linux <code>okernel</code> arch port (LKL-style) builds from pinned Linux source</td>
-<td>Reproducible build receipt via omerge</td>
+<td>O-core implements LKL&#39;s 40 host operations</td>
+<td>LKL (pinned commit) links against the O-core slot and boots to its init inside O-core</td>
 </tr>
 <tr>
 <td>S3</td>
@@ -216,7 +232,7 @@ decision.</li>
 <tr>
 <td>S6</td>
 <td>Debian modules</td>
-<td>Instance built from Debian&#39;s 6.12.118 source/config loads Debian&#39;s own <code>.ko</code> set for X12 hardware</td>
+<td>A native instance runs Debian&#39;s own 6.12.118 kernel image and loads its unmodified <code>.ko</code> set for X12 hardware</td>
 </tr>
 <tr>
 <td>S7</td>
