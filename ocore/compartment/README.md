@@ -14,6 +14,7 @@ into or out of a compartment costs about a function call.
 | `sfi_verify.py` | Checks the final linked machine code | **yes** |
 | `compart.ld`, `gate.S` | Flat image layout; first bundle reserved for the exit gate | layout only |
 | `build.sh` | compile, rewrite, assemble, link, verify | no |
+| `sfi-cc` | compiler wrapper for whole projects (kbuild: `make CC=sfi-cc`) | no |
 | `test/host.c` | Reference loader: reserves the region, writes the exit gate, enters, contains faults | yes |
 
 The rules:
@@ -66,6 +67,34 @@ C sources are compiled with `-ffixed-r14 -ffixed-r15 -fno-jump-tables
   - a write to r15.
 - **Cost.** A table-walking loop ran in 0.042 s unconfined and 0.046 s
   confined.
+
+## Gate C1a — passed 2026-12-04
+
+`ocore/compartment/lkl/build-verify.sh WORK_DIR` fetches the pinned Linux
+library kernel. It uses the same LKL commit and config as `ocore/slots/lkl`.
+It builds the kernel with `make ARCH=lkl CC=ocore/compartment/sfi-cc`, which
+sends every compiled file of Linux 6.18 through the rewriter. It then links
+the result into a compartment image.
+
+The **whole image passes the verifier: 584,669 instructions with no
+violations**. The result reproduces from a fresh fetch, and lkl.o's
+external references are the same three as the ordinary build.
+
+Two whole-kernel details are handled:
+- **Old byte registers.** x86 cannot encode `ah`/`bh`/`ch`/`dh` together
+  with the prefix that `[r15+r14]` needs. The rewriter swaps the byte into
+  its low partner with `xchg`, which leaves the flags alone.
+- **Linker padding.** LKL's generated linker script pads code groups with
+  multi-byte nops, which the build changes to int3 fill. Every rewritten
+  code section also ends on a bundle boundary, so no linker padding can
+  straddle one.
+
+C1a shows only that Linux compiles and verifies as a compartment, not that
+it runs. Next is **C1**: boot that image and pass the S2-hosted markers. To
+get there:
+- The slot's host operations must be entered through verified gates.
+- The host's allocations for Linux must come from inside the region.
+- The host must check every pointer Linux passes it.
 
 ## Limits (version 1)
 

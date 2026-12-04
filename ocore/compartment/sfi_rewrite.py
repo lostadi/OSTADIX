@@ -95,6 +95,9 @@ def rsp_masked(instruction):
 
 def target_into_r14(operand):
     operand = operand.strip()
+    # GCC's Intel syntax brackets memory branch targets: call [QWORD PTR 8[rax]]
+    if operand.startswith("[") and operand.endswith("]") and "PTR" in operand:
+        operand = operand[1:-1].strip()
     if operand in REG32:
         return [f"\tmov\tr14d, {REG32[operand]}"]
     match = MEM.fullmatch(operand)
@@ -146,7 +149,7 @@ def rewrite_instruction(line, out):
     if mnemonic in ("call", "callq", "jmp", "jmpq"):
         kind = "call" if mnemonic.startswith("call") else "jmp"
         target = operands.replace("@PLT", "").strip()
-        if MEM.search(target) or target in REG64:
+        if MEM.search(target) or target in REG64 or target.startswith("["):
             out.extend(masked_branch(kind, target_into_r14(target)))
             return
         if target.startswith("*"):
@@ -178,8 +181,20 @@ def rewrite_instruction(line, out):
             setup.append(f"\tlea\tr14d, {address}")
             size = (match.group("size") + " PTR ") if match.group("size") else ""
             rewritten = operands[: match.start()] + f"{size}[r15+r14]" + operands[match.end():]
+    swap = []
+    if setup:
+        # [r15+r14] needs a REX prefix, which cannot encode ah/bh/ch/dh. Swap
+        # the high byte into its low partner around the access (xchg leaves
+        # flags alone), then swap back.
+        highs = re.findall(r"\b([abcd])h\b", rewritten)
+        if highs:
+            if len(set(highs)) > 1 or re.search(rf"\b{highs[0]}l\b", rewritten):
+                raise RewriteError(f"high-byte register form not supported: {body}")
+            swap = [f"\txchg\t{highs[0]}l, {highs[0]}h"]
+            rewritten = re.sub(r"\b([abcd])h\b", r"\1l", rewritten)
     instruction = f"\t{prefix}{mnemonic}\t{rewritten}" if rewritten else f"\t{prefix}{mnemonic}"
     out.extend(setup)
+    out.extend(swap)
     first = rewritten.split(",", 1)[0].strip() if rewritten else ""
     writes_rsp = (
         RSP_DEST.match(first)
@@ -192,6 +207,7 @@ def rewrite_instruction(line, out):
         out.extend(rsp_masked(instruction))
     else:
         out.append(instruction)
+    out.extend(swap)
 
 
 def rewrite(text):
@@ -203,24 +219,37 @@ def rewrite(text):
             functions.add(match.group(1))
     out = ["\t.bundle_align_mode 5"]
     intel = False
-    in_text = True
+    current, previous, stack = ".text", ".text", []
+    text_sections = []
     for line in lines:
         stripped = line.strip()
-        section = re.match(r"\.(text|data|bss|rodata)\b|\.section\s+([^,\s]+)", stripped)
-        if section:
-            name = section.group(2) or ("." + section.group(1))
-            in_text = name.startswith(".text")
-        # Alignment padding inside code may straddle a bundle boundary and so
-        # hide an unverified instruction stream; align code only to bundles.
-        if in_text and re.match(r"\.(p2align|balign|align)\b", stripped):
-            out.append("\t.p2align 5")
-            continue
+        switch = re.match(r"\.(text|data|bss)\b(?!\.)|\.(section|pushsection)\s+([^,\s]+)|\.(popsection|previous)\b", stripped)
+        if switch:
+            if switch.group(1):
+                previous, current = current, "." + switch.group(1)
+            elif switch.group(2) == "section":
+                previous, current = current, switch.group(3)
+            elif switch.group(2) == "pushsection":
+                stack.append(current)
+                previous, current = current, switch.group(3)
+            elif switch.group(4) == "popsection":
+                previous, current = current, (stack.pop() if stack else ".text")
+            else:
+                previous, current = current, previous
+            if current.startswith(".text") and current not in text_sections:
+                text_sections.append(current)
+        in_text = current.startswith(".text")
         if stripped.startswith(".intel_syntax"):
             intel = True
             out.append(line)
             continue
         if stripped.startswith(".att_syntax"):
             raise RewriteError("AT&T syntax section; compile with -masm=intel")
+        # Alignment padding inside code may straddle a bundle boundary and so
+        # hide an unverified instruction stream; align code only to bundles.
+        if in_text and re.match(r"\.(p2align|balign|align)\b", stripped):
+            out.append("\t.p2align 5")
+            continue
         if not stripped or stripped.startswith("#") or stripped.startswith("/"):
             out.append(line)
             continue
@@ -238,6 +267,13 @@ def rewrite(text):
         if not intel:
             raise RewriteError("instructions before .intel_syntax; compile with -masm=intel")
         rewrite_instruction(line, out)
+    # End every code section on a bundle boundary, so a linker never inserts
+    # padding (which could straddle a bundle) between input sections.
+    if ".text" not in text_sections:
+        text_sections.insert(0, ".text")
+    for name in text_sections:
+        out.append("\t.text" if name == ".text" else f"\t.section\t{name}")
+        out.append("\t.p2align 5")
     return "\n".join(out) + "\n"
 
 

@@ -34,6 +34,11 @@ into or out of a compartment costs about a function call.</p>
 <td>no</td>
 </tr>
 <tr>
+<td><code>sfi-cc</code></td>
+<td>compiler wrapper for whole projects (kbuild: <code>make CC=sfi-cc</code>)</td>
+<td>no</td>
+</tr>
+<tr>
 <td><code>test/host.c</code></td>
 <td>Reference loader: reserves the region, writes the exit gate, enters, contains faults</td>
 <td>yes</td>
@@ -96,6 +101,33 @@ image:</p>
 <li><p><strong>Cost.</strong> A table-walking loop ran in 0.042 s unconfined and 0.046 s
 confined.</p>
 </li>
+</ul>
+<h2>Gate C1a — passed 2026-12-04</h2>
+<p><code>ocore/compartment/lkl/build-verify.sh WORK_DIR</code> fetches the pinned Linux
+library kernel. It uses the same LKL commit and config as <code>ocore/slots/lkl</code>.
+It builds the kernel with <code>make ARCH=lkl CC=ocore/compartment/sfi-cc</code>, which
+sends every compiled file of Linux 6.18 through the rewriter. It then links
+the result into a compartment image.</p>
+<p>The <strong>whole image passes the verifier: 584,669 instructions with no
+violations</strong>. The result reproduces from a fresh fetch, and lkl.o&#39;s
+external references are the same three as the ordinary build.</p>
+<p>Two whole-kernel details are handled:</p>
+<ul>
+<li><strong>Old byte registers.</strong> x86 cannot encode <code>ah</code>/<code>bh</code>/<code>ch</code>/<code>dh</code> together
+with the prefix that <code>[r15+r14]</code> needs. The rewriter swaps the byte into
+its low partner with <code>xchg</code>, which leaves the flags alone.</li>
+<li><strong>Linker padding.</strong> LKL&#39;s generated linker script pads code groups with
+multi-byte nops, which the build changes to int3 fill. Every rewritten
+code section also ends on a bundle boundary, so no linker padding can
+straddle one.</li>
+</ul>
+<p>C1a shows only that Linux compiles and verifies as a compartment, not that
+it runs. Next is <strong>C1</strong>: boot that image and pass the S2-hosted markers. To
+get there:</p>
+<ul>
+<li>The slot&#39;s host operations must be entered through verified gates.</li>
+<li>The host&#39;s allocations for Linux must come from inside the region.</li>
+<li>The host must check every pointer Linux passes it.</li>
 </ul>
 <h2>Limits (version 1)</h2>
 <ul>
