@@ -16,8 +16,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 # Historical provenance only; never a current-loader fallback.
 PAX_PREDECESSOR_WORKER_SHA = "26788e75cfd6906193a759ecf1e207df7369b04adeeb1afe8931e754d514f540"
-EXPECTED_WORKER_SHA = "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56"
-EXPECTED_WORKER_BYTES = 339964
+EXPECTED_WORKER_SHA = "2612471654fd07934bc9a0d6948999e835f01b5ffa4758e589dd8df4ddc60e80"
+EXPECTED_WORKER_BYTES = 396849
 
 
 def load_selected_worker():
@@ -148,7 +148,7 @@ class OriginalArchiveOriginTests(unittest.TestCase):
     def test_real_dispatch_materialization_and_revalidation_preserve_selected_source(self):
         registry_path = ROOT / "scripts/ocore_producer_registry.json"
         registry_raw = registry_path.read_bytes()
-        self.assertEqual(hashlib.sha256(registry_raw).hexdigest(), "abc0b5063264ffcbc58b29a4d58e9df721c5c8874f438b81bf77d498277ce962")
+        self.assertEqual(hashlib.sha256(registry_raw).hexdigest(), "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48")
         self.worker.validate_recipe(self.recipe, registry=json.loads(registry_raw))
         before = self.archive.read_bytes()
         context = self.materialize()

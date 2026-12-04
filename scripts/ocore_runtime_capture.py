@@ -3880,13 +3880,9 @@ def _owned_cpp_environment(environment):
     return dict(environment)
 
 
-"""Owned CPP action body; source fragment only, never an old-assembler witness.
-
-Insert after the pinned worker-policy.py and worker-arguments.py fragments.
-Those two fragments supply OWNED_CPP_POLICY, OWNED_CPP_FORMAT, the pin helpers,
-owned_cpp_policy(), _owned_cpp_arguments(), and _owned_cpp_environment().
-The prior status/child fragments are deliberately not selected by this revision.
-"""
+# Owned CPP action: a new preprocessing child of the selected original Clang.
+# Its output is never an old-assembler witness. The policy, pin, argument and
+# environment helpers it uses are defined above.
 
 _OWNED_CPP_PENDING_OWNERS = {}
 
