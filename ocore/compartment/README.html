@@ -1,0 +1,113 @@
+<h1>Compiler-enforced compartments (<code>sfi-x86_64-v1</code>)</h1>
+<p>A compartment confines compiled code to its own 4 GiB region of a shared
+address space without a virtualization boundary. It is the containment
+mechanism for instances that omerge builds from source, starting with the
+Linux library instance (see <code>docs/OKERNEL_SLOTS.md</code>, section 5a). Crossing
+into or out of a compartment costs about a function call.</p>
+<h2>How it works</h2>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Role</th>
+<th>Trusted?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>sfi_rewrite.py</code></td>
+<td>Rewrites Intel-syntax assembly from any compiler (GCC, ocorec)</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>sfi_verify.py</code></td>
+<td>Checks the final linked machine code</td>
+<td><strong>yes</strong></td>
+</tr>
+<tr>
+<td><code>compart.ld</code>, <code>gate.S</code></td>
+<td>Flat image layout; first bundle reserved for the exit gate</td>
+<td>layout only</td>
+</tr>
+<tr>
+<td><code>build.sh</code></td>
+<td>compile, rewrite, assemble, link, verify</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>test/host.c</code></td>
+<td>Reference loader: reserves the region, writes the exit gate, enters, contains faults</td>
+<td>yes</td>
+</tr>
+</tbody></table>
+<p>The rules:</p>
+<ul>
+<li><strong>Region base.</strong> r15 holds the region base and is never written by
+compartment code.</li>
+<li><strong>Data accesses.</strong> r14 is written only through 32-bit operations, so its
+upper half is always zero. Every data access is therefore one of:<ul>
+<li><code>[r15+r14]</code>;</li>
+<li>rsp-relative with a small displacement;</li>
+<li>rip-relative inside the image.</li>
+</ul>
+</li>
+<li><strong>Stack pointer.</strong> rsp is re-masked into the region in the same bundle as
+every explicit write to it. <code>leave</code> is expanded so the mask happens first.</li>
+<li><strong>Branches.</strong> Returns and indirect calls and jumps all use
+<code>and r14d,-32 ; lea r11,[r15+r14] ; call/jmp r11</code> within one 32-byte
+bundle, so they can only reach bundle starts in the region.</li>
+<li><strong>Layout.</strong> Function entries are bundle-aligned and every call ends
+exactly at a bundle end. No instruction or alignment padding straddles a
+bundle boundary.</li>
+<li><strong>Refused instructions:</strong> privileged, system-call, segment-override and
+implicit-memory instructions. String instructions are allowed only with
+rsi and rdi masked in the same bundle.</li>
+</ul>
+<p>C sources are compiled with <code>-ffixed-r14 -ffixed-r15 -fno-jump-tables -mno-red-zone -mgeneral-regs-only -fcf-protection=none -fpie -fvisibility=hidden</code> (see <code>build.sh</code>).</p>
+<h2>Gate C0 — passed 2026-12-04 on the development PC (i7-6800K)</h2>
+<p><code>ocore/compartment/run-gate.sh WORK_DIR</code> is a deletion test:</p>
+<ul>
+<li><p><strong>Control.</strong> The same C code built without the compartment breaches the
+host in all five ways tried:</p>
+<ul>
+<li>reading a host secret;</li>
+<li>writing host memory;</li>
+<li>bulk-writing host memory;</li>
+<li>overwriting its own return address to run host code;</li>
+<li>calling host code through a pointer.</li>
+</ul>
+<p>The verifier rejects that image.</p>
+</li>
+<li><p><strong>Confined.</strong> Built with the compartment, the image verifies and computes
+the identical result. Every attack ends in a fault inside the compartment&#39;s
+own region, at the region base plus the host address it aimed for. Host
+memory stays intact and no host code runs.</p>
+</li>
+<li><p><strong>Tampering.</strong> The verifier rejects six tampered copies of the verified
+image:</p>
+<ul>
+<li>an unmasked load;</li>
+<li>an unaligned indirect branch;</li>
+<li>an unmasked indirect branch;</li>
+<li>a 64-bit write to r14;</li>
+<li>a system call;</li>
+<li>a write to r15.</li>
+</ul>
+</li>
+<li><p><strong>Cost.</strong> A table-walking loop ran in 0.042 s unconfined and 0.046 s
+confined.</p>
+</li>
+</ul>
+<h2>Limits (version 1)</h2>
+<ul>
+<li><strong>Trusted decoder.</strong> The verifier uses binutils <code>objdump</code> as its x86
+decoder, so that decoder is trusted. A self-contained decoder in the
+verifier is planned.</li>
+<li><strong>Hosted only.</strong> C0 runs in an ordinary Linux process, not at ring 0
+inside O-core.</li>
+<li><strong>No compartment-to-host calls yet.</strong> Only the exit gate exists. C1 adds
+verified gates for the Linux slot&#39;s host operations.</li>
+<li><strong>Recompiled code only.</strong> Binary-only code cannot be compartmented this
+way.</li>
+<li><strong>No DMA confinement.</strong> A device&#39;s DMA is not confined by any CPU-side
+mechanism; that needs the IOMMU.</li>
+</ul>
