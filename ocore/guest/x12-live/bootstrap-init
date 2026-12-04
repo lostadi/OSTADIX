@@ -14,6 +14,10 @@ mkdir -p /media/okernel /lower /upper /newroot
 for module in isofs overlay loop usb_storage uas sd_mod sr_mod ahci ata_piix virtio_pci virtio_blk; do
     modprobe "$module" 2>/dev/null || true
 done
+# A carrier whose kernel builds more of these as modules lists them here.
+if [ -f /etc/okernel-bootstrap.modules ]; then
+    while read -r module; do modprobe "$module" 2>/dev/null || true; done </etc/okernel-bootstrap.modules
+fi
 mdev -s || fail devices
 . /etc/okernel-rootfs.identity
 mounted=
