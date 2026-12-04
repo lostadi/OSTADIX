@@ -19,10 +19,11 @@ MUSL_COMMIT = "0784374d561435f7c787a555aeab8ede699ed298"
 # faithful C-family stdin capture, and typed rejection of malformed/unbound
 # capture claims. Session metadata alone never selects
 # arbitrary executable Python source or admits a different worker revision.
-# The current worker also has an assembly capture route that a recipe must
-# select with toolchain.clang_assembly_capture. These recipes do not select it,
-# so their assembly importer refusal and incomplete-capture status are
-# unchanged. This helper executes the worker only for native_archive_members.
+# The current worker also has two assembly capture routes that a recipe must
+# select, with toolchain.clang_assembly_capture or
+# toolchain.clang_owned_cpp_assembly. These recipes select neither, so their
+# assembly importer refusal and incomplete-capture status are unchanged. This
+# helper executes the worker only for native_archive_members.
 WORKER_SHAS = frozenset({
     "a18a349afb994a8a3035209bc43f480cfeb399be4198022b29ef4d776cfc7779",
     "0f3cee8f19faa091281bc11033d20b18a6aad10915b07713cedc8a93a89de059",
@@ -34,6 +35,7 @@ WORKER_SHAS = frozenset({
     "9d39df4e18aae07ee7a869b6c8c1539c6a47bf8e72c3fe6201d8e1f0ad94d20b",
     "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a",
     "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56",
+    "17c3a8bd39cef8b395a0fe848d2ffbb11dcec47d1f2f18cd97e9d270f53f5655",
 })
 PROFILES = {
     "x86_64": {"triple": "x86_64-unknown-linux-musl", "flags": []},

@@ -98,6 +98,34 @@ notice bytes. Compare the complete ISO SHA-256 between assemblies. Identical
 captured inputs reproduce the assembled media; a new saved pair or different
 installed binary inputs deliberately change it.
 
+### Debian 13 carrier profile
+
+Instead of capturing this host's kernel and tools, the carrier can be built
+from Debian 13 (trixie) amd64 packages. Debian's `linux-image-amd64` kernel,
+its modules and the Debian firmware packages then drive the X12 hardware
+beneath the O-core monitor; Alpine stays the Linux guest domain.
+
+```sh
+python3 -B scripts/build_okernel_debian_carrier.py \
+  --output /path/to/new-debian-carrier \
+  --keyring /path/to/debian-13-archive.pgp
+```
+
+The keyring must hold exactly the pinned Debian 13 archive, security and
+stable release keys. APT runs in a private configuration and only downloads:
+signed `InRelease` files are checked against that keyring, every package is
+re-checked by SHA-256, and packages are unpacked with `dpkg-deb` into a merged
+`/usr` tree without running maintainer scripts. `carrier.json` records the
+release files, every package and version, the kernel release, module and
+firmware counts. Pass the result to `build` with `--carrier` exactly like a
+captured carrier. The ISO build decompresses the few `.ko.xz` modules the
+bootstrap needs, and the live init falls back to the `mdev -d` netlink daemon
+because Debian kernels have no uevent helper. Package copyright notices come
+from the carrier packages themselves.
+
+This profile has passed the QEMU/OVMF root-only acceptance run; it has not yet been
+qualified on physical X12 hardware.
+
 ## Use
 
 The first GRUB entry starts the normal visible tty1 console, with an original

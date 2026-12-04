@@ -1,34 +1,79 @@
 {
-  "schema": "ocore-producer-registry-v1",
   "capability_scope": "Trusted adapter availability only; not unit import, engine, dependency or execution qualification.",
   "producers": [
     {
-      "id": "clang-llvm-v1",
       "adapter": "clang",
-      "unit_kind": "clang",
-      "wrappers": [{"name": "cc", "kind": "clang"}, {"name": "cxx", "kind": "cxx"}],
       "capture": {
         "available": true,
         "policies": {
-          "frontend-replay-v1": {"format": "llvm-text", "frontend_replay": true},
-          "clang-identity-assembly-v1": {"format": "configured-assembly-source-v1", "frontend_replay": false, "import_available": false}
+          "clang-identity-assembly-v1": {
+            "format": "configured-assembly-source-v1",
+            "frontend_replay": false,
+            "import_available": false
+          },
+          "clang-owned-cpp-assembly-v1": {
+            "format": "configured-assembly-preprocessed-source-v1",
+            "frontend_replay": true,
+            "import_available": false
+          },
+          "frontend-replay-v1": {
+            "format": "llvm-text",
+            "frontend_replay": true
+          }
         }
       },
-      "import": {"available": true, "adapter": "llvm-ir", "formats": ["llvm-text"]}
+      "id": "clang-llvm-v1",
+      "import": {
+        "adapter": "llvm-ir",
+        "available": true,
+        "formats": [
+          "llvm-text"
+        ]
+      },
+      "unit_kind": "clang",
+      "wrappers": [
+        {
+          "kind": "clang",
+          "name": "cc"
+        },
+        {
+          "kind": "cxx",
+          "name": "cxx"
+        }
+      ]
     },
     {
-      "id": "rustc-llvm-v1",
       "adapter": "rustc",
-      "unit_kind": "rustc",
-      "wrappers": [{"name": "rustc-wrapper", "kind": "rustc"}],
       "capture": {
         "available": true,
         "policies": {
-          "frontend-replay-v1": {"format": "llvm-text", "frontend_replay": true},
-          "rust-embedded-bc-v1": {"format": "llvm-bitcode", "frontend_replay": false}
+          "frontend-replay-v1": {
+            "format": "llvm-text",
+            "frontend_replay": true
+          },
+          "rust-embedded-bc-v1": {
+            "format": "llvm-bitcode",
+            "frontend_replay": false
+          }
         }
       },
-      "import": {"available": true, "adapter": "llvm-ir", "formats": ["llvm-text", "llvm-bitcode"]}
+      "id": "rustc-llvm-v1",
+      "import": {
+        "adapter": "llvm-ir",
+        "available": true,
+        "formats": [
+          "llvm-text",
+          "llvm-bitcode"
+        ]
+      },
+      "unit_kind": "rustc",
+      "wrappers": [
+        {
+          "kind": "rustc",
+          "name": "rustc-wrapper"
+        }
+      ]
     }
-  ]
+  ],
+  "schema": "ocore-producer-registry-v1"
 }
