@@ -198,6 +198,96 @@ class OwnedCppArgumentControls(unittest.TestCase):
             self.rewrite(self.fixture.args("other.S"))
 
 
+class OwnedCppReviewFindingControls(unittest.TestCase):
+    """Refusals added for the 2026-12-03 independent review findings 1-6."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.fixture = OwnedCppFixture(self.directory.name, shutil.which("clang") or "/bin/sh")
+        self.dependency = self.fixture.root / "configured.d"
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def rewrite(self, args):
+        return capture._owned_cpp_arguments(args, "entry.S", self.fixture.root, self.fixture.policy, self.dependency)
+
+    def test_response_file_named_like_the_source_is_refused(self):
+        (self.fixture.root / "@x").symlink_to(self.fixture.source)
+        args = [arg if arg != "entry.S" else "@x" for arg in self.fixture.args()]
+        with self.assertRaisesRegex(RuntimeError, "response files"):
+            self.rewrite(args)
+
+    def test_default_clang_config_must_be_disabled(self):
+        args = [arg for arg in self.fixture.args() if arg != "--no-default-config"]
+        with self.assertRaisesRegex(RuntimeError, "--no-default-config"):
+            self.rewrite(args)
+
+    def test_symlinked_search_directories_are_refused(self):
+        (self.fixture.root / "good").mkdir()
+        (self.fixture.root / "inc").symlink_to(self.fixture.root / "good")
+        for extra in (("-I", "inc"), ("-Iinc",), ("-isystem", "inc"), ("-iquote", "inc"),
+                      ("-idirafter", "inc"), ("--sysroot=inc",)):
+            with self.subTest(extra=extra), self.assertRaisesRegex(RuntimeError, "through a symlink"):
+                self.rewrite(self.fixture.args(*extra))
+        output, _ = self.rewrite(self.fixture.args("-I", "good", "-I", "inc/.."))
+        self.assertIn("good", output)
+
+    def test_loader_environment_is_refused(self):
+        for key in ("LD_AUDIT", "LD_LIBRARY_PATH", "GLIBC_TUNABLES"):
+            with self.subTest(key=key), self.assertRaises(RuntimeError):
+                capture._owned_cpp_environment({"PATH": "/usr/bin", key: "x"})
+
+    def test_both_assembly_policies_cannot_be_selected(self):
+        recipe = self.fixture.recipe()
+        recipe["toolchain"]["clang_assembly_capture"] = {}
+        with self.assertRaisesRegex(RuntimeError, "cannot both be selected"):
+            capture.owned_cpp_policy(recipe)
+
+    def test_assembler_file_inclusion_is_refused_but_macros_are_kept(self):
+        for raw in (b'.include "unheld.s"\n', b'x: .incbin "unheld.bin"\n', b'"q": .INCLUDE "u.s"\n'):
+            with self.subTest(raw=raw), self.assertRaises(capture.CaptureError):
+                capture._identity_source(raw, forbidden_directives=("include", "incbin"))
+        capture._identity_source(b'.macro m\n nop\n.endm\n.if 1\n m\n.endif\n.ascii ".include"\n',
+                                 forbidden_directives=("include", "incbin"))
+        with self.assertRaises(capture.CaptureError):
+            capture._identity_source(b'.macro m\n.endm\n')
+
+    def test_recipe_validation_checks_the_owned_policy(self):
+        def recipe(policy, **toolchain):
+            return {"schema": capture.RECIPE_SCHEMA, "name": "owned",
+                    "source": {"revision": "0" * 40, "url": "https://example.invalid/x.git"},
+                    "toolchain": {"llvm_version": "21.1.0", "clang_owned_cpp_assembly": policy, **toolchain}}
+        with self.assertRaisesRegex(capture.CaptureError, "clang_owned_cpp_assembly"):
+            capture.validate_recipe(recipe({"schema": "wrong"}))
+        with self.assertRaisesRegex(capture.CaptureError, "cannot both be selected"):
+            capture.validate_recipe(recipe(self.fixture.policy, clang_assembly_capture={}))
+
+    def test_popen_os_error_is_a_known_refusal_not_a_park(self):
+        class Owner:
+            pass
+        owner = Owner()
+        owner.record = {"execution": {"constructor_entered": False, "handle_returned": False, "reaped": False,
+                                      "pid": None, "exit_code": None, "wait_status_observed": False,
+                                      "wait_attempt_active": False, "state": "not-dispatched"},
+                        "issues": [], "reference_exit_code": None}
+        owner.park_latch = object()
+        owner.program, owner.arguments = "/nonexistent/clang", []
+        owner.cwd, owner.environment = self.fixture.root, {}
+        owner._post_inputs = lambda field: None
+        def park(*_args):
+            raise AssertionError("a Popen OSError must not park")
+        original = capture._owned_cpp_park_unknown
+        capture._owned_cpp_park_unknown = park
+        try:
+            capture._owned_cpp_invoke(owner, 0)
+        finally:
+            capture._owned_cpp_park_unknown = original
+        self.assertEqual(owner.record["execution"]["state"], "constructor-refused-no-child")
+        self.assertFalse(owner.record["execution"]["handle_returned"])
+        self.assertTrue(any("could not be started" in issue for issue in owner.record["issues"]))
+
+
 class OwnedCppEnvironmentAndDependencyControls(unittest.TestCase):
     def test_effectful_environment_options_are_refused(self):
         for key in ("CCC_OVERRIDE_OPTIONS", "DEPENDENCIES_OUTPUT", "SUNPRO_DEPENDENCIES",

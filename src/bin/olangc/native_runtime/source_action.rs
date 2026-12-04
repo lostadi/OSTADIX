@@ -2172,10 +2172,15 @@ pub(super) fn prepare_incomplete_mixed_llvm(
 
 
 // Distinct owned CPP intermediate preparation; no capture/native admission.
+// Nothing calls this route yet (review 2026-12-03, findings 9-10), so its
+// unused items are allowed rather than wired to a caller.
 #[path = "owned_preprocessed_assembly.rs"]
+#[allow(dead_code, unused_imports)]
 mod owned_preprocessed_assembly;
+#[allow(unused_imports)]
 pub(super) use owned_preprocessed_assembly::{OwnedCppActionSelection, OwnedCppCommitment,
     OwnedCppFunctionPolicy, OwnedCppInputPolicy, OwnedCppObservation};
+#[allow(dead_code)]
 pub(super) fn prepare_owned_cpp_assembly(commitment: OwnedCppCommitment,
     original_inputs: Vec<Vec<u8>>, configured: Vec<u8>, action: Vec<u8>) -> OwnedCppObservation {
     commitment.observe(original_inputs, configured, action)

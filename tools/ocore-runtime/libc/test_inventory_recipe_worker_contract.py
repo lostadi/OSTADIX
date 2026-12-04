@@ -16,7 +16,7 @@ SPEC = importlib.util.spec_from_file_location("musl_recipe_worker_contract", DIR
 inventory = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(inventory)
 
-CURRENT_WORKER = "2612471654fd07934bc9a0d6948999e835f01b5ffa4758e589dd8df4ddc60e80"
+CURRENT_WORKER = "17c3a8bd39cef8b395a0fe848d2ffbb11dcec47d1f2f18cd97e9d270f53f5655"
 HISTORICAL_WORKERS = {
     "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56",
     "3d43ce7507a49cf093bcc1e1a88d84e764a31ff6521660a8533e8f01aad9095a",

@@ -16,8 +16,8 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 # Historical provenance only; never a current-loader fallback.
 PAX_PREDECESSOR_WORKER_SHA = "26788e75cfd6906193a759ecf1e207df7369b04adeeb1afe8931e754d514f540"
-EXPECTED_WORKER_SHA = "2612471654fd07934bc9a0d6948999e835f01b5ffa4758e589dd8df4ddc60e80"
-EXPECTED_WORKER_BYTES = 396849
+EXPECTED_WORKER_SHA = "17c3a8bd39cef8b395a0fe848d2ffbb11dcec47d1f2f18cd97e9d270f53f5655"
+EXPECTED_WORKER_BYTES = 400022
 
 
 def load_selected_worker():

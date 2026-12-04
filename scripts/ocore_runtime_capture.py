@@ -489,7 +489,14 @@ def validate_recipe(recipe: dict, registry: dict | None = None) -> None:
         raise CaptureError("toolchain.llvm_version must pin an exact version")
     if "rust_capture_policy" in toolchain and toolchain["rust_capture_policy"] != RUST_EMBEDDED_POLICY:
         raise CaptureError("toolchain.rust_capture_policy must be rust-embedded-bc-v1 when present")
+    if (toolchain.get("clang_assembly_capture") is not None
+            and toolchain.get("clang_owned_cpp_assembly") is not None):
+        raise CaptureError("owned CPP and identity assembly capture cannot both be selected")
     identity_assembly_policy(recipe, registry)
+    try:
+        owned_policy = owned_cpp_policy(recipe, registry)
+    except (RuntimeError, ValueError) as error:
+        raise CaptureError("toolchain.clang_owned_cpp_assembly: " + str(error)) from error
     commands = recipe.get("commands")
     if not isinstance(commands, list) or not commands:
         raise CaptureError("recipe needs build commands")
@@ -516,7 +523,8 @@ def validate_recipe(recipe: dict, registry: dict | None = None) -> None:
         if item.get("representation") not in {None, "llvm", "configured-assembly"}:
             raise CaptureError("unsupported required unit representation")
         if item.get("representation") == "configured-assembly":
-            if producer["unit_kind"] != "clang" or identity_assembly_policy(recipe, registry) is None:
+            if producer["unit_kind"] != "clang" or (identity_assembly_policy(recipe, registry) is None
+                                                    and owned_policy is None):
                 raise CaptureError("configured assembly requirement lacks its selected registered policy")
 
 
@@ -2992,7 +3000,7 @@ def _identity_consumed(record):
         os.close(descriptor)
 
 
-def _identity_source(raw):
+def _identity_source(raw, forbidden_directives=None):
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -3063,8 +3071,10 @@ def _identity_source(raw):
             offset += 1
         raise CaptureError("identity assembly has unfinished quoted label")
 
-    forbidden = {"include", "incbin", "macro", "endm", "rept", "irp", "irpc", "endr",
-                 "altmacro", "noaltmacro", "else", "elseif", "endif"}
+    forbidden = ({"include", "incbin", "macro", "endm", "rept", "irp", "irpc", "endr",
+                  "altmacro", "noaltmacro", "else", "elseif", "endif"}
+                 if forbidden_directives is None else set(forbidden_directives))
+    conditionals = forbidden_directives is None
     for statement in statements:
         while statement:
             end = label_end(statement)
@@ -3074,7 +3084,7 @@ def _identity_source(raw):
         directive = re.match(r"\.([A-Za-z_][A-Za-z0-9_]*)\b", statement)
         if directive is not None:
             name = directive.group(1).lower()
-            if name in forbidden or name.startswith("if"):
+            if name in forbidden or (conditionals and name.startswith("if")):
                 raise CaptureError("identity assembly has unsupported source dependency/generation directive: ." + name)
 
 
@@ -3728,6 +3738,8 @@ def owned_cpp_policy(recipe, registry=None):
     policy = toolchain.get('clang_owned_cpp_assembly') if isinstance(toolchain, dict) else None
     if policy is None:
         return None
+    if toolchain.get('clang_assembly_capture') is not None:
+        raise RuntimeError('owned CPP and identity assembly capture cannot both be selected')
     keys = {'schema', 'policy', 'compiler', 'source_root', 'target_triple',
             'march', 'mabi', 'source_files', 'input_files'}
     if not isinstance(policy, dict) or set(policy) != keys or policy['schema'] != 'ocore-clang-owned-cpp-assembly-policy-v1' or policy['policy'] != OWNED_CPP_POLICY:
@@ -3784,10 +3796,15 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
     profiles = {'target_triple': [], 'march': [], 'mabi': []}
     pairs = {'-I', '-D', '-U', '-isystem', '-iquote', '-idirafter',
              '-include', '-imacros', '--sysroot', '-isysroot', '-MT', '-MQ'}
+    search_flags = {'-I', '-isystem', '-iquote', '-idirafter', '--sysroot', '-isysroot'}
     plain = {'-nostdinc', '-nostdinc++', '-undef', '-pthread', '-pipe',
              '-w', '-Wall', '-Wextra', '-Werror', '-g', '-g0', '-O0',
              '-O1', '-O2', '-O3', '-Os', '-Oz', '--no-default-config'}
     index = 0
+    if any(arg.startswith('@') for arg in args):
+        raise RuntimeError('owned CPP refuses response files; their contents are not held')
+    if '--no-default-config' not in args:
+        raise RuntimeError('owned CPP requires --no-default-config; Clang config files are not held')
     while index < len(args):
         start = index
         arg = args[index]
@@ -3838,10 +3855,15 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
             index += 1
             if arg in ('-include', '-imacros') and value == '-':
                 raise RuntimeError('owned CPP cannot consume an unheld stdin include')
+            if arg in search_flags:
+                _owned_cpp_physical_directory(cwd, value)
             output.extend((arg, value))
         elif (arg.startswith(('-I', '-D', '-U')) and len(arg) > 2):
+            if arg.startswith('-I'):
+                _owned_cpp_physical_directory(cwd, arg[2:])
             output.append(arg)
         elif arg.startswith('--sysroot=') and len(arg) > len('--sysroot='):
+            _owned_cpp_physical_directory(cwd, arg[len('--sysroot='):])
             output.append(arg)
         elif arg in plain:
             output.append(arg)
@@ -3866,6 +3888,16 @@ def _owned_cpp_arguments(args, source, directory, policy, dependency):
     return output, dispositions
 
 
+def _owned_cpp_physical_directory(cwd, value):
+    # The child opens headers by path after the seal. A symlinked search
+    # directory could be retargeted during the run while the dependency file
+    # still names the held header, so every search path must be physical.
+    import os
+    path = value if os.path.isabs(value) else os.path.join(str(cwd), value)
+    if os.path.realpath(path) != os.path.abspath(path):
+        raise RuntimeError('owned CPP search directory is reached through a symlink: ' + value)
+
+
 def _owned_cpp_environment(environment):
     if not isinstance(environment, dict) or any(
             not isinstance(key, str) or not isinstance(value, str)
@@ -3875,7 +3907,9 @@ def _owned_cpp_environment(environment):
                  'SUNPRO_DEPENDENCIES', 'CC_PRINT_OPTIONS',
                  'CC_PRINT_OPTIONS_FILE', 'LD_PRELOAD',
                  'DYLD_INSERT_LIBRARIES', 'DYLD_FORCE_FLAT_NAMESPACE')
-    if any(environment.get(key) for key in forbidden):
+    if any(environment.get(key) for key in forbidden) or any(
+            value and (key.startswith('LD_') or key == 'GLIBC_TUNABLES')
+            for key, value in environment.items()):
         raise RuntimeError('unsupported effectful owned CPP environment option')
     return dict(environment)
 
@@ -4014,6 +4048,12 @@ def _owned_cpp_invoke(owner, reference_code):
         owner.child = subprocess.Popen(
             [owner.program, *owner.arguments], cwd=owner.cwd, env=owner.environment,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as error:
+        # subprocess raises OSError only when fork failed or the child's exec
+        # failed and was already reaped by Popen: no child of ours remains.
+        execution["state"] = "constructor-refused-no-child"
+        _owned_cpp_issue(owner, "new CPP could not be started: " + str(error))
+        return
     except BaseException as error:
         _owned_cpp_park_unknown(owner, "Popen entered without a returned owned handle: " + str(error))
     execution["handle_returned"] = True
@@ -4599,6 +4639,19 @@ def _owned_cpp_checked_outputs(action, spool, cwd, expected):
     if len(mains) != 1 or mains[0] not in dependencies:
         raise ValueError("CPP dependencies omit the selected original source")
     _owned_cpp_same(action.get("dependencies"), dependencies, "CPP dependency occurrence order differs")
+    # Assembler-level file inclusion survives preprocessing and is outside the
+    # held closure; refuse it rather than describe an incomplete dependency set.
+    output = paths["output"]
+    fd = os.open(output, os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        configured_raw, configured_pin = _owned_cpp_snapshot_fd(fd, output)
+    finally:
+        os.close(fd)
+    _owned_cpp_same(configured_pin, action["output"], "CPP output bytes changed during reconstruction")
+    try:
+        _identity_source(configured_raw, forbidden_directives=("include", "incbin"))
+    except CaptureError as error:
+        raise ValueError("owned CPP output: " + str(error)) from error
     return action["output"]
 
 

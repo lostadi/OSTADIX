@@ -76,6 +76,7 @@ pub(crate) struct OwnedCppObservation {
     unit_floor: Option<Vec<u8>>, issues: Vec<OwnedCppIssue>,
 }
 impl OwnedCppCommitment {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn hold(source: SourceWitness, profile: MachineProfile, intermediate_file: u64, target: Target,
         selection: OwnedCppActionSelection, configuration: Vec<u8>, inputs: Vec<OwnedCppInputPolicy>,
         functions: Vec<OwnedCppFunctionPolicy>) -> Self {
@@ -341,6 +342,12 @@ impl OwnedCppObservation {
     pub(crate) fn required_output<'a>(&'a self, selector: WholeOutputSelector, artifact: ArtifactIdentity,
         body_floors: &'a [BodyFloor<'a>]) -> Result<RequiredConfiguredOutput<'a>, String> {
         if !self.floors_complete() { return Err("owned intermediate floors incomplete; all outcomes remain retained".into()); }
+        // No configured output leaves this route until every authority it lacks
+        // is verified; today each gate is false, so this always refuses.
+        if !(self.producer_evidence_verified() && self.original_assembler_consumption_verified()
+            && self.original_function_fde_authority_verified() && self.native_unwind_verified()) {
+            return Err("owned CPP producer, assembler-consumption, FDE and unwind authority unverified; output withheld".into());
+        }
         if body_floors.len() != self.body_floors.len() || body_floors.iter().zip(&self.body_floors)
             .any(|(view, owned)| view.body != owned.body || view.inventory_json != owned.raw.as_slice()) {
             return Err("body views differ from held intermediate observation".into());
