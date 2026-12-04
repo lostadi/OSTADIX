@@ -47,6 +47,8 @@ UNPRIVILEGED_CONF = """
 # has; its own privilege-dropping sandboxes need more uids than exist here.
 PORTAGE_USERNAME="root"
 PORTAGE_GRPNAME="root"
+# GNU tar as uid 0 restores archive owners by default; there is only one uid.
+TAR_OPTIONS="--no-same-owner"
 FEATURES="${FEATURES} -sandbox -usersandbox -userpriv -usersync -userfetch -pid-sandbox -network-sandbox -ipc-sandbox -mount-sandbox"
 source /etc/portage/omerge-machine.conf
 """
@@ -99,7 +101,7 @@ def bwrap(args: list[str]) -> int:
            "--bind", str(root()), "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
            "--ro-bind", str(resolv), "/etc/resolv.conf",
            "--setenv", "PATH", "/usr/sbin:/usr/bin:/sbin:/bin", "--setenv", "HOME", "/root",
-           "--setenv", "LC_ALL", "C.UTF-8", "--setenv", "TERM", os.environ.get("TERM", "dumb"),
+           "--setenv", "LC_ALL", "C.UTF-8", "--setenv", "TAR_OPTIONS", "--no-same-owner", "--setenv", "TERM", os.environ.get("TERM", "dumb"),
            "--chdir", "/", "--", *args]
     return subprocess.run(cmd).returncode
 
@@ -218,6 +220,8 @@ def profile() -> None:
         f'MAKEOPTS="-j{os.cpu_count() or 1}"',
         f'PKGDIR="/var/cache/binpkgs/{digest}"',
         'PORTAGE_LOGDIR="/var/log/portage"',
+        '# Log every rustc command so build logs show the flags that reached the compiler.',
+        'CARGO_TERM_VERBOSE="true"',
         "",
     ])
     if "native" in text:

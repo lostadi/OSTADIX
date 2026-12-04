@@ -32,7 +32,8 @@ tools/omerge/omerge.py shell                 # shell inside the root
   `-march`, `-mtune`, every `-m<feature>`/`-mno-<feature>` and the cache-size
   `--param`s for this CPU. The word `native` never appears.
 - `CPU_FLAGS_X86` comes from `app-portage/cpuid2cpuflags`, built first.
-- `RUSTFLAGS="-C target-cpu=<march>"`.
+- `RUSTFLAGS="-C target-cpu=<march>"`, and `CARGO_TERM_VERBOSE=true` so the
+  build log records every `rustc` command.
 - `PKGDIR` is keyed by the profile hash, so binary packages built for one
   machine are never offered to another.
 
@@ -53,10 +54,16 @@ Portage 3.0.83:
 - **O1** profile `-march=broadwell` with 113 explicit flags and 18
   CPU_FLAGS_X86, no `native`;
 - **O2** GNU hello builds; 83 of 83 compile commands in the build log carry
-  `-march=broadwell`; the binary runs.
+  `-march=broadwell`; the binary runs;
+- **O3** ripgrep builds with `dev-lang/rust-bin`; with Cargo's verbose log on,
+  43 of 43 crate compiles carry `-C target-cpu=broadwell` (the 11 build
+  scripts, which run on the build machine, correctly do not); `rg` runs.
 
-Planned: **O3** a Rust package with the profile's `target-cpu`
-(`dev-lang/rust-bin` toolchain); **O4** an O-core (`.oc`) package through an
+Unprivileged unpacking needs `TAR_OPTIONS=--no-same-owner`, which omerge
+sets, because GNU tar running as uid 0 otherwise tries to restore archive
+owners that do not exist in a one-uid namespace.
+
+Planned: **O4** an O-core (`.oc`) package through an
 `ocore` eclass in an Ostadix overlay that inherits the fetched Gentoo
 eclasses rather than copying them; **O5** Debian `.deb` import using the
 signed-index verification from `scripts/okernel_fetch_sources.py`, no

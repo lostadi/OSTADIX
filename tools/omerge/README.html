@@ -26,7 +26,8 @@ SHA-256 digests and the signers.</li>
 <code>-march</code>, <code>-mtune</code>, every <code>-m&lt;feature&gt;</code>/<code>-mno-&lt;feature&gt;</code> and the cache-size
 <code>--param</code>s for this CPU. The word <code>native</code> never appears.</li>
 <li><code>CPU_FLAGS_X86</code> comes from <code>app-portage/cpuid2cpuflags</code>, built first.</li>
-<li><code>RUSTFLAGS=&quot;-C target-cpu=&lt;march&gt;&quot;</code>.</li>
+<li><code>RUSTFLAGS=&quot;-C target-cpu=&lt;march&gt;&quot;</code>, and <code>CARGO_TERM_VERBOSE=true</code> so the
+build log records every <code>rustc</code> command.</li>
 <li><code>PKGDIR</code> is keyed by the profile hash, so binary packages built for one
 machine are never offered to another.</li>
 </ul>
@@ -44,10 +45,15 @@ Portage 3.0.83:</p>
 <li><strong>O1</strong> profile <code>-march=broadwell</code> with 113 explicit flags and 18
 CPU_FLAGS_X86, no <code>native</code>;</li>
 <li><strong>O2</strong> GNU hello builds; 83 of 83 compile commands in the build log carry
-<code>-march=broadwell</code>; the binary runs.</li>
+<code>-march=broadwell</code>; the binary runs;</li>
+<li><strong>O3</strong> ripgrep builds with <code>dev-lang/rust-bin</code>; with Cargo&#39;s verbose log on,
+43 of 43 crate compiles carry <code>-C target-cpu=broadwell</code> (the 11 build
+scripts, which run on the build machine, correctly do not); <code>rg</code> runs.</li>
 </ul>
-<p>Planned: <strong>O3</strong> a Rust package with the profile&#39;s <code>target-cpu</code>
-(<code>dev-lang/rust-bin</code> toolchain); <strong>O4</strong> an O-core (<code>.oc</code>) package through an
+<p>Unprivileged unpacking needs <code>TAR_OPTIONS=--no-same-owner</code>, which omerge
+sets, because GNU tar running as uid 0 otherwise tries to restore archive
+owners that do not exist in a one-uid namespace.</p>
+<p>Planned: <strong>O4</strong> an O-core (<code>.oc</code>) package through an
 <code>ocore</code> eclass in an Ostadix overlay that inherits the fetched Gentoo
 eclasses rather than copying them; <strong>O5</strong> Debian <code>.deb</code> import using the
 signed-index verification from <code>scripts/okernel_fetch_sources.py</code>, no

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# omerge gates O0-O2 on this machine:
+# omerge gates O0-O3 on this machine:
 #   O0 a verified Gentoo root runs real emerge unprivileged
 #   O1 a fully written-out machine profile (no "native") is generated
 #   O2 a C package builds and every compile command carries that profile
+#   O3 a Rust package builds and every crate compile carries target-cpu
 # Usage: run-gate.sh OMERGE_HOME
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,4 +30,17 @@ fi
 OUT="$(bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/hello)"
 [[ "$OUT" == "Hello, world!" ]] || { echo "O2 FAIL: hello printed: $OUT" >&2; exit 1; }
 echo "O2 PASS: $compiles of $compiles compile commands carry $MARCH; hello runs"
-echo "omerge gates O0-O2: PASS"
+
+# O3: a Rust package; every non-build-script rustc command carries target-cpu.
+CPU="${MARCH#-march=}"
+"${OMERGE[@]}" --quiet-build --oneshot sys-apps/ripgrep
+RLOG="$(ls -t "$ROOT"/var/log/portage/sys-apps:ripgrep-*.log | head -1)"
+crates="$(sed 's/\x1b\[[0-9;]*m//g' "$RLOG" | grep 'rustc --crate-name' | grep -v 'crate-name build_script' || true)"
+total="$(grep -c . <<<"$crates" || true)"
+tuned="$(grep -c -- "target-cpu=$CPU" <<<"$crates" || true)"
+if [[ "$total" -lt 1 || "$total" != "$tuned" ]]; then
+  echo "O3 FAIL: $tuned of $total crate compiles carry target-cpu=$CPU ($RLOG)" >&2; exit 1
+fi
+bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/rg --version >/dev/null
+echo "O3 PASS: $total of $total crate compiles carry target-cpu=$CPU; rg runs"
+echo "omerge gates O0-O3: PASS"
