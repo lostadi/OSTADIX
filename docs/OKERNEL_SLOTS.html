@@ -212,7 +212,7 @@ decision.</li>
 <tr>
 <td>S2</td>
 <td>O-core implements LKL&#39;s 40 host operations</td>
-<td>LKL (pinned commit) links against the O-core slot and boots to its init inside O-core</td>
+<td><strong>S2-hosted passed 2026-12-04</strong> (<code>ocore/slots/lkl/run-hosted-gate.sh</code>: Linux 6.18 boots to init on the slot with no libc and answers forwarded <code>uname</code>/<code>getpid</code>). Remaining: S2-ocore, the same objects booting inside O-core in mode 36</td>
 </tr>
 <tr>
 <td>S3</td>
@@ -250,7 +250,14 @@ decision.</li>
 <td>ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively</td>
 </tr>
 </tbody></table>
-<h2>9. Non-claims</h2>
+<h2>9. Owner decisions pending</h2>
+<ul>
+<li>Licensing of a combined image: Linux is GPL-2.0, this repository is
+LGPL-2.1. A distributed image linking both would be distributed under
+GPL-2.0 terms. Keeping Linux as a separately loaded image avoids that.
+Needed before any S2-ocore image reaches master.</li>
+</ul>
+<h2>10. Non-claims</h2>
 <p>This document implements nothing. It does not claim Linux ABI completeness,
 driver compatibility for any specific device, GPU pooling, physical-hardware
 qualification, or that shared-privilege instances are isolated from each

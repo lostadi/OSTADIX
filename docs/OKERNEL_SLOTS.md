@@ -183,7 +183,7 @@ the same acceptance gate:
 |---|---|---|
 | S0 | This design accepted into the plan | Owner review |
 | S1 | Native x86-64 O-core boots from the X12 ISO with serial console | Physical X12 boot log, no QEMU in the image |
-| S2 | O-core implements LKL's 40 host operations | LKL (pinned commit) links against the O-core slot and boots to its init inside O-core |
+| S2 | O-core implements LKL's 40 host operations | **S2-hosted passed 2026-12-04** (`ocore/slots/lkl/run-hosted-gate.sh`: Linux 6.18 boots to init on the slot with no libc and answers forwarded `uname`/`getpid`). Remaining: S2-ocore, the same objects booting inside O-core in mode 36 |
 | S3 | One Linux instance runs inside O-core | Instance boots, answers a forwarded `uname`/`write` from a Linux-personality process |
 | S4 | Crash and replace | Injected panic: generation N revoked, N+1 serves the same process; warm-spare swap time recorded |
 | S5 | Virtual devices | virtio-net/blk front ends in one instance backed by another instance's real driver; backend restart without consumer failure |
@@ -192,7 +192,14 @@ the same acceptance gate:
 | S8 | omerge `.deb` import | A Debian package installs with receipt and runs under the Linux personality |
 | S9 | QEMU removed from the shipped system | ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively |
 
-## 9. Non-claims
+## 9. Owner decisions pending
+
+- Licensing of a combined image: Linux is GPL-2.0, this repository is
+  LGPL-2.1. A distributed image linking both would be distributed under
+  GPL-2.0 terms. Keeping Linux as a separately loaded image avoids that.
+  Needed before any S2-ocore image reaches master.
+
+## 10. Non-claims
 
 This document implements nothing. It does not claim Linux ABI completeness,
 driver compatibility for any specific device, GPU pooling, physical-hardware
