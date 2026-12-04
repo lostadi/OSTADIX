@@ -321,6 +321,8 @@ static void heap_init(void *base, unsigned long size)
 
 static void *op_mem_alloc(unsigned long n)
 {
+	if (n > (1UL << 40))
+		return 0;
 	unsigned long need = ALIGN_UP(n, 64) + sizeof(struct block);
 	need = ALIGN_UP(need, 64);
 	for (struct block *b = heap; b; b = b->next) {
@@ -382,7 +384,8 @@ static void op_page_free(void *addr, unsigned long size)
 /* ---- threads -------------------------------------------------------- */
 
 #define TLS_KEYS 64
-#define THREAD_STACK_SIZE (64UL * 1024)
+#define THREAD_STACK_SIZE (256UL * 1024)
+#define STACK_CANARY 0x5354414b43414e59UL
 
 enum { T_RUNNABLE, T_BLOCKED, T_DEAD };
 
@@ -468,8 +471,10 @@ static void fire_due_timers(void)
 		if (t->armed && t->deadline <= now) {
 			t->armed = 0;
 			timers_fired++;
-			if (!op_thread_create(timer_trampoline, (void *)t->fn))
+			lkl_thread_t h = op_thread_create(timer_trampoline, (void *)t->fn);
+			if (!h)
 				slot_fail("no memory for timer thread");
+			((struct thread *)h)->detached = 1;
 		}
 	}
 }
@@ -514,6 +519,8 @@ static void schedule(void)
 	if (next == current)
 		return;
 	struct thread *prev = current;
+	if (prev != &boot_thread && *(unsigned long *)prev->stack != STACK_CANARY)
+		slot_fail("slot thread stack overflow");
 	if (prev->state == T_RUNNABLE)
 		wq_push(&runq, prev);
 	current = next;
@@ -550,6 +557,7 @@ static lkl_thread_t op_thread_create(void (*f)(void *), void *arg)
 		return 0;
 	}
 	t->stack_size = THREAD_STACK_SIZE;
+	*(unsigned long *)t->stack = STACK_CANARY;
 	t->fn = f;
 	t->arg = arg;
 	/* Initial frame consumed by okslot_switch: r15 r14 r13 r12 rbx rbp ret. */
@@ -884,6 +892,24 @@ int okslot_init(const struct okslot_platform *platform)
 		.memmove = memmove,
 	};
 	return lkl_init(&lkl_host_ops);
+}
+
+/* Number of non-null entries in the 40-slot operation table. mmap, munmap,
+ * shmem_init and shmem_mmap stay null: they are used only by CONFIG_MMU
+ * builds, and the pinned configuration is no-MMU. ioremap and iomem_access
+ * are present but refuse every request until device slots exist. */
+int okslot_installed_ops(void)
+{
+	void **slots = (void **)&lkl_host_ops.print;
+	int n = 0;
+	for (unsigned i = 0; i < 40; i++)
+		n += slots[i] != 0;
+	return n;
+}
+
+unsigned long okslot_heap_in_use(void)
+{
+	return heap_in_use;
 }
 
 int okslot_boot(const char *cmdline)

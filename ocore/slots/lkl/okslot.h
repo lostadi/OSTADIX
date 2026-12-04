@@ -39,4 +39,10 @@ long okslot_halt(void);
 
 int okslot_printf(const char *fmt, ...);
 
+/* Non-null operations installed (36 of 40 with the pinned no-MMU config). */
+int okslot_installed_ops(void);
+
+/* Bytes currently allocated from the slot heap. */
+unsigned long okslot_heap_in_use(void);
+
 #endif

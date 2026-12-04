@@ -12,13 +12,16 @@ if [[ -n "$(nm -u "$BIN")" ]] || file "$BIN" | grep -q dynamic; then
   echo "error: harness is not a self-contained static image" >&2; exit 1
 fi
 LOG="$WORK/hosted/run.log"
-timeout 120 "$BIN" >"$LOG" 2>&1
+rc=0
+timeout 120 "$BIN" >"$LOG" 2>&1 || rc=$?
+[[ $rc -eq 0 ]] || { echo "harness exited with $rc" >&2; tail -20 "$LOG" >&2; exit 1; }
 for marker in \
-  'OKSLOT hosted: 40 host operations installed' \
+  'OKSLOT hosted: 36 of 40 host operations installed' \
   'Run /init as init process' \
   'okslot: lkl_start_kernel returned 0' \
   'OKSLOT hosted: forwarded uname -> Linux 6.18.0' \
   'OKSLOT hosted: forwarded getpid -> 1' \
+  'OKSLOT hosted: forwarded nanosleep(2s) -> 0' \
   'OKSLOT hosted: halt -> 0' \
   'OKSLOT hosted: PASS'; do
   grep -qF "$marker" "$LOG" || { echo "missing marker: $marker" >&2; tail -20 "$LOG" >&2; exit 1; }

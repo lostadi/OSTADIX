@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and run the OKernel Linux slot self-containment harness.
+# Build the OKernel Linux slot self-containment harness.
 # Usage: build-hosted.sh LKL_OBJECT OUTPUT_DIR
 #   LKL_OBJECT: lkl.o built from the pinned LKL commit (see README.md)
 set -euo pipefail

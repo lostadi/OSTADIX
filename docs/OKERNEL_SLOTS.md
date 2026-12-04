@@ -1,7 +1,8 @@
 # OKernel Slots: Foreign Kernels, Virtual Hardware and Personalities
 
-Status: **design, not implemented.** Nothing here is claimed until a milestone
-below has its own executable evidence. This document records the owner's
+Status: **design; one gate implemented.** Only S2-hosted (see
+`ocore/slots/lkl/README.md`) has executable evidence; nothing else here is
+claimed until its milestone has its own. This document records the owner's
 direction of 2026-12-04 and turns it into dependency-ordered work. It amends
 [`ODOMAIN_PLAN.md`](ODOMAIN_PLAN.md) by adding a new *slot mode*; it does not
 silently change that plan's existing gates.
@@ -183,7 +184,7 @@ the same acceptance gate:
 |---|---|---|
 | S0 | This design accepted into the plan | Owner review |
 | S1 | Native x86-64 O-core boots from the X12 ISO with serial console | Physical X12 boot log, no QEMU in the image |
-| S2 | O-core implements LKL's 40 host operations | **S2-hosted passed 2026-12-04** (`ocore/slots/lkl/run-hosted-gate.sh`: Linux 6.18 boots to init on the slot with no libc and answers forwarded `uname`/`getpid`). Remaining: S2-ocore, the same objects booting inside O-core in mode 36 |
+| S2 | O-core implements LKL's host operations | **S2-hosted passed 2026-12-04** (`ocore/slots/lkl/run-hosted-gate.sh`: 36 of 40 operations installed, the four MMU-only ones unused by the no-MMU config; Linux 6.18 boots to init on the slot with no libc and answers forwarded `uname`, `getpid` and a 2-second `nanosleep` with flat heap use). Remaining: S2-ocore, the same objects booting inside O-core in mode 36 |
 | S3 | One Linux instance runs inside O-core | Instance boots, answers a forwarded `uname`/`write` from a Linux-personality process |
 | S4 | Crash and replace | Injected panic: generation N revoked, N+1 serves the same process; warm-spare swap time recorded |
 | S5 | Virtual devices | virtio-net/blk front ends in one instance backed by another instance's real driver; backend restart without consumer failure |
@@ -206,7 +207,7 @@ the same acceptance gate:
 
 ## 10. Non-claims
 
-This document implements nothing. It does not claim Linux ABI completeness,
+Apart from the S2-hosted gate, this document implements nothing. It does not claim Linux ABI completeness,
 driver compatibility for any specific device, GPU pooling, physical-hardware
 qualification, or that shared-privilege instances are isolated from each
 other beyond the memory-view and IOMMU controls listed above.

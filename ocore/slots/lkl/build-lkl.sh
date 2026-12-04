@@ -27,13 +27,22 @@ fi
 cp "$HERE/lkl.config" "$SRC/.config"
 make -C "$SRC" -s ARCH=lkl olddefconfig
 cmp -s "$HERE/lkl.config" "$SRC/.config" || { echo "error: pinned config drifted under olddefconfig" >&2; exit 1; }
+# Rebuild from clean whenever the code-generation flags change.
+STAMP="$SRC/.okslot-kcflags"
+if [[ "$(cat "$STAMP" 2>/dev/null)" != "$KCFLAGS" ]]; then
+  make -C "$SRC" -s ARCH=lkl clean
+fi
 make -C "$SRC" -s ARCH=lkl -j"$(nproc)" KCFLAGS="$KCFLAGS" >/dev/null
+printf '%s' "$KCFLAGS" >"$STAMP"
 OBJ="$SRC/lkl.o"
 # The object must contain no vector-register use and need nothing from
 # outside except the two helpers the slot supplies.
-if objdump -d "$OBJ" | grep -q '%[xy]mm'; then
+DISASM="$WORK/lkl.objdump"
+objdump -d "$OBJ" >"$DISASM"
+if grep -qE '%([xyz]mm[0-9]|k[0-7]\b)' "$DISASM"; then
   echo "error: lkl.o uses vector registers" >&2; exit 1
 fi
+rm -f "$DISASM"
 undefined="$(nm -u "$OBJ" | awk '{print $2}' | sort | tr '\n' ' ')"
 if [[ "$undefined" != "_GLOBAL_OFFSET_TABLE_ lkl_bug lkl_printf " ]]; then
   echo "error: unexpected undefined symbols in lkl.o: $undefined" >&2; exit 1

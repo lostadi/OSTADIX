@@ -1,6 +1,7 @@
 <h1>OKernel Slots: Foreign Kernels, Virtual Hardware and Personalities</h1>
-<p>Status: <strong>design, not implemented.</strong> Nothing here is claimed until a milestone
-below has its own executable evidence. This document records the owner&#39;s
+<p>Status: <strong>design; one gate implemented.</strong> Only S2-hosted (see
+<code>ocore/slots/lkl/README.md</code>) has executable evidence; nothing else here is
+claimed until its milestone has its own. This document records the owner&#39;s
 direction of 2026-12-04 and turns it into dependency-ordered work. It amends
 <a href="ODOMAIN_PLAN.md"><code>ODOMAIN_PLAN.md</code></a> by adding a new <em>slot mode</em>; it does not
 silently change that plan&#39;s existing gates.</p>
@@ -211,8 +212,8 @@ decision.</li>
 </tr>
 <tr>
 <td>S2</td>
-<td>O-core implements LKL&#39;s 40 host operations</td>
-<td><strong>S2-hosted passed 2026-12-04</strong> (<code>ocore/slots/lkl/run-hosted-gate.sh</code>: Linux 6.18 boots to init on the slot with no libc and answers forwarded <code>uname</code>/<code>getpid</code>). Remaining: S2-ocore, the same objects booting inside O-core in mode 36</td>
+<td>O-core implements LKL&#39;s host operations</td>
+<td><strong>S2-hosted passed 2026-12-04</strong> (<code>ocore/slots/lkl/run-hosted-gate.sh</code>: 36 of 40 operations installed, the four MMU-only ones unused by the no-MMU config; Linux 6.18 boots to init on the slot with no libc and answers forwarded <code>uname</code>, <code>getpid</code> and a 2-second <code>nanosleep</code> with flat heap use). Remaining: S2-ocore, the same objects booting inside O-core in mode 36</td>
 </tr>
 <tr>
 <td>S3</td>
@@ -263,7 +264,7 @@ attach to the fetched package rather than to O-core. Linux is the first
 case; other kernels follow the same path.</li>
 </ul>
 <h2>10. Non-claims</h2>
-<p>This document implements nothing. It does not claim Linux ABI completeness,
+<p>Apart from the S2-hosted gate, this document implements nothing. It does not claim Linux ABI completeness,
 driver compatibility for any specific device, GPU pooling, physical-hardware
 qualification, or that shared-privilege instances are isolated from each
 other beyond the memory-view and IOMMU controls listed above.</p>

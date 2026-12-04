@@ -1,7 +1,7 @@
 <h1>OKernel Linux slot (library instance)</h1>
 <p>The first slot from <a href="../../../docs/OKERNEL_SLOTS.md"><code>docs/OKERNEL_SLOTS.md</code></a>:
-O-core&#39;s implementation of the 40 host operations the Linux Kernel Library
-(LKL) needs, so a real, unmodified Linux runs as a component.</p>
+O-core&#39;s implementation of the Linux Kernel Library (LKL) host operations
+(36 of LKL&#39;s 40 are installed; see below), so a real, unmodified Linux runs as a component.</p>
 <table>
 <thead>
 <tr>
@@ -11,7 +11,7 @@ O-core&#39;s implementation of the 40 host operations the Linux Kernel Library
 </thead>
 <tbody><tr>
 <td><code>okslot.c</code></td>
-<td>The 40 operations, freestanding: green threads, semaphores, mutexes, TLS, timers, allocator, printing</td>
+<td>The host operations, freestanding: green threads, semaphores, mutexes, TLS, timers, allocator, printing</td>
 </tr>
 <tr>
 <td><code>okslot_switch.S</code></td>
@@ -48,20 +48,29 @@ O-core&#39;s implementation of the 40 host operations the Linux Kernel Library
 build fails if <code>lkl.o</code> touches vector registers or needs any outside
 symbol other than <code>lkl_printf</code> and <code>lkl_bug</code>, which the slot supplies.</li>
 </ul>
+<h2>Which operations</h2>
+<p>36 of the 40 table entries are installed. <code>mmap</code>, <code>munmap</code>, <code>shmem_init</code>
+and <code>shmem_mmap</code> stay null because LKL uses them only in <code>CONFIG_MMU</code>
+builds and the pinned configuration is no-MMU. <code>ioremap</code> and
+<code>iomem_access</code> are installed but refuse every request until device slots
+exist. The gate asserts the count.</p>
 <h2>Execution model</h2>
 <p>One CPU, cooperative. LKL already serialises Linux behind its own CPU lock,
 so a slot thread yields only when it blocks (semaphore, mutex, join) or
 exits. When nothing is runnable the scheduler waits on the platform clock
 for the earliest armed timer and runs the timer function in a new thread,
-matching the POSIX host&#39;s <code>SIGEV_THREAD</code> behaviour.</p>
+matching the POSIX host&#39;s detached <code>SIGEV_THREAD</code> threads. Slot threads
+have 256 KiB stacks with a canary checked at every switch.</p>
 <h2>Gate S2-hosted (passed 2026-12-04)</h2>
 <pre><code class="language-sh">ocore/slots/lkl/run-hosted-gate.sh /path/to/work
 </code></pre>
 <p>Observed on the development PC (i7-6800K, GCC 15.2): Linux 6.18 boots
 through <code>Run /init as init process</code>; <code>lkl_start_kernel</code> returns 0 after 18
 threads, about 85 context switches and one timer; forwarded <code>uname</code> returns
-<code>Linux 6.18.0+ lkl</code>, forwarded <code>getpid</code> returns 1; halt returns 0. Five
-consecutive runs passed. Peak slot heap is about 49 MiB with <code>mem=48M</code>.</p>
+<code>Linux 6.18.0+ lkl</code>, forwarded <code>getpid</code> returns 1; a forwarded 2-second
+<code>nanosleep</code> returns 0 with slot heap use unchanged across it (the timer-leak
+check: with timer threads left undetached the same run exhausts memory and
+halts); halt returns 0. Peak slot heap is about 52 MiB with <code>mem=48M</code>.</p>
 <p>What this proves: the slot alone supplies every thread, lock, timer and
 allocation Linux needs; nothing comes from libc or the host&#39;s threads.
 What it does not prove: anything about O-core. The next gate (S2-ocore,

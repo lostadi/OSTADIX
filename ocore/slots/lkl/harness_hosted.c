@@ -60,6 +60,7 @@ struct utsname_linux {
 /* asm-generic system call numbers used by ARCH=lkl. */
 #define LKL_NR_UNAME 160
 #define LKL_NR_GETPID 172
+#define LKL_NR_NANOSLEEP 101
 
 int harness_main(void)
 {
@@ -76,7 +77,7 @@ int harness_main(void)
 		okslot_printf("OKSLOT hosted: init FAILED\n");
 		return 2;
 	}
-	okslot_printf("OKSLOT hosted: 40 host operations installed\n");
+	okslot_printf("OKSLOT hosted: %d of 40 host operations installed\n", okslot_installed_ops());
 	if (okslot_boot("mem=48M loglevel=8") != 0) {
 		okslot_printf("OKSLOT hosted: boot FAILED\n");
 		return 3;
@@ -92,6 +93,18 @@ int harness_main(void)
 	okslot_printf("OKSLOT hosted: forwarded uname -> %s %s %s\n", u.sysname, u.release, u.machine);
 	long noparams[6] = { 0 };
 	okslot_printf("OKSLOT hosted: forwarded getpid -> %ld\n", okslot_syscall(LKL_NR_GETPID, noparams));
+	/* Timer soak: a forwarded 2-second nanosleep keeps Linux's tick timer
+	 * firing about 200 times; slot heap use must not grow with it. */
+	unsigned long before = okslot_heap_in_use();
+	long ts[2] = { 2, 0 };
+	long sleep_params[6] = { (long)ts, 0 };
+	long sr = okslot_syscall(LKL_NR_NANOSLEEP, sleep_params);
+	unsigned long after = okslot_heap_in_use();
+	okslot_printf("OKSLOT hosted: forwarded nanosleep(2s) -> %ld, slot heap %lu -> %lu bytes\n", sr, before, after);
+	if (sr != 0 || after > before + 65536) {
+		okslot_printf("OKSLOT hosted: timer soak FAILED\n");
+		return 5;
+	}
 	long h = okslot_halt();
 	okslot_printf("OKSLOT hosted: halt -> %ld\n", h);
 	okslot_printf("OKSLOT hosted: PASS\n");
