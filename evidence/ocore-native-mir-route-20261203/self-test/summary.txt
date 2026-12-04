@@ -1,0 +1,56 @@
+OCORE-NATIVE-MIR route check: mode self-test, status green, exit 0
+tool pins (committed tests/fixtures/ocore_native_mir_route/tool-pins.json, file sha256 f9420041175df08f): all equal
+execution challenge seed e0fe64bacc782401b4f0f872a35d5c58
+bypass x86_64 positive: exit 0 None (expected None) ok
+bypass x86_64 B1: exit 31 route-not-mir (expected route-not-mir) ok
+bypass x86_64 B2-missing: exit 31 receipt-missing (expected receipt-missing) ok
+bypass x86_64 B2-stale: exit 31 input-sha256-mismatch (expected input-sha256-mismatch) ok
+bypass x86_64 B3: exit 31 input-sha256-mismatch (expected input-sha256-mismatch) ok
+bypass x86_64 B4: exit 31 artifact-sha256-mismatch (expected artifact-sha256-mismatch) ok
+bypass x86_64 B4-rebound: exit 31 reassembly-object-mismatch (expected reassembly-object-mismatch) ok
+bypass x86_64 B5: exit 31 assembly-sha256-mismatch (expected assembly-sha256-mismatch) ok
+bypass x86_64 B5-rebound: exit 31 replay-assembly-mismatch (expected replay-assembly-mismatch) ok
+bypass x86_64 B6: exit 31 compiler-sha256-mismatch (expected compiler-sha256-mismatch) ok
+bypass x86_64 B7: exit 31 not-admitted (expected not-admitted) ok
+bypass x86_64 B8: exit 31 guard-scan-rejected (expected guard-scan-rejected) ok
+bypass x86_64 B9-positive: exit 0 None (expected None) ok
+bypass x86_64 B9-substituted: exit 31 symbol-moved (expected symbol-moved) ok
+bypass x86_64 B9-flipped: exit 31 text-bytes-differ (expected text-bytes-differ) ok
+bypass x86_64 B10-positive: exit None None (expected None) ok; challenge 32/32, mismatches 0
+bypass x86_64 B10-replay: exit None challenge-mismatch (expected challenge-mismatch) ok; bound, declared mismatches 0, challenge mismatches 21/32
+bypass aarch64 positive: exit 0 None (expected None) ok
+bypass aarch64 B1: exit 31 route-not-mir (expected route-not-mir) ok
+bypass aarch64 B2-missing: exit 31 receipt-missing (expected receipt-missing) ok
+bypass aarch64 B2-stale: exit 31 input-sha256-mismatch (expected input-sha256-mismatch) ok
+bypass aarch64 B3: exit 31 input-sha256-mismatch (expected input-sha256-mismatch) ok
+bypass aarch64 B4: exit 31 artifact-sha256-mismatch (expected artifact-sha256-mismatch) ok
+bypass aarch64 B4-rebound: exit 31 reassembly-object-mismatch (expected reassembly-object-mismatch) ok
+bypass aarch64 B5: exit 31 assembly-sha256-mismatch (expected assembly-sha256-mismatch) ok
+bypass aarch64 B5-rebound: exit 31 replay-assembly-mismatch (expected replay-assembly-mismatch) ok
+bypass aarch64 B6: exit 31 compiler-sha256-mismatch (expected compiler-sha256-mismatch) ok
+bypass aarch64 B7: exit 31 not-admitted (expected not-admitted) ok
+bypass aarch64 B8: exit 31 guard-scan-rejected (expected guard-scan-rejected) ok
+bypass aarch64 B9-positive: exit 0 None (expected None) ok
+bypass aarch64 B9-substituted: exit 31 symbol-moved (expected symbol-moved) ok
+bypass aarch64 B9-flipped: exit 31 text-bytes-differ (expected text-bytes-differ) ok
+bypass aarch64 B10-positive: exit None None (expected None) ok; challenge 32/32, mismatches 0
+bypass aarch64 B10-replay: exit None challenge-mismatch (expected challenge-mismatch) ok; bound, declared mismatches 0, challenge mismatches 20/32
+bypass riscv64 positive: exit 0 None (expected None) ok
+bypass riscv64 B1: exit 31 route-not-mir (expected route-not-mir) ok
+bypass riscv64 B2-missing: exit 31 receipt-missing (expected receipt-missing) ok
+bypass riscv64 B2-stale: exit 31 input-sha256-mismatch (expected input-sha256-mismatch) ok
+bypass riscv64 B3: exit 31 input-sha256-mismatch (expected input-sha256-mismatch) ok
+bypass riscv64 B4: exit 31 artifact-sha256-mismatch (expected artifact-sha256-mismatch) ok
+bypass riscv64 B4-rebound: exit 31 reassembly-object-mismatch (expected reassembly-object-mismatch) ok
+bypass riscv64 B5: exit 31 assembly-sha256-mismatch (expected assembly-sha256-mismatch) ok
+bypass riscv64 B5-rebound: exit 31 replay-assembly-mismatch (expected replay-assembly-mismatch) ok
+bypass riscv64 B6: exit 31 compiler-sha256-mismatch (expected compiler-sha256-mismatch) ok
+bypass riscv64 B7: exit 31 not-admitted (expected not-admitted) ok
+bypass riscv64 B8: exit 31 guard-scan-rejected (expected guard-scan-rejected) ok
+bypass riscv64 B9-positive: exit 0 None (expected None) ok
+bypass riscv64 B9-substituted: exit 31 symbol-moved (expected symbol-moved) ok
+bypass riscv64 B9-flipped: exit 31 text-bytes-differ (expected text-bytes-differ) ok
+bypass riscv64 B10-positive: exit None None (expected None) ok; challenge 32/32, mismatches 0
+bypass riscv64 B10-replay: exit None challenge-mismatch (expected challenge-mismatch) ok; bound, declared mismatches 0, challenge mismatches 18/32
+failures: 0
+timings (s): {"self_test": 21.0, "total": 28.6}

@@ -1,0 +1,8 @@
+The route check in its clean mode, given a working copy of the pinned LLVM library with one byte appended.
+Made once by the author on the tree of commit 496328ce before it was committed; the lines of its summary that
+name the mode, the pins and the failures:
+
+OCORE-NATIVE-MIR route check: mode clean, status red, exit 1
+tool pins (committed tests/fixtures/ocore_native_mir_route/tool-pins.json, file sha256 f9420041175df08f): NOT EVIDENCE: 1 failures
+failures: 1
+FAIL tool pin: llvm-library sha256 0291d162c5953ace is not the pinned ed4f320c4e1ed6de

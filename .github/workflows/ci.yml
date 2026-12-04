@@ -998,6 +998,147 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  ocore-native-mir-route:
+    name: NativeIR to MIR route regression (runner tools)
+    needs: contracts
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      # One plain run starts the compiler and the interpreter about 30,000
+      # times and has the interpreter evaluate about a million vectors. With
+      # unoptimised programs the job runs far past its time limit.
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+        with:
+          toolchain: 1.97.1
+      - name: Install route build and execution tools
+        run: |
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if [[ -f "$source" ]] && grep -qF packages.microsoft.com "$source"; then
+              sudo mv "$source" "$source.disabled"
+            fi
+          done
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends clang lld qemu-user
+      - name: Verify declared route prerequisites
+        run: |
+          set -euo pipefail
+          mkdir -p target/ocore-native-mir-route-logs
+          python3 scripts/contract_surfaces.py probe-runtimes --suite ocore-native-mir-route \
+            | tee target/ocore-native-mir-route-logs/prerequisites.log
+      - name: Build the O-core compiler and the reference interpreter command
+        run: |
+          set -euo pipefail
+          cargo build --locked --package o-lang --bin ocorec 2>&1 \
+            | tee target/ocore-native-mir-route-logs/build.log
+          cargo build --locked --package ostadix-api --example ocore_native_interpret_vectors 2>&1 \
+            | tee -a target/ocore-native-mir-route-logs/build.log
+      # EndToEndRouteCheckTests asserts the results of the pinned tools (a run
+      # with no pin failure, a self-test that ends 0), so it cannot pass with
+      # a runner's tools and is not run here. It runs with the pinned tools
+      # when a retained run is made. Every other class is named below, and a
+      # contract test fails when the module has a class this list leaves out.
+      - name: Verify the route check's own controls, its execution boundary and the independent reference
+        run: |
+          set -euo pipefail
+          library="$(find "$(rustc +1.97.1 --print sysroot)/lib" -maxdepth 1 -type f -name 'libLLVM.so*')"
+          test -f "$library"
+          OCORE_TEST_OCOREC="$PWD/target/debug/ocorec"
+          OCORE_TEST_INTERPRETER="$PWD/target/debug/examples/ocore_native_interpret_vectors"
+          OCORE_TEST_CLANG="$(command -v clang)"
+          OCORE_TEST_LD_LLD="$(command -v ld.lld)"
+          OCORE_TEST_QEMU_AARCH64="$(command -v qemu-aarch64)"
+          OCORE_TEST_QEMU_RISCV64="$(command -v qemu-riscv64)"
+          OCORE_TEST_LLVM_LIBRARY="$library"
+          export OCORE_TEST_OCOREC OCORE_TEST_INTERPRETER OCORE_TEST_CLANG OCORE_TEST_LD_LLD
+          export OCORE_TEST_QEMU_AARCH64 OCORE_TEST_QEMU_RISCV64 OCORE_TEST_LLVM_LIBRARY
+          route=tests.test_ocore_native_mir_route
+          python3 -m unittest -v \
+            "$route.CorpusTests" \
+            "$route.ReferenceDigestTests" \
+            "$route.DeclarationTests" \
+            "$route.AttestationTests" \
+            "$route.RunnerAndGateTests" \
+            "$route.CorruptReferenceTests" \
+            "$route.BatchValidityTests" \
+            "$route.MutantEngineTests" \
+            "$route.BindingTests" \
+            "$route.KillKindTests" \
+            "$route.MutantStrictnessTests" \
+            "$route.LlvmLibraryTests" \
+            "$route.PinTests" \
+            "$route.AttestWorkTests" \
+            "$route.ExecutionChallengeTests" \
+            "$route.FullRegisterTests" \
+            "$route.PinOverrideTests" \
+            "$route.CorruptFinishTests" \
+            "$route.RuleAccountingTests" \
+            "$route.ExcludedSiteTests" \
+            "$route.UnpinnedToolsUsageTests" \
+            "$route.SelfTestLaneTests" \
+            "$route.LargeFunctionControlTests" \
+            "$route.PinnedFileTests" \
+            "$route.ToolSwapControlTests" \
+            "$route.SwapRunControlTests" \
+            tests.test_ocore_native_mir_reference \
+            tests.test_ocore_native_interpret_vectors_cli 2>&1 \
+            | tee target/ocore-native-mir-route-logs/unit-tests.log
+      # The tool pins of the route check are the digests of the programs one
+      # evidence run used. This job builds its own compiler and takes its
+      # other tools from the runner, so it declares --unpinned-tools: every
+      # other gate is in force on all three lanes, the run is not evidence,
+      # and it passes with exit 30, never 0.
+      # The runner starts this script with errexit on, and a passing mode
+      # ends with exit 30, not 0. errexit is switched off so that every mode
+      # runs and its own exit status is compared below.
+      - name: Run the route check on every lane, its bypass controls and its corrupted reference
+        run: |
+          set +e
+          set -uo pipefail
+          library="$(find "$(rustc +1.97.1 --print sysroot)/lib" -maxdepth 1 -type f -name 'libLLVM.so*')"
+          test -f "$library" || exit 1
+          status=0
+          for mode in clean self-test corrupt-reference; do
+            flag=()
+            [[ "$mode" == clean ]] || flag=("--$mode")
+            python3 scripts/check_ocore_native_mir_route.py \
+              --ocorec "$PWD/target/debug/ocorec" \
+              --interpreter "$PWD/target/debug/examples/ocore_native_interpret_vectors" \
+              --clang "$(command -v clang)" --ld-lld "$(command -v ld.lld)" \
+              --llvm-library "$library" \
+              --qemu-aarch64 "$(command -v qemu-aarch64)" \
+              --qemu-riscv64 "$(command -v qemu-riscv64)" \
+              --jobs 4 --unpinned-tools "${flag[@]}" \
+              --output-dir "target/ocore-native-mir-route/$mode" 2>&1 \
+              | tee "target/ocore-native-mir-route-logs/$mode.log"
+            code="${PIPESTATUS[0]}"
+            printf 'route check %s: exit %s\n' "$mode" "$code"
+            [[ "$code" == 30 ]] || status=1
+          done
+          for mode in clean self-test corrupt-reference; do
+            mkdir -p "target/ocore-native-mir-route-reports/$mode"
+            for name in report.json summary.txt identities.json commands.jsonl; do
+              if [[ -f "target/ocore-native-mir-route/$mode/$name" ]]; then
+                cp "target/ocore-native-mir-route/$mode/$name" "target/ocore-native-mir-route-reports/$mode/"
+              fi
+            done
+          done
+          exit "$status"
+      - name: Retain the route reports, tool identities and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ocore-native-mir-route-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            target/ocore-native-mir-route-reports/
+            target/ocore-native-mir-route-logs/
+          if-no-files-found: error
+          retention-days: 14
+
   ocore-qemu:
     name: O-core QEMU proof
     needs: contracts
@@ -2020,6 +2161,7 @@ jobs:
       - native-systems
       - ocore-constrained-fp
       - ocore-lifecycle
+      - ocore-native-mir-route
       - ocore-qemu
       - offline-kit
       - python
@@ -2046,12 +2188,13 @@ jobs:
           RELEASE_CLAIMS: ${{ needs.release-claims.result }}
           OCORE_CONSTRAINED_FP: ${{ needs.ocore-constrained-fp.result }}
           OCORE_LIFECYCLE: ${{ needs.ocore-lifecycle.result }}
+          OCORE_NATIVE_MIR_ROUTE: ${{ needs.ocore-native-mir-route.result }}
           OCORE_QEMU: ${{ needs.ocore-qemu.result }}
           NATIVE_LEAF_TARGETS: ${{ needs.native-leaf-targets.result }}
           NATIVE_SYSTEMS: ${{ needs.native-systems.result }}
         run: |
           status=0
-          for name in BOUNDARY_CONTRACT CONTRACTS RUST_MSRV RUST_QUALITY RUST_TESTS RUST_HOSTED PYTHON C17 DOCKER MCP OFFLINE_KIT RELEASE_CLAIMS OCORE_CONSTRAINED_FP OCORE_LIFECYCLE OCORE_QEMU NATIVE_LEAF_TARGETS NATIVE_SYSTEMS; do
+          for name in BOUNDARY_CONTRACT CONTRACTS RUST_MSRV RUST_QUALITY RUST_TESTS RUST_HOSTED PYTHON C17 DOCKER MCP OFFLINE_KIT RELEASE_CLAIMS OCORE_CONSTRAINED_FP OCORE_LIFECYCLE OCORE_NATIVE_MIR_ROUTE OCORE_QEMU NATIVE_LEAF_TARGETS NATIVE_SYSTEMS; do
             result="${!name}"
             printf '%s=%s\n' "$name" "$result"
             [[ "$result" == success ]] || status=1

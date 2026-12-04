@@ -1,0 +1,34 @@
+{
+ "format": "ocore-native-mir-tool-pins-v1",
+ "note": "Expected SHA-256 of every tool the route check runs, declared before the run. A tool whose digest differs makes the run red; --pins FILE replaces this file and the report records which pins were used. These digests identify the binaries of one build machine; another machine supplies its own pin file.",
+ "tools": {
+  "ocorec": {
+   "sha256": "8354e9af82131026662eabaaa9466b10d138d7c872437ded85bd0068ae044157",
+   "identity": "release build of the route's Rust code at commit 651b13de (rustc 1.97.1, cargo build --locked --release --package o-lang --bin ocorec)"
+  },
+  "interpreter": {
+   "sha256": "24687f637e49dda652fff6719630b373bd4b3186a47cafb8b518984313c54731",
+   "identity": "release build of the ostadix-api example ocore_native_interpret_vectors at commit 651b13de (rustc 1.97.1, cargo build --locked --release --package ostadix-api --example ocore_native_interpret_vectors); the same bytes as the build at commit 32a92d02"
+  },
+  "clang": {
+   "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932",
+   "identity": "Ubuntu clang version 21.1.8 (6ubuntu1)"
+  },
+  "ld.lld": {
+   "sha256": "6a65863a9eba1af6b6e8969f8e96a5ad4df0e8b705f98491a28b1790ce35718c",
+   "identity": "Ubuntu LLD 21.1.8"
+  },
+  "qemu-aarch64": {
+   "sha256": "532b2c75f44749d4c6db3e5f578a76488bfcd7a261289a89675d2ced24a0bd3c",
+   "identity": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)"
+  },
+  "qemu-riscv64": {
+   "sha256": "c837c333af8ecc4459abc1a44ecca4e32c18d10ffac70e37dd3aa9e9d2442dc1",
+   "identity": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)"
+  },
+  "llvm-library": {
+   "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+   "identity": "libLLVM.so.22.1-rust-1.97.1-stable, the LLVM library of the Rust 1.97.1 toolchain for x86_64-unknown-linux-gnu"
+  }
+ }
+}

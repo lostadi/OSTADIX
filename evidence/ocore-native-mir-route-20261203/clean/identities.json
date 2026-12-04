@@ -1,0 +1,44 @@
+{
+ "clang": {
+  "present": true,
+  "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932",
+  "version": "Ubuntu clang version 21.1.8 (6ubuntu1)"
+ },
+ "corpus_sha256": "4d21baccae32ccfbc448109ccd58c308ee328c47b8c8b299364a590e9967aba9",
+ "harness_sha256": "1914c3d2cda2aa90fdb470483b16ca07b6610cc35800ba7fae213b27a9a66d15",
+ "host": {
+  "cpu_model": "Intel(R) Core(TM) i7-6800K CPU @ 3.40GHz",
+  "distribution": "Ubuntu 26.04.1 LTS",
+  "kernel": "7.0.0-44-generic",
+  "machine": "x86_64"
+ },
+ "interpreter": {
+  "sha256": "24687f637e49dda652fff6719630b373bd4b3186a47cafb8b518984313c54731"
+ },
+ "ld.lld": {
+  "present": true,
+  "sha256": "6a65863a9eba1af6b6e8969f8e96a5ad4df0e8b705f98491a28b1790ce35718c",
+  "version": "Ubuntu LLD 21.1.8 (compatible with GNU linkers)"
+ },
+ "ledger_sha256_pinned": "a76eabc76b4eb30ec016702e2cf0fb0cdb34b0d601d682b0a291a345819252f0",
+ "llvm-library": {
+  "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+ },
+ "manifest_sha256": "8fa0469aa9755a098b0ed4d28db8f0fcfe147b0bf8b8bba26d3aad1d2bcdc260",
+ "mutants_sha256": "184bef0ec63d15bffb766edbdea2d98eef6f968936fe89eba8fa9da5865df14e",
+ "ocorec": {
+  "sha256": "f7a66c52a23a49945bb38844dd0f7dc9957959c975073d389ab1e4964bb2a93a"
+ },
+ "python": "3.14.4",
+ "qemu-aarch64": {
+  "present": true,
+  "sha256": "532b2c75f44749d4c6db3e5f578a76488bfcd7a261289a89675d2ced24a0bd3c",
+  "version": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)"
+ },
+ "qemu-riscv64": {
+  "present": true,
+  "sha256": "c837c333af8ecc4459abc1a44ecca4e32c18d10ffac70e37dd3aa9e9d2442dc1",
+  "version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)"
+ },
+ "reference_sha256": "441e3b534ea56f7755af578a5ee7bb889df66445790cd715f8353e3b850147cc"
+}

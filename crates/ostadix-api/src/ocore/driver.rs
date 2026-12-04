@@ -16,6 +16,12 @@ pub use super::Target;
 pub mod configured_assembly;
 pub use configured_assembly::construct_configured_assembly;
 
+pub mod native_mir_route;
+pub use native_mir_route::{
+    compile_native_module_via_mir, NativeRouteError, NativeRouteRequest,
+    NATIVE_ROUTE_RECEIPT_FORMAT,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmitKind {
     Ast,
@@ -466,23 +472,7 @@ fn emit_from_mir(
         });
     }
 
-    let assembly = match options.target {
-        Target::X86_64UnknownNone => {
-            codegen::emit_assembly_with_object_sections(hir, mir, function_sections, data_sections)?
-        }
-        Target::Aarch64UnknownNone => codegen_aarch64::emit_assembly_with_object_sections(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        )?,
-        Target::Riscv64UnknownNone => codegen_riscv64::emit_assembly_with_object_sections(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        )?,
-    };
+    let assembly = mir_assembly(hir, mir, options.target, function_sections, data_sections)?;
     if options.emit == EmitKind::Assembly {
         write_text(&options.output, &assembly)?;
         return Ok(CompileOutput {
@@ -492,6 +482,34 @@ fn emit_from_mir(
     }
 
     emit_object(options, &assembly, None, false)
+}
+
+/// One target's assembly for verified O-core MIR. Every MIR producer reaches
+/// the backends through here.
+fn mir_assembly(
+    hir: &HirProgram,
+    mir: &mir::MirProgram,
+    target: Target,
+    function_sections: bool,
+    data_sections: bool,
+) -> Result<String, Diagnostic> {
+    match target {
+        Target::X86_64UnknownNone => {
+            codegen::emit_assembly_with_object_sections(hir, mir, function_sections, data_sections)
+        }
+        Target::Aarch64UnknownNone => codegen_aarch64::emit_assembly_with_object_sections(
+            hir,
+            mir,
+            function_sections,
+            data_sections,
+        ),
+        Target::Riscv64UnknownNone => codegen_riscv64::emit_assembly_with_object_sections(
+            hir,
+            mir,
+            function_sections,
+            data_sections,
+        ),
+    }
 }
 
 fn native_block_labels_required(module: &super::native_ir::NativeModule) -> bool {
@@ -602,6 +620,28 @@ fn emit_object(
         output: options.output.clone(),
         assembly: options.keep_assembly.then_some(assembly_path),
     })
+}
+
+/// The argument list `emit_object` passes to the object assembler, with
+/// `<in>` and `<out>` in place of the assembly and object paths. It is read
+/// from the same command builder, so it cannot drift from what runs.
+pub(crate) fn object_assembler_argv(
+    target: Target,
+    imported_abi: Option<&str>,
+    retain_block_labels: bool,
+) -> Result<Vec<String>, Diagnostic> {
+    let abi = object_assembler_abi(target, imported_abi)?;
+    let command = object_assembler_command(Path::new("clang"), abi, retain_block_labels);
+    let mut argv = vec!["clang".to_owned()];
+    for arg in command.get_args() {
+        argv.push(
+            arg.to_str()
+                .ok_or_else(|| driver_error("object assembler argv must be UTF-8"))?
+                .to_owned(),
+        );
+    }
+    argv.extend(["<in>", "-o", "<out>"].map(str::to_owned));
+    Ok(argv)
 }
 
 fn object_assembler_command(clang: &Path, abi: MachineAbi, retain_block_labels: bool) -> Command {
@@ -1373,6 +1413,74 @@ unsafe fn kernel_main() -> never {
     }
 
     #[test]
+    fn object_assembler_argv_is_the_command_emit_object_runs() {
+        let common = [
+            "-ffreestanding",
+            "-fno-stack-protector",
+            "-c",
+            "-x",
+            "assembler",
+        ];
+        for (target, abi, triple, flags) in [
+            (
+                Target::X86_64UnknownNone,
+                None,
+                "x86_64-unknown-none-elf",
+                &[][..],
+            ),
+            (
+                Target::Aarch64UnknownNone,
+                None,
+                "aarch64-unknown-none-elf",
+                &[][..],
+            ),
+            (
+                Target::Riscv64UnknownNone,
+                None,
+                "riscv64-unknown-none-elf",
+                &["-march=rv64gc", "-mabi=lp64"][..],
+            ),
+            (
+                Target::Riscv64UnknownNone,
+                Some("lp64"),
+                "riscv64-unknown-none-elf",
+                &["-march=rv64gc", "-mabi=lp64"][..],
+            ),
+            (
+                Target::Riscv64UnknownNone,
+                Some("lp64d"),
+                "riscv64-unknown-none-elf",
+                &["-march=rv64gc", "-mabi=lp64d"][..],
+            ),
+        ] {
+            for labels in [false, true] {
+                let argv = object_assembler_argv(target, abi, labels).unwrap();
+                let command = object_assembler_command(
+                    Path::new("clang"),
+                    object_assembler_abi(target, abi).unwrap(),
+                    labels,
+                );
+                let args: Vec<String> = command
+                    .get_args()
+                    .map(|arg| arg.to_str().unwrap().to_owned())
+                    .collect();
+                assert_eq!(argv[0], "clang");
+                assert_eq!(argv[1..argv.len() - 3], args[..]);
+                assert_eq!(argv[argv.len() - 3..], ["<in>", "-o", "<out>"]);
+                let mut expected = vec!["clang", "-target", triple];
+                expected.extend(common);
+                if labels {
+                    expected.push("-Wa,-L");
+                }
+                expected.extend(flags);
+                expected.extend(["<in>", "-o", "<out>"]);
+                assert_eq!(argv, expected, "{target:?} {abi:?} {labels}");
+            }
+        }
+        assert!(object_assembler_argv(Target::X86_64UnknownNone, Some("lp64d"), false).is_err());
+    }
+
+    #[test]
     fn assembler_abi_selection_rejects_unsupported_profiles() {
         for abi in ["lp64f", "lp64q", "ilp32", "LP64D", "", "lp64d "] {
             assert!(object_assembler_abi(Target::Riscv64UnknownNone, Some(abi)).is_err());
@@ -1605,5 +1713,109 @@ fn compare() -> bool {
         assert!(error.message.contains("floating-point cast"));
         assert!(!object.exists(), "invalid float program emitted an object");
         let _ = fs::remove_dir_all(dir);
+    }
+
+    /// `emit_object` runs exactly the command `object_assembler_argv`
+    /// reports, with the real paths in place of `<in>` and `<out>`. The test
+    /// runs itself again as a child whose PATH selects a stand-in `clang`
+    /// that records its arguments; this process's PATH is never changed, so
+    /// concurrent tests keep the real assembler.
+    #[cfg(unix)]
+    #[test]
+    fn object_assembler_argv_is_the_command_emit_object_runs_with_a_stand_in_assembler() {
+        const CHILD: &str = "OCORE_DRIVER_TEST_STAND_IN_ASSEMBLER";
+        let mut runs = Vec::new();
+        for (target, abi) in [
+            (Target::X86_64UnknownNone, None),
+            (Target::Aarch64UnknownNone, None),
+            (Target::Riscv64UnknownNone, None),
+            (Target::Riscv64UnknownNone, Some("lp64")),
+            (Target::Riscv64UnknownNone, Some("lp64d")),
+        ] {
+            for labels in [false, true] {
+                for keep in [false, true] {
+                    runs.push((target, abi, labels, keep));
+                }
+            }
+        }
+        let output = |directory: &Path, index: usize| directory.join(format!("run{index}.o"));
+
+        if let Some(directory) = std::env::var_os(CHILD) {
+            use std::os::unix::fs::PermissionsExt as _;
+            let directory = PathBuf::from(directory);
+            let bin = directory.join("bin");
+            fs::create_dir(&bin).unwrap();
+            // Shell builtins only: the child's PATH holds nothing else. The
+            // last argument is the object path.
+            let script = bin.join("clang");
+            fs::write(
+                &script,
+                "#!/bin/sh\nfor last; do :; done\nprintf '%s\\n' \"$@\" > \"$last.argv\"\n: > \"$last\"\n",
+            )
+            .unwrap();
+            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+            for (index, (target, abi, labels, keep)) in runs.iter().enumerate() {
+                let options = CompileOptions {
+                    target: *target,
+                    emit: EmitKind::Object,
+                    output: output(&directory, index),
+                    keep_assembly: *keep,
+                };
+                emit_object(&options, "\n", *abi, *labels).unwrap();
+            }
+            return;
+        }
+
+        let scratch = PrivateScratch::new().unwrap();
+        let name = format!(
+            "{}::object_assembler_argv_is_the_command_emit_object_runs_with_a_stand_in_assembler",
+            module_path!().split_once("::").unwrap().1
+        );
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &name, "--test-threads=1"])
+            .env(CHILD, &scratch.0)
+            .env("PATH", scratch.0.join("bin"))
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{child:?}");
+        assert!(
+            String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+            "the child must run this test: {child:?}"
+        );
+        for (index, (target, abi, labels, keep)) in runs.into_iter().enumerate() {
+            let object = output(&scratch.0, index);
+            let recorded = object.with_extension("o.argv");
+            let ran: Vec<String> = fs::read_to_string(&recorded)
+                .unwrap_or_else(|error| panic!("{}: {error}", recorded.display()))
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            let reported = object_assembler_argv(target, abi, labels).unwrap();
+            assert_eq!(reported[0], "clang");
+            let input_at = reported.iter().position(|argument| argument == "<in>");
+            let input = if keep {
+                object.with_extension("s").display().to_string()
+            } else {
+                // Without a retained assembly the input is a private temporary.
+                input_at
+                    .and_then(|at| ran.get(at - 1))
+                    .filter(|argument| argument.ends_with("/module.s"))
+                    .cloned()
+                    .unwrap_or_else(|| "<a private module.s>".to_owned())
+            };
+            let expected: Vec<String> = reported[1..]
+                .iter()
+                .map(|argument| match argument.as_str() {
+                    "<in>" => input.clone(),
+                    "<out>" => object.display().to_string(),
+                    other => other.to_owned(),
+                })
+                .collect();
+            assert_eq!(
+                ran, expected,
+                "emit_object must run exactly the reported assembler argv: \
+                 {target:?} {abi:?} labels={labels} keep={keep}"
+            );
+        }
     }
 }

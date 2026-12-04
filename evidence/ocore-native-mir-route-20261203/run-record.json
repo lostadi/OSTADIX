@@ -1,0 +1,200 @@
+{
+ "date": "2026-12-03",
+ "commit": "496328ced268f55eb34c770d1c196fbc1f17a53e",
+ "tree_clean_before": true,
+ "tree_clean_after": true,
+ "programs": "ocorec and the interpreter example were built from commit 32a92d02; between that commit and the one above only the route check, its unit tests and its pins changed",
+ "runs": {
+  "clean": {
+   "started_utc": "2026-12-03T07:24:20Z",
+   "load_average_at_start": [
+    0.49,
+    0.81,
+    1.01
+   ],
+   "exit": 0,
+   "wall_seconds": 364
+  },
+  "self-test": {
+   "started_utc": "2026-12-03T07:30:24Z",
+   "load_average_at_start": [
+    4.76,
+    3.63,
+    2.23
+   ],
+   "exit": 0,
+   "wall_seconds": 29
+  },
+  "corrupt-reference": {
+   "started_utc": "2026-12-03T07:30:53Z",
+   "load_average_at_start": [
+    3.33,
+    3.4,
+    2.2
+   ],
+   "exit": 31,
+   "wall_seconds": 113
+  },
+  "calibrate": {
+   "started_utc": "2026-12-03T07:32:46Z",
+   "load_average_at_start": [
+    4.92,
+    4.02,
+    2.57
+   ],
+   "exit": 0,
+   "wall_seconds": 368
+  }
+ },
+ "output_trees": {
+  "what": "every file each run wrote, by SHA-256. The trees themselves (about 2.7 GB) are kept on the machine that made them and are not published here.",
+  "clean": {
+   "files": 38564,
+   "bytes": 1015245496,
+   "manifest_sha256": "6511bf22b524502f7f21671561fb3c0f54bd6e9359dc2693fd24b25a1cfee16f",
+   "top_level": {
+    "commands.jsonl": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "21760256a910adc123dfc29b26cbb1f979c3eac2de3a067573422911e706175a"
+    },
+    "controls": {
+     "files": 1489,
+     "sha256_of_its_manifest_lines": "6fc34ee4eb451ad4d66ddcf151d59f97e90cd34fac00c4122663d4a7a7a02109"
+    },
+    "family10": {
+     "files": 9,
+     "sha256_of_its_manifest_lines": "c2f8a134b478b22cea776c0d346cc1c5241bf53e7cca043e986706123bdf249a"
+    },
+    "family11": {
+     "files": 270,
+     "sha256_of_its_manifest_lines": "fd63c0c746769ca8190f69c0631e11c07c792fa60a5371891b585b7cb50dc62f"
+    },
+    "identities.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "173929841d0ad9fa835ff40d9d9cdf934e9e7b88eb4915fc8b16609709263992"
+    },
+    "modules": {
+     "files": 15119,
+     "sha256_of_its_manifest_lines": "e746c1c93435653ef4a687118d5a482898d92c33f0d4778951c2be8acb12bdaf"
+    },
+    "mutant-observations.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "7a85f7c67c41e49a241546e6d7573ecf538d337af092e56466e41d3343a9472a"
+    },
+    "mutants": {
+     "files": 21672,
+     "sha256_of_its_manifest_lines": "3681e5e34dbdbbb9def40574e464ccf8d0ff2166c83e73742bad3ed4007cff40"
+    },
+    "report.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "d033ffa9d4804405aeb996d00ec9460e831af3e3ac1e987a5cd3f892ede89a85"
+    },
+    "summary.txt": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "cb6b161dc1afbb45889dfb0d863f4c55ffe13453fc5d330c60fc18cc94b23c82"
+    }
+   }
+  },
+  "self-test": {
+   "files": 361,
+   "bytes": 7282325,
+   "manifest_sha256": "af35a9ab9962823fff99ef573677322cbf6cef869cc6f16ec032966306bc3c71",
+   "top_level": {
+    "commands.jsonl": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "c9971fbacd7d2074c6ab7727e25df5038da2796dfb39dfa15b8cd74c893da766"
+    },
+    "controls": {
+     "files": 357,
+     "sha256_of_its_manifest_lines": "1020c72e615d050eca929172827548c0bdcf3ffff65a7828b2696c4e3a7fcb36"
+    },
+    "identities.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "173929841d0ad9fa835ff40d9d9cdf934e9e7b88eb4915fc8b16609709263992"
+    },
+    "report.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "0d0085350fcf37ed380cf271e302f9d43183ff605a0a00ac50ef835e9e342a9a"
+    },
+    "summary.txt": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "e3828e04908df1e50dd8b5cd8c67f9b7d2a310572b8ef151ae40a73401f64862"
+    }
+   }
+  },
+  "corrupt-reference": {
+   "files": 15012,
+   "bytes": 496794957,
+   "manifest_sha256": "5dc2c044f5bffc3c4c4f3ab6707542a1c389dec39de35f3828e13bc438a96bc1",
+   "top_level": {
+    "commands.jsonl": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "54b340380dfc3a022399262737996b47c2740f9d458b69ab62bf27f36419af92"
+    },
+    "identities.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "173929841d0ad9fa835ff40d9d9cdf934e9e7b88eb4915fc8b16609709263992"
+    },
+    "modules": {
+     "files": 15008,
+     "sha256_of_its_manifest_lines": "77500b5cdc70b6fa65581bb4682ecbc8a70a38836e55344cb6c28ff9e42248d3"
+    },
+    "report.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "0fa52ec542da0cf18fc2fc58af8b1cf884f708688b9309d05921d881857355c3"
+    },
+    "summary.txt": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "9f3d7a9365d3626009cc9335a759a31ff07659850402c18258b643ae28c81c01"
+    }
+   }
+  },
+  "calibrate": {
+   "files": 38564,
+   "bytes": 1015249878,
+   "manifest_sha256": "4926d8cb8b1284e7265510aaf00a2b263ea69c47778f2e444a5a8cd20b2decc8",
+   "top_level": {
+    "calibration.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "37988161adb7aaab25b9be20e0c80a5a0ea4ff4e3cfd32a2ee318c8da4c0ec19"
+    },
+    "commands.jsonl": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "178fe034b2efd44fbdb1af99a2e483c21f1443c73cf28e9a49ee96610a2f59a4"
+    },
+    "controls": {
+     "files": 1489,
+     "sha256_of_its_manifest_lines": "6fc34ee4eb451ad4d66ddcf151d59f97e90cd34fac00c4122663d4a7a7a02109"
+    },
+    "family10": {
+     "files": 9,
+     "sha256_of_its_manifest_lines": "c2f8a134b478b22cea776c0d346cc1c5241bf53e7cca043e986706123bdf249a"
+    },
+    "family11": {
+     "files": 270,
+     "sha256_of_its_manifest_lines": "0678655e2b02d53fac3ac464af34f4f22abd649d9fe74573da886ed1682f726f"
+    },
+    "identities.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "173929841d0ad9fa835ff40d9d9cdf934e9e7b88eb4915fc8b16609709263992"
+    },
+    "modules": {
+     "files": 15119,
+     "sha256_of_its_manifest_lines": "80a7423be1e1c627736f7dee4185cd9b2a18f8178dcc68b141a94257ea367930"
+    },
+    "mutants": {
+     "files": 21672,
+     "sha256_of_its_manifest_lines": "5edb50b620b5977e3822738e3d394e938d86b64f50aec73671ff64b2061eee7b"
+    },
+    "report.json": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "e448166016ffc95b0918f67a1af1474eb56c45770dde519bc77f8716390c3b86"
+    },
+    "summary.txt": {
+     "files": 1,
+     "sha256_of_its_manifest_lines": "7471e82ca1f8a5a44d3197d50a56aec7807795718672f260b53877c69a51b7f3"
+    }
+   }
+  }
+ }
+}

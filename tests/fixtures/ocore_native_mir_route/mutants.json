@@ -1,0 +1,160 @@
+{
+  "format": "ocore-native-mir-mutants-v1",
+  "isas": [
+    "x86_64",
+    "aarch64",
+    "riscv64"
+  ],
+  "mutants": [
+    {
+      "basis": "Design matrix: on x86-64 the trap marker shows signal 8 (SIGFPE, the divide fault) instead of the declared SIGILL of the MIR route's ud2 guard; the AArch64 and RV64 MIR backends trap on a zero divisor themselves with the same signal as the guard, so only the static zero-guard scan detects the edit. Measured by three designs. The x86-64 kill relies on the per-ISA, per-leg trap markers declared in the manifest's trap_markers field before calibration (D1 still compares legs by trap class only; the marker is checked within each leg). Every one of the zero_divisor sites per ISA in the family 1-9 corpus (238 per primary ISA: 148, plus 90 in 1-arith/mask-consumers-signed, each with a declared division_by_zero vector of divisor 0; the guard scan proves 90 of 90 on the three new receipts) is reached by a trap vector with a zero divisor (checker-private static model of the lowered documents for the first 148; the model cannot tell signals apart, so the x86-64 kill is not modelled).",
+      "edit": "At every recorded zero_divisor guard site at once, replace the terminator Branch(%e, TRAP, C) of the guard's predecessor block G (where %e = Eq(g, z) and z is the block-0 Const 0) with Jump(C), so the division or remainder in block C executes with a zero divisor.",
+      "expected": {
+        "aarch64": "killed-by-scan-only",
+        "riscv64": "killed-by-scan-only",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "zero_divisor",
+      "id": "MZ",
+      "status": "declared"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs (measured during the design stage; that run is not retained in this repository). Kills come from the (2^63, 2^64-1) vectors of i_/b_ and d_ s_div and s_rem (one per remaining site).",
+      "edit": "At every recorded signed_overflow guard site of a 64-bit signed division or remainder at once, remove the MIN / -1 correction: the divisor Cast u64->i64(Add(g, Add(ov, ov))) becomes Cast u64->i64(g), so MIN / -1 divides by -1. A per-site variant must exclude sites whose divisor is a constant or undef (u_s_div_w64 and u_s_rem_w64 in 2-divrem/divrem-w64: the undef divisor is 0, the zero guard traps first, and no vector can kill them).",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "signed_overflow",
+      "id": "MO",
+      "status": "declared"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs (measured during the design stage; not retained in this repository). Sites that cannot be killed alone include (they matter only for a per-site variant, not for this all-at-once mutant): every site at w=64, because the MIR backends' 64-bit shifts take the count mod 64, which equals the masked count; and the a_shr sites at w=1 of 3-shift/shift-w1 (d_a_shr_w1, i_a_shr_w1), because an arithmetic shift of a 1-bit value gives that value for every count. This list is not exhaustive: per-site equivalence was not measured on the consumer modules.",
+      "edit": "At every recorded count_mask guard site at once, replace the count operand of the shift of the same site by the count_mask guard's guarded_value (the raw count); the guard record names the BitAnd, and the shift is reached from it through the count Phi or directly through the BitAnd result, and may sit in a later block, so counts from w to 2^w-1 reach the shift unmasked. This covers both lowered shapes: the count diamond (Less, then a Phi selecting the count or the count ANDed with w-1) at non-power-of-two widths, and the bare BitAnd(count, w-1) at widths 1, 2, 8, 16, 32 and 64.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "count_mask",
+      "id": "MS",
+      "status": "declared"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs (measured during the design stage; not retained in this repository). The 1-arith mask-consumers module gives value-width kills for add and sub at every width from 1 to 63 and for mul and shl at every width from 2 to 63 (through its zext, lshr and unsigned-compare consumers; checker-private static model of the lowered documents, not execution). Without it mul and shl had no detecting vector. Per site, mul and shl at w=1 are equivalent (the product of two 1-bit values and a shift by the masked count 0 stay within one bit).",
+      "edit": "At every recorded width_mask guard site whose construct is add, sub, mul or shl at once, replace the AND with 2^w-1 that follows the operation by its unmasked operand.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "width_mask",
+      "id": "MW",
+      "status": "declared"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs (measured during the design stage, not retained in this repository; family 5 trunc-to-i1 vectors strengthen it). Declared all at once: per site, some i1_mask sites are equivalent (the x_u_div_w1 dividend, and the trunc to i1 of the constants 0, 1 and 3 in sel_trunc_k0, k1 and k3), so a per-site variant is not declared.",
+      "edit": "At every recorded i1_mask guard site at once (one mutant that edits all those sites together), replace the truncation to i1 (AND with 1) by Cast u64->bool followed by Cast bool->u64, so any nonzero value becomes 1 instead of its low bit.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "i1_mask",
+      "id": "MI",
+      "status": "declared"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs (measured during the design stage; not retained in this repository). Declared all at once: per site, some sign_view sites are equivalent (s_div and s_rem at w=1, the u_s_* undef divisors, a_shr at w=1), so a per-site variant is not declared.",
+      "edit": "At every recorded sign_view guard site at once (one mutant that edits all those sites together), replace the two's-complement reading (v ^ 2^(w-1)) - 2^(w-1) by v itself (identity). The guard record names the BitXor; the instruction to replace is the Sub(BitXor(v, h), h) that the BitXor feeds, which for a shift sits in a different block from the guard.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "sign_view",
+      "id": "MX",
+      "status": "declared"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs (measured during the design stage, not retained in this repository; needs the 0xA5 junk vectors, e.g. b_u_div_w1 with raw arguments 0xA5..A5 and 0xA5..A4). Declared all at once: per site, most entry_mask sites are equivalent (internal i_ parameters receive clean values and b_ wrapper parameters are truncated or re-masked at once), so a per-site variant is not declared.",
+      "edit": "At every recorded entry_mask guard site at once (one mutant that edits all those sites together), replace the parameter masked to its width on entry by the raw parameter value, so bits the caller left above the width reach the body.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "entry_mask",
+      "id": "ME",
+      "status": "declared"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs by family 9's full-register return check (a static model used while this declaration was checked, not retained in this repository, found 28 full-register kills, e.g. bnd_sext_i8(63); value-width comparison alone cannot see it); not yet measured by execution.",
+      "edit": "At every recorded return_extension guard site of a result that carries signext at once (one mutant that edits all those sites together), replace the sign extension of the returned value to 64 bits by the unextended (zero-extended) value. The guard record names the BitXor; the instruction to replace is the Sub(BitXor(v, h), h) that the BitXor feeds.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "return_extension",
+      "id": "MR",
+      "status": "unverified-declaration"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs by the family 8 phi swap loops; not yet measured by execution. A static model used while this declaration was checked, not retained in this repository, of the lowered documents applied exactly this selection rule and killed 13 of 13 pairs.",
+      "edit": "Control edit, one mutant per selected pair: for every MIR block with at least two phis and for every predecessor of it that is a loop back edge (a predecessor at or after the header in block order), and for every unordered pair of those phis whose inputs from that predecessor are different values, swap the two inputs taken from that predecessor (the MIR phi inputs realising control.phi_edges for that edge). Pairs whose inputs from the predecessor are the same value are excluded as no-op edits.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": null,
+      "id": "MP",
+      "status": "unverified-declaration"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs by the family 8 switch vectors; not yet measured by execution. A static model used while this declaration was checked, not retained in this repository, of the lowered documents applied exactly this selection rule (switch_w1 1 pair, switch_w7, switch_w33 and switch_w64 8 pairs each, switch_300 300 pairs) and killed every selected pair.",
+      "edit": "Control edit, one mutant per selected pair: for every lowered switch chain (control.switch_chain) with at least two equality tests leading to different destination blocks, list the unordered pairs of its equality tests whose destinations differ, in lexicographic order of their blocks in the MIR body (block order), and take every k-th pair starting with the first, k = max(1, floor(n/300)) for n such pairs (every pair when n < 600); in each selected pair swap the destination blocks of the two tests. Chains with fewer than two distinct test destinations (switch_default_only) have no pair.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": null,
+      "id": "MC",
+      "status": "unverified-declaration"
+    },
+    {
+      "basis": "Design matrix: killed on three ISAs by the family 6 and 8 control vectors; not yet measured. A NativeIR-level swap with the reference kills 13 of the 14 branch sites; the 14th is the excluded same_target.",
+      "edit": "Control edit, one mutant per site: for each terminator.branch site of the family 1-9 corpus whose MIR Branch has distinct then and else blocks, swap the then and else blocks of that Branch (never a zero guard Branch). Branches with identical targets (same_target in 8-control-calls/traps, Branch(c,X,X)) are excluded as equivalent mutants.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": null,
+      "id": "MB",
+      "status": "unverified-declaration"
+    },
+    {
+      "basis": "Added in the review round after the declaration-stage check, outside the design's kill matrix (the design's MW covers add, sub, mul and shl only): the ledger rule width.mask also masks after sign extension and narrow results, and without 1-arith/mask-consumers-signed no corpus vector saw those masks. A fix-round static model of the lowered documents (not execution) kills it on the new module with 2,786 a_shr, 1,649 s_div, 1,779 s_rem, 941 s_ext and 10 abs vectors, identical on the three primary ISAs (one MIR document). Per site, the w=1 s_div and s_rem sites, the a_shr w=1 lshr site and the abs equality site are equivalent.",
+      "edit": "At every recorded width_mask guard site whose construct is binary.a_shr, binary.s_div, binary.s_rem, cast.s_ext or integer_abs at once (one mutant that edits all those sites together), replace the AND with 2^w-1 that follows the operation by its unmasked operand.",
+      "expected": {
+        "aarch64": "killed-by-execution",
+        "riscv64": "killed-by-execution",
+        "x86_64": "killed-by-execution"
+      },
+      "guard_kind": "width_mask",
+      "id": "MN",
+      "status": "unverified-declaration"
+    }
+  ],
+  "note": "Declared before calibration and before any mutant is run, from the design's declared-in-advance kill matrix (MN was added by the review round of the declaration stage; see its basis). Each mutant edits R.mir_document at recorded sites (\"at once\" means one mutant that edits all those sites together; that is the only reading declared for MZ, MO, MS, MW, MN, MI, MX, ME and MR; MB, MP and MC are one mutant per selected site or pair, by the selection rule in their edit), re-encodes canonically, compiles through --input-kind ocore-mir, assembles with the harness's own argv, links the same carrier and runs the vectors. A trap counts as the declared outcome only with the trap marker the manifest's trap_markers field declares for that ISA, leg and class. Any deviation from the declared outcome fails the run. MR, MP, MC, MB and MN stay unverified-declaration until a calibration run measures them; the calibration log and the frozen matrix are committed before the evidence run. A later change to this matrix needs a recorded review.",
+  "outcomes": [
+    "killed-by-execution",
+    "killed-by-scan-only",
+    "survives"
+  ]
+}

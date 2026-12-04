@@ -120,11 +120,433 @@ document can carry, so the functions whose bodies contain it are listed in
 <code>inline_assembly_functions</code>.</p>
 <p>Struct and enum definitions are resolved in declaration order, so compiling
 the same inputs again interns the same types at the same <code>TypeId</code>s.</p>
-<p>This is an input form for <code>.oc</code> MIR only. Imported native modules keep
-<code>ocore-native-module-v1</code> and their own emitters; nothing lowers an imported
-module into this MIR. A document has no provenance, signature or admission
-record. Verification is structural: it does not establish which compiler or
-which source produced a body.</p>
+<p><code>ocorec</code> reads this form for <code>.oc</code> MIR. Imported native modules keep
+<code>ocore-native-module-v1</code> and their own emitters by default. The one exception
+is the opt-in route described in the next section, which <code>ocorec --native-route mir</code> selects: it turns a verified pure-integer imported module
+into a document of this form and compiles that document with the MIR
+backends. A document has no provenance, signature or admission record. Verification is structural: it does not establish which
+compiler or which source produced a body.</p>
+<h3>NativeIR to MIR route (M1, opt-in)</h3>
+<p><code>crates/ostadix-api/src/ocore/native_mir_lower/</code> lowers a verified
+<code>ocore-native-module-v1</code> module whose executable content is pure integer
+computation into an <code>ocore-mir-v1</code> document. Its lowering identity is
+<code>ocore-native-mir-lowering-v1</code> and its profile is <code>pure-integer-v1</code>. The
+library entry point is <code>native_mir_lower::lower(module, target)</code>; the only
+caller is <code>ocorec --native-route mir</code> (below). <code>olangc</code>, the default native
+emitter, the native leaf adapter, the MCP server and generated runtimes never
+call it, and neither the lowering nor its driver glue is in the
+generated-runtime source set. It lowers pure-integer modules only. It is not
+runtime lowering, compiler lowering or qualification evidence. Unit tests
+compare the lowered MIR with the reference interpreter through a test-only
+MIR evaluator. The route check described at the end of this section replays
+the route&#39;s receipts independently and executes its objects on three ISAs
+against a Python reference; what a retained run of it establishes, and what
+it does not, is stated there and in the run&#39;s own README.</p>
+<p>The steps are: verify the module again; run an admission audit over the whole
+inventory (every function, declaration, block, instruction, operand,
+attribute and terminator, reachable or not) and return every refusal; build
+the documents; publish them through the existing writer, which verifies and
+reads its own bytes back; read the published bytes again and return those
+programs; and check every division statically for its zero guard. A failure
+after a passing audit is an internal defect (<code>internal-lowering-error</code>), not
+an expected refusal.</p>
+<p><strong>Value model.</strong> Every NativeIR integer of width 1..64 is one MIR <code>u64</code>
+holding the exact w-bit pattern, zero-extended. Compare results are MIR
+<code>bool</code> only until they are cast to <code>u64</code>. Signed division, remainder and
+arithmetic shift right use <code>i64</code> temporaries. No narrower MIR type is used,
+so per-backend narrow normalisation is never reached. Constants are pooled
+once per function in the entry block. <code>zext</code>, a same-width integer <code>bitcast</code>
+and <code>freeze</code> emit no instruction.</p>
+<p><strong>Symbols.</strong> An external definition keeps its source name as an exported
+global symbol (<code>native_ir::&lt;name&gt;</code>). Internal and private definitions are
+placed in their own module and renamed by NativeIR function index:
+<code>native_ir_local::f&lt;i&gt;</code>, link symbol <code>_O_native_ir_local__f&lt;i&gt;</code>, bound
+<code>.local</code>. Their source spelling never reaches the assembler. Helper functions
+for population count and leading-zero count are <code>native_ir_rt::ctpop</code>,
+<code>ctlz32</code> and <code>ctlz64</code> (<code>_O_native_ir_rt__*</code>, local). External names that are
+not identifiers, are O-core keywords or start with <code>_O_</code> are refused
+(<code>symbol-name</code>). So is <code>_GLOBAL_OFFSET_TABLE_</code>: the x86-64 assembler gives a
+call to that name a relocation that is not a call, and the pinned linker
+defines the name itself and refuses a second definition on every ISA. Names
+the selected ISA&#39;s assembler reads as a register or an operand keyword are
+refused with <code>symbol-register-name</code>. These lists were measured, not derived.
+487,051 candidate names were assembled with Clang 21.1.8 as the backends emit
+an external function and two calls to it, and a candidate passed only if it
+came out as a defined global symbol with a call relocation, and no other,
+from each call. 1,014 spellings fail on x86-64 and 944 on AArch64, which are
+352 and 464 names when case is ignored; none fails on RV64. All of them are
+refused, and so are a few names that do assemble as symbols. 93 names that
+linkers and ABIs reserve were then defined, linked with LLD 21.1.8 and
+called: the linker refused <code>_GLOBAL_OFFSET_TABLE_</code>, and the other 92 ran.
+The failing names, and how they were found, are in
+<code>crates/ostadix-api/src/ocore/native_mir_lower/measured_names.rs</code>; a test
+requires the audit to refuse each. Another assembler or linker version may
+read other names.</p>
+<p><strong>Ledger rules.</strong> Each rule has an observability class: <code>exact</code> (the value
+at width is the reference value), <code>trap_class</code> (only the trap class is
+compared) or <code>not_observable</code> (no code).</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Class</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>width.mask</code></td>
+<td>exact</td>
+<td>After add, sub, mul, shl, sign extension and narrow results: AND with 2^w-1 (omitted at w=64).</td>
+</tr>
+<tr>
+<td><code>sign.view</code></td>
+<td>exact</td>
+<td>Two&#39;s-complement reading at width w: <code>(v ^ 2^(w-1)) - 2^(w-1)</code> (identity at w=64).</td>
+</tr>
+<tr>
+<td><code>signed.order</code></td>
+<td>exact</td>
+<td>Signed compares and min/max compare <code>v ^ 2^(w-1)</code> unsigned.</td>
+</tr>
+<tr>
+<td><code>entry.mask</code></td>
+<td>exact</td>
+<td>Every parameter is masked to its width on entry, whatever the caller left above it.</td>
+</tr>
+<tr>
+<td><code>shift.count_mask</code></td>
+<td>exact</td>
+<td>A count below w is kept; a count of w or more is ANDed with w-1.</td>
+</tr>
+<tr>
+<td><code>div.zero_trap</code></td>
+<td>trap_class</td>
+<td>Every udiv, sdiv, urem and srem is preceded by a branch to an empty trap block when the divisor is 0.</td>
+</tr>
+<tr>
+<td><code>div.signed_min_neg1</code></td>
+<td>exact</td>
+<td>At w=64, MIN / -1 divides by +1 instead: quotient MIN, remainder 0. Narrower signed division widens to i64 and cannot overflow.</td>
+</tr>
+<tr>
+<td><code>i1.mask</code></td>
+<td>exact</td>
+<td>Truncation to i1 is AND with 1, never a cast to bool.</td>
+</tr>
+<tr>
+<td><code>control.select_diamond</code></td>
+<td>exact</td>
+<td><code>select</code>, min/max, abs and non-power-of-two shift counts use a branch and a two-input phi.</td>
+</tr>
+<tr>
+<td><code>control.phi_edges</code></td>
+<td>exact</td>
+<td>One phi input per MIR block that realises a NativeIR edge, taken from the first incoming entry naming that predecessor.</td>
+</tr>
+<tr>
+<td><code>control.switch_chain</code></td>
+<td>exact</td>
+<td>A switch is a chain of equality tests in case order, then a jump to the default.</td>
+</tr>
+<tr>
+<td><code>control.unreachable</code></td>
+<td>trap_class</td>
+<td>The <code>unreachable</code> terminator becomes MIR <code>Unreachable</code>.</td>
+</tr>
+<tr>
+<td><code>trap.explicit_unreachable</code></td>
+<td>trap_class</td>
+<td><code>trap</code> ends the MIR block with <code>Unreachable</code>; the rest of the NativeIR block lowers into a block with no predecessor.</td>
+</tr>
+<tr>
+<td><code>abi.return_extension</code></td>
+<td>exact</td>
+<td>A returned value is extended to 64 bits: sign-extended when the result carries <code>signext</code>, zero-extended otherwise.</td>
+</tr>
+<tr>
+<td><code>erase.no_code</code></td>
+<td>not_observable</td>
+<td><code>assume</code> and the noalias scope declaration emit nothing.</td>
+</tr>
+<tr>
+<td><code>poison.undef.zero</code></td>
+<td>exact</td>
+<td>Undef and poison operands are the constant 0, as in the reference interpreter.</td>
+</tr>
+<tr>
+<td><code>intrinsic.ctpop</code></td>
+<td>exact</td>
+<td>Population count calls a local helper.</td>
+</tr>
+<tr>
+<td><code>intrinsic.ctlz</code></td>
+<td>exact</td>
+<td>Leading-zero count calls a local helper; zero gives w whatever the poison flag says.</td>
+</tr>
+<tr>
+<td><code>intrinsic.abs</code></td>
+<td>exact</td>
+<td>Wrapping magnitude; abs(MIN) is MIN whatever the poison flag says.</td>
+</tr>
+<tr>
+<td><code>intrinsic.minmax</code></td>
+<td>exact</td>
+<td>Signed and unsigned min/max select one operand by the compare.</td>
+</tr>
+</tbody></table>
+<p>Four points the table leaves implicit. An undef or poison operand reads as 0
+wherever it is used; that refinement belongs to this route&#39;s contract and
+does not depend on the interpreter. The poison flags <code>nsw</code>, <code>nuw</code>, <code>exact</code>
+and <code>disjoint</code> change no result: every operation yields its wrapped or
+ordinary value. A parameter narrower than 64 bits arrives in a 64-bit
+register whose upper bits the caller may have left as anything, and
+<code>entry.mask</code> discards them; the reference interpreter is stricter and
+refuses an argument that exceeds its parameter&#39;s width, so it is given
+arguments already reduced to that width. A step limit counts the
+interpreter&#39;s own steps (one for each block entry, instruction and
+terminator) and is a budget, not a semantic: a <code>step_limit</code> outcome is not
+compared between legs.</p>
+<p><strong>Declared differences</strong> from the default native emitter, fixed before any
+result:</p>
+<ul>
+<li><strong>D1 trap-instruction</strong>: only the trap class is compared. AArch64 uses
+<code>brk #1</code> for explicit traps and division on the default emitter and
+<code>brk #0</code> on this route.</li>
+<li><strong>D2 register bits above the value width at external returns</strong>: this route
+extends to 64 bits per <code>abi.return_extension</code>; the default emitter extends
+to the psABI location width. Routes are compared at value width.</li>
+<li><strong>D3 frames and stack</strong>: frames are larger, with no stack probes and no
+CFI. Deep recursion, stack exhaustion and unwinding are excluded.</li>
+<li><strong>D4 symbols and layout</strong>: internal and private symbols are renamed, the
+code alignment floor is 16, and code bytes differ.</li>
+<li><strong>D5 admission domain</strong>: this route refuses modules the default emitter
+accepts; every refusal is reported, never dropped.</li>
+<li><strong>D6 no step budget natively</strong>: vectors that do not terminate are excluded.</li>
+</ul>
+<p>No value difference is declared.</p>
+<p><strong>Code size.</strong> One limit differs by ISA, and it is stated here before any
+result. On x86-64 the assembler widens the backend&#39;s jumps and calls to
+reach 2 GiB. On RV64 the backend bounds the size of each function&#39;s emitted
+text; a function with no bound under 512 KiB is emitted with <code>jump LABEL, t6</code>
+(2 GiB) at every transfer between blocks, and a smaller one keeps <code>j</code>
+(1 MiB). On AArch64 a jump between blocks is <code>b</code> (128 MiB) and the branch
+that selects an edge is <code>cbnz</code> (1 MiB), and the assembler widens neither: a
+function over 128 MiB, or a branch whose else edge carries more than 1 MiB
+of phi moves, does not assemble there, and the compile fails with no object.
+No module of the corpus comes near the AArch64 limits. The RV64 bound is not
+proven for the lines of an assembly template, which the route never emits.
+The third review found two template forms that it reads too small (<code>lla</code>
+with a number, and a load whose offset is an expression); a function of
+60,000 such <code>lla</code> lines kept its near jumps, did not assemble, and no object
+was written.</p>
+<p><strong>Refusal codes.</strong> <code>module-verification</code>, <code>target-mismatch</code>,
+<code>unsupported-frontend-abi</code>, <code>non-elf-profile</code>, <code>data-model</code>,
+<code>realization-profile</code>, <code>atomic-sync-scopes</code>, <code>global</code>, <code>alias</code>, <code>comdat</code>,
+<code>returns-twice</code>, <code>external-declaration</code>, <code>intrinsic-declaration</code>, <code>linkage</code>,
+<code>visibility</code>, <code>function-alignment</code>, <code>symbol-name</code>, <code>symbol-register-name</code>,
+<code>calling-convention</code>, <code>variadic</code>, <code>return-storage</code>, <code>signature-attribute</code>,
+<code>managed-method</code>, <code>exception-handling</code>, <code>integer-width</code>,
+<code>odd-width-external-boundary</code>, <code>pointer-value</code>, <code>float-value</code>,
+<code>vector-value</code>, <code>aggregate-value</code>, <code>metadata-value</code>, <code>opaque-value</code>,
+<code>memory</code>, <code>thread-local</code>, <code>atomic</code>, <code>float</code>, <code>pointer-cast</code>, <code>vector</code>,
+<code>aggregate</code>, <code>integer-overflow</code>, <code>linux-syscall</code>, <code>exception</code>,
+<code>indirect-call</code>, <code>call-to-declaration</code>, <code>pointer-constant</code>,
+<code>float-constant</code>, <code>aggregate-constant</code>, <code>indirect-branch</code> and
+<code>internal-lowering-error</code>. Realisation profiles, globals, aliases, pointer
+and null values, integers wider than 64 bits (including i128), and external
+boundaries whose width is not 1, 8, 16, 32 or 64 are refused in this
+milestone; internal functions may use any width from 1 to 64.</p>
+<p><strong>Selecting the route.</strong> <code>ocorec MODULE --input-kind native-ir</code> (or
+<code>llvm-ir</code>, whose import runs first and unchanged) takes <code>--native-route emitter|mir</code>. <code>emitter</code> is the default and is the existing native emitter,
+byte for byte. <code>mir</code> lowers the module with this route, then emits the MIR
+backend&#39;s assembly of the read-back document (<code>--emit asm</code>) or assembles it
+with the module&#39;s own ABI (<code>--emit obj</code>, the default; an RV64 <code>lp64d</code> module
+gives an <code>lp64d</code> object). <code>--target</code> must be the module&#39;s ISA. There is no
+environment variable, hidden flag or fallback: a refused module is never
+passed to the default emitter. Exit status is 0 when the artifact (and any
+receipt) is written; 1 for a refusal or a failure, with <code>ocorec: native MIR route refused: &lt;code&gt;: &lt;detail&gt; (function F, block B, instruction I) and N more</code> naming the first refusal; and 2 for a usage error, reported before any
+file is touched. The usage errors are: <code>mir</code> with any input kind other than
+<code>native-ir</code> or <code>llvm-ir</code>, or with more than one input; <code>mir</code> with
+<code>--native-map</code> or <code>--verify-native-map</code> (native maps describe the native
+emitter&#39;s assembly); <code>mir</code> with <code>--emit mir</code> (on native input that writes the
+verified NativeModule on every route); <code>mir</code> with <code>--emit mir-file</code> (lowered
+NativeIR MIR is bound to its source ISA and <code>ocore-mir-v1</code> carries no ISA
+stamp, so the verified document is carried in the receipt instead); <code>mir</code>
+with any other emit kind than <code>asm</code> or <code>obj</code>; <code>mir</code> or a receipt with
+<code>--check</code>, <code>--verify-native</code>, <code>--receipt</code> or <code>--list-targets</code>; and <code>--emit obj -o -</code>. Imported function and data sections stay refused as before.
+<code>--keep-asm</code> and <code>--emit asm -o -</code> are allowed.</p>
+<p><strong>Route receipt.</strong> <code>--native-route-receipt PATH</code> works on both routes for
+native input with <code>--emit asm</code> or <code>obj</code>; with <code>--verify-native-map</code>, any other
+input kind or emit kind, or <code>-</code> as its path, it is a usage error. Before
+compiling with <code>mir</code>, or whenever a receipt is requested, <code>ocorec</code> refuses
+paths that would let the output, kept assembly or receipt replace an input,
+the running compiler, a native map or a selected tool, or let the receipt
+replace an output (exit 1). These checks run before the old native map is
+removed. It then deletes the old output, kept assembly and receipt, so a
+refusal cannot leave an earlier artifact behind; a removal that fails for any
+reason other than a missing file stops the compile (exit 1). The
+receipt is <code>ocore-native-route-receipt-v1</code>: one line of compact JSON with a
+fixed field order and no paths or timestamps, so the same input and compiler
+give the same bytes. It is written after the artifact exists, or with
+<code>admitted: false</code> when the route refuses the module; a failure that is not a
+refusal (an assembler error, say) writes none. Its fields, in order:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>format</code>, <code>scope</code></td>
+<td><code>ocore-native-route-receipt-v1</code>; always <code>route attribution only; not semantic evidence</code>.</td>
+</tr>
+<tr>
+<td><code>route</code></td>
+<td><code>mir</code> or <code>native-emitter</code>.</td>
+</tr>
+<tr>
+<td><code>admitted</code>, <code>refusals</code></td>
+<td>Whether an artifact was produced; every refusal as <code>{code, detail, function, block, instruction}</code>, sorted as the audit sorts them.</td>
+</tr>
+<tr>
+<td><code>compiler_sha256</code></td>
+<td>SHA-256 of the running <code>ocorec</code> executable.</td>
+</tr>
+<tr>
+<td><code>lowering</code>, <code>profile</code>, <code>ledger_sha256</code></td>
+<td><code>ocore-native-mir-lowering-v1</code>, <code>pure-integer-v1</code> and the SHA-256 of the canonical ledger JSON on the <code>mir</code> route; null on the emitter route.</td>
+</tr>
+<tr>
+<td><code>input_kind</code>, <code>input_sha256</code></td>
+<td><code>native-ir</code> or <code>llvm-ir</code>, and the SHA-256 of the exact bytes given on the command line (for <code>llvm-ir</code>, the LLVM input, not the imported module).</td>
+</tr>
+<tr>
+<td><code>native_module_sha256</code>, <code>source_target</code></td>
+<td>SHA-256 of the module&#39;s canonical JSON, and its frontend <code>{triple, abi}</code>; null when the input is not a verified module.</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>The selected target.</td>
+</tr>
+<tr>
+<td><code>assembler_argv</code></td>
+<td>For <code>--emit obj</code>, the assembler arguments, <code>clang -target &lt;triple&gt; ... &lt;in&gt; -o &lt;out&gt;</code>, read from the command the driver runs; null for <code>--emit asm</code>.</td>
+</tr>
+<tr>
+<td><code>mir_document</code>, <code>mir_document_sha256</code></td>
+<td>The exact canonical <code>ocore-mir-v1</code> text the backend consumed, and its SHA-256.</td>
+</tr>
+<tr>
+<td><code>assembly_sha256</code>, <code>artifact_kind</code>, <code>artifact_sha256</code>, <code>artifact_bytes</code></td>
+<td>The assembly and the written <code>assembly</code> or <code>object</code> artifact.</td>
+</tr>
+<tr>
+<td><code>rules_used</code>, <code>rule_counts</code></td>
+<td>Ledger rules applied, in ledger order, and how often each was applied.</td>
+</tr>
+<tr>
+<td><code>declared_differences</code></td>
+<td><code>D1</code> to <code>D6</code>.</td>
+</tr>
+<tr>
+<td><code>sites</code></td>
+<td>One record per lowered parameter, instruction and terminator: <code>function</code> (MIR body), <code>native_function</code>, <code>native_block</code>, <code>anchor</code> (<code>{&quot;parameter&quot;: n}</code>, <code>{&quot;instruction&quot;: n}</code> or <code>&quot;terminator&quot;</code>), <code>construct</code> (such as <code>binary.u_div</code>), <code>rules</code>, <code>width</code>, <code>mir_block</code>, <code>mir_instruction</code>, and <code>guards</code>, each <code>{kind, mir_block, mir_instruction, guarded_value}</code> with <code>kind</code> one of <code>zero_divisor</code>, <code>signed_overflow</code>, <code>count_mask</code>, <code>width_mask</code>, <code>i1_mask</code>, <code>sign_view</code>, <code>entry_mask</code> or <code>return_extension</code>.</td>
+</tr>
+<tr>
+<td><code>symbols</code></td>
+<td>One record per MIR function: <code>native_name</code>, <code>linkage</code>, <code>mir_function</code>, <code>qualified_name</code>, <code>link_symbol</code>, <code>binding</code> (<code>global</code> or <code>local</code>) and <code>source_abi</code> (the definition&#39;s source ABI witness, unread by the lowering; null for helpers).</td>
+</tr>
+<tr>
+<td><code>retained_without_code</code>, <code>dropped_call_target_constraints</code>, <code>guarded_divisions</code></td>
+<td>Retained intrinsic declarations that produce no code; call-target constraints dropped on admitted direct calls; divisions whose zero guard the static check matched.</td>
+</tr>
+</tbody></table>
+<p>On the emitter route <code>lowering</code>, <code>profile</code>, <code>ledger_sha256</code>, <code>mir_document</code>,
+<code>mir_document_sha256</code> and every field from <code>rules_used</code> on are null. Its
+compilation is unchanged; the assembly digest is recomputed by the same
+deterministic emitter, since that path does not return its text.</p>
+<p><strong>What this does and does not establish.</strong> A <code>mir</code> receipt attributes one
+artifact to this route: anyone can extract <code>mir_document</code>, check it with
+<code>ocorec --input-kind ocore-mir --check</code>, compile it through the plain MIR
+door, compare the assembly digest, and reassemble with <code>assembler_argv</code> to
+compare the object. That is route attribution, not semantic evidence. It does
+not show that the artifact computes what the NativeIR module computes, on any
+input or any machine; that needs execution against an independent oracle,
+which the route check below does for a declared corpus and for nothing
+else. The extracted document can also be compiled for
+another ISA through the plain door, and such an artifact has no receipt and is
+not MIR-routed NativeIR. The route does not qualify any runtime, compiler,
+ISA or <code>tools/ocore-runtime</code> requirement, and it is not a replacement for the
+default emitter.</p>
+<p><code>crates/ostadix-api/examples/ocore_native_interpret_vectors.rs</code> (not
+installed) runs a vector file through the retained reference interpreter
+(<code>native_interpret::evaluate_with_step_limit</code>, unchanged). Its input is
+<code>ocore-native-interpret-vectors-v1</code> (<code>max_steps</code> and <code>{function, args}</code> with
+decimal arguments) and its output <code>ocore-native-interpret-results-v1</code>, with
+the module file&#39;s SHA-256 and one outcome per vector: <code>value</code> with its exact
+bits in decimal, <code>void</code>, <code>trap</code> with cause <code>division_by_zero</code>,
+<code>explicit_trap</code> or <code>unreachable</code>, or <code>step_limit</code>. These are recognised only
+by the interpreter&#39;s own messages; any other interpreter error refuses the
+whole module (exit 1, no results). A results path naming the module or the
+vector file is refused (exit 1) before anything is removed. These are
+interpreter results, not native execution.</p>
+<p><strong>Route check.</strong> <code>scripts/check_ocore_native_mir_route.py</code> is the execution
+harness and the attestation checker of this route. Everything it expects is
+committed before a run: the corpus (<code>scripts/ocore_native_mir_corpus.py</code>) and
+the digest of its reference results, the trap markers, the mutant matrix and
+the tool pins, all under <code>tests/fixtures/ocore_native_mir_route/</code>. For each
+corpus module and ISA it does this:</p>
+<ul>
+<li>It compiles the module by both routes.</li>
+<li>It replays the <code>mir</code> receipt without the route&#39;s help: the document through
+the plain MIR door, its own assembler command, a byte comparison of the
+object.</li>
+<li>It links each object into a freestanding carrier and checks that the
+executable holds exactly that object&#39;s code.</li>
+<li>It executes the carrier and compares every result with a Python reference
+(<code>scripts/ocore_native_mir_reference.py</code>), which shares no code with the
+compiler. The interpreter is compared with the same reference and never
+supplies an expected value.</li>
+</ul>
+<p>x86-64 executables run natively. AArch64 and RV64 executables run under
+user-mode emulation, which is not hardware. The check also runs declared
+mutants of the lowered documents, refusal and wrong-target controls, and one
+module that is not part of the corpus: a function of over 1 MiB of code
+whose branches carry phi moves on both sides across that distance. It fails
+the check unless its RV64 object holds far jumps in both directions.</p>
+<p>Its exit status is 0 only when every gate holds with the pinned tools; 1 for
+a failure; 31 when attestation fails closed, which is also the exit
+<code>--corrupt-reference</code> must end with; 2 for wrong usage. <code>--unpinned-tools</code>
+declares a regression check with other tools, as CI does with the compiler it
+builds: such a run is never evidence and ends with 30 where a pinned run
+would pass, never with 0. <code>--self-test</code> runs the bypass controls, each with
+its declared outcome: a wrong artifact is refused for its own reason, and a
+file swapped in after a check is never read.</p>
+<p>A green run trusts what the script&#39;s header lists under &quot;Execution boundary&quot;.
+Inside the boundary, each tool and each executable under test is used only
+through the descriptor it was checked through, so a tool whose path is
+repointed, replaced or renamed after it was hashed is never executed or makes
+the run red. A tool that the user of the run could write is also held under a
+kernel read lease, from before it is hashed until the process ends. The
+kernel marks that lease broken before it lets anyone open the file for
+writing, a broken lease makes the run red, and a tool that cannot be leased
+is refused. That is what the check detects, and it holds against mistakes.
+It does not hold against a process of the run&#39;s own user that sets out to
+deceive the check. The third review made a full run green with every lease
+whole: it served a tool from a filesystem of its own, which gave the kernel
+other bytes to execute than it gave the check to hash. Such a process is
+outside the boundary. So are the check&#39;s own scripts and the Python that
+runs them, the shared libraries the tools load, the kernel, a process with
+privileges that the user of the run lacks, and the load of the LLVM library
+inside the import.</p>
+<p>Retained runs are directories named <code>evidence/ocore-native-mir-route-DATE/</code>.
+Each has a README that says what the run establishes and what it does not.
+A run covers this corpus on x86-64, AArch64 and RV64 only. i686 and ARMv7
+are unmet. It compares each ISA with the reference and does not compare the
+ISAs with each other pairwise. The corpus and the reference are this
+project&#39;s own, so agreement shows the route computes what they say, not that
+they say what LLVM IR means.</p>
 <h3>Imported native instruction correspondence</h3>
 <p><code>ocorec --native-map PATH</code> writes a strict <code>ocore-native-artifact-map-v1</code>
 sidecar for imported native IR or LLVM IR with assembly/object emission:</p>
