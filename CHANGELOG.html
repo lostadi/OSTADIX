@@ -6,6 +6,13 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>The O wire writers now refuse a frame larger than the 128 MiB cap the
+readers already enforce. Rust <code>write_frame</code> and the Python shim&#39;s
+<code>write_wire_message</code> used to send it anyway, so the peer rejected the length
+and the backend died; now the sender reports the error and writes nothing.
+C17 already checked on write. A parity test fails if the Rust, C17 and both
+Python copies of the cap disagree, or if the two <code>o_shim_common.py</code> copies
+diverge.</li>
 <li>Parsing an O source no longer takes time that grows with the square of its
 length. One long word, or a line that repeats a tag followed by <code>{</code>, used to
 be read again from each of its bytes. An optimised build needed 0.89 s to

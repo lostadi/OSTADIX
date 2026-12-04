@@ -297,6 +297,10 @@ _WIRE_LOCK = _threading.Lock()
 def write_wire_message(message, stream=None):
     stream = _stream_or_default(stream, "stdout")
     payload = cbor_encode(message)
+    # the reader on the other end refuses anything past MAX_FRAME_LEN, so a
+    # larger frame can only kill the peer; refuse it before any byte goes out.
+    if len(payload) > MAX_FRAME_LEN:
+        raise ValueError(f"O wire frame length {len(payload)} exceeds maximum {MAX_FRAME_LEN}")
     with _WIRE_LOCK:
         stream.write(len(payload).to_bytes(4, "big"))
         stream.write(payload)
