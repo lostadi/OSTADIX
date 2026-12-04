@@ -210,13 +210,23 @@ def rewrite_instruction(line, out):
     out.extend(swap)
 
 
+# GCC 16 quotes every symbol in Intel syntax ("name"), so a symbol can never
+# be read as a register; GCC 15 does not. Labels and .type names may be
+# either form and are compared without the quotes.
+LABEL = re.compile(r'^("(?:[^"\\]|\\.)+"|[A-Za-z_.$][\w.$@]*):\s*$')
+
+
+def unquote(name):
+    return name[1:-1] if len(name) >= 2 and name[0] == name[-1] == '"' else name
+
+
 def rewrite(text):
     lines = text.splitlines()
     functions = set()
     for line in lines:
         match = re.match(r"\s*\.type\s+([^,\s]+)\s*,\s*@function", line)
         if match:
-            functions.add(match.group(1))
+            functions.add(unquote(match.group(1)))
     out = ["\t.bundle_align_mode 5"]
     intel = False
     current, previous, stack = ".text", ".text", []
@@ -253,9 +263,9 @@ def rewrite(text):
         if not stripped or stripped.startswith("#") or stripped.startswith("/"):
             out.append(line)
             continue
-        label = re.match(r"^([A-Za-z_.$][\w.$@]*):\s*$", stripped)
+        label = LABEL.match(stripped)
         if label:
-            if label.group(1) in functions:
+            if unquote(label.group(1)) in functions:
                 out.append("\t.p2align 5")
             out.append(line)
             continue

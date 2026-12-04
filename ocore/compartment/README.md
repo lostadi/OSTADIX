@@ -115,6 +115,16 @@ growth, and halt.
   2.02–2.10 s), but that run is dominated by the 2-second sleep, so it is
   not a throughput benchmark.
 
+**GCC 16 quotes every symbol name** in Intel syntax (`"fb_num":`,
+`call "fb_num"`), so a symbol can never be read as a register name; GCC
+15 does not. The rewriter first missed quoted function labels, so those
+entries were not bundle-aligned. A call through a function pointer, rounded
+down to a bundle start, then landed in the code before the function. The
+verifier correctly passed that image, because a wrong target inside the
+region is still confined. The confined boot ran into the heap and faulted
+inside the region. Quoted labels are now handled, and `test/test_rewrite.py`,
+run by gate C0, checks both forms.
+
 One compiler flag was added for this: `-fno-ipa-ra`. Without it, GCC's
 interprocedural register allocation assumes a callee leaves r11 alone. The
 rewritten return uses r11, so a value kept there across a call was lost
