@@ -1,0 +1,241 @@
+<h1>OKernel Slots: Foreign Kernels, Virtual Hardware and Personalities</h1>
+<p>Status: <strong>design, not implemented.</strong> Nothing here is claimed until a milestone
+below has its own executable evidence. This document records the owner&#39;s
+direction of 2026-12-04 and turns it into dependency-ordered work. It amends
+<a href="ODOMAIN_PLAN.md"><code>ODOMAIN_PLAN.md</code></a> by adding a new <em>slot mode</em>; it does not
+silently change that plan&#39;s existing gates.</p>
+<h2>1. Direction</h2>
+<p>OKernel is an orchestrating kernel that grows by absorbing parts of other
+kernels instead of reimplementing them:</p>
+<ul>
+<li><strong>Slots, not reimplementation.</strong> O-core implements only the interface a
+foreign component expects (a <em>slot</em>). The component itself — a whole Linux
+kernel, a Linux driver set, another kernel&#39;s subsystem — runs as shipped.</li>
+<li><strong>Shared privilege is acceptable.</strong> Slotted components may run at O-core&#39;s
+privilege, in kernel space. Containment below O-core is not a goal in
+itself. O-core&#39;s job is to load, wire, observe, replace and remove them, and
+to bring anything it chooses into its own space.</li>
+<li><strong>Virtual, not emulated.</strong> Hardware is virtualized the way memory is: a
+kernel sees a <em>virtual</em> device that O-core maps onto real hardware (or onto
+a slice of it, or onto another kernel&#39;s driver), just as a virtual address
+maps onto a real frame. Nothing executes through an instruction-set
+emulator. Instruction emulation (QEMU TCG) is retired from the system.</li>
+<li><strong>Personalities.</strong> Each process or instance speaks the ABI it was built for
+(native O, Linux, Plan 9/9P, …); O-core switches personality per caller.</li>
+<li><strong>omerge</strong> builds anything from source with fully written-out per-machine
+CPU flags, and also ingests binary packages such as Debian <code>.deb</code>s.</li>
+</ul>
+<p>Terms used below:</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>slot</td>
+<td>The O-core-implemented interface a foreign component binds to</td>
+</tr>
+<tr>
+<td>instance</td>
+<td>One loaded copy of a slotted component, e.g. one Linux kernel</td>
+</tr>
+<tr>
+<td>generation</td>
+<td>A monotonically numbered identity for an instance; stale generations are refused</td>
+</tr>
+<tr>
+<td>virtual device</td>
+<td>A device O-core presents to an instance; backed by real hardware, a slice of it, or another instance&#39;s driver</td>
+</tr>
+<tr>
+<td>backend</td>
+<td>The instance (or O-core) that owns the real hardware behind a virtual device</td>
+</tr>
+</tbody></table>
+<h2>2. The Linux slot</h2>
+<p>Linux drivers are written against Linux&#39;s internal kernel interfaces, which
+change every release; they are not an ABI. A slot therefore hosts <strong>Linux
+itself</strong> rather than imitating its internals:</p>
+<ul>
+<li><strong>Mechanism.</strong> An <code>okernel</code> architecture port of Linux, in the style of the
+Linux Kernel Library (LKL): unmodified Linux core, drivers and subsystems,
+built against a small arch layer whose only job is to obtain memory,
+threads, interrupts, timers and DMA mappings from O-core. That arch layer is
+the slot. Everything above it is genuine Linux.</li>
+<li><strong>Binary modules.</strong> Linux <code>.ko</code> files load only into the exact build they
+were made for (vermagic and symbol CRCs). To load Debian&#39;s own modules, the
+slotted Linux is built from Debian&#39;s kernel source package with Debian&#39;s
+configuration, by omerge. The Debian 13 carrier&#39;s 6.12.118 modules (4230
+<code>.ko.xz</code>) are the first target set.</li>
+<li><strong>Syscalls without reimplementation.</strong> The Linux personality forwards Linux
+system calls from Linux-personality processes to a slotted Linux instance,
+which already implements them. O-core keeps only identity, scheduling and
+the per-process descriptor table (<code>linux_fd_table.oc</code>) on its side.</li>
+<li><strong>Several instances, several versions.</strong> Instances are independent: one
+Linux for storage, one for networking, one per GPU, or different Linux
+versions side by side when a driver needs an older or newer kernel.</li>
+</ul>
+<h2>3. Lifecycle, crashes and replacement</h2>
+<p>The generation-bound replacement already proven at small scale for
+personality services (Modes 25/26: withdraw generation, revoke, health-gate a
+replacement, publish, refuse stale calls) is the model for whole instances.</p>
+<ul>
+<li><strong>Catching failure.</strong> O-core owns the exception and interrupt tables, so a
+fault in an instance reaches O-core&#39;s handler first. Linux <code>panic()</code>/<code>BUG()</code>
+route through the arch port, which is O-core code. A watchdog (NMI-based on
+x86-64) catches hangs.</li>
+<li><strong>On failure.</strong> Freeze the instance, revoke its memory, interrupts and
+device bindings, reset its devices, and start a replacement. A <strong>warm
+spare</strong> (an instance already loaded and idle) makes the swap take
+milliseconds rather than a boot.</li>
+<li><strong>Cheap protection that keeps shared privilege.</strong> Each instance runs at full
+privilege but with its own memory view (separate page tables; protection
+keys where the CPU has them), so a wild write faults instead of corrupting
+O-core or another instance. The IOMMU confines each instance&#39;s DMA to its
+own devices. Neither costs the slot model anything; both turn most crashes
+into recoverable ones. They are enabled by default and may be relaxed per
+instance by policy when maximum speed matters more.</li>
+<li><strong>What a restart loses.</strong> State held only inside the crashed instance
+(connections, caches, driver state). Drivers re-probe. Processes are told
+through their personality (e.g. a reset connection) rather than killed.</li>
+</ul>
+<h2>4. Virtual hardware</h2>
+<ul>
+<li><strong>Front and back.</strong> An instance that owns a real device runs its real
+driver (the backend). Every other consumer sees a virtual device presented
+by O-core using a standard paravirtual interface Linux already drives
+(virtio net/blk/gpu/input/sound, vsock). Because front and back share one
+address space, O-core can pass buffers by reference instead of copying.</li>
+<li><strong>What this buys.</strong> A backend instance can crash and be replaced while
+consumers&#39; virtual devices stay up (traffic pauses, then continues). One
+physical device can serve many instances. Capacity can be overcommitted the
+way memory is. An instance can be paused, snapshotted or moved, because
+O-core holds its virtual devices&#39; state.</li>
+<li><strong>Limits.</strong> Throughput cannot be overcommitted: simultaneous peak demand is
+shared. Memory overcommit needs backing (compression, swap, identical-page
+merging). Each virtual hop costs a little latency.</li>
+<li><strong>CPU and memory.</strong> Instances get virtual CPUs (O-core time-slices them onto
+real cores) and memory O-core may overcommit. On x86-64 the processor&#39;s
+virtualization extensions (VT-x with EPT) are used to give an instance its
+own physical-address view at native speed where that is cheaper than
+paravirtual paging. This is hardware-assisted address translation, not
+instruction emulation.</li>
+</ul>
+<h2>5. Heterogeneous GPUs in one machine</h2>
+<p>A single Linux kernel can load only one version of NVIDIA&#39;s driver, and each
+driver branch drops older GPU generations, so dissimilar NVIDIA cards often
+cannot all be driven from one kernel. With slots:</p>
+<ul>
+<li>each GPU is bound to its <strong>own Linux instance</strong>, built from a Linux version
+that the matching driver branch supports, with that branch&#39;s module loaded;</li>
+<li>the IOMMU confines each GPU&#39;s DMA to its instance; each GPU must sit in its
+own IOMMU group (on this development PC the GTX 1070 is alone in group 44
+with its HDMI audio function, and the IOMMU is active);</li>
+<li>O-core presents each GPU&#39;s work to consumers as a virtual GPU (or hands a
+consumer the whole device), and display output follows whichever instance
+owns the connector.</li>
+</ul>
+<p>This gives several incompatible GPUs useful work in one machine. It does not
+make them cooperate as one GPU (no SLI/NVLink pooling); work is placed per
+GPU. Gate: two GPUs needing different NVIDIA driver branches each run a
+compute job concurrently in separate instances on one machine.</p>
+<h2>6. omerge and binary packages</h2>
+<ul>
+<li>Source builds through Portage overlays/profiles/eclasses (an <code>ocore</code> eclass
+for <code>ocorec</code>; per-machine profiles with fully written-out <code>-march</code>,
+<code>CPU_FLAGS_*</code> and Rust <code>target-cpu</code>; receipts from the capture worker).</li>
+<li>Binary ingestion: a <code>.deb</code> importer built on the verified path already in
+<code>scripts/build_okernel_debian_carrier.py</code> (signed <code>InRelease</code> against a
+pinned keyring, per-package SHA-256, <code>dpkg-deb</code> extraction into merged
+<code>/usr</code>, no maintainer scripts). Each imported package records its <code>.deb</code>
+hash and the signed release it came from. User programs run under the Linux
+personality; kernel modules load into a matching Linux slot instance.</li>
+</ul>
+<h2>7. Retiring QEMU</h2>
+<p>QEMU appears in about 250 files: the live ISO&#39;s unified console (an AArch64
+monitor under QEMU TCG on the X12), the Plan 9 gates, smoke scripts and their
+evidence. Deleting it in one pass would break every working boot and test.
+Each QEMU-based function is retired only when its native replacement passes
+the same acceptance gate:</p>
+<ol>
+<li><strong>Native x86-64 O-core on the X12.</strong> The monitor stops being an AArch64
+guest under TCG and boots natively from the ISO (the x86-64 UEFI build and
+Modes 25/26 exist today as the starting point).</li>
+<li><strong>Linux slot instance</strong> replaces the Linux guest under QEMU; the unified
+console talks to it through the Linux personality and virtual devices.</li>
+<li><strong>Plan 9</strong> moves to the 9P personality plus a slotted or native 9front
+component; the QEMU Plan 9 gates are kept until the replacement passes them.</li>
+<li><strong>Remove QEMU from the runtime</strong>, the frozen runtime and the ISO.</li>
+<li><strong>Testing.</strong> Booting a kernel needs a machine. Until physical-hardware runs
+are automated, QEMU/KVM may remain as an external <em>test bench</em> that boots
+the native O-core image the way a lab instrument would; it is never part of
+the shipped system. Removing it from testing as well is a separate owner
+decision.</li>
+</ol>
+<h2>8. Milestones and acceptance gates</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Milestone</th>
+<th>Gate</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>S0</td>
+<td>This design accepted into the plan</td>
+<td>Owner review</td>
+</tr>
+<tr>
+<td>S1</td>
+<td>Native x86-64 O-core boots from the X12 ISO with serial console</td>
+<td>Physical X12 boot log, no QEMU in the image</td>
+</tr>
+<tr>
+<td>S2</td>
+<td>Linux <code>okernel</code> arch port (LKL-style) builds from pinned Linux source</td>
+<td>Reproducible build receipt via omerge</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>One Linux instance runs inside O-core</td>
+<td>Instance boots, answers a forwarded <code>uname</code>/<code>write</code> from a Linux-personality process</td>
+</tr>
+<tr>
+<td>S4</td>
+<td>Crash and replace</td>
+<td>Injected panic: generation N revoked, N+1 serves the same process; warm-spare swap time recorded</td>
+</tr>
+<tr>
+<td>S5</td>
+<td>Virtual devices</td>
+<td>virtio-net/blk front ends in one instance backed by another instance&#39;s real driver; backend restart without consumer failure</td>
+</tr>
+<tr>
+<td>S6</td>
+<td>Debian modules</td>
+<td>Instance built from Debian&#39;s 6.12.118 source/config loads Debian&#39;s own <code>.ko</code> set for X12 hardware</td>
+</tr>
+<tr>
+<td>S7</td>
+<td>Heterogeneous GPUs</td>
+<td>Two GPUs needing different NVIDIA branches run concurrently in separate instances</td>
+</tr>
+<tr>
+<td>S8</td>
+<td>omerge <code>.deb</code> import</td>
+<td>A Debian package installs with receipt and runs under the Linux personality</td>
+</tr>
+<tr>
+<td>S9</td>
+<td>QEMU removed from the shipped system</td>
+<td>ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively</td>
+</tr>
+</tbody></table>
+<h2>9. Non-claims</h2>
+<p>This document implements nothing. It does not claim Linux ABI completeness,
+driver compatibility for any specific device, GPU pooling, physical-hardware
+qualification, or that shared-privilege instances are isolated from each
+other beyond the memory-view and IOMMU controls listed above.</p>

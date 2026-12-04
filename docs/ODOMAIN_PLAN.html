@@ -22,6 +22,12 @@ requester-local route selection, and replicated global facts is recorded in
 <a href="LOCAL_AUTHORITY_ROUTING_AMENDMENT.md"><code>LOCAL_AUTHORITY_ROUTING_AMENDMENT.md</code></a>.
 That clarification does not alter the sealed contracts and is not an
 implementation or evidence claim.</p>
+<p>The owner&#39;s 2026-12-04 direction adds a <em>slot mode</em> in which foreign kernels
+and drivers (first a Linux instance built as an <code>okernel</code> architecture port)
+run inside O-core&#39;s space, hardware is virtualized rather than emulated, and
+QEMU is retired from the shipped system. It is specified, with its own gates,
+in <a href="OKERNEL_SLOTS.md"><code>OKERNEL_SLOTS.md</code></a>. The containment-first gates below
+remain in force for the personality-service path; slot mode is additive.</p>
 <h2>1. Scope and terminology</h2>
 <p>O-core remains the small privileged mechanism layer. It owns CPU entry,
 interrupts, memory protection, scheduling, IPC, capability validation, timers,

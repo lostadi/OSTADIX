@@ -27,6 +27,13 @@ requester-local route selection, and replicated global facts is recorded in
 That clarification does not alter the sealed contracts and is not an
 implementation or evidence claim.
 
+The owner's 2026-12-04 direction adds a *slot mode* in which foreign kernels
+and drivers (first a Linux instance built as an `okernel` architecture port)
+run inside O-core's space, hardware is virtualized rather than emulated, and
+QEMU is retired from the shipped system. It is specified, with its own gates,
+in [`OKERNEL_SLOTS.md`](OKERNEL_SLOTS.md). The containment-first gates below
+remain in force for the personality-service path; slot mode is additive.
+
 ## 1. Scope and terminology
 
 O-core remains the small privileged mechanism layer. It owns CPU entry,
