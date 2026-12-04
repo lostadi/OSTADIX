@@ -1,0 +1,14 @@
+module hello;
+
+fn fib(n: u64) -> u64 {
+    if n < 2 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+@export
+@no_mangle
+pub fn ocore_main() -> u64 {
+    return fib(10) - 13;
+}

@@ -41,21 +41,39 @@ changing ownership to other users will not install this way.</p>
 (i7-6800K, broadwell) on 2026-12-04 with stage3 20261129T170102Z and
 Portage 3.0.83:</p>
 <ul>
-<li><strong>O0</strong> verified Gentoo root runs real <code>emerge</code> unprivileged;</li>
-<li><strong>O1</strong> profile <code>-march=broadwell</code> with 113 explicit flags and 18
-CPU_FLAGS_X86, no <code>native</code>;</li>
-<li><strong>O2</strong> GNU hello builds; 83 of 83 compile commands in the build log carry
-<code>-march=broadwell</code>; the binary runs;</li>
-<li><strong>O3</strong> ripgrep builds with <code>dev-lang/rust-bin</code>; with Cargo&#39;s verbose log on,
+<li><p><strong>O0</strong> verified Gentoo root runs real <code>emerge</code> unprivileged;</p>
+</li>
+<li><p><strong>O1</strong> profile <code>-march=broadwell</code> with 113 explicit flags and 18
+CPU_FLAGS_X86, no <code>native</code>;</p>
+</li>
+<li><p><strong>O2</strong> GNU hello builds; 83 of 83 compile commands in the build log carry
+<code>-march=broadwell</code>; the binary runs;</p>
+</li>
+<li><p><strong>O3</strong> ripgrep builds with <code>dev-lang/rust-bin</code>; with Cargo&#39;s verbose log on,
 43 of 43 crate compiles carry <code>-C target-cpu=broadwell</code> (the 11 build
-scripts, which run on the build machine, correctly do not); <code>rg</code> runs.</li>
+scripts, which run on the build machine, correctly do not); <code>rg</code> runs.</p>
+</li>
+<li><p><strong>O4</strong> <code>dev-ostadix/ocorec</code> builds <code>ocorec</code> inside the root from the
+public Ostadix repository (master at <code>043c64e1</code>); <code>dev-ostadix/hello-ocore</code>
+compiles an <code>.oc</code> source through <code>ocore.eclass</code>, links it with a three-
+instruction start-up stub into a static Linux executable, and its
+<code>src_test</code> and the gate both see exit status 42.</p>
+</li>
 </ul>
+<h2>Ostadix overlay</h2>
+<p><code>tools/omerge/overlay</code> is bind-mounted read-only as the <code>ostadix</code> repository
+(<code>masters = gentoo</code>). It contains only Ostadix&#39;s own files: <code>ocore.eclass</code>
+and <code>dev-ostadix/*</code> ebuilds. Gentoo eclasses (<code>cargo</code>, <code>git-r3</code>, <code>edo</code>,
+<code>toolchain-funcs</code>, ...) are inherited from the fetched Gentoo tree, never
+copied. <code>ocore.eclass</code> takes <code>ocorec --emit asm</code> and assembles it with GNU
+<code>as</code>, because <code>ocorec</code>&#39;s own object path needs clang, which would otherwise
+have to be built from source; the two assemblers may pick different,
+equivalent encodings. <code>ocorec</code> has no per-CPU tuning option yet, so the
+machine profile reaches only the C and assembly parts of O-core packages.</p>
 <p>Unprivileged unpacking needs <code>TAR_OPTIONS=--no-same-owner</code>, which omerge
 sets, because GNU tar running as uid 0 otherwise tries to restore archive
 owners that do not exist in a one-uid namespace.</p>
-<p>Planned: <strong>O4</strong> an O-core (<code>.oc</code>) package through an
-<code>ocore</code> eclass in an Ostadix overlay that inherits the fetched Gentoo
-eclasses rather than copying them; <strong>O5</strong> Debian <code>.deb</code> import using the
+<p>Planned: per-CPU tuning in <code>ocorec</code>; <strong>O5</strong> Debian <code>.deb</code> import using the
 signed-index verification from <code>scripts/okernel_fetch_sources.py</code>, no
 maintainer scripts; later, the source-capture hook and the bridge from
 Portage&#39;s package database to <code>ocore.package/v1</code> objects.</p>

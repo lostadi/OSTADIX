@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# omerge gates O0-O3 on this machine:
+# omerge gates O0-O4 on this machine:
 #   O0 a verified Gentoo root runs real emerge unprivileged
 #   O1 a fully written-out machine profile (no "native") is generated
 #   O2 a C package builds and every compile command carries that profile
 #   O3 a Rust package builds and every crate compile carries target-cpu
+#   O4 ocorec builds in the root and an O-core package builds through the eclass
 # Usage: run-gate.sh OMERGE_HOME
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -43,4 +44,13 @@ if [[ "$total" -lt 1 || "$total" != "$tuned" ]]; then
 fi
 bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/rg --version >/dev/null
 echo "O3 PASS: $total of $total crate compiles carry target-cpu=$CPU; rg runs"
-echo "omerge gates O0-O3: PASS"
+
+# O4: ocorec is built inside the root from the Ostadix repository, then an
+# O-core package is built through the ocore eclass, tested and run.
+FEATURES=test "${OMERGE[@]}" --quiet-build --oneshot dev-ostadix/hello-ocore
+status=0
+bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/hello-ocore || status=$?
+[[ $status -eq 42 ]] || { echo "O4 FAIL: hello-ocore exited $status, expected 42" >&2; exit 1; }
+[[ -x "$ROOT/usr/bin/ocorec" ]] || { echo "O4 FAIL: no ocorec in the root" >&2; exit 1; }
+echo "O4 PASS: ocorec built in the root; O-core package built, tested and run (exit 42)"
+echo "omerge gates O0-O4: PASS"

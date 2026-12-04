@@ -51,5 +51,26 @@ class Pins(unittest.TestCase):
         self.assertIn('PORTAGE_USERNAME="root"', omerge.UNPRIVILEGED_CONF)
 
 
+class Overlay(unittest.TestCase):
+    overlay = ROOT / "tools/omerge/overlay"
+
+    def test_layout_inherits_gentoo_rather_than_copying(self):
+        layout = (self.overlay / "metadata/layout.conf").read_text()
+        self.assertIn("masters = gentoo", layout)
+        self.assertEqual((self.overlay / "profiles/repo_name").read_text().strip(), "ostadix")
+        self.assertEqual(sorted(p.name for p in (self.overlay / "eclass").iterdir()), ["ocore.eclass"])
+
+    def test_only_ostadix_category(self):
+        categories = sorted(p.name for p in self.overlay.iterdir()
+                            if p.is_dir() and p.name not in ("eclass", "metadata", "profiles"))
+        self.assertEqual(categories, ["dev-ostadix"])
+        for ebuild in self.overlay.glob("dev-ostadix/*/*.ebuild"):
+            self.assertIn("LGPL-2.1", ebuild.read_text())
+
+    def test_omerge_mounts_this_overlay(self):
+        self.assertEqual(omerge.OVERLAY, self.overlay.resolve())
+        self.assertEqual(omerge.OVERLAY_MOUNT, "/var/db/repos/ostadix")
+
+
 if __name__ == "__main__":
     unittest.main()

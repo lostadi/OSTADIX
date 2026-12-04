@@ -54,6 +54,10 @@ source /etc/portage/omerge-machine.conf
 """
 
 
+OVERLAY = Path(__file__).resolve().parent / "overlay"
+OVERLAY_MOUNT = "/var/db/repos/ostadix"
+
+
 def home() -> Path:
     return Path(os.environ.get("OMERGE_HOME", Path.home() / ".local/share/omerge")).resolve()
 
@@ -100,6 +104,7 @@ def bwrap(args: list[str]) -> int:
     cmd = ["bwrap", "--unshare-user", "--uid", "0", "--gid", "0", "--die-with-parent",
            "--bind", str(root()), "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
            "--ro-bind", str(resolv), "/etc/resolv.conf",
+           "--ro-bind", str(OVERLAY), OVERLAY_MOUNT,
            "--setenv", "PATH", "/usr/sbin:/usr/bin:/sbin:/bin", "--setenv", "HOME", "/root",
            "--setenv", "LC_ALL", "C.UTF-8", "--setenv", "TAR_OPTIONS", "--no-same-owner", "--setenv", "TERM", os.environ.get("TERM", "dumb"),
            "--chdir", "/", "--", *args]
@@ -144,6 +149,21 @@ def setup() -> None:
     staging.rename(root())
     log(f"Gentoo root ready at {root()}")
     profile()
+
+
+def ensure_overlay() -> None:
+    """Register the in-repository Ostadix overlay (bind-mounted read-only)."""
+    etc = root() / "etc/portage"
+    (etc / "repos.conf").mkdir(exist_ok=True)
+    (etc / "repos.conf/ostadix.conf").write_text(
+        f"[ostadix]\nlocation = {OVERLAY_MOUNT}\nmasters = gentoo\nauto-sync = no\n")
+    keywords = etc / "package.accept_keywords"
+    if keywords.is_file():
+        raise SystemExit(f"omerge: {keywords} is a file; omerge expects a directory")
+    keywords.mkdir(exist_ok=True)
+    # Ostadix's own packages track the repository head and are unkeyworded.
+    (keywords / "ostadix").write_text("dev-ostadix/* ** ~amd64\n")
+    (root() / OVERLAY_MOUNT.lstrip("/")).mkdir(parents=True, exist_ok=True)
 
 
 def resolve_native_flags() -> list[str]:
@@ -242,6 +262,7 @@ def main(argv: list[str]) -> int:
         return 0
     if not (root() / "usr/bin/emerge").exists():
         raise SystemExit(f"omerge: no Gentoo root at {root()}; run `omerge setup` first")
+    ensure_overlay()
     if argv[0] == "profile":
         profile()
         return 0

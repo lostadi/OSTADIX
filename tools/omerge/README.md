@@ -59,13 +59,29 @@ Portage 3.0.83:
   43 of 43 crate compiles carry `-C target-cpu=broadwell` (the 11 build
   scripts, which run on the build machine, correctly do not); `rg` runs.
 
+- **O4** `dev-ostadix/ocorec` builds `ocorec` inside the root from the
+  public Ostadix repository (master at `043c64e1`); `dev-ostadix/hello-ocore`
+  compiles an `.oc` source through `ocore.eclass`, links it with a three-
+  instruction start-up stub into a static Linux executable, and its
+  `src_test` and the gate both see exit status 42.
+
+## Ostadix overlay
+
+`tools/omerge/overlay` is bind-mounted read-only as the `ostadix` repository
+(`masters = gentoo`). It contains only Ostadix's own files: `ocore.eclass`
+and `dev-ostadix/*` ebuilds. Gentoo eclasses (`cargo`, `git-r3`, `edo`,
+`toolchain-funcs`, ...) are inherited from the fetched Gentoo tree, never
+copied. `ocore.eclass` takes `ocorec --emit asm` and assembles it with GNU
+`as`, because `ocorec`'s own object path needs clang, which would otherwise
+have to be built from source; the two assemblers may pick different,
+equivalent encodings. `ocorec` has no per-CPU tuning option yet, so the
+machine profile reaches only the C and assembly parts of O-core packages.
+
 Unprivileged unpacking needs `TAR_OPTIONS=--no-same-owner`, which omerge
 sets, because GNU tar running as uid 0 otherwise tries to restore archive
 owners that do not exist in a one-uid namespace.
 
-Planned: **O4** an O-core (`.oc`) package through an
-`ocore` eclass in an Ostadix overlay that inherits the fetched Gentoo
-eclasses rather than copying them; **O5** Debian `.deb` import using the
+Planned: per-CPU tuning in `ocorec`; **O5** Debian `.deb` import using the
 signed-index verification from `scripts/okernel_fetch_sources.py`, no
 maintainer scripts; later, the source-capture hook and the bridge from
 Portage's package database to `ocore.package/v1` objects.
