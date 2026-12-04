@@ -224,10 +224,18 @@ def inspect_owned_qemu(runtime, manifest, state, session, record, pane_pid, proc
     if int(status["PPid"]) != controller:
         raise ValueError("recorded QEMU is not the private controller's child")
     native = runtime / "tools/native/qemu-system-aarch64"
-    if (process / "exe").resolve(strict=True) != native:
-        raise ValueError("owned QEMU does not execute the frozen native engine")
     checked(native, manifest["inventory"]["tools/native/qemu-system-aarch64"])
     argv = (process / "cmdline").read_bytes().rstrip(b"\0").decode().split("\0")
+    executable = (process / "exe").resolve(strict=True)
+    if executable != native:
+        # The only other admitted form: the captured ELF interpreter starts the
+        # frozen engine against the captured library directory.
+        loader = executable
+        if (loader.parent != runtime / "tools/lib" or not loader.name.startswith("ld-")
+                or argv[:4] != [str(loader), "--library-path", str(runtime / "tools/lib"), str(native)]):
+            raise ValueError("owned QEMU does not execute the frozen native engine")
+        checked(loader, manifest["inventory"]["tools/lib/" + loader.name])
+        argv = argv[3:]
     kernel = session / "inputs/monitor.elf"
     if (Path(argv[0]) != native or "-kernel" not in argv
             or Path(argv[argv.index("-kernel") + 1]) != kernel

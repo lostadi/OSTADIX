@@ -207,6 +207,36 @@ class RuntimeOracleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside captured"):
                 module.inspect_owned_qemu(self.runtime, manifest, state, session, record, 10, proc)
 
+    def test_captured_loader_launch_form_is_admitted_only_exactly(self):
+        state, session, record, manifest, proc, process, library, interpreter = self.process_fixture()
+        native = self.runtime / "tools/native/qemu-system-aarch64"
+        loader = self.file("tools/lib/ld-linux-x86-64.so.2", self.elf(62) + b"captured loader")
+        manifest["inventory"]["tools/lib/ld-linux-x86-64.so.2"] = module.identity(loader)
+        manifest["host_elf_interpreters"] = {}
+        kernel = session / "inputs/monitor.elf"
+        (process / "exe").unlink()
+        (process / "exe").symlink_to(loader)
+        def cmdline(*prefix):
+            (process / "cmdline").write_bytes(b"\0".join(os.fsencode(x) for x in
+                (*prefix, native, "-smp", "1", "-kernel", kernel)) + b"\0")
+        (process / "maps").write_text("".join("1000-2000 r-xp 0 00:00 1 " + str(path) + "\n"
+                                              for path in (loader, native, library, kernel)))
+        with patch.dict(module.ADMITTED_RUNTIME_PROFILES, {record["inputs"]["monitor.elf"]["sha256"]: "fixture-profile"}):
+            cmdline(loader, "--library-path", self.runtime / "tools/lib")
+            result = module.inspect_owned_qemu(self.runtime, manifest, state, session, record, 10, proc)
+            self.assertEqual(result["argv"][0], str(native))
+            for prefix in ((loader, "--library-path", self.root),
+                           (loader, "--preload", self.runtime / "tools/lib"),
+                           (loader,)):
+                cmdline(*prefix)
+                with self.subTest(prefix=prefix), self.assertRaisesRegex(ValueError, "frozen native engine"):
+                    module.inspect_owned_qemu(self.runtime, manifest, state, session, record, 10, proc)
+            cmdline(loader, "--library-path", self.runtime / "tools/lib")
+            (process / "exe").unlink()
+            (process / "exe").symlink_to(interpreter)
+            with self.assertRaisesRegex(ValueError, "frozen native engine"):
+                module.inspect_owned_qemu(self.runtime, manifest, state, session, record, 10, proc)
+
     def test_declared_interpreter_must_really_be_mapped_and_parent_must_match(self):
         state, session, record, manifest, proc, process, _, interpreter = self.process_fixture()
         with patch.dict(module.ADMITTED_RUNTIME_PROFILES, {record["inputs"]["monitor.elf"]["sha256"]: "fixture-profile"}):
