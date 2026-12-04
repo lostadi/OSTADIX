@@ -94,6 +94,7 @@
     "mcp/ostadix_lang_mcp_server/README.md",
     "o_lang/README.md",
     "ocore/README.md",
+    "ocore/compartment/README.md",
     "ocore/guest/linux/README.md",
     "ocore/kernel/native-cluster/README.md",
     "ocore/kernel/native_idle/README.md",

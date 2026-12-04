@@ -1,7 +1,8 @@
 # OKernel Slots: Foreign Kernels, Virtual Hardware and Personalities
 
-Status: **design; one gate implemented.** Only S2-hosted (see
-`ocore/slots/lkl/README.md`) has executable evidence; nothing else here is
+Status: **design; two gates implemented.** Only S2-hosted (see
+`ocore/slots/lkl/README.md`) and C0 (see `ocore/compartment/README.md`) have
+executable evidence; nothing else here is
 claimed until its milestone has its own. This document records the owner's
 direction of 2026-12-04 and turns it into dependency-ordered work. It amends
 [`ODOMAIN_PLAN.md`](ODOMAIN_PLAN.md) by adding a new *slot mode*; it does not
@@ -91,13 +92,21 @@ replacement, publish, refuse stale calls) is the model for whole instances.
   device bindings, reset its devices, and start a replacement. A **warm
   spare** (an instance already loaded and idle) makes the swap take
   milliseconds rather than a boot.
-- **Cheap protection that keeps shared privilege.** Each instance runs at full
-  privilege but with its own memory view (separate page tables; protection
-  keys where the CPU has them), so a wild write faults instead of corrupting
-  O-core or another instance. The IOMMU confines each instance's DMA to its
-  own devices. Neither costs the slot model anything; both turn most crashes
-  into recoverable ones. They are enabled by default and may be relaxed per
-  instance by policy when maximum speed matters more.
+- **Containment: compiler-enforced compartments first.** Separate page
+  tables or protection keys alone do not contain code at full privilege:
+  such code can load its own page tables or rewrite its own key register,
+  so they stop only accidental stray writes. The owner's decision of
+  2026-12-04 is that instances omerge builds from source (the Linux library
+  instance first) are contained by a **compiler-enforced compartment**
+  (section 5a) instead of a virtualization boundary: every memory access,
+  return and indirect branch is masked into the instance's own 4 GiB region,
+  and an independent verifier checks the final machine code before load.
+  Crossing between an instance and O-core then costs about a function call,
+  where a VM exit costs about 0.7 us on the development PC. Code that only
+  exists as binaries (for example NVIDIA's closed driver for Pascal GPUs)
+  cannot be recompiled and is outside this mechanism. The IOMMU confines each
+  instance's DMA to its own devices; no CPU-side mechanism, compartment or
+  virtualization, can do that.
 - **What a restart loses.** State held only inside the crashed instance
   (connections, caches, driver state). Drivers re-probe. Processes are told
   through their personality (e.g. a reset connection) rather than killed.
@@ -123,6 +132,23 @@ replacement, publish, refuse stale calls) is the model for whole instances.
   own physical-address view at native speed where that is cheaper than
   paravirtual paging. This is hardware-assisted address translation, not
   instruction emulation.
+
+## 5a. Compiler-enforced compartments
+
+An instance's code is compiled to assembly, rewritten by
+`ocore/compartment/sfi_rewrite.py`, linked into a flat image, and admitted
+only if `ocore/compartment/sfi_verify.py` accepts the final machine code
+(scheme `sfi-x86_64-v1`). r15 holds the region base and is never written;
+r14 is written only through 32-bit operations, so `[r15+r14]` always lands
+in the region; rsp is re-masked after every explicit write; returns and
+indirect calls go through `and r14d,-32 ; lea r11,[r15+r14] ; jmp/call r11`
+inside one 32-byte bundle; privileged and system-call instructions are
+refused. The rewriter and the compiler are not trusted; the verifier and
+its decoder are. Gate C0 (`ocore/compartment/run-gate.sh`) is a deletion
+test: the same C code breaches the host five ways without the compartment
+and is contained in all five with it. Next: C1, the pinned LKL built
+through the compartment and passing the S2-hosted gate inside it, with host
+operations entered through verified gates.
 
 ## 5. Heterogeneous GPUs in one machine
 
@@ -191,6 +217,8 @@ the same acceptance gate:
 | S6 | Debian modules | A native instance runs Debian's own 6.12.118 kernel image and loads its unmodified `.ko` set for X12 hardware |
 | S7 | Heterogeneous GPUs | Two GPUs needing different NVIDIA branches run concurrently in separate instances |
 | S8 | omerge `.deb` import | A Debian package installs with receipt and runs under the Linux personality |
+| C0 | Compiler-enforced compartment | **Passed 2026-12-04** (`ocore/compartment/run-gate.sh`: control breaches 5 of 5, compartment contains 5 of 5 with identical results, verifier rejects the control and 6 of 6 tampered images) |
+| C1 | Linux library instance in a compartment | The pinned LKL, built through the rewriter and verified, passes the S2-hosted markers with host operations entered through gates |
 | S9 | QEMU removed from the shipped system | ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively |
 
 ## 9. Owner decisions
@@ -207,7 +235,10 @@ the same acceptance gate:
 
 ## 10. Non-claims
 
-Apart from the S2-hosted gate, this document implements nothing. It does not claim Linux ABI completeness,
+Apart from the S2-hosted and C0 gates, this document implements nothing. It does not claim Linux ABI completeness,
 driver compatibility for any specific device, GPU pooling, physical-hardware
 qualification, or that shared-privilege instances are isolated from each
-other beyond the memory-view and IOMMU controls listed above.
+other beyond the controls listed above. C0 shows containment of compiled C
+in a hosted process with objdump as the trusted decoder; it does not yet
+show a compartmented Linux, ring-0 operation, or containment of binary-only
+code.

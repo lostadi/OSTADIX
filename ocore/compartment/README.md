@@ -1,0 +1,82 @@
+# Compiler-enforced compartments (`sfi-x86_64-v1`)
+
+A compartment confines compiled code to its own 4 GiB region of a shared
+address space without a virtualization boundary. It is the containment
+mechanism for instances that omerge builds from source, starting with the
+Linux library instance (see `docs/OKERNEL_SLOTS.md`, section 5a). Crossing
+into or out of a compartment costs about a function call.
+
+## How it works
+
+| Piece | Role | Trusted? |
+|---|---|---|
+| `sfi_rewrite.py` | Rewrites Intel-syntax assembly from any compiler (GCC, ocorec) | no |
+| `sfi_verify.py` | Checks the final linked machine code | **yes** |
+| `compart.ld`, `gate.S` | Flat image layout; first bundle reserved for the exit gate | layout only |
+| `build.sh` | compile, rewrite, assemble, link, verify | no |
+| `test/host.c` | Reference loader: reserves the region, writes the exit gate, enters, contains faults | yes |
+
+The rules:
+- **Region base.** r15 holds the region base and is never written by
+  compartment code.
+- **Data accesses.** r14 is written only through 32-bit operations, so its
+  upper half is always zero. Every data access is therefore one of:
+  - `[r15+r14]`;
+  - rsp-relative with a small displacement;
+  - rip-relative inside the image.
+- **Stack pointer.** rsp is re-masked into the region in the same bundle as
+  every explicit write to it. `leave` is expanded so the mask happens first.
+- **Branches.** Returns and indirect calls and jumps all use
+  `and r14d,-32 ; lea r11,[r15+r14] ; call/jmp r11` within one 32-byte
+  bundle, so they can only reach bundle starts in the region.
+- **Layout.** Function entries are bundle-aligned and every call ends
+  exactly at a bundle end. No instruction or alignment padding straddles a
+  bundle boundary.
+- **Refused instructions:** privileged, system-call, segment-override and
+  implicit-memory instructions. String instructions are allowed only with
+  rsi and rdi masked in the same bundle.
+
+C sources are compiled with `-ffixed-r14 -ffixed-r15 -fno-jump-tables
+-mno-red-zone -mgeneral-regs-only -fcf-protection=none -fpie
+-fvisibility=hidden` (see `build.sh`).
+
+## Gate C0 — passed 2026-12-04 on the development PC (i7-6800K)
+
+`ocore/compartment/run-gate.sh WORK_DIR` is a deletion test:
+- **Control.** The same C code built without the compartment breaches the
+  host in all five ways tried:
+  - reading a host secret;
+  - writing host memory;
+  - bulk-writing host memory;
+  - overwriting its own return address to run host code;
+  - calling host code through a pointer.
+
+  The verifier rejects that image.
+- **Confined.** Built with the compartment, the image verifies and computes
+  the identical result. Every attack ends in a fault inside the compartment's
+  own region, at the region base plus the host address it aimed for. Host
+  memory stays intact and no host code runs.
+- **Tampering.** The verifier rejects six tampered copies of the verified
+  image:
+  - an unmasked load;
+  - an unaligned indirect branch;
+  - an unmasked indirect branch;
+  - a 64-bit write to r14;
+  - a system call;
+  - a write to r15.
+- **Cost.** A table-walking loop ran in 0.042 s unconfined and 0.046 s
+  confined.
+
+## Limits (version 1)
+
+- **Trusted decoder.** The verifier uses binutils `objdump` as its x86
+  decoder, so that decoder is trusted. A self-contained decoder in the
+  verifier is planned.
+- **Hosted only.** C0 runs in an ordinary Linux process, not at ring 0
+  inside O-core.
+- **No compartment-to-host calls yet.** Only the exit gate exists. C1 adds
+  verified gates for the Linux slot's host operations.
+- **Recompiled code only.** Binary-only code cannot be compartmented this
+  way.
+- **No DMA confinement.** A device's DMA is not confined by any CPU-side
+  mechanism; that needs the IOMMU.

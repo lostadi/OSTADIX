@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Rewrite x86-64 Intel-syntax assembly so it cannot leave its compartment.
+
+Compartment ABI (sfi-x86_64-v1):
+  r15  base of a 4 GiB-aligned region; never written by compartment code.
+  r14  address scratch; only ever written through 32-bit operations, so its
+       upper half is always zero and [r15+r14] is always inside the region.
+  r11  indirect-branch scratch (caller-saved, never an argument register).
+  Bundles are 32 bytes.  Every indirect branch target is a bundle start:
+  function entries are bundle-aligned and every call ends at a bundle end.
+
+Rewrites:
+  memory operand M (not rsp- or rip-based)  ->  lea r14d, M ; op [r15+r14]
+  explicit write to rsp                     ->  op ; mov esp, esp ; lea rsp, [r15+rsp]   (one bundle)
+  leave                                     ->  masked mov rsp, rbp ; pop rbp
+  string instructions                       ->  rsi/rdi masked in the same bundle
+  ret                                       ->  pop r11 ; mov r14d, r11d ; and r14d, -32 ; lea r11, [r15+r14] ; jmp r11
+  call/jmp through a register or memory     ->  target into r14d ; and r14d, -32 ; lea r11, [r15+r14] ; call/jmp r11
+  call                                      ->  padded to end exactly at a bundle end
+
+The rewriter is not trusted: sfi_verify.py checks the final machine code.
+Compile C with: -ffixed-r14 -ffixed-r15 -fno-jump-tables -mno-red-zone
+-mgeneral-regs-only -fcf-protection=none -fpie -fvisibility=hidden.
+"""
+import re
+import sys
+
+REG64 = {
+    "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp",
+    "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15",
+}
+REG32 = {
+    "rax": "eax", "rbx": "ebx", "rcx": "ecx", "rdx": "edx", "rsi": "esi",
+    "rdi": "edi", "rbp": "ebp", "rsp": "esp", "r8": "r8d", "r9": "r9d",
+    "r10": "r10d", "r11": "r11d", "r12": "r12d", "r13": "r13d",
+}
+RESERVED = re.compile(r"\b(r14|r15|r14d|r15d|r14w|r15w|r14b|r15b)\b")
+RSP_DEST = re.compile(r"^(rsp|esp|sp|spl)\b")
+MEM = re.compile(
+    r"(?:(?P<size>BYTE|WORD|DWORD|QWORD|TBYTE|XMMWORD|YMMWORD|ZMMWORD|FWORD) PTR )?"
+    r"(?P<seg>[cdefgs]s:)?(?P<disp>[^\s,\[\]]*)\[(?P<inner>[^\]]*)\]"
+)
+STRING_OPS = {
+    "movs": ("rsi", "rdi"), "cmps": ("rsi", "rdi"), "stos": ("rdi",),
+    "scas": ("rdi",), "lods": ("rsi",), "ins": ("rdi",), "outs": ("rsi",),
+}
+FORBIDDEN = {
+    "syscall", "sysenter", "sysexit", "sysret", "int", "into", "iret", "iretq",
+    "hlt", "cli", "sti", "in", "out", "ins", "outs", "lgdt", "lidt", "lldt",
+    "ltr", "sgdt", "sidt", "invlpg", "invpcid", "wrmsr", "rdmsr", "swapgs",
+    "wbinvd", "invd", "xsetbv", "clts", "lmsw", "enter", "xlat", "xlatb",
+    "pushf", "pushfq", "popf", "popfq", "xbegin", "xend", "xabort", "wrpkru",
+    "wrfsbase", "wrgsbase", "rdfsbase", "rdgsbase", "vmcall", "vmlaunch",
+    "vmresume", "vmxon", "vmxoff", "monitor", "mwait", "ud1",
+}
+PREFIXES = {"rep", "repe", "repz", "repne", "repnz", "lock", "notrack", "bnd"}
+
+
+class RewriteError(Exception):
+    pass
+
+
+def string_base(mnemonic):
+    for base in STRING_OPS:
+        if mnemonic.startswith(base) and mnemonic[len(base):] in ("", "b", "w", "d", "q"):
+            if base == "movs" and mnemonic == "movsd":
+                return base  # string form only when it has no operands (checked by caller)
+            return base
+    return None
+
+
+def is_rip_or_rsp(inner):
+    regs = re.findall(r"[a-z][a-z0-9]*", inner)
+    if "rip" in regs:
+        return True
+    terms = [t.strip() for t in re.split(r"[+-]", inner) if t.strip()]
+    plain = [t for t in terms if t in REG64]
+    scaled = [t for t in terms if "*" in t]
+    return plain == ["rsp"] and not scaled
+
+
+def masked_branch(kind, target_setup):
+    lines = list(target_setup)
+    if kind == "call":
+        lines += ["\t.p2align 5", "\t.bundle_lock", "\t.nops 21"]
+    else:
+        lines += ["\t.bundle_lock"]
+    lines += ["\tand\tr14d, -32", "\tlea\tr11, [r15+r14]", f"\t{kind}\tr11", "\t.bundle_unlock"]
+    return lines
+
+
+def rsp_masked(instruction):
+    return ["\t.bundle_lock", instruction, "\tmov\tesp, esp", "\tlea\trsp, [r15+rsp]", "\t.bundle_unlock"]
+
+
+def target_into_r14(operand):
+    operand = operand.strip()
+    if operand in REG32:
+        return [f"\tmov\tr14d, {REG32[operand]}"]
+    match = MEM.fullmatch(operand)
+    if match:
+        if match.group("seg"):
+            raise RewriteError(f"segment override in branch target: {operand}")
+        inner = match.group("disp") + "[" + match.group("inner") + "]"
+        if is_rip_or_rsp(match.group("inner")):
+            return [f"\tmov\tr14d, DWORD PTR {inner}"]
+        return [f"\tlea\tr14d, {inner}", "\tmov\tr14d, DWORD PTR [r15+r14]"]
+    raise RewriteError(f"unsupported indirect branch target: {operand}")
+
+
+def rewrite_instruction(line, out):
+    body = line.split("#", 1)[0].strip()
+    if not body:
+        out.append(line)
+        return
+    parts = body.split(None, 1)
+    mnemonic, operands = parts[0], (parts[1] if len(parts) > 1 else "")
+    prefix = ""
+    while mnemonic in PREFIXES:
+        prefix += mnemonic + " "
+        rest = operands.split(None, 1)
+        mnemonic, operands = rest[0], (rest[1] if len(rest) > 1 else "")
+    if mnemonic in FORBIDDEN:
+        raise RewriteError(f"forbidden instruction: {body}")
+    if RESERVED.search(operands):
+        raise RewriteError(f"compartment-reserved register used: {body}")
+    if re.search(r"\b[fg]s:", operands):
+        raise RewriteError(f"segment override: {body}")
+
+    sbase = string_base(mnemonic)
+    if sbase and not operands:
+        group = ["\t.bundle_lock"]
+        for reg in STRING_OPS[sbase]:
+            group += [f"\tmov\t{REG32[reg]}, {REG32[reg]}", f"\tlea\t{reg}, [r15+{reg}]"]
+        group += [f"\t{prefix}{mnemonic}", "\t.bundle_unlock"]
+        out.extend(group)
+        return
+
+    if mnemonic in ("ret", "retq"):
+        if operands:
+            raise RewriteError(f"ret with stack adjustment: {body}")
+        out.append("\tpop\tr11")
+        out.append("\tmov\tr14d, r11d")
+        out.extend(masked_branch("jmp", []))
+        return
+    if mnemonic in ("call", "callq", "jmp", "jmpq"):
+        kind = "call" if mnemonic.startswith("call") else "jmp"
+        target = operands.replace("@PLT", "").strip()
+        if MEM.search(target) or target in REG64:
+            out.extend(masked_branch(kind, target_into_r14(target)))
+            return
+        if target.startswith("*"):
+            raise RewriteError(f"unsupported branch: {body}")
+        if kind == "call":
+            out += ["\t.p2align 5", "\t.bundle_lock", "\t.nops 27", f"\tcall\t{target}", "\t.bundle_unlock"]
+        else:
+            out.append(f"\tjmp\t{target}")
+        return
+    if mnemonic == "leave":
+        out.extend(rsp_masked("\tmov\trsp, rbp"))
+        out.append("\tpop\trbp")
+        return
+    if mnemonic in ("pop",) and RSP_DEST.match(operands.strip()):
+        raise RewriteError(f"pop into rsp: {body}")
+
+    rewritten = operands
+    setup = []
+    if mnemonic not in ("lea", "nop", "nopw", "nopl"):
+        memories = list(MEM.finditer(operands))
+        if len(memories) > 1:
+            raise RewriteError(f"two memory operands: {body}")
+        for match in memories:
+            if match.group("seg"):
+                raise RewriteError(f"segment override: {body}")
+            if is_rip_or_rsp(match.group("inner")):
+                continue
+            address = match.group("disp") + "[" + match.group("inner") + "]"
+            setup.append(f"\tlea\tr14d, {address}")
+            size = (match.group("size") + " PTR ") if match.group("size") else ""
+            rewritten = operands[: match.start()] + f"{size}[r15+r14]" + operands[match.end():]
+    instruction = f"\t{prefix}{mnemonic}\t{rewritten}" if rewritten else f"\t{prefix}{mnemonic}"
+    out.extend(setup)
+    first = rewritten.split(",", 1)[0].strip() if rewritten else ""
+    writes_rsp = (
+        RSP_DEST.match(first)
+        and mnemonic not in ("push", "cmp", "test", "bt")
+        and "," in rewritten
+    ) or (mnemonic in ("xchg", "xadd", "cmpxchg") and re.search(r"\b(rsp|esp)\b", rewritten))
+    if writes_rsp:
+        if mnemonic in ("xchg", "xadd", "cmpxchg"):
+            raise RewriteError(f"exchange involving rsp: {body}")
+        out.extend(rsp_masked(instruction))
+    else:
+        out.append(instruction)
+
+
+def rewrite(text):
+    lines = text.splitlines()
+    functions = set()
+    for line in lines:
+        match = re.match(r"\s*\.type\s+([^,\s]+)\s*,\s*@function", line)
+        if match:
+            functions.add(match.group(1))
+    out = ["\t.bundle_align_mode 5"]
+    intel = False
+    in_text = True
+    for line in lines:
+        stripped = line.strip()
+        section = re.match(r"\.(text|data|bss|rodata)\b|\.section\s+([^,\s]+)", stripped)
+        if section:
+            name = section.group(2) or ("." + section.group(1))
+            in_text = name.startswith(".text")
+        # Alignment padding inside code may straddle a bundle boundary and so
+        # hide an unverified instruction stream; align code only to bundles.
+        if in_text and re.match(r"\.(p2align|balign|align)\b", stripped):
+            out.append("\t.p2align 5")
+            continue
+        if stripped.startswith(".intel_syntax"):
+            intel = True
+            out.append(line)
+            continue
+        if stripped.startswith(".att_syntax"):
+            raise RewriteError("AT&T syntax section; compile with -masm=intel")
+        if not stripped or stripped.startswith("#") or stripped.startswith("/"):
+            out.append(line)
+            continue
+        label = re.match(r"^([A-Za-z_.$][\w.$@]*):\s*$", stripped)
+        if label:
+            if label.group(1) in functions:
+                out.append("\t.p2align 5")
+            out.append(line)
+            continue
+        if stripped.startswith("."):
+            if re.match(r"\.(bundle_|code16|code32)", stripped):
+                raise RewriteError(f"directive not allowed in compartment code: {stripped}")
+            out.append(line)
+            continue
+        if not intel:
+            raise RewriteError("instructions before .intel_syntax; compile with -masm=intel")
+        rewrite_instruction(line, out)
+    return "\n".join(out) + "\n"
+
+
+def main(argv):
+    if len(argv) != 3:
+        print("usage: sfi_rewrite.py INPUT.s OUTPUT.s", file=sys.stderr)
+        return 2
+    with open(argv[1]) as handle:
+        source = handle.read()
+    try:
+        result = rewrite(source)
+    except RewriteError as error:
+        print(f"sfi_rewrite: {argv[1]}: {error}", file=sys.stderr)
+        return 1
+    with open(argv[2], "w") as handle:
+        handle.write(result)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
