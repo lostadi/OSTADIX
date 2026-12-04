@@ -3,8 +3,9 @@
 
 The new bundle needs an explicitly selected existing private state. It does not
 seed, migrate, install a launcher, change a head, or launch/stop any guest.
-Python>=3.10, its standard library, Bash/coreutils, tmux, the Linux kernel and
-recorded native ELF PT_INTERP remain host dependencies. QEMU's installed-module
+Python>=3.10, its standard library, Bash/coreutils, tmux and the Linux kernel
+remain host dependencies; QEMU starts through its captured ELF interpreter, so a
+carrier with a different glibc can run it. QEMU's installed-module
 fallback is not disabled by QEMU_MODULE_DIR: the captured modules/data cover the
 fixed qualified direct-kernel profile, not every arbitrary QEMU configuration.
 """
@@ -290,15 +291,24 @@ def run(args, output, evidence):
     # Relative wrapper paths permit relocation; no mutable checkout path is used.
     qemu = output / "tools/bin/qemu-system-aarch64"
     qemu.chmod(0o644)
+    # Start QEMU through the captured loader. The captured libc must run with
+    # the loader of the same glibc build; a carrier with an older system
+    # loader (Debian 13's glibc 2.41 beside captured 2.43) otherwise fails
+    # in pthread_create before QMP exists.
+    loader = repro.elf_interpreter(output / "tools/native/qemu-system-aarch64")
+    if not loader or not (output / "tools/lib" / Path(loader).name).is_file():
+        raise ValueError("captured QEMU closure lacks its ELF interpreter")
     qemu.write_text('''#!/bin/sh
 runtime=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P) || exit 1
-unset LD_PRELOAD
-export LD_LIBRARY_PATH="$runtime/tools/lib"
+unset LD_PRELOAD LD_LIBRARY_PATH
 export QEMU_MODULE_DIR="$runtime/tools/modules"
-exec "$runtime/tools/native/qemu-system-aarch64" -L "$runtime/tools/data" "$@"
-''')
+exec "$runtime/tools/lib/%s" --library-path "$runtime/tools/lib" \\
+    "$runtime/tools/native/qemu-system-aarch64" -L "$runtime/tools/data" "$@"
+''' % Path(loader).name)
     qemu.chmod(0o555)
     record["wrapper"] = repro.identity(qemu)
+    record["elf_interpreter"] = ("captured PT_INTERP " + loader + " copied to tools/lib and executed by the "
+                                 "wrapper with --library-path tools/lib; no host interpreter is used")
     checked_qemu = subprocess.run([str(qemu), "--version"], capture_output=True, text=True, timeout=20)
     evidence["frozen_qemu_version_check"] = {"exit_status": checked_qemu.returncode, "stdout": checked_qemu.stdout,
                                               "stderr": checked_qemu.stderr}
@@ -315,10 +325,11 @@ exec "$runtime/tools/native/qemu-system-aarch64" -L "$runtime/tools/data" "$@"
     evidence["external_host_dependencies"] = {name: repro.identity(Path(path).resolve()) for name, path in
                                              (("python", sys.executable), ("bash", "/bin/bash"), ("shell", "/bin/sh"),
                                               ("tmux", "/usr/bin/tmux"), ("ldd", "/usr/bin/ldd"))}
+    # The wrapper starts QEMU through the captured interpreter, so no host
+    # ELF interpreter remains a runtime dependency.
     evidence["host_elf_interpreters"] = {}
-    interpreter = repro.elf_interpreter(output / "tools/native/qemu-system-aarch64")
-    if interpreter:
-        evidence["host_elf_interpreters"][interpreter] = repro.identity(Path(interpreter))
+    evidence["captured_elf_interpreter"] = {"declared_pt_interp": loader,
+                                            "runtime_path": "tools/lib/" + Path(loader).name}
     evidence["qemu_resource_search"] = {"module_directory": "tools/modules", "data_directory": "tools/data",
         "scope": "all installed QEMU modules and their DSO closure plus /usr/share/qemu captured; fixed direct-kernel profile has no supplied UEFI firmware",
         "limitation": "QEMU_MODULE_DIR and -L prefer captured resources; compiled host fallback remains for absent names. Arbitrary configurations are outside this capture's claim.",
@@ -340,8 +351,6 @@ exec "$runtime/tools/native/qemu-system-aarch64" -L "$runtime/tools/data" "$@"
         repro.matches(Path(item["frozen"]["path"]), item["frozen"])
     for item in evidence["qemu_data"].values():
         repro.matches(Path(item["requested_source"]), item["original"])
-    for path, expected in evidence["host_elf_interpreters"].items():
-        repro.matches(Path(path), expected)
     repro.check_inventory(output, retained)
     evidence.update(passed=True, sources_build_tools_unchanged=True)
     repro.write_json(output / "runtime.json", evidence)

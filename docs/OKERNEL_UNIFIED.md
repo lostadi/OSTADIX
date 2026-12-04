@@ -228,8 +228,10 @@ python3 "$proof/reproduce.py" --capture "$proof" --output "$replay/result"
 
 The frozen launcher still requires a compatible Linux x86-64 host, Python
 3.10 or newer with its standard library, `/bin/sh`, Bash, tmux,
-coreutils-compatible `dirname`, `sleep` and `cat`, and the recorded host ELF
-interpreter. It carries its QEMU libraries, modules and data. This is
+coreutils-compatible `dirname`, `sleep` and `cat`. It carries its QEMU libraries,
+modules, data and ELF interpreter; the QEMU wrapper starts the engine through
+that captured interpreter, so the host's glibc version does not matter.
+Runtimes frozen before this change still need the recorded host ELF interpreter. This is
 a captured runtime and native-build proof, rather than a bootstrap of every
 host tool or a claim that mutable package repositories will reproduce the
 same disk later.
