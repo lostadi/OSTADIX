@@ -53,7 +53,8 @@ its clock and a dedicated memory region outside the kernel's size budget.
 
 ## Licence
 
-Linux is GPL-2.0. This directory's slot code is part of this LGPL-2.1
-repository and links against `lkl.o` only at build time; no Linux source is
-stored here. Whether a combined O-core + Linux image is distributed, and
-under which terms, is an owner decision recorded in `docs/OKERNEL_SLOTS.md`.
+Linux is GPL-2.0; this repository is LGPL-2.1. Per the owner's decision of
+2026-12-04, an O-core image that links Linux in is allowed for now and is
+distributed under GPL-2.0 terms. No Linux source is stored here: the build
+fetches the pinned commit, which is the model omerge will generalise
+(kernels installed from package repositories on each machine).

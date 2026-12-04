@@ -69,7 +69,8 @@ boot mode 36) links the same <code>okslot.o</code> and <code>lkl.o</code> into a
 with O-core supplying the three platform functions from its serial console,
 its clock and a dedicated memory region outside the kernel&#39;s size budget.</p>
 <h2>Licence</h2>
-<p>Linux is GPL-2.0. This directory&#39;s slot code is part of this LGPL-2.1
-repository and links against <code>lkl.o</code> only at build time; no Linux source is
-stored here. Whether a combined O-core + Linux image is distributed, and
-under which terms, is an owner decision recorded in <code>docs/OKERNEL_SLOTS.md</code>.</p>
+<p>Linux is GPL-2.0; this repository is LGPL-2.1. Per the owner&#39;s decision of
+2026-12-04, an O-core image that links Linux in is allowed for now and is
+distributed under GPL-2.0 terms. No Linux source is stored here: the build
+fetches the pinned commit, which is the model omerge will generalise
+(kernels installed from package repositories on each machine).</p>

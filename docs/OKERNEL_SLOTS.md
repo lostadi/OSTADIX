@@ -192,12 +192,17 @@ the same acceptance gate:
 | S8 | omerge `.deb` import | A Debian package installs with receipt and runs under the Linux personality |
 | S9 | QEMU removed from the shipped system | ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively |
 
-## 9. Owner decisions pending
+## 9. Owner decisions
 
-- Licensing of a combined image: Linux is GPL-2.0, this repository is
-  LGPL-2.1. A distributed image linking both would be distributed under
-  GPL-2.0 terms. Keeping Linux as a separately loaded image avoids that.
-  Needed before any S2-ocore image reaches master.
+- **Licensing (decided 2026-12-04).** The repository stays LGPL-2.1. Images
+  that link Linux into O-core are allowed for now; such a combined image is
+  distributed under GPL-2.0 terms (LGPL-2.1 section 3 permits this), while
+  the repository's own files keep their licence. This is interim.
+- **Direction.** Foreign kernels are not to be carried in this repository.
+  omerge will install them from package repositories (source or binary),
+  unpack and configure them per machine, autonomously, so licence terms
+  attach to the fetched package rather than to O-core. Linux is the first
+  case; other kernels follow the same path.
 
 ## 10. Non-claims
 

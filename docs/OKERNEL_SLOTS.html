@@ -250,12 +250,17 @@ decision.</li>
 <td>ISO and frozen runtime contain no QEMU; all previous ISO gates pass natively</td>
 </tr>
 </tbody></table>
-<h2>9. Owner decisions pending</h2>
+<h2>9. Owner decisions</h2>
 <ul>
-<li>Licensing of a combined image: Linux is GPL-2.0, this repository is
-LGPL-2.1. A distributed image linking both would be distributed under
-GPL-2.0 terms. Keeping Linux as a separately loaded image avoids that.
-Needed before any S2-ocore image reaches master.</li>
+<li><strong>Licensing (decided 2026-12-04).</strong> The repository stays LGPL-2.1. Images
+that link Linux into O-core are allowed for now; such a combined image is
+distributed under GPL-2.0 terms (LGPL-2.1 section 3 permits this), while
+the repository&#39;s own files keep their licence. This is interim.</li>
+<li><strong>Direction.</strong> Foreign kernels are not to be carried in this repository.
+omerge will install them from package repositories (source or binary),
+unpack and configure them per machine, autonomously, so licence terms
+attach to the fetched package rather than to O-core. Linux is the first
+case; other kernels follow the same path.</li>
 </ul>
 <h2>10. Non-claims</h2>
 <p>This document implements nothing. It does not claim Linux ABI completeness,
