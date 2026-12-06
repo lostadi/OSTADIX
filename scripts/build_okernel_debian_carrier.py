@@ -25,6 +25,7 @@ import importlib.util
 import json
 import os
 import pwd
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import stat
@@ -83,16 +84,18 @@ def keyring_fingerprints(keyring: Path) -> set[str]:
     return primary
 
 
-def apt_root(output: Path, keyring: Path, mirror: str, security: str) -> Path:
+def apt_root(output: Path, keyring: Path, mirror: str, security: str, architecture: str = "amd64") -> Path:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", architecture):
+        raise ValueError("invalid Debian architecture")
     apt = output / "apt"
-    for directory in ("etc/apt/sources.list.d", "etc/apt/trusted.gpg.d", "etc/apt/preferences.d",
+    for directory in ("etc/apt/sources.list.d", "etc/apt/trusted.gpg.d", "etc/apt/preferences.d", "etc/apt/apt.conf.d",
                       "var/lib/apt/lists/partial", "var/cache/apt/archives/partial", "var/lib/dpkg"):
         (apt / directory).mkdir(parents=True)
     (apt / "var/lib/dpkg/status").write_bytes(b"")
     shutil.copyfile(keyring, apt / "debian-archive.pgp")
     sources = "".join(
         f"Types: deb\nURIs: {uri}\nSuites: {suites}\nComponents: {COMPONENTS}\n"
-        f"Architectures: amd64\nSigned-By: {apt / 'debian-archive.pgp'}\n\n"
+        f"Architectures: {architecture}\nSigned-By: {apt / 'debian-archive.pgp'}\n\n"
         for uri, suites in ((mirror, f"{SUITE} {SUITE}-updates"), (security, f"{SUITE}-security")))
     (apt / "etc/apt/sources.list.d/debian.sources").write_text(sources)
     config = {
@@ -100,13 +103,13 @@ def apt_root(output: Path, keyring: Path, mirror: str, security: str) -> Path:
         "Dir::Cache": f"{apt}/var/cache/apt/", "Dir::Etc": f"{apt}/etc/apt/", "Dir::Etc::sourcelist": "/dev/null",
         "Dir::Etc::sourceparts": f"{apt}/etc/apt/sources.list.d/", "Dir::Etc::trusted": "/dev/null",
         "Dir::Etc::trustedparts": f"{apt}/etc/apt/trusted.gpg.d/", "Dir::Etc::preferencesparts": f"{apt}/etc/apt/preferences.d/",
-        "APT::Architecture": "amd64", "APT::Install-Recommends": "false", "APT::Install-Suggests": "false",
+        "APT::Architecture": architecture, "APT::Install-Recommends": "false", "APT::Install-Suggests": "false",
         "APT::Sandbox::User": pwd.getpwuid(os.getuid()).pw_name,
         "Acquire::Languages": "none", "Acquire::ForceHash": "SHA256", "Acquire::AllowInsecureRepositories": "false",
         "Acquire::AllowDowngradeToInsecureRepositories": "false", "Debug::NoLocking": "true",
     }
     (apt / "apt.conf").write_text("".join(f'{key} "{value}";\n' for key, value in config.items())
-                                  + 'APT::Architectures { "amd64"; };\n')
+                                  + f'APT::Architectures {{ "{architecture}"; }};\n')
     return apt
 
 
@@ -160,9 +163,31 @@ def merged_path(name: str) -> PurePosixPath | None:
     return PurePosixPath(*parts)
 
 
+def member_path(root: Path, relative: PurePosixPath, create_parents: bool) -> Path:
+    directory = root
+    for part in relative.parts[:-1]:
+        directory /= part
+        if directory.is_symlink():
+            directory = directory.resolve(strict=True)
+            if not directory.is_relative_to(root) or not directory.is_dir():
+                raise ValueError("package directory link leaves the staging root: " + str(relative))
+        if create_parents:
+            directory.mkdir(mode=0o755, exist_ok=True)
+    return directory / relative.name
+
+
+def same_regular_member(path: Path, source, size: int) -> bool:
+    if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+        return False
+    with path.open("rb") as existing:
+        return all(block == existing.read(len(block)) for block in iter(lambda: source.read(1024 * 1024), b""))
+
+
 def unpack(package: dict, root: Path, owners: dict) -> None:
-    stream = subprocess.Popen([str(iso.tool("dpkg-deb")), "--fsys-tarfile", package["path"]], stdout=subprocess.PIPE)
-    with tarfile.open(fileobj=stream.stdout, mode="r|") as archive:
+    root = root.resolve(strict=True)
+    command = [str(iso.tool("dpkg-deb")), "--fsys-tarfile", package["path"]]
+    with (subprocess.Popen(command, stdout=subprocess.PIPE) as stream, stream.stdout,
+          tarfile.open(fileobj=stream.stdout, mode="r|") as archive):
         for member in archive:
             top = PurePosixPath(member.name).parts
             top = [part for part in top if part != "."]
@@ -172,12 +197,7 @@ def unpack(package: dict, root: Path, owners: dict) -> None:
             relative = merged_path(member.name)
             if relative is None:
                 continue
-            target = root / relative
-            for parent in reversed(relative.parents[:-1]):
-                directory = root / parent
-                if directory.is_symlink():
-                    continue
-                directory.mkdir(mode=0o755, exist_ok=True)
+            target = member_path(root, relative, create_parents=True)
             owner = owners.get(str(relative))
             if member.isdir():
                 if target.is_symlink():
@@ -191,23 +211,32 @@ def unpack(package: dict, root: Path, owners: dict) -> None:
                     raise ValueError(f"{package['package']} replaces {relative} owned by {owner}")
                 target.symlink_to(member.linkname)
             elif member.islnk():
-                source = root / merged_path(member.linkname)
+                link = merged_path(member.linkname)
+                if link is None:
+                    raise ValueError("invalid package hardlink source: " + member.linkname)
+                source = member_path(root, link, create_parents=False)
+                if source.is_symlink() or not source.is_file():
+                    raise ValueError("missing regular package hardlink source: " + member.linkname)
                 if target.exists() or target.is_symlink():
                     raise ValueError(f"{package['package']} replaces {relative} owned by {owner}")
                 shutil.copyfile(source, target)
                 target.chmod(stat.S_IMODE(source.stat().st_mode))
             elif member.isreg():
-                raw = archive.extractfile(member).read()
-                if target.exists() or target.is_symlink():
-                    if target.is_symlink() or target.read_bytes() != raw:
-                        raise ValueError(f"{package['package']} replaces {relative} owned by {owner}")
-                    continue
-                target.write_bytes(raw)
+                with archive.extractfile(member) as source:
+                    if target.exists() or target.is_symlink():
+                        if not same_regular_member(target, source, member.size):
+                            raise ValueError(f"{package['package']} replaces {relative} owned by {owner}")
+                        continue
+                    with target.open("xb") as destination:
+                        shutil.copyfileobj(source, destination)
                 target.chmod(member.mode & 0o7777)
             else:
                 raise ValueError(f"{package['package']} has a special file {relative}")
             owners[str(relative)] = package["package"]
-    if stream.wait():
+        # Consume any tar padding remaining after the end-of-archive marker.
+        while stream.stdout.read(65536):
+            pass
+    if stream.returncode:
         raise ValueError("dpkg-deb could not read " + package["file"])
 
 

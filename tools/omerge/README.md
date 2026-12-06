@@ -1,6 +1,7 @@
 # omerge
 
-Ostadix's package manager, in userspace. `omerge` runs Gentoo's real,
+Ostadix's userspace package manager builds Gentoo source packages and stages
+signed Debian binary packages. For source builds, `omerge` runs Gentoo's real,
 unmodified Portage (`emerge`) inside a verified Gentoo root through an
 unprivileged bubblewrap user namespace: no root access, nothing installed on
 the host, and no Gentoo code stored in this repository.
@@ -26,6 +27,7 @@ tools/omerge/omerge.py shell                 # shell inside the root
 
 ## Machine profile
 
+The current `setup` downloads an amd64 OpenRC stage3. On amd64,
 `omerge profile` (run by `setup`) writes `/etc/portage/omerge-machine.conf`:
 
 - `-march=native` is expanded **with the root's own GCC** into the explicit
@@ -36,6 +38,54 @@ tools/omerge/omerge.py shell                 # shell inside the root
   build log records every `rustc` command.
 - `PKGDIR` is keyed by the profile hash, so binary packages built for one
   machine are never offered to another.
+
+### Orange Pi RV2 source builds
+
+For an existing RV64 GNU/Linux Portage build root, include
+[orangepi-rv2.make.conf](orangepi-rv2.make.conf) in its `make.conf`. The
+fragment sets the GNU host tuple, explicit RISC-V ISA extensions and LP64D
+ABI for C/C++, and Rust CPU and bit-manipulation features for the
+`riscv64gc-unknown-linux-gnu` toolchain.
+
+On the Ky X1 board, Portage 3.0.83 used the host GCC 13.3 and glibc headers
+to build the Gentoo `app-misc/hello-2.12.3` ebuild with those C flags. The
+binary printed `Hello, world!`. Six upstream tests passed and the full-moon
+greeting test skipped. Cargo and rustc 1.97.1 also built and ran a small
+scalar program with the fragment's `RUSTFLAGS`. An RV64 stage3 setup and the
+overlay gates on that root are still open.
+
+## Import a signed Debian package
+
+On a Debian-family host with Python 3, APT, GnuPG, curl and `dpkg-deb`, run
+these commands from the checkout. The importer requires exactly Debian 13's
+archive, security and stable release keys. It checks their primary
+fingerprints against the pins shared with the Debian carrier.
+
+```sh
+work=$(mktemp -d)
+for key in archive-key-13 archive-key-13-security release-13; do
+    curl -fsSLo "$work/$key.asc" "https://ftp-master.debian.org/keys/$key.asc" || exit 1
+done
+cat "$work"/*.asc | gpg --batch --dearmor > "$work/debian-trixie.gpg"
+
+tools/omerge/omerge.py import-deb --architecture riscv64 \
+    --package busybox-static --keyring "$work/debian-trixie.gpg" \
+    --output "$work/import"
+```
+
+`o tool omerge import-deb` accepts the same arguments. Repeat `--package`
+to resolve several packages together. Each invocation needs a new output
+directory. APT resolves the requested packages and their dependencies against
+a private, empty package database. The importer stages their payloads in
+`import/root` with merged `/usr` and skips maintainer scripts. The receipt in
+`import/receipt.json` records the staged file inventory and binds each
+archive's name, version, architecture and SHA-256 to its package index and
+signed `InRelease`.
+
+On RV64 Linux, `"$work/import/root/usr/bin/busybox" uname -m` runs the
+staged static executable. Debian's `busybox-static` version
+`1:1.37.0-6+b9` returned `riscv64` on the Orange Pi RV2. Running it under
+OKernel's Linux personality remains the S8 execution gate.
 
 ## Unprivileged operation
 
@@ -107,7 +157,7 @@ Unprivileged unpacking needs `TAR_OPTIONS=--no-same-owner`, which omerge
 sets, because GNU tar running as uid 0 otherwise tries to restore archive
 owners that do not exist in a one-uid namespace.
 
-Planned: per-CPU tuning in `ocorec`; **O5** Debian `.deb` import using the
-signed-index verification from `scripts/okernel_fetch_sources.py`, no
-maintainer scripts; later, the source-capture hook and the bridge from
-Portage's package database to `ocore.package/v1` objects.
+**O5** signed Debian package staging has been exercised with `busybox-static`
+on RV64 Linux. The source-capture hook, per-CPU tuning in `ocorec`, and the
+bridge from Portage's package database to `ocore.package/v1` objects remain
+planned.

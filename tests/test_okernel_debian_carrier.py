@@ -89,6 +89,19 @@ class UnpackControls(unittest.TestCase):
         carrier.unpack(build_deb(self.work, "two", {"usr/share/x": b"same\n"}), self.root, owners)
         self.assertEqual((self.root / "usr/share/x").read_bytes(), b"same\n")
 
+    def test_installs_through_an_in_root_directory_alias(self):
+        (self.root / "usr/share/actual").mkdir(parents=True)
+        (self.root / "usr/share/alias").symlink_to("actual")
+        package = build_deb(self.work, "alias-user", {"usr/share/alias/value": b"ok"})
+        carrier.unpack(package, self.root, {})
+        self.assertEqual((self.root / "usr/share/actual/value").read_bytes(), b"ok")
+
+    def test_member_path_requires_a_directory_inside_the_root(self):
+        (self.root / "alias").symlink_to(self.work)
+        for create_parents in (True, False):
+            with self.subTest(create_parents=create_parents), self.assertRaisesRegex(ValueError, "staging root"):
+                carrier.member_path(self.root, pathlib.PurePosixPath("alias/value"), create_parents)
+
     def test_conflicting_file_from_another_package_is_refused(self):
         owners = {}
         carrier.unpack(build_deb(self.work, "one", {"usr/bin/x": b"first\n"}), self.root, owners)

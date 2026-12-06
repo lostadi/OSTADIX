@@ -17,6 +17,7 @@ Usage:
   omerge setup                 fetch, verify and unpack the Gentoo root
   omerge profile               (re)generate this machine's build profile
   omerge shell                 interactive shell inside the root
+  omerge import-deb [options]  stage signed Debian packages in a new directory
   omerge [emerge arguments]    run emerge, e.g. ``omerge --oneshot app-misc/hello``
 
 The root lives in $OMERGE_HOME (default ~/.local/share/omerge).
@@ -259,6 +260,9 @@ def main(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
+    if argv[0] == "import-deb":
+        importer = Path(__file__).resolve().parents[2] / "scripts/omerge_import_deb.py"
+        return subprocess.call([sys.executable, str(importer), *argv[1:]])
     if argv[0] == "setup":
         setup()
         return 0

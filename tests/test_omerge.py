@@ -58,7 +58,8 @@ class Overlay(unittest.TestCase):
         layout = (self.overlay / "metadata/layout.conf").read_text()
         self.assertIn("masters = gentoo", layout)
         self.assertEqual((self.overlay / "profiles/repo_name").read_text().strip(), "ostadix")
-        self.assertEqual(sorted(p.name for p in (self.overlay / "eclass").iterdir()), ["ocore.eclass"])
+        self.assertEqual(sorted(p.name for p in (self.overlay / "eclass").iterdir()),
+                         ["compartment.eclass", "ocore.eclass"])
 
     def test_only_ostadix_category(self):
         categories = sorted(p.name for p in self.overlay.iterdir()

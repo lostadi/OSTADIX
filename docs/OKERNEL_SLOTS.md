@@ -1,9 +1,9 @@
 # OKernel Slots: Foreign Kernels, Virtual Hardware and Personalities
 
-Status: **design; two gates implemented.** Only S2-hosted (see
-`ocore/slots/lkl/README.md`) and C0 (see `ocore/compartment/README.md`) have
-executable evidence; nothing else here is
-claimed until its milestone has its own. This document records the owner's
+**Status.** The hosted Linux slot passed S2-hosted, and the compartment
+gates C0, C1a and C1 passed on x86-64. Signed Debian package staging and
+native RV64 Linux execution have been verified on the Orange Pi RV2. S8
+still requires execution under OKernel's Linux personality. This document records the owner's
 direction of 2026-12-04 and turns it into dependency-ordered work. It amends
 [`ODOMAIN_PLAN.md`](ODOMAIN_PLAN.md) by adding a new *slot mode*; it does not
 silently change that plan's existing gates.
@@ -172,15 +172,28 @@ compute job concurrently in separate instances on one machine.
 
 ## 6. omerge and binary packages
 
-- Source builds through Portage overlays/profiles/eclasses (an `ocore` eclass
-  for `ocorec`; per-machine profiles with fully written-out `-march`,
-  `CPU_FLAGS_*` and Rust `target-cpu`; receipts from the capture worker).
-- Binary ingestion: a `.deb` importer built on the verified path already in
-  `scripts/build_okernel_debian_carrier.py` (signed `InRelease` against a
-  pinned keyring, per-package SHA-256, `dpkg-deb` extraction into merged
-  `/usr`, no maintainer scripts). Each imported package records its `.deb`
-  hash and the signed release it came from. User programs run under the Linux
-  personality; kernel modules load into a matching Linux slot instance.
+The omerge source-build command uses a verified Gentoo amd64 stage3 and
+Portage with the Ostadix overlay. Gates O0–O4 cover setup, the explicit
+machine profile, C and Rust package builds, and compiling O-core through
+`ocore.eclass`. OC1 builds the compartmented Linux slot in that root.
+
+On the Orange Pi RV2, Portage built GNU Hello with the board's
+[RV64 configuration fragment](../tools/omerge/orangepi-rv2.make.conf), GCC
+13.3 and the host GNU/Linux development tools. Cargo also built and ran a
+scalar Rust program with the fragment's flags. Using an RV64 stage3 with
+`omerge setup` and repeating the overlay gates there remain open.
+
+`tools/omerge/omerge.py import-deb` and `o tool omerge import-deb` resolve
+Debian 13 packages for an explicit architecture. The importer stages the
+payload and dependency closure under merged `/usr`, skips maintainer scripts
+and records each archive's identity, signed index and release in the receipt.
+The [omerge README](../tools/omerge/README.md#import-a-signed-debian-package)
+includes the tested keyring recipe and a complete `riscv64` invocation.
+
+On native RV64 Linux, the staged Debian `busybox-static` version
+`1:1.37.0-6+b9` returned `riscv64` for `uname -m`. S8 still requires staging
+and running a package under OKernel's Linux personality. Kernel modules
+require a matching Linux slot instance.
 
 ## 7. Retiring QEMU
 
@@ -216,7 +229,7 @@ the same acceptance gate:
 | S5 | Virtual devices | virtio-net/blk front ends in one instance backed by another instance's real driver; backend restart without consumer failure |
 | S6 | Debian modules | A native instance runs Debian's own 6.12.118 kernel image and loads its unmodified `.ko` set for X12 hardware |
 | S7 | Heterogeneous GPUs | Two GPUs needing different NVIDIA branches run concurrently in separate instances |
-| S8 | omerge `.deb` import | A Debian package installs with receipt and runs under the Linux personality |
+| S8 | omerge `.deb` import | Signed package staged with receipt and run on native RV64 Linux. Remaining gate: run the imported program under OKernel's Linux personality |
 | C0 | Compiler-enforced compartment | **Passed 2026-12-04** (`ocore/compartment/run-gate.sh`: control breaches 5 of 5, compartment contains 5 of 5 with identical results, verifier rejects the control and 6 of 6 tampered images) |
 | C1a | Linux compiles as a compartment | **Passed 2026-12-04** (`ocore/compartment/lkl/build-verify.sh`: the pinned LKL, every file through the rewriter, links into one image whose 584,669 instructions all pass the verifier) |
 | C1 | Linux library instance in a compartment | **Passed 2026-12-04** (`ocore/compartment/lkl/run-gate.sh`: Linux, the slot and the harness in one verified image; every S2-hosted marker passes confined; four host gates; the console gate refuses host buffers; verifier hardened after the 2026-12-06 independent review, `ocore/compartment/REVIEW-20261206.md`) |

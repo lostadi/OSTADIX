@@ -1,5 +1,6 @@
 <h1>omerge</h1>
-<p>Ostadix&#39;s package manager, in userspace. <code>omerge</code> runs Gentoo&#39;s real,
+<p>Ostadix&#39;s userspace package manager builds Gentoo source packages and stages
+signed Debian binary packages. For source builds, <code>omerge</code> runs Gentoo&#39;s real,
 unmodified Portage (<code>emerge</code>) inside a verified Gentoo root through an
 unprivileged bubblewrap user namespace: no root access, nothing installed on
 the host, and no Gentoo code stored in this repository.</p>
@@ -20,7 +21,8 @@ tarball, and the ebuild repository key
 SHA-256 digests and the signers.</li>
 </ul>
 <h2>Machine profile</h2>
-<p><code>omerge profile</code> (run by <code>setup</code>) writes <code>/etc/portage/omerge-machine.conf</code>:</p>
+<p>The current <code>setup</code> downloads an amd64 OpenRC stage3. On amd64,
+<code>omerge profile</code> (run by <code>setup</code>) writes <code>/etc/portage/omerge-machine.conf</code>:</p>
 <ul>
 <li><code>-march=native</code> is expanded <strong>with the root&#39;s own GCC</strong> into the explicit
 <code>-march</code>, <code>-mtune</code>, every <code>-m&lt;feature&gt;</code>/<code>-mno-&lt;feature&gt;</code> and the cache-size
@@ -31,6 +33,45 @@ build log records every <code>rustc</code> command.</li>
 <li><code>PKGDIR</code> is keyed by the profile hash, so binary packages built for one
 machine are never offered to another.</li>
 </ul>
+<h3>Orange Pi RV2 source builds</h3>
+<p>For an existing RV64 GNU/Linux Portage build root, include
+<a href="orangepi-rv2.make.conf">orangepi-rv2.make.conf</a> in its <code>make.conf</code>. The
+fragment sets the GNU host tuple, explicit RISC-V ISA extensions and LP64D
+ABI for C/C++, and Rust CPU and bit-manipulation features for the
+<code>riscv64gc-unknown-linux-gnu</code> toolchain.</p>
+<p>On the Ky X1 board, Portage 3.0.83 used the host GCC 13.3 and glibc headers
+to build the Gentoo <code>app-misc/hello-2.12.3</code> ebuild with those C flags. The
+binary printed <code>Hello, world!</code>. Six upstream tests passed and the full-moon
+greeting test skipped. Cargo and rustc 1.97.1 also built and ran a small
+scalar program with the fragment&#39;s <code>RUSTFLAGS</code>. An RV64 stage3 setup and the
+overlay gates on that root are still open.</p>
+<h2>Import a signed Debian package</h2>
+<p>On a Debian-family host with Python 3, APT, GnuPG, curl and <code>dpkg-deb</code>, run
+these commands from the checkout. The importer requires exactly Debian 13&#39;s
+archive, security and stable release keys. It checks their primary
+fingerprints against the pins shared with the Debian carrier.</p>
+<pre><code class="language-sh">work=$(mktemp -d)
+for key in archive-key-13 archive-key-13-security release-13; do
+    curl -fsSLo &quot;$work/$key.asc&quot; &quot;https://ftp-master.debian.org/keys/$key.asc&quot; || exit 1
+done
+cat &quot;$work&quot;/*.asc | gpg --batch --dearmor &gt; &quot;$work/debian-trixie.gpg&quot;
+
+tools/omerge/omerge.py import-deb --architecture riscv64 \
+    --package busybox-static --keyring &quot;$work/debian-trixie.gpg&quot; \
+    --output &quot;$work/import&quot;
+</code></pre>
+<p><code>o tool omerge import-deb</code> accepts the same arguments. Repeat <code>--package</code>
+to resolve several packages together. Each invocation needs a new output
+directory. APT resolves the requested packages and their dependencies against
+a private, empty package database. The importer stages their payloads in
+<code>import/root</code> with merged <code>/usr</code> and skips maintainer scripts. The receipt in
+<code>import/receipt.json</code> records the staged file inventory and binds each
+archive&#39;s name, version, architecture and SHA-256 to its package index and
+signed <code>InRelease</code>.</p>
+<p>On RV64 Linux, <code>&quot;$work/import/root/usr/bin/busybox&quot; uname -m</code> runs the
+staged static executable. Debian&#39;s <code>busybox-static</code> version
+<code>1:1.37.0-6+b9</code> returned <code>riscv64</code> on the Orange Pi RV2. Running it under
+OKernel&#39;s Linux personality remains the S8 execution gate.</p>
 <h2>Unprivileged operation</h2>
 <p><strong>Trust boundary:</strong> every ebuild omerge builds is trusted code. The namespace
 keeps builds away from the host&#39;s root account, but it is not a security
@@ -97,7 +138,7 @@ machine profile reaches only the C and assembly parts of O-core packages.</p>
 <p>Unprivileged unpacking needs <code>TAR_OPTIONS=--no-same-owner</code>, which omerge
 sets, because GNU tar running as uid 0 otherwise tries to restore archive
 owners that do not exist in a one-uid namespace.</p>
-<p>Planned: per-CPU tuning in <code>ocorec</code>; <strong>O5</strong> Debian <code>.deb</code> import using the
-signed-index verification from <code>scripts/okernel_fetch_sources.py</code>, no
-maintainer scripts; later, the source-capture hook and the bridge from
-Portage&#39;s package database to <code>ocore.package/v1</code> objects.</p>
+<p><strong>O5</strong> signed Debian package staging has been exercised with <code>busybox-static</code>
+on RV64 Linux. The source-capture hook, per-CPU tuning in <code>ocorec</code>, and the
+bridge from Portage&#39;s package database to <code>ocore.package/v1</code> objects remain
+planned.</p>

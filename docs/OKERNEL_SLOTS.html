@@ -1,8 +1,8 @@
 <h1>OKernel Slots: Foreign Kernels, Virtual Hardware and Personalities</h1>
-<p>Status: <strong>design; two gates implemented.</strong> Only S2-hosted (see
-<code>ocore/slots/lkl/README.md</code>) and C0 (see <code>ocore/compartment/README.md</code>) have
-executable evidence; nothing else here is
-claimed until its milestone has its own. This document records the owner&#39;s
+<p><strong>Status.</strong> The hosted Linux slot passed S2-hosted, and the compartment
+gates C0, C1a and C1 passed on x86-64. Signed Debian package staging and
+native RV64 Linux execution have been verified on the Orange Pi RV2. S8
+still requires execution under OKernel&#39;s Linux personality. This document records the owner&#39;s
 direction of 2026-12-04 and turns it into dependency-ordered work. It amends
 <a href="ODOMAIN_PLAN.md"><code>ODOMAIN_PLAN.md</code></a> by adding a new <em>slot mode</em>; it does not
 silently change that plan&#39;s existing gates.</p>
@@ -183,17 +183,25 @@ make them cooperate as one GPU (no SLI/NVLink pooling); work is placed per
 GPU. Gate: two GPUs needing different NVIDIA driver branches each run a
 compute job concurrently in separate instances on one machine.</p>
 <h2>6. omerge and binary packages</h2>
-<ul>
-<li>Source builds through Portage overlays/profiles/eclasses (an <code>ocore</code> eclass
-for <code>ocorec</code>; per-machine profiles with fully written-out <code>-march</code>,
-<code>CPU_FLAGS_*</code> and Rust <code>target-cpu</code>; receipts from the capture worker).</li>
-<li>Binary ingestion: a <code>.deb</code> importer built on the verified path already in
-<code>scripts/build_okernel_debian_carrier.py</code> (signed <code>InRelease</code> against a
-pinned keyring, per-package SHA-256, <code>dpkg-deb</code> extraction into merged
-<code>/usr</code>, no maintainer scripts). Each imported package records its <code>.deb</code>
-hash and the signed release it came from. User programs run under the Linux
-personality; kernel modules load into a matching Linux slot instance.</li>
-</ul>
+<p>The omerge source-build command uses a verified Gentoo amd64 stage3 and
+Portage with the Ostadix overlay. Gates O0–O4 cover setup, the explicit
+machine profile, C and Rust package builds, and compiling O-core through
+<code>ocore.eclass</code>. OC1 builds the compartmented Linux slot in that root.</p>
+<p>On the Orange Pi RV2, Portage built GNU Hello with the board&#39;s
+<a href="../tools/omerge/orangepi-rv2.make.conf">RV64 configuration fragment</a>, GCC
+13.3 and the host GNU/Linux development tools. Cargo also built and ran a
+scalar Rust program with the fragment&#39;s flags. Using an RV64 stage3 with
+<code>omerge setup</code> and repeating the overlay gates there remain open.</p>
+<p><code>tools/omerge/omerge.py import-deb</code> and <code>o tool omerge import-deb</code> resolve
+Debian 13 packages for an explicit architecture. The importer stages the
+payload and dependency closure under merged <code>/usr</code>, skips maintainer scripts
+and records each archive&#39;s identity, signed index and release in the receipt.
+The <a href="../tools/omerge/README.md#import-a-signed-debian-package">omerge README</a>
+includes the tested keyring recipe and a complete <code>riscv64</code> invocation.</p>
+<p>On native RV64 Linux, the staged Debian <code>busybox-static</code> version
+<code>1:1.37.0-6+b9</code> returned <code>riscv64</code> for <code>uname -m</code>. S8 still requires staging
+and running a package under OKernel&#39;s Linux personality. Kernel modules
+require a matching Linux slot instance.</p>
 <h2>7. Retiring QEMU</h2>
 <p>QEMU appears in about 250 files: the live ISO&#39;s unified console (an AArch64
 monitor under QEMU TCG on the X12), the Plan 9 gates, smoke scripts and their
@@ -267,7 +275,7 @@ decision.</li>
 <tr>
 <td>S8</td>
 <td>omerge <code>.deb</code> import</td>
-<td>A Debian package installs with receipt and runs under the Linux personality</td>
+<td>Signed package staged with receipt and run on native RV64 Linux. Remaining gate: run the imported program under OKernel&#39;s Linux personality</td>
 </tr>
 <tr>
 <td>C0</td>
