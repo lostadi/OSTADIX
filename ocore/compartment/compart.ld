@@ -7,7 +7,9 @@ SECTIONS
     __compart_text_start = .;
     KEEP(*(.compart_gate))
     *(.text .text.*)
-    . = ALIGN(32);
+    /* Fill code to the end of its page with int3: the loader maps whole
+       pages executable, so every executable byte must be verified. */
+    . = ALIGN(4096);
     __compart_text_end = .;
   } =0xcccccccc
   . = ALIGN(4096);

@@ -44,9 +44,13 @@ The rules:
   instruction. The host gate bundles hold int3 when verified and may be
   entered only at a bundle start, because the loader writes their code
   afterwards.
-- **Every byte decoded.** The decoded code must end exactly at
-  `__compart_text_end`, and runs of zero bytes are decoded rather than
-  skipped.
+- **Every byte decoded.** Code is filled with int3 to the end of its page,
+  the decoded code must end exactly at `__compart_text_end`, and runs of
+  zero bytes are decoded rather than skipped.
+- **Recognised operands only.** Every operand must be a general register,
+  an immediate, or a bracketed memory operand. rsp may be written only by
+  `mov`/`lea`/`add`/`sub`/`and` (then re-masked) and read only by
+  `mov`/`cmp`/`test`/`cmovcc`.
 
 C sources are compiled with `-ffixed-r14 -ffixed-r15 -fno-jump-tables
 -mno-red-zone -mgeneral-regs-only -fcf-protection=none -fpie
@@ -70,9 +74,9 @@ C sources are compiled with `-ffixed-r14 -ffixed-r15 -fno-jump-tables
   memory stays intact and no host code runs.
 - **Escapes found in review.** `test/run-escapes.sh` builds every program in
   `test/escapes/` and requires the verifier to reject it, and a control
-  program to pass. Each program is an escape found by the 2026-12-06
-  independent review (see `REVIEW-20261206.md`). Two of them escaped the host
-  before the fix.
+  program to pass. Each program is an escape found by the two
+  2026-12-06 independent reviews (see `REVIEW-20261206.md`). Five of them
+  escaped the host before the fix.
 - **Tampering.** The verifier rejects six tampered copies of the verified
   image. This only shows that the patterns it was written to catch are
   caught; it is not a proof of soundness. The six copies contain:
@@ -119,7 +123,7 @@ growth, and halt.
 
 - **Four host gates.** The only host code the image is meant to reach is the
   four gate bundles: exit, console write, monotonic clock and halt. That
-  rests on the verifier being sound; the 2026-12-06 review found five ways
+  rests on the verifier being sound; the two 2026-12-06 reviews found eight ways
   past version 1's verifier, all now refused (`REVIEW-20261206.md`). Threads,
   locks, timers and the allocator all run inside the compartment, and the
   96 MiB arena and every thread stack are compartment memory.

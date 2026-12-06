@@ -168,7 +168,20 @@ def rewrite_instruction(line, out):
 
     rewritten = operands
     setup = []
-    if mnemonic not in ("lea", "nop", "nopw", "nopl"):
+    # Absolute addresses (GCC: DWORD PTR ds:344) have no brackets: load the
+    # address into r14d and access [r15+r14], like any other operand.
+    absolute = re.search(r"(?:\b(BYTE|WORD|DWORD|QWORD) PTR )?\bds:(0x[0-9a-fA-F]+|[0-9]+)\b(?!\s*\[)", operands)
+    if absolute and mnemonic not in ("nop", "nopw", "nopl"):
+        value = int(absolute.group(2), 0)
+        if value >= 1 << 31:
+            raise RewriteError(f"absolute address outside the low 2 GiB: {body}")
+        size = (absolute.group(1) + " PTR ") if absolute.group(1) else ""
+        if mnemonic == "lea":
+            raise RewriteError(f"lea of an absolute address: {body}")
+        setup.append(f"\tmov\tr14d, {value}")
+        operands = operands[: absolute.start()] + f"{size}[r15+r14]" + operands[absolute.end():]
+        rewritten = operands
+    elif mnemonic not in ("lea", "nop", "nopw", "nopl"):
         memories = list(MEM.finditer(operands))
         if len(memories) > 1:
             raise RewriteError(f"two memory operands: {body}")

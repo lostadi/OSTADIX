@@ -71,6 +71,38 @@ PREFIXES = {"rep", "repz", "repe", "repnz", "repne", "lock", "data16", "cs",
 NOPS = {"nop", "nopw", "nopl", "xchg ax,ax"}
 
 
+GPR = set()
+for _r in ("ax", "bx", "cx", "dx", "si", "di", "bp", "sp"):
+    GPR |= {"r" + _r, "e" + _r, _r}
+GPR |= {"al", "bl", "cl", "dl", "ah", "bh", "ch", "dh", "sil", "dil", "bpl", "spl"}
+for _n in range(8, 16):
+    GPR |= {f"r{_n}", f"r{_n}d", f"r{_n}w", f"r{_n}b"}
+SIZES = "BYTE|WORD|DWORD|QWORD"
+OPERAND = re.compile(
+    rf"(?:-?0x[0-9a-f]+|-?[0-9]+)"                       # immediate
+    rf"|(?:(?:{SIZES}|FWORD|TBYTE|XMMWORD) PTR )?(?:[c-e]s:|ss:)?\[[^\]]*\]"  # bracketed memory
+)
+STACK = {"rsp", "esp", "sp", "spl"}
+# Every form in which rsp may appear outside a memory operand: written as
+# the first operand (then re-masked in the same bundle), or read as the second.
+RSP_WRITE = {"mov", "lea", "add", "sub", "and"}
+RSP_READ = {"mov", "cmp", "test"} | {"cmov" + c for c in CC}
+
+
+def operands_ok(ins):
+    """Every operand must be a general register, an immediate, or a
+    bracketed memory operand; anything objdump prints in another form (such
+    as a bare ds:0x1234 absolute address) is refused."""
+    if not ins.operands:
+        return True
+    for operand in ins.operands.split(","):
+        operand = operand.strip()
+        if operand in GPR or OPERAND.fullmatch(operand):
+            continue
+        return False
+    return True
+
+
 class Instruction:
     def __init__(self, address, length, text):
         self.address = address
@@ -209,6 +241,17 @@ class Verifier:
         if m not in ALLOWED or ins.text.startswith("(bad)"):
             self.fail(ins, "instruction not on the allowed list")
             return
+        branch = m.startswith("j") or m == "call" or m.startswith("loop")
+        if not branch and not operands_ok(ins):
+            self.fail(ins, "operand form not recognised")
+            return
+        operand_list = [o.strip() for o in ops.split(",")] if ops else []
+        for k, operand in enumerate(operand_list if not branch else []):
+            if operand in STACK:
+                if not ((k == 0 and len(operand_list) == 2 and m in RSP_WRITE)
+                        or (k == 1 and len(operand_list) == 2 and m in RSP_READ)):
+                    self.fail(ins, "stack pointer used in a form other than mov/lea/add/sub/and or a read")
+                    return
         segments = re.findall(r"\b([a-z]s):", ops)
         if any(seg in ("fs", "gs") for seg in segments):
             self.fail(ins, "fs/gs segment override")
