@@ -6,12 +6,9 @@ verified Gentoo root (stage3 plus a dated Portage tree snapshot, both checked
 against pinned Gentoo signing keys) and runs ``emerge`` inside it through an
 unprivileged bubblewrap user namespace, so no root access is needed.
 
-Every machine gets its own fully written-out build profile: the compiler's
-``-march=native`` is resolved, with the Gentoo root's own GCC, into the exact
-``-march``/``-mtune``/``-m<feature>``/``--param`` list for this CPU, together
-with CPU_FLAGS_X86 from cpuid2cpuflags and a Rust ``target-cpu``. The literal
-``native`` never appears in the profile. Binary packages are keyed by the
-profile hash so builds for one machine never land on another.
+On amd64 the root's GCC expands -march=native and cpuid2cpuflags supplies
+CPU_FLAGS_X86. On the Orange Pi RV2 the native RV64 LP64D stage uses the
+board's explicit C and Rust profile. Each profile has a separate binpkg cache.
 
 Usage:
   omerge setup                 fetch, verify and unpack the Gentoo root
@@ -28,6 +25,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import platform
+import re
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
@@ -35,8 +35,12 @@ import sys
 import tempfile
 import urllib.request
 
-AUTOBUILDS = "https://distfiles.gentoo.org/releases/amd64/autobuilds"
-LATEST = AUTOBUILDS + "/latest-stage3-amd64-openrc.txt"
+RELEASES = "https://distfiles.gentoo.org/releases"
+STAGE_TARGETS = {
+    "x86_64": ("amd64", "amd64-openrc"),
+    "riscv64": ("riscv", "rv64_lp64d-openrc"),
+}
+RV2_PROFILE = Path(__file__).with_name("orangepi-rv2.make.conf")
 SNAPSHOT = "https://distfiles.gentoo.org/snapshots/portage-latest.tar.xz"
 SERVICE_KEYS = "https://qa-reports.gentoo.org/output/service-keys.gpg"
 # Primary keys that may sign what omerge trusts.
@@ -114,11 +118,48 @@ def bwrap(args: list[str]) -> int:
     return subprocess.run(cmd).returncode
 
 
+def host_arch() -> str:
+    arch = platform.machine()
+    if arch not in STAGE_TARGETS:
+        raise SystemExit(f"omerge: unsupported native Gentoo architecture {arch}")
+    if arch == "riscv64":
+        compatible = Path("/proc/device-tree/compatible")
+        if not compatible.exists() or b"ky,orangepi-rv2" not in compatible.read_bytes().split(b"\0"):
+            raise SystemExit("omerge: the available RV64 machine profile requires an Orange Pi RV2")
+    return arch
+
+
+def matches_stage(path: str, arch: str) -> bool:
+    variant = STAGE_TARGETS[arch][1]
+    return re.fullmatch(r"(\d{8}T\d{6}Z)/stage3-" + variant + r"-\1\.tar\.xz", path) is not None
+
+
+def validate_root(directory: Path, arch: str) -> None:
+    # Older omerge roots already record the dated stage name. Also check the
+    # native shell itself before executing anything from a reused root.
+    receipt = directory / "etc/portage/omerge-root.json"
+    if receipt.is_file() and not matches_stage(json.loads(receipt.read_text()).get("stage3", ""), arch):
+        raise SystemExit(f"omerge: root stage3 does not match {arch}: {directory}")
+    shell = directory / "bin/bash"
+    with shell.open("rb") as executable:
+        header = executable.read(64)
+    machine = 243 if arch == "riscv64" else 62
+    if (len(header) < 64 or header[:6] != b"\x7fELF\x02\x01"
+            or int.from_bytes(header[18:20], "little") != machine
+            or (arch == "riscv64" and int.from_bytes(header[48:52], "little") & 6 != 4)):
+        raise SystemExit(f"omerge: root shell has the wrong ELF architecture or ABI for {arch}: {shell}")
+
+
 def setup() -> None:
+    arch = host_arch()
+    directory, variant = STAGE_TARGETS[arch]
+    autobuilds = f"{RELEASES}/{directory}/autobuilds"
     base = home()
     if (root() / "usr/bin/emerge").exists():
+        validate_root(root(), arch)
         log(f"Gentoo root already present at {root()}")
-        profile()
+        ensure_overlay(arch)
+        profile(arch)
         return
     dl = base / "dl"
     gnupg = base / "gnupg"
@@ -127,14 +168,14 @@ def setup() -> None:
     keys = fetch(SERVICE_KEYS, dl / "service-keys.gpg")
     subprocess.run(["gpg", "--homedir", str(gnupg), "--batch", "--quiet", "--import", str(keys)],
                    check=True, capture_output=True)
-    latest = fetch(LATEST, dl / "latest-stage3.txt")
+    latest = fetch(f"{autobuilds}/latest-stage3-{variant}.txt", dl / "latest-stage3.txt")
     signed = gpg_verify(gnupg, latest, None, RELEASE_KEY)
     rel = next(line.split()[0] for line in signed.splitlines()
                if line.strip() and not line.startswith(("#", "[GNUPG:]")))
-    if not rel.endswith(".tar.xz") or "/" not in rel or ".." in rel:
+    if not matches_stage(rel, arch):
         raise SystemExit("omerge: unexpected stage3 listing entry " + rel)
-    stage3 = fetch(f"{AUTOBUILDS}/{rel}", dl / Path(rel).name)
-    gpg_verify(gnupg, fetch(f"{AUTOBUILDS}/{rel}.asc", dl / (Path(rel).name + ".asc")), stage3, RELEASE_KEY)
+    stage3 = fetch(f"{autobuilds}/{rel}", dl / Path(rel).name)
+    gpg_verify(gnupg, fetch(f"{autobuilds}/{rel}.asc", dl / (Path(rel).name + ".asc")), stage3, RELEASE_KEY)
     snapshot = fetch(SNAPSHOT, dl / "portage-latest.tar.xz")
     gpg_verify(gnupg, fetch(SNAPSHOT + ".gpgsig", dl / "portage-latest.tar.xz.gpgsig"), snapshot, SNAPSHOT_KEY)
     staging = Path(tempfile.mkdtemp(prefix="root.", dir=base))
@@ -146,15 +187,18 @@ def setup() -> None:
     with (staging / "etc/portage/make.conf").open("a") as conf:
         conf.write(UNPRIVILEGED_CONF)
     (staging / "etc/portage/omerge-machine.conf").write_text("# generated by omerge profile\n")
-    record = {"schema": "ostadix.omerge-root/v1", "stage3": rel, "stage3_sha256": sha256(stage3),
+    record = {"schema": "ostadix.omerge-root/v1", "architecture": arch, "stage_variant": variant,
+              "stage3": rel, "stage3_sha256": sha256(stage3),
               "stage3_signer": RELEASE_KEY, "snapshot_sha256": sha256(snapshot), "snapshot_signer": SNAPSHOT_KEY}
     (staging / "etc/portage/omerge-root.json").write_text(json.dumps(record, indent=2) + "\n")
+    validate_root(staging, arch)
     staging.rename(root())
     log(f"Gentoo root ready at {root()}")
-    profile()
+    ensure_overlay(arch)
+    profile(arch)
 
 
-def ensure_overlay() -> None:
+def ensure_overlay(arch: str) -> None:
     """Register the in-repository Ostadix overlay (bind-mounted read-only)."""
     etc = root() / "etc/portage"
     (etc / "repos.conf").mkdir(exist_ok=True)
@@ -165,7 +209,8 @@ def ensure_overlay() -> None:
         raise SystemExit(f"omerge: {keywords} is a file; omerge expects a directory")
     keywords.mkdir(exist_ok=True)
     # Ostadix's own packages track the repository head and are unkeyworded.
-    (keywords / "ostadix").write_text("dev-ostadix/* ** ~amd64\n")
+    (keywords / "ostadix").write_text("dev-ostadix/* ** ~amd64\n" if arch == "x86_64"
+                                     else "dev-ostadix/* ~riscv\n")
     (root() / OVERLAY_MOUNT.lstrip("/")).mkdir(parents=True, exist_ok=True)
 
 
@@ -223,23 +268,36 @@ def parse_cpuid2cpuflags(stdout: str, stderr: str = "") -> str:
     return " ".join(flags)
 
 
-def profile() -> None:
-    flags = resolve_native_flags()
-    march = next(f.split("=", 1)[1] for f in flags if f.startswith("-march="))
-    cpu = cpu_flags_x86()
-    machine = {"march_flags": flags, "cpu_flags_x86": cpu, "rust_target_cpu": march}
+def profile(arch: str) -> None:
+    if arch == "riscv64":
+        fragment = RV2_PROFILE.read_text().strip()
+        # The tracked fragment contains literal quoted assignments and comments.
+        settings = dict(word.split("=", 1) for word in shlex.split(fragment, comments=True))
+        cflags = shlex.split(settings["CFLAGS"])
+        # Test the actual Gentoo toolchain, including its assembler, before
+        # recording the board profile or using its binary package cache.
+        if bwrap(["gcc", *cflags, "-c", "-x", "c", "/dev/null", "-o", "/dev/null"]):
+            raise SystemExit("omerge: Gentoo GCC does not accept the RV2 machine profile")
+        machine = {"architecture": arch, "board": "ky,orangepi-rv2",
+                   "chost": settings["CHOST"], "march_flags": [f for f in cflags if f.startswith("-m")],
+                   "cflags": cflags, "rustflags": shlex.split(settings["RUSTFLAGS"])}
+        compiler_settings = [fragment, 'COMMON_FLAGS="${CFLAGS}"', 'FCFLAGS="${CFLAGS}"',
+                             'FFLAGS="${CFLAGS}"']
+    else:
+        flags = resolve_native_flags()
+        march = next(f.split("=", 1)[1] for f in flags if f.startswith("-march="))
+        cpu = cpu_flags_x86()
+        machine = {"march_flags": flags, "cpu_flags_x86": cpu, "rust_target_cpu": march}
+        cflags = " ".join(["-O2", "-pipe", *flags])
+        compiler_settings = [f'COMMON_FLAGS="{cflags}"', 'CFLAGS="${COMMON_FLAGS}"',
+                             'CXXFLAGS="${COMMON_FLAGS}"', 'FCFLAGS="${COMMON_FLAGS}"',
+                             'FFLAGS="${COMMON_FLAGS}"', f'CPU_FLAGS_X86="{cpu}"',
+                             f'RUSTFLAGS="-C target-cpu={march}"']
     digest = hashlib.sha256(json.dumps(machine, sort_keys=True).encode()).hexdigest()[:16]
-    cflags = " ".join(["-O2", "-pipe", *flags])
     text = "\n".join([
         "# Generated by `omerge profile` for this machine only. Do not copy to another machine.",
         f"# Machine profile hash: {digest}",
-        f'COMMON_FLAGS="{cflags}"',
-        'CFLAGS="${COMMON_FLAGS}"',
-        'CXXFLAGS="${COMMON_FLAGS}"',
-        'FCFLAGS="${COMMON_FLAGS}"',
-        'FFLAGS="${COMMON_FLAGS}"',
-        f'CPU_FLAGS_X86="{cpu}"',
-        f'RUSTFLAGS="-C target-cpu={march}"',
+        *compiler_settings,
         f'MAKEOPTS="-j{os.cpu_count() or 1}"',
         f'PKGDIR="/var/cache/binpkgs/{digest}"',
         'PORTAGE_LOGDIR="/var/log/portage"',
@@ -253,7 +311,7 @@ def profile() -> None:
     (root() / "etc/portage/omerge-machine.conf").write_text(text)
     (root() / "etc/portage/omerge-machine.json").write_text(
         json.dumps({"schema": "ostadix.omerge-machine/v1", "hash": digest, **machine}, indent=2) + "\n")
-    log(f"machine profile {digest}: -march={march}, {len(flags)} explicit flags, CPU_FLAGS_X86 has {len(cpu.split())}")
+    log(f"machine profile {digest} for {arch}: {' '.join(machine['march_flags'])}")
 
 
 def main(argv: list[str]) -> int:
@@ -268,10 +326,14 @@ def main(argv: list[str]) -> int:
         return 0
     if not (root() / "usr/bin/emerge").exists():
         raise SystemExit(f"omerge: no Gentoo root at {root()}; run `omerge setup` first")
-    ensure_overlay()
+    arch = host_arch()
+    validate_root(root(), arch)
+    ensure_overlay(arch)
     if argv[0] == "profile":
-        profile()
+        profile(arch)
         return 0
+    if arch == "riscv64" and not (root() / "etc/portage/omerge-machine.json").is_file():
+        raise SystemExit("omerge: missing RV2 machine profile; run `omerge profile` first")
     if argv[0] == "shell":
         return bwrap(["/bin/bash", "-l"])
     return bwrap(["emerge", *argv])

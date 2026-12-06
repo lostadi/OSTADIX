@@ -652,6 +652,21 @@
       ]
     },
     {
+      "id": "omerge-overlay-ocore-smoke",
+      "category": "fixture",
+      "reason": "Portage overlay fixture compiled through ocore.eclass and executed as a static amd64 Linux program.",
+      "coverage": [
+        {
+          "path": "tools/omerge/run-gate.sh",
+          "kind": "runtime",
+          "conditions": "Verified amd64 Gentoo root with the Ostadix overlay. O4 builds dev-ostadix/hello-ocore and checks exit status 42."
+        }
+      ],
+      "sources": [
+        "tools/omerge/overlay/dev-ostadix/hello-ocore/files/hello.oc"
+      ]
+    },
+    {
       "id": "packaged-source-mirrors",
       "category": "package-mirror",
       "reason": "Published engine test assets must equal their tracked source originals.",

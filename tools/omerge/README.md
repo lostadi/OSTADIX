@@ -27,8 +27,9 @@ tools/omerge/omerge.py shell                 # shell inside the root
 
 ## Machine profile
 
-The current `setup` downloads an amd64 OpenRC stage3. On amd64,
-`omerge profile` (run by `setup`) writes `/etc/portage/omerge-machine.conf`:
+`omerge setup` selects a signed OpenRC stage3 for the native machine. On
+amd64, `omerge profile` writes the following settings to
+`/etc/portage/omerge-machine.conf`.
 
 - `-march=native` is expanded **with the root's own GCC** into the explicit
   `-march`, `-mtune`, every `-m<feature>`/`-mno-<feature>` and the cache-size
@@ -41,18 +42,23 @@ The current `setup` downloads an amd64 OpenRC stage3. On amd64,
 
 ### Orange Pi RV2 source builds
 
-For an existing RV64 GNU/Linux Portage build root, include
-[orangepi-rv2.make.conf](orangepi-rv2.make.conf) in its `make.conf`. The
-fragment sets the GNU host tuple, explicit RISC-V ISA extensions and LP64D
-ABI for C/C++, and Rust CPU and bit-manipulation features for the
-`riscv64gc-unknown-linux-gnu` toolchain.
+On the RV2, use the same `setup` and `--oneshot` commands shown above.
+`setup` checks the board's device-tree identifier, verifies Gentoo's
+`rv64_lp64d-openrc` stage and repository snapshot, and checks the stage
+shell's ELF machine and double-float ABI. It compiles a probe with the
+root's GCC before installing the board's C and Rust settings. An existing
+RV2 Portage root can also use the [profile fragment](orangepi-rv2.make.conf).
 
-On the Ky X1 board, Portage 3.0.83 used the host GCC 13.3 and glibc headers
-to build the Gentoo `app-misc/hello-2.12.3` ebuild with those C flags. The
-binary printed `Hello, world!`. Six upstream tests passed and the full-moon
-greeting test skipped. Cargo and rustc 1.97.1 also built and ran a small
-scalar program with the fragment's `RUSTFLAGS`. An RV64 stage3 setup and the
-overlay gates on that root are still open.
+On 2026-12-06, stage `20261130T170103Z` ran Portage 3.0.83 on the Ky X1.
+It built and installed `app-misc/hello-2.12.3` unprivileged. All 83 logged
+C compilations used the board's explicit `-march` and `-mabi=lp64d`. The
+installed RV64 executable printed `Hello, world!` inside the Gentoo root.
+The machine profile hash was `c1b13dbcf217ef16`. The Rust and Ostadix
+overlay package gates in this stage are still open.
+
+To repeat the source build and check the compiler flags and installed binary,
+run `tools/omerge/run-gate.sh --through-o2 "${OMERGE_HOME:-$HOME/.local/share/omerge}"`
+on the board with Python 3, bubblewrap, GNU tar, GnuPG and curl available.
 
 ## Import a signed Debian package
 

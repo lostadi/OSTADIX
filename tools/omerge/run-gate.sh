@@ -5,32 +5,80 @@
 #   O2 a C package builds and every compile command carries that profile
 #   O3 a Rust package builds and every crate compile carries target-cpu
 #   O4 ocorec builds in the root and an O-core package builds through the eclass
-# Usage: run-gate.sh OMERGE_HOME
+# Usage: run-gate.sh [--through-o2] OMERGE_HOME
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export OMERGE_HOME="${1:?omerge home directory}"
+through_o2=false
+if [[ ${1:-} == --through-o2 ]]; then through_o2=true; shift; fi
+if [[ $# == 2 && $2 == --through-o2 ]]; then through_o2=true; set -- "$1"; fi
+if [[ $# != 1 || $1 == -* ]]; then
+  echo "Usage: $0 [--through-o2] OMERGE_HOME" >&2
+  exit 2
+fi
+export OMERGE_HOME="$1"
+arch=$(uname -m)
+case "$arch" in
+  x86_64) gcc_pattern='(x86_64-pc-linux-gnu-)?gcc';;
+  riscv64)
+    if [[ $through_o2 != true ]]; then
+      echo "Select --through-o2 for the supported RV64 C package gate." >&2; exit 2
+    fi
+    gcc_pattern='(riscv64-unknown-linux-gnu-)?gcc';;
+  *) echo "Unsupported omerge gate architecture: $arch" >&2; exit 2;;
+esac
 OMERGE=(python3 "$HERE/omerge.py")
 ROOT="$OMERGE_HOME/root"
 
 "${OMERGE[@]}" setup
 "${OMERGE[@]}" profile
+portage=$("${OMERGE[@]}" --version)
+[[ $portage == *"Portage "* ]] || { echo "O0 FAIL: emerge version unavailable" >&2; exit 1; }
+echo "O0 PASS: $portage"
 CONF="$ROOT/etc/portage/omerge-machine.conf"
 if grep -q native "$CONF"; then echo "O1 FAIL: profile mentions native" >&2; exit 1; fi
 MARCH="$(grep -o -- '-march=[A-Za-z0-9_.-]*' "$CONF" | head -1)"
 [[ -n "$MARCH" ]] || { echo "O1 FAIL: no -march in profile" >&2; exit 1; }
-grep -q '^CPU_FLAGS_X86="[a-z0-9_ ]\+"$' "$CONF" || { echo "O1 FAIL: no CPU_FLAGS_X86" >&2; exit 1; }
+if [[ $arch == x86_64 ]]; then
+  grep -q '^CPU_FLAGS_X86="[a-z0-9_ ]\+"$' "$CONF" || { echo "O1 FAIL: no CPU_FLAGS_X86" >&2; exit 1; }
+else
+  grep -q '^CHOST="riscv64-unknown-linux-gnu"$' "$CONF" && grep -q -- ' -mabi=lp64d' "$CONF" \
+    || { echo "O1 FAIL: expected RV64 LP64D target profile" >&2; exit 1; }
+fi
 echo "O1 PASS: $MARCH, profile $(sed -n 's/^# Machine profile hash: //p' "$CONF")"
 
-"${OMERGE[@]}" --quiet-build --oneshot app-misc/hello
-LOG="$(ls -t "$ROOT"/var/log/portage/app-misc:hello-*.log | head -1)"
-compiles="$(grep -cE '(^|[ /])(x86_64-pc-linux-gnu-)?gcc .* -c .*\.c' "$LOG" || true)"
-tuned="$(grep -E '(^|[ /])(x86_64-pc-linux-gnu-)?gcc .* -c .*\.c' "$LOG" | grep -c -- " $MARCH " || true)"
-if [[ "$compiles" -lt 1 || "$compiles" != "$tuned" ]]; then
-  echo "O2 FAIL: $tuned of $compiles compile commands carry $MARCH ($LOG)" >&2; exit 1
-fi
+# Match the source build from this invocation, including when reusing an existing root.
+started=$(mktemp)
+trap 'rm -f "$started"' EXIT
+"${OMERGE[@]}" --usepkg=n --quiet-build --oneshot app-misc/hello
+mapfile -t logs < <(find "$ROOT/var/log/portage" -maxdepth 1 -type f -name 'app-misc:hello-*.log' -newer "$started")
+if [[ ${#logs[@]} != 1 ]]; then echo "O2 FAIL: expected one fresh hello build log" >&2; exit 1; fi
+LOG=${logs[0]}
+compiles=$(python3 - "$LOG" "$ROOT/etc/portage/omerge-machine.json" "$gcc_pattern" <<'PYCOUNT'
+import json, re, shlex, sys
+from pathlib import Path
+
+flags = json.loads(Path(sys.argv[2]).read_bytes())["march_flags"]
+compiler = re.compile(r"(?:^|[ /])" + sys.argv[3] + r"\s")
+count = 0
+for line in Path(sys.argv[1]).read_text(errors="replace").splitlines():
+    if not compiler.search(line) or " -c " not in line or ".c" not in line:
+        continue
+    argv = shlex.split(line)
+    if any(flag not in argv for flag in flags):
+        sys.exit("O2 FAIL: missing machine profile flags in " + line)
+    count += 1
+if not count:
+    sys.exit("O2 FAIL: no target C compiler invocations in " + sys.argv[1])
+print(count)
+PYCOUNT
+)
 OUT="$(bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/hello)"
 [[ "$OUT" == "Hello, world!" ]] || { echo "O2 FAIL: hello printed: $OUT" >&2; exit 1; }
-echo "O2 PASS: $compiles of $compiles compile commands carry $MARCH; hello runs"
+echo "O2 PASS: $compiles compile commands carry the machine profile; hello runs"
+if [[ $through_o2 == true ]]; then
+  echo "omerge gates O0-O2: PASS"
+  exit 0
+fi
 
 # O3: a Rust package; every non-build-script rustc command carries target-cpu.
 CPU="${MARCH#-march=}"
