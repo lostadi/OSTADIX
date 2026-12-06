@@ -72,9 +72,9 @@ compartment_asm() {
 # @FUNCTION: compartment_link
 # @USAGE: <output.elf> <object>...
 # @DESCRIPTION:
-# Link objects behind the host gates into a flat compartment image, and
-# write <output>.bin beside it. The loader's symbol file is written only by
-# compartment_verify, from the verifier.
+# Link objects behind the host gates into a compartment ELF image.
+# The loader's image and symbol files are written only by compartment_verify,
+# from the verifier.
 compartment_link() {
 	local out=$1; shift
 	edo gcc -c "${COMPARTMENT_DIR}/gate.S" -o "${T}/compartment-gate.o"
@@ -84,7 +84,6 @@ compartment_link() {
 	local undefined
 	undefined=$(nm -u "${out}") || die
 	[[ -z ${undefined} ]] || die "compartment image has undefined symbols: ${undefined}"
-	edo objcopy -O binary "${out}" "${out%.elf}.bin"
 }
 
 # @FUNCTION: compartment_verify
@@ -92,7 +91,8 @@ compartment_link() {
 # @DESCRIPTION:
 # Run the trusted verifier; die unless the whole image passes.
 compartment_verify() {
-	edo python3 "${COMPARTMENT_DIR}/sfi_verify.py" "$1" --symbols "${1%.elf}.symbols"
+	edo python3 "${COMPARTMENT_DIR}/sfi_verify.py" "$1" --symbols "${1%.elf}.symbols" \
+		--image "${1%.elf}.bin"
 }
 
 fi

@@ -71,6 +71,9 @@ __asm__(
 	"  mov rsp, [rip+gate_stack_top]\n"
 	"  call \\function\n"
 	"  mov rsp, [rip+gate_saved_rsp]\n"
+	/* Do not hand host values left in scratch registers back. */
+	"  xor ecx, ecx\n xor edx, edx\n xor esi, esi\n xor edi, edi\n"
+	"  xor r8d, r8d\n xor r9d, r9d\n xor r10d, r10d\n"
 	"  pop r11\n"
 	"  mov r14d, r11d\n"
 	"  and r14d, -32\n"
@@ -160,6 +163,18 @@ static u64 symbol(const char *file, const char *name)
 	exit(2);
 }
 
+/* An entry point or gate: must lie in the image's code. The verifier
+ * already lists only verified bundle starts; this is a second check. */
+static u64 code_symbol(const char *file, const char *name, u64 text_end)
+{
+	u64 value = symbol(file, name);
+	if (value < IMAGE || value >= text_end) {
+		fprintf(stderr, "symbol %s outside the compartment code\n", name);
+		exit(2);
+	}
+	return value;
+}
+
 static void write_gate(u64 gate, void (*entry)(void))
 {
 	unsigned char *g = (unsigned char *)gate;
@@ -184,6 +199,10 @@ int main(int argc, char **argv)
 	}
 	u64 image_end = symbol(syms, "__compart_image_end");
 	u64 text_end = symbol(syms, "__compart_text_end");
+	if (text_end <= IMAGE || image_end < text_end || image_end > BASE + 0xE0000000ULL) {
+		fprintf(stderr, "image layout outside the region\n");
+		return 2;
+	}
 	u64 size = image_end - IMAGE;
 	if (mmap((void *)IMAGE, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0)
 	    == MAP_FAILED) {
@@ -195,10 +214,10 @@ int main(int argc, char **argv)
 	size_t got = fread((void *)IMAGE, 1, size, f);
 	fclose(f);
 	(void)got;
-	write_gate(symbol(syms, "compart_gate"), compart_host_exit);
-	write_gate(symbol(syms, "compart_gate_write"), host_gate_write_entry);
-	write_gate(symbol(syms, "compart_gate_now_ns"), host_gate_now_ns_entry);
-	write_gate(symbol(syms, "compart_gate_halt"), host_gate_halt_entry);
+	write_gate(code_symbol(syms, "compart_gate", text_end), compart_host_exit);
+	write_gate(code_symbol(syms, "compart_gate_write", text_end), host_gate_write_entry);
+	write_gate(code_symbol(syms, "compart_gate_now_ns", text_end), host_gate_now_ns_entry);
+	write_gate(code_symbol(syms, "compart_gate_halt", text_end), host_gate_halt_entry);
 	mprotect((void *)IMAGE, (text_end - IMAGE + 4095) & ~4095ULL, PROT_READ | PROT_EXEC);
 	if (mmap((void *)(STACK_TOP - STACK_SIZE), STACK_SIZE, PROT_READ | PROT_WRITE,
 		 MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED) {
@@ -222,7 +241,7 @@ int main(int argc, char **argv)
 	if (sig)
 		return 100 + sig;
 	in_compartment = 1;
-	compart_enter(symbol(syms, "compart_start"), 0, 0);
+	compart_enter(code_symbol(syms, "compart_start", text_end), 0, 0);
 	in_compartment = 0;
 	fprintf(stderr, "[host: compartment halted with %d; gate calls: write %llu, clock %llu, halt %llu]\n",
 		halt_code, (unsigned long long)gate_calls[1], (unsigned long long)gate_calls[2],

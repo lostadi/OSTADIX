@@ -48,5 +48,13 @@ if grep -qE " (peek|call_ptr)$" "$W/entry-mid-insn.syms" || ! grep -q " work$" "
 else
   echo "symbols: mid-instruction entry points left out of the loader's symbol file"
 fi
+link "$HERE/symbols/absolute-entry.s" absolute-entry
+python3 "$COMPART/sfi_verify.py" "$W/absolute-entry.elf" --symbols "$W/absolute-entry.syms" >/dev/null \
+  || { echo "symbols: absolute-entry image rejected" >&2; failed=1; }
+if grep -q " peek$" "$W/absolute-entry.syms" || ! grep -q " work$" "$W/absolute-entry.syms"; then
+  echo "symbols: an address outside the image reached the loader's symbol file" >&2; failed=1
+else
+  echo "symbols: addresses outside the image left out of the loader's symbol file"
+fi
 [[ $failed -eq 0 ]] || exit 1
 echo "escapes: all $(ls "$HERE"/escapes/*.s | wc -l) rejected; control accepted"

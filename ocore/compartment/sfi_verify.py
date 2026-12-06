@@ -31,14 +31,16 @@ r15 = region base and r14 < 2^32:
   * The host gate bundles hold int3 when verified and are entered only at
     a bundle start, since the loader writes their code afterwards.
 
-  * Loaders take every address from the file written by --symbols: names
-    defined more than once are left out, and the only code addresses in it
-    are verified bundle starts, so a loader never enters mid-instruction or
-    maps unverified bytes executable. The image must sit at the loaders'
-    fixed address and end below the stack.
+  * Loaders take every address from the file written by --symbols and the
+    image bytes from the file written by --image. In the symbol file, names
+    defined more than once are left out, every address lies in the image,
+    and the only code addresses are verified bundle starts. The image file
+    is built here from the ELF sections, with the verified code at the
+    image start. The code must start at the loaders' fixed address, no
+    other section may overlap it, and the image must end below the stack.
 
-Usage: sfi_verify.py IMAGE.elf [--symbols OUT]
-       (exit 0 and "SFI VERIFY: PASS" on success; OUT is written only then)
+Usage: sfi_verify.py IMAGE.elf [--symbols OUT] [--image OUT]
+       (exit 0 and "SFI VERIFY: PASS" on success; outputs are written only then)
 """
 import os
 import struct
@@ -66,7 +68,8 @@ class ElfError(Exception):
 
 
 def read_elf(path):
-    """Return (.text address, .text bytes, [(name, value)]) from an ELF64 file."""
+    """Return (.text address, .text bytes, [(name, value)], allocated
+    sections [(name, address, size, bytes or None)]) from an ELF64 file."""
     data = open(path, "rb").read()
     if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
         raise ElfError("not a little-endian ELF64 file")
@@ -86,10 +89,16 @@ def read_elf(path):
     text = None
     executable = []
     symbols = []
+    allocated = []
     for name, kind, flags, addr, offset, size, link, entsize in sections:
         sname = section_name(name)
         if flags & 0x4 and size:  # SHF_EXECINSTR
             executable.append(sname)
+        if flags & 0x2 and size:  # SHF_ALLOC
+            contents = None if kind == 8 else data[offset:offset + size]  # SHT_NOBITS
+            if contents is not None and len(contents) != size:
+                raise ElfError(f"section {sname} extends past the end of the file")
+            allocated.append((sname, addr, size, contents))
         if sname == ".text":
             if kind != 1:  # SHT_PROGBITS
                 raise ElfError(".text has no file contents")
@@ -106,7 +115,7 @@ def read_elf(path):
         raise ElfError("no .text section")
     if executable != [".text"]:
         raise ElfError(f"executable sections other than .text: {executable}")
-    return text[0], text[1], symbols
+    return text[0], text[1], symbols, allocated
 
 
 def is_reg(o, num, size=None):
@@ -159,7 +168,7 @@ class Verifier:
         self.deferred = []
         self.by_address = {}
         try:
-            self.text_address, self.text, self.symbol_list = read_elf(image)
+            self.text_address, self.text, self.symbol_list, self.allocated = read_elf(image)
         except (ElfError, OSError, struct.error, ValueError, IndexError) as error:
             self.errors.append(f"cannot read image: {error}")
             return
@@ -208,6 +217,15 @@ class Verifier:
             self.errors.append("code lies outside the image")
         if self.image_start != IMAGE_START or self.image_end > IMAGE_LIMIT:
             self.errors.append("image is not at the loader's fixed address or is too large")
+        # The loaders place the image file at IMAGE_START, so the code must
+        # start exactly there (an aligned section could otherwise move it).
+        if self.text_start != IMAGE_START:
+            self.errors.append("code does not start at the image start")
+        for name, address, size, contents in self.allocated:
+            if address < self.image_start or address + size > self.image_end:
+                self.errors.append(f"section {name} lies outside the image")
+            if name != ".text" and address < self.text_end and address + size > self.text_start:
+                self.errors.append(f"section {name} overlaps the code")
         if self.gates_end is None:
             self.errors.append("no __compart_gates_end symbol (gate.S)")
         else:
@@ -383,6 +401,10 @@ class Verifier:
         for name, value in sorted(self.symbols.items(), key=lambda item: (item[1], item[0])):
             if not name or not all(ch.isalnum() or ch in "_.$" for ch in name):
                 continue
+            # Every listed address lies in the image; a symbol pointing
+            # anywhere else (such as at host code) is left out.
+            if not (self.image_start <= value <= self.image_end):
+                continue
             if self.text_start <= value < self.text_end:
                 if value % BUNDLE or value not in self.by_address:
                     continue
@@ -390,20 +412,37 @@ class Verifier:
         return "".join(lines)
 
 
+    def loader_image(self):
+        """The image file the loaders place at IMAGE_START: every allocated
+        section with contents at its address, and the verified code last."""
+        end = max((a + n for _, a, n, c in self.allocated if c is not None), default=self.text_end)
+        image = bytearray(end - IMAGE_START)
+        for name, address, size, contents in self.allocated:
+            if contents is not None and name != ".text":
+                image[address - IMAGE_START:address - IMAGE_START + size] = contents
+        image[self.text_start - IMAGE_START:self.text_end - IMAGE_START] = self.text
+        return bytes(image)
+
+
 def main(argv):
-    symbols_out = None
-    if len(argv) == 4 and argv[2] == "--symbols":
-        symbols_out = argv[3]
-        argv = argv[:2]
-    if len(argv) != 2:
-        print("usage: sfi_verify.py IMAGE.elf [--symbols OUT]", file=sys.stderr)
+    outputs = {}
+    args = argv[1:]
+    while len(args) >= 2 and args[-2] in ("--symbols", "--image"):
+        outputs[args[-2]] = args[-1]
+        args = args[:-2]
+    if len(args) != 1:
+        print("usage: sfi_verify.py IMAGE.elf [--symbols OUT] [--image OUT]", file=sys.stderr)
         return 2
+    argv = [argv[0]] + args
     verifier = Verifier(argv[1])
     ok = verifier.verify()
     count = len(verifier.instructions)
-    if ok and symbols_out:
-        with open(symbols_out, "w") as f:
+    if ok and "--symbols" in outputs:
+        with open(outputs["--symbols"], "w") as f:
             f.write(verifier.loader_symbols())
+    if ok and "--image" in outputs:
+        with open(outputs["--image"], "wb") as f:
+            f.write(verifier.loader_image())
     if ok:
         print(f"SFI VERIFY: PASS ({count} instructions, "
               f"text {verifier.text_start:#x}-{verifier.text_end:#x})")
