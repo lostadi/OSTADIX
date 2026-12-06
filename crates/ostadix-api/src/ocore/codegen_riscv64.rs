@@ -227,7 +227,7 @@ fn emit_array_helpers(shapes: &std::collections::BTreeSet<ArrayHelperShape>, out
         emit_u64("a3", shape.size, out);
         writeln!(
             out,
-            "  j .L_ocore_array_bounds_{}",
+            "  jump .L_ocore_array_bounds_{}, t0",
             if shape.signed { "signed" } else { "unsigned" }
         )
         .unwrap();
@@ -349,7 +349,9 @@ impl<'a> FunctionCodegen<'a> {
             out.push_str("  mv s1, sp\n");
             self.reserve_stack(out);
             self.store_parameters(out)?;
-            writeln!(out, "  j {}_bb{}", self.label_prefix, self.mir.entry).unwrap();
+            if self.mir.entry != 0 {
+                writeln!(out, "  jump {}_bb{}, t0", self.label_prefix, self.mir.entry).unwrap();
+            }
             for (block_id, block) in self.mir.blocks.iter().enumerate() {
                 writeln!(out, "{}_bb{}:", self.label_prefix, block_id).unwrap();
                 for (instruction_index, instruction) in block.instructions.iter().enumerate() {
@@ -1333,7 +1335,9 @@ impl<'a> FunctionCodegen<'a> {
             }
             Terminator::Jump(target) => {
                 self.emit_phi_moves(block_id, *target, out)?;
-                writeln!(out, "  j {}_bb{target}", self.label_prefix).unwrap();
+                if *target != block_id + 1 {
+                    writeln!(out, "  jump {}_bb{target}, t0", self.label_prefix).unwrap();
+                }
             }
             Terminator::Branch {
                 condition,
@@ -1344,12 +1348,25 @@ impl<'a> FunctionCodegen<'a> {
                 self.require_same_type(self.mir.values[*condition], bool_ty, "branch condition")?;
                 let then_edge = format!("{}_bb{}_then_edge", self.label_prefix, block_id);
                 self.load_value(*condition, "t0", out);
-                writeln!(out, "  bnez t0, {then_edge}").unwrap();
-                self.emit_phi_moves(block_id, *else_block, out)?;
-                writeln!(out, "  j {}_bb{else_block}", self.label_prefix).unwrap();
+                // A block transfer can span more than JAL's 1 MiB. Keep the
+                // conditional branch local even when the other edge has an
+                // arbitrarily large set of phi moves.
+                if self.mir.blocks[*else_block]
+                    .instructions
+                    .iter()
+                    .any(|instruction| matches!(instruction, Instruction::Phi { .. }))
+                {
+                    writeln!(out, "  beqz t0, 1f\n  jump {then_edge}, t0\n1:").unwrap();
+                    self.emit_phi_moves(block_id, *else_block, out)?;
+                } else {
+                    writeln!(out, "  bnez t0, {then_edge}").unwrap();
+                }
+                writeln!(out, "  jump {}_bb{else_block}, t0", self.label_prefix).unwrap();
                 writeln!(out, "{then_edge}:").unwrap();
                 self.emit_phi_moves(block_id, *then_block, out)?;
-                writeln!(out, "  j {}_bb{then_block}", self.label_prefix).unwrap();
+                if *then_block != block_id + 1 {
+                    writeln!(out, "  jump {}_bb{then_block}, t0", self.label_prefix).unwrap();
+                }
             }
         }
         Ok(())
@@ -1394,11 +1411,13 @@ impl<'a> FunctionCodegen<'a> {
     }
 
     fn emit_epilogue(&self, out: &mut String) {
-        out.push_str("  mv sp, s0\n  ld ra, -8(sp)\n");
+        // Keep the saved registers above sp until they have all been restored.
+        // An asynchronously delivered signal may use the memory below sp.
+        out.push_str("  addi sp, s0, -112\n  ld ra, 104(sp)\n");
         for index in 1..=11 {
-            writeln!(out, "  ld s{index}, -{}(sp)", 16 + index * 8).unwrap();
+            writeln!(out, "  ld s{index}, {}(sp)", 96 - index * 8).unwrap();
         }
-        out.push_str("  ld s0, -16(sp)\n  ret\n");
+        out.push_str("  ld s0, 96(sp)\n  addi sp, sp, 112\n  ret\n");
     }
 
     fn place_address(
@@ -2066,6 +2085,47 @@ fn exercise() -> u64 {
     }
 
     #[test]
+    fn executes_forward_and_backward_edges_beyond_jal_range() {
+        let asm = assembly(
+            r#"
+module far_edges;
+@export @no_mangle
+unsafe fn exercise(n: u64) -> u64 {
+    let mut i: u64 = n;
+    while i < 3 {
+        if i == 0 { asm!(".space 1048592"); }
+        i = i + 1;
+    }
+    return i;
+}
+"#,
+        )
+        .unwrap();
+        // An assembler may leave an out-of-range JAL relocation for the
+        // linker to reject. Also check both crossings on hosts without QEMU.
+        let (before, after) = asm.split_once(".space 1048592").unwrap();
+        let has_long_jump_into = |source: &str, target: &str| {
+            source
+                .lines()
+                .filter_map(|line| line.trim().strip_prefix("jump ")?.strip_suffix(", t0"))
+                .any(|label| {
+                    target
+                        .lines()
+                        .any(|line| line.strip_suffix(':') == Some(label))
+                })
+        };
+        assert!(
+            has_long_jump_into(before, after),
+            "missing far forward edge"
+        );
+        assert!(
+            has_long_jump_into(after, before),
+            "missing far backward edge"
+        );
+        check_object_and_optional_execution(&asm, "li a0, 1\ncall exercise", 3);
+    }
+
+    #[test]
     fn executes_stack_arguments_and_indirect_calls() {
         let asm = assembly(
             r#"
@@ -2109,7 +2169,18 @@ unsafe fn exercise() -> u64 {
 "#,
         )
         .unwrap();
-        check_object_and_optional_execution(&asm, "call exercise", 42);
+        // RV64 has no red zone. Even in a realigned frame, register restores
+        // must never load from an address below the current stack pointer.
+        for line in asm.lines().map(str::trim) {
+            if line.starts_with("ld ") && line.ends_with("(sp)") {
+                assert!(!line.contains(", -"), "load below sp: {line}");
+            }
+        }
+        check_object_and_optional_execution(
+            &asm,
+            "mv s0, sp\nli s1, 37\ncall exercise\nbne sp, s0, 1f\nli t0, 37\nbeq s1, t0, 2f\n1: li a0, 4\n2:",
+            42,
+        );
     }
 
     #[test]
