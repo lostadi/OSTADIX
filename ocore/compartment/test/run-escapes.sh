@@ -39,5 +39,14 @@ for source in "$HERE"/escapes/*.s; do
     echo "rejected: $name ($(grep -m1 -v FAIL "$W/$name.log" | sed 's/^SFI VERIFY: //' | cut -c1-90))"
   fi
 done
+# Images that pass but carry symbols a loader must never be given.
+link "$HERE/symbols/entry-mid-insn.s" entry-mid-insn
+python3 "$COMPART/sfi_verify.py" "$W/entry-mid-insn.elf" --symbols "$W/entry-mid-insn.syms" >/dev/null \
+  || { echo "symbols: entry-mid-insn image rejected" >&2; failed=1; }
+if grep -qE " (peek|call_ptr)$" "$W/entry-mid-insn.syms" || ! grep -q " work$" "$W/entry-mid-insn.syms"; then
+  echo "symbols: mid-instruction entry points reached the loader's symbol file" >&2; failed=1
+else
+  echo "symbols: mid-instruction entry points left out of the loader's symbol file"
+fi
 [[ $failed -eq 0 ]] || exit 1
 echo "escapes: all $(ls "$HERE"/escapes/*.s | wc -l) rejected; control accepted"

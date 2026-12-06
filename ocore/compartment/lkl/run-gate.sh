@@ -25,9 +25,8 @@ ld -static -nostdlib --no-relax -z noexecstack --defsym=COMPART_BASE=0x200000000
   -T "$COMPART/compart.ld" -o "$OUT/image.elf" \
   "$OUT/gate.o" "$OUT/switch.o" "$OUT/harness.o" "$OUT/okslot.o" "$WORK/lkl/lkl.o"
 [[ -z "$(nm -u "$OUT/image.elf")" ]] || { echo "C1 FAIL: undefined symbols in the image" >&2; exit 1; }
-python3 "$COMPART/sfi_verify.py" "$OUT/image.elf"
+python3 "$COMPART/sfi_verify.py" "$OUT/image.elf" --symbols "$OUT/symbols.txt"
 objcopy -O binary "$OUT/image.elf" "$OUT/image.bin"
-nm "$OUT/image.elf" > "$OUT/symbols.txt"
 gcc -O2 -Wall -static -o "$OUT/host" "$HERE/host.c"
 rc=0
 timeout 180 "$OUT/host" "$OUT/image.bin" "$OUT/symbols.txt" >"$OUT/run.log" 2>"$OUT/host.log" || rc=$?

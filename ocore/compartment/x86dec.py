@@ -334,6 +334,10 @@ def decode_one(code, offset, address):
             return done("set" + CC[op2 - 0x90], [rm_operand(mod, rm, 8)])
         if op2 in (0xA3, 0xAB, 0xB3, 0xBB):
             mod, reg, rm = modrm()
+            if mod != 3:
+                # With a memory operand the register is a signed bit offset:
+                # the access lands up to 2^60 bytes away from the address.
+                raise Reject("bit test of memory with a register bit offset")
             name = {0xA3: "bt", 0xAB: "bts", 0xB3: "btr", 0xBB: "btc"}[op2]
             return done(name, [rm_operand(mod, rm, osize), gpr(reg | (R << 3), osize)])
         if op2 in (0xA4, 0xA5, 0xAC, 0xAD):
@@ -345,6 +349,8 @@ def decode_one(code, offset, address):
             mod, reg, rm = modrm()
             return done("imul", [gpr(reg | (R << 3), osize), rm_operand(mod, rm, osize)])
         if op2 == 0xAE:
+            if opsize16 or rep is not None:
+                raise Reject("prefixed 0F AE (tpause, umonitor and others)")
             m = c.byte()
             fences = {0xE8: "lfence", 0xF0: "mfence", 0xF8: "sfence"}
             if m in fences:

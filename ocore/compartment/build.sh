@@ -29,7 +29,9 @@ done
 ld -static -nostdlib --no-relax -z noexecstack --defsym=COMPART_BASE=$BASE \
   -T "$HERE/compart.ld" -o "$OUT/image.elf" "${objects[@]}"
 objcopy -O binary "$OUT/image.elf" "$OUT/image.bin"
-nm "$OUT/image.elf" > "$OUT/symbols.txt"
 if [[ "$MODE" == sfi ]]; then
-  python3 "$HERE/sfi_verify.py" "$OUT/image.elf"
+  # The loader's addresses come only from the verifier (see sfi_verify.py).
+  python3 "$HERE/sfi_verify.py" "$OUT/image.elf" --symbols "$OUT/symbols.txt"
+else
+  nm "$OUT/image.elf" > "$OUT/symbols.txt"
 fi

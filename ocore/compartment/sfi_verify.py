@@ -31,7 +31,14 @@ r15 = region base and r14 < 2^32:
   * The host gate bundles hold int3 when verified and are entered only at
     a bundle start, since the loader writes their code afterwards.
 
-Usage: sfi_verify.py IMAGE.elf   (exit 0 and "SFI VERIFY: PASS" on success)
+  * Loaders take every address from the file written by --symbols: names
+    defined more than once are left out, and the only code addresses in it
+    are verified bundle starts, so a loader never enters mid-instruction or
+    maps unverified bytes executable. The image must sit at the loaders'
+    fixed address and end below the stack.
+
+Usage: sfi_verify.py IMAGE.elf [--symbols OUT]
+       (exit 0 and "SFI VERIFY: PASS" on success; OUT is written only then)
 """
 import os
 import struct
@@ -42,6 +49,10 @@ from x86dec import Imm, Mem, Reg, Rel, Reject, decode_all  # noqa: E402
 
 BUNDLE = 32
 PAGE = 4096
+# Region layout the loaders use (test/host.c, lkl/host.c).
+REGION_BASE = 0x200000000000
+IMAGE_START = REGION_BASE + 0x10000
+IMAGE_LIMIT = REGION_BASE + 0xE0000000
 MAX_RSP_DISP = 0x10000
 RSP, R11, R14, R15, RSI, RDI = 4, 11, 14, 15, 6, 7
 STRING = {"movs": (RSI, RDI), "cmps": (RSI, RDI), "stos": (RDI,), "scas": (RDI,), "lods": (RSI,)}
@@ -55,7 +66,7 @@ class ElfError(Exception):
 
 
 def read_elf(path):
-    """Return (.text address, .text bytes, symbol table) from an ELF64 file."""
+    """Return (.text address, .text bytes, [(name, value)]) from an ELF64 file."""
     data = open(path, "rb").read()
     if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
         raise ElfError("not a little-endian ELF64 file")
@@ -74,7 +85,7 @@ def read_elf(path):
 
     text = None
     executable = []
-    symbols = {}
+    symbols = []
     for name, kind, flags, addr, offset, size, link, entsize in sections:
         sname = section_name(name)
         if flags & 0x4 and size:  # SHF_EXECINSTR
@@ -89,7 +100,8 @@ def read_elf(path):
                 st_name, st_info, st_other, st_shndx, st_value, st_size = struct.unpack_from(
                     "<IBBHQQ", data, offset + k * entsize)
                 start = strtab[4] + st_name
-                symbols[data[start:data.index(b"\0", start)].decode()] = st_value
+                if k:  # entry 0 is the null symbol
+                    symbols.append((data[start:data.index(b"\0", start)].decode(), st_value))
     if text is None:
         raise ElfError("no .text section")
     if executable != [".text"]:
@@ -147,17 +159,24 @@ class Verifier:
         self.deferred = []
         self.by_address = {}
         try:
-            self.text_address, self.text, self.symbols = read_elf(image)
+            self.text_address, self.text, self.symbol_list = read_elf(image)
         except (ElfError, OSError, struct.error, ValueError, IndexError) as error:
             self.errors.append(f"cannot read image: {error}")
             return
+        names = {}
+        for name, value in self.symbol_list:
+            names.setdefault(name, []).append(value)
+        # A name defined more than once (for example a local shadowing the
+        # linker's __compart_text_end) is ambiguous: it is never used.
+        self.symbols = {n: v[0] for n, v in names.items() if len(v) == 1}
+        self.ambiguous = sorted(n for n, v in names.items() if len(v) > 1)
         try:
             self.text_start = self.symbols["__compart_text_start"]
             self.text_end = self.symbols["__compart_text_end"]
             self.image_start = self.symbols["__compart_image_start"]
             self.image_end = self.symbols["__compart_image_end"]
         except KeyError as error:
-            self.errors.append(f"missing symbol {error}")
+            self.errors.append(f"missing or ambiguous symbol {error}")
             return
         # The host gates (gate.S) occupy [text_start, gates_end). The image holds
         # int3 there; the loader writes each gate's code after verification, so
@@ -187,9 +206,16 @@ class Verifier:
             self.errors.append("code is not page-aligned at both ends")
         if not (self.image_start <= self.text_start <= self.text_end <= self.image_end):
             self.errors.append("code lies outside the image")
+        if self.image_start != IMAGE_START or self.image_end > IMAGE_LIMIT:
+            self.errors.append("image is not at the loader's fixed address or is too large")
         if self.gates_end is None:
             self.errors.append("no __compart_gates_end symbol (gate.S)")
         else:
+            # The loader writes gate code at these four addresses.
+            for gate in ("compart_gate", "compart_gate_write", "compart_gate_now_ns", "compart_gate_halt"):
+                address = self.symbols.get(gate)
+                if address is None or address % BUNDLE or not (self.text_start <= address < self.gates_end):
+                    self.errors.append(f"gate symbol {gate} missing, ambiguous or outside the gate bundles")
             for ins in self.instructions:
                 if self.text_start <= ins.address < self.gates_end and ins.mnemonic != "int3":
                     self.fail(ins, "gate bundles must hold only int3 before loading")
@@ -349,13 +375,35 @@ class Verifier:
         return not self.errors
 
 
+    def loader_symbols(self):
+        """The only symbols a loader may use, in nm format. Ambiguous names
+        are left out, and a symbol inside the code is kept only if it is a
+        bundle start the verifier proved safe to enter (or the code's end)."""
+        lines = []
+        for name, value in sorted(self.symbols.items(), key=lambda item: (item[1], item[0])):
+            if not name or not all(ch.isalnum() or ch in "_.$" for ch in name):
+                continue
+            if self.text_start <= value < self.text_end:
+                if value % BUNDLE or value not in self.by_address:
+                    continue
+            lines.append(f"{value:016x} T {name}\n")
+        return "".join(lines)
+
+
 def main(argv):
+    symbols_out = None
+    if len(argv) == 4 and argv[2] == "--symbols":
+        symbols_out = argv[3]
+        argv = argv[:2]
     if len(argv) != 2:
-        print("usage: sfi_verify.py IMAGE.elf", file=sys.stderr)
+        print("usage: sfi_verify.py IMAGE.elf [--symbols OUT]", file=sys.stderr)
         return 2
     verifier = Verifier(argv[1])
     ok = verifier.verify()
     count = len(verifier.instructions)
+    if ok and symbols_out:
+        with open(symbols_out, "w") as f:
+            f.write(verifier.loader_symbols())
     if ok:
         print(f"SFI VERIFY: PASS ({count} instructions, "
               f"text {verifier.text_start:#x}-{verifier.text_end:#x})")
