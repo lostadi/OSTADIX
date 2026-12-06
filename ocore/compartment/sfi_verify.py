@@ -17,7 +17,13 @@ r15 = region base and r14 < 2^32:
   * No instruction straddles a 32-byte bundle boundary, so every bundle start
     is an instruction start; every call ends at a bundle end; direct branches
     land on instruction starts that are not inside a masked group.
-  * No privileged, system-call or implicit-memory instruction is present.
+  * Only allow-listed integer instructions are present: nothing privileged,
+    no system calls, no segment/control/vector registers, no fs/gs overrides.
+  * Every executable byte is decoded: the code ends exactly at
+    __compart_text_end, and zero runs are decoded rather than skipped.
+  * The host gate bundles hold int3 when verified and are entered only at
+    a bundle start, since the loader writes their code afterwards.
+  * No direct branch enters any masked group except at its first instruction.
 
 Usage: sfi_verify.py IMAGE.elf   (exit 0 and "SFI VERIFY: PASS" on success)
 """
@@ -27,19 +33,32 @@ import sys
 
 BUNDLE = 32
 MAX_RSP_DISP = 0x10000
-FORBIDDEN = {
-    "syscall", "sysenter", "sysexit", "sysret", "int", "into", "iret", "iretd",
-    "iretq", "hlt", "cli", "sti", "in", "out", "ins", "outs", "insb", "insw",
-    "insd", "outsb", "outsw", "outsd", "lgdt", "lidt", "lldt", "ltr", "sgdt",
-    "sidt", "sldt", "str", "invlpg", "invpcid", "wrmsr", "rdmsr", "swapgs",
-    "wbinvd", "invd", "xsetbv", "clts", "lmsw", "enter", "leave", "xlat",
-    "xlatb", "pushf", "pushfq", "popf", "popfq", "xbegin", "xend", "xabort",
-    "wrpkru", "wrfsbase", "wrgsbase", "rdfsbase", "rdgsbase", "vmcall",
-    "vmlaunch", "vmresume", "vmxon", "vmxoff", "vmfunc", "monitor", "mwait",
-    "monitorx", "mwaitx", "umonitor", "umwait", "clzero", "maskmovq",
-    "maskmovdqu", "vmaskmovdqu", "ret", "retq", "retf", "lret", "iretw",
-    "ljmp", "lcall", "rsm", "ud1", "(bad)", "sysretq", "syscallq",
-}
+# Only these instructions are accepted (an allow-list, so instructions nobody
+# anticipated, such as movdir64b or enqcmd, are refused). All are integer
+# instructions whose memory operands, if any, are explicit and checked below,
+# or whose implicit stack accesses (push/pop/call) stay within the guards.
+CC = ["o", "no", "b", "c", "nae", "ae", "nb", "nc", "e", "z", "ne", "nz", "be",
+      "na", "a", "nbe", "s", "ns", "p", "pe", "np", "po", "l", "nge", "ge", "nl",
+      "le", "ng", "g", "nle"]
+ALLOWED = {
+    "mov", "movabs", "movzx", "movsx", "movsxd", "movbe", "movnti", "lea",
+    "add", "adc", "sub", "sbb", "and", "or", "xor", "not", "neg", "inc", "dec",
+    "cmp", "test", "imul", "mul", "idiv", "div", "mulx", "adcx", "adox",
+    "shl", "sal", "shr", "sar", "rol", "ror", "rcl", "rcr", "shld", "shrd",
+    "shlx", "shrx", "sarx", "rorx",
+    "bt", "bts", "btr", "btc", "bsf", "bsr", "bswap", "lzcnt", "tzcnt", "popcnt",
+    "andn", "bextr", "blsi", "blsmsk", "blsr", "bzhi", "pdep", "pext",
+    "cbw", "cwde", "cdqe", "cwd", "cdq", "cqo", "xchg", "xadd", "cmpxchg",
+    "cmpxchg8b", "cmpxchg16b", "push", "pop", "clc", "stc", "cmc", "cld", "std",
+    "lahf", "sahf", "pause", "lfence", "mfence", "sfence", "prefetcht0",
+    "prefetcht1", "prefetcht2", "prefetchnta", "prefetchw", "endbr64",
+    "int3", "ud2", "nop", "nopw", "nopl", "call", "jmp", "jrcxz", "jecxz",
+    "loop", "loope", "loopne", "movs", "stos", "lods", "scas", "cmps",
+} | {"j" + c for c in CC} | {"set" + c for c in CC} | {"cmov" + c for c in CC} \
+  | {base + w for base in ("movs", "stos", "lods", "scas", "cmps") for w in "bwdq"}
+# Register names a compartment may not use as operands at all: segment,
+# control, debug, vector, x87, mask and tile registers.
+SPECIAL_REG = re.compile(r"^(?:[c-gs]s|cr\d+|dr\d+|[xyz]?mm\d+|st|k[0-7]|tmm\d)$")
 STRING = {
     "movs": ("rsi", "rdi"), "cmps": ("rsi", "rdi"), "stos": ("rdi",),
     "scas": ("rdi",), "lods": ("rsi",),
@@ -84,7 +103,7 @@ def symbols(image):
 
 
 def decode(image):
-    out = run(["objdump", "-d", "-M", "intel", "--insn-width=16", "-j", ".text", image])
+    out = run(["objdump", "-d", "-z", "-M", "intel", "--insn-width=16", "-j", ".text", image])
     instructions = []
     for line in out.splitlines():
         match = LINE.match(line)
@@ -128,9 +147,16 @@ class Verifier:
         self.text_end = self.symbols["__compart_text_end"]
         self.image_start = self.symbols["__compart_image_start"]
         self.image_end = self.symbols["__compart_image_end"]
+        # The host gates (gate.S) occupy [text_start, gates_end). The image holds
+        # int3 there; the loader writes each gate's code after verification, so
+        # those bytes are only reachable at a bundle start.
+        self.gates_end = self.symbols.get("__compart_gates_end")
         self.instructions = decode(image)
         self.by_address = {i.address: n for n, i in enumerate(self.instructions)}
         self.errors = []
+        # Instructions that rely on earlier ones in the same masked group
+        # (every member of a group except its first); never a branch target.
+        self.protected = set()
 
     def fail(self, ins, message):
         self.errors.append(f"{ins!r}: {message}")
@@ -148,8 +174,14 @@ class Verifier:
         if self.instructions[0].address != self.text_start:
             self.errors.append("text does not start at __compart_text_start")
         end = self.instructions[-1].address + self.instructions[-1].length
-        if end > self.text_end:
-            self.errors.append("instructions past __compart_text_end")
+        if end != self.text_end:
+            self.errors.append(f"decoded code ends at {end:#x}, not __compart_text_end {self.text_end:#x}")
+        if self.gates_end is None:
+            self.errors.append("no __compart_gates_end symbol (gate.S)")
+        else:
+            for ins in self.instructions:
+                if self.text_start <= ins.address < self.gates_end and ins.mnemonic != "int3":
+                    self.fail(ins, "gate bundles must hold only int3 before loading")
         for ins in self.instructions:
             if ins.address // BUNDLE != (ins.address + ins.length - 1) // BUNDLE:
                 self.fail(ins, "straddles a bundle boundary")
@@ -160,6 +192,8 @@ class Verifier:
 
     def interior(self, n):
         """True if the instruction at index n relies on its predecessor."""
+        if n in self.protected:
+            return True
         ins = self.instructions[n]
         if is_mask_lea(ins, "r11") or is_mask_lea(ins, "rsp"):
             return True
@@ -172,15 +206,23 @@ class Verifier:
     def check_instruction(self, n):
         ins = self.instructions[n]
         m, ops = ins.mnemonic, ins.operands
-        if m in FORBIDDEN or ins.text.startswith("(bad)"):
-            self.fail(ins, "forbidden instruction")
+        if m not in ALLOWED or ins.text.startswith("(bad)"):
+            self.fail(ins, "instruction not on the allowed list")
+            return
+        segments = re.findall(r"\b([a-z]s):", ops)
+        if any(seg in ("fs", "gs") for seg in segments):
+            self.fail(ins, "fs/gs segment override")
+            return
+        plain = re.sub(r"\b[a-z]s:", "", ops)
+        if any(SPECIAL_REG.match(r) for r in regs_outside_memory(plain)):
+            self.fail(ins, "segment, control, debug or vector register operand")
             return
         if m == "int3" or m == "ud2" or m.startswith("nop") or ins.text in NOPS:
             return
         if m.startswith("j") or m == "call" or m.startswith("loop"):
             self.check_branch(n)
             return
-        regs = regs_outside_memory(ops)
+        regs = regs_outside_memory(plain)
         if any(r in ("r15", "r15d", "r15w", "r15b") for r in regs):
             self.fail(ins, "names r15 outside a memory operand")
         if "r14" in regs:
@@ -256,8 +298,8 @@ class Verifier:
         if ins.mnemonic in ("xchg", "xadd", "cmpxchg") and re.search(r"\b(rsp|esp|sp|spl)\b", ins.operands):
             self.fail(ins, "exchange involving rsp")
             return
-        if ins.mnemonic == "pop" and ins.operands == "rsp":
-            self.fail(ins, "pop rsp")
+        if ins.mnemonic == "pop" and ins.operands in ("rsp", "esp", "sp", "spl"):
+            self.fail(ins, "pop into the stack pointer")
             return
         if not self.writes_rsp(ins) or is_mask_lea(ins, "rsp"):
             return
@@ -271,6 +313,8 @@ class Verifier:
         if not (a and b and a.mnemonic == "mov" and a.operands == "esp,esp" and is_mask_lea(b, "rsp")
                 and self.same_bundle(ins, b)):
             self.fail(ins, "write to rsp not re-masked in the same bundle")
+        else:
+            self.protected.update((n + 1, n + 2))
 
     def check_string(self, n):
         ins = self.instructions[n]
@@ -291,8 +335,10 @@ class Verifier:
             if not ok or not self.same_bundle(prev, ins):
                 self.fail(ins, "string instruction without register masks in its bundle")
                 return
+        # Entering the group anywhere but its first instruction would skip a mask.
+        self.protected.update(range(start + 1, n + 1))
         for mem in memory_operands(ins.operands):
-            if re.sub(r"\b[a-z]s:", "", mem) not in ("[rsi]", "[rdi]"):
+            if mem not in ("[rsi]", "[rdi]", "ds:[rsi]", "es:[rdi]"):
                 self.fail(ins, f"unexpected string operand {mem}")
 
     def check_branch(self, n):
@@ -303,25 +349,33 @@ class Verifier:
                     and andi.text.replace(" ", "") == "andr14d,0xffffffe0"
                     and self.same_bundle(andi, ins)):
                 self.fail(ins, "indirect branch without its mask in the same bundle")
+            else:
+                self.protected.update((n - 1, n))
         else:
             target = TARGET.match(ins.operands)
             if not target:
                 self.fail(ins, f"indirect or unresolved branch: {ins.operands}")
                 return
             address = int(target.group(1), 16)
-            if not (self.text_start <= address < self.text_end):
+            if self.gates_end is not None and address < self.gates_end and address % BUNDLE:
+                self.fail(ins, f"branch target {address:#x} is inside a host gate")
+            elif not (self.text_start <= address < self.text_end):
                 self.fail(ins, f"branch target {address:#x} outside compartment code")
             elif address not in self.by_address:
                 self.fail(ins, f"branch target {address:#x} is not an instruction start")
-            elif self.interior(self.by_address[address]):
-                self.fail(ins, f"branch target {address:#x} is inside a masked group")
+            else:
+                self.deferred.append((n, address))
         if ins.mnemonic == "call" and (ins.address + ins.length) % BUNDLE:
             self.fail(ins, "call does not end at a bundle end")
 
     def verify(self):
         self.check_layout()
+        self.deferred = []
         for n in range(len(self.instructions)):
             self.check_instruction(n)
+        for n, address in self.deferred:
+            if self.interior(self.by_address[address]):
+                self.fail(self.instructions[n], f"branch target {address:#x} is inside a masked group")
         for n, ins in enumerate(self.instructions):
             if ins.address % BUNDLE == 0 and self.interior(n):
                 self.fail(ins, "bundle starts inside a masked group")

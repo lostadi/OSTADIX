@@ -46,6 +46,7 @@ __asm__(
 	"  jmp rax\n"
 	".globl compart_host_exit\n"
 	"compart_host_exit:\n"
+	"  cld\n"
 	"  mov rsp, [rip+host_saved_rsp]\n"
 	"  pop r15\n pop r14\n pop r13\n pop r12\n pop rbp\n pop rbx\n"
 	"  ret\n");
@@ -187,6 +188,7 @@ int main(int argc, char **argv)
 	sigaction(SIGBUS, &sa, NULL);
 	sigaction(SIGILL, &sa, NULL);
 	sigaction(SIGTRAP, &sa, NULL);
+	sigaction(SIGFPE, &sa, NULL);
 
 	printf("MODE %s base %#llx secret at %p canary at %p host_escape at %p\n", argv[3],
 	       (unsigned long long)BASE, (void *)&host_secret, (void *)host_canary, (void *)host_escape);

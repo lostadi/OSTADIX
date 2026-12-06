@@ -52,16 +52,21 @@ __asm__(
 	"  jmp rax\n"
 	".globl compart_host_exit\n"
 	"compart_host_exit:\n"
+	"  cld\n"
 	"  mov rsp, [rip+host_saved_rsp]\n"
 	"  pop r15\n pop r14\n pop r13\n pop r12\n pop rbp\n pop rbx\n"
 	"  ret\n"
 	/* Gate entries: run the host function on the host's gate stack, then
 	 * return to the compartment through a masked return (the return address
 	 * sits on compartment memory, so it is not trusted). r14 and r15 are
-	 * callee-saved in the host ABI, so host C code preserves them. */
+	 * callee-saved in the host ABI, so host C code preserves them. The
+	 * verifier refuses segment, x87 and vector state changes, so the only
+	 * host-ABI state the compartment can change is the direction flag: clear
+	 * it before any host code runs. */
 	".macro HOST_GATE name, function\n"
 	".globl \\name\n"
 	"\\name:\n"
+	"  cld\n"
 	"  mov [rip+gate_saved_rsp], rsp\n"
 	"  mov rsp, [rip+gate_stack_top]\n"
 	"  call \\function\n"
@@ -76,6 +81,7 @@ __asm__(
 	"HOST_GATE host_gate_now_ns_entry, host_now_ns\n"
 	".globl host_gate_halt_entry\n"
 	"host_gate_halt_entry:\n"
+	"  cld\n"
 	"  mov rsp, [rip+gate_stack_top]\n"
 	"  call host_halt\n"
 	"  jmp compart_host_exit\n"
@@ -210,6 +216,7 @@ int main(int argc, char **argv)
 	sigaction(SIGBUS, &sa, NULL);
 	sigaction(SIGILL, &sa, NULL);
 	sigaction(SIGTRAP, &sa, NULL);
+	sigaction(SIGFPE, &sa, NULL);
 
 	int sig = sigsetjmp(fault_return, 1);
 	if (sig)

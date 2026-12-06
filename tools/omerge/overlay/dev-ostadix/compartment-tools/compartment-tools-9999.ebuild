@@ -8,8 +8,8 @@ inherit git-r3
 DESCRIPTION="Compiler-enforced compartment toolchain (sfi-x86_64-v1) and the OKernel Linux slot"
 HOMEPAGE="https://github.com/lostadi/OSTADIX"
 EGIT_REPO_URI="https://github.com/lostadi/OSTADIX.git"
-# Until the compartment work reaches master.
-EGIT_BRANCH="work/ocore-compartment-20261204"
+# The reviewed toolchain on master, the same tree the gates were run from.
+EGIT_BRANCH="master"
 
 LICENSE="LGPL-2.1"
 SLOT="0"

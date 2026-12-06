@@ -12,6 +12,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 W="${1:?work directory}"
 python3 "$HERE/test/test_rewrite.py"
+"$HERE/test/run-escapes.sh" "$W/escapes"
 rm -rf "$W"; mkdir -p "$W"
 "$HERE/build.sh" sfi "$W/sfi" "$HERE/test/guest.c" "$HERE/test/libc.c"
 "$HERE/build.sh" plain "$W/plain" "$HERE/test/guest.c" "$HERE/test/libc.c"

@@ -21,3 +21,5 @@ compart_gate_now_ns:
 	.fill 32, 1, 0xcc
 compart_gate_halt:
 	.fill 32, 1, 0xcc
+	.globl __compart_gates_end
+__compart_gates_end:

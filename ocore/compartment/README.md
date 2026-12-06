@@ -33,9 +33,20 @@ The rules:
 - **Layout.** Function entries are bundle-aligned and every call ends
   exactly at a bundle end. No instruction or alignment padding straddles a
   bundle boundary.
-- **Refused instructions:** privileged, system-call, segment-override and
-  implicit-memory instructions. String instructions are allowed only with
+- **Allowed instructions only.** The verifier accepts only an allow-list of
+  integer instructions. Everything else is refused: privileged instructions,
+  system calls, segment, control, debug, vector and x87 registers, fs/gs
+  overrides, and instructions such as `movdir64b` that address memory through
+  a register outside the brackets. String instructions are allowed only with
   rsi and rdi masked in the same bundle.
+- **No entry into a group.** A direct branch may not land inside a masked
+  group (string, rsp or indirect-branch masks), only on its first
+  instruction. The host gate bundles hold int3 when verified and may be
+  entered only at a bundle start, because the loader writes their code
+  afterwards.
+- **Every byte decoded.** The decoded code must end exactly at
+  `__compart_text_end`, and runs of zero bytes are decoded rather than
+  skipped.
 
 C sources are compiled with `-ffixed-r14 -ffixed-r15 -fno-jump-tables
 -mno-red-zone -mgeneral-regs-only -fcf-protection=none -fpie
@@ -57,8 +68,14 @@ C sources are compiled with `-ffixed-r14 -ffixed-r15 -fno-jump-tables
   the identical result. Every attack ends in a fault inside the compartment's
   own region, at the region base plus the host address it aimed for. Host
   memory stays intact and no host code runs.
+- **Escapes found in review.** `test/run-escapes.sh` builds every program in
+  `test/escapes/` and requires the verifier to reject it, and a control
+  program to pass. Each program is an escape found by the 2026-12-06
+  independent review (see `REVIEW-20261206.md`). Two of them escaped the host
+  before the fix.
 - **Tampering.** The verifier rejects six tampered copies of the verified
-  image:
+  image. This only shows that the patterns it was written to catch are
+  caught; it is not a proof of soundness. The six copies contain:
   - an unmasked load;
   - an unaligned indirect branch;
   - an unmasked indirect branch;
@@ -100,8 +117,10 @@ confined:** 36 of 40 host operations installed, `Run /init`, forwarded
 uname (`Linux 6.18.0+ lkl`), getpid 1, a 2-second nanosleep with no heap
 growth, and halt.
 
-- **Only four ways out.** The image reaches the host only through the four
-  gate bundles: exit, console write, monotonic clock and halt. Threads,
+- **Four host gates.** The only host code the image is meant to reach is the
+  four gate bundles: exit, console write, monotonic clock and halt. That
+  rests on the verifier being sound; the 2026-12-06 review found five ways
+  past version 1's verifier, all now refused (`REVIEW-20261206.md`). Threads,
   locks, timers and the allocator all run inside the compartment, and the
   96 MiB arena and every thread stack are compartment memory.
 - **Pointers are checked.** The console gate writes only buffers lying

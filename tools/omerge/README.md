@@ -39,6 +39,13 @@ tools/omerge/omerge.py shell                 # shell inside the root
 
 ## Unprivileged operation
 
+**Trust boundary:** every ebuild omerge builds is trusted code. The namespace
+keeps builds away from the host's root account, but it is not a security
+sandbox against a hostile ebuild. Portage's own sandboxes are off, the Gentoo
+root is writable, and network access is on. The namespace runs in its own
+terminal session (`--new-session`, so a build cannot inject keystrokes into
+the user's terminal) and its own IPC namespace.
+
 The bubblewrap namespace maps a single uid, so Portage runs as the only user
 it has (`PORTAGE_USERNAME=root`) with its own privilege-dropping sandboxes
 off, the same arrangement Gentoo Prefix uses. Packages that insist on
@@ -78,9 +85,11 @@ Portage 3.0.83:
   one rewriter bug, quoted symbol names, which is now fixed in the
   toolchain.
 
-  Until the compartment branch reaches the public repository, point
-  `git-r3` at a local mirror inside the root:
-  `EGIT_OVERRIDE_REPO_LOSTADI_OSTADIX=file:///var/lib/ostadix-src.git`.
+  `compartment-tools` builds from the repository's master branch, the same
+  reviewed tree the gates run from. To test unmerged toolchain changes, point
+  `git-r3` at a local mirror inside the root with
+  `EGIT_OVERRIDE_REPO_LOSTADI_OSTADIX=file:///var/lib/ostadix-src.git` and
+  `EGIT_OVERRIDE_BRANCH_LOSTADI_OSTADIX=<branch>`.
 
 ## Ostadix overlay
 

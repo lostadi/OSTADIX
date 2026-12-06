@@ -101,7 +101,9 @@ def gpg_verify(gnupg: Path, signature: Path, data: Path | None, key: str) -> str
 
 def bwrap(args: list[str]) -> int:
     resolv = Path("/etc/resolv.conf").resolve()
+    # --new-session: a build cannot reach the user's terminal (TIOCSTI).
     cmd = ["bwrap", "--unshare-user", "--uid", "0", "--gid", "0", "--die-with-parent",
+           "--new-session", "--unshare-ipc",
            "--bind", str(root()), "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
            "--ro-bind", str(resolv), "/etc/resolv.conf",
            "--ro-bind", str(OVERLAY), OVERLAY_MOUNT,
