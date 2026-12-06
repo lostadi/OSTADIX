@@ -10,7 +10,7 @@
  * platform clock for the earliest armed timer and runs the timer function
  * in a fresh thread, as LKL's POSIX host does with SIGEV_THREAD.
  *
- * Built with -ffreestanding -mgeneral-regs-only -mno-red-zone; uses no libc.
+ * Built freestanding with integer registers only; uses no libc.
  */
 #include <stdarg.h>
 #include "okslot.h"
@@ -513,8 +513,13 @@ static void schedule(void)
 				earliest = t->deadline;
 		if (earliest == ~0ULL)
 			slot_fail("deadlock: no runnable thread and no armed timer");
-		while (plat.now_ns() < earliest)
+		while (plat.now_ns() < earliest) {
+#ifdef __riscv
+			__asm__ volatile("nop");
+#else
 			__asm__ volatile("pause");
+#endif
+		}
 	}
 	if (next == current)
 		return;
@@ -560,8 +565,15 @@ static lkl_thread_t op_thread_create(void (*f)(void *), void *arg)
 	*(unsigned long *)t->stack = STACK_CANARY;
 	t->fn = f;
 	t->arg = arg;
-	/* Initial frame consumed by okslot_switch: r15 r14 r13 r12 rbx rbp ret. */
 	unsigned long *sp = (unsigned long *)ALIGN_UP((unsigned long)t->stack + THREAD_STACK_SIZE - 64, 16);
+#ifdef __riscv
+	/* RV64 LP64 switch frame: s0..s11, ra and one alignment word. */
+	sp -= 14;
+	memset(sp, 0, 14 * sizeof(*sp));
+	sp[0] = (unsigned long)t;
+	sp[12] = (unsigned long)okslot_thread_entry;
+#else
+	/* SysV x86-64 switch frame: r15 r14 r13 r12 rbx rbp ret. */
 	*--sp = 0; /* alignment pad so entry sees a 16-byte-aligned rsp+8 */
 	*--sp = (unsigned long)okslot_thread_entry;
 	*--sp = 0;                  /* rbp */
@@ -570,6 +582,7 @@ static lkl_thread_t op_thread_create(void (*f)(void *), void *arg)
 	*--sp = 0;                  /* r13 */
 	*--sp = 0;                  /* r14 */
 	*--sp = 0;                  /* r15 */
+#endif
 	t->rsp = (unsigned long)sp;
 	t->anext = all_threads;
 	all_threads = t;

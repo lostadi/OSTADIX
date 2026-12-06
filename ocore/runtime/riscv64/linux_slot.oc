@@ -1,0 +1,26 @@
+module runtime::riscv64::linux_slot;
+
+// Prefix of TrapFrameV1 saved by the common RV64 supervisor entry.
+struct TrapFrame {
+    x: [u64; 32], sepc: u64, sstatus: u64, scause: u64, stval: u64,
+}
+
+extern "C" fn rv_personality_start(hart: u64, dtb: u64) -> never;
+extern "C" fn rv_personality_syscall(nr: u64, a0: u64, a1: u64, a2: u64,
+                                     a3: u64, a4: u64, a5: u64) -> u64;
+extern "C" fn rv_personality_fault(cause: u64, pc: u64, addr: u64) -> never;
+
+@export @no_mangle
+pub unsafe fn rv_boot_main(hart: u64, dtb: u64) -> never {
+    rv_personality_start(hart, dtb);
+}
+
+@export @no_mangle
+pub unsafe fn rv_boot_trap(frame: *mut TrapFrame) -> void {
+    if (*frame).scause != 8 || ((*frame).sstatus & 0x100) != 0 {
+        rv_personality_fault((*frame).scause, (*frame).sepc, (*frame).stval);
+    }
+    (*frame).x[10] = rv_personality_syscall((*frame).x[17], (*frame).x[10],
+        (*frame).x[11], (*frame).x[12], (*frame).x[13], (*frame).x[14], (*frame).x[15]);
+    (*frame).sepc = (*frame).sepc + 4;
+}

@@ -90,8 +90,11 @@ signed `InRelease`.
 
 On RV64 Linux, `"$work/import/root/usr/bin/busybox" uname -m` runs the
 staged static executable. Debian's `busybox-static` version
-`1:1.37.0-6+b9` returned `riscv64` on the Orange Pi RV2. Running it under
-OKernel's Linux personality remains the S8 execution gate.
+`1:1.37.0-6+b9` returned `riscv64` on the Orange Pi RV2. The same static
+ELF also ran as a user process under OKernel on a one-hart QEMU RV64 virt
+machine. Its `uname -sr` printed `Linux 6.18.0+` through the Linux slot
+and exited with status 0. The [Linux slot guide](../../ocore/slots/lkl/README.md)
+gives the build and replay commands for this signed-package gate.
 
 ## Unprivileged operation
 

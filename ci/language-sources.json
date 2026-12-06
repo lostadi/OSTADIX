@@ -622,6 +622,21 @@
       ]
     },
     {
+      "id": "ocore-riscv64-linux-slot",
+      "category": "runtime-module",
+      "reason": "RV64 supervisor entry and user syscall trap forwarding for the embedded Linux kernel slot.",
+      "coverage": [
+        {
+          "path": "scripts/check_omerge_rv64_personality.py",
+          "kind": "runtime",
+          "conditions": "RV64 toolchain, ocorec, pinned LKL object, signed Debian static BusyBox import, QEMU virt and OpenSBI. The gate checks one U-mode process using the Linux slot."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/riscv64/linux_slot.oc"
+      ]
+    },
+    {
       "id": "ocore-riscv64-native-bootstrap",
       "category": "runtime-module",
       "reason": "Native RV64 supervisor bootstrap with architectural trap, FP, TLS and timer invariants.",

@@ -16,6 +16,23 @@
 static char arena[ARENA_SIZE] __attribute__((aligned(4096)));
 static char boot_stack[BOOT_STACK_SIZE] __attribute__((aligned(16)));
 
+#if defined(__riscv) && __riscv_xlen == 64
+#define HOST_WRITE 64
+#define HOST_CLOCK_GETTIME 113
+#define HOST_EXIT_GROUP 94
+static long sys3(long n, long a, long b, long c)
+{
+	register long a0 __asm__("a0") = a;
+	register long a1 __asm__("a1") = b;
+	register long a2 __asm__("a2") = c;
+	register long a7 __asm__("a7") = n;
+	__asm__ volatile("ecall" : "+r"(a0) : "r"(a1), "r"(a2), "r"(a7) : "memory");
+	return a0;
+}
+#elif defined(__x86_64__)
+#define HOST_WRITE 1
+#define HOST_CLOCK_GETTIME 228
+#define HOST_EXIT_GROUP 231
 static long sys3(long n, long a, long b, long c)
 {
 	long r;
@@ -25,11 +42,14 @@ static long sys3(long n, long a, long b, long c)
 			 : "rcx", "r11", "memory");
 	return r;
 }
+#else
+#error "unsupported hosted slot architecture"
+#endif
 
 static void host_write(const char *buf, okslot_size len)
 {
 	while (len) {
-		long n = sys3(1, 1, (long)buf, (long)len);
+		long n = sys3(HOST_WRITE, 1, (long)buf, (long)len);
 		if (n <= 0)
 			return;
 		buf += n;
@@ -42,13 +62,13 @@ static unsigned long long host_now_ns(void)
 	struct {
 		long sec, nsec;
 	} ts;
-	sys3(228, 1 /* CLOCK_MONOTONIC */, (long)&ts, 0);
+	sys3(HOST_CLOCK_GETTIME, 1 /* CLOCK_MONOTONIC */, (long)&ts, 0);
 	return (unsigned long long)ts.sec * 1000000000ULL + (unsigned long long)ts.nsec;
 }
 
 static void host_halt(int code)
 {
-	sys3(231, code, 0, 0);
+	sys3(HOST_EXIT_GROUP, code, 0, 0);
 	for (;;)
 		;
 }
@@ -112,6 +132,20 @@ int harness_main(void)
 }
 
 /* Entry: switch to the known boot stack so thread_stack() can report it. */
+#ifdef __riscv
+__asm__(".text\n"
+	".globl _start\n"
+	"_start:\n"
+	"  .option push\n"
+	"  .option norelax\n"
+	"  lla gp, __global_pointer$\n"
+	"  lla sp, boot_stack_top\n"
+	"  .option pop\n"
+	"  call harness_main\n"
+	"  li a7, 94\n"
+	"  ecall\n"
+	"  unimp\n");
+#else
 __asm__(".globl _start\n"
 	"_start:\n"
 	"  leaq boot_stack_top(%rip), %rsp\n"
@@ -121,5 +155,6 @@ __asm__(".globl _start\n"
 	"  movl $231, %eax\n"
 	"  syscall\n"
 	"  ud2\n");
+#endif
 
 __asm__(".set boot_stack_top, boot_stack + 262144\n");

@@ -14,8 +14,16 @@ O-core&#39;s implementation of the Linux Kernel Library (LKL) host operations
 <td>The host operations, freestanding: green threads, semaphores, mutexes, TLS, timers, allocator, printing</td>
 </tr>
 <tr>
-<td><code>okslot_switch.S</code></td>
-<td>Context switch, thread entry, <code>setjmp</code>/<code>longjmp</code></td>
+<td><code>okslot_switch.S</code>, <code>okslot_switch_riscv64.S</code></td>
+<td>x86-64 and RV64 context switches, thread entry, <code>setjmp</code>/<code>longjmp</code></td>
+</tr>
+<tr>
+<td><code>riscv64/supervisor_platform.c</code></td>
+<td>OpenSBI console and shutdown, device-tree timebase and boot seed, slot heap and boot-stack bounds</td>
+</tr>
+<tr>
+<td><code>riscv64/user_image.c</code>, <code>riscv64/user_image.S</code>, <code>riscv64/personality.c</code></td>
+<td>Sv39 user image and startup stack, U-mode entry and traps, Linux syscall dispatch</td>
 </tr>
 <tr>
 <td><code>okslot.h</code></td>
@@ -44,9 +52,11 @@ O-core&#39;s implementation of the Linux Kernel Library (LKL) host operations
 <code>6dd755005eda18a701356850d3085f14ed79b211</code> (Linux 6.18).</li>
 <li><code>lkl.config</code> SHA-256
 <code>61b4be414da7b73959eb00627abc74efca0be5bc9d28a0b82eb133f6334e8d5b</code>.</li>
-<li><code>KCFLAGS=&quot;-mno-red-zone -mgeneral-regs-only -fno-stack-protector&quot;</code>; the
-build fails if <code>lkl.o</code> touches vector registers or needs any outside
-symbol other than <code>lkl_printf</code> and <code>lkl_bug</code>, which the slot supplies.</li>
+<li>The x86-64 build uses <code>-mno-red-zone -mgeneral-regs-only -fno-stack-protector</code>.
+The RV64 build selects <code>elf64-littleriscv</code> and compiles LKL and the slot
+with <code>-march=rv64imac_zicsr_zifencei -mabi=lp64 -mcmodel=medany -mno-relax</code>.
+The integer ABI keeps floating-point and vector registers out of the slot
+context. Both builds check the unresolved symbols in <code>lkl.o</code>.</li>
 </ul>
 <h2>Which operations</h2>
 <p>36 of the 40 table entries are installed. <code>mmap</code>, <code>munmap</code>, <code>shmem_init</code>
@@ -61,22 +71,63 @@ exits. When nothing is runnable the scheduler waits on the platform clock
 for the earliest armed timer and runs the timer function in a new thread,
 matching the POSIX host&#39;s detached <code>SIGEV_THREAD</code> threads. Slot threads
 have 256 KiB stacks with a canary checked at every switch.</p>
-<h2>Gate S2-hosted (passed 2026-12-04)</h2>
+<h2>Gate S2-hosted</h2>
 <pre><code class="language-sh">ocore/slots/lkl/run-hosted-gate.sh /path/to/work
 </code></pre>
-<p>Observed on the development PC (i7-6800K, GCC 15.2): Linux 6.18 boots
+<p>On 2026-12-04 the development PC (i7-6800K, GCC 15.2) booted Linux 6.18
 through <code>Run /init as init process</code>; <code>lkl_start_kernel</code> returns 0 after 18
 threads, about 85 context switches and one timer; forwarded <code>uname</code> returns
 <code>Linux 6.18.0+ lkl</code>, forwarded <code>getpid</code> returns 1; a forwarded 2-second
 <code>nanosleep</code> returns 0 with slot heap use unchanged across it (the timer-leak
 check: with timer threads left undetached the same run exhausts memory and
 halts); halt returns 0. Peak slot heap is about 52 MiB with <code>mem=48M</code>.</p>
-<p>What this proves: the slot alone supplies every thread, lock, timer and
-allocation Linux needs; nothing comes from libc or the host&#39;s threads.
-What it does not prove: anything about O-core. The next gate (S2-ocore,
-boot mode 36) links the same <code>okslot.o</code> and <code>lkl.o</code> into an O-core image,
-with O-core supplying the three platform functions from its serial console,
-its clock and a dedicated memory region outside the kernel&#39;s size budget.</p>
+<p>On 2026-12-06 the hosted RV64 executable ran on the physical Orange Pi RV2.
+The Linux slot started 19 threads and returned <code>Linux 6.18.0+ lkl</code> for
+the forwarded <code>uname</code> and 1 for <code>getpid</code>. Its two-second <code>nanosleep</code>
+returned zero with 54,808,320 bytes of slot heap in use before and after.
+The slot halted successfully. The harness used the board&#39;s Linux for
+console output, time and process exit. x86-64 O-core boot mode 36 remains
+open.</p>
+<h2>RV64 context and firmware checks</h2>
+<p>On the Orange Pi RV2, the RV64 context test switched between two stacks and
+checked all twelve callee-saved integer registers, the restored stack pointer,
+the thread entry argument and both zero and nonzero <code>longjmp</code> values.</p>
+<pre><code class="language-sh">python3 -m unittest discover -s tests -p test_okslot_riscv64_context.py -v
+</code></pre>
+<p>A separate RV64 supervisor probe booted under OpenSBI on QEMU <code>virt</code>. The
+platform read the 10 MHz timer frequency from <code>/cpus/timebase-frequency</code>,
+read the hardware time CSR and obtained 16 bytes from <code>/chosen/rng-seed</code>.
+The boot interface makes those bytes available once for the Linux process
+startup stack. A missing seed or timebase causes platform initialization to
+fail. The slot allocates a 96 MiB arena and boots LKL with <code>mem=48M</code>.</p>
+<h2>RV64 signed Debian execution</h2>
+<p>On 2026-12-06 OpenSBI booted an O-core supervisor with one Linux slot on
+QEMU <code>virt</code> (TCG, one hart, 256 MiB). O-core loaded the RV64 static ELF
+from Debian&#39;s <code>busybox-static</code> version <code>1:1.37.0-6+b9</code> into an Sv39
+user address space and entered it with <code>busybox uname -sr</code>. BusyBox&#39;s
+U-mode ecalls reached O-core. The Linux slot supplied the <code>uname</code> result
+and carried the program&#39;s stdout through a pipe. BusyBox printed
+<code>Linux 6.18.0+</code> and called <code>exit_group(0)</code>.</p>
+<p>To repeat on an RV64 Linux host, first follow the
+<a href="../../../tools/omerge/README.md#import-a-signed-debian-package">signed BusyBox import</a>.
+Keep its <code>$work</code> directory with the APT indexes, keyring and archive.
+The following commands also require native GCC and binutils, the kernel
+build tools, Cargo, <code>qemu-system-riscv64</code> and a generic RV64 OpenSBI
+<code>fw_dynamic.bin</code>. Set <code>OPENSBI_BIN</code> to the absolute path of that firmware.</p>
+<pre><code class="language-sh">cargo build --locked --bin ocorec
+ocore/slots/lkl/run-hosted-gate.sh &quot;$work/slot&quot;
+python3 scripts/check_omerge_rv64_personality.py \
+    --import-dir &quot;$work/import&quot; --lkl-object &quot;$work/slot/lkl/lkl.o&quot; \
+    --opensbi &quot;$OPENSBI_BIN&quot; --output-dir &quot;$work/personality&quot;
+</code></pre>
+<p>The runner rechecks the Debian signatures and package index, compares the
+staged ELF with the archive and verifies the linked supervisor contains
+those same bytes. A successful run writes <code>&quot;ok&quot;: true</code> to
+<code>$work/personality/receipt.json</code> and records the guest console in
+<code>$work/personality/qemu.stdout</code>. Choose a fresh <code>--output-dir</code> for each
+run. The current workload covers one static process under RV64 system
+emulation. Physical RV2 supervisor boot and broader Linux process support
+remain open.</p>
 <h2>Licence</h2>
 <p>Linux is GPL-2.0; this repository is LGPL-2.1. Per the owner&#39;s decision of
 2026-12-04, an O-core image that links Linux in is allowed for now and is

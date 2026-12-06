@@ -1,11 +1,11 @@
 <h1>OKernel Slots: Foreign Kernels, Virtual Hardware and Personalities</h1>
-<p><strong>Status.</strong> The hosted Linux slot passed S2-hosted, and the compartment
-gates C0, C1a and C1 passed on x86-64. Signed Debian package staging and
-native RV64 Linux execution have been verified on the Orange Pi RV2. S8
-still requires execution under OKernel&#39;s Linux personality. This document records the owner&#39;s
-direction of 2026-12-04 and turns it into dependency-ordered work. It amends
-<a href="ODOMAIN_PLAN.md"><code>ODOMAIN_PLAN.md</code></a> by adding a new <em>slot mode</em>; it does not
-silently change that plan&#39;s existing gates.</p>
+<p><strong>Status.</strong> The hosted Linux slot booted on x86-64 and on the physical
+Orange Pi RV2. On 2026-12-06, an RV64 O-core supervisor booted a Linux
+slot on QEMU <code>virt</code> and ran Debian&#39;s signed static BusyBox in U-mode
+through that slot. Its <code>uname -sr</code> printed <code>Linux 6.18.0+</code> and exited
+successfully. Compartment gates C0, C1a and C1 passed on x86-64.
+This document adds a <em>slot mode</em> to <a href="ODOMAIN_PLAN.md"><code>ODOMAIN_PLAN.md</code></a>
+and records the owner&#39;s direction of 2026-12-04.</p>
 <h2>1. Direction</h2>
 <p>OKernel is an orchestrating kernel that grows by absorbing parts of other
 kernels instead of reimplementing them:</p>
@@ -183,25 +183,34 @@ make them cooperate as one GPU (no SLI/NVLink pooling); work is placed per
 GPU. Gate: two GPUs needing different NVIDIA driver branches each run a
 compute job concurrently in separate instances on one machine.</p>
 <h2>6. omerge and binary packages</h2>
-<p>The omerge source-build command uses a verified Gentoo amd64 stage3 and
+<p>On x86-64, the omerge source-build command uses a verified Gentoo amd64 stage3 and
 Portage with the Ostadix overlay. Gates O0–O4 cover setup, the explicit
 machine profile, C and Rust package builds, and compiling O-core through
 <code>ocore.eclass</code>. OC1 builds the compartmented Linux slot in that root.</p>
-<p>On the Orange Pi RV2, Portage built GNU Hello with the board&#39;s
-<a href="../tools/omerge/orangepi-rv2.make.conf">RV64 configuration fragment</a>, GCC
-13.3 and the host GNU/Linux development tools. Cargo also built and ran a
-scalar Rust program with the fragment&#39;s flags. Using an RV64 stage3 with
-<code>omerge setup</code> and repeating the overlay gates there remain open.</p>
+<p>On the Orange Pi RV2, <code>omerge setup</code> verified the RV64 LP64D OpenRC
+stage3 <code>20261130T170103Z</code> and generated the board profile
+<code>c1b13dbcf217ef16</code>. Portage built GNU Hello in that root with the board
+flags in all 83 C compilation commands. The installed executable printed
+<code>Hello, world!</code> on the board. A separate host Cargo build ran a scalar
+program with the <a href="../tools/omerge/orangepi-rv2.make.conf">RV64 configuration fragment</a>.
+The Rust and O-core overlay gates in the RV64 stage3 remain open.</p>
 <p><code>tools/omerge/omerge.py import-deb</code> and <code>o tool omerge import-deb</code> resolve
 Debian 13 packages for an explicit architecture. The importer stages the
 payload and dependency closure under merged <code>/usr</code>, skips maintainer scripts
 and records each archive&#39;s identity, signed index and release in the receipt.
 The <a href="../tools/omerge/README.md#import-a-signed-debian-package">omerge README</a>
 includes the tested keyring recipe and a complete <code>riscv64</code> invocation.</p>
-<p>On native RV64 Linux, the staged Debian <code>busybox-static</code> version
-<code>1:1.37.0-6+b9</code> returned <code>riscv64</code> for <code>uname -m</code>. S8 still requires staging
-and running a package under OKernel&#39;s Linux personality. Kernel modules
-require a matching Linux slot instance.</p>
+<p>On the Orange Pi RV2, the staged Debian <code>busybox-static</code> version
+<code>1:1.37.0-6+b9</code> returned <code>riscv64</code> for <code>uname -m</code> under the board&#39;s
+Linux. The physical board also ran the hosted Linux slot and its RV64
+context-switch and nonlocal-jump test.</p>
+<p>For the S8 execution gate, OpenSBI booted an O-core supervisor on a
+single-hart QEMU <code>virt</code> machine. O-core loaded the signed RV64 ELF in a
+user address space. BusyBox called <code>uname</code>, wrote <code>Linux 6.18.0+\n</code>
+through the slot&#39;s Linux pipe and issued <code>exit_group(0)</code>. The gate records
+the source archive, embedded ELF and serial transcript. Physical RV2
+supervisor boot remains open. Kernel modules require a matching Linux
+instance. <a href="../ocore/slots/lkl/README.md#rv64-signed-debian-execution">Reproduce the signed execution gate.</a></p>
 <h2>7. Retiring QEMU</h2>
 <p>QEMU appears in about 250 files: the live ISO&#39;s unified console (an AArch64
 monitor under QEMU TCG on the X12), the Plan 9 gates, smoke scripts and their
@@ -245,12 +254,12 @@ decision.</li>
 <tr>
 <td>S2</td>
 <td>O-core implements LKL&#39;s host operations</td>
-<td><strong>S2-hosted passed 2026-12-04</strong> (<code>ocore/slots/lkl/run-hosted-gate.sh</code>: 36 of 40 operations installed, the four MMU-only ones unused by the no-MMU config; Linux 6.18 boots to init on the slot with no libc and answers forwarded <code>uname</code>, <code>getpid</code> and a 2-second <code>nanosleep</code> with flat heap use). Remaining: S2-ocore, the same objects booting inside O-core in mode 36</td>
+<td>S2-hosted passed on x86-64 (2026-12-04) and the physical Orange Pi RV2 (2026-12-06). Linux booted to init with 36 of 40 operations, answered <code>uname</code> and <code>getpid</code>, completed a two-second <code>nanosleep</code> with flat slot heap use and halted. The RV64 slot also booted under an O-core supervisor on QEMU <code>virt</code>. x86-64 boot mode 36 remains open.</td>
 </tr>
 <tr>
 <td>S3</td>
 <td>One Linux instance runs inside O-core</td>
-<td>Instance boots, answers a forwarded <code>uname</code>/<code>write</code> from a Linux-personality process</td>
+<td>Passed for one RV64 Linux instance on QEMU <code>virt</code> (2026-12-06). The instance served a U-mode process&#39;s <code>uname</code> and output through a Linux pipe.</td>
 </tr>
 <tr>
 <td>S4</td>
@@ -275,7 +284,7 @@ decision.</li>
 <tr>
 <td>S8</td>
 <td>omerge <code>.deb</code> import</td>
-<td>Signed package staged with receipt and run on native RV64 Linux. Remaining gate: run the imported program under OKernel&#39;s Linux personality</td>
+<td>Passed for Debian&#39;s signed RV64 <code>busybox-static</code> (2026-12-06). Its staged executable ran <code>uname -sr</code> under OKernel&#39;s Linux personality on QEMU <code>virt</code> and exited with status zero.</td>
 </tr>
 <tr>
 <td>C0</td>
@@ -311,10 +320,10 @@ attach to the fetched package rather than to O-core. Linux is the first
 case; other kernels follow the same path.</li>
 </ul>
 <h2>10. Non-claims</h2>
-<p>Apart from the S2-hosted and C0 gates, this document implements nothing. It does not claim Linux ABI completeness,
-driver compatibility for any specific device, GPU pooling, physical-hardware
-qualification, or that shared-privilege instances are isolated from each
-other beyond the controls listed above. C0 shows containment of compiled C
-in a hosted process with objdump as the trusted decoder; it does not yet
-show a compartmented Linux, ring-0 operation, or containment of binary-only
-code.</p>
+<p>The RV64 supervisor gate covers one signed, static user program and its
+startup and output syscalls under system emulation. General Linux ABI
+coverage, running the supervisor on physical hardware, device-driver
+compatibility and GPU pooling remain open. C0, C1a and C1 cover compiled
+x86-64 code in a hosted process with objdump as the trusted decoder.
+Kernel-privilege compartment operation and containment of binary-only code
+require separate qualification.</p>

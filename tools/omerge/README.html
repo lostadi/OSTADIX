@@ -75,8 +75,11 @@ archive&#39;s name, version, architecture and SHA-256 to its package index and
 signed <code>InRelease</code>.</p>
 <p>On RV64 Linux, <code>&quot;$work/import/root/usr/bin/busybox&quot; uname -m</code> runs the
 staged static executable. Debian&#39;s <code>busybox-static</code> version
-<code>1:1.37.0-6+b9</code> returned <code>riscv64</code> on the Orange Pi RV2. Running it under
-OKernel&#39;s Linux personality remains the S8 execution gate.</p>
+<code>1:1.37.0-6+b9</code> returned <code>riscv64</code> on the Orange Pi RV2. The same static
+ELF also ran as a user process under OKernel on a one-hart QEMU RV64 virt
+machine. Its <code>uname -sr</code> printed <code>Linux 6.18.0+</code> through the Linux slot
+and exited with status 0. The <a href="../../ocore/slots/lkl/README.md">Linux slot guide</a>
+gives the build and replay commands for this signed-package gate.</p>
 <h2>Unprivileged operation</h2>
 <p><strong>Trust boundary:</strong> every ebuild omerge builds is trusted code. The namespace
 keeps builds away from the host&#39;s root account, but it is not a security
