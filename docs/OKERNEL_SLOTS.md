@@ -263,6 +263,6 @@ The RV64 supervisor gate covers one signed, static user program and its
 startup and output syscalls under system emulation. General Linux ABI
 coverage, running the supervisor on physical hardware, device-driver
 compatibility and GPU pooling remain open. C0, C1a and C1 cover compiled
-x86-64 code in a hosted process with objdump as the trusted decoder.
+x86-64 code in a hosted process, checked by the verifier's own decoder.
 Kernel-privilege compartment operation and containment of binary-only code
 require separate qualification.
