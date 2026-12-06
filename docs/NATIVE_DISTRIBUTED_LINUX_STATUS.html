@@ -29,11 +29,11 @@ completes the workload without extra executions. The verifier checks every order
 input/result digest, final result, execution count, and both NIC shutdowns.
 Private boot keys are never stored in the evidence directory.</p>
 <pre><code class="language-bash"># Use an isolated checkout; the compiler is a host build tool.
-cargo build --locked --bin ocorec
+cargo build --locked --bin ocorec --bin O
 bash ocore/kernel/native-cluster/build.sh
-python3 ocore/kernel/native-cluster/verify.py \
-  target/ocore-native-cluster/kernel.elf \
-  target/ocore-native-cluster/evidence
+OCORE_VERIFY_ARGS=&quot;target/ocore-native-cluster/kernel.elf
+  target/ocore-native-cluster/evidence&quot; \
+  target/debug/O ocore/kernel/native-cluster/verify.O
 </code></pre>
 <p>The executable contract and wire layout are in
 <a href="../ocore/kernel/native-cluster/README.md">the native cluster profile</a>.</p>

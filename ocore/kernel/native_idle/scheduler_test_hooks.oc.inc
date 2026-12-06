@@ -1,5 +1,5 @@
 // Test-only same-module instrumentation appended to an exact archived copy of
-// production scheduler.oc by verify.py. Never linked by ordinary kernel builds.
+// production scheduler.oc by verify.O. Never linked by ordinary kernel builds.
 // It constructs invalid trusted-native internal state, not a guest API.
 static mut TEST_ENTRY_SIDE_EFFECTS: u64 = 0;
 pub unsafe fn idle_probe_negative(kind: u64) -> u64 {

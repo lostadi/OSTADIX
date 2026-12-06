@@ -18,7 +18,7 @@ There is no compiler change or change to existing kernel probe modes.</p>
 OCORE_LLD=/absolute/path/to/ld.lld \
 OCORE_NATIVE_CLUSTER_BUILD_DIR=/absolute/output \
   ocore/kernel/native-cluster/build.sh
-python3 ocore/kernel/native-cluster/verify.py --help
+OCORE_VERIFY_ARGS=--help O ocore/kernel/native-cluster/verify.O
 </code></pre>
 <p>The output is <code>kernel.elf</code>, an ELF64 image with the existing native bootstrap&#39;s
 Multiboot2/Xen 32-bit entry convention. It enters long mode, identity maps the

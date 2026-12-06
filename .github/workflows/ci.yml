@@ -1979,14 +1979,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends clang lld llvm qemu-system-x86 qemu-system-arm device-tree-compiler gcc-aarch64-linux-gnu libc6-dev-arm64-cross flex bison bc libssl-dev libelf-dev
       - name: Build the O-core compiler
-        run: cargo build --locked --bin ocorec
+        run: cargo build --locked --bin ocorec --bin O
       - name: Verify declared native integration runtimes
         run: python3 scripts/contract_surfaces.py probe-runtimes --suite native-systems
       - name: Exercise native Ethernet execution and retry fences
         run: |
           bash ocore/kernel/native-cluster/build.sh
           python3 -m unittest -v tests.test_native_cluster_harness
-          python3 ocore/kernel/native-cluster/verify.py target/ocore-native-cluster/kernel.elf target/ocore-native-cluster/evidence
+          OCORE_VERIFY_ARGS="target/ocore-native-cluster/kernel.elf target/ocore-native-cluster/evidence" target/debug/O ocore/kernel/native-cluster/verify.O
       - name: Build pinned unmodified Linux and its static guest agent
         run: |
           bash scripts/build-real-linux-payload.sh

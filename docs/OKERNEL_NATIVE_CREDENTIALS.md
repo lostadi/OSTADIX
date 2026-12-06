@@ -61,9 +61,9 @@ codec manifest. It checks distinct configured auxv values and all four getters
 before and after scheduling, sleep, TLS/file reuse and final native retirement:
 
 ```sh
-python3 -B ocore/kernel/native_credentials/verify.py \
-  --output /new/evidence/directory --compiler /path/to/ocorec \
-  --codec-manifest /path/to/native-codec.json
+OCORE_VERIFY_ARGS="--output /new/evidence/directory --compiler /path/to/ocorec
+  --codec-manifest /path/to/native-codec.json" \
+  O ocore/kernel/native_credentials/verify.O
 ```
 
 `--deny-role 0` through `3` deliberately leaves that process unadmitted; its

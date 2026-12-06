@@ -1,15 +1,25 @@
 """Guard evidence interpretation and ensure the network fault tool cannot forge replies."""
-import importlib.util
 import hashlib
 import hmac
 from pathlib import Path
 import struct
+import textwrap
+import types
 import unittest
 
-PATH = Path(__file__).resolve().parents[1] / "ocore/kernel/native-cluster/verify.py"
-SPEC = importlib.util.spec_from_file_location("native_cluster_verify", PATH)
-MODULE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULE)
+# verifiers are .O documents, so lift the python block out and run it as a module
+def load_o(name, path):
+    tag = 'python{fs_read,fs_write,process,network}'
+    lines = Path(path).read_text().split('\n')
+    body = lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
+    module = types.ModuleType(name)
+    module.__file__ = str(path)
+    exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'), str(path), 'exec'), module.__dict__)
+    return module
+
+
+PATH = Path(__file__).resolve().parents[1] / "ocore/kernel/native-cluster/verify.O"
+MODULE = load_o("native_cluster_verify", PATH)
 
 GRAPH = hashlib.sha256(struct.pack(">6Q", 2, 1, 2, 3, 0, 0)).hexdigest()
 GRAPH_LINE = f"NATIVE_CLUSTER GRAPH {GRAPH}\n"

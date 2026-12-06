@@ -1,4 +1,28 @@
+// shared x86_64 platform primitives for the native kernel probes.
+// native_posix_files, native_tls, native_idle and native_linux_exit used to
+// carry private copies of these routines; keeping one copy means a fix cannot
+// land in only some of the probes.
+//
+// the tier is chosen by the verify.O that assembles this file, and tiers are
+// cumulative so each probe links only what it uses:
+//   1 posix  native_posix_files
+//   2 tls    native_tls
+//   3 idle   native_idle, native_linux_exit, native_original_process
+// the idle tier calls into the scheduler and owns a bss word, so a probe
+// without the personality scheduler must not select it.
+//
+// symbol names and instruction bytes are unchanged from the per-probe copies.
+
+#ifndef OCORE_PLATFORM_TIER
+#error "OCORE_PLATFORM_TIER must be 1 (posix), 2 (tls) or 3 (idle)"
+#endif
+#if OCORE_PLATFORM_TIER < 1 || OCORE_PLATFORM_TIER > 3
+#error "OCORE_PLATFORM_TIER must be 1 (posix), 2 (tls) or 3 (idle)"
+#endif
+
 .text
+
+// ##### tier 1: posix #####
 .global posix_probe_flush
 .type posix_probe_flush,@function
 posix_probe_flush:
@@ -10,7 +34,10 @@ posix_probe_flags:
     pushfq
     pop %rax
     ret
- .global tls_probe_cpu_fs_base
+
+#if OCORE_PLATFORM_TIER >= 2
+// ##### tier 2: tls #####
+.global tls_probe_cpu_fs_base
 .type tls_probe_cpu_fs_base,@function
 tls_probe_cpu_fs_base:
     mov $0xc0000100,%ecx
@@ -24,8 +51,10 @@ tls_probe_cpu_fs_selector:
     xor %eax,%eax
     mov %fs,%ax
     ret
+#endif
 
-
+#if OCORE_PLATFORM_TIER >= 3
+// ##### tier 3: idle #####
 .global idle_probe_gs_base
 .type idle_probe_gs_base,@function
 idle_probe_gs_base:
@@ -47,8 +76,6 @@ idle_probe_kernel_gs_base:
 idle_probe_stack_pointer:
     lea 8(%rsp),%rax
     ret
-.section .note.GNU-stack,"",@progbits
-.text
 .global idle_probe_set_gs
 .type idle_probe_set_gs,@function
 idle_probe_set_gs:
@@ -86,4 +113,6 @@ idle_probe_bad_stack_enable:
 .global idle_probe_bad_stack_seen
 idle_probe_bad_stack_seen:
     .skip 8
+#endif
+
 .section .note.GNU-stack,"",@progbits

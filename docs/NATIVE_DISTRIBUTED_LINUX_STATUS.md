@@ -38,11 +38,11 @@ Private boot keys are never stored in the evidence directory.
 
 ```bash
 # Use an isolated checkout; the compiler is a host build tool.
-cargo build --locked --bin ocorec
+cargo build --locked --bin ocorec --bin O
 bash ocore/kernel/native-cluster/build.sh
-python3 ocore/kernel/native-cluster/verify.py \
-  target/ocore-native-cluster/kernel.elf \
-  target/ocore-native-cluster/evidence
+OCORE_VERIFY_ARGS="target/ocore-native-cluster/kernel.elf
+  target/ocore-native-cluster/evidence" \
+  target/debug/O ocore/kernel/native-cluster/verify.O
 ```
 
 The executable contract and wire layout are in

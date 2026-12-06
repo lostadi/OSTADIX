@@ -39,10 +39,10 @@ old phase-one bounded completion predicate, while retaining native cleanup,
 identity, deferral, request-expiration and queue checks. Default policy keeps
 the original bounded completion path.</p>
 <p>Run the owned hardware gate with pinned tools and original codec closure:</p>
-<pre><code class="language-bash">python3 -B ocore/kernel/native_idle/verify.py \
-  --output /absolute/new-output \
-  --compiler /absolute/ocorec \
-  --codec-manifest /absolute/native-codec.json
+<pre><code class="language-bash">OCORE_VERIFY_ARGS=&quot;--output /absolute/new-output
+  --compiler /absolute/ocorec
+  --codec-manifest /absolute/native-codec.json&quot; \
+  O ocore/kernel/native_idle/verify.O
 </code></pre>
 <p>Use the matching Clang/LLD SDK in PATH. Each run builds the native kernel twice,
 compares exact ELF bytes, boots only its own 128MiB/one-CPU QEMU, captures serial

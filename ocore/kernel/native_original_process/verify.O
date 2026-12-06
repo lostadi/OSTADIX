@@ -1,4 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env O
+# native_original_process probe verifier. the former verify.py lives whole in the python block
+# below, so O runs it with the same commands, flags, artifacts and result.json.
+# run from the repository root, flags go through the environment:
+#   OCORE_VERIFY_ARGS='--output DIR --compiler OCOREC --codec-manifest MANIFEST ...' O ocore/kernel/native_original_process/verify.O
+# clang, ld.lld, nm and qemu still come from the host, O has no per-block
+# package provisioning yet
+O^(
+python{fs_read,fs_write,process,network}^(
 """Original musl getuid/_Exit USER integration with bounded native providers.
 
 Requires the COMPLETE compiler-owned original two-unit source artifact and a
@@ -9,12 +17,22 @@ This is not whole musl/CRT, a complete Linux provider, SMP, or a usable OS.
 """
 import argparse,hashlib,importlib.util,json,os,re,selectors,shutil,socket,struct,subprocess,tempfile,time,traceback
 from pathlib import Path
+import textwrap,types
+# ---- o entry ----
+# O hands this block no __file__, so name the verifier from the repository root
+O_ENTRY='__file__' not in globals()
+if O_ENTRY:__file__=str(Path.cwd()/'ocore/kernel/native_original_process/verify.O')
+if O_ENTRY and not Path(__file__).is_file():raise SystemExit('run '+__file__+' from the repository root')
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[2];KERNEL=ROOT/'ocore/kernel';RUNTIME=ROOT/'ocore/runtime/x86_64';COMMON=ROOT/'ocore/runtime/common'
 def info(p):
  p=Path(p).resolve(strict=True);v=p.read_bytes();return {'path':str(p),'bytes':len(v),'sha256':hashlib.sha256(v).hexdigest()}
 def load(name,p):
+ # sibling verifiers are .O documents, so lift their python block out and run it as a module
+ if Path(p).suffix=='.O':
+  tag='python{fs_read,fs_write,process,network}';lines=Path(p).read_text().split('\n');body=lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
+  m=types.ModuleType(name);m.__file__=str(p);exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'),str(p),'exec'),m.__dict__);return m
  s=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
-BASE=load('original_process_build_base',KERNEL/'native_tls/verify.py')
+BASE=load('original_process_build_base',KERNEL/'native_tls/verify.O')
 def elf(path,expected_machine=62):
  b=Path(path).read_bytes();assert b[:6]==b'\x7fELF\x02\x01';h=struct.unpack_from('<HHIQQQIHHHHHH',b,16);assert h[1]==expected_machine
  so,se,sn,si=h[5],h[10],h[11],h[12];assert se>=64 and so+se<=len(b);s0=struct.unpack_from('<IIQQQQIIQQ',b,so);sn=sn or s0[5];si=s0[6] if si==0xffff else si;assert so+se*sn<=len(b) and si<sn
@@ -86,7 +104,7 @@ def main():
   result['prerequisite_state']='checking complete original O2 source artifact';objects,provenance=source_objects(a.source_product,a.readmitted);result['component']=provenance
   clang=Path(shutil.which('clang'));lld=Path(shutil.which('ld.lld'));nm=Path(shutil.which('nm'));objdump=Path(shutil.which('objdump'));result['tools']=[info(p)for p in [a.compiler,a.component_compiler or a.compiler,a.qemu,clang,lld,nm,objdump,Path('/proc/self/exe')]]
   sources=[RUNTIME/(n+'.oc')for n in BASE.RUNTIME_NAMES+['linux_thread_syscalls','linux_process_syscalls','linux_credentials']]+[KERNEL/(n+'.oc')for n in BASE.KERNEL_NAMES]+[KERNEL/'x86_64/boot_info_stub.oc']+[COMMON/(n+'.oc')for n in['namespace_store','u9fs_codec','posix_namespace_files']]
-  originals=list(dict.fromkeys(sources+[KERNEL/'boot.S',KERNEL/'linker.ld',KERNEL/'m6_stub.oc',KERNEL/'bind-image.py',ROOT/'ocore/user/pack_ovfs.py',ROOT/'ocore/user/verify_ovfs.py',ROOT/'scripts/okernel_native_codec.py',KERNEL/'native_tls/verify.py',KERNEL/'native_tls/entry.S',KERNEL/'native_idle/platform.S',HERE/'probe.oc',HERE/'bootstrap.c',HERE/'user.ld',Path(__file__),*[Path(provenance[k]['path'])for k in['source_group','provider_group','source_readmission','object_coverage','original_component_build','recipe']],*objects,*[Path(x['path'])for x in provenance['original_sources']]]));before=[info(p)for p in originals];result['source_before']=before
+  originals=list(dict.fromkeys(sources+[KERNEL/'boot.S',KERNEL/'linker.ld',KERNEL/'m6_stub.oc',KERNEL/'bind-image.py',ROOT/'ocore/user/pack_ovfs.py',ROOT/'ocore/user/verify_ovfs.py',ROOT/'scripts/okernel_native_codec.py',KERNEL/'native_tls/verify.O',KERNEL/'native_tls/entry.S',KERNEL/'native_common/platform.S',HERE/'probe.oc',HERE/'bootstrap.c',HERE/'user.ld',Path(__file__),*[Path(provenance[k]['path'])for k in['source_group','provider_group','source_readmission','object_coverage','original_component_build','recipe']],*objects,*[Path(x['path'])for x in provenance['original_sources']]]));before=[info(p)for p in originals];result['source_before']=before
   for source in originals:
    relative=source.relative_to(ROOT)if source.is_relative_to(ROOT)else Path('_external')/info(source)['sha256']/source.name;d=out/'source'/relative;d.parent.mkdir(parents=True,exist_ok=True);d.write_bytes(source.read_bytes());d.chmod(0o444)
   codec=load('original_process_codec',ROOT/'scripts/okernel_native_codec.py');frozen=codec.stage(a.codec_manifest.resolve(),out/'codec','x86_64');result['codec_manifest']=info(a.codec_manifest);result['codec_objects']=frozen['objects'];assert not set(str(x.resolve())for x in objects)&set(str(Path(x['path']).resolve())for x in frozen['objects'])
@@ -120,7 +138,7 @@ def main():
   if a.fallback_231_unavailable:probe=probe.replace('const FALLBACK_231_UNAVAILABLE: bool = false;','const FALLBACK_231_UNAVAILABLE: bool = true;')
   (out/'probe.oc').write_text(probe+'\n'+adapter);result['generated_probe']=info(out/'probe.oc');kernels=[]
   for i in(1,2):
-   run(f'kernel-object-{i}',[a.compiler,*sources,out/'probe.oc','--target','x86_64-unknown-none','--emit','obj','--function-sections','--data-sections','-o',out/f'kernel-{i}.o']);run(f'boot-{i}',[clang,'-target','x86_64-unknown-none-elf','-c','-x','assembler-with-cpp','-DOCORE_PROBE_MODE=25','-DOCORE_BOOT_INFO_ENABLED=0',f'-DOCORE_M6_LINUX_IMAGE_PATH="{image}"',KERNEL/'boot.S','-o',out/f'boot-{i}.o']);run(f'platform-{i}',[clang,'-target','x86_64-unknown-none-elf','-c',KERNEL/'native_idle/platform.S','-o',out/f'platform-{i}.o']);run(f'kernel-link-{i}',[lld,'-m','elf_x86_64','-nostdlib','--build-id=none','--gc-sections','-z','max-page-size=0x1000','-T',KERNEL/'linker.ld','-Map',out/f'kernel-{i}.map','-o',out/f'kernel-{i}.elf',out/f'boot-{i}.o',out/f'kernel-{i}.o',out/f'platform-{i}.o',*[x['path']for x in frozen['objects']]]);kernels.append(info(out/f'kernel-{i}.elf'))
+   run(f'kernel-object-{i}',[a.compiler,*sources,out/'probe.oc','--target','x86_64-unknown-none','--emit','obj','--function-sections','--data-sections','-o',out/f'kernel-{i}.o']);run(f'boot-{i}',[clang,'-target','x86_64-unknown-none-elf','-c','-x','assembler-with-cpp','-DOCORE_PROBE_MODE=25','-DOCORE_BOOT_INFO_ENABLED=0',f'-DOCORE_M6_LINUX_IMAGE_PATH="{image}"',KERNEL/'boot.S','-o',out/f'boot-{i}.o']);run(f'platform-{i}',[clang,'-target','x86_64-unknown-none-elf','-c','-DOCORE_PLATFORM_TIER=3',KERNEL/'native_common/platform.S','-o',out/f'platform-{i}.o']);run(f'kernel-link-{i}',[lld,'-m','elf_x86_64','-nostdlib','--build-id=none','--gc-sections','-z','max-page-size=0x1000','-T',KERNEL/'linker.ld','-Map',out/f'kernel-{i}.map','-o',out/f'kernel-{i}.elf',out/f'boot-{i}.o',out/f'kernel-{i}.o',out/f'platform-{i}.o',*[x['path']for x in frozen['objects']]]);kernels.append(info(out/f'kernel-{i}.elf'))
   assert kernels[0]['sha256']==kernels[1]['sha256'];result['kernel_rebuilds']=kernels;ke=elf(out/'kernel-1.elf');assert not ke['undefined'];run('symbols',[nm,'-S',out/'kernel-1.elf']);symboltext=(out/'symbols.stdout').read_text();symbols={line.split()[-1]:int(line.split()[0],16)for line in symboltext.splitlines()if len(line.split())>=3 and re.fullmatch('[0-9a-fA-F]+',line.split()[0])};sizes={line.split()[-1]:int(line.split()[1],16)for line in symboltext.splitlines()if len(line.split())==4 and re.fullmatch('[0-9a-fA-F]+',line.split()[1])};assert 'getuid' not in symbols and '_Exit' not in symbols,'USER function linked into kernel privilege';result['user_elf']=info(out/'user.elf');result['image']=info(image);run('qemu-version',[a.qemu,'--version']);result['prerequisite_state']='complete two-unit source/reopened USER ELF, notes, bounded provider and separate kernel linked'
   with tempfile.TemporaryDirectory(prefix='oprocess.',dir='/tmp')as sockets:
    qmp=Path(sockets)/'q';argv=list(map(str,[a.qemu,'-machine','q35','-cpu','max','-accel','tcg','-m','128M','-smp','1','-display','none','-monitor','none','-serial','stdio','-no-reboot','-no-shutdown','-d','int','-D',out/'qemu-interrupts.log','-qmp',f'unix:{qmp},server=on,wait=off','-kernel',out/'kernel-1.elf']));result['qemu_argv']=argv;proc=subprocess.Popen(argv,stdout=subprocess.PIPE,stderr=subprocess.STDOUT);result['owned_qemu_pid']=proc.pid
@@ -179,4 +197,15 @@ def main():
   if'originals'in locals():result['source_after']=[info(p)for p in originals];result['source_unchanged']=result.get('source_before')==result['source_after'];result['ok']=result['ok']and result['source_unchanged']
   write()
  print(json.dumps({'ok':result['ok'],'result':str(out/'result.json'),'error':result.get('error')},indent=2));return 0 if result['ok']else 1
-if __name__=='__main__':raise SystemExit(main())
+# ---- o entry ----
+# O takes no program arguments, so flags arrive in OCORE_VERIFY_ARGS. a failed run
+# can only leave O as an error, so the captured summary is copied to stderr first
+if O_ENTRY:
+ import os,shlex,sys
+ sys.argv=[__file__,*shlex.split(os.environ.get('OCORE_VERIFY_ARGS',''))]
+ try:code=main()
+ except SystemExit as stop:code=stop.code
+ except BaseException:sys.stderr.write(sys.stdout.getvalue());raise
+ if code:sys.stderr.write(sys.stdout.getvalue());raise SystemExit(code)
+)_python{fs_read,fs_write,process,network}
+)_O

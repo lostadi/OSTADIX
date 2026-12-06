@@ -23,7 +23,7 @@ OCOREC_BIN=/absolute/path/to/ocorec \
 OCORE_LLD=/absolute/path/to/ld.lld \
 OCORE_NATIVE_CLUSTER_BUILD_DIR=/absolute/output \
   ocore/kernel/native-cluster/build.sh
-python3 ocore/kernel/native-cluster/verify.py --help
+OCORE_VERIFY_ARGS=--help O ocore/kernel/native-cluster/verify.O
 ```
 
 The output is `kernel.elf`, an ELF64 image with the existing native bootstrap's

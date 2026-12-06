@@ -1,4 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env O
+# native_credentials probe verifier. the former verify.py lives whole in the python block
+# below, so O runs it with the same commands, flags, artifacts and result.json.
+# run from the repository root, flags go through the environment:
+#   OCORE_VERIFY_ARGS='--output DIR --compiler OCOREC --codec-manifest MANIFEST' O ocore/kernel/native_credentials/verify.O
+# clang, ld.lld, nm and qemu still come from the host, O has no per-block
+# package provisioning yet
+O^(
+python{fs_read,fs_write,process,network}^(
 """Real CPL3 credential getters across the existing native idle/TLS carrier.
 
 Compose an owned fixture from the complete current idle fixture with explicit
@@ -13,10 +21,20 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import textwrap
 import traceback
+import types
+
+# ---- o entry ----
+# O hands this block no __file__, so name the verifier from the repository root
+O_ENTRY='__file__' not in globals()
+if O_ENTRY:__file__=str(Path.cwd()/'ocore/kernel/native_credentials/verify.O')
+if O_ENTRY and not Path(__file__).is_file():raise SystemExit('run '+__file__+' from the repository root')
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE = ROOT / "ocore/kernel/native_idle"
+# the idle carrier assembles the shared tiered platform.S in place, not a copy in BASE
+PLATFORM = ROOT / "ocore/kernel/native_common/platform.S"
 
 
 def identity(path):
@@ -81,11 +99,22 @@ static void check_credentials(U *sp){
     inputs.mkdir()
     (inputs/"probe.oc").write_text(probe)
     (inputs/"fixture.c").write_text(fixture)
-    for name in ["platform.S", "scheduler_test_hooks.oc.inc"]:
-        shutil.copyfile(BASE/name, inputs/name)
+    shutil.copyfile(PLATFORM, inputs/"platform.S")
+    shutil.copyfile(BASE/"scheduler_test_hooks.oc.inc", inputs/"scheduler_test_hooks.oc.inc")
     for path in inputs.iterdir():
         path.chmod(0o444)
-    return [identity(BASE/name) for name in ["probe.oc", "fixture.c", "platform.S", "scheduler_test_hooks.oc.inc", "verify.py"]]
+    return [identity(path) for path in [BASE/"probe.oc", BASE/"fixture.c", PLATFORM, BASE/"scheduler_test_hooks.oc.inc", BASE/"verify.O"]]
+
+
+def load(name, path):
+    # the idle carrier is a .O document, so lift its python block out and run it as a module
+    lines = Path(path).read_text().split('\n')
+    tag = 'python{fs_read,fs_write,process,network}'
+    body = lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
+    module = types.ModuleType(name)
+    module.__file__ = str(path)
+    exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'), str(path), 'exec'), module.__dict__)
+    return module
 
 
 def main():
@@ -107,14 +136,12 @@ def main():
     try:
         report["base_sources"] = compose(out/"inputs", args.deny_role)
         before = report["base_sources"]
-        spec = importlib.util.spec_from_file_location("credential_idle_carrier", BASE/"verify.py")
-        carrier = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(carrier)
+        carrier = load("credential_idle_carrier", BASE/"verify.O")
         carrier.HERE = out/"inputs"
         selected = args.credential_source.resolve() if args.credential_source else ROOT/"ocore/runtime/x86_64/linux_credentials.oc"
         report["credential_source"] = identity(selected)
         carrier.BASE.RUNTIME_NAMES = [*carrier.BASE.RUNTIME_NAMES, str(selected.with_suffix(""))]
-        sys.argv = [str(BASE/"verify.py"), "--output", str(out/"carrier"), "--compiler", str(args.compiler),
+        sys.argv = [str(BASE/"verify.O"), "--output", str(out/"carrier"), "--compiler", str(args.compiler),
                     "--codec-manifest", str(args.codec_manifest), "--qemu", str(args.qemu)]
         code = carrier.main()
         report["carrier_returncode"] = code
@@ -140,5 +167,15 @@ def main():
     return 0 if report["ok"] else 1
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+# ---- o entry ----
+# O takes no program arguments, so flags arrive in OCORE_VERIFY_ARGS. a failed run
+# can only leave O as an error, so the captured summary is copied to stderr first
+if O_ENTRY:
+ import os,shlex,sys
+ sys.argv=[__file__,*shlex.split(os.environ.get('OCORE_VERIFY_ARGS',''))]
+ try:code=main()
+ except SystemExit as stop:code=stop.code
+ except BaseException:sys.stderr.write(sys.stdout.getvalue());raise
+ if code:sys.stderr.write(sys.stdout.getvalue());raise SystemExit(code)
+)_python{fs_read,fs_write,process,network}
+)_O
