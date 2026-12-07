@@ -29,7 +29,8 @@ r15 = region base and r14 < 2^32:
     is exactly [__compart_text_start, __compart_text_end), is page-aligned,
     and is decoded without gaps.
   * The host gate bundles hold int3 when verified and are entered only at
-    a bundle start, since the loader writes their code afterwards.
+    a bundle start, since the loader writes their code afterwards. Their
+    layout is fixed: four bundles at the start of the code.
 
   * Loaders take every address from the file written by --symbols and the
     image bytes from the file written by --image. In the symbol file, names
@@ -57,6 +58,8 @@ IMAGE_START = REGION_BASE + 0x10000
 IMAGE_LIMIT = REGION_BASE + 0xE0000000
 MAX_RSP_DISP = 0x10000
 RSP, R11, R14, R15, RSI, RDI = 4, 11, 14, 15, 6, 7
+GATES = ("compart_gate", "compart_gate_write", "compart_gate_now_ns", "compart_gate_halt")
+GATE_COUNT = len(GATES)
 STRING = {"movs": (RSI, RDI), "cmps": (RSI, RDI), "stos": (RDI,), "scas": (RDI,), "lods": (RSI,)}
 CC = ["o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l", "ge", "le", "g"]
 RSP_WRITE = {"mov", "lea", "add", "sub", "and"}
@@ -229,11 +232,14 @@ class Verifier:
         if self.gates_end is None:
             self.errors.append("no __compart_gates_end symbol (gate.S)")
         else:
-            # The loader writes gate code at these four addresses.
-            for gate in ("compart_gate", "compart_gate_write", "compart_gate_now_ns", "compart_gate_halt"):
-                address = self.symbols.get(gate)
-                if address is None or address % BUNDLE or not (self.text_start <= address < self.gates_end):
-                    self.errors.append(f"gate symbol {gate} missing, ambiguous or outside the gate bundles")
+            # The loaders write gate code into these four bundles. Their
+            # layout is fixed (gate.S), so a link input that redefines the
+            # gate symbols cannot shrink the region or move a gate.
+            if self.gates_end != self.text_start + GATE_COUNT * BUNDLE:
+                self.errors.append("__compart_gates_end is not the end of the four gate bundles")
+            for k, gate in enumerate(GATES):
+                if self.symbols.get(gate) != self.text_start + k * BUNDLE:
+                    self.errors.append(f"gate symbol {gate} missing, ambiguous or not at its fixed bundle")
             for ins in self.instructions:
                 if self.text_start <= ins.address < self.gates_end and ins.mnemonic != "int3":
                     self.fail(ins, "gate bundles must hold only int3 before loading")

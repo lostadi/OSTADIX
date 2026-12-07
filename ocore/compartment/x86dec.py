@@ -290,7 +290,7 @@ def decode_one(code, offset, address):
         op2 = c.byte()
         if op2 == 0x38:
             op3 = c.byte()
-            if op3 in (0xF0, 0xF1) and rep is None:
+            if op3 in (0xF0, 0xF1) and rep is None and not (opsize16 and W):
                 mod, reg, rm = modrm()
                 if mod == 3:
                     raise Reject("movbe needs memory")

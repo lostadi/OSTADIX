@@ -11,8 +11,11 @@ mkdir -p "$W"
 gcc -c "$COMPART/gate.S" -o "$W/gate.o"
 link() {
   as --64 "$1" -o "$W/$2.o"
+  # An escape may come with a hostile extra link input (NAME.ld).
+  local extra=()
+  [[ -f "${1%.s}.ld" ]] && extra=("${1%.s}.ld")
   ld -static -nostdlib --no-relax -z noexecstack --defsym=COMPART_BASE=0x200000000000 \
-    -T "$COMPART/compart.ld" -o "$W/$2.elf" "$W/gate.o" "$W/$2.o"
+    -T "$COMPART/compart.ld" -o "$W/$2.elf" "$W/gate.o" "$W/$2.o" "${extra[@]}"
 }
 cat > "$W/control.s" <<'S'
 .intel_syntax noprefix

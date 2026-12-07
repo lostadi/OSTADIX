@@ -77,6 +77,18 @@ compartment_asm() {
 # from the verifier.
 compartment_link() {
 	local out=$1; shift
+	# ld reads any input it cannot recognise as a linker script, which could
+	# redefine the gate symbols: accept only ELF relocatable objects and
+	# archives.
+	local input magic
+	for input in "$@"; do
+		magic=$(head -c 18 "${input}" | od -An -tx1 | tr -d ' \n') || die
+		case ${magic} in
+			7f454c46020101*) [[ ${magic:32:4} == 0100 ]] || die "not a relocatable object: ${input}" ;;
+			213c617263683e0a*) ;;
+			*) die "not an ELF object or archive: ${input}" ;;
+		esac
+	done
 	edo gcc -c "${COMPARTMENT_DIR}/gate.S" -o "${T}/compartment-gate.o"
 	edo ld -static -nostdlib --no-relax -z noexecstack \
 		--defsym=COMPART_BASE="${COMPARTMENT_BASE}" -T "${COMPARTMENT_DIR}/compart.ld" \
