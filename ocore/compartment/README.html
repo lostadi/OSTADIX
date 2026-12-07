@@ -77,8 +77,12 @@ afterwards.</li>
 <li><strong>Every byte decoded.</strong> Code is filled with int3 to the end of its page,
 the decoded code must end exactly at <code>__compart_text_end</code>, and runs of
 zero bytes are decoded rather than skipped.</li>
+<li><strong>Own decoder.</strong> <code>x86dec.py</code> decodes the bytes and accepts only the
+allowed integer instructions, with structured operands. Segment and
+address-size prefixes, vector and x87 code, and encodings that Intel and
+AMD execute differently (such as a 16-bit prefix on a jump) are refused.</li>
 <li><strong>Recognised operands only.</strong> Every operand must be a general register,
-an immediate, or a bracketed memory operand. rsp may be written only by
+an immediate, or an allowed memory form. rsp may be written only by
 <code>mov</code>/<code>lea</code>/<code>add</code>/<code>sub</code>/<code>and</code> (then re-masked) and read only by
 <code>mov</code>/<code>cmp</code>/<code>test</code>/<code>cmovcc</code>.</li>
 </ul>
@@ -186,18 +190,33 @@ rewritten return uses r11, so a value kept there across a call was lost
 compartment.</p>
 <h2>Limits (version 1)</h2>
 <ul>
-<li><strong>Trusted decoder.</strong> The verifier uses binutils <code>objdump</code> as its x86
-decoder, so that decoder is trusted. A self-contained decoder in the
-verifier is planned.</li>
-<li><strong>Hosted only.</strong> C0 runs in an ordinary Linux process, not at ring 0
-inside O-core.</li>
-<li><strong>Fixed gate set.</strong> The four gates are written by the loader into fixed
+<li><p><strong>The build is not inside the compartment.</strong> The compartment contains the
+code at run time. Compiling and linking it runs with the builder&#39;s rights:
+hostile C can embed any file the build can read (<code>.incbin</code>) and print it
+later through the console gate. Build untrusted sources only where the
+build cannot read anything secret.</p>
+</li>
+<li><p><strong>Own decoder, still Python.</strong> The verifier decodes the code itself with
+<code>x86dec.py</code> and reads the ELF file itself; binutils is no longer trusted.
+The decoder is checked against objdump on every instruction of the Linux
+images (<code>test/decoder_diff.py</code>) and on millions of random byte strings
+(<code>test/decoder_fuzz.py</code>), but that is testing, not proof. Where objdump
+and the CPU could disagree, the decoder refuses the encoding.</p>
+</li>
+<li><p><strong>Hosted only.</strong> C0 runs in an ordinary Linux process, not at ring 0
+inside O-core.</p>
+</li>
+<li><p><strong>Fixed gate set.</strong> The four gates are written by the loader into fixed
 bundles. Adding a host operation means a new bundle and a new checked
-host function.</li>
-<li><strong>Faults are not yet recoverable.</strong> A fault ends the whole compartment;
-the host survives, but the Linux instance does not restart itself.</li>
-<li><strong>Recompiled code only.</strong> Binary-only code cannot be compartmented this
-way.</li>
-<li><strong>No DMA confinement.</strong> A device&#39;s DMA is not confined by any CPU-side
-mechanism; that needs the IOMMU.</li>
+host function.</p>
+</li>
+<li><p><strong>Faults are not yet recoverable.</strong> A fault ends the whole compartment;
+the host survives, but the Linux instance does not restart itself.</p>
+</li>
+<li><p><strong>Recompiled code only.</strong> Binary-only code cannot be compartmented this
+way.</p>
+</li>
+<li><p><strong>No DMA confinement.</strong> A device&#39;s DMA is not confined by any CPU-side
+mechanism; that needs the IOMMU.</p>
+</li>
 </ul>

@@ -87,6 +87,12 @@ sandbox against a hostile ebuild. Portage&#39;s own sandboxes are off, the Gento
 root is writable, and network access is on. The namespace runs in its own
 terminal session (<code>--new-session</code>, so a build cannot inject keystrokes into
 the user&#39;s terminal) and its own IPC namespace.</p>
+<p>This includes the sources a package builds. <code>lkl-compartment</code> builds Linux
+(kbuild and its host tools) before the compartment verifier runs, in the
+same writable root that holds the verifier and the loader source, so a
+hostile Linux tree could alter them. The Manifest pins the LKL tarball&#39;s
+hashes; the compartment protects against the code at run time, not against
+a hostile build.</p>
 <p>The bubblewrap namespace maps a single uid, so Portage runs as the only user
 it has (<code>PORTAGE_USERNAME=root</code>) with its own privilege-dropping sandboxes
 off, the same arrangement Gentoo Prefix uses. Packages that insist on

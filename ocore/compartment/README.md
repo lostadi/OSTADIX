@@ -160,6 +160,12 @@ compartment.
 
 ## Limits (version 1)
 
+- **The build is not inside the compartment.** The compartment contains the
+  code at run time. Compiling and linking it runs with the builder's rights:
+  hostile C can embed any file the build can read (`.incbin`) and print it
+  later through the console gate. Build untrusted sources only where the
+  build cannot read anything secret.
+
 - **Own decoder, still Python.** The verifier decodes the code itself with
   `x86dec.py` and reads the ELF file itself; binutils is no longer trusted.
   The decoder is checked against objdump on every instruction of the Linux

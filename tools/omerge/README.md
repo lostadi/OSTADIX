@@ -105,6 +105,13 @@ root is writable, and network access is on. The namespace runs in its own
 terminal session (`--new-session`, so a build cannot inject keystrokes into
 the user's terminal) and its own IPC namespace.
 
+This includes the sources a package builds. `lkl-compartment` builds Linux
+(kbuild and its host tools) before the compartment verifier runs, in the
+same writable root that holds the verifier and the loader source, so a
+hostile Linux tree could alter them. The Manifest pins the LKL tarball's
+hashes; the compartment protects against the code at run time, not against
+a hostile build.
+
 The bubblewrap namespace maps a single uid, so Portage runs as the only user
 it has (`PORTAGE_USERNAME=root`) with its own privilege-dropping sandboxes
 off, the same arrangement Gentoo Prefix uses. Packages that insist on

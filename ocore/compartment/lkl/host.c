@@ -49,6 +49,9 @@ __asm__(
 	"  mov rsp, [rip+compart_stack_top]\n"
 	"  mov r11, [rip+compart_gate_address]\n"
 	"  push r11\n push r11\n"
+	/* Hand the compartment no host values (stack addresses in rbp, r12...). */
+	"  xor ebx, ebx\n xor ebp, ebp\n xor ecx, ecx\n xor edx, edx\n"
+	"  xor r8d, r8d\n xor r9d, r9d\n xor r10d, r10d\n xor r12d, r12d\n xor r13d, r13d\n"
 	"  jmp rax\n"
 	".globl compart_host_exit\n"
 	"compart_host_exit:\n"
@@ -231,6 +234,7 @@ int main(int argc, char **argv)
 	struct sigaction sa = { 0 };
 	sa.sa_sigaction = on_fault;
 	sa.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_NODEFER;
+	signal(SIGPIPE, SIG_IGN); /* a closed stdout ends writes, not the host */
 	sigaction(SIGSEGV, &sa, NULL);
 	sigaction(SIGBUS, &sa, NULL);
 	sigaction(SIGILL, &sa, NULL);
