@@ -1,7 +1,10 @@
 import importlib.util
 from pathlib import Path
+import json
+import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 spec = importlib.util.spec_from_file_location('assistant_service',
@@ -11,6 +14,33 @@ spec.loader.exec_module(service)
 
 
 class AssistantServiceTests(unittest.TestCase):
+    def test_install_accepts_same_checkout_link_but_rejects_another_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            checkout = directory / 'physical-checkout'
+            (checkout / 'scripts').mkdir(parents=True)
+            canonical = directory / 'OSTADIX'
+            canonical.symlink_to(checkout, target_is_directory=True)
+            deployed = directory / 'deployed'
+            deployed.mkdir()
+            boot = directory / 'service.d/assistant.sh'
+            boot.parent.mkdir()
+            boot.write_text('existing boot entry')
+            for name in ('ostadix_appfunction_host.py', 'ostadix_appfunction_supervisor.py'):
+                (checkout / 'scripts' / name).write_text('same source')
+                (deployed / name).write_text('same source')
+            config = Mock()
+            config.stat.return_value = SimpleNamespace(st_uid=12345, st_mode=0o600)
+            config.read_text.return_value = json.dumps(dict(root=str(canonical)))
+            with patch.object(service, 'ROOT', checkout), patch.object(service, 'CONFIG', config), \
+                    patch.object(service, 'DEPLOY', deployed), patch.object(service, 'BOOT', boot), \
+                    patch.object(service.os, 'getuid', return_value=0), \
+                    patch.object(service, 'status', return_value=dict(supervisor_running=True)):
+                self.assertTrue(service.install()['already_current'])
+                config.read_text.return_value = json.dumps(dict(root=str(directory)))
+                with self.assertRaisesRegex(SystemExit, 'canonical checkout'):
+                    service.install()
+
     def test_repeated_start_migrates_old_mode_without_restarting_running_host(self):
         for previous_mode in ('local-all-v1', 'local-o-v1', 'null'):
             with self.subTest(previous_mode=previous_mode):

@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 import os
+import hashlib
 
 spec = importlib.util.spec_from_file_location('assistant_permissions',
     Path(__file__).resolve().parents[1] / 'scripts/check_assistant_permissions.py')
@@ -11,6 +12,30 @@ spec.loader.exec_module(doctor)
 
 
 class AssistantPermissionTests(unittest.TestCase):
+    def test_canonical_checkout_link_preserves_released_source_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            checkout = directory / 'physical-checkout'
+            sources = checkout / 'apps/aicore-ostadix-extension/app/src/main/java'
+            sources.mkdir(parents=True)
+            source = sources / 'Example.java'
+            source.write_text('class Example {}\n')
+            canonical = directory / 'OSTADIX'
+            canonical.symlink_to(checkout, target_is_directory=True)
+            other = directory / 'unrelated'
+            other.mkdir()
+            self.assertTrue(doctor.runtime_root_matches(str(canonical), checkout))
+            self.assertFalse(doctor.runtime_root_matches(str(other), checkout))
+            self.assertFalse(doctor.runtime_root_matches(str(directory / 'missing'), checkout))
+            self.assertFalse(doctor.runtime_root_matches(None, checkout))
+            path = canonical / source.relative_to(checkout)
+            record = hashlib.sha256(source.read_bytes()).hexdigest() + '  ' + str(path) + '\n'
+            released_identity = hashlib.sha256(record.encode()).hexdigest()
+            self.assertEqual(doctor.source_identity(canonical), released_identity)
+            self.assertNotEqual(doctor.source_identity(checkout), released_identity)
+            source.write_text('class Example { int changed; }\n')
+            self.assertNotEqual(doctor.source_identity(canonical), released_identity)
+
     def test_route_requires_explicit_selection_and_identifies_legacy_catch_all(self):
         self.assertTrue(doctor.assistant_route_status('local-o-v1')['passed'])
         for mode in ('local-all-v1', 'null', '', 'off', 'unknown', 'local-o-v2'):

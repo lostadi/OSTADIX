@@ -121,9 +121,21 @@ def signers_for_sdk(text, sdk):
     return signers
 
 
-def source_identity():
+def runtime_root_matches(configured, expected=ROOT):
+    """Accept a canonical checkout symlink, never an unrelated or missing root."""
+    try:
+        return (isinstance(configured, str) and Path(configured).is_absolute()
+                and Path(configured).is_dir() and Path(configured).samefile(expected))
+    except OSError:
+        return False
+
+
+def source_identity(root=ROOT):
+    # Released APKs hash absolute source paths as well as their bytes. Preserve
+    # the configured canonical spelling when that directory is a checkout link.
     records = []
-    for source in sorted((EXTENSION / 'app/src/main/java').rglob('*.java')):
+    sources = root / 'apps/aicore-ostadix-extension/app/src/main/java'
+    for source in sorted(sources.rglob('*.java')):
         digest = hashlib.sha256(source.read_bytes()).hexdigest()
         records.append(digest + '  ' + str(source) + '\n')
     return hashlib.sha256(''.join(records).encode()).hexdigest()
@@ -200,8 +212,11 @@ def inspect(probe_transport=False):
             check(package + ':source_reviewed_identity', identity_matches(packages[package],
                   digest, signers, identities.get(package, [])), apk_sha256=digest)
         module_path = command('/system/bin/pm', 'path', 'org.ostadix.aicore.extension')
+        configured_root = json.loads(CONFIG.read_text()).get('root')
+        if not runtime_root_matches(configured_root):
+            raise RuntimeError('configured checkout does not match inspected sources')
         with zipfile.ZipFile(module_path.removeprefix('package:')) as archive:
-            expected_source = source_identity().encode()
+            expected_source = source_identity(Path(configured_root)).encode()
             installed_source_matches = any(expected_source in archive.read(name)
                                            for name in archive.namelist() if name.endswith('.dex'))
         check('installed_extension_matches_source_identity', installed_source_matches)
@@ -227,7 +242,7 @@ def inspect(probe_transport=False):
         check('host_non_root_owner', owner != 0, uid=owner)
         status = file_status(CONFIG, owner, private=True)
         check('host_config_permissions', status.pop('passed'), **status)
-        check('host_runtime_root', host.get('root') == str(ROOT))
+        check('host_runtime_root', runtime_root_matches(host.get('root')))
         for key in ('certificate', 'private_key'):
             status = file_status(Path(host[key]), owner, private=key == 'private_key')
             check('host_' + key + '_permissions', status.pop('passed'), **status)
