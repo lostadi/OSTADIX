@@ -88,7 +88,11 @@ Self-test uses disposable fixtures and refuses to replace an existing policy.
 
 `build_candidate.py --output /path/to/new-output` runs on an x86-64 Linux
 builder using the pinned Android r510928 compiler. The manual GitHub Actions
-workflow **Android kernel candidate** runs this recipe. The profile retains
+workflow **Android kernel candidate** runs this recipe. Source acquisition
+fetches the exact pinned Git commit, verifies a clean checkout and records its
+tree identity. The profile's archive digest identifies the separate historical
+VM-build download; the candidate does not admit a generated archive whose bytes
+differ from that pin. The profile retains
 the observed original configuration and public GKI signing certificate. Only
 the new LSM setting, appended LSM name and additional trusted public key change;
 unexpected configuration changes fail the build. The original GKI symbol-list
