@@ -4,8 +4,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 # Historical provenance only; never a current-loader fallback.
 PAX_PREDECESSOR_WORKER_SHA = "26788e75cfd6906193a759ecf1e207df7369b04adeeb1afe8931e754d514f540"
-EXPECTED = "17c3a8bd39cef8b395a0fe848d2ffbb11dcec47d1f2f18cd97e9d270f53f5655"
-EXPECTED_BYTES = 400022
+EXPECTED = "035c953a7ea2da9202e3bef63113ac4bb0a40ba41741defe04fde1a89049d106"
+EXPECTED_BYTES = 401265
 WORKER = None
 
 def _native_identity(status):

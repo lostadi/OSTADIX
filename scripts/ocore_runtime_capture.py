@@ -5825,6 +5825,27 @@ def partition_units(units: list[dict], required: list[dict], inventory: dict | N
             "unclassified_unit_ids": unclassified, "complete": not issues, "issues": issues}
 
 
+def native_object_audit_candidate(path: Path) -> bool:
+    """Discover relocatable objects by bytes, independently of their filename.
+
+    This is a conservative audit selector, never format validation or source
+    admission. Keep historical suffix obligations even for malformed outputs;
+    ELF relocatables, archives and LLVM bitcode also need producing evidence
+    when a build names them .os, .oS or with no conventional suffix.
+    """
+    if path.suffix in {".o", ".obj", ".rlib"}:
+        return True
+    with path.open("rb") as stream:
+        header = stream.read(20)
+    if header.startswith((b"!<arch>\n", b"!<thin>\n", b"BC\xc0\xde", b"\xde\xc0\x17\x0b")):
+        return True
+    if not header.startswith(b"\x7fELF"):
+        return False
+    if len(header) < 20 or header[4] not in {1, 2} or header[5] not in {1, 2} or header[6] != 1:
+        raise CaptureError("unclassifiable ELF output: " + str(path))
+    return int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") == 1
+
+
 def make_report(directory: Path, persist: bool = True, expected_worker_sha256: str | None = None,
                 unit_observer=None) -> dict:
     session = read_json(directory / "session.json")
@@ -5927,7 +5948,14 @@ def make_report(directory: Path, persist: bool = True, expected_worker_sha256: s
             issues.append(f"audit root missing: {root}")
             continue
         for path in root_path.rglob("*"):
-            if path.is_file() and path.suffix in {".o", ".obj", ".rlib"} and str(path.resolve()) not in produced:
+            if not path.is_file() or str(path.resolve()) in produced:
+                continue
+            try:
+                candidate = native_object_audit_candidate(path)
+            except (OSError, CaptureError) as error:
+                issues.append("native output audit: " + str(error))
+                continue
+            if candidate:
                 item = file_info(path)
                 if item["sha256"] in output_hashes:
                     copied_outputs.append({**item, "captured_origin": output_hashes[item["sha256"]]})

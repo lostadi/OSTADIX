@@ -52,7 +52,11 @@ toolchain's library paths when its linker needs compatibility libraries.
 The pinned Rust bootstrap forwards an existing wrapper through
 `RUSTC_WRAPPER_REAL`; the capture records each actual stage compiler separately.
 Its C/C++ configuration must select the supplied wrappers. Object files produced
-by a compiler that bypasses them fail the output audit. A complete Rust milestone
+by a compiler that bypasses them fail the output audit. In addition to the
+existing `.o`, `.obj` and `.rlib` obligations, the audit recognizes ELF
+relocatable objects, archives and LLVM bitcode from their bytes, including
+`.os`, `.oS` and extensionless files. Unclassifiable ELF headers fail the audit;
+recognized formats still require the original producing evidence. A complete Rust milestone
 also needs native compiler execution and routing newly compiled programs through
 O-core; capturing rustc's own implementation provides only one side of that bridge.
 The required-unit floor retains `core`, `alloc`, `std`, both panic runtimes, unwind,

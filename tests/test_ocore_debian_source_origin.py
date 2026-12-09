@@ -10,7 +10,7 @@ from unittest import mock
 HISTORICAL_WORKER_SHA = '758bec4a31a3384113d31f4517d2a9ef16ddbf6a1824dc071aace756433c7c36'  # Original Debian25 provenance; never a current-worker fallback.
 # Historical provenance only; never a current-loader fallback.
 PAX_PREDECESSOR_WORKER_SHA = "26788e75cfd6906193a759ecf1e207df7369b04adeeb1afe8931e754d514f540"
-WORKER_SHA = '17c3a8bd39cef8b395a0fe848d2ffbb11dcec47d1f2f18cd97e9d270f53f5655'
+WORKER_SHA = '035c953a7ea2da9202e3bef63113ac4bb0a40ba41741defe04fde1a89049d106'
 # Parse the frozen legacy source with the selected Python so optional AST
 # dump-field formatting differences across recipient Python versions are harmless.
 GIT_VERIFY_SOURCE = r'''def verify_source(recipe: dict, source: Path) -> dict:
