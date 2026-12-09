@@ -17,6 +17,8 @@ import re
 import shutil
 import subprocess
 import tarfile
+import time
+import urllib.error
 import urllib.request
 
 from module_abi import module_record
@@ -117,15 +119,50 @@ def main():
     archive = output / 'common.tar.gz'
     url = ('https://android.googlesource.com/kernel/common/+archive/' +
            pin['commit'] + '.tar.gz')
-    print('Download pinned kernel source', flush=True)
-    with urllib.request.urlopen(url, timeout=180) as incoming, archive.open('wb') as target:
-        shutil.copyfileobj(incoming, target)
-    if digest(archive) != pin['archive_sha256']:
-        raise SystemExit('Kernel archive SHA-256 mismatch')
     source = output / 'common'
     source.mkdir()
-    with tarfile.open(archive) as stream:
-        stream.extractall(source, filter='data')
+    download_errors = []
+    for attempt in range(3):
+        print(f'Download pinned kernel source (attempt {attempt + 1})', flush=True)
+        try:
+            with urllib.request.urlopen(url, timeout=180) as incoming, archive.open('wb') as target:
+                shutil.copyfileobj(incoming, target)
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as error:
+            download_errors.append(str(error))
+            write_json(dist / 'source-download-errors.json', download_errors)
+            time.sleep(5)
+            continue
+        # An identity mismatch is never a reason to select another source.
+        if digest(archive) != pin['archive_sha256']:
+            raise SystemExit('Kernel archive SHA-256 mismatch')
+        with tarfile.open(archive) as stream:
+            stream.extractall(source, filter='data')
+        write_json(dist / 'source-provenance.json', {
+            'method': 'pinned Gitiles archive', 'commit': pin['commit'],
+            'archive_sha256': pin['archive_sha256']})
+        break
+    else:
+        # Gitiles archive generation can return 503 on hosted builders. Fetch
+        # the same immutable commit through Git, verify the clean full checkout,
+        # and record the tree identity before removing only this new .git dir.
+        run(['git', 'init', source], 'source-init')
+        run(['git', '-C', source, 'fetch', '--depth=1',
+             'https://android.googlesource.com/kernel/common', pin['commit']],
+            'source-fetch')
+        run(['git', '-C', source, '-c', 'core.autocrlf=false', 'checkout',
+             '--detach', pin['commit']], 'source-checkout')
+        commit = subprocess.check_output(['git', '-C', source, 'rev-parse', 'HEAD'],
+                                         text=True).strip()
+        tree = subprocess.check_output(['git', '-C', source, 'rev-parse', 'HEAD^{tree}'],
+                                       text=True).strip()
+        status = subprocess.check_output(['git', '-C', source, 'status', '--porcelain'],
+                                         text=True)
+        if commit != pin['commit'] or status:
+            raise SystemExit('Pinned source checkout identity/status mismatch')
+        write_json(dist / 'source-provenance.json', {
+            'method': 'exact Git commit checkout', 'commit': commit, 'tree': tree,
+            'archive_download_errors': download_errors, 'clean_checkout': True})
+        shutil.rmtree(source / '.git')
     run(['python3', HERE / 'apply_overlay.py', source], 'overlay')
     shutil.copyfile(source / 'ostadix-overlay.json', dist / 'overlay.json')
 
