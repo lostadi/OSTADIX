@@ -220,6 +220,65 @@ private `.deb`. The same `zpipe` binary also passed direct native execution
 outside PRoot. The record retains source/tool/artifact hashes and the earlier
 failed test-runner attempts with their resolutions.
 
+## Compile those sources through O-core for the phone
+
+`build-ocore-source-gate.py` sends both unchanged C translation units through
+Clang's frontend into LLVM IR, imports O-core native IR and runs its structural
+verification, then uses O-core's AArch64 backend to select instructions and
+emit assembly.
+Clang's assembler encodes that assembly. A final static link uses the resulting
+O-core application object with the signed import's prebuilt libc, zlib, startup
+objects and compiler support. Those libraries are recorded external providers;
+they are not claimed to have been compiled through O-core.
+
+The build retains the original IR, verified native IR, O-core assembly and
+objects, artifact-bound instruction maps, linker maps and provider hashes. A
+separate Clang reference build uses identical source, flags and libraries.
+The O-core executable never links the reference application object. This uses
+the existing `ocorec` C-language route; it does not qualify the separate
+`olangc --native-runtime` complete-runtime dependency closure.
+
+Use the signed native import from the preceding recipe and explicitly selected
+trusted compiler tools. The build gate currently requires an AArch64 Linux
+build host and a new output directory. Its LLVM parser must match O-core's
+exact version and explicit SHA-256 pin. The build does not run the outputs.
+
+```sh
+python3 tools/omerge/build-ocore-source-gate.py \
+  --import-dir /private/native-import \
+  --gcc-install-dir /private/native-import/root/usr/lib/gcc/aarch64-linux-gnu/14 \
+  --clang /absolute/bin/clang --ocorec /absolute/bin/ocorec \
+  --llvm-library /absolute/lib/libLLVM.so --llvm-sha256 EXACT_SHA256 \
+  --linker /absolute/bin/ld --readelf /absolute/bin/readelf \
+  --output /private/ocore-build
+
+python3 tools/omerge/compare-ocore-source-gate.py \
+  --ocore-example /private/ocore-build/example \
+  --ocore-zpipe /private/ocore-build/zpipe \
+  --reference-example /private/ocore-build/example.reference \
+  --reference-zpipe /private/ocore-build/zpipe.reference \
+  --output /private/ocore-results
+```
+
+Run the comparison as an ordinary AArch64 user with access to those exact
+artifacts. It executes them directly, without PRoot or CPU emulation. It compares
+upstream example output and gzip bytes, empty/small/mixed binary round trips,
+independent codecs, and corrupt/truncated stream exit statuses, partial output
+and diagnostics. Program bytes are rechecked after execution. A matching native
+ELF header alone is not compiler-provenance or semantic-equivalence evidence.
+
+The [2026-12-09 O-core validation](validation/android-ocore-source-20261209.json)
+records both unchanged programs built as static AArch64 PIE executables and run
+directly on the Pixel 10 Pro as ordinary Termux UID 10402. All 24 native
+invocations (12 reference pairs) matched output, diagnostics and status,
+including a 1,048,603-byte binary payload and damaged streams. Clang 19.1.7
+supplied the frontend and assembler; O-core used the pinned LLVM 22.1.6 parser
+and generated the application instructions. Independent review checked source,
+IR, assembly, object, final-link and runtime evidence. Modified-object,
+parser-digest, target and provider-boundary rejection controls passed. The
+linked libraries remain signed prebuilt providers; this result does not
+qualify kernel execution, arbitrary source programs or other ISAs.
+
 ## Unprivileged operation
 
 **Trust boundary:** every ebuild omerge builds is trusted code. The namespace
