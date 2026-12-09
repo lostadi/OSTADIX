@@ -80,3 +80,50 @@ BPF access. Keep assertions enabled when compiling it.
 Removing the installed utility directory removes this tooling. No reboot,
 module unload, pinned-object removal, or boot-image rollback is needed because
 the utility retains no kernel objects after each test completes.
+
+## Read-only process identity checker
+
+`process_identity.c` supplies narrow liveness evidence for the model residency
+coordinator. It never signals a process or changes a policy. Build and install
+it with the same static-runtime and root-ownership requirements:
+
+```sh
+cc -O2 -Wall -Wextra -Werror -fstack-protector-strong -static-pie \
+  -o ostadix-process-identity process_identity.c
+```
+
+Its exact interface is:
+
+```text
+ostadix-process-identity PID START_TICKS EXPECTED_UID [BOOT_ID]
+```
+
+Arguments are bounded unsigned decimal integers and, when supplied, a lowercase
+UUID. The checker requires root before inspecting processes. It returns JSON
+with `state`, `reason`, `pid`, `uid`, `start_ticks`, `boot_id`, `expected_uid`,
+and `expected_start_ticks`. The observed UID/start fields can be null when no
+identity could be read. `alive` requires matching real/effective/saved/filesystem
+UIDs, the expected start time, and a live pidfd. Proc reads are bound to an open
+process directory, so they do not follow a recycled PID pathname. `dead` requires
+a different boot, absent PID, different start time, or exit readiness on the
+matched pidfd. A read, parse, UID, or syscall error yields `unknown`.
+
+Exit 0 means `alive` or `dead`; `unknown` exits 1, invalid arguments exit 64, and
+nonroot invocation exits 77. Callers must validate the exit status and response
+schema. An error or timeout is never death evidence. Record the returned boot
+UUID on acquisition and require it on recovery: PID/start pairs alone do not
+identify a process across reboots. Identity checks do not replace authentication
+of the caller or authorize releasing somebody else's reservation.
+
+Actual root pidfd tests cover a live child with spaces/newline/parentheses in
+its name, UID mismatch, old start time, old boot identity, zombie and reaped
+children, and malformed/overflowing arguments:
+
+```sh
+python3 test_process_identity.py ./ostadix-process-identity
+```
+
+The test requires root and launches only its own child. The installed checker
+was also tested directly against the actual AICore process on Android, while
+an ordinary Termux identity was denied access to its protected installation.
+An unprivileged copy rejected the caller with exit 77.
