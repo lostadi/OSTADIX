@@ -130,6 +130,18 @@ differences need review. Input and tool hashes are bound to the result. BTF
 does not describe every source type or symbol, and this additional static
 evidence does not waive module-version, dynamic lookup, CFI or runtime checks.
 
+`symbol_names.py snapshot --kallsyms captured-kallsyms --output original.json`
+retains kernel-owned names and symbol kinds in their original order, with input
+hashes and without runtime addresses. Module-attributed entries are excluded;
+an unattributed entry after the module boundary is rejected. Then
+`symbol_names.py compare --original original.json --system-map System.map
+--output comparison.json` checks exact names, kinds, duplicate counts and the
+ordered first-match groups used by the
+[pinned SukiSU loader](https://github.com/SukiSU-Nova/SukiSU-Nova/blob/645ef9860b9b7f900bb5d1b27e224f2c311d39c0/userspace/ksuinit/src/lib.rs).
+This additional check permits new unrelated names but retains missing, changed
+or ambiguous groups as failures. Equal names cannot establish function-body,
+type, CFI or runtime compatibility; unversioned imports remain unqualified.
+
 Run the candidate input and negative provider checks with:
 
 ```sh
