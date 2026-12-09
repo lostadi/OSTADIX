@@ -1,0 +1,4783 @@
+{
+  "schema": "ostadix.module-admission-signature-validation/v1",
+  "date": "2026-12-09",
+  "scope": "Read-only complete original-module stock-loader constraints and separately bounded offline CMS verification",
+  "source_sha256": {
+    "tools/android-kernel-lsm/module_admission.py": "fbe572d28dbd68f7db72f0271a17b1db29ac2c270beeed2f48b8c29d27c236a8",
+    "tools/android-kernel-lsm/test_module_admission.py": "7980c57d0c977e7108284a9333d25ecbd54eec5582725c244f6e6af8b6b212c9",
+    "tools/android-kernel-lsm/module_signatures.py": "e8898469727ce76c630aa129d2e5468d046294c056370323ad76f33731712e17",
+    "tools/android-kernel-lsm/test_module_signatures.py": "852594f6ec3082e16d02fc7c62833060a5beae106cc8fc5a57968bfc847e55ff",
+    "tools/android-kernel-lsm/README.md": "653999e3ad96d31a2513597f194092a319b9bc31ae48322cbb39dcfeeaaf61fb"
+  },
+  "kernel_source_commit": "91d825611104e75e1a9e0e0f6b25580eddb68828",
+  "kernel_loader_source_sha256": {
+    "android/abi_gki_protected_exports_aarch64": "40867d11f5de9e71462bb816eb8e74a59cb2a9b580e9e60bc5d58d9a810b5fc5",
+    "include/linux/export.h": "7641f650097b4fbe1c67e26d21157c3fec9f683ebd42149b1916092f23520158",
+    "include/linux/export-internal.h": "6772d24d91d324c9ad9e50f1b1e63ffd784cdc608c31a0cfcbb28f872850fe12",
+    "include/linux/license.h": "fcd903604a4382c8913ef9c5e1779a2475248b09781a3b52e743bc066f5a6ff7",
+    "include/linux/module_signature.h": "8937e21537c92f7b989a1cdb1d2fae324428392e8de2fc4bc5988d1b9125140d",
+    "kernel/module/Kconfig": "7d1878139517c1d4ee786c81650065f8b6b554c2dcb16933d2eea06ce33bb3f0",
+    "kernel/module/Makefile": "336f9e6bc72e0f363573ce9525a8dba2f3b4afe71c065b2e7ff5b3b02a49b198",
+    "kernel/module/gki_module.c": "fe29ab30b710549ffd4457df5d511adb74ec815c7ab8a22fc23ec7139e61ee86",
+    "kernel/module/internal.h": "6c2d9f647835b4fc43a5c36f453d8fb09ddfe6d53b7f200b20b984913866f71d",
+    "kernel/module/main.c": "361f29b0216a921adcb0933150b5d1a21325797d86507ffa146d70af6e9be034",
+    "kernel/module/signing.c": "f7ab53d8454c6564578f54e72866aa671513c5cb38c8cc4a5511a7354269177f",
+    "kernel/module_signature.c": "5e1082169f0d2668d035acb059358f2adfa4a369ac97265c1a6e2902c04022ec",
+    "scripts/gen_gki_modules_headers.sh": "41a8af76fe35e68680395a85856eefb31bda31189a6b6261ba989786da4253ec",
+    "scripts/mod/modpost.c": "845f4714f14a7552e6b85064ef08a87cfaa4459432c2fa10c4ecd08acd505216",
+    "scripts/module.lds.S": "3e8846c812669ea3b13f1ff2931b294cfc361ebca9cd0121204c6e7da3cec00e"
+  },
+  "certificate_source_sha256": {
+    "certs/system_certificates.S": "8e788d93234fb6e5e1dd29c0b0b35701a27ab53811066dd8316b6465ca82ae0e",
+    "certs/system_keyring.c": "2b56aa9066e5bae4c27ded90d34fabd5d4c748d8767f0189b4f5a9390e19a91f",
+    "crypto/asymmetric_keys/pkcs7_trust.c": "4f8f1af0592a79a18fe60870a6d2b829d4992eb055920c6f760b4645f08f6617",
+    "crypto/asymmetric_keys/pkcs7_verify.c": "57a5440fbd22d356573104c311c0096c03f178003b18671788d797f1760292ef"
+  },
+  "inputs": {
+    "candidate_build": "70cfd61372714006c5e6569bc9511822965b53d673b5bb6c8995047f9d3f9c0d",
+    "certificate": "d8f8255b0cb2a3016878abb1f42bee89ce0f6c9819b546d30622f09b0d6144c7",
+    "image": "7aaa02a9321c28a3f3228e4b83e8999162558c44585a6f6b1cafedf1f2ad8c74",
+    "inventory": "e3a7df975284b77a2f7ee4f7168ee88475beb3ca09e459cb9833d31b16c54e1d",
+    "system_map": "ae6bf34796be62077a9d7a8ac0fa6fec543fd80df16b5f1f8b876866eb485a9a"
+  },
+  "inventory": {
+    "selected_modules": 394,
+    "recaptured_modules": 394,
+    "capture_complete": true,
+    "all_input_identities_unchanged": true,
+    "license_counts": {
+      "GPL": 263,
+      "Dual BSD/GPL": 16,
+      "GPL v2": 96,
+      "GPL and additional rights": 3,
+      "Dual MIT/GPL": 16
+    },
+    "export_class_counts": {
+      "EXPORT_SYMBOL_GPL": 1481,
+      "EXPORT_SYMBOL": 789
+    },
+    "modules": [
+      {
+        "name": "6lowpan",
+        "file_name": "6lowpan.ko",
+        "sha256": "bd81d634cce29e42f611067b7ba738a5cdf3f232156ce552acb98e50cc9e4323",
+        "bytes": 43897,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "8021q",
+        "file_name": "8021q.ko",
+        "sha256": "f6db9fa6f9ebe509eac8f7a619b4d668d9c949d70648be5b18350fa51140ba9d",
+        "bytes": 72969,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "9pnet",
+        "file_name": "9pnet.ko",
+        "sha256": "0ce989cfda1d41a648fdb0dcfa99d71d8976cfb4f52f5b61528b1b15ce50a233",
+        "bytes": 169089,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "9pnet_fd",
+        "file_name": "9pnet_fd.ko",
+        "sha256": "bab3e54308b8784fb6685698e048207dc01332abd4db04908f94ed57634f3d8e",
+        "bytes": 39057,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "acfw_debug",
+        "file_name": "acfw-debug.ko",
+        "sha256": "2f99d8ea840d49c84664df3bbbcda59c688587a67e0749f7ff8071db7c54019c",
+        "bytes": 14408,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_alsa_dev",
+        "file_name": "aoc_alsa_dev.ko",
+        "sha256": "4bdc7b9f69b96b203f133276319b0612f7cb6d4a53f992ad0cdcc4826c5217ed",
+        "bytes": 77440,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_alsa_dev_util",
+        "file_name": "aoc_alsa_dev_util.ko",
+        "sha256": "55cfada8e6f8cdf3a63cb5595d51e150b19c169c8ba5d9db671889ce7037d05d",
+        "bytes": 556928,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_channel_dev",
+        "file_name": "aoc_channel_dev.ko",
+        "sha256": "0062c9d66e53a8e5fdf6c364d26ff358f01f488ae607dc1ff6346ee6407498f6",
+        "bytes": 43264,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_char_dev",
+        "file_name": "aoc_char_dev.ko",
+        "sha256": "4ff537a426438d25be68cd56493eaddf81ec5e7891f42338d900851ba9421091",
+        "bytes": 25080,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_control_dev",
+        "file_name": "aoc_control_dev.ko",
+        "sha256": "bd0813366611f1fa8e8ca4860de780a8b01d87c5d80f0e340513f4107d48f90b",
+        "bytes": 51096,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_core",
+        "file_name": "aoc_core.ko",
+        "sha256": "3d684d01242a387b87d28f9d102cd987e373529b5776f38f7692a04c48698083",
+        "bytes": 197104,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_tbn_service_dev",
+        "file_name": "aoc_tbn_service_dev.ko",
+        "sha256": "79d4b53610d52da2d403b1523b8cc0f17200ba8e39abffcce8e36ecb720b86ee",
+        "bytes": 14768,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_unit_test_dev",
+        "file_name": "aoc_unit_test_dev.ko",
+        "sha256": "4a14452f996f5c4bf8d564b8c7bc0175f3ab61d7c26578a001b15bd78af51bb8",
+        "bytes": 15680,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_usb_driver",
+        "file_name": "aoc_usb_driver.ko",
+        "sha256": "7d6c1a7fe5b9d18f7d6871ce68568750c31a45c81d30fc6606ee63ce37f4c4ee",
+        "bytes": 40656,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_uwb_platform_drv",
+        "file_name": "aoc_uwb_platform_drv.ko",
+        "sha256": "e5283b7deca4dccfe938a41475a52909d22c872218e7dd9c963f309b64ab11b8",
+        "bytes": 18432,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aoc_uwb_service_dev",
+        "file_name": "aoc_uwb_service_dev.ko",
+        "sha256": "19e6bf099120783efec7ff54117c171986d139ab8ef7f2c534fc03bc554d5f89",
+        "bytes": 14520,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "aqc111",
+        "file_name": "aqc111.ko",
+        "sha256": "ef3d792a8a8058a925e9fd2a9004826bc46a4256bd39d178e52dd5e8482da0a9",
+        "bytes": 48217,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "arm_cmn",
+        "file_name": "arm-cmn.ko",
+        "sha256": "a0eac40dd12b693ba968764b6b966cab2631f7557afffc5b5fb37842e4c9a26e",
+        "bytes": 172544,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "arm_dsu_pmu",
+        "file_name": "arm_dsu_pmu.ko",
+        "sha256": "57a90fb80f4c6075ac3ba3a2b2bb3b29db5a06ecb704d4b9658f375f436d09fc",
+        "bytes": 33528,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "arm_smmu_v3",
+        "file_name": "arm_smmu_v3.ko",
+        "sha256": "e0056abddf7325cf455d0a9ffb505e22f97b9952502ca8a9ed03d4bd2091cd3b",
+        "bytes": 154784,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "arm_smmu_v3_kvm",
+        "file_name": "arm_smmu_v3_kvm.ko",
+        "sha256": "bafb10d2a320f27066dd55a83360760a1a279511bd7a43d9c5e468d116cecc8e",
+        "bytes": 198856,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "asix",
+        "file_name": "asix.ko",
+        "sha256": "86d0ddaa02d9d7000cf1d811867036b7b092b9b336fd115227264bf44947f194",
+        "bytes": 100129,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "at24",
+        "file_name": "at24.ko",
+        "sha256": "0dfd64eac9773917d356db07e4bc75783049afb575accb4fad77d1f5cdef7fdc",
+        "bytes": 41648,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "audiometrics",
+        "file_name": "audiometrics.ko",
+        "sha256": "ae6a4e08fe0bb4ffe57bf3adb1f76581ec324f65db01c4469e67a910416d8dfc",
+        "bytes": 48728,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "ax88179_178a",
+        "file_name": "ax88179_178a.ko",
+        "sha256": "bd9bd5c994a88a0ddf44fda4e73f10f19173e07b1ecd891b2e1a57074666ba6c",
+        "bytes": 73193,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "bc_max77759",
+        "file_name": "bc_max77759.ko",
+        "sha256": "a10beab061a461783100a24f4d48b665cd0f6b9b97954b4c33ceb7271eee17e5",
+        "bytes": 22392,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "bcmdhd4383",
+        "file_name": "bcmdhd4383.ko",
+        "sha256": "0be0094f071dcbe75d12e71ba24752a2924b23684915fa76275e8e2dd304140e",
+        "bytes": 10722544,
+        "selected_license": "GPL and additional rights",
+        "signature_present": false
+      },
+      {
+        "name": "bcmdhd4390",
+        "file_name": "bcmdhd4390.ko",
+        "sha256": "0f1f55aaa8a65813a157f298a91cd1fe6cee07ca752451955ceb068102edd10e",
+        "bytes": 10659824,
+        "selected_license": "GPL and additional rights",
+        "signature_present": false
+      },
+      {
+        "name": "bluetooth",
+        "file_name": "bluetooth.ko",
+        "sha256": "b3579317a0d29aca29d65d9de112863e20ed3dac1d521d4a8ff298d03cea954f",
+        "bytes": 1266313,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "bookerci",
+        "file_name": "bookerci.ko",
+        "sha256": "45f207cb97b731619b0f88398ccbfad362c27b08645ac54a55c0d406d37be976",
+        "bytes": 39512,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "bsd_comp",
+        "file_name": "bsd_comp.ko",
+        "sha256": "3d65d95618beeaaba7c5fccf4f6dbc77a2411d99ae2e26e8d760fb1ec159072e",
+        "bytes": 21417,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "btbcm",
+        "file_name": "btbcm.ko",
+        "sha256": "9830d27428e4ed241402696379a5a3066e74add9459548e2953839f256efef6f",
+        "bytes": 46281,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "btqca",
+        "file_name": "btqca.ko",
+        "sha256": "d1385ab4b57bd1e8f96074d3846bac42dc7503db6870776e36ba698235bea70c",
+        "bytes": 46425,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "btsdio",
+        "file_name": "btsdio.ko",
+        "sha256": "11d0ee56aa391ffbc3e47bb660eb1d8d35ab1c4bf74ed8e68235f49ea9081e77",
+        "bytes": 31793,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "buenos",
+        "file_name": "buenos.ko",
+        "sha256": "461a8525f310ae3e4047786621b1923c15d57efc37f0db6b20ff214186ae557a",
+        "bytes": 798000,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "can",
+        "file_name": "can.ko",
+        "sha256": "28e8038bb92ff46f44dff23f9e8c3ab738db49c844fc1eaae9f1a5cf06f04a3d",
+        "bytes": 50801,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "can_bcm",
+        "file_name": "can-bcm.ko",
+        "sha256": "d88f2e468ce5447d8276f105bd7b2bcf3b335e1fe6f3e08319e959839dbeab7f",
+        "bytes": 52561,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "can_dev",
+        "file_name": "can-dev.ko",
+        "sha256": "e335248b448f8359faab565fed4c6c92122d9a24ae0a17229741d7fc42e4d167",
+        "bytes": 80657,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "can_gw",
+        "file_name": "can-gw.ko",
+        "sha256": "9f1a432b361ffd4f01e2b763791cff866b6bdf261a8059f6030641fef755afc6",
+        "bytes": 43609,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "can_raw",
+        "file_name": "can-raw.ko",
+        "sha256": "f62c7963d9e3adb4977acfaae722312afc113e3257c1df17bbfebc8c926be100",
+        "bytes": 44041,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "cctrng",
+        "file_name": "cctrng.ko",
+        "sha256": "bba47b0847ae00672ce6638bdd7acac7fb791fc10999310cb0c5086c4049451a",
+        "bytes": 27673,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "cdc_acm",
+        "file_name": "cdc-acm.ko",
+        "sha256": "04bdde6e56f2b714e0b7b2fadb82f7f425a2a08f69ce9b817f939fbfb43c453c",
+        "bytes": 77161,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "cdc_eem",
+        "file_name": "cdc_eem.ko",
+        "sha256": "d397811cee5207fa24fa7d076c892972b7bbbd86ad032c0799cbd12fac5f06d0",
+        "bytes": 20057,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "cdc_ether",
+        "file_name": "cdc_ether.ko",
+        "sha256": "e2fbc3876961d3e2f28b3dee3ea15c3c2e732950bf2e6f22b31a31444dd4ec9b",
+        "bytes": 34369,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "cdc_ncm",
+        "file_name": "cdc_ncm.ko",
+        "sha256": "5844253230462f59214180ded7cab6b6e69c97b6386541db9a64fe3389ea5a04",
+        "bytes": 59329,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "cfg80211",
+        "file_name": "cfg80211.ko",
+        "sha256": "084a53bc38a2674252b54bc56364fd9b428b1c929f4b2b7e970bf1b88ebdf06b",
+        "bytes": 2059464,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "cl_dsp_core",
+        "file_name": "cl_dsp-core.ko",
+        "sha256": "585f5ccda98c6cff51390441514e2b4a6d13ad6563323e9aa7708918da871f4e",
+        "bytes": 52064,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "clk_cpm",
+        "file_name": "clk-cpm.ko",
+        "sha256": "fa00368e1af74154e9d4313c269d31114ec77051d50aea829b3bffe5589e52de",
+        "bytes": 28008,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "cma_heap",
+        "file_name": "cma_heap.ko",
+        "sha256": "4cc08ca67183ceaa006a289ac9dcc11a02f087ac2791830f819e79ed4c4a5459",
+        "bytes": 22032,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight",
+        "file_name": "coresight.ko",
+        "sha256": "01b3a4984c372e9aacaafda27acafd7fc2b465c6c5f289d498a4721895741a75",
+        "bytes": 164968,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight_catu",
+        "file_name": "coresight-catu.ko",
+        "sha256": "1b272731d012f2b26853fa8f2fd1a61921d1bed18526d6cc8055b3ac49068d22",
+        "bytes": 32360,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight_etm4x",
+        "file_name": "coresight-etm4x.ko",
+        "sha256": "cefc585b7ac39ac054fc50c14b9b968f6eb6ab762f3ffc90beda64accc3e38eb",
+        "bytes": 172704,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight_funnel",
+        "file_name": "coresight-funnel.ko",
+        "sha256": "2cafb21b822cbd26fd1b358ba9dbc0f01bde4f74acf190eab82c5882ec1a73f4",
+        "bytes": 30744,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight_replicator",
+        "file_name": "coresight-replicator.ko",
+        "sha256": "9e941680eaabdcd7861f4f89e5f057c0fb383772450c9a0cfecacf0c9dd582c0",
+        "bytes": 31232,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight_stm",
+        "file_name": "coresight-stm.ko",
+        "sha256": "4dfcc1886e9ad4c9c59ec9297db2e1299b01112b100f7f32ae2a04d8b387894d",
+        "bytes": 41648,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight_tmc",
+        "file_name": "coresight-tmc.ko",
+        "sha256": "f2ed60004cbcb50ed078a0036d36eb9b890d7dc6b5b068d06bf95b821ded6de1",
+        "bytes": 83080,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "coresight_trbe",
+        "file_name": "coresight-trbe.ko",
+        "sha256": "41d2d7b5a48b3d5998e02457c9b0fa974742ecdb448cce596e3d5691e6b8b958",
+        "bytes": 50184,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "cp_pmic",
+        "file_name": "cp_pmic.ko",
+        "sha256": "1c6bba92f4141a609502a73b90d4a5e98cdd2461e24bcc123beeb7c5efb9d67b",
+        "bytes": 22232,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "cp_thermal_zone",
+        "file_name": "cp_thermal_zone.ko",
+        "sha256": "ddf78b813ff6edc133598b35e20ffc3d4443e8ace9bedf05caa9a33e5d4f5480",
+        "bytes": 17320,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "cpif",
+        "file_name": "cpif.ko",
+        "sha256": "95fffae6b7e3530cb6bc0622283bd6a360e8912ebc48aa9a529ca8fea8d634fe",
+        "bytes": 603640,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "cpif_page",
+        "file_name": "cpif_page.ko",
+        "sha256": "76d29157cc36f2f497d53743c6f717d7ae67c1fd27cc8bc94e8b2c80040d3581",
+        "bytes": 19528,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "cs40l26_core",
+        "file_name": "cs40l26-core.ko",
+        "sha256": "db5d09719ddfc209ef9479de1084fbbeee21da2391b7855b89f4288ea66c9f2b",
+        "bytes": 294536,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "cs40l26_i2c",
+        "file_name": "cs40l26-i2c.ko",
+        "sha256": "e756da8990d1d61a28a357cf9a9db50c9be571df0fa404963b750ef10a1152a9",
+        "bytes": 16192,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "cstate_ctrl",
+        "file_name": "cstate_ctrl.ko",
+        "sha256": "09528a0ffd7ce326bff187ff907f5ff484ce21ec536d192252cb9d649bb14305",
+        "bytes": 16840,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "da9188_core",
+        "file_name": "da9188-core.ko",
+        "sha256": "c89305d5f7d05b6f9f16aa7b8fae2b14e1c754929be579add67f932e629d120b",
+        "bytes": 18248,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "da9188_gpio",
+        "file_name": "da9188-gpio.ko",
+        "sha256": "cef7ec6883985d51b15558c56ddfac1d7e15b5fac59bba13c8cca10bfa3c2eb7",
+        "bytes": 24032,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "da9188_regulator",
+        "file_name": "da9188-regulator.ko",
+        "sha256": "4c1cf5a0650fe154e5d5747a4f8ed2b654c8288f6414702512d195892a9f53a7",
+        "bytes": 76008,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "da9188_rtc",
+        "file_name": "da9188-rtc.ko",
+        "sha256": "d1309f173abd0dc9e3d0a1f3aee51c872a33c7d9683c6e56720a15c5edd6316e",
+        "bytes": 20272,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "da9188_vgpio",
+        "file_name": "da9188-vgpio.ko",
+        "sha256": "4fa8fb50f552fef896fb45b4d620c6aaffb010f441f37be1d5b250e53e19d311",
+        "bytes": 15720,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "debug_reboot",
+        "file_name": "debug-reboot.ko",
+        "sha256": "473d85f47708b1c62d9dd4f7072f014f0c4a5b28a5222a4ce83010044d8bd8d3",
+        "bytes": 16760,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "diag",
+        "file_name": "diag.ko",
+        "sha256": "7e81beb7d86ad76040fb3efc655c321a12a7e27229467985bac7c9fc8565a461",
+        "bytes": 14777,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "drm_display_helper",
+        "file_name": "drm_display_helper.ko",
+        "sha256": "00f89407eafbfc7c424ef35310c784de0714fccf9ade57ff647d1a753a0c0454",
+        "bytes": 282744,
+        "selected_license": "GPL and additional rights",
+        "signature_present": false
+      },
+      {
+        "name": "drm_g2d",
+        "file_name": "drm_g2d.ko",
+        "sha256": "e0115605ba19eba2aa7c21819b3ccc1cd15e17ffb6c1cfdb9bf0cf27156f0764",
+        "bytes": 166152,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "dvfs_helper",
+        "file_name": "dvfs_helper.ko",
+        "sha256": "c04f01356d3f01617208d5bcdaef83b35215765169833e66b77a97856f312d0c",
+        "bytes": 26816,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "dw_i3c_master",
+        "file_name": "dw-i3c-master.ko",
+        "sha256": "7ac23bfcab0acdcdcb0002ea3cda7ed8a89f092e4da7932df34b6b497a4ce792",
+        "bytes": 54520,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "dwc3_google",
+        "file_name": "dwc3-google.ko",
+        "sha256": "f80f058b461e1d6701faa473449b0fea6d3e51c9ff425bf89a53de6ef8b96d77",
+        "bytes": 82072,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "dwc_dptx",
+        "file_name": "dwc_dptx.ko",
+        "sha256": "1cf9fe422bbc8f25e9844a22662f17f82c24c9aac84c346aed06615e3c7ec87f",
+        "bytes": 518584,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "ebu_google",
+        "file_name": "ebu-google.ko",
+        "sha256": "33e2e764477d8f2cc317b9a3d70ebe21bf10e0c702bef581a1d9a852422a9dbb",
+        "bytes": 21520,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "eh",
+        "file_name": "eh.ko",
+        "sha256": "24b78d98e92abc592a3500e0655884ee0c8da3fbc9071b6480339369afe1533c",
+        "bytes": 55376,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "fips140",
+        "file_name": "fips140.ko",
+        "sha256": "1d5ccd7d84498fd14a8f3b88a962da6ee93e714fc6d29229647e36e152221c84",
+        "bytes": 460528,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "focal_touch",
+        "file_name": "focal_touch.ko",
+        "sha256": "0bfd4665c5ff12312ceddaf7d57b132d750de13622cdbb94efce4f66b752bf57",
+        "bytes": 678440,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "fscache",
+        "file_name": "fscache.ko",
+        "sha256": "f14eb818836cc8b72c56137fcb9e3f40bdbce8c5070af063c58627c94656464e",
+        "bytes": 215048,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "ftdi_sio",
+        "file_name": "ftdi_sio.ko",
+        "sha256": "21f8b7b1a63d3d2f851aca7763bfe2dc30179f5001722af7ff20531ecf1c2818",
+        "bytes": 160361,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "fw_cs_dsp",
+        "file_name": "fw_cs_dsp.ko",
+        "sha256": "e891f56d3bddd88e05ec950c62ee3ffa978e78063f7384c6a9fc5e7e301ac598",
+        "bytes": 80224,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "fwtp_cpm_module",
+        "file_name": "fwtp_cpm_module.ko",
+        "sha256": "7b284edaf5aed14dfa2451b34ee049674b0f9c092cca1ca767e1e7a835b368c3",
+        "bytes": 60616,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "fwtp_google_gdmc",
+        "file_name": "fwtp_google_gdmc.ko",
+        "sha256": "ac832ca4d3f45204ecc9a1f999e9f8a4da269faebf586abafbe974049d582cf6",
+        "bytes": 25480,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "fwtp_lib",
+        "file_name": "fwtp_lib.ko",
+        "sha256": "793f1b3fae77009293d045f138261df8ec034c10647e659ae99c4966caf09ec9",
+        "bytes": 67904,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gcdd",
+        "file_name": "gcdd.ko",
+        "sha256": "fd7051905c2432c0b8b756f3120253159ee99162d20bc09b5ad25118aef4ee5c",
+        "bytes": 136664,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gcma",
+        "file_name": "gcma.ko",
+        "sha256": "5c1c50bf3fa7eea11beee7a4169cd24e4ac2e5cdb9177905709d9d195d59e32d",
+        "bytes": 68896,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "generic_source",
+        "file_name": "generic_source.ko",
+        "sha256": "6b319b2e5018ff112a0ed4198ff65b296fe9ab5900991def6b3ff1f95d53c0f1",
+        "bytes": 16896,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "ggauge_health_monitor",
+        "file_name": "ggauge_health_monitor.ko",
+        "sha256": "e1d8db8e898c4d75e32aa01bb094471b17175f11536a4a0317dc1b646f4a3a67",
+        "bytes": 32152,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gnss_spi",
+        "file_name": "gnss_spi.ko",
+        "sha256": "51bfcb4e7a9eb4cdba8ffae1d442e207c270794e92b4eb873d6e1ab1daefd4ae",
+        "bytes": 18976,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gnssif",
+        "file_name": "gnssif.ko",
+        "sha256": "578cb9600a5cf6f766eae463b22edddc10f05021564b1cacf277fe3661d72adc",
+        "bytes": 49112,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_chip_info",
+        "file_name": "goog-chip-info.ko",
+        "sha256": "8e08339200baf18e5c3a31ce6dd5a0d144009885c4481a493f6907cae724fc64",
+        "bytes": 45872,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_cpu_idle_info",
+        "file_name": "goog-cpu-idle-info.ko",
+        "sha256": "dfefecf9b40a3547d8e1495182b3da359ed26bad5ba3ec3ba968da83f43f0bef",
+        "bytes": 11864,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_mba_aggr",
+        "file_name": "goog-mba-aggr.ko",
+        "sha256": "612ce1951277a8986433accc24914453317e04fbba25bbd5a8e676c0a984c2c6",
+        "bytes": 64400,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_mba_cpm_iface",
+        "file_name": "goog-mba-cpm-iface.ko",
+        "sha256": "c58aea90b9636d986b70689042d82643e89b89a3d4f8c17052b9b3739f29726f",
+        "bytes": 75912,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_mba_cpm_iface_test",
+        "file_name": "goog-mba-cpm-iface-test.ko",
+        "sha256": "31e09506fe755d739b3671fdaa4c282db16d318d370bc54b9d3b1eb61f77ec43",
+        "bytes": 27072,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_mba_ctrl",
+        "file_name": "goog-mba-ctrl.ko",
+        "sha256": "46a656ffea4bd0c19e28bba2cdd1cf999aec55742450e2d895cc1eb34e01d400",
+        "bytes": 59200,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_mba_gdmc_iface",
+        "file_name": "goog-mba-gdmc-iface.ko",
+        "sha256": "56e3c743521a31d90d8101d9a4cec4148d8195757150c73303b3eede63e46747",
+        "bytes": 58336,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_mba_gdmc_iface_test",
+        "file_name": "goog-mba-gdmc-iface-test.ko",
+        "sha256": "9a1680c6d73de5b53b58552af3edc116fa7cfd8db4030c23c769eaae03df92de",
+        "bytes": 34632,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "goog_touch_interface",
+        "file_name": "goog_touch_interface.ko",
+        "sha256": "3f9d52828d559c3b95a298717fbafb262ebb7d6e5b4d2be8ff5e0d7c7bda378c",
+        "bytes": 250920,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "google_8250",
+        "file_name": "google_8250.ko",
+        "sha256": "0120a61cdcb6bb92ba5e319b67eff362481f1d3e1d3a9a1180c5a701991fe00b",
+        "bytes": 42272,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_8250_base",
+        "file_name": "google_8250_base.ko",
+        "sha256": "46356d16ff52ce7dc57609c451cc7b8d321086c030fe5bcd7cf416c6d87072ac",
+        "bytes": 112864,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_8250_dw",
+        "file_name": "google_8250_dw.ko",
+        "sha256": "244089eff699c08ca813d4157e6d8df7352d3a96b407e85484afe876db614043",
+        "bytes": 65016,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_battery",
+        "file_name": "google-battery.ko",
+        "sha256": "91cf729a98e575d0cda709a83274d95994b0a27fabfc4037f0ffb871c3868f1f",
+        "bytes": 411664,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_bcl",
+        "file_name": "google_bcl.ko",
+        "sha256": "5c4ea1526c676315888691107628c8973e31721db76f507564503f28015fa08a",
+        "bytes": 390400,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_bms",
+        "file_name": "google-bms.ko",
+        "sha256": "45fd7159956f0ad20918842501153743712d098e5c3fade6be96dcb918b49b38",
+        "bytes": 282368,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_cap_sysfs",
+        "file_name": "google_cap_sysfs.ko",
+        "sha256": "48af0cea90e916507d6be063261e0e0dc3dbb98626b94fbaf10f4c9914ccc2dd",
+        "bytes": 39824,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_ccd",
+        "file_name": "google_ccd.ko",
+        "sha256": "4e9ab3f62833f575dc5f1118d313ab78d2f4bda387f0823cf31047bc60b7c63f",
+        "bytes": 41312,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_ccf_devfreq",
+        "file_name": "google_ccf_devfreq.ko",
+        "sha256": "0b1adbd2a3946423e1749d84ca2f64d1b685241e8727211e9dc77dcc43dd24a8",
+        "bytes": 18456,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_charger",
+        "file_name": "google-charger.ko",
+        "sha256": "df8d5cc0ba013bb55c2deff2bd300e2c0d6723ec39aa5de548a54b4da1701161",
+        "bytes": 230776,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_cpm",
+        "file_name": "google-cpm.ko",
+        "sha256": "e93cbee2518ea0821351ead5088e48a687df48724d25ed5ad27bc9d256147a66",
+        "bytes": 179696,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_cpm_tracepoint",
+        "file_name": "google-cpm-tracepoint.ko",
+        "sha256": "6f86ab23a201b996e7c3e4fba1e5d1caa675ae3e4c44bf1802d287023dc91402",
+        "bytes": 62784,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_cpmlog",
+        "file_name": "google_cpmlog.ko",
+        "sha256": "915637b7d95cded626e36a2a6344a022fb836410c7e87aa15de030ee707d6fc0",
+        "bytes": 21840,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_cpu_lpm_stats",
+        "file_name": "google_cpu_lpm_stats.ko",
+        "sha256": "38b5cb62e4fd67134e4c5614f4ed48c6256cdbf95eb3b3ac77068698d29b54ab",
+        "bytes": 34904,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_cpufreq",
+        "file_name": "google_cpufreq.ko",
+        "sha256": "f0119f26e09374b24a1ebf3a97f9909a6ff9ed70c603516a8a31c500a62ec2dc",
+        "bytes": 39824,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_devfreq",
+        "file_name": "google_devfreq.ko",
+        "sha256": "98823777ddcf733e8fa4fb99476e07fd566f9b7de50faec09e5fe02749d6f8f5",
+        "bytes": 25888,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_devfreq_tj_cdev",
+        "file_name": "google_devfreq_tj_cdev.ko",
+        "sha256": "e69a4e9f42d54ec26956eccf0b67835945527e5f282be50ec9544b94c7ec92a4",
+        "bytes": 37016,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_dock",
+        "file_name": "google_dock.ko",
+        "sha256": "a0a80fd5084bd13fc5ddafe8a64691452f0da9a0cefc1a0039e6aeebdd759ef5",
+        "bytes": 38232,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_dsufreq",
+        "file_name": "google_dsufreq.ko",
+        "sha256": "517e8ef65ef743b668a41adba5f007cfaf22f0670256e8b0908c00cec02b63ed",
+        "bytes": 19800,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_dta",
+        "file_name": "google_dta.ko",
+        "sha256": "d641515899565cd9169ba625d5b4083230add99077f55af25c0b1309d2f505c9",
+        "bytes": 18600,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_dual_batt_gauge",
+        "file_name": "google_dual_batt_gauge.ko",
+        "sha256": "c26c9f9481b357473c90c5e6073ae20a53450a716a898679cd0f8f68cf3787c3",
+        "bytes": 69896,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_ehld_coreinstr",
+        "file_name": "google-ehld-coreinstr.ko",
+        "sha256": "5e3216cc4e06bc79729f334cd1e7cf533bce8235b766d7080f556015cffcb506",
+        "bytes": 44632,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_eusb2_repeater",
+        "file_name": "google-eusb2-repeater.ko",
+        "sha256": "77c2bd7b20fdf218dd870b71e62ce584663bde9ec8868fc100f4e66be17c90cf",
+        "bytes": 38432,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_gdmc_dhub",
+        "file_name": "google_gdmc_dhub.ko",
+        "sha256": "d7e62710ad3261e3192b5453b6a5048e41deb25c0314446bc0daa835a580a9ef",
+        "bytes": 26272,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_gem",
+        "file_name": "google_gem.ko",
+        "sha256": "9be5c4eab7a348360af2d96a5919218856eeb06499217464efe9b5b795c5f60f",
+        "bytes": 85400,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_gem_test",
+        "file_name": "google_gem_test.ko",
+        "sha256": "374201157e5126a711df19b161eeb82cd1aa61db0930ff33ed4b4eeccd0760d2",
+        "bytes": 34640,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_gpdma",
+        "file_name": "google-gpdma.ko",
+        "sha256": "8b0d485267a7dfed0729e95fd807db7645a60f1a47d3d5405c6f6599c2a11b6f",
+        "bytes": 20640,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_gtc",
+        "file_name": "google_gtc.ko",
+        "sha256": "e9db88011870ef43e4a70adcd25036f5e8871ddd3b56b7a453b6c489d72ed317",
+        "bytes": 13512,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_icc",
+        "file_name": "google_icc.ko",
+        "sha256": "204c5d9a9544223debbac00539244b27dafa241efbc7f4ca4c92861f881c8c59",
+        "bytes": 64120,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_icc_helper_mock_client",
+        "file_name": "google-icc-helper-mock-client.ko",
+        "sha256": "3e3441a5fec045a2b47f8b1c5c7573e7d1eb7837029efb5ce9e7fd9c06a285d2",
+        "bytes": 27712,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_ip_idle_notifier",
+        "file_name": "google_ip_idle_notifier.ko",
+        "sha256": "00984614d54fa8302bf64bb1939757de06c8f2ddaf76f41b0822061952dbf9f0",
+        "bytes": 18400,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_irm",
+        "file_name": "google_irm.ko",
+        "sha256": "d5c2fed29ca40348bb8634ee4113749d215e7f54d1c207e2d33ab6d0b96fd343",
+        "bytes": 87016,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_irm_devfreq",
+        "file_name": "google_irm_devfreq.ko",
+        "sha256": "d6ff1f8b593f573f41fe2ce8c811431d0bd6411669ef76195abf2cf40e1c421c",
+        "bytes": 19368,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_irm_stub",
+        "file_name": "google-irm-stub.ko",
+        "sha256": "28ffec0b6960dd31aeb8063069fbef0f30b066343f36d3935a608a902155d2ec",
+        "bytes": 13184,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_mem_qos",
+        "file_name": "google-mem-qos.ko",
+        "sha256": "cbdfe1caf8eb915fc0f3229704dcb56094e760aaf457f428d1f8d743c5b98782",
+        "bytes": 393320,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_mem_qos_mock_client",
+        "file_name": "google-mem-qos-mock-client.ko",
+        "sha256": "422d6d4992234fde9e94fa81a75c55ba5b6425997dbae96f3cfa7f6aa817502d",
+        "bytes": 17224,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_modemctl",
+        "file_name": "google_modemctl.ko",
+        "sha256": "ece9c3761ffe1c508509d51b977b681e9055f3a91d69bb77b5295c05b511912e",
+        "bytes": 15080,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_odpm",
+        "file_name": "google_odpm.ko",
+        "sha256": "956e6816fd6d045a836fae09667a0a29c7effaee55181b3ce80e50fb6ae44d2a",
+        "bytes": 53056,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_pcie",
+        "file_name": "google-pcie.ko",
+        "sha256": "7605b2a05d32dd48b59634f3e0ae95cd073653cb218d06351cf5b8688bd65760",
+        "bytes": 338912,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_pm_qos",
+        "file_name": "google_pm_qos.ko",
+        "sha256": "9f8d1f70f295040f2887d30297acde7d1ed6a22ca87aaeb659dedbfd45f2e154",
+        "bytes": 36328,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_pmu_ehld",
+        "file_name": "google-pmu-ehld.ko",
+        "sha256": "83cad4e6d2702bbc90563f3dc43136cd8ee7ad12ed26a7413199f7a66843f5bf",
+        "bytes": 42728,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "google_powercap",
+        "file_name": "google_powercap.ko",
+        "sha256": "db2e366e9f7b0ede9e275a7b9af94b50958354c38069edf3694ace6d455a59ec",
+        "bytes": 71128,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_powerdashboard",
+        "file_name": "google_powerdashboard.ko",
+        "sha256": "c1b47696b9bc9c675e365e0206dad80333ad2239bc54432e1fb518c85c6a6107",
+        "bytes": 100120,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_ra",
+        "file_name": "google-ra.ko",
+        "sha256": "13c2b34997e72c555630faee247d00d56d21626dc96323b8ade298599d76f690",
+        "bytes": 29672,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_role_sw",
+        "file_name": "google-role-sw.ko",
+        "sha256": "55591e62e20248c895f9865992008221c951f3fdd8c68c0da692b5b60b9b0efc",
+        "bytes": 24864,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_sst",
+        "file_name": "google_sst.ko",
+        "sha256": "7de772920f4f1730a57b3c5cdc2aae35503d1d3ed91aa436433447207bb4622e",
+        "bytes": 32248,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_tcpci_shim",
+        "file_name": "google_tcpci_shim.ko",
+        "sha256": "8fcc1722760f5755b5143728f10f3603a83a60f139efe34118ba844a6a4c6d40",
+        "bytes": 30552,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_thermal_cpm_mbox",
+        "file_name": "google_thermal_cpm_mbox.ko",
+        "sha256": "aa3ef1ebd32796b2d83d66391e95241709ebad82417c30869a3daee6f77c765d",
+        "bytes": 27776,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_thermal_pressure_tj",
+        "file_name": "google_thermal_pressure_tj.ko",
+        "sha256": "a4456942765d1c699fcd6e655e951c6e941b69858b34b694ea46fb0b0234d983",
+        "bytes": 43792,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_thermal_sensor",
+        "file_name": "google_thermal_sensor.ko",
+        "sha256": "3fb82990093b65dfeba2bdc1b6e854d9cb72abc919f74ee7f88812e3c0829ee7",
+        "bytes": 109256,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_thermal_sensor_stats",
+        "file_name": "google_thermal_sensor_stats.ko",
+        "sha256": "9b2ded8efcefbf4c70e895a92bfbf8e310204571399da60b9757dba4fc102a57",
+        "bytes": 41008,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_thermal_uclamp",
+        "file_name": "google_thermal_uclamp.ko",
+        "sha256": "2ccc0ca27a9afbb21e2a97a4cae8dd5de88e0074fd55a5a654adb9e410a8f44c",
+        "bytes": 19016,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_timestamp_sync",
+        "file_name": "google_timestamp_sync.ko",
+        "sha256": "4b97bd342445c0cbcebf328cc7ef507a1f07a099a61e84cbdd0883b7d9d6d18c",
+        "bytes": 15888,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_usb_phy",
+        "file_name": "google-usb-phy.ko",
+        "sha256": "e01fd6759b4b791b825063e86e4711edbaf06e5e3d997e15e719da7ba5df500d",
+        "bytes": 296760,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_vote_manager",
+        "file_name": "google_vote_manager.ko",
+        "sha256": "d86a6db59f28f88c6f3016558a165560199710cba41be1fd0f5e012b251804f9",
+        "bytes": 47888,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_wdt",
+        "file_name": "google_wdt.ko",
+        "sha256": "33de9f965f7435a803c206722e07305da3cb4f78b1c67ee0be8b06a6f7e251c4",
+        "bytes": 31032,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "google_wlc",
+        "file_name": "google-wlc.ko",
+        "sha256": "4d3a134dba12b555cc2ad92c6ed7fb620866f6c361a8d1216e96182449371423",
+        "bytes": 373416,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gpu_pf_state",
+        "file_name": "gpu_pf_state.ko",
+        "sha256": "3160beb8ec7d2b14b183363500565471b339dc91cd08b1b23dea1471143537a7",
+        "bytes": 28816,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_debug_test",
+        "file_name": "gs-debug-test.ko",
+        "sha256": "3fd0188adc980e64730c54830faaa218ff56ca9a3e3e01f6a19ace1fec1ef644",
+        "bytes": 29008,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "gs_domain_idle",
+        "file_name": "gs_domain_idle.ko",
+        "sha256": "912717f5c353f9f6af5207d61c07b136752b47372cbf3b5bad8fc3587aaf4f2d",
+        "bytes": 27392,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_drm_connector",
+        "file_name": "gs-drm-connector.ko",
+        "sha256": "e22b949e18a5c42b581cf08d0417297340eb4f4ab0cc5b600e910638cc656b62",
+        "bytes": 126664,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_governor_dsulat",
+        "file_name": "gs_governor_dsulat.ko",
+        "sha256": "d34f76477d736e74b09677faefa19df24797354322b74d02118ca0b822292555",
+        "bytes": 28408,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_governor_memlat",
+        "file_name": "gs_governor_memlat.ko",
+        "sha256": "e7aad8615dfa73bfa6599cfbe25ec89cefc7c5eeff8d0d1596c1316cedabd1a3",
+        "bytes": 30896,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_governor_utils",
+        "file_name": "gs_governor_utils.ko",
+        "sha256": "c9e0dde48d82387ab1887a847d604ef5eeec9a5755bda539a845de8a486e9c5e",
+        "bytes": 24352,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_panel",
+        "file_name": "gs-panel.ko",
+        "sha256": "fce418cce58396acb631f1164397f0654d662d94bed80f52cf462858c55ff664",
+        "bytes": 411512,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_panel_common_test",
+        "file_name": "gs-panel-common-test.ko",
+        "sha256": "abb7f375e086a49afcd0df9fa5542c53b81b6b374e3870467709ec50a29da487",
+        "bytes": 34144,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gs_perf_mon",
+        "file_name": "gs_perf_mon.ko",
+        "sha256": "2878060f49667b4f33d9142061b52cfb3f9129d4241a13d621df3365da3df75d",
+        "bytes": 51856,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "gsa",
+        "file_name": "gsa.ko",
+        "sha256": "3461798d5dc1607fd3a020e55767ce68950d4312c424e181e9365f93bd3c5d13",
+        "bytes": 82688,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "gsa_gsc",
+        "file_name": "gsa_gsc.ko",
+        "sha256": "517568f1407f3f658018d9ba9d03389733e03cf9d58708f709a94c8f0d969257",
+        "bytes": 28152,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "gslc",
+        "file_name": "gslc.ko",
+        "sha256": "eeea050db914371dec6103b19cb5b9858032235a1bbaa48686e27f056df5dbf4",
+        "bytes": 29968,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gvdu",
+        "file_name": "gvdu.ko",
+        "sha256": "e27e18b85a5ddad4dd1904ffd7f59c3f3df1cf5cebdded9d250ad2e803a79b3d",
+        "bytes": 22848,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gvotable",
+        "file_name": "gvotable.ko",
+        "sha256": "c891176443e98adefeeaa5fa99123f1a3c6fa74b2edd3f1bdd4a6239cba9a8e6",
+        "bytes": 64968,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "gxp",
+        "file_name": "gxp.ko",
+        "sha256": "92f071a5b6580855886b314efc461fcdc3c00411256c5d7fc2f647239199e34b",
+        "bytes": 752344,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "h2omg",
+        "file_name": "h2omg.ko",
+        "sha256": "1f87d1709247508dda5751140c4888e0409cec34ef9f7010167996bd15f61667",
+        "bytes": 88184,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "hardlockup_debug",
+        "file_name": "hardlockup-debug.ko",
+        "sha256": "13768d3544436939ca279feb56c0823a778c37dc2bf90a6a2cb410db67e31a57",
+        "bytes": 28912,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "hardlockup_watchdog",
+        "file_name": "hardlockup-watchdog.ko",
+        "sha256": "483d38b43361e12ba2bb0869e2d1955bd186ebdc002e518d7b17cdc48ada3601",
+        "bytes": 30288,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "hci_uart",
+        "file_name": "hci_uart.ko",
+        "sha256": "89cab808a92ad80b66de5eb695c53b33287a9980cb6244e63a660e692a793fc2",
+        "bytes": 181937,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "heatmap",
+        "file_name": "heatmap.ko",
+        "sha256": "09f4c6007fd642401613b210cf6b95e96fbe8d95103d826ffd5e1d45df9ffdff",
+        "bytes": 27280,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "hidp",
+        "file_name": "hidp.ko",
+        "sha256": "501a91235432f6b44c8d99b4f59f3a9a659002ba884071b6fe04fe817225f8c9",
+        "bytes": 78849,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "hl7132",
+        "file_name": "hl7132.ko",
+        "sha256": "0ad86a779d5ce60300a1dd75c53a6705153950197e943e91b39005660e103a5a",
+        "bytes": 201504,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "i2c_designware_core",
+        "file_name": "i2c-designware-core.ko",
+        "sha256": "6757629db90fcafc0a6628e20e56d948648210e07b3540e7afec681f201d7a32",
+        "bytes": 104688,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "i2c_designware_platform",
+        "file_name": "i2c-designware-platform.ko",
+        "sha256": "75d59f3c0a71bb3c5b4c52ce9c06c1a5ea1eb248e9b94068f8ad762f1eacaac3",
+        "bytes": 42808,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "i2c_dev",
+        "file_name": "i2c-dev.ko",
+        "sha256": "2b95430a20f31a615a594c5cc50f0e6a11200d254b290628718ee0e77addc1ee",
+        "bytes": 31896,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "ieee802154",
+        "file_name": "ieee802154.ko",
+        "sha256": "880d0c7fda69fa07e831f0ee6c73d32cf63cb5b76fde92fafbac3b32a5be82df",
+        "bytes": 266289,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "ieee802154_6lowpan",
+        "file_name": "ieee802154_6lowpan.ko",
+        "sha256": "729311015dce8d554745192b3e741030ea01565d2623f55f56ecc7ae85a99610",
+        "bytes": 47265,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "ieee802154_socket",
+        "file_name": "ieee802154_socket.ko",
+        "sha256": "deea2f31eb12cbc1d4f6029ea2446f7c3b89e3942a717fe714afa97df290f3cb",
+        "bytes": 51481,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "iif",
+        "file_name": "iif.ko",
+        "sha256": "bf58416a6612d5ad5d99210347265cc668d0e05228233844a77a4bd1f7354053",
+        "bytes": 130680,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "io_pgtable_pixel",
+        "file_name": "io-pgtable-pixel.ko",
+        "sha256": "fa877937cd3b1743decf7a74896148bda8ed3e3ea9bae7edfea3ef74d2814ed3",
+        "bytes": 39896,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "iommu_map_benchmark",
+        "file_name": "iommu_map_benchmark.ko",
+        "sha256": "f40cdec059ed5c5d3a04d452e7ab97df6ef0da331cf214f23166d9f467cdbbbf",
+        "bytes": 28488,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "irq_extended_sysfs",
+        "file_name": "irq-extended-sysfs.ko",
+        "sha256": "b5c6df212d77a1cb235f5358843e35b20d7f0fbb312d08ad65d6cced65e2d35c",
+        "bytes": 16104,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "irq_gia_google",
+        "file_name": "irq-gia-google.ko",
+        "sha256": "1fab8d247761d3d4e885e4509e4913f5953bf92c683c35f55113c7a987fb36ca",
+        "bytes": 17936,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "irq_gia_google_test",
+        "file_name": "irq-gia-google-test.ko",
+        "sha256": "635e0424d2efeaca4cc425d4d59e23a3c5d8cd01455c03e6d03c4779597c18ed",
+        "bytes": 35320,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "irq_gia_lib",
+        "file_name": "irq-gia-lib.ko",
+        "sha256": "5e310651837aacb4e5abf9331dc94bf8383eb04f042d192481b26b80b5a462f5",
+        "bytes": 131848,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "irq_google_cpm",
+        "file_name": "irq-google-cpm.ko",
+        "sha256": "69040a72ee485bdc90f86dca774de82d31e057a6c1c9fe916d8677fc0869af9c",
+        "bytes": 21216,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "kernel_top",
+        "file_name": "kernel-top.ko",
+        "sha256": "9a2231bee9cc54a811e0fc1947ec66b7652a990049d768fcd9acc98c7908b5d8",
+        "bytes": 18184,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "kernelsu",
+        "file_name": "kernelsu.ko",
+        "sha256": "ad2e05a12e30ae2a0c5029228e268675e509c8230c7b08c65f6108012ce6e843",
+        "bytes": 562424,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "keycombo",
+        "file_name": "keycombo.ko",
+        "sha256": "d744edd89b1c9c47be825229b557663dbb292386b77410d6963705d7fbe43e97",
+        "bytes": 18640,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "keydebug",
+        "file_name": "keydebug.ko",
+        "sha256": "936b035024504b8cf1dfa3d0a89007bde68303f5f6baedf2ec8d54dbb3d00172",
+        "bytes": 24944,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "kheaders",
+        "file_name": "kheaders.ko",
+        "sha256": "1dc4c9c056242fa9e15b0c7ec23b50232b4c0ef2c1c0ab230a8b7c999edd3999",
+        "bytes": 4199785,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "l2tp_core",
+        "file_name": "l2tp_core.ko",
+        "sha256": "ce848a49c32ef600576e2f16146aadca62df78dbfe6d991a46116bd4dcc1e69d",
+        "bytes": 113769,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "l2tp_ppp",
+        "file_name": "l2tp_ppp.ko",
+        "sha256": "6bc3e0654b69119580cd0f99f68ba91c190c4d8eb6b96d8145ec00c15eaf482a",
+        "bytes": 57465,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "libarc4",
+        "file_name": "libarc4.ko",
+        "sha256": "b63f95fc89b4c3a5ff8b307d296d0e6292ea71909e1b521b1604689b497d6e86",
+        "bytes": 11465,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "ln8282_regulator",
+        "file_name": "ln8282_regulator.ko",
+        "sha256": "0d417bf0d55364554d4cda2210aaa504731f18280bd096eaa2dc37ef18cdf3ea",
+        "bytes": 20608,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "ln8411",
+        "file_name": "ln8411.ko",
+        "sha256": "8c23a93e15e5818b35a0459633d99628f63e51b8e68d71e62eb5d7d55139cd92",
+        "bytes": 233360,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "logbuffer",
+        "file_name": "logbuffer.ko",
+        "sha256": "1b2332185319269b25b3fdb2442eaf882660a474251ffa954f5b3880320c0e04",
+        "bytes": 25880,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "lpm_pm_domains",
+        "file_name": "lpm_pm_domains.ko",
+        "sha256": "9d52cd0caf1b25af74dfeee8fa752f2bdcb7ec28abb2e63b15d14dcc408cdbe5",
+        "bytes": 21248,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "lwis",
+        "file_name": "lwis.ko",
+        "sha256": "6b55207a7be33eb67e26b659a13e704e409c0ac875edb0a4b8a5f955af7c4370",
+        "bytes": 493504,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "mac80211",
+        "file_name": "mac80211.ko",
+        "sha256": "aa1c2a757c263556f38cfddd62bcd29b21d1bc568dacc95f4f47206002249117",
+        "bytes": 1997448,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "mac802154",
+        "file_name": "mac802154.ko",
+        "sha256": "6ea42e4b2f5a4bf0cf1f4822ebca4ab713f092dfa7dc0d3b913fd17c055c7d35",
+        "bytes": 260225,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "macsec",
+        "file_name": "macsec.ko",
+        "sha256": "9d57cdad799f103ff90987c227bce50c079971e23a0ec9d9b37d10b71d2b586e",
+        "bytes": 117505,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "mailbox_wc",
+        "file_name": "mailbox-wc.ko",
+        "sha256": "0ded5908fefcbc9b66f82bfe057766fb328a6ba73a6c60ae18a39c0f30682f80",
+        "bytes": 22560,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "manual_lpcm",
+        "file_name": "manual_lpcm.ko",
+        "sha256": "5ee3977976b5f3615eaaa95fdb09fa8a45ceadf8ab8ef11696a1856190d053ad",
+        "bytes": 18528,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max1720x_battery",
+        "file_name": "max1720x-battery.ko",
+        "sha256": "c5752e6d1e81f92b736acd4b0b872e61b8910c5c1daf4a7adbf2b3de25085cf5",
+        "bytes": 291848,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max20339",
+        "file_name": "max20339.ko",
+        "sha256": "18708804ced8c13d01cc6c7ffcf85112f89645f02238d5ba755a453283c48a1d",
+        "bytes": 25128,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77729_charger",
+        "file_name": "max77729_charger.ko",
+        "sha256": "cdfe0f168e18ee8756379aeac267d235d731e2efcc39cba5bf7ada08d1b8ee40",
+        "bytes": 36784,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77729_pmic",
+        "file_name": "max77729-pmic.ko",
+        "sha256": "ff7b64cb64e98d1c1245eec9d54423c4278b6c21e52a0478dd7a30d266b2191a",
+        "bytes": 75680,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77729_uic",
+        "file_name": "max77729_uic.ko",
+        "sha256": "2693558681a6c7c119132717c4a80b9500dffc3a3807c31365c16b2152e35d7b",
+        "bytes": 32608,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77759_charger",
+        "file_name": "max77759-charger.ko",
+        "sha256": "9ff7ad5fedfc150426ffa3f3b1e3f76b8a97804694c53ea7aefeb982d381aefd",
+        "bytes": 177168,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77759_contaminant",
+        "file_name": "max77759_contaminant.ko",
+        "sha256": "61d81059a94ca3798b73be2f6eff7374460d9dd5ac3b6272fb2eac340d12872b",
+        "bytes": 24056,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77759_helper",
+        "file_name": "max77759_helper.ko",
+        "sha256": "407f6b59c10fe0d8aac0c9a31f4eaa47e9b46dae05fad7caf4ddcbf055ce8799",
+        "bytes": 18848,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_charger",
+        "file_name": "max77779-charger.ko",
+        "sha256": "3dee129c9d36b0449b2ce8e510e587d6826ffc03f4a9493079b5163e26df35fa",
+        "bytes": 193840,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_charger_i2c",
+        "file_name": "max77779-charger-i2c.ko",
+        "sha256": "dba5c55fda84ed0242c8ab95c26ceefc31e33c7030aadd3679a54e468fb20df2",
+        "bytes": 15536,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_charger_spmi",
+        "file_name": "max77779-charger-spmi.ko",
+        "sha256": "32bd011a0ca6e87e9a0d43dc19cb2a31e929f81a497b4976192ccb7c839cb8f6",
+        "bytes": 15480,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_contaminant",
+        "file_name": "max77779_contaminant.ko",
+        "sha256": "7e23c92d118d0c51ee83f71cd2b0a8967369ff8191e8a7878ec445eb4831af60",
+        "bytes": 26448,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_fg",
+        "file_name": "max77779-fg.ko",
+        "sha256": "52be5c84d2d4129c4f3a31b8716e3ecacc73af6d050e52eaaeaa831b9acf213b",
+        "bytes": 202552,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_fg_i2c",
+        "file_name": "max77779-fg-i2c.ko",
+        "sha256": "1954fb6ecbb7a4c0a7357382f9fcd888bbf9ba54d621644b9b205dc7fa662b87",
+        "bytes": 18144,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_fg_spmi",
+        "file_name": "max77779-fg-spmi.ko",
+        "sha256": "9c249c17e9abd8cca1491e44958c164889f0ae4ac7e720b60607219bbd31b17d",
+        "bytes": 18648,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_fwupdate",
+        "file_name": "max77779-fwupdate.ko",
+        "sha256": "78334ee2a845741d4e7bdc9b61fec138b05c6c3aae77847690e193ff437aa93f",
+        "bytes": 52368,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_i2cm",
+        "file_name": "max77779_i2cm.ko",
+        "sha256": "2158da9f9d44fd586ab1d9f5069e05668a26f6c6f66be1912cbcb2d8e44ecb36",
+        "bytes": 37264,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_i2cm_i2c",
+        "file_name": "max77779_i2cm_i2c.ko",
+        "sha256": "8e86fd112b5eeaee8195b05f296c6feaae1bdff6d29e88b04d5a2c68756eb00e",
+        "bytes": 14168,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_i2cm_spmi",
+        "file_name": "max77779_i2cm_spmi.ko",
+        "sha256": "ce3bf4df49da5c8ee7775dff6cc8d169d6d2232c9d96038aff2a3e9931c55632",
+        "bytes": 14288,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_pmic",
+        "file_name": "max77779_pmic.ko",
+        "sha256": "fcbbac5d6d8a4603184d7f73a5a814284210d3ef839356f472a52c4813f949ad",
+        "bytes": 21680,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_pmic_i2c",
+        "file_name": "max77779_pmic_i2c.ko",
+        "sha256": "04e5fefd461d92627a32aa8555e512840dacef787b3919ae08a7e054646c4308",
+        "bytes": 14696,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_pmic_irq",
+        "file_name": "max77779_pmic_irq.ko",
+        "sha256": "d152cd65f4b0b4ec728ca9b604e20f5d4c26987199a2ac1c820dbe773fc0f6d8",
+        "bytes": 23520,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_pmic_pinctrl",
+        "file_name": "max77779_pmic_pinctrl.ko",
+        "sha256": "1c4b2cb7c6910cd8f21149415dfeaf7d93b1e06042d602265e897e066029fa2f",
+        "bytes": 19656,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_pmic_sgpio",
+        "file_name": "max77779_pmic_sgpio.ko",
+        "sha256": "c067deee9f489f9061b9f01d3ebcb6dd7db41c7449b0ce9b229b29d493d9409f",
+        "bytes": 24568,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_pmic_spmi",
+        "file_name": "max77779_pmic_spmi.ko",
+        "sha256": "bb59f716b9c1cb652c37840282712d9bd90afbd4d338f97d58d6437489bca9db",
+        "bytes": 14384,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_sp",
+        "file_name": "max77779-sp.ko",
+        "sha256": "4e3acfe39290c6cdbbfae14960057e0d08af401b6e34d7c2bd81be45600e71a2",
+        "bytes": 21360,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_sp_i2c",
+        "file_name": "max77779-sp-i2c.ko",
+        "sha256": "bdbe9d8dd6622efad56ddd58755d9ebd0d4eec0c899db958bb9511e6bb88b90e",
+        "bytes": 14616,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_sp_spmi",
+        "file_name": "max77779-sp-spmi.ko",
+        "sha256": "098cea520a460ebb48f66325ed4e919522f3a95b3a0ff1635eda9add890598d4",
+        "bytes": 14376,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_vimon",
+        "file_name": "max77779-vimon.ko",
+        "sha256": "e1532577ae83ac4c95d885a9f8c59d0aa4d8acd8eaad00bd0042b0918ddf6f3d",
+        "bytes": 54472,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_vimon_i2c",
+        "file_name": "max77779-vimon-i2c.ko",
+        "sha256": "b398fcf763f439b1ba7aff7252a726ef7736ff534b609bc190dcfaaedb29c436",
+        "bytes": 17920,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max77779_vimon_spmi",
+        "file_name": "max77779-vimon-spmi.ko",
+        "sha256": "008d3c13ec462073cb71b41ad2d89e3163a4e2bc3661ed7f4842a6cc24c88482",
+        "bytes": 15912,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "max777x9_contaminant",
+        "file_name": "max777x9_contaminant.ko",
+        "sha256": "58355d6bc5c35d27cc5ce0fc0beab72b09b2a9e368b34f49a60775c9389d64b1",
+        "bytes": 21176,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "mbfs",
+        "file_name": "mbfs.ko",
+        "sha256": "b7df9e4a0ca72f751ae3ab2c542bd775cc1ec0779f7056b39cb078f81863fa3e",
+        "bytes": 41856,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "mbfs_cpm_backend",
+        "file_name": "mbfs_cpm_backend.ko",
+        "sha256": "942ffce0c83311eed4e3a21cdc683a5fc5c7467e59aa097e939ecb3895077e2b",
+        "bytes": 18544,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "metrics_collection",
+        "file_name": "metrics_collection.ko",
+        "sha256": "379d7cd465068b1d1d39a386296c65ae2155645015fcc99c5db08216bdea304d",
+        "bytes": 55128,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "mii",
+        "file_name": "mii.ko",
+        "sha256": "320c9963c44820cc10d3ff1d11d6e406b4571ea78fdfe4f9cc42a116531ed941",
+        "bytes": 21017,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "mipi_cdphy",
+        "file_name": "mipi-cdphy.ko",
+        "sha256": "7ad4145de1587f66e4c6ae63d0bce0d1779c5b63f2c8d2c566e5379510438665",
+        "bytes": 197864,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "mipi_dsi2h",
+        "file_name": "mipi-dsi2h.ko",
+        "sha256": "56708a12b7cb5ad1a489fe5d8783ce324987043e99708b442512debb95ce1be7",
+        "bytes": 275056,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "netfs",
+        "file_name": "netfs.ko",
+        "sha256": "97169aef47cac1c77a20e7ecf1fb1c111f41999af98b2d7b7a67c9262eb9a173",
+        "bytes": 116400,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "nfc",
+        "file_name": "nfc.ko",
+        "sha256": "a9ca9cb22d2fab3f583b03a2db5f3fc2f68e0185111670ab2d5eae43a9a72dbf",
+        "bytes": 183825,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nhc_dest",
+        "file_name": "nhc_dest.ko",
+        "sha256": "9ddb0c8c067b3f40d764c9958c893366890454d796363be11b4303699e725c25",
+        "bytes": 12313,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nhc_fragment",
+        "file_name": "nhc_fragment.ko",
+        "sha256": "d37428a4db03d3523ba628c39a8ed6e1a7b1d8e7bb50efe50ece63d83066ed45",
+        "bytes": 12321,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nhc_hop",
+        "file_name": "nhc_hop.ko",
+        "sha256": "f9b93010e8a848b2b49d446f893f3b635091c7452bd754daac0d330798d660b0",
+        "bytes": 12313,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nhc_ipv6",
+        "file_name": "nhc_ipv6.ko",
+        "sha256": "b3424794ff1e6a99ec5eb61b23310368e87536d39b260e3c34bfc04a6c18d789",
+        "bytes": 12249,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nhc_mobility",
+        "file_name": "nhc_mobility.ko",
+        "sha256": "15ad231ee5e2834c8079658094fa6bc2635be3a4669b520081a38986e35c5278",
+        "bytes": 12321,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nhc_routing",
+        "file_name": "nhc_routing.ko",
+        "sha256": "34268c8c92ef86256b16291bf3a0a9c87da7c680a752ad4fec3108ed1a59af60",
+        "bytes": 12257,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nhc_udp",
+        "file_name": "nhc_udp.ko",
+        "sha256": "23735e2faada21a6a71cb4c91688576b73d9506e6a8968b80b3737d4813c7c02",
+        "bytes": 15601,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "nitrous",
+        "file_name": "nitrous.ko",
+        "sha256": "021b01cb34acb9301542298d0e87048fcb35d3a23fae4274407a3a90d16a1ff8",
+        "bytes": 52000,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "nvmem_rmem",
+        "file_name": "nvmem-rmem.ko",
+        "sha256": "7f9f0ceeb9eb81db885f3c7759664a081f346f5454129c02f7c1c918eb6a9d1e",
+        "bytes": 14728,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "open_dice",
+        "file_name": "open-dice.ko",
+        "sha256": "55cc2ebd072dcd139ccdd89eeb0d626172fe7cbc8d0b122ef5ccfccc7fc4ab5a",
+        "bytes": 18393,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "p9221",
+        "file_name": "p9221.ko",
+        "sha256": "3ac67b908c0c59bf4c0ebff53ac23585a785a94162a14a7bf0623dceb010e6ec",
+        "bytes": 359568,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pa_kill",
+        "file_name": "pa_kill.ko",
+        "sha256": "ab1bc2530b5c676b708a6608e7f56d3d13f0617a930daa894fd8bf7c5a98d52a",
+        "bytes": 36352,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_bmea",
+        "file_name": "panel-gs-bmea.ko",
+        "sha256": "cac9193c4b8b9fa74d81933edf8a347f3a4bd7cf1c21910170bd9d0e7a5c89e2",
+        "bytes": 104536,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_cm4",
+        "file_name": "panel-gs-cm4.ko",
+        "sha256": "02b09626ba619d70c04e9e91a96d28fc659738ef6e5a83f3d6a700d6e4b81582",
+        "bytes": 95792,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_flea",
+        "file_name": "panel-gs-flea.ko",
+        "sha256": "e84093053bd8d3e3c661a4b1b3a24a874b4a53fb848b581bf226bc2775a73bfb",
+        "bytes": 44584,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_fleb",
+        "file_name": "panel-gs-fleb.ko",
+        "sha256": "5884591f6ff5902f92be89d142dc40066b222d15ff4f90af31081a85907408e0",
+        "bytes": 70928,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_km4",
+        "file_name": "panel-gs-km4.ko",
+        "sha256": "7114b35d0fdbd320017660b0fd226a47dcbbbda6648b8aa03d66d6f9a5cff00b",
+        "bytes": 96824,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_s6e3hc4",
+        "file_name": "panel-gs-s6e3hc4.ko",
+        "sha256": "a4235f84f2cb9f0c74b7f72114583069bef98c318207afb9a00d9dfed72458f4",
+        "bytes": 58360,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_simple",
+        "file_name": "panel-gs-simple.ko",
+        "sha256": "94f4636fa6772f3cb8b10f31f5ef4f170170fc7157d858b46a80ef1eb8fe6a1d",
+        "bytes": 19768,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_tg4c",
+        "file_name": "panel-gs-tg4c.ko",
+        "sha256": "35520e481cf2d0241b813e88df9027d19182b369f88752b869c60888ef72e3e5",
+        "bytes": 66360,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_tk4b",
+        "file_name": "panel-gs-tk4b.ko",
+        "sha256": "65d7a4abecefc68b25c48d71d11457b4170ff1a0bdeafd96616aab4408423dd9",
+        "bytes": 61720,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "panel_gs_tk4c",
+        "file_name": "panel-gs-tk4c.ko",
+        "sha256": "ce6cb6b7ad0538cfd814698b68badfe88e44e3e678f5b8697c9c0fe3c10460c4",
+        "bytes": 42000,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pca9468",
+        "file_name": "pca9468.ko",
+        "sha256": "747daa318b18815c53a2b5ed0cb91e7ddad5007345fee17b7e0bc57320c0c40e",
+        "bytes": 211800,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "perf_trace_counters",
+        "file_name": "perf_trace_counters.ko",
+        "sha256": "9c95e6d3e8e94076a896a1dfb7bcdd65efc1ac289b1382cb4ffb8c509bf90a63",
+        "bytes": 26880,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pf_state_cpm",
+        "file_name": "pf_state_cpm.ko",
+        "sha256": "39310345c5219a953fb99d7bd02eeabf088bef4b2e0b1882282cd6813a383173",
+        "bytes": 19784,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pinctrl",
+        "file_name": "pinctrl.ko",
+        "sha256": "db974f88225b931a3e8ec1d9e048c188741c060ee917e8d48b45abcfded5890e",
+        "bytes": 325576,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pinctrl_slg51002",
+        "file_name": "pinctrl-slg51002.ko",
+        "sha256": "ef17e3a1e2d62629cc8e840214e8f7e3f2544ab436bc762f7a15de89a192bb01",
+        "bytes": 25616,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_boot_metrics",
+        "file_name": "pixel-boot-metrics.ko",
+        "sha256": "256264f35576a94a03cef805302522c91777403657b3119493536b04660cffa1",
+        "bytes": 19616,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_debug_kinfo",
+        "file_name": "pixel-debug-kinfo.ko",
+        "sha256": "1a885537d54938e0846de571492fd26a4f763eb9e8d56e102502254eb80a8394",
+        "bytes": 18736,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_debug_test",
+        "file_name": "pixel-debug-test.ko",
+        "sha256": "2719aab6d15e89aaafc2ceb7c687d40867ab2b24489aae97448b10dca605ab0d",
+        "bytes": 52064,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_em",
+        "file_name": "pixel_em.ko",
+        "sha256": "4032df7d7598cb2a3379a46ce3298ae50ac13754906141592aafb321e6368aec",
+        "bytes": 49888,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_metrics",
+        "file_name": "pixel_metrics.ko",
+        "sha256": "cc48d78f5730a9eab5120872e3f742c8a270b825918219f56c108cb9c60dd464",
+        "bytes": 109928,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_reboot",
+        "file_name": "pixel-reboot.ko",
+        "sha256": "892f6071d45bd7724eb7aa9b2082a080a7de3a4a379bba39d3a55f1ac2e39590",
+        "bytes": 23328,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_stat_mm",
+        "file_name": "pixel_stat_mm.ko",
+        "sha256": "f0a29fd0c25e6f6f64c58e7268f89653f9c27fe64af515ed0bff85df9aa719e1",
+        "bytes": 70528,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_stat_sysfs",
+        "file_name": "pixel_stat_sysfs.ko",
+        "sha256": "9892aefc03544ff7f9c1c35c1e8ece3d99e9875c43f8b3f1a77f9636d0b2705d",
+        "bytes": 10976,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "pixel_trim",
+        "file_name": "pixel_trim.ko",
+        "sha256": "039383c3ed656fb0d1ed065b6fe113c879c5a3b9fcff24d4031085ffa44980f9",
+        "bytes": 22832,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pixelmd",
+        "file_name": "pixelmd.ko",
+        "sha256": "1f3f0fe8f4e8954c07afe702ed53d48f4f67054e40783ba98eceb458d392105b",
+        "bytes": 37136,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "pl330",
+        "file_name": "pl330.ko",
+        "sha256": "390b3c23cf95b2315cac77c0f4b09b9bbf826c9bd7409aa75a3b23b63b9f6513",
+        "bytes": 56768,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "power_controller",
+        "file_name": "power_controller.ko",
+        "sha256": "f37fe789c1984174f816de3cef1bba80c4730267b14bf072112bc74db674c248",
+        "bytes": 79384,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "power_keydebug",
+        "file_name": "power_keydebug.ko",
+        "sha256": "91add788a018c777af5d13b40e9900582408421d0ac70447a66204a097a9439c",
+        "bytes": 19744,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "ppp_deflate",
+        "file_name": "ppp_deflate.ko",
+        "sha256": "51ccab3658f1d2a092a1d24ad87e6f3bdcde63a805d4efde0a01bbf2c5474b84",
+        "bytes": 22353,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "ppp_generic",
+        "file_name": "ppp_generic.ko",
+        "sha256": "fe940c796a37e34641434f98ff7f832f6e87c3570b9ba921c0666cd7e53ba4ad",
+        "bytes": 87761,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "ppp_mppe",
+        "file_name": "ppp_mppe.ko",
+        "sha256": "f0ad5f8a56b35061462a5f020455bdd135a786498978547915362c1f3633a17d",
+        "bytes": 24729,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "pppox",
+        "file_name": "pppox.ko",
+        "sha256": "1735f61844acae43e3eebaa5d5e4af672e57e4848b60e4a3622d698a105cd8e4",
+        "bytes": 20065,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "pps_core",
+        "file_name": "pps_core.ko",
+        "sha256": "6f21b83df8beec108beea845daaf4dc147f4e2b7773589dfa6a82639cabf18fe",
+        "bytes": 37161,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "pptp",
+        "file_name": "pptp.ko",
+        "sha256": "3b4898f7f729801dd5a0f3f6b9047589b9cb16cfe98598337974b0dce357447d",
+        "bytes": 34849,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "ptp",
+        "file_name": "ptp.ko",
+        "sha256": "7ab9dff8d5a2d8ec72ccda8771abbc0e3ed3242c47eabd23da34bbbef5f25e67",
+        "bytes": 67633,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "pvrsrvkm",
+        "file_name": "pvrsrvkm.ko",
+        "sha256": "61a4ecdd5333c8f37ad17c5c0eecca44b36a013683a7b26eb9554624122adb02",
+        "bytes": 2994928,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "qbt_handler",
+        "file_name": "qbt_handler.ko",
+        "sha256": "55135831cf5659b1546a42b2ef801aae5f5a5d2f567d2068dcc9a37515742e04",
+        "bytes": 61192,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "r8152",
+        "file_name": "r8152.ko",
+        "sha256": "d1fd2bf6bc89b1b1a4b97c70c33df1a14e7bee8aaf94ee617714ca32e18f65fe",
+        "bytes": 227473,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "r8153_ecm",
+        "file_name": "r8153_ecm.ko",
+        "sha256": "08bd550516f75257e841f37be2de8d519bcfb71ecb45f63f55bbe102aa0077af",
+        "bytes": 18865,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "regmap_goog_spmi",
+        "file_name": "regmap-goog-spmi.ko",
+        "sha256": "07b589c1a8428ad1cdbb4bd0acf2ebc25c5289e302af56a51c3eee1da8e90473",
+        "bytes": 14128,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "rfcomm",
+        "file_name": "rfcomm.ko",
+        "sha256": "5b8270aa040ec8774c03574b294c7273ba68d70906e56dec76eea93028818e5c",
+        "bytes": 143129,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "rfkill",
+        "file_name": "rfkill.ko",
+        "sha256": "23c99749746fd1495c56bdada4f9adff86e61bf825d56a169571c91b4a14bb7f",
+        "bytes": 59793,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "rst_cpm",
+        "file_name": "rst-cpm.ko",
+        "sha256": "4ff68e466ffb337840fef5375c6f76e52f46b1a99519675baeaa5ed9def49c74",
+        "bytes": 21592,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "rt6160_regulator",
+        "file_name": "rt6160-regulator.ko",
+        "sha256": "379e746a6829348fee53a04fd7f61400b8ffa2c8d0b327ffdfeae724bb5a90d5",
+        "bytes": 22080,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "rt9471_charger",
+        "file_name": "rt9471_charger.ko",
+        "sha256": "1fd339708129e7937b9720065a2002e2e0f2337aef164f7f2d6387503cd38f0e",
+        "bytes": 79592,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "rtl8150",
+        "file_name": "rtl8150.ko",
+        "sha256": "7f4dd42d9308aeee7cfb4f58971de1118bb7b2317ad1aee0844eb8b7f752be61",
+        "bytes": 38969,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "s2dos07x02_regulator",
+        "file_name": "s2dos07x02-regulator.ko",
+        "sha256": "cf718701b22209a2181be95c7ec56c1a157fb960ddb8c66fdfb0f9e6593e16ba",
+        "bytes": 22664,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "s5910",
+        "file_name": "s5910.ko",
+        "sha256": "cc4375abfc8bec40b2c34d51737e10ed7d99cbee6e1c4f3f2038d2e9424d3601",
+        "bytes": 22328,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "samsung_dma_heap",
+        "file_name": "samsung_dma_heap.ko",
+        "sha256": "42e611ec5b6a46eca8ab17c7b7d9a9fee3dbc921b6c99eea1bfb5affc0022990",
+        "bytes": 116536,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "samsung_secure_iova",
+        "file_name": "samsung-secure-iova.ko",
+        "sha256": "88d8215059384c11aba2d6b1397f4b71250cde9edd6dc489064dafe314a76ef5",
+        "bytes": 14880,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "sbb_mux",
+        "file_name": "sbb-mux.ko",
+        "sha256": "6ac8cb5f0a1bdc142a935821f662654c8cbe6d411ae8c1d38280569dd25d7457",
+        "bytes": 41264,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "sched_tp",
+        "file_name": "sched_tp.ko",
+        "sha256": "68fa003ebf9b4ea1686a75eddcc7c862d4db54cf886343b7bda9d657bca4fcca",
+        "bytes": 166520,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "sg",
+        "file_name": "sg.ko",
+        "sha256": "4b04e37f26e627b053d99b22a4a1de5e9f0d1878426cf3e490bfa257fd178577",
+        "bytes": 86248,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "shm_ipc",
+        "file_name": "shm_ipc.ko",
+        "sha256": "a0ff094eb323e8cd2e005575def150829b8c804dc1e08cd448b9d34439b780cf",
+        "bytes": 37264,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "slc_dummy",
+        "file_name": "slc_dummy.ko",
+        "sha256": "9ffb0149be3139159e6f24a0809809d2c7b5879c73a4406c8e1de4158d6e8126",
+        "bytes": 15416,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "slc_pt",
+        "file_name": "slc_pt.ko",
+        "sha256": "d07acfa08803fc3eebe3d26dd683d8f76c376b5e83520752d142a721142bb0b0",
+        "bytes": 62512,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "slcan",
+        "file_name": "slcan.ko",
+        "sha256": "968db8391322abb4ea6f9151c7ee3e1d837420c4e35aac3dac317433f7f86138",
+        "bytes": 38737,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "slg51002_core",
+        "file_name": "slg51002-core.ko",
+        "sha256": "22536d013815fd2bb129d59517275cf1036575f2978e76cad4f34d3a1a10646c",
+        "bytes": 32440,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "slg51002_regulator",
+        "file_name": "slg51002-regulator.ko",
+        "sha256": "89b6899e7a3208b37e535e3ef8c73c3fb3f993309ab60f7154625e63b409bf1c",
+        "bytes": 26800,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "slhc",
+        "file_name": "slhc.ko",
+        "sha256": "aa17f4c0aac35efdcec77609a9a8ceea6f97a4915d2ef915a068606ed6174d2e",
+        "bytes": 20849,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "smra",
+        "file_name": "smra.ko",
+        "sha256": "432db8583bd39e03482f68d7b2467eedffba0eaac1b886f5dc9ffd6f3f536f63",
+        "bytes": 39944,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "snd_soc_cs35l43",
+        "file_name": "snd-soc-cs35l43.ko",
+        "sha256": "751a833ee485935199e230858e49bae7d1e7a70aac9cecad551c3f73036384ef",
+        "bytes": 131768,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "snd_soc_cs35l43_i2c",
+        "file_name": "snd-soc-cs35l43-i2c.ko",
+        "sha256": "f669d3d6314e30f0296322c456cc31c5f8b029dc2b4a5f8c9bf77c906f0c73d2",
+        "bytes": 15088,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "snd_soc_cs35l43_spi",
+        "file_name": "snd-soc-cs35l43-spi.ko",
+        "sha256": "59884df620fd79f988295c747cb7f52ef01b74bfea0c29fcc1072c54d9bde68e",
+        "bytes": 15800,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "snd_soc_cs40l26",
+        "file_name": "snd-soc-cs40l26.ko",
+        "sha256": "be17aacd91fb4adaa4a7c3069761c96fa5150fc14836b21db0a55f9000eb6a2f",
+        "bytes": 50016,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "snd_soc_wm_adsp",
+        "file_name": "snd-soc-wm-adsp.ko",
+        "sha256": "02f75282625d7155f7404774d1454e8728e769b7a73f6b83a957da94d01c68e6",
+        "bytes": 64024,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "softdog",
+        "file_name": "softdog.ko",
+        "sha256": "cfb062077d825d650badd43038dc41385582d39679c521a805b4a47e1ff6cc36",
+        "bytes": 22328,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "spi_dw",
+        "file_name": "spi-dw.ko",
+        "sha256": "c98d66d2f85348d2a7f370dd9b8e7696e21b7b6bd368375dfe472fff6d5fe662",
+        "bytes": 51688,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "spi_dw_mmio",
+        "file_name": "spi-dw-mmio.ko",
+        "sha256": "b5b8c5dce2835a31394b3e3dd87ba9b454ceed6603bf9a1f9d1d5e91bfec3bac",
+        "bytes": 36696,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "spi_loopback_test",
+        "file_name": "spi-loopback-test.ko",
+        "sha256": "39e45be48bc39c0eaf9b957328c9e854b1eabb37e1d2b1189f96c0b21d2b9e54",
+        "bytes": 48504,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "spmi_bit_bang",
+        "file_name": "spmi_bit_bang.ko",
+        "sha256": "eb5543e09e2228adc3afd329388ea4138013ae532c0e297ec3d3599705e93cf6",
+        "bytes": 23656,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "spmi_smartdv",
+        "file_name": "spmi-smartdv.ko",
+        "sha256": "d6cde514bedab24be5d2378ee9796a6295ea0662023dc71f12209c04b32ae8b2",
+        "bytes": 34032,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "sscoredump",
+        "file_name": "sscoredump.ko",
+        "sha256": "a7102bc53667f9650b308df20b82431b2d9093cff14e2fb026111f7523201cb5",
+        "bytes": 38496,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "sscoredump_sample_test",
+        "file_name": "sscoredump_sample_test.ko",
+        "sha256": "dba966f1a46a5c7c82f2ff2d49d8e70711497630f772686a68ff71e458a5e163",
+        "bytes": 14800,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "sscoredump_test",
+        "file_name": "sscoredump_test.ko",
+        "sha256": "72f1831118e47e3c5cb3eda81482e89c02a35c4e214bfa8e5f10e01e51eb9a9f",
+        "bytes": 30160,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "st21nfc",
+        "file_name": "st21nfc.ko",
+        "sha256": "1754c239a0011ef60a181e515707f18052ab9857e30ec0219726715b1fcf1a5a",
+        "bytes": 43640,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "st33spi",
+        "file_name": "st33spi.ko",
+        "sha256": "1357ec4323162b6a7e6fa0bc647d075f56985bb787598cdcb223e4c8166d1817",
+        "bytes": 43160,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "st54spi",
+        "file_name": "st54spi.ko",
+        "sha256": "27c232858e5e6772420aab45241bc0fc41378aedb4ec924c634af542bf02165c",
+        "bytes": 51656,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "stm_core",
+        "file_name": "stm_core.ko",
+        "sha256": "46ae2b65e30925eacb103066e00ab6aa26697bca06b28c18dac30b1d3d1040df",
+        "bytes": 62440,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "syna_touch",
+        "file_name": "syna_touch.ko",
+        "sha256": "57c8a2a4a069a0358eff1f4b50f65b205f8f78e4a717068a3285c70dbcf31a3b",
+        "bytes": 576224,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "systrace",
+        "file_name": "systrace.ko",
+        "sha256": "16bbc80324d2af99640187a3e79bdf0366d9777f1a9800c9a2700e89ffebc6c6",
+        "bytes": 19504,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "tcpci_max77759",
+        "file_name": "tcpci_max77759.ko",
+        "sha256": "94fa808ebc00d72448578ea9542bcf1588dd1aa2f155c9b1e9412647b6ce9133",
+        "bytes": 151208,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "tcpci_max777x9_spmi",
+        "file_name": "tcpci_max777x9_spmi.ko",
+        "sha256": "395bbcab98cabdcb44abbfc0b857e1dd74c2cf5c75fcaac6bce9c2dcda94b9dd",
+        "bytes": 20336,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "tipc",
+        "file_name": "tipc.ko",
+        "sha256": "6dea3195fd5d0d61a19f0e53d8bdd0cbbb6906c098665adc0bfa248d21c23be9",
+        "bytes": 691537,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "touch_bus_negotiator",
+        "file_name": "touch_bus_negotiator.ko",
+        "sha256": "0e2e2e008f53cb624ec83e2d619ed267d12daf6504f8b401e8abd284f2880a59",
+        "bytes": 35032,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "touch_offload",
+        "file_name": "touch_offload.ko",
+        "sha256": "5e00fbe4c904fd8cddee629a24ccc73838d0cce63c6c746df0ab848c966e9ba9",
+        "bytes": 39528,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "tps628600_regulator",
+        "file_name": "tps628600-regulator.ko",
+        "sha256": "a163bb41c424e3ceed757708733f1a465fc27e9172555504526e329ab5f080e7",
+        "bytes": 19280,
+        "selected_license": "Dual MIT/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "trusty_core",
+        "file_name": "trusty-core.ko",
+        "sha256": "18038c99a95b2cb588087b4ae698220439a7d378d48aa431ddedc30692be7e34",
+        "bytes": 139816,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "trusty_ipc",
+        "file_name": "trusty-ipc.ko",
+        "sha256": "fae81c7fb18b700062d0690a4a3d43b9c24599807ae7e25f22e5649f07403f6e",
+        "bytes": 122576,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "trusty_log",
+        "file_name": "trusty-log.ko",
+        "sha256": "20ac4b2d805a3b81b3e438a0d60baaa26ec1b1301c884a525e92e129a2452974",
+        "bytes": 35832,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "trusty_test",
+        "file_name": "trusty-test.ko",
+        "sha256": "ac791e88862a07583a0d8f3890febc3984aea8933eaa3ca901373a9d8cace61a",
+        "bytes": 20800,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "trusty_virtio",
+        "file_name": "trusty-virtio.ko",
+        "sha256": "924c8d4d0a03ebcc630f6a0eaf5f74e9afb8561207dd8043b7b3b35eb14bd899",
+        "bytes": 32376,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "tzprot",
+        "file_name": "tzprot.ko",
+        "sha256": "4660cc299398d3a323367fb76c0a658328e781273ad46cf5d49c0e45b8075fef",
+        "bytes": 14512,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "u100",
+        "file_name": "u100.ko",
+        "sha256": "a01516e51708a1120e1f695c0399ef1588a6872ad468d37e93b419598b987972",
+        "bytes": 135688,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "ufs",
+        "file_name": "ufs.ko",
+        "sha256": "257298fc4eeaa970832ff8f123e3d744115371c4fb53b13063ce3a82e58d3c6f",
+        "bytes": 274504,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "usb_f_dm",
+        "file_name": "usb_f_dm.ko",
+        "sha256": "53e210c4b93cdf01b7cd1d9dc5ffd69f9fbbc3f8d70dfbb0c53dc9e383a3f3c7",
+        "bytes": 22776,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "usb_f_dm1",
+        "file_name": "usb_f_dm1.ko",
+        "sha256": "eb265c444063c8f6a01e392ad8ed10da09c592bbb3af327b92df80ef769a05ed",
+        "bytes": 23064,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "usb_psy",
+        "file_name": "usb_psy.ko",
+        "sha256": "b19a6a2a749c877b41bd383c0406da0b7738592ccc47b10af2147ee3a59d5090",
+        "bytes": 43384,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "usbc_cooling_dev",
+        "file_name": "usbc_cooling_dev.ko",
+        "sha256": "ca28ac7071039ab7739db128bba2cc25e69516522f92bc641f1df629845bf793",
+        "bytes": 27432,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "usbmon",
+        "file_name": "usbmon.ko",
+        "sha256": "2d7d4d7e11632c52f72e17c943dd6ea8c465f443abab69dcfc86772011d0484d",
+        "bytes": 69729,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "usbnet",
+        "file_name": "usbnet.ko",
+        "sha256": "dd4ff685eea91f171a1cadec229744ea5605f18d1393c4c7856d0680ff35d3c3",
+        "bytes": 85033,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "usbserial",
+        "file_name": "usbserial.ko",
+        "sha256": "1dea0f2863e767594958b418eb5e460868ef699800805390f3797379c57af254",
+        "bytes": 84513,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "vcan",
+        "file_name": "vcan.ko",
+        "sha256": "e0c1f0faf4c46eabdb44ef59c4570cf77a6db22b37fb992cbbc26aae88e24a03",
+        "bytes": 20945,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      },
+      {
+        "name": "vcpu_stall_detector",
+        "file_name": "vcpu_stall_detector.ko",
+        "sha256": "03100dc3cc531cafd56255bb3e53591b6ad58d9e856ee23615f52efeb5adc637",
+        "bytes": 21409,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "vh_cgroup",
+        "file_name": "vh_cgroup.ko",
+        "sha256": "4d3caac6026ff38b31b2f7010644d92373bc7501850d9efd1ce462bc21fe1c79",
+        "bytes": 10112,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "vh_fs",
+        "file_name": "vh_fs.ko",
+        "sha256": "5810043b8ba6ed51b651e22b866a831bf63cc6ef84f8232ee9334f71ad4126f9",
+        "bytes": 13192,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "vh_mm",
+        "file_name": "vh_mm.ko",
+        "sha256": "936874fd9a716f13719cd10e9ae215b8972f1bce3fa58267722e7c7a8e0a2714",
+        "bytes": 56016,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "vh_power",
+        "file_name": "vh_power.ko",
+        "sha256": "616a59ea566901744e2c87f4842e7c18db0435c66575716ea04c5f51d0748071",
+        "bytes": 11176,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "vh_preemptirq_long",
+        "file_name": "vh_preemptirq_long.ko",
+        "sha256": "b3b8f2569d26b9c2b8409e076f604f2ece1582ff4ee75b2958b0a59bcf59ad6d",
+        "bytes": 28208,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "vh_sched",
+        "file_name": "vh_sched.ko",
+        "sha256": "267e37455d82fe31db1efa65d7b8ee74667ea8f5b035bb9229ae11b98dabf49c",
+        "bytes": 1276464,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "vh_thermal",
+        "file_name": "vh_thermal.ko",
+        "sha256": "806833e947656932b5ecbd67ef4e7f0753c4dbb404c240e897bf20affbde4b69",
+        "bytes": 11960,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "virtio_balloon",
+        "file_name": "virtio_balloon.ko",
+        "sha256": "f8d3140b4a305df0b7f33e291fdbaec3fe99c5fd40598c5219b30caff5cdff88",
+        "bytes": 44041,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "virtio_blk",
+        "file_name": "virtio_blk.ko",
+        "sha256": "7c7e2bfeda8c709912f2d033c1b0371e107b851297674fe6cca1e8e9adaa65e5",
+        "bytes": 54865,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "virtio_console",
+        "file_name": "virtio_console.ko",
+        "sha256": "0fad2f926f4cb9d2802a00e7ba4c4d65a52eb82dc3890d8487c816bbd8262498",
+        "bytes": 67769,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "virtio_pci",
+        "file_name": "virtio_pci.ko",
+        "sha256": "dd528d29b2b54d1dda3e245ea954ced95ce08e74d17db22ee991ecbce7e2eed2",
+        "bytes": 58609,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "virtio_pci_legacy_dev",
+        "file_name": "virtio_pci_legacy_dev.ko",
+        "sha256": "f0cea2a8aa431ad63bcdd3e49c7e801ce379601afeaff33ea09d29fde7a2f883",
+        "bytes": 24361,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "virtio_pci_modern_dev",
+        "file_name": "virtio_pci_modern_dev.ko",
+        "sha256": "1f3abc875662d5bc86f2f912b8c20a2ddbaae38ec9bfe218d42e6861d5c31a19",
+        "bytes": 34961,
+        "selected_license": "GPL",
+        "signature_present": true
+      },
+      {
+        "name": "vmw_vsock_virtio_transport",
+        "file_name": "vmw_vsock_virtio_transport.ko",
+        "sha256": "7e1db3890f561e34d8382b07e9423f3ca0e89c715466f62d1c1309c8f19f0b03",
+        "bytes": 41393,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "vpu",
+        "file_name": "vpu.ko",
+        "sha256": "06ec7924d58fd0660b19b1520ea84a10e9c8d3d46db06eba581bb1f67a2b3a5f",
+        "bytes": 109240,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "vs_drm",
+        "file_name": "vs_drm.ko",
+        "sha256": "7a10e7d9576da049662fd60d75f0b26bf38893ebde2616d5cfc51437108026ea",
+        "bytes": 1155368,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "wonder",
+        "file_name": "wonder.ko",
+        "sha256": "ca698e3376022fcc03203dbbd80bc532fc30a6ae5717b3e09155662d2e80a5b7",
+        "bytes": 112992,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "wwan",
+        "file_name": "wwan.ko",
+        "sha256": "016ca24f602bc0f7717101dd90966f847d76a15f041ad8f0e7b3aa8de3c45819",
+        "bytes": 53905,
+        "selected_license": "GPL v2",
+        "signature_present": true
+      },
+      {
+        "name": "xhci_goog_dma",
+        "file_name": "xhci-goog-dma.ko",
+        "sha256": "1f55d8a1eb75b891c515e4a5447cbc9492761b762a1790b436ee2fdac42656f5",
+        "bytes": 20408,
+        "selected_license": "GPL v2",
+        "signature_present": false
+      },
+      {
+        "name": "xhci_sideband",
+        "file_name": "xhci-sideband.ko",
+        "sha256": "f7da097d204e6b1ff9bd042ddb424ed7a26c6eaa45b125330a0fd8f7ee134697",
+        "bytes": 23232,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "zcomp_gs_cpu",
+        "file_name": "zcomp_gs_cpu.ko",
+        "sha256": "7d82d860223a24c9757d444b09da3581ae7ddb9f39abfd8a69bed0dbb0272d1f",
+        "bytes": 38520,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "zcomp_gs_eh",
+        "file_name": "zcomp_gs_eh.ko",
+        "sha256": "8b5c0181f45c84fb22e745807c80039805f0fc9d2c800de6cf0e01a719406402",
+        "bytes": 18440,
+        "selected_license": "GPL",
+        "signature_present": false
+      },
+      {
+        "name": "zram_gs",
+        "file_name": "zram_gs.ko",
+        "sha256": "37a465f9a753c48dcb5e11b03d892133955e6760603cbf70b3fa79f4a7a4cbd9",
+        "bytes": 143600,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": false
+      },
+      {
+        "name": "zsmalloc",
+        "file_name": "zsmalloc.ko",
+        "sha256": "73953a06ea4dd0daa5ca01b5a02d5466c06d1933634f19d95a86d3d552554500",
+        "bytes": 56193,
+        "selected_license": "Dual BSD/GPL",
+        "signature_present": true
+      }
+    ]
+  },
+  "stock_loader": {
+    "scope": "normal pinned kernel loader GPL and GKI protection constraints only",
+    "receipt_sha256": "13416535a78d407f95c6b20208b61c50b10419811dab9040c2f202a220664748",
+    "static_constraints_passed": false,
+    "failures": [
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "path_umount"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "strncpy_from_user_nofault"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "filp_open"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "__arm64_sys_close"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "kallsyms_lookup_size_offset"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "__tracepoint_sys_enter"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "init_mm"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "__set_fixmap"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "copy_to_kernel_nofault"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "dcache_clean_inval_poc"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "anon_inode_getfile_secure"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "mntns_operations"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "ns_get_path"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "__arm64_sys_unshare"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "path_mount"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "__arm64_sys_setns"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "set_fs_pwd"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "kallsyms_lookup_name"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "kallsyms_lookup"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "kallsyms_on_each_symbol"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "task_work_add"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "groups_alloc"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "groups_sort"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "set_groups"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "alloc_uid"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "set_cred_ucounts"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "commit_creds"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "seccomp_filter_release"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "abort_creds"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "ext4_unregister_sysfs"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "copy_from_user_nofault"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "copy_to_user_nofault"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "bpf_get_btf_vmlinux"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "btf_find_by_name_kind"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "btf_type_by_id"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "btf_name_by_offset"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "btf_type_skip_modifiers"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "selinux_blob_sizes"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "security_secctx_to_secid"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "selinux_state"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "policydb_load_isids"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "avc_ss_reset"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "selnl_notify_policyload"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "selinux_status_update_policyload"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "symtab_search"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "symtab_insert"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "ebitmap_set_bit"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "ebitmap_get_bit"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "policydb_filenametr_search"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "__hashtab_insert"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "policydb_destroy"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "policydb_write"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "policydb_read"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "avtab_search_node"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "avtab_alloc"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "avtab_destroy"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "avtab_search_node_next"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "avtab_insert_nonunique"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "change_pid"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "avc_has_perm"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "current_is_single_threaded"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "security_bounded_transition"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "sidtab_destroy"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "ebitmap_destroy"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "sidtab_context_to_sid"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "mls_context_to_sid"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "policydb_context_isvalid"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "sidtab_search_entry"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "sidtab_sid2str_get"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "mls_compute_context_len"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "mls_sid_to_context"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "sidtab_sid2str_put"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "cond_compute_av"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "ebitmap_cmp"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "ebitmap_contains"
+      },
+      {
+        "module": "kernelsu",
+        "reason": "missing selected export",
+        "symbol": "uts_sem"
+      },
+      {
+        "module": "google_gem_test",
+        "reason": "missing selected export",
+        "symbol": "kunit_kmalloc_array"
+      },
+      {
+        "module": "google_gem_test",
+        "reason": "missing selected export",
+        "symbol": "kunit_binary_assert_format"
+      },
+      {
+        "module": "google_gem_test",
+        "reason": "missing selected export",
+        "symbol": "__kunit_do_failed_assertion"
+      },
+      {
+        "module": "google_gem_test",
+        "reason": "missing selected export",
+        "symbol": "__kunit_abort"
+      },
+      {
+        "module": "google_gem_test",
+        "reason": "missing selected export",
+        "symbol": "kunit_ptr_not_err_assert_format"
+      },
+      {
+        "module": "google_gem_test",
+        "reason": "missing selected export",
+        "symbol": "kunit_binary_str_assert_format"
+      },
+      {
+        "any_of": [
+          {
+            "module": "kernelsu",
+            "sig_ok": true
+          }
+        ],
+        "module": "kernelsu",
+        "owner": null,
+        "reason": "unsatisfiable GKI signature/protection constraints",
+        "symbol": "kernel_read"
+      },
+      {
+        "any_of": [
+          {
+            "module": "kernelsu",
+            "sig_ok": true
+          }
+        ],
+        "module": "kernelsu",
+        "owner": null,
+        "reason": "unsatisfiable GKI signature/protection constraints",
+        "symbol": "kernel_write"
+      }
+    ],
+    "authentication_gaps": [
+      {
+        "module": "6lowpan",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "bd81d634cce29e42f611067b7ba738a5cdf3f232156ce552acb98e50cc9e4323"
+      },
+      {
+        "module": "8021q",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "f6db9fa6f9ebe509eac8f7a619b4d668d9c949d70648be5b18350fa51140ba9d"
+      },
+      {
+        "module": "9pnet",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "0ce989cfda1d41a648fdb0dcfa99d71d8976cfb4f52f5b61528b1b15ce50a233"
+      },
+      {
+        "module": "9pnet_fd",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "bab3e54308b8784fb6685698e048207dc01332abd4db04908f94ed57634f3d8e"
+      },
+      {
+        "module": "aqc111",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "ef3d792a8a8058a925e9fd2a9004826bc46a4256bd39d178e52dd5e8482da0a9"
+      },
+      {
+        "module": "asix",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "86d0ddaa02d9d7000cf1d811867036b7b092b9b336fd115227264bf44947f194"
+      },
+      {
+        "module": "ax88179_178a",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "bd9bd5c994a88a0ddf44fda4e73f10f19173e07b1ecd891b2e1a57074666ba6c"
+      },
+      {
+        "module": "bluetooth",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "b3579317a0d29aca29d65d9de112863e20ed3dac1d521d4a8ff298d03cea954f"
+      },
+      {
+        "module": "bsd_comp",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "3d65d95618beeaaba7c5fccf4f6dbc77a2411d99ae2e26e8d760fb1ec159072e"
+      },
+      {
+        "module": "btbcm",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "9830d27428e4ed241402696379a5a3066e74add9459548e2953839f256efef6f"
+      },
+      {
+        "module": "btqca",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "d1385ab4b57bd1e8f96074d3846bac42dc7503db6870776e36ba698235bea70c"
+      },
+      {
+        "module": "btsdio",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "11d0ee56aa391ffbc3e47bb660eb1d8d35ab1c4bf74ed8e68235f49ea9081e77"
+      },
+      {
+        "module": "can_bcm",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "d88f2e468ce5447d8276f105bd7b2bcf3b335e1fe6f3e08319e959839dbeab7f"
+      },
+      {
+        "module": "can_dev",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "e335248b448f8359faab565fed4c6c92122d9a24ae0a17229741d7fc42e4d167"
+      },
+      {
+        "module": "can_gw",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "9f1a432b361ffd4f01e2b763791cff866b6bdf261a8059f6030641fef755afc6"
+      },
+      {
+        "module": "can_raw",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "f62c7963d9e3adb4977acfaae722312afc113e3257c1df17bbfebc8c926be100"
+      },
+      {
+        "module": "can",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "28e8038bb92ff46f44dff23f9e8c3ab738db49c844fc1eaae9f1a5cf06f04a3d"
+      },
+      {
+        "module": "cctrng",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "bba47b0847ae00672ce6638bdd7acac7fb791fc10999310cb0c5086c4049451a"
+      },
+      {
+        "module": "cdc_acm",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "04bdde6e56f2b714e0b7b2fadb82f7f425a2a08f69ce9b817f939fbfb43c453c"
+      },
+      {
+        "module": "cdc_eem",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "d397811cee5207fa24fa7d076c892972b7bbbd86ad032c0799cbd12fac5f06d0"
+      },
+      {
+        "module": "cdc_ether",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "e2fbc3876961d3e2f28b3dee3ea15c3c2e732950bf2e6f22b31a31444dd4ec9b"
+      },
+      {
+        "module": "cdc_ncm",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "5844253230462f59214180ded7cab6b6e69c97b6386541db9a64fe3389ea5a04"
+      },
+      {
+        "module": "diag",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "7e81beb7d86ad76040fb3efc655c321a12a7e27229467985bac7c9fc8565a461"
+      },
+      {
+        "module": "ftdi_sio",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "21f8b7b1a63d3d2f851aca7763bfe2dc30179f5001722af7ff20531ecf1c2818"
+      },
+      {
+        "module": "hci_uart",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "89cab808a92ad80b66de5eb695c53b33287a9980cb6244e63a660e692a793fc2"
+      },
+      {
+        "module": "hidp",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "501a91235432f6b44c8d99b4f59f3a9a659002ba884071b6fe04fe817225f8c9"
+      },
+      {
+        "module": "ieee802154",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "880d0c7fda69fa07e831f0ee6c73d32cf63cb5b76fde92fafbac3b32a5be82df"
+      },
+      {
+        "module": "ieee802154_6lowpan",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "729311015dce8d554745192b3e741030ea01565d2623f55f56ecc7ae85a99610"
+      },
+      {
+        "module": "ieee802154_socket",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "deea2f31eb12cbc1d4f6029ea2446f7c3b89e3942a717fe714afa97df290f3cb"
+      },
+      {
+        "module": "kheaders",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "1dc4c9c056242fa9e15b0c7ec23b50232b4c0ef2c1c0ab230a8b7c999edd3999"
+      },
+      {
+        "module": "l2tp_core",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "ce848a49c32ef600576e2f16146aadca62df78dbfe6d991a46116bd4dcc1e69d"
+      },
+      {
+        "module": "l2tp_ppp",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "6bc3e0654b69119580cd0f99f68ba91c190c4d8eb6b96d8145ec00c15eaf482a"
+      },
+      {
+        "module": "libarc4",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "b63f95fc89b4c3a5ff8b307d296d0e6292ea71909e1b521b1604689b497d6e86"
+      },
+      {
+        "module": "mac802154",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "6ea42e4b2f5a4bf0cf1f4822ebca4ab713f092dfa7dc0d3b913fd17c055c7d35"
+      },
+      {
+        "module": "macsec",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "9d57cdad799f103ff90987c227bce50c079971e23a0ec9d9b37d10b71d2b586e"
+      },
+      {
+        "module": "mii",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "320c9963c44820cc10d3ff1d11d6e406b4571ea78fdfe4f9cc42a116531ed941"
+      },
+      {
+        "module": "nfc",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "a9ca9cb22d2fab3f583b03a2db5f3fc2f68e0185111670ab2d5eae43a9a72dbf"
+      },
+      {
+        "module": "nhc_dest",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "9ddb0c8c067b3f40d764c9958c893366890454d796363be11b4303699e725c25"
+      },
+      {
+        "module": "nhc_fragment",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "d37428a4db03d3523ba628c39a8ed6e1a7b1d8e7bb50efe50ece63d83066ed45"
+      },
+      {
+        "module": "nhc_hop",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "f9b93010e8a848b2b49d446f893f3b635091c7452bd754daac0d330798d660b0"
+      },
+      {
+        "module": "nhc_ipv6",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "b3424794ff1e6a99ec5eb61b23310368e87536d39b260e3c34bfc04a6c18d789"
+      },
+      {
+        "module": "nhc_mobility",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "15ad231ee5e2834c8079658094fa6bc2635be3a4669b520081a38986e35c5278"
+      },
+      {
+        "module": "nhc_routing",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "34268c8c92ef86256b16291bf3a0a9c87da7c680a752ad4fec3108ed1a59af60"
+      },
+      {
+        "module": "nhc_udp",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "23735e2faada21a6a71cb4c91688576b73d9506e6a8968b80b3737d4813c7c02"
+      },
+      {
+        "module": "open_dice",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "55cc2ebd072dcd139ccdd89eeb0d626172fe7cbc8d0b122ef5ccfccc7fc4ab5a"
+      },
+      {
+        "module": "ppp_deflate",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "51ccab3658f1d2a092a1d24ad87e6f3bdcde63a805d4efde0a01bbf2c5474b84"
+      },
+      {
+        "module": "ppp_generic",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "fe940c796a37e34641434f98ff7f832f6e87c3570b9ba921c0666cd7e53ba4ad"
+      },
+      {
+        "module": "ppp_mppe",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "f0ad5f8a56b35061462a5f020455bdd135a786498978547915362c1f3633a17d"
+      },
+      {
+        "module": "pppox",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "1735f61844acae43e3eebaa5d5e4af672e57e4848b60e4a3622d698a105cd8e4"
+      },
+      {
+        "module": "pps_core",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "6f21b83df8beec108beea845daaf4dc147f4e2b7773589dfa6a82639cabf18fe"
+      },
+      {
+        "module": "pptp",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "3b4898f7f729801dd5a0f3f6b9047589b9cb16cfe98598337974b0dce357447d"
+      },
+      {
+        "module": "ptp",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "7ab9dff8d5a2d8ec72ccda8771abbc0e3ed3242c47eabd23da34bbbef5f25e67"
+      },
+      {
+        "module": "r8152",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "d1fd2bf6bc89b1b1a4b97c70c33df1a14e7bee8aaf94ee617714ca32e18f65fe"
+      },
+      {
+        "module": "r8153_ecm",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "08bd550516f75257e841f37be2de8d519bcfb71ecb45f63f55bbe102aa0077af"
+      },
+      {
+        "module": "rfcomm",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "5b8270aa040ec8774c03574b294c7273ba68d70906e56dec76eea93028818e5c"
+      },
+      {
+        "module": "rfkill",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "23c99749746fd1495c56bdada4f9adff86e61bf825d56a169571c91b4a14bb7f"
+      },
+      {
+        "module": "rtl8150",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "7f4dd42d9308aeee7cfb4f58971de1118bb7b2317ad1aee0844eb8b7f752be61"
+      },
+      {
+        "module": "slcan",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "968db8391322abb4ea6f9151c7ee3e1d837420c4e35aac3dac317433f7f86138"
+      },
+      {
+        "module": "slhc",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "aa17f4c0aac35efdcec77609a9a8ceea6f97a4915d2ef915a068606ed6174d2e"
+      },
+      {
+        "module": "tipc",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "6dea3195fd5d0d61a19f0e53d8bdd0cbbb6906c098665adc0bfa248d21c23be9"
+      },
+      {
+        "module": "usbmon",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "2d7d4d7e11632c52f72e17c943dd6ea8c465f443abab69dcfc86772011d0484d"
+      },
+      {
+        "module": "usbnet",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "dd4ff685eea91f171a1cadec229744ea5605f18d1393c4c7856d0680ff35d3c3"
+      },
+      {
+        "module": "usbserial",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "1dea0f2863e767594958b418eb5e460868ef699800805390f3797379c57af254"
+      },
+      {
+        "module": "vcan",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "e0c1f0faf4c46eabdb44ef59c4570cf77a6db22b37fb992cbbc26aae88e24a03"
+      },
+      {
+        "module": "vcpu_stall_detector",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "03100dc3cc531cafd56255bb3e53591b6ad58d9e856ee23615f52efeb5adc637"
+      },
+      {
+        "module": "virtio_balloon",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "f8d3140b4a305df0b7f33e291fdbaec3fe99c5fd40598c5219b30caff5cdff88"
+      },
+      {
+        "module": "virtio_blk",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "7c7e2bfeda8c709912f2d033c1b0371e107b851297674fe6cca1e8e9adaa65e5"
+      },
+      {
+        "module": "virtio_console",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "0fad2f926f4cb9d2802a00e7ba4c4d65a52eb82dc3890d8487c816bbd8262498"
+      },
+      {
+        "module": "virtio_pci",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "dd528d29b2b54d1dda3e245ea954ced95ce08e74d17db22ee991ecbce7e2eed2"
+      },
+      {
+        "module": "virtio_pci_legacy_dev",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "f0cea2a8aa431ad63bcdd3e49c7e801ce379601afeaff33ea09d29fde7a2f883"
+      },
+      {
+        "module": "virtio_pci_modern_dev",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "1f3abc875662d5bc86f2f912b8c20a2ddbaae38ec9bfe218d42e6861d5c31a19"
+      },
+      {
+        "module": "vmw_vsock_virtio_transport",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "7e1db3890f561e34d8382b07e9423f3ca0e89c715466f62d1c1309c8f19f0b03"
+      },
+      {
+        "module": "wwan",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "016ca24f602bc0f7717101dd90966f847d76a15f041ad8f0e7b3aa8de3c45819"
+      },
+      {
+        "module": "zsmalloc",
+        "reason": "candidate signature authentication unresolved",
+        "sha256": "73953a06ea4dd0daa5ca01b5a02d5466c06d1933634f19d95a86d3d552554500"
+      }
+    ],
+    "signature_conditions": 2703,
+    "required_signature_states": {
+      "6lowpan": true,
+      "9pnet": true,
+      "9pnet_fd": true,
+      "asix": true,
+      "ax88179_178a": true,
+      "bluetooth": true,
+      "bsd_comp": true,
+      "btbcm": true,
+      "btqca": true,
+      "can": true,
+      "can_bcm": true,
+      "can_dev": true,
+      "can_gw": true,
+      "can_raw": true,
+      "cdc_acm": true,
+      "cdc_eem": true,
+      "cdc_ether": true,
+      "cdc_ncm": true,
+      "diag": true,
+      "hci_uart": true,
+      "hidp": true,
+      "ieee802154": true,
+      "ieee802154_6lowpan": true,
+      "ieee802154_socket": true,
+      "l2tp_core": true,
+      "l2tp_ppp": true,
+      "libarc4": true,
+      "mac802154": true,
+      "mii": true,
+      "nhc_dest": true,
+      "nhc_fragment": true,
+      "nhc_hop": true,
+      "nhc_ipv6": true,
+      "nhc_mobility": true,
+      "nhc_routing": true,
+      "nhc_udp": true,
+      "ppp_deflate": true,
+      "ppp_generic": true,
+      "ppp_mppe": true,
+      "pppox": true,
+      "pps_core": true,
+      "pptp": true,
+      "ptp": true,
+      "r8152": true,
+      "r8153_ecm": true,
+      "rfcomm": true,
+      "rfkill": true,
+      "rtl8150": true,
+      "slhc": true,
+      "tipc": true,
+      "usbnet": true,
+      "usbserial": true,
+      "virtio_pci": true,
+      "virtio_pci_legacy_dev": true,
+      "virtio_pci_modern_dev": true,
+      "wwan": true
+    },
+    "required_states_are_observed_sig_ok": false,
+    "unprotected_symbols": 9391,
+    "protected_exports": 509,
+    "generated_header_review": {
+      "source_commit": "91d825611104e75e1a9e0e0f6b25580eddb68828",
+      "generator_sha256": "41a8af76fe35e68680395a85856eefb31bda31189a6b6261ba989786da4253ec",
+      "results": [
+        {
+          "kind": "unprotected",
+          "source_sha256": "30b86b969325e6b9224531111f928c2ba3508889ca566586395564b978c7aa37",
+          "header_sha256": "9cf017ca2739ca4b76ad9072e20dc10ac20529caaedbe0011a0a1484f11c1dc3",
+          "symbols": 9391,
+          "source_parser_equals_pinned_generator": true
+        },
+        {
+          "kind": "protected_exports",
+          "source_sha256": "40867d11f5de9e71462bb816eb8e74a59cb2a9b580e9e60bc5d58d9a810b5fc5",
+          "header_sha256": "33ae1ca1ee6f3633022687e36ea40e6df01c0e2f9d4666899c0757c5f47e44a9",
+          "symbols": 509,
+          "source_parser_equals_pinned_generator": true
+        }
+      ],
+      "runtime_admission_qualified": false
+    },
+    "generated_header_receipt_sha256": "862a87b045b9ff5d82817ff23800e4aeaeaef9faa54d20f9368977e454552c17",
+    "limitations": [
+      "Signature conditions do not verify PKCS7 or reproduce candidate keyring/crypto admission.",
+      "Necessary whole-inventory constraints do not prove module load order or successful initialization.",
+      "Custom SukiSU symbol rewriting and loader behavior remain outside this stock-loader check."
+    ]
+  },
+  "offline_signatures": {
+    "receipt_sha256": "ac260706e361731f9309e65e2fe880044ed0659dc8c4d37e606b4a2eccefb1c1",
+    "signed_modules": 74,
+    "unsigned_modules_retained": 320,
+    "all_signed_modules_verified": true,
+    "selected_certificate_der_sha256": "00cec07e4090504857e45f04c54a31b0eca8cdf49ea516e1180aecaf996b0bd2",
+    "builtin_certificates": [
+      {
+        "bytes": 1324,
+        "offset": 34511616,
+        "sha256": "65f7b082d4d0cca4a31e247c3715b096cffaced926cc228778d536dcc854d3f2",
+        "source": "module signing certificate"
+      },
+      {
+        "bytes": 1357,
+        "offset": 34512940,
+        "sha256": "00cec07e4090504857e45f04c54a31b0eca8cdf49ea516e1180aecaf996b0bd2",
+        "source": "additional builtin certificate"
+      }
+    ],
+    "openssl": {
+      "path": "/usr/bin/openssl",
+      "sha256": "54e167c5cf01d5a47b8341c025c9827248fb685f788edaf4c7545fb0dfcff74c",
+      "version": "OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)\nbuilt on: Tue Dec  1 21:17:49 2026 UTC\nplatform: debian-arm64\noptions:  bn(64,64)\ncompiler: gcc -fPIC -pthread -Wa,--noexecstack -Wall -fzero-call-used-regs=used-gpr -Wa,--noexecstack -g -O2 -Werror=implicit-function-declaration -ffile-prefix-map=/build/reproducible-path/openssl-3.5.10=. -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -mbranch-protection=standard -DOPENSSL_USE_NODELETE -DOPENSSL_PIC -DOPENSSL_BUILDING_OPENSSL -DZLIB -DZSTD -DNDEBUG -Wdate-time -D_FORTIFY_SOURCE=2\nOPENSSLDIR: \"/usr/lib/ssl\"\nENGINESDIR: \"/usr/lib/aarch64-linux-gnu/engines-3\"\nMODULESDIR: \"/usr/lib/aarch64-linux-gnu/ossl-modules\"\nSeeding source: os-specific\nCPUINFO: OPENSSL_armcap=0x6efd\n"
+    },
+    "verification_command": [
+      "/usr/bin/openssl",
+      "cms",
+      "-verify",
+      "-binary",
+      "-inform",
+      "DER",
+      "-in",
+      "signature.der",
+      "-content",
+      "content",
+      "-nointern",
+      "-certfile",
+      "certificate.pem",
+      "-noverify",
+      "-out",
+      "/dev/null"
+    ],
+    "modules": [
+      {
+        "name": "6lowpan.ko",
+        "sha256": "bd81d634cce29e42f611067b7ba738a5cdf3f232156ce552acb98e50cc9e4323",
+        "content_sha256": "140a721b93179be830c5631b4ded937dd8851cb981a7a2bc11b272d81a7bb7da",
+        "signature_sha256": "8920da352a03745bd7b85459d63a9bf308baff72ccd0276bfc5dfd6a1b23cf27",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "8021q.ko",
+        "sha256": "f6db9fa6f9ebe509eac8f7a619b4d668d9c949d70648be5b18350fa51140ba9d",
+        "content_sha256": "2dfbf64eb12e07e4ceb86a56c3191106c52467a1aff797baca25ce7c8a42a80e",
+        "signature_sha256": "08f8ef9b564af7e93b9838e1aaf14c6d2babbc2651a437833b96b52e3f66ec90",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "9pnet.ko",
+        "sha256": "0ce989cfda1d41a648fdb0dcfa99d71d8976cfb4f52f5b61528b1b15ce50a233",
+        "content_sha256": "5f5868a5e338768e0d56072d4cb9faa84619dffb0ca812e7ac1d09610d39a589",
+        "signature_sha256": "d8c49749d631c3f7d30b027f2a991d843314f8635a4a070d20684259ebbfb209",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "9pnet_fd.ko",
+        "sha256": "bab3e54308b8784fb6685698e048207dc01332abd4db04908f94ed57634f3d8e",
+        "content_sha256": "a2d5b3782cfcea48c4f253bde2c0e7fdeeef459755687e0113c558580856ecaa",
+        "signature_sha256": "c52427dd184450698ab99bdf8b1f681b831501ee4785474ea0d775ec88271d21",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "aqc111.ko",
+        "sha256": "ef3d792a8a8058a925e9fd2a9004826bc46a4256bd39d178e52dd5e8482da0a9",
+        "content_sha256": "998559472d210abed94fa3cf5080bf24ea837e4eb4972c7689d1d49a562db9c8",
+        "signature_sha256": "f682678fe9fd874a0068068cf5ae069e6912ffddaadfbc447f5aa9b34c4e943c",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "asix.ko",
+        "sha256": "86d0ddaa02d9d7000cf1d811867036b7b092b9b336fd115227264bf44947f194",
+        "content_sha256": "b33d94ed1b15b8f2d7f5eed39c5d1f748db93485141d419f910119fcdbe9aea1",
+        "signature_sha256": "90d79209cd42b94496cdd5ccbbc291a280e512d011b0fe629762ec9b453c81c0",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ax88179_178a.ko",
+        "sha256": "bd9bd5c994a88a0ddf44fda4e73f10f19173e07b1ecd891b2e1a57074666ba6c",
+        "content_sha256": "021b55c13fc451d4a95aee607526ebf898d83e8b63e8148174baae1a6b857168",
+        "signature_sha256": "ef83728e84e94986c0e31090c3471deafb2f8362c85697ee26617338d0db5ca2",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "bluetooth.ko",
+        "sha256": "b3579317a0d29aca29d65d9de112863e20ed3dac1d521d4a8ff298d03cea954f",
+        "content_sha256": "daf8f79116eb15cdf51c37a28e5f80152834262fdda370eab2fdbb0380a600f3",
+        "signature_sha256": "3ea5d0f544e6fdc763d71ef27bef8a0ddc6d7b017fbdc59f8c412e5dfdb47395",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "bsd_comp.ko",
+        "sha256": "3d65d95618beeaaba7c5fccf4f6dbc77a2411d99ae2e26e8d760fb1ec159072e",
+        "content_sha256": "90ad6f5eeb8c5fe1a04dd4783d5457f88e6b0ff08afb92a57e6223fc678fb273",
+        "signature_sha256": "3781a47f5db79f0ee01d759fb5b674b5c0b26ab41126ac392e2f5814335b75e0",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "btbcm.ko",
+        "sha256": "9830d27428e4ed241402696379a5a3066e74add9459548e2953839f256efef6f",
+        "content_sha256": "0b6cd3975fae42ed211997155e69efebb56f18b81d5b293d5698d20639756528",
+        "signature_sha256": "f5b132a5e622b494eee44927c3ec960dca5659a129794f56c8a8636b844ee8c9",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "btqca.ko",
+        "sha256": "d1385ab4b57bd1e8f96074d3846bac42dc7503db6870776e36ba698235bea70c",
+        "content_sha256": "a7d6bae75e9251bf036e33c42db38de31a21c99e890a905a544389ce4e23ded3",
+        "signature_sha256": "e19d7fef7e63c7fb49427a75408116604264d989ba1e2c92cb67292b4df62945",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "btsdio.ko",
+        "sha256": "11d0ee56aa391ffbc3e47bb660eb1d8d35ab1c4bf74ed8e68235f49ea9081e77",
+        "content_sha256": "aef0a678a34a003901cfa1be26b1602d657d7a79a45ba9aedfbdd32658b7e319",
+        "signature_sha256": "a3e935fd0f8ed59da35fa7f6ee4bd474323c1abdbbb9bb92a6f21be364139a11",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "can-bcm.ko",
+        "sha256": "d88f2e468ce5447d8276f105bd7b2bcf3b335e1fe6f3e08319e959839dbeab7f",
+        "content_sha256": "346d850ded7b1169248be79b57a052613ea88991daccc3f451ad21cef99f2631",
+        "signature_sha256": "2326204a3174109466eca230687b61a7074f99d1e45e4506763d61cebd10c58f",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "can-dev.ko",
+        "sha256": "e335248b448f8359faab565fed4c6c92122d9a24ae0a17229741d7fc42e4d167",
+        "content_sha256": "94bd51e39426558f6cbd8d5dc91fbef98fa0dcbdc98ede154516dbd3dcb9ec52",
+        "signature_sha256": "71e2e25a3bb114e89a4a4b41cb03c938d7dcb789621904ec8d71b5277320c9fe",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "can-gw.ko",
+        "sha256": "9f1a432b361ffd4f01e2b763791cff866b6bdf261a8059f6030641fef755afc6",
+        "content_sha256": "d1f3cca7c463c550dafd80823ed604728e0f625a4c2ce43ffdc06610691320f0",
+        "signature_sha256": "06b391821039c532b7452033ea070283bde1c7f2cc748924da6c755b099c754b",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "can-raw.ko",
+        "sha256": "f62c7963d9e3adb4977acfaae722312afc113e3257c1df17bbfebc8c926be100",
+        "content_sha256": "bd44bea948457e7e79e618dd414d6da71927842cc03b52279c6f18d280b3910f",
+        "signature_sha256": "8949715aa07e1f46028d6ea6800d4cb74a3cb09676171683d56f5c9cbc07232e",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "can.ko",
+        "sha256": "28e8038bb92ff46f44dff23f9e8c3ab738db49c844fc1eaae9f1a5cf06f04a3d",
+        "content_sha256": "54cadf6ca14145eaf6fe8b86108825960242f0c9c32bce81e5b70dfe1a4ddac8",
+        "signature_sha256": "227bd412e3cb0a40a3cd3e3b9d589949b7ad93bf3fad38befba118661f2ee3f3",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "cctrng.ko",
+        "sha256": "bba47b0847ae00672ce6638bdd7acac7fb791fc10999310cb0c5086c4049451a",
+        "content_sha256": "d116e496f44caa4cc69e372ca02ca0b99e7d5ba8275d8876209a23554f828cad",
+        "signature_sha256": "87acc7a8283ab6b6a8b8d617f5043963ad1c4a3f11a1f7e2b959839496b81693",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "cdc-acm.ko",
+        "sha256": "04bdde6e56f2b714e0b7b2fadb82f7f425a2a08f69ce9b817f939fbfb43c453c",
+        "content_sha256": "4e59e3120497a03bff24074856bef5cfaa575ef00cc92528f3ee33bafc426bcc",
+        "signature_sha256": "8bcdea4cad184436d3c7c794d79b818a6167fa6a57417b28b194c9331fd1b687",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "cdc_eem.ko",
+        "sha256": "d397811cee5207fa24fa7d076c892972b7bbbd86ad032c0799cbd12fac5f06d0",
+        "content_sha256": "1e011551fbf7af832e4011ec087738e1a4378ec5be7d3e6ae455f234538b367f",
+        "signature_sha256": "b8dbf404623081ebf73e96f3ed5d94fceb60b8d878951db52998f05a67dd01cf",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "cdc_ether.ko",
+        "sha256": "e2fbc3876961d3e2f28b3dee3ea15c3c2e732950bf2e6f22b31a31444dd4ec9b",
+        "content_sha256": "3c1ccb8dc1053cd67b2ddb6bfa470f9608b08a3347a0da2412506672bab2d537",
+        "signature_sha256": "93034a962db9e056a02e4927488e5abea9a378e5287f7d88377721b18daa519d",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "cdc_ncm.ko",
+        "sha256": "5844253230462f59214180ded7cab6b6e69c97b6386541db9a64fe3389ea5a04",
+        "content_sha256": "23b8951a7414aad90042056aabf7c7f06cc5899f0e82dd69c52b9db902c4b6be",
+        "signature_sha256": "4ffaa9dd79c6edcf23c3700588a22d60f82ebdc99109adb705dcb7cf01175ebd",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "diag.ko",
+        "sha256": "7e81beb7d86ad76040fb3efc655c321a12a7e27229467985bac7c9fc8565a461",
+        "content_sha256": "1e76683da8a6a9590483296b7a9a41b78036d1883970fcd30facae3be5f9219c",
+        "signature_sha256": "0bffe5576d750a71d5fa934107d2db337e850e95752f00068d49ab3290b261ed",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ftdi_sio.ko",
+        "sha256": "21f8b7b1a63d3d2f851aca7763bfe2dc30179f5001722af7ff20531ecf1c2818",
+        "content_sha256": "dc18b87578932dc8394c941edffba32b8c2577bf020fc317f2859d3f3cc33302",
+        "signature_sha256": "1f7b6c9d6ad34532af51bf6b90981d3f0f10607099b367344aac014e8ed54056",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "hci_uart.ko",
+        "sha256": "89cab808a92ad80b66de5eb695c53b33287a9980cb6244e63a660e692a793fc2",
+        "content_sha256": "5d1f4bffd8e6ce1b80e36bb6cea9f31ebb19578dd68d899a77403ffe7c45294a",
+        "signature_sha256": "97d5281361ed1f1689d7534cf5255d84c9e1c01438c53265cd53e586c6042fbf",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "hidp.ko",
+        "sha256": "501a91235432f6b44c8d99b4f59f3a9a659002ba884071b6fe04fe817225f8c9",
+        "content_sha256": "6b0cff319f38feddfedd7c5d1f73623c9ae875bea181a7e39e4474df8dc0b9be",
+        "signature_sha256": "d8f44e447cfebe55972b8fc856f7592c8c9c79925146f6611da581c5e2d205c6",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ieee802154.ko",
+        "sha256": "880d0c7fda69fa07e831f0ee6c73d32cf63cb5b76fde92fafbac3b32a5be82df",
+        "content_sha256": "517ad4bedbfde4d9a95a809677b734c7cd2eb75856d331567213046e2d0644e9",
+        "signature_sha256": "06b07d48b4bfad87e0f68bd88a6583de8cbdb340ac517849955f17bdc68b14d9",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ieee802154_6lowpan.ko",
+        "sha256": "729311015dce8d554745192b3e741030ea01565d2623f55f56ecc7ae85a99610",
+        "content_sha256": "355a27fcf1d1b6ddfcd2f3eac991af42176624b786cc85b1dfc3e243e4e4cfd7",
+        "signature_sha256": "7318644e1328ccd3e3e32085cbaa5a0c2e0afe3cf42f5bad56e6c46b7e63af5b",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ieee802154_socket.ko",
+        "sha256": "deea2f31eb12cbc1d4f6029ea2446f7c3b89e3942a717fe714afa97df290f3cb",
+        "content_sha256": "32981481c83c9d7caae37a066ca6801ad48d100d8c164cedc9b17035641782b8",
+        "signature_sha256": "c6698e5057412296321cdcd51bd2728c6283445ce8eafc85235c3951270636d0",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "kheaders.ko",
+        "sha256": "1dc4c9c056242fa9e15b0c7ec23b50232b4c0ef2c1c0ab230a8b7c999edd3999",
+        "content_sha256": "5b114a6b80cccc7ab252a94a65032f14bbe2b0d56b08ac7cf0996690dde2167d",
+        "signature_sha256": "3be396ee5ed54446a5b50b0948ad1d4a6830424437ac8604a2374e05294ee622",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "l2tp_core.ko",
+        "sha256": "ce848a49c32ef600576e2f16146aadca62df78dbfe6d991a46116bd4dcc1e69d",
+        "content_sha256": "6be9f96e5505035cb6850d2b05cef28adc0f36472fc80cbe3eeaf1b11ad8d0a9",
+        "signature_sha256": "b8b9ce5bb28579db4299dac30e522f9163c5bf2c32b5dc9e3a094891fed8b927",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "l2tp_ppp.ko",
+        "sha256": "6bc3e0654b69119580cd0f99f68ba91c190c4d8eb6b96d8145ec00c15eaf482a",
+        "content_sha256": "ce6fec032f713dc1bc36fbb973b4a02e1f57bc86016ec1db3c9031d4d7885e63",
+        "signature_sha256": "dab45d27286691b2b143289ccc54dbe37b24c1d37db9c4061a06ab042c95ab65",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "libarc4.ko",
+        "sha256": "b63f95fc89b4c3a5ff8b307d296d0e6292ea71909e1b521b1604689b497d6e86",
+        "content_sha256": "fcbb15642fa810be7aa2ab6808713f10499c39ba28ec4800d3b4a3ffea92d7ce",
+        "signature_sha256": "b4fcc38ac5655e1445873fc12e8a863c1b01338f6062620f8df2e7fabf962e61",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "mac802154.ko",
+        "sha256": "6ea42e4b2f5a4bf0cf1f4822ebca4ab713f092dfa7dc0d3b913fd17c055c7d35",
+        "content_sha256": "a5f58382fa56f61b2e503016608e79365dcacd9e45eb75402f86c786cac01624",
+        "signature_sha256": "bc7533879bcd8ecbe943adaca390b2d717b82d173a1f4b215b2406a2cba04a0a",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "macsec.ko",
+        "sha256": "9d57cdad799f103ff90987c227bce50c079971e23a0ec9d9b37d10b71d2b586e",
+        "content_sha256": "be37bc8c082233fdf6fe2884d8cf43a47472901c5f08bab8c3b64ba9c634bf2f",
+        "signature_sha256": "e26bfd1d967bde4997063aee5d3abf4011e2232cb9d170a07232bc9e80d2de9b",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "mii.ko",
+        "sha256": "320c9963c44820cc10d3ff1d11d6e406b4571ea78fdfe4f9cc42a116531ed941",
+        "content_sha256": "9d399c995982c1134c08ef7f85e247753ecd553fa00a3e10143f447792e85435",
+        "signature_sha256": "5840a3f6f6578d3182229f834e409521f34de47412953f7fc7e5a310efffe0a5",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nfc.ko",
+        "sha256": "a9ca9cb22d2fab3f583b03a2db5f3fc2f68e0185111670ab2d5eae43a9a72dbf",
+        "content_sha256": "0c3c6528515b0380fbe093dd102181ac31e8436d73d5fc677604798900505149",
+        "signature_sha256": "d59bb89713489594edcaa18bc9052d15a9da729acd3606113f4fa57c442f262f",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nhc_dest.ko",
+        "sha256": "9ddb0c8c067b3f40d764c9958c893366890454d796363be11b4303699e725c25",
+        "content_sha256": "d70a30fdefdfc95483cb67122f038d3387712447fbc6b176fa67fc8e0f10c487",
+        "signature_sha256": "423409ed9adc3a40ee5d45018c328e338a9a77f37a54631aff336369f8da3e6d",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nhc_fragment.ko",
+        "sha256": "d37428a4db03d3523ba628c39a8ed6e1a7b1d8e7bb50efe50ece63d83066ed45",
+        "content_sha256": "bdc9bd471ccbcf12f2f0544916d2f732532162c94cf18e5e8b506fb705710e44",
+        "signature_sha256": "eec1cf0022a96b46d483ec4c80bd571305b319075ba3656930bf99097b027373",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nhc_hop.ko",
+        "sha256": "f9b93010e8a848b2b49d446f893f3b635091c7452bd754daac0d330798d660b0",
+        "content_sha256": "523acf4d17238860469afd955b3c8aabefa5db7f9d97027ca8d9be5be24f5b58",
+        "signature_sha256": "c5bc65f648154fb27e824ad528bbef9edf43714c6ef4b76f47bd33434725b94e",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nhc_ipv6.ko",
+        "sha256": "b3424794ff1e6a99ec5eb61b23310368e87536d39b260e3c34bfc04a6c18d789",
+        "content_sha256": "dd8215570991243bf145ee27721e498dd6e711f5ef76a8e6e43160f1c3e00965",
+        "signature_sha256": "39d00775f02c6453fded19a2f451a4b6e393d63e12bd92de24e72e22f64ee3d9",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nhc_mobility.ko",
+        "sha256": "15ad231ee5e2834c8079658094fa6bc2635be3a4669b520081a38986e35c5278",
+        "content_sha256": "06a6a7367d08274b7b1b1628e67324f1ba5a9167ddd5bc87be70499b7982c129",
+        "signature_sha256": "6ceb77c3a50bc663c81ec21758d07a5bff4fc7ab2519f20bfb7fedc2f111a03e",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nhc_routing.ko",
+        "sha256": "34268c8c92ef86256b16291bf3a0a9c87da7c680a752ad4fec3108ed1a59af60",
+        "content_sha256": "95420586627517b468c85a19e0564023758282f9d9baef2783f8fec4bc647d09",
+        "signature_sha256": "39a0a02e102d1b3e19adab64f3ab86a4282b9a797c607e1d9970508d859fec5d",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "nhc_udp.ko",
+        "sha256": "23735e2faada21a6a71cb4c91688576b73d9506e6a8968b80b3737d4813c7c02",
+        "content_sha256": "0f6e1cc7b8b3366b4b8f94a462a9aae85c52944149c8ad9472ac362a2893885c",
+        "signature_sha256": "33669d9352f19a31ea470ba8bdde7ab59c4124c96e5dc8e4bcb9ad3ea02a7947",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "open-dice.ko",
+        "sha256": "55cc2ebd072dcd139ccdd89eeb0d626172fe7cbc8d0b122ef5ccfccc7fc4ab5a",
+        "content_sha256": "ec6aad3ccfb87877d278e91c1ffcb7772fcc29996078fc4bd943c842ad7ec856",
+        "signature_sha256": "fedbaa56fbd8fc89209ed9e05c294fb532ba3005b72f05389b872e2836aa684f",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ppp_deflate.ko",
+        "sha256": "51ccab3658f1d2a092a1d24ad87e6f3bdcde63a805d4efde0a01bbf2c5474b84",
+        "content_sha256": "220ab004f429a73a2649a4abb9ddb01778d90318f3959dd9025a5d740aa9509d",
+        "signature_sha256": "df759511c1e4391fbffbe4595b6b8d47119e72b570e6e14e72690e36d2f455c7",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ppp_generic.ko",
+        "sha256": "fe940c796a37e34641434f98ff7f832f6e87c3570b9ba921c0666cd7e53ba4ad",
+        "content_sha256": "ea9b901985252a47959482704a4c5344cf54428d144201a84ca221d7f81528e8",
+        "signature_sha256": "f0cf3f50e78848100356d639f493e1ada8449407a7fed8a81de3668b3894a8d7",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ppp_mppe.ko",
+        "sha256": "f0ad5f8a56b35061462a5f020455bdd135a786498978547915362c1f3633a17d",
+        "content_sha256": "5baf8f82db4ae29023faab16727032433bb18f6aaeb08f4eab128dc71762b559",
+        "signature_sha256": "48f43879a138dd2ce42713e9145431cf5404b16a3d5bc9e9740d62a83e7f67f7",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "pppox.ko",
+        "sha256": "1735f61844acae43e3eebaa5d5e4af672e57e4848b60e4a3622d698a105cd8e4",
+        "content_sha256": "6a4b70b4647c5db1d848be7dd311ee4b0991ca57ecbd0d162370510fd8a993e9",
+        "signature_sha256": "2e9803f866e1b3f53c513b5bbda2c57a4e00b03086203dcb23ee7b056be86988",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "pps_core.ko",
+        "sha256": "6f21b83df8beec108beea845daaf4dc147f4e2b7773589dfa6a82639cabf18fe",
+        "content_sha256": "77e8182a90028a8c025ae00a341350b656a680834491bea38530409cf056aa26",
+        "signature_sha256": "8d1b32c90b1ab8ae83b06026f1cab1478239d0eca9a959cf8b6cd24b1f10c234",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "pptp.ko",
+        "sha256": "3b4898f7f729801dd5a0f3f6b9047589b9cb16cfe98598337974b0dce357447d",
+        "content_sha256": "3427a64ffa0b206dece6a6eafc013e7ae5093e38b8dade425b0ca18a65eff08d",
+        "signature_sha256": "b9dbc18b302ee5d08ba3efcf633e76bf1f27de729d3fcc1da5e615dd2b09091c",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "ptp.ko",
+        "sha256": "7ab9dff8d5a2d8ec72ccda8771abbc0e3ed3242c47eabd23da34bbbef5f25e67",
+        "content_sha256": "6512ac1753c5faf2772a0e4dfed1201b558ad8b794380300107a093af59081e2",
+        "signature_sha256": "63601fc7c237acfe1f317f4612a6ba8268e2658a0cd2e266cba2902752b4afe7",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "r8152.ko",
+        "sha256": "d1fd2bf6bc89b1b1a4b97c70c33df1a14e7bee8aaf94ee617714ca32e18f65fe",
+        "content_sha256": "fffd85dbe533544466ead816e8eaa39657835fb2acb47f538a16b0b78f70a226",
+        "signature_sha256": "0a28ebabba64b82d02f16fe02275e8b8d78980261ec59abe8318d4c28b21a7b9",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "r8153_ecm.ko",
+        "sha256": "08bd550516f75257e841f37be2de8d519bcfb71ecb45f63f55bbe102aa0077af",
+        "content_sha256": "eb5e564a7541735d16eea1d09f2325ee953fd5836c22c2f81dc7bff4141b1ba4",
+        "signature_sha256": "61ab0a9661edf1bb5b28ac67e7a547103feae0a0144680371f14dc9b56dfba65",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "rfcomm.ko",
+        "sha256": "5b8270aa040ec8774c03574b294c7273ba68d70906e56dec76eea93028818e5c",
+        "content_sha256": "c3bd19cce68279ab245e3b977e105c98fe0b79a338228c6a93c23ad1e2a7c16b",
+        "signature_sha256": "ae555b88604cef973178cf34f1512718176cb9f9e20a29541e4d8b8190d27a15",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "rfkill.ko",
+        "sha256": "23c99749746fd1495c56bdada4f9adff86e61bf825d56a169571c91b4a14bb7f",
+        "content_sha256": "a50a95d1abc5981732a1d45c4f2ce7e751dd828f480e666ec1316b88c2ae2097",
+        "signature_sha256": "28f15345f93794bf400cf8e599120588a282f54c762c8c3e9a881e4f40054855",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "rtl8150.ko",
+        "sha256": "7f4dd42d9308aeee7cfb4f58971de1118bb7b2317ad1aee0844eb8b7f752be61",
+        "content_sha256": "4ada21da6094971277bf07f9398c465e4c781f8627678f37ed2e2d96d09d329f",
+        "signature_sha256": "3b078d0209addfb70334c11fbb8d191e53ae4b627e6b598d1cfc19ca28ad83e5",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "slcan.ko",
+        "sha256": "968db8391322abb4ea6f9151c7ee3e1d837420c4e35aac3dac317433f7f86138",
+        "content_sha256": "9e1ea3768ee4027cde3b104ff3bb14cad02c888076c4832689cc7cfb3d9415dc",
+        "signature_sha256": "12a61692b5c98934e402b09876588c14951b2dc88d0ff145c6f6bc7f0456964c",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "slhc.ko",
+        "sha256": "aa17f4c0aac35efdcec77609a9a8ceea6f97a4915d2ef915a068606ed6174d2e",
+        "content_sha256": "9f7171aea71481a4ab5b099a06ff800c4c787fa0bf5b8494d83ec38fab35f81e",
+        "signature_sha256": "22cb5a0b9ed972f2b0e6050835fbd8e535c86967fe7d18d4e9de66f0eab24030",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "tipc.ko",
+        "sha256": "6dea3195fd5d0d61a19f0e53d8bdd0cbbb6906c098665adc0bfa248d21c23be9",
+        "content_sha256": "1ea19bc3406f0ccfe7686fde9b6888fe52add701160373ad964d74bf023939f9",
+        "signature_sha256": "bbf41f986904a9c29cd6a882c4a49a683c223829e26e417a6b7728c4fa09c9c2",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "usbmon.ko",
+        "sha256": "2d7d4d7e11632c52f72e17c943dd6ea8c465f443abab69dcfc86772011d0484d",
+        "content_sha256": "70ef43de348443bb46702c78c7ec63d0f0e1cdd4011b7a2528cde570af92bbc9",
+        "signature_sha256": "23815a8e9a9932b8af214ec50daddfdb5478e7502df6abebd9d12f81025825dc",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "usbnet.ko",
+        "sha256": "dd4ff685eea91f171a1cadec229744ea5605f18d1393c4c7856d0680ff35d3c3",
+        "content_sha256": "648cff3beb7123d0157d75b172785e80c8dbaacafabec2bc7168ab786fefb3d0",
+        "signature_sha256": "b0a9f14a60fc24a545c456a616dd26dbdb7e074ccf2bb843f59a845b42fe0940",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "usbserial.ko",
+        "sha256": "1dea0f2863e767594958b418eb5e460868ef699800805390f3797379c57af254",
+        "content_sha256": "1ebc9ca5e91d76d7b26c3c463d32455d44f55eb369c97a13d944f8a2237e6dbb",
+        "signature_sha256": "162408cc3ec01ccb5d59e7aac1e1b381df5d527a001d7920f6a8760525dfb4b7",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "vcan.ko",
+        "sha256": "e0c1f0faf4c46eabdb44ef59c4570cf77a6db22b37fb992cbbc26aae88e24a03",
+        "content_sha256": "33c71020af5c312ec8a4462fc6b65ec67850593b46680e508d567163741c5457",
+        "signature_sha256": "c3045570b13c1cb0ad31721ce902a34caf4d35ce9a44288bcb0099d8ee574012",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "vcpu_stall_detector.ko",
+        "sha256": "03100dc3cc531cafd56255bb3e53591b6ad58d9e856ee23615f52efeb5adc637",
+        "content_sha256": "d49707462359a434e4a2ce5b07af853db7bcbde292ca6a8f0fe465644dfd1047",
+        "signature_sha256": "3f097baf154353760810f6f96e7a82329793a17c44b52d1dfacbf2de171d9897",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "virtio_balloon.ko",
+        "sha256": "f8d3140b4a305df0b7f33e291fdbaec3fe99c5fd40598c5219b30caff5cdff88",
+        "content_sha256": "370b8dcdce8b8492cb75d5442b6dc47e8529d5a5499bdf4d3bcc4a274c6cd2dd",
+        "signature_sha256": "30f15b578046d4eb1fced81d62e5af777e05222390791112bd085fadee11e8ee",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "virtio_blk.ko",
+        "sha256": "7c7e2bfeda8c709912f2d033c1b0371e107b851297674fe6cca1e8e9adaa65e5",
+        "content_sha256": "7802bf26ff6fe150d98f8d5cdcb4e72d0e6a05090203922ff7ec562f4928694c",
+        "signature_sha256": "aca4384e56d05ae311bc4ba096d482925c27fed0a01beedeec2e480db43b70b1",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "virtio_console.ko",
+        "sha256": "0fad2f926f4cb9d2802a00e7ba4c4d65a52eb82dc3890d8487c816bbd8262498",
+        "content_sha256": "748fa61d8f301e57fe88e7eaabe5a5bba01edd79b0d4c659d799c2fecfbab650",
+        "signature_sha256": "c4afcd85c8ec75b4356f2fb80779d02e1919609e14b09bf9939789b63b709ec6",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "virtio_pci.ko",
+        "sha256": "dd528d29b2b54d1dda3e245ea954ced95ce08e74d17db22ee991ecbce7e2eed2",
+        "content_sha256": "16829d8a919fcf1c451c78181cc126115d5b8136f7e26aefda302d1d70b0fc7e",
+        "signature_sha256": "6f62086b8d4629fabec55e2f04ec02a0fa49b61599866bee130bf9c2c366faba",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "virtio_pci_legacy_dev.ko",
+        "sha256": "f0cea2a8aa431ad63bcdd3e49c7e801ce379601afeaff33ea09d29fde7a2f883",
+        "content_sha256": "1719f2f00aca54702714ad05fdeab2ba1c8c0e6da2f36e0c8846b6b42aba5e97",
+        "signature_sha256": "20ce4d73e7b1a0e255c3a18422ba3e743cf319b38a7abade805670539be7beb5",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "virtio_pci_modern_dev.ko",
+        "sha256": "1f3abc875662d5bc86f2f912b8c20a2ddbaae38ec9bfe218d42e6861d5c31a19",
+        "content_sha256": "88f01824ae2fd92a60c278f58bf4853adfcf1219d96a46bffdcd4803b7a61c8e",
+        "signature_sha256": "d705d1cf31dca02f56f1c744e5c9c09c20aa86e2d87e87136a4e3c295726d909",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "vmw_vsock_virtio_transport.ko",
+        "sha256": "7e1db3890f561e34d8382b07e9423f3ca0e89c715466f62d1c1309c8f19f0b03",
+        "content_sha256": "519039da13cebbb8084109faa6a339a6439f6e3340845d6f24e162873514aa80",
+        "signature_sha256": "1277e826602e852777ad2505dada64f2a6cc078c9897d2d5ca4b18030023a00a",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "wwan.ko",
+        "sha256": "016ca24f602bc0f7717101dd90966f847d76a15f041ad8f0e7b3aa8de3c45819",
+        "content_sha256": "d7f5c23dafba336ff60d36949657d11e036c5199c30bb8351961b367119be205",
+        "signature_sha256": "b6a1aa4bb0a6d058c385a803eb529f4c26b0300338b05cea50b8c0c24915171e",
+        "returncode": 0,
+        "verified": true
+      },
+      {
+        "name": "zsmalloc.ko",
+        "sha256": "73953a06ea4dd0daa5ca01b5a02d5466c06d1933634f19d95a86d3d552554500",
+        "content_sha256": "10c6ee31220853ef5d3259eea96a6e119f803d40d94be3130bf39fcb136883d3",
+        "signature_sha256": "45a09129692d11d06bacde2ae2cb14f1a3040374dd74d9ccc83522be3ed5bac0",
+        "returncode": 0,
+        "verified": true
+      }
+    ],
+    "kernel_signature_verifier_executed": false,
+    "limitations": [
+      "OpenSSL verification does not execute pinned kernel parser, algorithm availability, keyring initialization, revocation or runtime admission",
+      "Complete394 inventory remains subject to GPL/protection/CRC/namespace/vermagic/custom-loader/load-order/runtime gates"
+    ]
+  },
+  "independent_review": {
+    "admission_review_sha256": "3c2b922c7904d0fd4d1dc591c83a98b5bb6f950c236d228bf89b15af3be52c69",
+    "signature_review_sha256": "9aeb48cd3e742e249e1643894395aefc8deecfce4eb4feb2939ddd63d371b740",
+    "admission_review_passed": true,
+    "signature_review_passed": true,
+    "all_kernel_controls_passed": 62,
+    "controls_log_sha256": "a1f9814d809a6b99b32f798dc5f63e80dc93d190da5e44e25ff3fd1c35125d70",
+    "signature_negative_controls": [
+      "content tamper",
+      "signature tamper",
+      "wrong certificate",
+      "builtin matching certificate first plus unauthorized signer certificate second in PEM bundle",
+      "extra or missing signed inventory module",
+      "Image certificate framing/extent/boundary/map errors"
+    ]
+  },
+  "qualification": {
+    "offline_signature_subset": true,
+    "complete_stock_loader_constraints": false,
+    "kernel_signature_verifier_executed": false,
+    "custom_sukisu_loader": false,
+    "runtime_module_admission": false,
+    "device_boot": false
+  }
+}

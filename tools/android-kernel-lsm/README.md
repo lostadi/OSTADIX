@@ -144,6 +144,24 @@ conflicting module bytes fail. Run `module_abi.py compare` on the combined
 inventory. Directory selection and a complete load list do not establish
 bootloader selection, module admission or device boot compatibility.
 
+`module_admission.py` checks the original module bytes against the pinned
+kernel loader's GPL-only export and GKI symbol-protection rules. It supplements
+the CRC comparison with export classes, first-license selection, propagated
+proprietary taint and necessary signature conditions. Use the combined inventory,
+candidate build manifest/config/symbol tables, pinned kernel source files and
+the original module directories or boot images. A signature marker remains
+unknown authentication. Missing exports and conflicting protection requirements
+remain failures; custom SukiSU loading and actual load order are separate.
+
+`module_signatures.py` independently checks the complete signed subset of that
+inventory. Supply `--inventory`, `--candidate-build`, `--image`, `--system-map`,
+`--certificate`, `--module-dir` and a new `--output` file. It locates the exact
+public certificate as a DER entry within the candidate's builtin certificate
+list, then verifies each original module's detached signature using only that
+certificate. Additional certificates in an input PEM bundle cannot authorize
+another signer. The result is offline OpenSSL evidence; it does not execute
+the candidate kernel's verifier or qualify runtime module admission or boot.
+
 `btf_abi.py --original running-kernel.btf --candidate vmlinux --output result.json`
 uses `bpftool` to compare every original named BTF record and its recursively
 referenced types, including cyclic pointers, member offsets, sizes, function
