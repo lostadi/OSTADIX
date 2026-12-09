@@ -9,9 +9,13 @@ settings `ostadix_asoss_smart_reply_experiment` and
 `ostadix_asi_autofill_experiment`, respectively, to equal `enabled-v1`, in addition
 to the existing activation and compatibility gates.
 
-This is an explicitly activated libxposed API 102 experiment for the
-exact installed AS.OSS/AICore versions documented in
-`audits/pixel-ai-20260915/OSTADIX-AICORE-INTEGRATION.md`.
+This is an explicitly activated libxposed API 102 experiment. Exact admitted
+firmware, package versions, APK hashes and signers are listed together in
+[`ExtensionGate.java`](app/src/main/java/org/ostadix/aicore/extension/ExtensionGate.java).
+The CP3A.261005.005 profile adds Google 17.80.14 (301844507) and AICore
+26.11.12.4 RC04 (563233); it does not admit the separate ASI/AS.OSS experiments.
+The earlier CP2A profiles remain available. Historical AS.OSS/AICore findings
+are in `audits/pixel-ai-20260915/OSTADIX-AICORE-INTEGRATION.md`.
 
 It is not a supported Google plug-in. Its static scope contains the four exact
 hosts used by the experiment: `com.google.android.as.oss` for the AICore result
@@ -105,6 +109,13 @@ Build after the Android terminal artifacts exist:
 ```bash
 ./apps/aicore-ostadix-extension/build.sh
 ```
+
+The build runs six JVM regression suites, including identity mismatches and
+plain-input exclusions. The test sources also contain Android ART probes for
+the exact installed Google/AICore reflection contracts and stock coroutine
+cancellation behavior. These probes do not dispatch assistant requests or load
+a model; native generation and the full assistant route need separate device
+checks with the original model assets available.
 
 The build does not install the APK or alter Vector configuration. The local ASI
 provider 12 path is proven on-device through the caller's framework callback;

@@ -30,19 +30,22 @@ final class GeminiRouteObservation {
         if (selected == null || !selected.matches("[0-9a-f]{64}")) { return handles; }
         ClassLoader loader = context.getClassLoader();
         try {
-            add(module, context, loader, handles, "atma", "a", 1, null,
+            if (!GeminiHostSymbols.december()) {
+                add(module, context, loader, handles, "atma", "a", 1, null,
                     "com.google.android.apps.search.assistant.surfaces.voice.robin.data.ChatControllerId",
                     "auja", "asgm");
-            add(module, context, loader, handles, "asws", "b", 0, "c", "auja", "asgm");
-            add(module, context, loader, handles, "ayko", "b", 0, "a", "auja", "asgm");
-            add(module, context, loader, handles, "ayld", "b", 0, "b", "auja", "asgm");
-            add(module, context, loader, handles, "ayiz", "b", -1, null, "aygj", "ayij");
-            for (String method : new String[] {"c", "d", "e"}) {
-                add(module, context, loader, handles, "asuo", method, 0, "b",
+                add(module, context, loader, handles, "asws", "b", 0, "c", "auja", "asgm");
+                add(module, context, loader, handles, "ayko", "b", 0, "a", "auja", "asgm");
+                add(module, context, loader, handles, "ayld", "b", 0, "b", "auja", "asgm");
+                add(module, context, loader, handles, "ayiz", "b", -1, null, "aygj", "ayij");
+                for (String method : new String[] {"c", "d", "e"}) {
+                    add(module, context, loader, handles, "asuo", method, 0, "b",
                         "auja", "asew", "aygx", "asgm", "audl", "boolean", "boolean", "hdkj");
+                }
             }
-            add(module, context, loader, handles, "asvw", "c", 1, "c",
-                    "audl", "auja", "asgm", "asfw", "aygx", "asff", "ataa", "hdne", "hdkj");
+            // December exposes only these two independently reviewed observation seams.
+            add(module, context, loader, handles, "asvw", GeminiHostSymbols.sideMethod(), 1, "c",
+                    GeminiHostSymbols.sideParameters());
             add(module, context, loader, handles, "asue", "invoke", -2, null,
                     "java.lang.Object", "java.lang.Object");
             Log.i(TAG, "event=observer_installed hooks=" + handles.size()
@@ -98,7 +101,7 @@ final class GeminiRouteObservation {
             Object input;
             String queryClass = "none";
             if (inputIndex == -2) {
-                input = field(receiver, "f");
+                input = field(receiver, GeminiHostSymbols.callbackInputField());
                 store = field(field(receiver, "c"), "b");
                 queryClass = "asue";
             } else if (inputIndex < 0) {
@@ -148,13 +151,15 @@ final class GeminiRouteObservation {
 
     private static String state(Object store) throws ReflectiveOperationException {
         if (store == null) { return " state=unobserved"; }
-        Object flow = field(store, "n");
+        Object flow = field(store, GeminiHostSymbols.december() ? "A" : "n");
         Method get = flow.getClass().getMethod("b");
         get.setAccessible(true);
         Object snapshot = get.invoke(flow);
         return " complete_turns=" + ((List<?>) field(snapshot, "c")).size()
                 + " pending=" + (field(snapshot, "d") != null)
-                + " conversation_state=" + field(snapshot, "f");
+                + (GeminiHostSymbols.december()
+                        ? " personal_context_disabled=" : " conversation_state=")
+                + field(snapshot, "f");
     }
 
     private static Object field(Object object, String name) throws ReflectiveOperationException {

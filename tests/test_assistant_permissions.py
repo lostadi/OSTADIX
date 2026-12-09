@@ -80,6 +80,26 @@ class AssistantPermissionTests(unittest.TestCase):
         without_call = source.split('||')[0]
         self.assertEqual(len(doctor.allowed_package_identities(without_call)['gsa']), 1)
 
+    def test_current_gate_binds_package_identity_to_reviewed_firmware(self):
+        gate = doctor.EXTENSION / 'app/src/main/java/org/ostadix/aicore/extension/ExtensionGate.java'
+        identities = doctor.allowed_package_identities(gate.read_text())
+        self.assertEqual(sum(map(len, identities.values())), 8)
+        current = 'google/blazer/blazer:17/CP3A.261005.005/16271449:user/release-keys'
+        approved = [(package, identity) for package, profiles in identities.items()
+                    for identity in profiles if identity.get('firmware') == current]
+        self.assertEqual({package for package, _ in approved}, {
+            'com.google.android.googlequicksearchbox', 'com.google.android.aicore'})
+        for package, identity in approved:
+            with self.subTest(package=package):
+                snapshot = {key: identity[key] for key in ('version_code', 'version_name')}
+                args = (snapshot, identity['apk_sha256'], [identity['signer_sha256']],
+                        identities[package])
+                self.assertTrue(doctor.identity_matches(*args, firmware=current))
+                self.assertFalse(doctor.identity_matches(*args))
+                self.assertFalse(doctor.identity_matches(*args, firmware=current + 'x'))
+                wrong_version = dict(snapshot, version_code=snapshot['version_code'] + 1)
+                self.assertFalse(doctor.identity_matches(wrong_version, *args[1:], firmware=current))
+
     def test_active_package_permissions_exclude_hidden_backup(self):
         dump = '''Packages:
   Package [example]:

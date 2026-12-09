@@ -4,10 +4,11 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Reviewed names for the two APKs accepted by ExtensionGate, never a best-effort fallback. */
+/** Exact APK-specific names; unknown versions and unmapped symbols fail closed. */
 final class GeminiHostSymbols {
     private static volatile long version;
     private static final Map<String, String> CURRENT;
+    private static final Map<String, String> DECEMBER;
     static {
         Map<String, String> names = new HashMap<>();
         String[][] pairs = {
@@ -25,10 +26,24 @@ final class GeminiHostSymbols {
         };
         for (String[] pair : pairs) { names.put(pair[0], pair[1]); }
         CURRENT = Collections.unmodifiableMap(names);
+        Map<String, String> december = new HashMap<>();
+        String[][] decemberPairs = {
+            {"asew", "anxe"}, {"asff", "anxo"}, {"asfw", "anyo"}, {"asgm", "anzm"},
+            {"asue", "aovw"}, {"asuo", "aowg"}, {"asvw", "aoxs"},
+            {"ataa", "apcx"}, {"audl", "arbd"}, {"auja", "arhl"}, {"aygx", "axff"},
+            {"gaik", "gwan"}, {"goqd", "hkow"}, {"vko", "wqp"},
+            {"hdhg", "hyzy"}, {"hdhs", "hyzw"}, {"hdkj", "hzcu"}, {"hdkl", "hzcw"},
+            {"hdko", "hzcz"}, {"hdkp", "hzda"}, {"hdkt", "hzde"}, {"hdne", "hzfp"},
+            {"hdvj", "hzny"}, {"hdwb", "hzoq"}, {"hdwc", "hzor"}, {"hdwf", "hzou"},
+            {"hdzk", "hzsd"}, {"hdzo", "hzsh"}, {"hdzp", "hzsi"}, {"hdzx", "hzsq"},
+            {"heab", "hzsu"}, {"heac", "hzsv"}
+        };
+        for (String[] pair : decemberPairs) { december.put(pair[0], pair[1]); }
+        DECEMBER = Collections.unmodifiableMap(december);
     }
 
     static void configure(long code) {
-        if (code != 301803623L && code != 301806951L) {
+        if (code != 301803623L && code != 301806951L && code != 301844507L) {
             throw new IllegalStateException("Unsupported Google app version: " + code);
         }
         version = code;
@@ -39,9 +54,25 @@ final class GeminiHostSymbols {
         return version == 301806951L;
     }
 
+    static boolean december() {
+        if (version == 0) { throw new IllegalStateException("Google app symbols not configured"); }
+        return version == 301844507L;
+    }
+
+    static String callbackInputField() { return december() ? "d" : "f"; }
+
+    static String sideMethod() { return december() ? "B" : "c"; }
+
+    static String[] sideParameters() {
+        return december()
+                ? new String[]{"audl", "auja", "asgm", "asfw", "aygx", "asff", "ataa", "boolean", "hdne", "hdkj"}
+                : new String[]{"audl", "auja", "asgm", "asfw", "aygx", "asff", "ataa", "hdne", "hdkj"};
+    }
+
     static String name(String original) {
-        if (!current() || original.indexOf('.') >= 0) { return original; }
-        String mapped = CURRENT.get(original);
+        if (original.indexOf('.') >= 0) { return original; }
+        if (!december() && !current()) { return original; }
+        String mapped = (december() ? DECEMBER : CURRENT).get(original);
         if (mapped == null) { throw new IllegalArgumentException("Unreviewed Google app symbol: " + original); }
         return mapped;
     }

@@ -7,11 +7,17 @@ import java.util.UUID;
 
 /** Read-only app_process probe against the installed Google APK, without installing hooks. */
 public final class GeminiReflectiveContractProbe {
-    public static void main(String[] args) throws Throwable {
+    public static void main(String[] args) {
+        try { run(args); } catch (Throwable failure) { failure.printStackTrace(); System.exit(1); }
+    }
+
+    private static void run(String[] args) throws Throwable {
         ClassLoader loader = GeminiReflectiveContractProbe.class.getClassLoader();
         // This test deliberately selects the exact APK under compatibility investigation.
-        GeminiHostSymbols.configure(301806951L);
+        GeminiHostSymbols.configure(args.length == 0 ? 301806951L : Long.parseLong(args[0]));
+        System.out.println("START Google production contract " + (args.length == 0 ? "301806951" : args[0]));
         GeminiLocalResponse.type(loader, "hdkj");
+        System.out.println("PASS continuation class lookup");
         String[] samples = {"actual local result", "Unicode \ud83d\ude80 / \u0646\u062a\u06cc\u062c\u06c1\nsecond line", "\"quotes\" \\ slash <>&"};
         for (int i = 0; i < samples.length; i++) {
             GeminiLocalResponse.text(loader, "ostadix-read-only-contract-" + i, samples[i]);
@@ -25,14 +31,16 @@ public final class GeminiReflectiveContractProbe {
                 "com.google.android.appfunctions.AppFunctionMetadata"), "schema metadata type");
         System.out.println("PASS production AppFunctions schema constructor and metadata type");
 
-        String[] names = {"audl", "auja", "asgm", "asfw", "aygx", "asff", "ataa", "hdne", "hdkj"};
+        String[] names = GeminiHostSymbols.sideParameters();
         Class<?>[] parameters = new Class<?>[names.length];
-        for (int i = 0; i < names.length; i++) { parameters[i] = GeminiLocalResponse.type(loader, names[i]); }
+        for (int i = 0; i < names.length; i++) {
+            parameters[i] = "boolean".equals(names[i]) ? boolean.class : GeminiLocalResponse.type(loader, names[i]);
+        }
         Class<?> sideOwner = GeminiLocalResponse.type(loader, "asvw");
-        Method side = sideOwner.getDeclaredMethod("c", parameters);
+        Method side = sideOwner.getDeclaredMethod(GeminiHostSymbols.sideMethod(), parameters);
         Class<?> callback = GeminiLocalResponse.type(loader, "asue");
         callback.getDeclaredMethod("invoke", Object.class, Object.class);
-        require(callback.getDeclaredField("f").getType() == parameters[1], "callback captured input type");
+        require(callback.getDeclaredField(GeminiHostSymbols.callbackInputField()).getType() == parameters[1], "callback captured input type");
         require(parameters[1].getDeclaredField("a").getType() == String.class, "input text field type");
         Class<?> store = sideOwner.getDeclaredField("c").getType();
         Class<?> controller = store.getDeclaredField("a").getType();
@@ -51,9 +59,10 @@ public final class GeminiReflectiveContractProbe {
         Object closedStream = GeminiLocalResponse.call(emptyStream, null, loader);
         require(GeminiLocalResponse.type(loader, "heab").isInstance(closedStream), "closed stream Flow type");
         Class<?> sideStream = GeminiLocalResponse.type(loader, "asfw");
-        require(sideStream.getMethod("l").getReturnType().isInstance(closedStream), "audio stream type");
-        require(sideStream.getMethod("m").getReturnType().isInstance(closedStream), "operation stream type");
-        sideStream.getMethod("n");
+        require(sideStream.getMethod(GeminiHostSymbols.december() ? "q" : "l").getReturnType().isInstance(closedStream), "audio stream type");
+        require(sideStream.getMethod(GeminiHostSymbols.december() ? "p" : "m").getReturnType().isInstance(closedStream), "operation stream type");
+        sideStream.getMethod(GeminiHostSymbols.december() ? "r" : "n");
+        if (GeminiHostSymbols.december()) { sideStream.getMethod("s"); }
         System.out.println("PASS production empty side-stream construction/close and interface return types");
         System.out.println("PASS reflective compatibility only; no hooks, model requests or Ostadix execution dispatched");
     }

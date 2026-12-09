@@ -64,58 +64,107 @@ final class ExtensionGate {
             "711714ac6df264bf5d319358f9dc8bae867f8a89ee13e7fc5d0e4d3df2611ff9";
     private static final String EXPECTED_GSA_SIGNER =
             "7ce83c1b71f3d572fed04c8d40c5cb10ff75e6d87d9df6fbd53f0468c2905053";
+    private static final String CURRENT_FINGERPRINT =
+            "google/blazer/blazer:17/CP3A.261005.005/16271449:user/release-keys";
+    private static final long CURRENT_AICORE_CODE = 563233L;
+    private static final String CURRENT_AICORE_NAME =
+            "26.11.12.4.release.prod_aicore_20261112.00_RC04";
+    private static final String CURRENT_AICORE_APK =
+            "fd94b61c92966a84e67d8ba8d22b67068331c625c999f2d0d02c9ea6671fd63b";
+    private static final long CURRENT_GSA_CODE = 301844507L;
+    private static final String CURRENT_GSA_NAME = "17.80.14.sa.arm64";
+    private static final String CURRENT_GSA_APK =
+            "b97a35a108969624f8be8132195731458641f74bd6200f4b80ca3b3b9fa148c5";
     private static final String ACTIVATION_SETTING = "ostadix_aicore_extension_token";
     private static final String ACTIVATION_TOKEN = EXPECTED_FINGERPRINT
             + ":asoss-smart-reply-result-v1:" + EXPECTED_ASOSS_APK;
     static final String SMART_REPLY_EXPERIMENT_SETTING = "ostadix_asoss_smart_reply_experiment";
     static final String ASI_AUTOFILL_EXPERIMENT_SETTING = "ostadix_asi_autofill_experiment";
 
+    private static final class ReviewedPackage {
+        final String firmware, name, versionName, apk, signer;
+        final long code;
+        ReviewedPackage(String firmware, String name, long code, String versionName,
+                String apk, String signer) {
+            this.firmware = firmware;
+            this.name = name;
+            this.code = code;
+            this.versionName = versionName;
+            this.apk = apk;
+            this.signer = signer;
+        }
+    }
+
+    // Bind package identities to the firmware actually reviewed with them. The
+    // current port adds only Google and AICore, not the separate ASI/AS.OSS experiments.
+    private static final ReviewedPackage[] REVIEWED_PACKAGES = {
+        new ReviewedPackage(EXPECTED_FINGERPRINT, AICORE_PACKAGE, EXPECTED_AICORE_CODE,
+                EXPECTED_AICORE_NAME, EXPECTED_AICORE_APK, EXPECTED_AICORE_SIGNER),
+        new ReviewedPackage(EXPECTED_FINGERPRINT, AICORE_PACKAGE, REVIEWED_AICORE_RC13_CODE,
+                REVIEWED_AICORE_RC13_NAME, REVIEWED_AICORE_RC13_APK, EXPECTED_AICORE_SIGNER),
+        new ReviewedPackage(EXPECTED_FINGERPRINT, ASOSS_PACKAGE, EXPECTED_ASOSS_CODE,
+                EXPECTED_ASOSS_NAME, EXPECTED_ASOSS_APK, EXPECTED_ASOSS_SIGNER),
+        new ReviewedPackage(EXPECTED_FINGERPRINT, ASI_PACKAGE, EXPECTED_ASI_CODE,
+                EXPECTED_ASI_NAME, EXPECTED_ASI_APK, EXPECTED_ASI_SIGNER),
+        new ReviewedPackage(EXPECTED_FINGERPRINT, GSA_PACKAGE, EXPECTED_GSA_CODE,
+                EXPECTED_GSA_NAME, EXPECTED_GSA_APK, EXPECTED_GSA_SIGNER),
+        new ReviewedPackage(EXPECTED_FINGERPRINT, GSA_PACKAGE, REVIEWED_GSA_CODE,
+                REVIEWED_GSA_NAME, REVIEWED_GSA_APK, EXPECTED_GSA_SIGNER),
+        new ReviewedPackage(CURRENT_FINGERPRINT, AICORE_PACKAGE, CURRENT_AICORE_CODE,
+                CURRENT_AICORE_NAME, CURRENT_AICORE_APK, EXPECTED_AICORE_SIGNER),
+        new ReviewedPackage(CURRENT_FINGERPRINT, GSA_PACKAGE, CURRENT_GSA_CODE,
+                CURRENT_GSA_NAME, CURRENT_GSA_APK, EXPECTED_GSA_SIGNER)
+    };
+
     private ExtensionGate() {}
 
     static boolean matchesEarlyProcess(String processName, String framework, int apiVersion) {
-        return Build.VERSION.SDK_INT == 37
-                && EXPECTED_FINGERPRINT.equals(Build.FINGERPRINT)
-                && (ASOSS_PROCESS.equals(processName) || ASI_PROCESS.equals(processName)
-                        || GSA_PROCESS.equals(processName) || AICORE_PACKAGE.equals(processName))
-                && EXPECTED_FRAMEWORK.equals(framework)
-                && apiVersion == 102;
+        return matchesEarlyProcess(Build.VERSION.SDK_INT, Build.FINGERPRINT,
+                processName, framework, apiVersion);
+    }
+
+    static boolean matchesEarlyProcess(int sdk, String firmware, String processName,
+            String framework, int apiVersion) {
+        boolean host = GSA_PROCESS.equals(processName) || AICORE_PACKAGE.equals(processName);
+        boolean reviewed = CURRENT_FINGERPRINT.equals(firmware) && host
+                || EXPECTED_FINGERPRINT.equals(firmware)
+                    && (host || ASOSS_PROCESS.equals(processName) || ASI_PROCESS.equals(processName));
+        return sdk == 37 && reviewed && EXPECTED_FRAMEWORK.equals(framework) && apiVersion == 102;
     }
 
     static boolean acceptsInstalledPackages(Context context) {
-        if (context == null) {
-            return false;
+        if (context == null) { return false; }
+        String host = context.getPackageName();
+        if (ASOSS_PACKAGE.equals(host)) {
+            return packageMatches(context, host) && aicorePackageMatches(context);
         }
-        boolean hostMatches;
-        if (AICORE_PACKAGE.equals(context.getPackageName())) {
-            hostMatches = aicorePackageMatches(context);
-        } else if (ASOSS_PACKAGE.equals(context.getPackageName())) {
-            hostMatches = packageMatches(context, ASOSS_PACKAGE, EXPECTED_ASOSS_CODE,
-                        EXPECTED_ASOSS_NAME, EXPECTED_ASOSS_APK, EXPECTED_ASOSS_SIGNER)
-                    && aicorePackageMatches(context);
-        } else if (ASI_PACKAGE.equals(context.getPackageName())) {
-            hostMatches = packageMatches(context, ASI_PACKAGE, EXPECTED_ASI_CODE,
-                    EXPECTED_ASI_NAME, EXPECTED_ASI_APK, EXPECTED_ASI_SIGNER);
-        } else if (GSA_PACKAGE.equals(context.getPackageName())) {
-            hostMatches = gsaMatches(context);
-        } else {
-            hostMatches = false;
-        }
-        return hostMatches;
+        return (AICORE_PACKAGE.equals(host) || ASI_PACKAGE.equals(host) || GSA_PACKAGE.equals(host))
+                && packageMatches(context, host);
     }
 
     private static boolean aicorePackageMatches(Context context) {
-        return packageMatches(context, AICORE_PACKAGE, EXPECTED_AICORE_CODE,
-                EXPECTED_AICORE_NAME, EXPECTED_AICORE_APK, EXPECTED_AICORE_SIGNER)
-                || packageMatches(context, AICORE_PACKAGE, REVIEWED_AICORE_RC13_CODE,
-                        REVIEWED_AICORE_RC13_NAME, REVIEWED_AICORE_RC13_APK,
-                        EXPECTED_AICORE_SIGNER);
+        return packageMatches(context, AICORE_PACKAGE);
     }
 
     private static boolean gsaMatches(Context context) {
-        return packageMatches(context, GSA_PACKAGE, EXPECTED_GSA_CODE,
-                EXPECTED_GSA_NAME, EXPECTED_GSA_APK, EXPECTED_GSA_SIGNER)
-                || packageMatches(context, GSA_PACKAGE, REVIEWED_GSA_CODE,
-                REVIEWED_GSA_NAME, REVIEWED_GSA_APK, EXPECTED_GSA_SIGNER);
+        return packageMatches(context, GSA_PACKAGE);
+    }
+
+    private static ReviewedPackage reviewedPackage(String firmware, String name,
+            long code, String versionName) {
+        for (ReviewedPackage expected : REVIEWED_PACKAGES) {
+            if (expected.firmware.equals(firmware) && expected.name.equals(name)
+                    && expected.code == code && expected.versionName.equals(versionName)) {
+                return expected;
+            }
+        }
+        return null;
+    }
+
+    static boolean acceptsPackageIdentity(String firmware, String name, long code,
+            String versionName, String apk, String signer) {
+        ReviewedPackage expected = reviewedPackage(firmware, name, code, versionName);
+        return expected != null && expected.apk.equals(apk) && expected.signer.equals(signer);
     }
 
     static boolean acceptsGsaCaller(Context context, int uid, String packageName) {
@@ -199,23 +248,22 @@ final class ExtensionGate {
         }
     }
 
-    private static boolean packageMatches(Context context, String packageName, long code,
-            String name, String apkSha256, String signerSha256) {
+    private static boolean packageMatches(Context context, String packageName) {
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(
                     packageName, PackageManager.GET_SIGNING_CERTIFICATES);
-            if (info.getLongVersionCode() != code || !name.equals(info.versionName)
-                    || info.signingInfo == null) {
-                return false;
-            }
+            ReviewedPackage expected = reviewedPackage(Build.FINGERPRINT, packageName,
+                    info.getLongVersionCode(), info.versionName);
+            if (expected == null || info.signingInfo == null) { return false; }
             Signature[] signers = info.signingInfo.getApkContentsSigners();
-            if (signers == null || signers.length != 1
-                    || !signerSha256.equals(sha256(signers[0].toByteArray()))) {
-                return false;
-            }
+            if (signers == null || signers.length != 1) { return false; }
+            String signer = sha256(signers[0].toByteArray());
+            if (!expected.signer.equals(signer)) { return false; }
             ApplicationInfo application = info.applicationInfo;
             return application != null && application.sourceDir != null
-                    && apkSha256.equals(sha256(new File(application.sourceDir)));
+                    && acceptsPackageIdentity(Build.FINGERPRINT, packageName,
+                            info.getLongVersionCode(), info.versionName,
+                            sha256(new File(application.sourceDir)), signer);
         } catch (Throwable error) {
             rethrowIfVmFatal(error);
             return false;

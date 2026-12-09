@@ -97,12 +97,21 @@ def allowed_package_identities(source):
         identities.setdefault(constants[package], []).append({
             'version_code': constants[code], 'version_name': constants[name],
             'apk_sha256': constants[apk], 'signer_sha256': constants[signer]})
+    for firmware, package, code, name, apk, signer in re.findall(
+            r'new ReviewedPackage\(\s*([A-Z_0-9]+)\s*,\s*([A-Z_0-9]+)\s*,'
+            r'\s*([A-Z_0-9]+)\s*,\s*([A-Z_0-9]+)\s*,\s*([A-Z_0-9]+)\s*,'
+            r'\s*([A-Z_0-9]+)\s*\)', source):
+        identities.setdefault(constants[package], []).append({
+            'firmware': constants[firmware], 'version_code': constants[code],
+            'version_name': constants[name], 'apk_sha256': constants[apk],
+            'signer_sha256': constants[signer]})
     return identities
 
 
-def identity_matches(snapshot, apk_digest, signers, allowed):
+def identity_matches(snapshot, apk_digest, signers, allowed, firmware=None):
     return len(signers) == 1 and any(
-        snapshot['version_code'] == identity['version_code']
+        ('firmware' not in identity or firmware == identity['firmware'])
+        and snapshot['version_code'] == identity['version_code']
         and snapshot['version_name'] == identity['version_name']
         and apk_digest == identity['apk_sha256']
         and signers[0] == identity['signer_sha256'] for identity in allowed)
@@ -201,6 +210,7 @@ def inspect(probe_transport=False):
         gate = EXTENSION / 'app/src/main/java/org/ostadix/aicore/extension/ExtensionGate.java'
         identities = allowed_package_identities(gate.read_text())
         sdk = int(command('/system/bin/getprop', 'ro.build.version.sdk'))
+        firmware = command('/system/bin/getprop', 'ro.build.fingerprint')
         for package in ('com.google.android.googlequicksearchbox', 'com.google.android.aicore'):
             paths = command('/system/bin/pm', 'path', package).splitlines()
             base = next(Path(line.removeprefix('package:')) for line in paths
@@ -210,7 +220,7 @@ def inspect(probe_transport=False):
             signatures = command('apksigner', 'verify', '--print-certs', str(base))
             signers = signers_for_sdk(signatures, sdk)
             check(package + ':source_reviewed_identity', identity_matches(packages[package],
-                  digest, signers, identities.get(package, [])), apk_sha256=digest)
+                  digest, signers, identities.get(package, []), firmware), apk_sha256=digest)
         module_path = command('/system/bin/pm', 'path', 'org.ostadix.aicore.extension')
         configured_root = json.loads(CONFIG.read_text()).get('root')
         if not runtime_root_matches(configured_root):

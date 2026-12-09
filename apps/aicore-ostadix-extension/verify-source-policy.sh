@@ -43,4 +43,16 @@ for expected in \
     }
 done
 
-echo 'source_policy_match=true fields=22'
+for expected in \
+        'google/blazer/blazer:17/CP3A.261005.005/16271449:user/release-keys' \
+        '563233L' '26.11.12.4.release.prod_aicore_20261112.00_RC04' \
+        'fd94b61c92966a84e67d8ba8d22b67068331c625c999f2d0d02c9ea6671fd63b' \
+        '301844507L' '17.80.14.sa.arm64' \
+        'b97a35a108969624f8be8132195731458641f74bd6200f4b80ca3b3b9fa148c5'; do
+    grep -Fq "$expected" "$GATE" || {
+        echo "source_policy_match=false missing_current=$expected"
+        exit 3
+    }
+done
+
+echo 'source_policy_match=true fields=29'
