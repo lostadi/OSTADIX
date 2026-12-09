@@ -16,3 +16,6 @@ tools/termux-npu-lifecycle/lifecycle.patch -whitespace -text
 tools/termux-npu-lifecycle/baseline/** -text
 # Published helper hashes cover exact bytes, including original third-party notices.
 apps/termux-npu-helper/** -text
+# GNU source preparation binds exact helper bytes and upstream diff context.
+tools/ocore-runtime/gnu-providers/** -text
+tools/ocore-runtime/gnu-providers/glibc-2.41-clang.patch -whitespace
