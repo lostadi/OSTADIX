@@ -35,6 +35,91 @@ def info(path: Path) -> dict:
             "sha256": hashlib.sha256(content).hexdigest()}
 
 
+def parse_diagnostics(stderr: str, stop_line: str, directory: Path,
+                      makefiles: list[dict]) -> list[dict]:
+    """Bind the supported GNU make diagnostics to the actual parsed closure.
+
+    Keep occurrence order: one target may be overridden several times.  These
+    are parse diagnostics, not permission to execute either recipe.  Dynamic
+    recipe origins (for example eval or a custom recipe prefix) are unsupported;
+    source-stored tab-prefixed recipes give us an independent origin check.
+    This does not sandbox makefiles or authenticate arbitrary parse-time shell
+    output: the selected makefiles and their shell effects remain trusted inputs.
+    """
+    lines = stderr.splitlines()
+    if not lines or lines[-1] != stop_line or lines.count(stop_line) != 1:
+        raise ValueError("make diagnostics do not end at exactly one deliberate parse stop")
+    parsed = {record["path"]: record for record in makefiles}
+
+    def rule_origin(text: bytes) -> bool:
+        # A colon inside a variable/function expansion is not a rule separator
+        # (in particular, $(warning ...) must not impersonate this diagnostic).
+        closing = []
+        for index, char in enumerate(text):
+            if index and text[index - 1:index] == b"$" and char in (40, 123):
+                closing.append(41 if char == 40 else 125)
+            elif closing and char == (40 if closing[-1] == 41 else 123):
+                closing.append(closing[-1])
+            elif closing and char == closing[-1]:
+                closing.pop()
+            elif not closing and char == 35:
+                return False
+            elif not closing and char == 61:
+                return False
+            elif not closing and char == 58:
+                return not text[index:].lstrip(b":").startswith(b"=")
+        return False
+
+    def origin(path: str, number: str, recipe: bool) -> dict:
+        resolved = str((directory / path).resolve())
+        if resolved not in parsed:
+            raise ValueError("make diagnostic origin was not parsed: " + path)
+        content = Path(resolved).read_bytes()
+        if hashlib.sha256(content).hexdigest() != parsed[resolved]["sha256"]:
+            raise ValueError("makefile bytes changed while binding diagnostics: " + path)
+        source_lines = content.splitlines()
+        line = int(number)
+        if line < 1 or line > len(source_lines):
+            raise ValueError("make diagnostic origin line is out of range: " + path)
+        text = source_lines[line - 1]
+        if recipe and not text.startswith(b"\t"):
+            raise ValueError("make recipe diagnostic has no source-stored recipe origin: " + path)
+        if not recipe and (text.startswith((b"\t", b"#")) or not rule_origin(text)):
+            raise ValueError("make duplicate-target diagnostic has no source-stored rule origin: " + path)
+        return {"reported_path": path, "path": resolved, "line": line,
+                "source_line_sha256": hashlib.sha256(text).hexdigest()}
+
+    recipe_pattern = re.compile(
+        r"([^\n]+):([1-9][0-9]*): warning: (overriding recipe|ignoring old recipe) for target '([^'\n]+)'")
+    duplicate_pattern = re.compile(
+        r"([^\n]+):([1-9][0-9]*): target '([^'\n]+)' given more than once in the same rule")
+    diagnostics = []
+    index = 0
+    while index < len(lines) - 1:
+        raw = lines[index]
+        match = recipe_pattern.fullmatch(raw)
+        if match is not None:
+            path, number, kind, target = match.groups()
+            previous = recipe_pattern.fullmatch(lines[index + 1])
+            if (kind != "overriding recipe" or previous is None
+                    or previous[3] != "ignoring old recipe" or previous[4] != target):
+                raise ValueError("unpaired or mismatched make recipe diagnostic: " + raw)
+            diagnostics.append({"kind": "recipe_override", "target": target,
+                                "new": origin(path, number, True),
+                                "old": origin(previous[1], previous[2], True),
+                                "raw": lines[index:index + 2]})
+            index += 2
+            continue
+        match = duplicate_pattern.fullmatch(raw)
+        if match is None:
+            raise ValueError("unexpected make parse diagnostic: " + raw)
+        path, number, target = match.groups()
+        diagnostics.append({"kind": "duplicate_target", "target": target,
+                            "origin": origin(path, number, False), "raw": [raw]})
+        index += 1
+    return diagnostics
+
+
 def export(source: Path, build: Path, output: Path, make: str) -> dict:
     source, build = source.resolve(strict=True), build.resolve(strict=True)
     output = output.resolve()
@@ -72,13 +157,6 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
         if process.returncode != 2 or STOP not in process.stderr:
             raise ValueError("make graph did not reach its deliberate parse stop: " + name)
         stop_line = str(trailer) + ":" + str(len(trailer.read_text().splitlines())) + ": *** " + STOP + ".  Stop."
-        for line in process.stderr.splitlines():
-            # Existing glibc nptl tests repeat one target. This warning does not
-            # omit an included makefile; retain it verbatim. All other diagnostics
-            # (notably a missing required include) make the expansion incomplete.
-            if line != stop_line and re.fullmatch(
-                    r"[^\n]+:\d+: target '[^'\n]+' given more than once in the same rule", line) is None:
-                raise ValueError("unexpected make parse diagnostic: " + name + ": " + line)
         fields = {}
         for line in process.stdout.split("\n"):
             if line.startswith(PREFIX):
@@ -103,10 +181,12 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
                 raise ValueError("required make include was not parsed: " + name + ": " + path)
         if not attempts:
             raise ValueError("GNU make did not report its include attempts")
+        diagnostics = parse_diagnostics(process.stderr, stop_line, directory, files)
         return {"subdir": subdir, "argv": argv, "exit_code": process.returncode,
                 "intentional_parse_stop": True, "stdout": info(out), "stderr": info(err),
                 "environment_overrides": {"LC_ALL": "C", "removed": ["MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS"]},
-                "include_attempts": attempts, "makefiles": files, "fields": fields}
+                "include_attempts": attempts, "makefiles": files, "fields": fields,
+                "parse_diagnostics": diagnostics}
 
     root = query(None, "discovery")
     subdirs = root["fields"]["subdirs"].split()
@@ -128,8 +208,10 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
             raise ValueError("make graph changed between discovery and bound expansion: " + str(old["subdir"]))
         if old["include_attempts"] != new["include_attempts"]:
             raise ValueError("make include attempts changed during expansion")
-        if {item["path"] for item in new["makefiles"]} != {item["path"] for item in old["makefiles"]}:
-            raise ValueError("make include closure changed during expansion")
+        if old["parse_diagnostics"] != new["parse_diagnostics"]:
+            raise ValueError("make parse diagnostics changed during expansion")
+        if old["makefiles"] != new["makefiles"]:
+            raise ValueError("makefile bytes changed or include closure changed during expansion")
     if any(info(Path(path)) != identity for path, identity in before.items()):
         raise ValueError("makefile bytes changed during bound expansion")
     if info(Path(make)) != {key: value for key, value in tool.items() if key != "version"}:
@@ -140,7 +222,9 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
               "build": str(build), "helper": helper, "make": tool,
               "bound_makefiles": list(before.values()), "discovery_rows": discovery, "rows": rows,
               "make_expansion_complete": True, "unit_inventory_complete": False,
-              "limitations": ["Original make parse-time shell expressions run; their external inputs and effects are not an admitted source/build closure."],
+              "limitations": ["Original make parse-time shell expressions run; their external inputs and effects are not an admitted source/build closure.",
+                              "Supported recipe diagnostics require source-stored tab-prefixed recipe origins; dynamically synthesized origins and custom recipe prefixes are not admitted.",
+                              "Diagnostic origin binding is not authentication of arbitrary shell output from untrusted makefiles."],
               "required_next_steps": ["Resolve every source and generated assembly action.",
                                       "Bind every configured output variant to its original invocation.",
                                       "Check archive/link membership and explicit roles for all units."]}

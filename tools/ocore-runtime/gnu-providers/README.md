@@ -35,15 +35,22 @@ rechecked on completion or failure. Acquisitions and build/preparation commands
 respect the disk reserve; interruption retains partial files and exact logs.
 The expanded make graph is diagnostic evidence, not a complete unit inventory.
 
-`workflow.example.yml` is an inactive hosted ARM64 draft outside the workflow
+The exporter retains GNU Make recipe-override warning pairs in occurrence order,
+binds both origins to exact parsed makefile bytes and source lines, and compares
+the diagnostics across its discovery and bound passes. Missing required includes,
+unmatched warnings, unsupported origins, and changed inputs still fail. The
+original hosted failure and bounded regression results are recorded separately
+in `make-diagnostics.validation.json`; the full configured action inventory,
+including recursive dynamic-linker contexts, remains unfinished.
+
+`workflow.example.yml` is an inactive hosted ARM64 example outside the workflow
 dispatch directory. `hosted-image.lock.json` records the verified official
-container manifest/config selection; the container has not been executed in
-this work. The draft preserves raw bootstrap logs if package preparation fails,
-and archives all capture evidence on success or failure. It needs independent
-review and an actual hosted run before any execution claim. The reviewed
-manual workflow `.github/workflows/gnu-provider-capture.yml` runs the same
-recipe on a native hosted ARM64 builder and retains complete failed captures.
-It is a diagnostic continuation, not a provider qualification gate.
+container manifest/config selection. The reviewed manual workflow
+`.github/workflows/gnu-provider-capture.yml` has executed that container on a
+native hosted ARM64 builder. Its second run completed the original configure
+and Make build; source capture remained incomplete. Both workflow forms retain
+raw bootstrap logs and capture evidence on success or failure. This remains
+a diagnostic continuation, not a provider qualification gate.
 
 Portable preparation controls:
 
