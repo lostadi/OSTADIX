@@ -877,6 +877,7 @@ mod tests {
                 referenced_comdat_count: 0,
                 noalias_metadata_source: vec![],
                 noalias_metadata_graph_source: None,
+                debug_metadata_source: None,
                 refinements: vec![],
             },
         }

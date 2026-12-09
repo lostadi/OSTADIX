@@ -77,20 +77,28 @@ impl Aarch64ProtectionAttributes {
     /// LLVM non-leaf signing means spills-LR. Every current own AArch64 frame
     /// stores X30, so both non_leaf and all require authentication.
     pub fn signs_return(self) -> bool {
-        matches!(self.sign_return_address,
-            Some(Aarch64ReturnSigning::NonLeaf | Aarch64ReturnSigning::All))
+        matches!(
+            self.sign_return_address,
+            Some(Aarch64ReturnSigning::NonLeaf | Aarch64ReturnSigning::All)
+        )
     }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Aarch64ReturnSigning { None, NonLeaf, All }
+pub enum Aarch64ReturnSigning {
+    None,
+    NonLeaf,
+    All,
+}
 
 /// B-key and newer PC-diversified PAuth contracts remain unsupported. Unknown
 /// serialized variants fail decoding rather than silently selecting A-key.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
-pub enum Aarch64ReturnKey { AKey }
+pub enum Aarch64ReturnKey {
+    AKey,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -644,7 +652,82 @@ pub struct Provenance {
     /// Legacy packets omit this field and retain their exact old evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noalias_metadata_graph_source: Option<LlvmMetadataGraphSource>,
+    /// Parsed debugger provenance only. This does not promise native source
+    /// locations, variable expressions, or emitted debugger fidelity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debug_metadata_source: Option<LlvmDebugSource>,
     pub refinements: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugSource {
+    pub schema: String,
+    pub assignment_tracking: Option<bool>,
+    pub source_debug_fidelity: bool,
+    /// Complete source instruction/native-range maps, including declarations
+    /// and zero-range terminators. Record operands are not executable values.
+    pub functions: Vec<LlvmDebugFunction>,
+    /// IDs describe attached DIAssignID identities, not record-to-ID edges.
+    /// A valid debug assignment can have no surviving attached instruction.
+    pub assignment_id_count: usize,
+    pub assignment_attachments: Vec<LlvmDebugAttachment>,
+    pub records: Vec<LlvmDebugRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugFunction {
+    pub function: String,
+    pub blocks: Vec<LlvmDebugBlock>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugBlock {
+    pub block: BlockId,
+    pub instructions: Vec<LlvmDebugInstruction>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugInstruction {
+    pub instruction: usize,
+    pub instruction_count: usize,
+    pub opcode: u32,
+    pub intrinsic: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugSite {
+    pub function: String,
+    pub block: BlockId,
+    pub source_instruction: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugAttachment {
+    pub id: usize,
+    pub site: LlvmDebugSite,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LlvmDebugRecordKind {
+    Label,
+    Declare,
+    Value,
+    Assign,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugRecord {
+    pub kind: LlvmDebugRecordKind,
+    pub site: LlvmDebugSite,
+    pub ordinal: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

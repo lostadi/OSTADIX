@@ -447,6 +447,19 @@ Clang assembles O-core's emitted assembly; it does not generate imported
 implementation machine code. The importer worker is embedded in `ocorec` and
 requires Python 3 on the build machine, independently of any compiled engine.
 
+The importer accepts parser-normalized assignment-tracking debug metadata as
+nonexecuting provenance. It retains typed `DIAssignID` attachment identities,
+ordered debug-record kinds and source instruction anchors, with complete maps
+to native IR instruction ranges. Assignment records do not execute stores.
+The independent verifier checks their ownership, ordering and ranges. A separate
+bitcode audit rejects `dbg_declare_value` before the pinned LLVM 22 C API can
+misidentify it as an assignment record. Parser warnings and errors reject.
+The parser can silently omit raw wrong-kind `DIAssignID` forward references;
+the raw input hash and explicit normalization note retain that limitation.
+Source debugger fidelity, variable expressions and record-to-assignment-ID
+edges remain unqualified. This change preserves executable IR and does not
+complete any runtime/provider inventory.
+
 The current ISA profile implements every scalar integer width 1 through 64,
 ordinary pointers, fixed integer/pointer C and LLVM `fastcc` calls with scalar
 or aggregate values, including indirect and stack-passed calls,

@@ -246,6 +246,7 @@ def _failure_srcloc_collect(a, data, primary_error, verified, diagnostics):
         diagnostics["diagnostic_parse_status"] = "accepted"
         stage = "diagnostic_pre_verifier_safety"
         preflight_scoped_alias_metadata(a, context, module)
+        preflight_debug_assignment_metadata(a, context, module)
         message = P()
         stage = "diagnostic_verify"
         diagnostics["diagnostic_verification_status"] = "attempted"
@@ -352,6 +353,8 @@ class LLVM:
         bindings = {
             "LLVMGetVersion": (None, [C.POINTER(U)] * 3),
             "LLVMContextCreate": (P, []), "LLVMContextDispose": (None, [P]),
+            "LLVMContextSetDiagnosticHandler": (None, [P, P, P]),
+            "LLVMGetDiagInfoSeverity": (U, [P]), "LLVMGetDiagInfoDescription": (P, [P]),
             "LLVMCreateMemoryBufferWithMemoryRangeCopy": (P, [C.c_char_p, S, C.c_char_p]),
             "LLVMDisposeMemoryBuffer": (None, [P]),
             "LLVMWriteBitcodeToMemoryBuffer": (P, [P]),
@@ -420,6 +423,8 @@ class LLVM:
             "LLVMGetFirstInstruction": (P, [P]), "LLVMGetNextInstruction": (P, [P]),
             "LLVMGetBasicBlockTerminator": (P, [P]), "LLVMGetInstructionOpcode": (B, [P]),
             "LLVMGetInstructionParent": (P, [P]),
+            "LLVMGetFirstDbgRecord": (P, [P]), "LLVMGetNextDbgRecord": (P, [P]),
+            "LLVMDbgRecordGetKind": (U, [P]),
             "LLVMGetNumOperands": (B, [P]), "LLVMGetOperand": (P, [P, U]),
             "LLVMConstIntGetZExtValue": (Q, [P]), "LLVMGetConstOpcode": (B, [P]),
             "LLVMIsNull": (B, [P]),
@@ -614,7 +619,14 @@ class Importer:
         self.aarch64_module_protection = {}
         self.aarch64_function_protection = []
         self.aarch64_call_protection = []
-        self.types, self.type_ids, self.refinements = [], {}, set()
+        self.debug_assignment_tracking = None
+        self.debug_assignment_ids = {}
+        self.debug_attachments = []
+        self.debug_records = []
+        self.debug_functions = []
+        self.debug_record_codes = None
+        self.types, self.type_ids, self.refinements = [], {}, {
+            "Debug contracts bind parser-normalized LLVM22.1.6 IR, not raw attachment fidelity: LLParser parseInstructionMetadata stages DIAssignID forward references and parseStandaloneMetadata installs them only for typed DIAssignID; a non-DIAssignID raw forward reference may be silently omitted by LLVM before the C API boundary. Original input_sha256 binds all raw bytes; source debugger and raw attachment fidelity are unqualified. Parser source rust-lang/llvm-project dcc3606807c989700e0ac1cac18c31741bcd40d9 llvm/lib/AsmParser/LLParser.cpp#L1032 (https://github.com/rust-lang/llvm-project/blob/dcc3606807c989700e0ac1cac18c31741bcd40d9/llvm/lib/AsmParser/LLParser.cpp#L1032). Parser warning/error diagnostics reject instead of admitting stripped invalid debug info."}
         self.values, self.block_ids, self.next_id = {}, {}, 0
         self.instruction_positions = {}
         self.source_sites = {}
@@ -655,6 +667,7 @@ class Importer:
         self.callees_metadata_kind = api.GetMDKindIDInContext(context, b"callees", 7)
         self.srcloc_metadata_kind = api.GetMDKindIDInContext(context, b"srcloc", 6)
         self.call_target_constraints = []
+        self.diassign_metadata_kind = api.GetMDKindIDInContext(context, b"DIAssignID", 10)
 
     def reject(self, message):
         raise ImportFailure(message, symbol=self.symbol)
@@ -2027,6 +2040,45 @@ class Importer:
                 "storage": "context_uniqued_constant_range_attribute", "width": width,
                 "lower": str(lower), "upper": str(upper)}
 
+    def bind_debug_records(self, audit):
+        """Cross-check the typed API with the independently decoded bitcode.
+
+        LLVM22's C API cannot distinguish dbg_declare_value from dbg_assign.
+        The bitcode audit rejects that unsupported record before this walk.
+        Records describe debugger locations, never executable assignments.
+        """
+        a = self.a
+        definitions = [value for value in a.sequence(a.GetFirstFunction, a.GetNextFunction, self.module)
+                       if a.GetFirstBasicBlock(value)]
+        codes = audit["function_debug_record_codes"]
+        if len(definitions) != len(codes):
+            self.reject("debug record audit and C API definition inventories disagree")
+        code_kinds = {61: 2, 62: 1, 63: 3, 64: 2, 65: 0}
+        names = {0: "label", 1: "declare", 2: "value", 3: "assign"}
+        self.debug_record_codes = dict(zip(definitions, codes))
+        for function, expected in zip(definitions, codes):
+            observed = []
+            for block, bb in enumerate(a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, function)):
+                for index, inst in enumerate(a.sequence(a.GetFirstInstruction, a.GetNextInstruction, bb)):
+                    for ordinal, record in enumerate(a.sequence(a.GetFirstDbgRecord, a.GetNextDbgRecord, inst)):
+                        kind = a.DbgRecordGetKind(record)
+                        if kind not in names:
+                            self.reject(f"unsupported parsed debug record kind {kind}")
+                        observed.append(kind)
+                        self.debug_records.append({"kind": names[kind], "ordinal": ordinal,
+                            "site": {"function": a.name(function), "block": block, "source_instruction": index}})
+            if any(code not in code_kinds for code in expected) or observed != [code_kinds[code] for code in expected]:
+                self.reject("debug record bitcode and C API ordered inventories disagree")
+
+    def debug_assignment_attachment(self, value, metadata, global_value):
+        validate_diassign_attachment(self.a, self.context, value, metadata, global_value)
+        if value not in self.source_sites:
+            self.reject("DIAssignID requires an owned original instruction site")
+        ident = self.debug_assignment_ids.setdefault(metadata, len(self.debug_assignment_ids))
+        source = self.source_sites[value]
+        self.debug_attachments.append({"id": ident, "site": {key: source[key]
+            for key in ("function", "block", "source_instruction")}})
+
     def metadata(self, value, global_value=False):
         a, count = self.a, S()
         entries = (a.GlobalCopyAllMetadata if global_value else a.InstructionGetAllMetadataOtherThanDebugLoc)(value, C.byref(count))
@@ -2034,6 +2086,9 @@ class Importer:
         try:
             for i in range(count.value):
                 kind = a.ValueMetadataEntriesGetKind(entries, i)
+                if kind == self.diassign_metadata_kind:
+                    self.debug_assignment_attachment(value, a.ValueMetadataEntriesGetMetadata(entries, i), global_value)
+                    continue
                 if kind == self.srcloc_metadata_kind and self.linux_syscall_profile is not None:
                     if (global_value or a.GetInstructionOpcode(value) != 45
                             or not a.IsAInlineAsm(a.GetCalledValue(value))):
@@ -3534,9 +3589,11 @@ class Importer:
                     self.values[inst] = len(self.values)
         self.next_id = len(self.values)
         imported = []
+        debug_blocks = []
         for block in blocks:
             terminator = a.GetBasicBlockTerminator(block)
             instructions = []
+            debug_instructions = []
             for inst in a.sequence(a.GetFirstInstruction, a.GetNextInstruction, block):
                 self.source_sites[inst] = {"function": self.symbol, "block": self.block_ids[block],
                                            "instruction": len(instructions), "instruction_count": 0,
@@ -3545,7 +3602,14 @@ class Importer:
                     start = len(instructions)
                     self.instruction(inst, instructions)
                     self.source_sites[inst]["instruction_count"] = len(instructions) - start
+                opcode = a.GetInstructionOpcode(inst)
+                callee = a.GetCalledValue(inst) if opcode in {5, 45} else None
+                debug_instructions.append({"instruction": self.source_sites[inst]["instruction"],
+                    "instruction_count": self.source_sites[inst]["instruction_count"], "opcode": opcode,
+                    "intrinsic": a.name(callee) if callee and a.IsAFunction(callee) and a.GetIntrinsicID(callee) else None})
+            debug_blocks.append({"block": self.block_ids[block], "instructions": debug_instructions})
             imported.append({"id": self.block_ids[block], "instructions": instructions, "terminator": self.terminator(terminator)})
+        self.debug_functions.append({"function": self.symbol, "blocks": debug_blocks})
         function = {"name": self.symbol, "linkage": linkage, "visibility": visibility, "alignment": alignment, "comdat": comdat, "signature": signature,
                 "params": [{"id": self.values[param], "ty": signature["params"][index]}
                            for index, param in enumerate(params)],
@@ -3599,7 +3663,15 @@ class Importer:
                     self.reject("module flag has no string key")
                 key = a.string(a.GetMDString, parts[1], U)
                 # Other flags may change code generation, linking, EH or security.
-                if key in {"wchar_size", "Debug Info Version", "Dwarf Version"}:
+                if key == "debug-info-assignment-tracking":
+                    if (not a.IsAConstantInt(parts[0]) or not a.IsAConstantInt(parts[2])
+                            or a.GetIntTypeWidth(a.TypeOf(parts[0])) != 32
+                            or a.GetIntTypeWidth(a.TypeOf(parts[2])) != 1
+                            or self.bounded_integer(parts[0]) != 7
+                            or self.debug_assignment_tracking is not None):
+                        self.reject("debug-info-assignment-tracking requires a unique i32 Max/i1 boolean module flag")
+                    self.debug_assignment_tracking = bool(a.ConstIntGetZExtValue(parts[2]))
+                elif key in {"wchar_size", "Debug Info Version", "Dwarf Version"}:
                     self.refinements.add(f"erased descriptive module flag {key}")
                 elif key in {"branch-target-enforcement", "guarded-control-stack", "sign-return-address"}:
                     field = key.replace("-", "_")
@@ -3834,6 +3906,17 @@ class Importer:
                     "calls": self.aarch64_call_protection}
                 result["provenance"]["refinements"].append(
                     "AArch64 module Min flags retain exact parsed 0/1/2; LLVM22.1.6 copyModuleAttrToFunctions upgrades legacy enabled 1 to 2 and normalizes definition attributes; canonicalization source llvmorg-22.1.6 llvm/lib/IR/AutoUpgrade.cpp (https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/IR/AutoUpgrade.cpp#L6328); original input_sha256 binds pre-upgrade bytes; parsed function/callsite protection attributes retained independently; own PAC-A, BTI and ordinary BL/RET GCS-compatible emission required; GNU feature-AND property is compatibility, not runtime enablement; original nonlocal/unwind/GCS providers remain unqualified")
+            if (self.debug_assignment_tracking is not None or self.debug_attachments or self.debug_records):
+                result["provenance"]["debug_metadata_source"] = {
+                    "schema": "ocore.llvm-debug-source/v1",
+                    "assignment_tracking": self.debug_assignment_tracking,
+                    "source_debug_fidelity": False,
+                    "functions": self.debug_functions,
+                    "assignment_id_count": len(self.debug_assignment_ids),
+                    "assignment_attachments": self.debug_attachments,
+                    "records": self.debug_records}
+                result["provenance"]["refinements"].append(
+                    "Executable-only debug import: typed DIAssignID attachment identities and parser-normalized debug record kinds/anchors retained; record-to-assignment-ID edges, variable expressions/locations and emitted source debugger fidelity are not realized; records do not execute assignments or add dependency edges; original executable instructions and input_sha256 retained. LLVM22.1.6 upgrades legacy llvm.dbg.* intrinsics to records before this boundary; llvmorg-22.1.6 llvm/lib/IR/DebugInfo.cpp and llvm/docs/AssignmentTracking.md define debug-only semantics; bitcode record audit rejects unsupported dbg_declare_value before the LLVM22 C API kind blind spot.")
             if self.noalias_graph_source is not None:
                 result["provenance"]["noalias_metadata_graph_source"] = self.noalias_graph_source
             return result
@@ -4150,6 +4233,40 @@ def normalize_legacy_lifetime_artifacts(a, context, module, audit):
             for name, value in removed]
 
 
+def validate_diassign_attachment(a, context, value, metadata, global_value):
+    # Before LLVMVerifyModule: its DIAssignID cast assumes this exact node kind.
+    node = a.MetadataAsValue(context, metadata) if metadata else None
+    if (global_value or not metadata or a.GetMetadataKind(metadata) != 35
+            or not node or not a.IsAMDNode(node) or a.GetMDNodeNumOperands(node) != 0):
+        raise ImportFailure("DIAssignID requires a zero-operand typed DIAssignID instruction attachment")
+    opcode = a.GetInstructionOpcode(value)
+    callee = a.GetCalledValue(value) if opcode == 45 else None
+    if opcode not in {26, 28} and not (callee and a.IsAFunction(callee) and a.GetIntrinsicID(callee)):
+        raise ImportFailure("DIAssignID requires an alloca, store or intrinsic-call owner")
+
+
+def preflight_debug_assignment_metadata(a, context, module):
+    kind = a.GetMDKindIDInContext(context, b"DIAssignID", 10)
+    def check(value, global_value):
+        count = S()
+        entries = (a.GlobalCopyAllMetadata if global_value else a.InstructionGetAllMetadataOtherThanDebugLoc)(value, C.byref(count))
+        try:
+            for index in range(count.value):
+                if a.ValueMetadataEntriesGetKind(entries, index) == kind:
+                    validate_diassign_attachment(a, context, value,
+                        a.ValueMetadataEntriesGetMetadata(entries, index), global_value)
+        finally:
+            if entries:
+                a.DisposeValueMetadataEntries(entries)
+    for global_value in a.sequence(a.GetFirstGlobal, a.GetNextGlobal, module):
+        check(global_value, True)
+    for function in a.sequence(a.GetFirstFunction, a.GetNextFunction, module):
+        check(function, True)
+        for block in a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, function):
+            for inst in a.sequence(a.GetFirstInstruction, a.GetNextInstruction, block):
+                check(inst, False)
+
+
 def import_module(path, library_path=None, *, expected_sha256=PINNED_SHA256,
                   frontend="LLVM IR", frontend_version="producer version not declared", tls_profile=None,
                   atomic_profile=None, wide_volatile_profile=None, linux_syscall_profile=None, metadata_diagnostics=None,
@@ -4184,6 +4301,18 @@ def import_module(path, library_path=None, *, expected_sha256=PINNED_SHA256,
     context, module, buffer = a.ContextCreate(), P(), None
     importer = None
     original_verified = False
+    parser_diagnostics = []
+    @C.CFUNCTYPE(None, P, P)
+    def diagnostic_handler(info, opaque):
+        description = a.GetDiagInfoDescription(info)
+        try:
+            parser_diagnostics.append((a.GetDiagInfoSeverity(info),
+                C.string_at(description).decode(errors="replace") if description else "LLVM diagnostic"))
+        finally:
+            if description:
+                a.DisposeMessage(description)
+    # Keep the callback alive until ContextDispose; do not throw through C++.
+    a.ContextSetDiagnosticHandler(context, diagnostic_handler, None)
     try:
         buffer = a.CreateMemoryBufferWithMemoryRangeCopy(data, len(data), os.fsencode(path))
         message = P()
@@ -4194,9 +4323,13 @@ def import_module(path, library_path=None, *, expected_sha256=PINNED_SHA256,
             if message:
                 a.DisposeMessage(message)
             raise ImportFailure(detail, "parse")
+        if any(severity in {0, 1} for severity, _ in parser_diagnostics):
+            raise ImportFailure("; ".join(detail for severity, detail in parser_diagnostics
+                if severity in {0, 1}), "parse-diagnostic")
         if failure_srcloc_diagnostics is not None:
             failure_srcloc_diagnostics["parse_status"] = "accepted"
         preflight_scoped_alias_metadata(a, context, module)
+        preflight_debug_assignment_metadata(a, context, module)
         message = P()
         invalid = a.VerifyModule(module, 2, C.byref(message))  # LLVMReturnStatusAction
         detail = C.string_at(message).decode(errors="replace") if message else ""
@@ -4221,7 +4354,7 @@ def import_module(path, library_path=None, *, expected_sha256=PINNED_SHA256,
             if (original_audit["function_count"] != audit["function_count"] + len(normalized)
                     or any(original_audit[key] != audit[key] for key in
                            ("dso_local_count", "global_count", "global_alignments", "global_comdat_ids",
-                            "alias_count", "comdat_count", "comdat_contracts"))
+                            "alias_count", "comdat_count", "comdat_contracts", "function_debug_record_codes"))
                     or any([value for index, value in enumerate(original_audit[key])
                             if index not in removed_indices] != audit[key]
                            for key in ("function_alignments", "function_comdat_ids"))):
@@ -4242,6 +4375,7 @@ def import_module(path, library_path=None, *, expected_sha256=PINNED_SHA256,
         importer.alias_contracts.update(zip(aliases, audit["alias_contracts"]))
         importer.bind_comdats(audit)
         importer.bind_atomic_sync_scopes(audit)
+        importer.bind_debug_records(audit)
         if audit["dso_local_count"]:
             importer.refinements.add("dso_local symbol constraints retained by the required static, non-preemptive native linkage profile; dynamic ELF preemption is unsupported")
         result = importer.run(hashlib.sha256(data).hexdigest(), frontend, frontend_version)

@@ -35,7 +35,10 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
     ("mod.rs", include_str!("../ocore/native_core.rs")),
     ("common.rs", include_str!("../ocore/common.rs")),
     ("native_abi.rs", include_str!("../ocore/native_abi.rs")),
-    ("native_branch_protection.rs", include_str!("../ocore/native_branch_protection.rs")),
+    (
+        "native_branch_protection.rs",
+        include_str!("../ocore/native_branch_protection.rs"),
+    ),
     (
         "native_floating_helpers.rs",
         include_str!("../ocore/native_floating_helpers.rs"),

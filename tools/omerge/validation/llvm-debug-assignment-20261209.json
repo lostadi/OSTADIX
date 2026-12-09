@@ -1,0 +1,202 @@
+{
+  "schema": "ostadix.llvm-debug-assignment-validation/v1",
+  "date": "2026-12-09",
+  "scope": "Parser-normalized executable-only debug provenance; bounded native-core verification and emission, not rebuilt production compiler admission.",
+  "source_sha256": {
+    "scripts/ocore_llvm_import.py": "07d1c68e83d391f09e6817e8b53bec365ff8172e0fc85e8083c73d1075bb03d6",
+    "crates/ostadix-api/src/ocore/native_ir.rs": "bdb5d08a94d6bf52f4f5efe45ecf51a94fd1108afe242caeb1db4d0124daea45",
+    "crates/ostadix-api/src/ocore/native_verify.rs": "fc044fbfcd6b83c2c7931c62074af9ded11a8c041e24341a1b54ec0c7c989fe2",
+    "crates/ostadix-api/src/ocore/native_abi.rs": "37085564ad92d0ced44f0160dfc27d5ff7ecb44948be4c0470d8c4189cda68d0",
+    "crates/ostadix-api/src/ocore/native_interpret.rs": "ffa2aa423040993b55b6ebdb7eb5de09950f61f0fb25c4e4267fad7a6eb39d3d",
+    "tests/test_ocore_llvm_debug_assignment.py": "c19ce96620513d4256c2b44cccc131c5927a8862afa4b953eb9e5688cb733ac2",
+    "scripts/ocore_llvm_bitcode.py": "cecd00ed24a90b65bb8f3b0b19b115d5ed2e468a4a7d23a38118ba90e37d44e3",
+    "tests/test_ocore_llvm_bitcode.py": "19849f982883e6f3d02a286908ebe4a996d1c97239219dfade570173dbd386dd"
+  },
+  "parser": {
+    "version": "22.1.6",
+    "sha256": "639f2d6b7e64b21decab15bb2851e62be84fac37d08fc2d921886ce72fd1e458",
+    "source_revision": "rust-lang/llvm-project dcc3606807c989700e0ac1cac18c31741bcd40d9"
+  },
+  "contracts": [
+    "Unique i32 Max / i1 assignment-tracking module flag; absent, false and true retained distinctly.",
+    "Typed zero-operand DIAssignID attachment identities with owned source instruction anchors; complete NativeIR range maps and ordered debug record kinds retained.",
+    "Bitcode record66 dbg_declare_value rejects before LLVM22 C API kind ambiguity; ordered supported record codes cross-check each defined function.",
+    "Parser warning/error diagnostics reject. Raw wrong-kind DIAssignID forward references can be silently omitted by the pinned LLVM parser; raw input hash and explicit source normalization provenance preserve this limitation.",
+    "Debug records do not execute stores or introduce provider dependency edges. Variable expressions, record-to-ID edges and source debugger/raw attachment fidelity remain unqualified."
+  ],
+  "tests": {
+    "importer_branch_debug_regressions": {
+      "total": 111,
+      "passed": 106,
+      "skipped": 5,
+      "skip_reason": "Clang22 frontend producer unavailable; pinned LLVM22 parser exercised.",
+      "log_sha256": "984efc7cad8fdad3d1318e84b8fe3a9d718360008a1a7f5506c83e45d3e4848c"
+    },
+    "independent_focused_importer_controls": {
+      "passed": 12
+    },
+    "compiled_native_core_controls": {
+      "passed": 4,
+      "receipt_sha256": "f304a498da5735ae208fafba7756ec759041b991acaa50e8262ae0d7863025c4",
+      "emitter_sha256": "43933a11aec91c5bad3a23fad5acd01c0c5fd0cd050be22543107fba529f3f38"
+    },
+    "bitcode_controls": {
+      "passed": 52,
+      "log_sha256": "7cd7ee172ec9415a606886508762ab00a253e9658d74228af09c4ce69adf530d"
+    },
+    "independent_retained_call_forgery_rejected": true
+  },
+  "executable_preservation": {
+    "backend_inventory": [
+      "aarch64-unknown-none",
+      "riscv64-unknown-none",
+      "x86_64-unknown-none"
+    ],
+    "authored_source_sha256": "fdfb29ac66ad3dfd02fd909b7d12719e6931d37aaa4b7627a33a87f0b0bb262f",
+    "oracle": "Test-only LLVMCloneModule + LLVMStripModuleDebugInfo; complete NativeIR equality excluding only provenance, exact emitted assembly equality, assembled ELF machine checked.",
+    "receipt_sha256": "0fc250cd3bcf3ba412beb91aa8eb57dac5bd90ed2839a65b72b9d0fc6c15e90e",
+    "targets": {
+      "x86_64": {
+        "triple": "x86_64-unknown-linux-gnu",
+        "elf_machine": 62,
+        "original_ir_sha256": "3878511d671e02997635b25b9fe3a872bcb54c14a7c24f1f8f662232df4b84d5",
+        "parser_normalized_ir_sha256": "31f41d5234ecf46bf28c4adc0d434c24cb465b0a2508923ba1db5745cb36fc35",
+        "test_stripped_ir_sha256": "1a45f0cb241679d2254f66b69a4666a5ccbe15fb6776ec68b57b84a3330b7ae1",
+        "executable_native_ir_sha256": "d667a957f2d330c0064139f1fa9f22215276fe6f0b7c000b685705c88f086615",
+        "debug_records": 6,
+        "assignment_attachments": 3,
+        "native_ir_equal_excluding_only_provenance": true,
+        "owned_assembly_equal": true,
+        "owned_assembly_sha256": "e2eeb876329931794d671a8e2ee99375b06a19eab7762d3d54f5cafe8cf0e71e",
+        "object_sha256": "79f0978959c8a4360ba76328ed0f8d1725fd61b506e091eb950fcd46e5d55226"
+      },
+      "aarch64": {
+        "triple": "aarch64-unknown-linux-gnu",
+        "elf_machine": 183,
+        "original_ir_sha256": "dc59f13d2fbeb07ff1893123e7a1c0b6b6afc5e79c38e18fb3fe100321674c55",
+        "parser_normalized_ir_sha256": "dc8fd229654b2b4ab2c4f70c2e091b91afc3ee0d7c20ae29d92772e21648aa09",
+        "test_stripped_ir_sha256": "1c893cdf50fbe1d760dfd279a8a5fbdfb923d431530d17f4eee3f94254d5876d",
+        "executable_native_ir_sha256": "c4abf3fb88ad87ed0b46278c9d55de15c7e178317bdc436979b10912b8e101be",
+        "debug_records": 6,
+        "assignment_attachments": 3,
+        "native_ir_equal_excluding_only_provenance": true,
+        "owned_assembly_equal": true,
+        "owned_assembly_sha256": "4b8289f4a9a27599094873998406990308aa8f97e231e31389e6671112fa7caa",
+        "object_sha256": "707d79e1260a30ca9a4c3cbd02daad1c09e7d770e7a7b8540c403c37a2029490"
+      },
+      "riscv64": {
+        "triple": "riscv64-unknown-linux-gnu",
+        "elf_machine": 243,
+        "original_ir_sha256": "1fc8f0cbeac15f0cddee3088f24b280dd3f83fec7449258e9be7c4b57389a350",
+        "parser_normalized_ir_sha256": "b4a31153890e1334bb588eeb58016f9ed49436fabdc1136e43c24987f472cb4b",
+        "test_stripped_ir_sha256": "985aada442e5d7636bd43e6ef660637fb460f8292a7e2fce1ce5b1b79b212772",
+        "executable_native_ir_sha256": "76266762d98dc1f9f7526248a651df2ef615191fee8214e8a1d8eda99a79e336",
+        "debug_records": 6,
+        "assignment_attachments": 3,
+        "native_ir_equal_excluding_only_provenance": true,
+        "owned_assembly_equal": true,
+        "owned_assembly_sha256": "274566cd9f18aeb4a4a7bc06c6a96402e0db50381d972ca7602dedad92ab3b7d",
+        "object_sha256": "d57e008e561b7b3599506255a58d9bb16186e75da7d30e7ea8ff81c593004391"
+      }
+    }
+  },
+  "unchanged_original_inventory": {
+    "units": [
+      {
+        "index": 0,
+        "source": "csu/check_fds.c",
+        "input_sha256": "8d98464481630629e6e1d0fe1608a5b3576026befc731e264e32a08d6fb4d7ea",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 1,
+        "source": "csu/version.c",
+        "input_sha256": "64a430175799c5110c98bc46b9edbf847892fcf88175338c7cad3360d94dbcdd",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 2,
+        "source": "csu/errno-loc.c",
+        "input_sha256": "a750deef56fc3e019ed1ed7140e7e5f42c3a715f9d5b4dc6fad8d6eecbb8ceb0",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 3,
+        "source": "csu/init-first.c",
+        "input_sha256": "b1206d68de4d77f48a618cd5226953f553a44d84467d7786d480b698d5caaed9",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 4,
+        "source": "csu/static-reloc.c",
+        "input_sha256": "2a5a2555de201ae766b88b6dc6521c824638a5cad84e37b6960496d072d04a31",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 5,
+        "source": "sysdeps/aarch64/libc-start.c",
+        "input_sha256": "e39453cd12d8355d20376c31de1dffabd212b193b8c87a98e643ca0357d49158",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 6,
+        "source": "csu/errno.c",
+        "input_sha256": "ac5f80bfb435ce9e4407065b58e421b1234a5b23923f1e0ab29ed4e24cfd1ef0",
+        "imported": false,
+        "error": "unsupported alias #1 thread_local_mode at bit 4042"
+      },
+      {
+        "index": 7,
+        "source": "csu/gmon-start.c",
+        "input_sha256": "8480ee0413dece5339bf0fb0661ed64a582a18033baad0d36fef4b6bdec8860a",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 8,
+        "source": "csu/dso_handle.c",
+        "input_sha256": "496d49525a672f6ca1f0b1a291c841ca5849b6544d686099c877d1e960fe1607",
+        "imported": true
+      },
+      {
+        "index": 9,
+        "source": "csu/abi-note.c",
+        "input_sha256": "7eb69abd0daf2ca3e74ce270016dbf6163c55b41f3925837053ffaf6070f2bef",
+        "imported": false,
+        "error": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "index": 10,
+        "source": "csu/init.c",
+        "input_sha256": "9a3ad0bea9d3d27733da6969473274b799b3fcaceb4d67e6afd10800dca099d2",
+        "imported": true
+      }
+    ],
+    "manifest_sha256": "afff209b616fbc3530622a69b4c8482e8f27c635dd503a45a6c7ff1b42e59e10",
+    "total": 11,
+    "import_pass": 2,
+    "module_assembly_or_ifunc_blocked": 8,
+    "tls_alias_blocked": 1,
+    "all_inputs_retained": true
+  },
+  "independent_review": {
+    "passed": true,
+    "receipt_sha256": "1f2a9375df77ff2cf08851e87ba83c27d1469b2976e38575e1aa517e89983153",
+    "source_hashes_rechecked": true
+  },
+  "qualification": {
+    "production_compiler_admission": false,
+    "compiled_fixture_native_execution": false,
+    "source_debugger_fidelity": false,
+    "raw_attachment_fidelity": false,
+    "record_to_assignment_id_edges": false,
+    "complete_original11_import": false,
+    "full_gnu_provider_closure": false
+  }
+}

@@ -1240,7 +1240,9 @@ fn constant_absolute_initializer_accepts_only_named_relro_writable_storage() {
     for (machine, arch) in [(62, "x86_64"), (183, "aarch64"), (243, "riscv64")] {
         let mut fixture = InitializerFixture::new(machine, arch);
         fixture.module.globals[0].constant = true;
-        let names = fixture.elf.append_section(3, 0, b"\0.data.rel.ro\0.data\0", 0, 0, 1, 0);
+        let names = fixture
+            .elf
+            .append_section(3, 0, b"\0.data.rel.ro\0.data\0", 0, 0, 1, 0);
         put16(&mut fixture.elf.bytes, 62, names as u16);
         fixture.elf.section32(DATA, 0, 1);
         assert!(object_inventory(&fixture.elf.bytes, arch, &fixture.module).is_ok());
@@ -1251,7 +1253,12 @@ fn constant_absolute_initializer_accepts_only_named_relro_writable_storage() {
         executable.section64(DATA, 8, 7);
         group_rejected(&executable, arch, &fixture.module, "global storage differs");
         let mut literal = fixture.module.clone();
-        literal.globals[0].initializer.as_mut().unwrap().relocations.clear();
+        literal.globals[0]
+            .initializer
+            .as_mut()
+            .unwrap()
+            .relocations
+            .clear();
         group_rejected(&fixture.elf, arch, &literal, "global storage differs");
         let mut no_names = fixture.elf.clone();
         put16(&mut no_names.bytes, 62, 0);
