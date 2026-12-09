@@ -84,6 +84,43 @@ def client_matches(client, host, fingerprint):
             and client.get('certificate_sha256') == fingerprint)
 
 
+def residency_client_matches(client, host, fingerprint, expected_uid):
+    """A separate scoped credential must agree without entering the report."""
+    broker = host.get('nano_residency')
+    if (not isinstance(broker, dict)
+            or set(broker) != {'token', 'helper_state', 'expected_uid'}
+            or type(expected_uid) is not int
+            or type(broker.get('expected_uid')) is not int
+            or broker['expected_uid'] != expected_uid
+            or not isinstance(broker.get('token'), str)
+            or not re.fullmatch('[0-9a-f]{64}', broker['token'])
+            or not isinstance(host.get('token'), str)
+            or hmac.compare_digest(broker['token'], host['token'])):
+        return False
+    return client_matches(client, dict(token=broker['token'], port=host.get('port')), fingerprint)
+
+
+def private_app_config_status(path, expected_uid):
+    result = file_status(path, expected_uid, private=True)
+    # Android's Python does not expose getxattr; toybox stat reads the label
+    # without changing permissions or following a final symlink.
+    context = command('/system/bin/stat', '-c', '%C', str(path))
+    expected = command('/system/bin/stat', '-c', '%C', str(path.parent))
+    result['app_context_matches'] = (context == expected and bool(re.fullmatch(
+        r'u:object_r:(?:privapp_data_file|app_data_file):s0:c[0-9]+(?:,c[0-9]+)*', context)))
+    result['passed'] = result['passed'] and result['mode'] == '0o600' and result['app_context_matches']
+    return result
+
+
+def helper_state_status(path, expected_uid, expected_path):
+    metadata = path.lstat()
+    mode = stat.S_IMODE(metadata.st_mode)
+    return {'uid': metadata.st_uid, 'mode': oct(mode),
+            'passed': (path.is_absolute() and stat.S_ISDIR(metadata.st_mode)
+                       and metadata.st_uid == expected_uid and mode == 0o700
+                       and path.samefile(expected_path))}
+
+
 def allowed_package_identities(source):
     """Read the exact identity tuples actually passed to the Java package gate."""
     constants = {}
@@ -143,8 +180,10 @@ def source_identity(root=ROOT):
     # Released APKs hash absolute source paths as well as their bytes. Preserve
     # the configured canonical spelling when that directory is a checkout link.
     records = []
-    sources = root / 'apps/aicore-ostadix-extension/app/src/main/java'
-    for source in sorted(sources.rglob('*.java')):
+    sources = list((root / 'apps/aicore-ostadix-extension/app/src/main/java').rglob('*.java'))
+    shared = root / 'apps/android-terminal/app/src/main/java/org/ostadix/terminal'
+    sources.extend(shared / name for name in ('OstadixRuntime.java', 'HostMcpClient.java'))
+    for source in sorted(sources):
         digest = hashlib.sha256(source.read_bytes()).hexdigest()
         records.append(digest + '  ' + str(source) + '\n')
     return hashlib.sha256(''.join(records).encode()).hexdigest()
@@ -161,7 +200,16 @@ def transport_denials(host, fingerprint):
     checks = []
     context = ssl.create_default_context(cafile=host['certificate'])
     context.check_hostname = False
-    for label, authorization in [('missing_token', None), ('wrong_token', 'Bearer invalid-probe')]:
+    requests = [('missing_token', '/o_execute', None),
+                ('wrong_token', '/o_execute', 'Bearer invalid-probe')]
+    broker = host.get('nano_residency')
+    if isinstance(broker, dict) and isinstance(broker.get('token'), str):
+        requests.extend([
+            ('residency_missing_token', '/nano_residency', None),
+            ('residency_wrong_token', '/nano_residency', 'Bearer invalid-probe'),
+            ('execution_token_cannot_reserve', '/nano_residency', 'Bearer ' + host['token']),
+            ('residency_token_cannot_execute', '/o_execute', 'Bearer ' + broker['token'])])
+    for label, endpoint, authorization in requests:
         connection = http.client.HTTPSConnection('127.0.0.1', host['port'],
                                                 context=context, timeout=5)
         try:
@@ -172,7 +220,7 @@ def transport_denials(host, fingerprint):
             headers = {'Content-Type': 'application/json'}
             if authorization is not None:
                 headers['Authorization'] = authorization
-            connection.request('POST', '/o_execute', '{}', headers)
+            connection.request('POST', endpoint, '{}', headers)
             response = connection.getresponse()
             response.read(1024)
             checks.append({'boundary': label, 'status': response.status,
@@ -264,6 +312,21 @@ def inspect(probe_transport=False):
             check(package + ':client_config_permissions', status.pop('passed'), **status)
             client = json.loads(path.read_text())
             check(package + ':client_credentials_match', client_matches(client, host, fingerprint))
+        try:
+            package = 'com.google.android.aicore'
+            path = Path('/data/user/0') / package / 'files/ostadix-nano-residency.json'
+            uid = packages.get(package, {}).get('uid')
+            status = private_app_config_status(path, uid)
+            check('nano_residency_config_permissions', status.pop('passed'), **status)
+            client = json.loads(path.read_text())
+            check('nano_residency_scoped_credentials',
+                  residency_client_matches(client, host, fingerprint, uid))
+            helper = Path(host['nano_residency']['helper_state'])
+            expected_helper = Path(host['root']).parent / '.local/state/ostadix-voice-npu'
+            status = helper_state_status(helper, owner, expected_helper)
+            check('nano_residency_helper_state', status.pop('passed'), **status)
+        except Exception as error:
+            check('nano_residency_inspection', False, error_class=type(error).__name__)
         state = json.loads((CONFIG.parent / 'host-supervisor.json').read_text())
         for kind in ('supervisor', 'host'):
             pid = state.get(kind + '_pid')

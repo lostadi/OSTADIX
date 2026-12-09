@@ -65,8 +65,13 @@ aapt2 link -o "$INTERMEDIATES/base-unsigned.apk" -I "$ANDROID_JAR" \
 echo "[3/6] Compiling Java and DEX"
 IDENTITY_DIR="$INTERMEDIATES/generated/org/ostadix/aicore/extension"
 mkdir -p "$IDENTITY_DIR"
-SOURCES_HASH=$(find "$APP_ROOT/app/src/main/java" -type f -name '*.java' -print0 | \
-    sort -z | xargs -0 sha256sum | sha256sum)
+SHARED_JAVA_SOURCES=(
+    "$TERMINAL_ROOT/app/src/main/java/org/ostadix/terminal/OstadixRuntime.java"
+    "$TERMINAL_ROOT/app/src/main/java/org/ostadix/terminal/HostMcpClient.java"
+)
+SOURCES_HASH=$({ find "$APP_ROOT/app/src/main/java" -type f -name '*.java' -print0
+    printf '%s\0' "${SHARED_JAVA_SOURCES[@]}"
+} | sort -z | xargs -0 sha256sum | sha256sum)
 SOURCES_HASH=${SOURCES_HASH%% *}
 cat >"$IDENTITY_DIR/OwnedBuildIdentity.java" <<IDENTITY
 package org.ostadix.aicore.extension;
@@ -77,8 +82,7 @@ final class OwnedBuildIdentity {
 IDENTITY
 mapfile -t JAVA_SOURCES < <(find "$INTERMEDIATES/generated" \
     "$APP_ROOT/app/src/main/java" -type f -name '*.java' -print | sort)
-JAVA_SOURCES+=("$TERMINAL_ROOT/app/src/main/java/org/ostadix/terminal/OstadixRuntime.java")
-JAVA_SOURCES+=("$TERMINAL_ROOT/app/src/main/java/org/ostadix/terminal/HostMcpClient.java")
+JAVA_SOURCES+=("${SHARED_JAVA_SOURCES[@]}")
 # Compile Java 8 lambdas against the JDK's LambdaMetafactory signatures;
 # the platform stubs omit that compiler-only method. D8 desugars them below.
 javac -encoding UTF-8 --release 8 \
@@ -101,6 +105,8 @@ java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR
     org.ostadix.aicore.extension.GeminiPlainTextInputSelfTest
 java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR:$LIBXPOSED_CLASSES" \
     org.ostadix.aicore.extension.AicoreLoaderDefaultsSelfTest
+java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR:$LIBXPOSED_CLASSES" \
+    org.ostadix.aicore.extension.NanoResidencyAdmissionSelfTest
 java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR:$LIBXPOSED_CLASSES" \
     org.ostadix.aicore.extension.ExtensionGateSelfTest
 jar cf "$INTERMEDIATES/module-classes.jar" -C "$INTERMEDIATES/classes" .

@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import os
 import hashlib
 
@@ -20,6 +21,10 @@ class AssistantPermissionTests(unittest.TestCase):
             sources.mkdir(parents=True)
             source = sources / 'Example.java'
             source.write_text('class Example {}\n')
+            shared = checkout / 'apps/android-terminal/app/src/main/java/org/ostadix/terminal'
+            shared.mkdir(parents=True)
+            for name in ('HostMcpClient.java', 'OstadixRuntime.java'):
+                (shared / name).write_text('class ' + name.removesuffix('.java') + ' {}\n')
             canonical = directory / 'OSTADIX'
             canonical.symlink_to(checkout, target_is_directory=True)
             other = directory / 'unrelated'
@@ -28,11 +33,21 @@ class AssistantPermissionTests(unittest.TestCase):
             self.assertFalse(doctor.runtime_root_matches(str(other), checkout))
             self.assertFalse(doctor.runtime_root_matches(str(directory / 'missing'), checkout))
             self.assertFalse(doctor.runtime_root_matches(None, checkout))
-            path = canonical / source.relative_to(checkout)
-            record = hashlib.sha256(source.read_bytes()).hexdigest() + '  ' + str(path) + '\n'
-            released_identity = hashlib.sha256(record.encode()).hexdigest()
+            inputs = [source, *shared.glob('*.java')]
+            records = ''.join(hashlib.sha256(item.read_bytes()).hexdigest() + '  ' +
+                              str(canonical / item.relative_to(checkout)) + '\n'
+                              for item in sorted(inputs))
+            released_identity = hashlib.sha256(records.encode()).hexdigest()
             self.assertEqual(doctor.source_identity(canonical), released_identity)
             self.assertNotEqual(doctor.source_identity(checkout), released_identity)
+            for item in shared.glob('*.java'):
+                original = item.read_bytes()
+                item.write_bytes(original + b'// changed shared transport/runtime\n')
+                self.assertNotEqual(doctor.source_identity(canonical), released_identity)
+                item.unlink()
+                with self.assertRaises(FileNotFoundError):
+                    doctor.source_identity(canonical)
+                item.write_bytes(original)
             source.write_text('class Example { int changed; }\n')
             self.assertNotEqual(doctor.source_identity(canonical), released_identity)
 
@@ -154,6 +169,49 @@ Hidden system packages:
             link = Path(temporary) / 'link'
             link.symlink_to(path)
             self.assertFalse(doctor.file_status(link, os.getuid(), private=True)['passed'])
+
+    def test_residency_credentials_are_scoped_and_bind_aicore_uid(self):
+        broker = dict(token='b' * 64, helper_state='/private/helper', expected_uid=10173)
+        host = dict(token='a' * 64, port=12345, nano_residency=broker)
+        client = dict(token='b' * 64, port=12345, certificate_sha256='f' * 64)
+        self.assertTrue(doctor.residency_client_matches(client, host, 'f' * 64, 10173))
+        for changed in (dict(host, nano_residency=None),
+                        dict(host, nano_residency=dict(broker, expected_uid=10191)),
+                        dict(host, nano_residency=dict(broker, expected_uid=True)),
+                        dict(host, token=broker['token'])):
+            self.assertFalse(doctor.residency_client_matches(client, changed, 'f' * 64, 10173))
+        for key, value in (('token', 'a' * 64), ('port', 12346),
+                           ('certificate_sha256', 'd' * 64)):
+            self.assertFalse(doctor.residency_client_matches(
+                dict(client, **{key: value}), host, 'f' * 64, 10173))
+
+    def test_private_residency_config_requires_exact_app_label_and_mode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'config.json'
+            path.write_text('not a credential')
+            path.chmod(0o600)
+            label = 'u:object_r:privapp_data_file:s0:c512,c768'
+            with patch.object(doctor, 'command', return_value=label):
+                self.assertTrue(doctor.private_app_config_status(path, os.getuid())['passed'])
+                path.chmod(0o400)
+                self.assertFalse(doctor.private_app_config_status(path, os.getuid())['passed'])
+            path.chmod(0o600)
+            for actual in ('u:object_r:privapp_data_file:s0:c1,c2',
+                           'u:object_r:system_data_file:s0'):
+                with patch.object(doctor, 'command', side_effect=[actual, label]):
+                    self.assertFalse(doctor.private_app_config_status(path, os.getuid())['passed'])
+
+    def test_helper_state_requires_private_owned_actual_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / 'state'
+            state.mkdir(mode=0o700)
+            self.assertTrue(doctor.helper_state_status(state, os.getuid(), state)['passed'])
+            self.assertFalse(doctor.helper_state_status(state, os.getuid() + 1, state)['passed'])
+            link = Path(temporary) / 'link'
+            link.symlink_to(state, target_is_directory=True)
+            self.assertFalse(doctor.helper_state_status(link, os.getuid(), state)['passed'])
+            state.chmod(0o755)
+            self.assertFalse(doctor.helper_state_status(state, os.getuid(), state)['passed'])
 
     def test_boot_entry_requires_executable_and_protected_owner(self):
         with tempfile.TemporaryDirectory() as temporary:

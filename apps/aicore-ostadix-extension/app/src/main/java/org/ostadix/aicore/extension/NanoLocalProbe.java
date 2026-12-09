@@ -212,6 +212,8 @@ public final class NanoLocalProbe {
         private Generation requestGeneration;
         private ResultReceiver reply;
         private JSONObject generationResult;
+        private boolean nativeAllocationUncertain;
+        private boolean nativeCleanupFailed;
 
         Probe(Context context, String requestId, long deadlineElapsedMs, boolean allowGeneration) {
             this.context = context;
@@ -331,12 +333,17 @@ public final class NanoLocalProbe {
             try {
                 if (!cleanup) checkGates();
                 if (name.equals("generation")) inferenceDispatched = true;
+                boolean allocation = name.equals("runtime_create") || name.equals("model_load")
+                        || name.equals("session_create");
+                if (allocation) nativeAllocationUncertain = true;
                 Object result = method.invoke(instance, arguments);
+                if (allocation) nativeAllocationUncertain = false;
                 if (name.equals("generation")) inferenceReturned = true;
                 // Preserve returned handle even if recording its return fails, so cleanup owns it.
                 bestEffort(name + "_return", true, false, null);
                 return result;
             } catch (Throwable failure) {
+                if (cleanup) nativeCleanupFailed = true;
                 Throwable actual = unwrap(failure);
                 bestEffort(name + "_failure", false, false, actual.toString());
                 throw actual;
@@ -517,6 +524,7 @@ public final class NanoLocalProbe {
             Method nativeFree = null;
             Method nativeUnload = null;
             Throwable failure = null;
+            NanoResidencyLease residency = null;
             try {
                 record("request_enter", true, false, null);
                 checkGates();
@@ -615,6 +623,11 @@ public final class NanoLocalProbe {
                     identity.put("opened_descriptor_count", openFiles.size());
                 }
                 record("validation_complete", true, false, identity);
+                phase = "residency_acquire";
+                checkGates();
+                residency = NanoResidencyLease.acquire(context, requestId);
+                record("residency_acquired", true, false, null);
+                record("memory_admitted", true, false, NanoResidencyLease.requireMemoryHeadroom());
                 ClassLoader loader = context.getClassLoader();
                 phase = "library_init";
                 record("library_init_enter", true, true, null);
@@ -648,6 +661,7 @@ public final class NanoLocalProbe {
                 Constructor<?> modelConstructor = contract.modelConstructor(loader, modelClass);
                 modelConstructor.setAccessible(true);
                 checkGates();
+                NanoResidencyLease.requireMemoryHeadroom();
                 runtime = ((Long) invokeNative("runtime_create", nativeCreate, null)).longValue();
                 if (runtime == 0) throw new IllegalStateException("nativeCreate returned zero");
                 verifyEvidence();
@@ -683,6 +697,7 @@ public final class NanoLocalProbe {
                         if (failure == null) failure = unwrap(error);
                     }
                 } else if (model != 0) {
+                    nativeCleanupFailed = true;
                     Throwable error = new IllegalStateException("model handle has no original wrapper for cleanup");
                     bestEffort("model_unload_failure", false, false, error.toString());
                     if (failure == null) failure = error;
@@ -699,11 +714,26 @@ public final class NanoLocalProbe {
                     for (ParcelFileDescriptor descriptor : openFiles) {
                         try { descriptor.close(); closed++; }
                         catch (Throwable error) {
+                            nativeCleanupFailed = true;
                             bestEffort("descriptors_close_failure", false, false, unwrap(error).toString());
                             if (failure == null) failure = unwrap(error);
                         }
                     }
                     bestEffort("descriptors_close_return", closed == openFiles.size(), false, closed);
+                }
+                if (residency != null) {
+                    if (!nativeAllocationUncertain && !nativeCleanupFailed) {
+                        try {
+                            residency.releaseAfterCleanup();
+                            bestEffort("residency_released", true, false, null);
+                        } catch (Throwable error) {
+                            bestEffort("residency_release_failure", false, false, unwrap(error).toString());
+                            if (failure == null) failure = unwrap(error);
+                        }
+                    } else {
+                        bestEffort("residency_retained", false, false,
+                                "native allocation or cleanup incomplete; only proven process death permits recovery");
+                    }
                 }
                 finish(failure == null, failure);
             }

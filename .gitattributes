@@ -11,3 +11,6 @@ tools/syntax/sublime/licenses/** -whitespace
 # Unified-diff payload context includes intentional leading/trailing spaces.
 ocore/guest/linux/package-domain/u9fs-path-hardening.patch -whitespace
 ocore/guest/plan9/namespace-uart.patch -whitespace
+# Hash-pinned helper patch retains unified-diff context and exact LF bytes.
+tools/termux-npu-lifecycle/lifecycle.patch -whitespace -text
+tools/termux-npu-lifecycle/baseline/** -text

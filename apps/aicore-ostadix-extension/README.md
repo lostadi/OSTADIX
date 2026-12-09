@@ -115,8 +115,29 @@ lazy-loading default (protobuf field 7). Legacy profiles retain their exact
 earlier configuration bytes. This matches the native loader contract; memory
 capacity with other resident models must still be checked on the device.
 
-The build runs seven JVM regression suites, including identity mismatches,
-loader configuration, and plain-input exclusions. The test sources also contain Android ART probes for
+The two owned NPU models now reserve residency through the existing pinned
+loopback host before Nano initializes native state. A separate 64-hex bearer in
+AICore's private `files/ostadix-nano-residency.json` authorizes only
+`/nano_residency`; it cannot execute MCP source. That file contains `port`,
+`certificate_sha256`, and `token`. The host's private configuration has an
+optional `nano_residency` object with its matching dedicated `token`, fixed
+private NPU `helper_state` directory, and installed AICore `expected_uid`.
+The existing same-UID Unix socket remains private to Termux.
+
+A durable helper reservation includes request, PID, start ticks, boot ID, and
+an opaque lease. Native cleanup must complete before explicit release. The
+host can recover an abandoned reservation only through the root-owned,
+read-only `ostadix-process-identity` checker, which proves that exact process
+has exited. Timeout, socket loss, inspection failure, and supervisor restart
+do not prove cleanup and retain the reservation. The helper stays enabled
+while idle and queues work during a reservation. Nano also requires 4 GiB
+`MemAvailable` while holding the reservation, before native allocation; this
+conservative device/profile limit follows the measured 3,124,104 KiB peak
+demand and leaves the existing 512 MiB watchdog unchanged. Other applications
+can still allocate memory, so admission is not a universal capacity guarantee.
+
+The build runs eight JVM regression suites, including identity mismatches,
+loader configuration, residency admission, and plain-input exclusions. The test sources also contain Android ART probes for
 the exact installed Google/AICore reflection contracts and stock coroutine
 cancellation behavior. These probes do not dispatch assistant requests or load
 a model; native generation and the full assistant route need separate device
