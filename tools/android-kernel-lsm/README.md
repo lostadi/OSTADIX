@@ -120,6 +120,19 @@ Comparison receipts hash all three inputs. This does not establish dynamic
 lookup, type-layout, signature or GPL-only admission, recovery or boot behavior.
 Missing version records remain failures needing further qualification.
 
+`boot_modules.py` adds providers from original `vendor_boot` and
+`vendor_kernel_boot` v3/v4 images or their gzip backups. Supply both images with
+`--image`, the previous `--base-inventory`, a pinned `--lz4` executable,
+`--module-directory lib/modules`, `--page-size 4096`, and `--runtime-profile`
+pointing to retained kernel-release and page-size observations on its first
+two lines. `--output` must be a new file. The parser checks fragment extents,
+CPIO names and checksums, records every fragment/member hash, and requires the
+selected directory's `modules.load` entries to resolve. Alternative directories
+remain in the result. Identical duplicate providers retain their provenance;
+conflicting module bytes fail. Run `module_abi.py compare` on the combined
+inventory. Directory selection and a complete load list do not establish
+bootloader selection, module admission or device boot compatibility.
+
 `btf_abi.py --original running-kernel.btf --candidate vmlinux --output result.json`
 uses `bpftool` to compare every original named BTF record and its recursively
 referenced types, including cyclic pointers, member offsets, sizes, function
