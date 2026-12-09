@@ -252,6 +252,20 @@ rejects implicit retargeting and importer/profile/dependency overrides, because
 the package already binds that closure and execution profile. Object emission
 still needs `ocorec` and its assembler; it does not link an executable.
 
+ELF module assembly supports a bounded program of ordinary symbol assignments
+and `.hidden` directives whose targets remain undefined. Import preserves the
+complete source bytes, statement order and spans; the independent verifier
+checks that program again. Effective hidden visibility participates in ABI and
+ELF checks without changing the original declaration. Untyped targets cannot
+be used by generated instructions or relocations. Object admission and exported
+module-set readmission both require fresh exact object reproduction for this
+profile. Other module-assembly programs, including executable directives and
+IFUNC definitions, remain explicit failures.
+The [module-symbol validation](validation/module-symbols-20261209.json) records
+production object/readmission checks on all three implemented targets and one
+paired AArch64 execution fixture. Complete GNU lowering and cross-ISA runtime
+identity remain separate unfinished gates.
+
 The receipt separates `native_module_dependency_closure_complete` and
 `module_set_artifact` from whole-runtime `dependency_closure_complete`,
 `artifact_complete` and native runtime acceptance. Complete module closure does

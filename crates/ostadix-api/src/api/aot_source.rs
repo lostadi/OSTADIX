@@ -123,6 +123,10 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
     ),
     ("native_map.rs", include_str!("../ocore/native_map.rs")),
     (
+        "native_module_symbols.rs",
+        include_str!("../ocore/native_module_symbols.rs"),
+    ),
+    (
         "native_nonlocal.rs",
         include_str!("../ocore/native_nonlocal.rs"),
     ),

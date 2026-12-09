@@ -10,6 +10,9 @@
 //! Memory, external/indirect calls, globals, and noninteger executable values
 //! are rejected across the entire module before execution. This is an oracle
 //! for the declared pure subset, not a substitute for native runtime tests.
+//! The validated undefined module-symbol profile adds no source operand names;
+//! these statements affect ELF symbol tables only. No interpreter helpers or
+//! untyped providers are synthesized, and external calls remain unsupported.
 
 use std::collections::HashMap;
 
@@ -837,6 +840,7 @@ mod tests {
 
     fn base(width: u16) -> NativeModule {
         NativeModule {
+            elf_module_symbols: None,
             aarch64_branch_protection: None,
             format: FORMAT.into(),
             name: "integer-reference-tests".into(),

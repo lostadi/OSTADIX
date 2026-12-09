@@ -39,6 +39,8 @@ pub mod native_machine_unit;
 pub mod native_machine_verify;
 #[path = "native_map.rs"]
 pub mod native_map;
+#[path = "native_module_symbols.rs"]
+pub mod native_module_symbols;
 #[path = "native_nonlocal.rs"]
 pub mod native_nonlocal;
 #[path = "native_platform.rs"]

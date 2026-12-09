@@ -46,6 +46,8 @@ mod object_inventory_tests;
 mod branch_protection_inventory;
 #[path = "native_runtime/exception_inventory.rs"]
 mod exception_inventory;
+#[path = "native_runtime/module_symbol_inventory.rs"]
+mod module_symbol_inventory;
 
 #[path = "native_runtime/tls_inventory.rs"]
 mod tls_inventory;
@@ -935,6 +937,8 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     }
     o_lang::ocore::native_verify::verify(module)
         .context("symbol contracts require a verified owned NativeModule")?;
+    let module_symbols = o_lang::ocore::native_module_symbols::verify(module)
+        .map_err(|e| anyhow::anyhow!(e.message))?;
     let mut result = Vec::new();
     let metadata_personalities =
         o_lang::ocore::native_eh::metadata_personality_declarations(module);
@@ -1073,6 +1077,25 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
                 "requirement":requirement,"derivation":"original_verified_operations_and_target",
                 "source_function_inventory_changed":false,"provider_required":true})),
         });
+    }
+    // Preserve the original declaration in NativeModule; only the effective
+    // ELF visibility participates in image resolution. Untyped module-only
+    // names are inventoried separately and never become invented ABI symbols.
+    for symbol in &mut result {
+        if let Some(effect) = module_symbols.undefined.get(&symbol.name) {
+            let source_visibility = effect.source_visibility;
+            symbol.visibility = effect.effective_visibility;
+            let adaptation = symbol.abi_adaptation.get_or_insert_with(|| json!({}));
+            adaptation
+                .as_object_mut()
+                .context("symbol ABI adaptation must be an object")?
+                .insert(
+                    "module_symbol_visibility".into(),
+                    json!({
+                    "source":source_visibility,"effective":effect.effective_visibility,
+                    "source_declaration_preserved":true}),
+                );
+        }
     }
     Ok(result)
 }
@@ -2032,7 +2055,8 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 }
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
-    module.aarch64_branch_protection.is_some()
+    module.elf_module_symbols.is_some()
+        || module.aarch64_branch_protection.is_some()
         || module.globals.iter().any(|global| {
             global
                 .initializer
@@ -2080,10 +2104,12 @@ fn object_inventory_with_reproduction(
     module: &NativeModule,
     reproduction: Option<&o_lang::ocore::driver::NativeObjectReproduction>,
 ) -> Result<Value> {
+    let module_symbol_effects = o_lang::ocore::native_module_symbols::verify(module)
+        .map_err(|e| anyhow::anyhow!(e.message))?;
     if needs_object_reproduction(module) {
         reproduction
             .context(
-                "new code-block object admission requires independent exact object reproduction",
+                "owned symbol/code-block object admission requires independent exact object reproduction",
             )?
             .verify(module, object_target(arch)?, bytes)?;
     }
@@ -2276,6 +2302,12 @@ fn object_inventory_with_reproduction(
         known_symbols
             .entry(requirement.name.as_str())
             .or_insert((Visibility::Default, "external"));
+    }
+    for effect in module_symbol_effects.undefined.values() {
+        known_symbols.insert(
+            effect.name.as_str(),
+            (effect.effective_visibility, "external"),
+        );
     }
     let mut undefined_symbols = BTreeSet::new();
     let mut weak_undefined_symbols = BTreeSet::new();
@@ -3006,6 +3038,8 @@ fn object_inventory_with_reproduction(
     if matched_relocations.len() != expected_relocation_records {
         bail!("ELF omitted verified initializer relocation");
     }
+    let module_symbol_inventory =
+        module_symbol_inventory::inspect(bytes, module, &sections, &symbol_tables)?;
     let exception_inventory =
         exception_inventory::inspect(bytes, arch, module, &sections, &definitions, &symbol_tables)?;
     let branch_protection_inventory = branch_protection_inventory::inspect(
@@ -3087,6 +3121,9 @@ fn object_inventory_with_reproduction(
     if let Some(requirement) = linux_requirement {
         inventory["required_platform_interfaces"] = json!([requirement]);
         inventory["platform_resource_closure_complete"] = json!(false);
+    }
+    if let Some(symbols) = module_symbol_inventory {
+        inventory["elf_module_symbols"] = symbols;
     }
     if !weak_undefined_symbols.is_empty() {
         inventory["weak_undefined_symbols"] = json!(weak_undefined_symbols);

@@ -1,0 +1,1570 @@
+{
+  "schema": "ostadix.elf-module-symbol-validation/v1",
+  "date": "2026-12-09",
+  "scope": "Bounded undefined-symbol ELF module assembly, actual default-feature production compiler build, complete authored two-unit capture and readmission on every implemented target, and one paired native AArch64 execution. This does not establish full GNU lowering or cross-ISA runtime identity.",
+  "supported_profile": {
+    "source": "Complete ordered ordinary C-identifier assignments and .hidden directives with undefined RHS symbols.",
+    "preservation": "Raw ASCII source bytes, SHA256, ordered parsed statements and exact byte spans; independent Rust reparse. Identical repeated statements are retained.",
+    "abi": "Effective hidden visibility participates in typed ABI and ELF checks while source declaration visibility remains unchanged.",
+    "codegen": "Owned canonical program emission and separate noninstruction map entries. Generated assembly cannot use an assignment LHS or untyped RHS operationally; generated helpers require exact existing typed contracts.",
+    "elf_admission": "Independent undefined-symbol fields/visibility/completeness and relocation checks plus fresh byte-exact owned-object reproduction, including exported module-set object readmission.",
+    "explicit_refusals": [
+      "Executable/unknown directives and IFUNC or resolver programs",
+      "Assembler-special, dot, dollar or numeric identifiers",
+      "Defined/weak/protected/TLS/alias RHS, assignment chains, conflicting assignments and LHS namespace collisions",
+      "Generated instruction/helper or REL/RELA uses of untyped RHS",
+      "Unsupported interpreter profile"
+    ]
+  },
+  "source_files": {
+    "scripts/ocore_llvm_import.py": {
+      "bytes": 315316,
+      "sha256": "96d3f282e26598080fb325361b7d9ce2c67350173fea8db98940c68bb3762e16"
+    },
+    "tests/test_ocore_llvm_module_symbols.py": {
+      "bytes": 5866,
+      "sha256": "88d42e94b286424a27e3ee2eea585076a72469ccb9aefd956aad3df45ba1bc08"
+    },
+    "crates/ostadix-api/src/ocore/native_ir.rs": {
+      "bytes": 51970,
+      "sha256": "1d6030d576cffb8ac431f75721ad07c73d354bc139a9cf543319b9ff2e0afe96"
+    },
+    "crates/ostadix-api/src/ocore/native_module_symbols.rs": {
+      "bytes": 19633,
+      "sha256": "0c10150bbc101eb532f1cb806e44a44db4b8f78cdeedec0f2086a7d646daf276"
+    },
+    "crates/ostadix-api/src/ocore/native_core.rs": {
+      "bytes": 1872,
+      "sha256": "b52ac6a60a459b606fecc5bff4faff6fdc87a86d8349dc7bdd6ed261a5b3bda8"
+    },
+    "crates/ostadix-api/src/api/aot_source.rs": {
+      "bytes": 18283,
+      "sha256": "bf5833ce03829ff2601978f5f40172f6089ac3d940887c8d7aa72ca5dd6e4482"
+    },
+    "crates/ostadix-api/src/ocore/native_verify.rs": {
+      "bytes": 571534,
+      "sha256": "ada531c543aaa3d7bbe91284d8c7e2866fe438fe18633c7a9b77aa294067467b"
+    },
+    "crates/ostadix-api/src/ocore/native_codegen.rs": {
+      "bytes": 222987,
+      "sha256": "267a842bf45c7b788a66c7742b0d981e8bf49d42084913deb9b6b2c3effeaae6"
+    },
+    "crates/ostadix-api/src/ocore/native_map.rs": {
+      "bytes": 25105,
+      "sha256": "32f420a04db993f197e3e5190f8d3af66d994af22c281ad2cfca19f1a3553c16"
+    },
+    "crates/ostadix-api/src/ocore/native_abi.rs": {
+      "bytes": 134984,
+      "sha256": "a5f048d3d1efd0dbdb35b61547edfd935bb73faa35a3bb98fd153c9e6ee930c9"
+    },
+    "crates/ostadix-api/src/ocore/native_interpret.rs": {
+      "bytes": 99339,
+      "sha256": "2f24b10d0496a5fc32035c1672171970b94c45120f2d907cfef22a24dbcbd172"
+    },
+    "src/bin/olangc/native_runtime.rs": {
+      "bytes": 233084,
+      "sha256": "babb767cdf7bf8583cb33a2b9e98808e6fc381d40bea9ae094cfaba7aff505fb"
+    },
+    "src/bin/olangc/native_runtime/module_symbol_inventory.rs": {
+      "bytes": 12765,
+      "sha256": "3de948b452daf76df578bb6b519ea044efe2abfc38be2ec690e7fb3c736a11b0"
+    },
+    "src/bin/olangc/native_runtime/object_inventory_tests.rs": {
+      "bytes": 115491,
+      "sha256": "c466ba5aec7b46f77e43be39bd4444dfa0cdf0398fac90341befd624b1a985b5"
+    },
+    "src/bin/olangc/native_runtime/artifact.rs": {
+      "bytes": 60617,
+      "sha256": "8b140548ff9869e47ab70038ce03d7125ed6f2f2b831cbab56f2bf5d7ad14f81"
+    },
+    ".github/workflows/ci.yml": {
+      "bytes": 133055,
+      "sha256": "97abc4cb055fcf96d7c1389941f7d2aa0255937a10143fc2e939472441dfafae"
+    },
+    "ci/architecture-roots.toml": {
+      "bytes": 13559,
+      "sha256": "3ef2b7f2083ed29070f44b7cb371008e614f81b6821e4c6d84c38b26b65181de"
+    },
+    "tests/test_architecture_boundaries.py": {
+      "bytes": 161215,
+      "sha256": "923ab433646d9ca608f85c96165bbff75a18f52009e06b011fb8067188139bde"
+    },
+    "tools/ocore-runtime/README.md": {
+      "bytes": 28941,
+      "sha256": "d513af3d825a1e8639ae5da02e70b74fb9de370bdc054456b825681821a10b61"
+    }
+  },
+  "production_build": {
+    "profile": "complete default-feature production sources, dev/test optimization profiles with debug info disabled; not a release build",
+    "source_manifest": {
+      "bytes": 90400,
+      "sha256": "3261873707189933a06b7f4bf1eb51c62fc25a567bc32618344249efcfd47070"
+    },
+    "source_files_rechecked": 586,
+    "binaries": {
+      "olangc": {
+        "bytes": 69178568,
+        "sha256": "435ae3371d04f4ae0b149918ec9fa5654104aaa19c1ead08e91b98b9344b18c7"
+      },
+      "ocorec": {
+        "bytes": 31841440,
+        "sha256": "99c3fec506e33e8cf0640d05dc54a3f823af689e35a36291351070b38a24db5b"
+      }
+    },
+    "final_commands": [
+      {
+        "argv": [
+          "cargo",
+          "test",
+          "--locked",
+          "--bin",
+          "olangc",
+          "module_symbol",
+          "--",
+          "--nocapture"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 39.00921281599949,
+        "log": {
+          "bytes": 1301,
+          "sha256": "d38558a25ebad0a45cbf36e92e6f21323d74434d653e979d83b12af97c26f1a2"
+        },
+        "stop_reason": null
+      },
+      {
+        "argv": [
+          "cargo",
+          "build",
+          "--locked",
+          "--bin",
+          "olangc",
+          "--bin",
+          "ocorec"
+        ],
+        "returncode": 0,
+        "elapsed_seconds": 33.00787486899935,
+        "log": {
+          "bytes": 492,
+          "sha256": "9daa36a348592608fdb6010e1f45630f3f49cb9bbd8a2a020ba706117a5a63be"
+        },
+        "stop_reason": null
+      }
+    ],
+    "tests": {
+      "production_olangc_module_symbol_tests": 7,
+      "production_api_native_module_symbols_tests": 7,
+      "ignored": 0,
+      "test_logs": {
+        "production-build-2/step-0.log": {
+          "bytes": 9185,
+          "sha256": "2c8fe0fcbb36cddc94b58874d0c7267d96e63906d154db4557e3baa7b7db63b3"
+        },
+        "production-build-2/step-1.log": {
+          "bytes": 3386,
+          "sha256": "cef379f8d76a98aa86bd00961727528e124ad825f9285d7c7446d77a2c2eb0d2"
+        },
+        "production-build-3/step-0.log": {
+          "bytes": 1301,
+          "sha256": "d38558a25ebad0a45cbf36e92e6f21323d74434d653e979d83b12af97c26f1a2"
+        }
+      }
+    },
+    "terminal_evaluation": {
+      "reason": "Copied private builder retained hardcoded len(results)==3 from prior three-command build; this declared incremental build has exactly two commands. Original false terminal result is preserved unchanged. Independent post-build evaluation verifies both exact commands, terminal statuses, logs, all source pins and emitted binary hashes.",
+      "expected_command_count": 2,
+      "actual_command_count": 2,
+      "api_test_reuse": {
+        "path": "evidence/module-symbols/production-build-2/step-1.log",
+        "bytes": 3386,
+        "sha256": "cef379f8d76a98aa86bd00961727528e124ad825f9285d7c7446d77a2c2eb0d2"
+      }
+    }
+  },
+  "component_validation": {
+    "tests": {
+      "native_core_controls_passed": 7,
+      "compiled_inventory_and_abi_controls_passed": 6,
+      "python_tests_total": 121,
+      "python_tests_passed": 116,
+      "python_tests_skipped": 5,
+      "python_skip_reasons": [
+        "test_clang22_hidden_visibility_units_import_whole_text_and_bitcode_all_three_isas (tests.test_ocore_llvm_import.LlvmImportTests.test_clang22_hidden_visibility_units_import_whole_text_and_bitcode_all_three_isas) ... skipped 'Clang 22 producer unavailable; set OCORE_TEST_CLANG22 to require it'",
+        "test_clang22_hosted_default_unwind_units_import_whole_text_and_bitcode_all_three_isas (tests.test_ocore_llvm_import.LlvmImportTests.test_clang22_hosted_default_unwind_units_import_whole_text_and_bitcode_all_three_isas) ... skipped 'Clang 22 producer unavailable; set OCORE_TEST_CLANG22 to require it'",
+        "test_clang22_pic_pie_scalar_units_import_whole_text_and_bitcode_all_three_isas (tests.test_ocore_llvm_import.LlvmImportTests.test_clang22_pic_pie_scalar_units_import_whole_text_and_bitcode_all_three_isas) ... skipped 'Clang 22 producer unavailable; set OCORE_TEST_CLANG22 to require it'",
+        "test_clang22_text_and_bitcode_unmodified_scalar_unit_on_all_three_isas (tests.test_ocore_llvm_import.LlvmImportTests.test_clang22_text_and_bitcode_unmodified_scalar_unit_on_all_three_isas) ... skipped 'Clang 22 producer unavailable; set OCORE_TEST_CLANG22 to require it'",
+        "test_clang22_whole_units_with_unused_unsupported_entities_reject_text_and_bitcode_all_three_isas (tests.test_ocore_llvm_import.LlvmImportTests.test_clang22_whole_units_with_unused_unsupported_entities_reject_text_and_bitcode_all_three_isas) ... skipped 'Clang 22 producer unavailable; set OCORE_TEST_CLANG22 to require it'"
+      ],
+      "actual_backend_objects": 3,
+      "actual_corrupt_object_rejections": 15,
+      "catalog_omission_rejections": 2,
+      "register_like_probes": 15,
+      "register_like_owned_admitted": 10,
+      "register_like_owned_conservative_emission_rejections": 5
+    },
+    "receipt": {
+      "bytes": 10433,
+      "sha256": "388da58d003c653b66d3ad29569fdee2d69883fc3eeebc32396a884fab0e48b4"
+    },
+    "independent_review": {
+      "bytes": 4499,
+      "sha256": "bbfc026cdeecf957244223a0de0fb940435b846228fb750dbb4e6918df08faec"
+    },
+    "independent_review_decision": "GO for frozen implementation and bounded component milestone; proceed to production compiler build/admission checks"
+  },
+  "unchanged_original_glibc_inputs": {
+    "units": [
+      {
+        "index": 0,
+        "source": "csu/check_fds.c",
+        "imported": false,
+        "verified": false,
+        "object_emitted": false,
+        "map_verified": false,
+        "import_status": 1,
+        "import_diagnostic": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__libc_check_standard_fds\", \"message\": \"unsupported metadata kind 47\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n",
+        "input": {
+          "bytes": 27013,
+          "sha256": "8d98464481630629e6e1d0fe1608a5b3576026befc731e264e32a08d6fb4d7ea"
+        }
+      },
+      {
+        "index": 1,
+        "source": "csu/version.c",
+        "imported": true,
+        "verified": true,
+        "object_emitted": true,
+        "map_verified": true,
+        "import_status": 0,
+        "import_diagnostic": "ocorec: wrote evidence/module-symbols/production-validation-2/originals/01/module.json\n",
+        "input": {
+          "bytes": 9824,
+          "sha256": "64a430175799c5110c98bc46b9edbf847892fcf88175338c7cad3360d94dbcdd"
+        }
+      },
+      {
+        "index": 2,
+        "source": "csu/errno-loc.c",
+        "imported": false,
+        "verified": false,
+        "object_emitted": false,
+        "map_verified": false,
+        "import_status": 1,
+        "import_diagnostic": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__errno_location\", \"message\": \"unsupported attribute kind 74 at index 4294967295\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n",
+        "input": {
+          "bytes": 2857,
+          "sha256": "a750deef56fc3e019ed1ed7140e7e5f42c3a715f9d5b4dc6fad8d6eecbb8ceb0"
+        }
+      },
+      {
+        "index": 3,
+        "source": "csu/init-first.c",
+        "imported": false,
+        "verified": false,
+        "object_emitted": false,
+        "map_verified": false,
+        "import_status": 1,
+        "import_diagnostic": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"_rtld_global_ro\", \"message\": \"unsupported DLL storage or explicit section\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n",
+        "input": {
+          "bytes": 13115,
+          "sha256": "b1206d68de4d77f48a618cd5226953f553a44d84467d7786d480b698d5caaed9"
+        }
+      },
+      {
+        "index": 4,
+        "source": "csu/static-reloc.c",
+        "imported": true,
+        "verified": true,
+        "object_emitted": true,
+        "map_verified": true,
+        "import_status": 0,
+        "import_diagnostic": "ocorec: wrote evidence/module-symbols/production-validation-2/originals/04/module.json\n",
+        "input": {
+          "bytes": 2190,
+          "sha256": "2a5a2555de201ae766b88b6dc6521c824638a5cad84e37b6960496d072d04a31"
+        }
+      },
+      {
+        "index": 5,
+        "source": "sysdeps/aarch64/libc-start.c",
+        "imported": false,
+        "verified": false,
+        "object_emitted": false,
+        "map_verified": false,
+        "import_status": 1,
+        "import_diagnostic": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__libc_stack_end\", \"message\": \"unsupported DLL storage or explicit section\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n",
+        "input": {
+          "bytes": 184039,
+          "sha256": "e39453cd12d8355d20376c31de1dffabd212b193b8c87a98e643ca0357d49158"
+        }
+      },
+      {
+        "index": 6,
+        "source": "csu/errno.c",
+        "imported": false,
+        "verified": false,
+        "object_emitted": false,
+        "map_verified": false,
+        "import_status": 1,
+        "import_diagnostic": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"bitcode-audit\", \"symbol\": \"\", \"message\": \"unsupported alias #1 thread_local_mode at bit 4042\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n",
+        "input": {
+          "bytes": 1693,
+          "sha256": "ac5f80bfb435ce9e4407065b58e421b1234a5b23923f1e0ab29ed4e24cfd1ef0"
+        }
+      },
+      {
+        "index": 7,
+        "source": "csu/gmon-start.c",
+        "imported": false,
+        "verified": false,
+        "object_emitted": false,
+        "map_verified": false,
+        "import_status": 1,
+        "import_diagnostic": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__gmon_start__\", \"message\": \"unsupported attribute kind 74 at index 4294967295\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n",
+        "input": {
+          "bytes": 7027,
+          "sha256": "8480ee0413dece5339bf0fb0661ed64a582a18033baad0d36fef4b6bdec8860a"
+        }
+      },
+      {
+        "index": 8,
+        "source": "csu/dso_handle.c",
+        "imported": true,
+        "verified": true,
+        "object_emitted": true,
+        "map_verified": true,
+        "import_status": 0,
+        "import_diagnostic": "ocorec: wrote evidence/module-symbols/production-validation-2/originals/08/module.json\n",
+        "input": {
+          "bytes": 1696,
+          "sha256": "496d49525a672f6ca1f0b1a291c841ca5849b6544d686099c877d1e960fe1607"
+        }
+      },
+      {
+        "index": 9,
+        "source": "csu/abi-note.c",
+        "imported": false,
+        "verified": false,
+        "object_emitted": false,
+        "map_verified": false,
+        "import_status": 1,
+        "import_diagnostic": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__abi_tag\", \"message\": \"unsupported DLL storage or explicit section\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n",
+        "input": {
+          "bytes": 4965,
+          "sha256": "7eb69abd0daf2ca3e74ce270016dbf6163c55b41f3925837053ffaf6070f2bef"
+        }
+      },
+      {
+        "index": 10,
+        "source": "csu/init.c",
+        "imported": true,
+        "verified": true,
+        "object_emitted": true,
+        "map_verified": true,
+        "import_status": 0,
+        "import_diagnostic": "ocorec: wrote evidence/module-symbols/production-validation-2/originals/10/module.json\n",
+        "input": {
+          "bytes": 1631,
+          "sha256": "9a3ad0bea9d3d27733da6969473274b799b3fcaceb4d67e6afd10800dca099d2"
+        }
+      }
+    ],
+    "all_attempted": true,
+    "import_verify_object_map_passed": 4,
+    "explicit_failures_retained": 7,
+    "scope": "Complete retained eleven-input diagnostic set; not the complete configured GNU inventory.",
+    "input_manifest": {
+      "path": "evidence/source-closure/gnu-providers/glibc-import-probes-1/preserved-inputs.json",
+      "bytes": 10465,
+      "sha256": "afff209b616fbc3530622a69b4c8482e8f27c635dd503a45a6c7ff1b42e59e10"
+    }
+  },
+  "authored_production_fixture": {
+    "source_revision": "1cb83dc10a87ee9e71473a1c8a7a0ce9399a18b4",
+    "source_tree": "a16d9e679d3dc87efdc9157976567a13434bfa79",
+    "files": {
+      "body.c": {
+        "sha256": "a2ec9c7d16099a3b47f27e1a2bf144b42cdef876962074a34246bfca23bc4844",
+        "text": "__asm__(\"module_alias = untyped_target\\n.hidden untyped_target\\ntyped_alias = provider\\n.hidden provider\\nmodule_alias = untyped_target\\n\");\nextern long provider(long);\nlong body(long x) { return provider(x) + 42; }\n"
+      },
+      "provider.c": {
+        "sha256": "683314471be40cdcef977efa00a57a57518166fbe8e5a0921cc5f6c13487dfc0",
+        "text": "__attribute__((visibility(\"hidden\"))) long provider(long x) { return x * 7 + 5; }\nextern long body(long);\nint main(void) { return body(11) == 124 ? 0 : 1; }\n"
+      },
+      "Makefile": {
+        "sha256": "0942b56a49a37769004c0e353f555ebd7ea1fecc730092dfeaff74a341cf987f",
+        "text": "SOURCES := body.c provider.c\nOBJECTS := $(SOURCES:.c=.o)\n.PHONY: all\nall: $(OBJECTS) unit-inventory.json\n%.o: $(SRC)/%.c\n\t$(CC) --target=$(TARGET) -O1 -ffreestanding -fno-builtin -fno-stack-protector -c $< -o $@\nunit-inventory.json: $(OBJECTS)\n\t$(PYTHON) $(SRC)/inventory.py $(SOURCES)\n"
+      },
+      "inventory.py": {
+        "sha256": "d09fc94fe61504b796f4e05b2403b3866e2cce3cc84e451845fe608ee737be05",
+        "text": "import json,pathlib,sys\nsources=sys.argv[1:]\nassert sources == [\"body.c\",\"provider.c\"]\nassert all(pathlib.Path(x.replace(\".c\",\".o\")).is_file() for x in sources)\npathlib.Path(\"unit-inventory.json\").write_text(json.dumps({\"schema\":\"ocore-runtime-unit-inventory-v1\",\"complete\":True,\"units\":[{\"id\":x[:-2],\"kind\":\"clang\",\"source\":x,\"role\":\"runtime\",\"build_step\":\"original-make\"} for x in sources]},indent=2)+\"\\n\")\n"
+      }
+    },
+    "target_catalog": {
+      "schema": "ocore-target-catalog-v1",
+      "scope": "canonical-target-declarations-only",
+      "targets": [
+        {
+          "id": "x86_64",
+          "architecture": "x86_64",
+          "target": "x86_64-unknown-none",
+          "assembler_triple": "x86_64-unknown-none-elf",
+          "aliases": [
+            "x86_64-unknown-none",
+            "x86_64-unknown-none-elf"
+          ]
+        },
+        {
+          "id": "aarch64",
+          "architecture": "aarch64",
+          "target": "aarch64-unknown-none",
+          "assembler_triple": "aarch64-unknown-none-elf",
+          "aliases": [
+            "aarch64-unknown-none",
+            "aarch64-unknown-none-elf"
+          ]
+        },
+        {
+          "id": "rv64gc",
+          "architecture": "riscv64",
+          "target": "riscv64-unknown-none",
+          "assembler_triple": "riscv64-unknown-none-elf",
+          "aliases": [
+            "riscv64-unknown-none",
+            "riscv64-unknown-none-elf",
+            "riscv64gc-unknown-none-elf"
+          ]
+        }
+      ]
+    },
+    "target_results": [
+      {
+        "target": "aarch64-unknown-none",
+        "source_object_admission_passed": true,
+        "readmission_passed": true,
+        "reference_owned_symbol_fields": {
+          "owned": {
+            "untyped_target": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            },
+            "provider": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            }
+          },
+          "reference": {
+            "untyped_target": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            },
+            "provider": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            }
+          }
+        },
+        "recipe": {
+          "path": "evidence/module-symbols/production-validation-2/aarch64/recipe.json",
+          "bytes": 1105,
+          "sha256": "eaa23927a9b78101b305500d411307a1637ae6f4ff5661e5d35c95b95a84a9a1"
+        },
+        "coverage": {
+          "path": "evidence/module-symbols/production-validation-2/aarch64/product/lowered/coverage.json",
+          "bytes": 116596,
+          "sha256": "a3d634837a2e0a24a015b9978fecde582cbfeaad521adfb47d9efb3d5a92ae8d"
+        },
+        "module_set": {
+          "path": "evidence/module-symbols/production-validation-2/aarch64/product/lowered/runtime.native-ir.json",
+          "bytes": 32569,
+          "sha256": "8743f16b7bce7fcd400065d5bcc0026fafef795c18f7b56611663ec99c5843cb"
+        },
+        "readmission": {
+          "path": "evidence/module-symbols/production-validation-2/aarch64/readmitted/coverage.json",
+          "bytes": 25196,
+          "sha256": "3c58ed2ea3cbe6f5ea2c38b7bf5e7d4b23d6e2a92f0aca40c1c619b46623a516"
+        },
+        "owned_objects": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/aarch64/product/lowered/unit-000000/module.o",
+            "bytes": 1280,
+            "sha256": "97f70ce2d4598250c169abda0e837017bee021384a7f2e40f646b85275d99136"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/aarch64/product/lowered/unit-000001/module.o",
+            "bytes": 1080,
+            "sha256": "b5372d31ddb4ddc06bdd889fe00f5fc3b524c5ddd3fb790660912ce32f992869"
+          }
+        ],
+        "readmitted_objects": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/aarch64/readmitted/unit-000000/module.o",
+            "bytes": 1280,
+            "sha256": "97f70ce2d4598250c169abda0e837017bee021384a7f2e40f646b85275d99136"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/aarch64/readmitted/unit-000001/module.o",
+            "bytes": 1080,
+            "sha256": "b5372d31ddb4ddc06bdd889fe00f5fc3b524c5ddd3fb790660912ce32f992869"
+          }
+        ]
+      },
+      {
+        "target": "riscv64-unknown-none",
+        "source_object_admission_passed": true,
+        "readmission_passed": true,
+        "reference_owned_symbol_fields": {
+          "owned": {
+            "untyped_target": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            },
+            "provider": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            }
+          },
+          "reference": {
+            "untyped_target": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            },
+            "provider": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            }
+          }
+        },
+        "recipe": {
+          "path": "evidence/module-symbols/production-validation-2/riscv64/recipe.json",
+          "bytes": 1105,
+          "sha256": "c2ed961d6412fe236e2cab5cdfd293c7670f79754c99b5341af8189863be4ff1"
+        },
+        "coverage": {
+          "path": "evidence/module-symbols/production-validation-2/riscv64/product/lowered/coverage.json",
+          "bytes": 128666,
+          "sha256": "5ce20a4900571c76495ed3fb3287d061810853080928a3d4c445cee83d1fcb0b"
+        },
+        "module_set": {
+          "path": "evidence/module-symbols/production-validation-2/riscv64/product/lowered/runtime.native-ir.json",
+          "bytes": 44690,
+          "sha256": "3baecb9fd4349693c07d63f451787802363412df72657dfdcf97c5e76c6f920c"
+        },
+        "readmission": {
+          "path": "evidence/module-symbols/production-validation-2/riscv64/readmitted/coverage.json",
+          "bytes": 25314,
+          "sha256": "cccb5815469840d6e869e25d91abbb2df9e26161701718682424cf7f6083a2c9"
+        },
+        "owned_objects": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/riscv64/product/lowered/unit-000000/module.o",
+            "bytes": 1784,
+            "sha256": "ac987fd49481da71b922ffd45d9b4257d054b62e727feb6ef2accc9f033808f4"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/riscv64/product/lowered/unit-000001/module.o",
+            "bytes": 2520,
+            "sha256": "825a7b1e5aae175622d914adb244d24ba060b9b04f433dc6535caec47b69f030"
+          }
+        ],
+        "readmitted_objects": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/riscv64/readmitted/unit-000000/module.o",
+            "bytes": 1784,
+            "sha256": "ac987fd49481da71b922ffd45d9b4257d054b62e727feb6ef2accc9f033808f4"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/riscv64/readmitted/unit-000001/module.o",
+            "bytes": 2520,
+            "sha256": "825a7b1e5aae175622d914adb244d24ba060b9b04f433dc6535caec47b69f030"
+          }
+        ]
+      },
+      {
+        "target": "x86_64-unknown-none",
+        "source_object_admission_passed": true,
+        "readmission_passed": true,
+        "reference_owned_symbol_fields": {
+          "owned": {
+            "untyped_target": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            },
+            "provider": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            }
+          },
+          "reference": {
+            "untyped_target": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            },
+            "provider": {
+              "value": 0,
+              "size": 0,
+              "kind": "NOTYPE",
+              "binding": "GLOBAL",
+              "visibility": "HIDDEN",
+              "section": "UND"
+            }
+          }
+        },
+        "recipe": {
+          "path": "evidence/module-symbols/production-validation-2/x86_64/recipe.json",
+          "bytes": 1103,
+          "sha256": "c0d523a5b6e1ba022234a5b5b40f6e230e5c134701d73268100ec7af6f0424d3"
+        },
+        "coverage": {
+          "path": "evidence/module-symbols/production-validation-2/x86_64/product/lowered/coverage.json",
+          "bytes": 116659,
+          "sha256": "c0e2f29438d09a22a8fb52b7f0a30384f9c4a226139b8f01e7d249cfe563dadd"
+        },
+        "module_set": {
+          "path": "evidence/module-symbols/production-validation-2/x86_64/product/lowered/runtime.native-ir.json",
+          "bytes": 32552,
+          "sha256": "a9fe7b6e4b2792af4744fa35d58a1399cec91b758a3386e6c195b0d004653c72"
+        },
+        "readmission": {
+          "path": "evidence/module-symbols/production-validation-2/x86_64/readmitted/coverage.json",
+          "bytes": 25173,
+          "sha256": "22213024e78c7f5adc209b5210ee7799572e91fc5de808766a0ca96868f12fff"
+        },
+        "owned_objects": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/x86_64/product/lowered/unit-000000/module.o",
+            "bytes": 1016,
+            "sha256": "080599e5318b64f5e122f5486d91cf3ceaf1b915018b456a72081d154735e988"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/x86_64/product/lowered/unit-000001/module.o",
+            "bytes": 1216,
+            "sha256": "3a4083e7c0e3225c0b355c24362f4ee644b3c31eddc2b68a25e42f029976e536"
+          }
+        ],
+        "readmitted_objects": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/x86_64/readmitted/unit-000000/module.o",
+            "bytes": 1016,
+            "sha256": "080599e5318b64f5e122f5486d91cf3ceaf1b915018b456a72081d154735e988"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/x86_64/readmitted/unit-000001/module.o",
+            "bytes": 1216,
+            "sha256": "3a4083e7c0e3225c0b355c24362f4ee644b3c31eddc2b68a25e42f029976e536"
+          }
+        ]
+      }
+    ],
+    "source_and_generated_input_hashes_rechecked": true,
+    "additional_isa_requirements": {
+      "i686": "missing target foundation; unmet",
+      "armv7": "missing target foundation; unmet"
+    },
+    "aarch64_link": {
+      "same_exact_eight_prebuilt_providers": [
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/aarch64-linux-gnu/libc.a",
+          "bytes": 5573326,
+          "sha256": "73d03a1bf2bf124feb76c8d9b627c357c05c64ed93d65fc3d66c8f4e398b7562"
+        },
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/aarch64-linux-gnu/rcrt1.o",
+          "bytes": 1880,
+          "sha256": "dcf15110e61cd89e7dfbfa85c558ad5bdffc220a23b53bc3a1e0e98e1ad80745"
+        },
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/aarch64-linux-gnu/crti.o",
+          "bytes": 1472,
+          "sha256": "4cd4fb7ae57f7925a641e857510ac8cbb5bc5d78b8586c28d8a1b788c82c63ad"
+        },
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/aarch64-linux-gnu/crtn.o",
+          "bytes": 1024,
+          "sha256": "d215867c82f4b5b5cc82c3472b5c1500322e82798fb204e0a6bb1ead36b7d528"
+        },
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/gcc/aarch64-linux-gnu/14/libgcc.a",
+          "bytes": 3227744,
+          "sha256": "60dbf748e1c310aa50300a33f30bf4ee070061071aee74a52cf115a7b8765e50"
+        },
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/gcc/aarch64-linux-gnu/14/libgcc_eh.a",
+          "bytes": 66040,
+          "sha256": "650392d9d4c54a58752b848625c60fbc6efa102f0ba93eb206a493bcc31cfdc8"
+        },
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o",
+          "bytes": 3640,
+          "sha256": "914923a3e6050a1e6c92ff5da1c1df026166f02e86de136d823c9320348bb37a"
+        },
+        {
+          "path": "pinned-prebuilt-provider-root/usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o",
+          "bytes": 1400,
+          "sha256": "e305989588bedaaccad21303e4b2fa40c8d8889ae88a2e45b2cf6979ff86c1ec"
+        }
+      ],
+      "provider_source_lowered": false,
+      "binaries": {
+        "owned": {
+          "path": "evidence/module-symbols/production-validation-2/aarch64/symbols.owned",
+          "bytes": 689296,
+          "sha256": "ab71ba26eef5153d061b62e0607634a57c5784b4bc8e17c0c62fc2b392662bf4"
+        },
+        "reference": {
+          "path": "evidence/module-symbols/production-validation-2/aarch64/symbols.reference",
+          "bytes": 688944,
+          "sha256": "7aea166c521b736e4e54417625cd54c9f9f63c8f2135c8236d1d655fce7ebae4"
+        }
+      },
+      "link_trace_verified_exact_input_set": true,
+      "no_interp_needed_or_textrel": true
+    }
+  },
+  "native_aarch64_comparison": {
+    "schema": "ostadix.module-symbol-native-comparison/v1",
+    "passed": true,
+    "build_receipt_sha256": "b8956e9558ba2b14fac2f95992387fb38071c6009d4f8d916aff68d9803b8b32",
+    "runner_sha256": "656378c2a4dac5b4d7602f8d44b128d65351a2ccf54fba087044fa6e9d302c73",
+    "uid": 10402,
+    "architecture": "aarch64",
+    "kernel_release": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+    "execution": "direct ordinary-user native subprocess",
+    "expected_predicate": "body(11) == (11*7+5)+42 == 124",
+    "expected_status": 0,
+    "runs": [
+      {
+        "implementation": "owned",
+        "binary_sha256": "ab71ba26eef5153d061b62e0607634a57c5784b4bc8e17c0c62fc2b392662bf4",
+        "status": 0,
+        "timed_out": false,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stderr_bytes": 0
+      },
+      {
+        "implementation": "reference",
+        "binary_sha256": "7aea166c521b736e4e54417625cd54c9f9f63c8f2135c8236d1d655fce7ebae4",
+        "status": 0,
+        "timed_out": false,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "stderr_bytes": 0
+      }
+    ],
+    "full_gnu_qualified": false,
+    "runtime_provider_closure_qualified": false,
+    "other_isa_runtime_qualified": false
+  },
+  "independent_production_review": {
+    "schema": "ostadix.module-symbol-production-independent-review/v1",
+    "decision": "GO for bounded actual production source/readmission and authored native comparison milestone",
+    "inputs": [
+      {
+        "path": "evidence/module-symbols/production-validation-2/result.json",
+        "bytes": 140858,
+        "sha256": "b8956e9558ba2b14fac2f95992387fb38071c6009d4f8d916aff68d9803b8b32"
+      },
+      {
+        "path": "evidence/module-symbols/production-native-2/result.json",
+        "bytes": 1479,
+        "sha256": "c279bc09c38cb6137c635fea1c5d6538b08a38720594f4052fb5644e4f5441ab"
+      },
+      {
+        "path": "evidence/module-symbols/production-validation-plan/independent-review/review_completed.py",
+        "bytes": 12690,
+        "sha256": "92bf97110e81cfd896f371345d52aeb1eda50ea3cee228f026f2640665f48219"
+      }
+    ],
+    "compiler_build_receipt": {
+      "path": "evidence/module-symbols/production-build-3/result-validated.json",
+      "bytes": 3133,
+      "sha256": "86009e2123391164288c1d509ae0ff841f7415afc4c31dfdd13429dea705d561"
+    },
+    "compiler_source_manifest": {
+      "path": "evidence/module-symbols/production-build-3/sources.json",
+      "bytes": 90400,
+      "sha256": "3261873707189933a06b7f4bf1eb51c62fc25a567bc32618344249efcfd47070"
+    },
+    "compiled_source_files_rechecked": 586,
+    "validated_build_commands": 2,
+    "new_production_olangc_tests": 7,
+    "historical_bad_command_count_result_preserved": {
+      "path": "evidence/module-symbols/production-build-3/result.json",
+      "bytes": 1866,
+      "sha256": "516a0feffd3b88d4a297899e394674bdec830a22815a20d0f82ff0141085f61b"
+    },
+    "original_units_retained": 11,
+    "original_import_verify_object_map_pass": 4,
+    "original_failures_retained": 7,
+    "target_checks": [
+      {
+        "target": "aarch64-unknown-none",
+        "source_and_readmission_reproduction": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/aarch64/product/lowered/unit-000001/object-reproduction/attempt-3076-1796831301012426107-0/receipt.json",
+            "bytes": 7617,
+            "sha256": "dd6cfe61b5b299dabf9f2df0d8f46e3a86e9baefac971134438ccff0397e11d8"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/aarch64/readmitted/unit-000001/object-reproduction/attempt-3382-1796831302149350795-0/receipt.json",
+            "bytes": 7582,
+            "sha256": "cd0630089de526a2368e657eedfb2a1882102a39a2f21930016506c14eebb1bb"
+          }
+        ],
+        "independently_decoded_objects": [
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/aarch64/product/lowered/unit-000001/module.o",
+              "bytes": 1080,
+              "sha256": "b5372d31ddb4ddc06bdd889fe00f5fc3b524c5ddd3fb790660912ce32f992869"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              "provider",
+              ""
+            ]
+          },
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/aarch64/readmitted/unit-000001/module.o",
+              "bytes": 1080,
+              "sha256": "b5372d31ddb4ddc06bdd889fe00f5fc3b524c5ddd3fb790660912ce32f992869"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              "provider",
+              ""
+            ]
+          },
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/aarch64/product/build/body.o",
+              "bytes": 944,
+              "sha256": "1da448932ddcf57ab241130828256f18f5f880a244edf4dec293321358022dd3"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              "provider"
+            ]
+          }
+        ]
+      },
+      {
+        "target": "riscv64-unknown-none",
+        "source_and_readmission_reproduction": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/riscv64/product/lowered/unit-000000/object-reproduction/attempt-3430-1796831306805379939-0/receipt.json",
+            "bytes": 7649,
+            "sha256": "dce8955737597b0e6261c73d085c72c7acf76dee09197394588c04fc992d2034"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/riscv64/readmitted/unit-000000/object-reproduction/attempt-3727-1796831308762443457-0/receipt.json",
+            "bytes": 7614,
+            "sha256": "016b61e4d45110f6d3aec1ddc0cdf2da91d558f8ec58e71e893e00725c1a52c5"
+          }
+        ],
+        "independently_decoded_objects": [
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/riscv64/product/lowered/unit-000000/module.o",
+              "bytes": 1784,
+              "sha256": "ac987fd49481da71b922ffd45d9b4257d054b62e727feb6ef2accc9f033808f4"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              ".Locore_native_0_0_s1",
+              ".Locore_native_0_0_s0",
+              ".Locore_native_0_0_s2",
+              ".Locore_native_0_0_b0",
+              ".Lpcrel_hi0",
+              "provider",
+              ".L0 ",
+              ".L0 ",
+              ".L0 ",
+              ".L0 ",
+              ".L0 "
+            ]
+          },
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/riscv64/readmitted/unit-000000/module.o",
+              "bytes": 1784,
+              "sha256": "ac987fd49481da71b922ffd45d9b4257d054b62e727feb6ef2accc9f033808f4"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              ".Locore_native_0_0_s1",
+              ".Locore_native_0_0_s0",
+              ".Locore_native_0_0_s2",
+              ".Locore_native_0_0_b0",
+              ".Lpcrel_hi0",
+              "provider",
+              ".L0 ",
+              ".L0 ",
+              ".L0 ",
+              ".L0 ",
+              ".L0 "
+            ]
+          },
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/riscv64/product/build/body.o",
+              "bytes": 1144,
+              "sha256": "f466b156c3eb8274321e22e0cbcb51786320a2687e667fb928bdbda354d3d357"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              "provider",
+              ""
+            ]
+          }
+        ]
+      },
+      {
+        "target": "x86_64-unknown-none",
+        "source_and_readmission_reproduction": [
+          {
+            "path": "evidence/module-symbols/production-validation-2/x86_64/product/lowered/unit-000000/object-reproduction/attempt-3741-1796831312819031480-0/receipt.json",
+            "bytes": 7629,
+            "sha256": "0b51f5301a382291b25bec640be1b0774665c323a14626944cabff2b2d0bd13c"
+          },
+          {
+            "path": "evidence/module-symbols/production-validation-2/x86_64/readmitted/unit-000000/object-reproduction/attempt-3965-1796831314702372602-0/receipt.json",
+            "bytes": 7594,
+            "sha256": "5db1daab88456aa0ab18f13938bf3a1364f4a95de5ffe99b2212ce9ba43a33ba"
+          }
+        ],
+        "independently_decoded_objects": [
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/x86_64/product/lowered/unit-000000/module.o",
+              "bytes": 1016,
+              "sha256": "080599e5318b64f5e122f5486d91cf3ceaf1b915018b456a72081d154735e988"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              "provider",
+              ""
+            ]
+          },
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/x86_64/readmitted/unit-000000/module.o",
+              "bytes": 1016,
+              "sha256": "080599e5318b64f5e122f5486d91cf3ceaf1b915018b456a72081d154735e988"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              "provider",
+              ""
+            ]
+          },
+          {
+            "object": {
+              "path": "evidence/module-symbols/production-validation-2/x86_64/product/build/body.o",
+              "bytes": 872,
+              "sha256": "1c54a914b4ebb789270e175a5432c3ff6743f77630688363d93b8bc695432d33"
+            },
+            "selected_symbols": {
+              "provider": {
+                "name": "provider",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              },
+              "untyped_target": {
+                "name": "untyped_target",
+                "type": 0,
+                "binding": 1,
+                "visibility": 2,
+                "section": 0,
+                "value": 0,
+                "size": 0
+              }
+            },
+            "relocation_targets": [
+              "provider"
+            ]
+          }
+        ]
+      }
+    ],
+    "same_exact_prebuilt_link_providers": 8,
+    "native_comparison": {
+      "receipt": {
+        "path": "evidence/module-symbols/production-native-2/result.json",
+        "bytes": 1479,
+        "sha256": "c279bc09c38cb6137c635fea1c5d6538b08a38720594f4052fb5644e4f5441ab"
+      },
+      "actual_uid_nonzero": true,
+      "architecture": "aarch64",
+      "kernel_release": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+      "two_exit_zero_empty_streams": true
+    },
+    "limits": [
+      "Independent read-only reconstruction of completed runs; no additional target execution by reviewer.",
+      "Authored complete two-unit fixture; original glibc 11-unit checkpoint remains 4 successes and 7 explicit failures.",
+      "Prebuilt provider identities retained; no original libc/GCC source-lowering or provider closure claim.",
+      "Complete default-feature production sources, dev/test profiles with debug info disabled; not release optimization.",
+      "Source-capture and native-readmission authority remain distinct; package replay does not reopen or qualify original capture."
+    ],
+    "repository_changes_by_reviewer": false,
+    "qualification": {
+      "full_glibc": false,
+      "provider_closure": false,
+      "other_isa_runtime": false
+    }
+  },
+  "history_retained": {
+    "initial_readmission_refusal": {
+      "bytes": 79923,
+      "sha256": "885a9b3050772f16572ea6b2378dfdd9691da3c6648a8fa4eb61e2e8a5dd40b9"
+    },
+    "readmission_cause": "Exported module-set object path called inventory without obtaining the fresh independent reproduction required by the symbol profile.",
+    "fix": "Obtain and verify the existing unforgeable reproduction witness, retaining its receipt; no serialized success flag grants authority.",
+    "build_retry": "Initial offline build lacked a locked dependency; subsequent locked build fetched dependencies.",
+    "private_builder_bookkeeping_error": "Incremental builder retained prior three-command terminal-count expectation despite declaring two commands. Both actual commands passed; separate validated receipt rechecks logs, sources and binaries and preserves the original false terminal result.",
+    "initial_native_staging_failure": "Root-owned staging directory prevented ordinary-user fixture execution; failed attempt retained before a fresh correctly owned staging run."
+  },
+  "evidence": {
+    "source-identity.json": {
+      "bytes": 20261,
+      "sha256": "a5e8d7292965ce5043f5aa09f45be46ec3e86c4c1a61ea3494d5912bab481d5e"
+    },
+    "source-identity-2.json": {
+      "bytes": 20756,
+      "sha256": "9a9abbbcc154f7ebc0a59f677743cc3104a7e53bbf4c29caf1d745899878478d"
+    },
+    "result.json": {
+      "bytes": 10433,
+      "sha256": "388da58d003c653b66d3ad29569fdee2d69883fc3eeebc32396a884fab0e48b4"
+    },
+    "provider-independent-review/result.json": {
+      "bytes": 4499,
+      "sha256": "bbfc026cdeecf957244223a0de0fb940435b846228fb750dbb4e6918df08faec"
+    },
+    "actual-objects-2/result.json": {
+      "bytes": 59427,
+      "sha256": "d7c0e1bf247e591409d9adde39d2c35c551d2d789bb36b6a75f92579a2eb0676"
+    },
+    "originals-2/result.json": {
+      "bytes": 7667,
+      "sha256": "6ebb44e9022a751c9d0bb20b74ddeac3bf08f49da4d550116e285cd7b4177e80"
+    },
+    "production-build-1/result.json": {
+      "bytes": 1759,
+      "sha256": "343490eaa79e87e980ee54c24f72ae6a14a7848da1876bdb2587fccea5f96520"
+    },
+    "production-build-2/result.json": {
+      "bytes": 2777,
+      "sha256": "ff1f6e73343aa84094228977e6aa4eae3c5e4e371e841f814694758ae15f82c8"
+    },
+    "production-build-2/sources.json": {
+      "bytes": 90400,
+      "sha256": "9f24b94c09ca532d46a862dfd8a92b7b76bbd87ace391b52a0359f18750bcef4"
+    },
+    "production-build-2/step-0.log": {
+      "bytes": 9185,
+      "sha256": "2c8fe0fcbb36cddc94b58874d0c7267d96e63906d154db4557e3baa7b7db63b3"
+    },
+    "production-build-2/step-1.log": {
+      "bytes": 3386,
+      "sha256": "cef379f8d76a98aa86bd00961727528e124ad825f9285d7c7446d77a2c2eb0d2"
+    },
+    "production-build-2/step-2.log": {
+      "bytes": 460,
+      "sha256": "8c8a3ed821fcd03cad0623ddc32dfee08d44857967c55f8a08af6fa17daacc59"
+    },
+    "production-build-3/result.json": {
+      "bytes": 1866,
+      "sha256": "516a0feffd3b88d4a297899e394674bdec830a22815a20d0f82ff0141085f61b"
+    },
+    "production-build-3/result-validated.json": {
+      "bytes": 3133,
+      "sha256": "86009e2123391164288c1d509ae0ff841f7415afc4c31dfdd13429dea705d561"
+    },
+    "production-build-3/sources.json": {
+      "bytes": 90400,
+      "sha256": "3261873707189933a06b7f4bf1eb51c62fc25a567bc32618344249efcfd47070"
+    },
+    "production-build-3/step-0.log": {
+      "bytes": 1301,
+      "sha256": "d38558a25ebad0a45cbf36e92e6f21323d74434d653e979d83b12af97c26f1a2"
+    },
+    "production-build-3/step-1.log": {
+      "bytes": 492,
+      "sha256": "9daa36a348592608fdb6010e1f45630f3f49cb9bbd8a2a020ba706117a5a63be"
+    },
+    "production-validation-1/result.json": {
+      "bytes": 79923,
+      "sha256": "885a9b3050772f16572ea6b2378dfdd9691da3c6648a8fa4eb61e2e8a5dd40b9"
+    },
+    "production-validation-2/result.json": {
+      "bytes": 140858,
+      "sha256": "b8956e9558ba2b14fac2f95992387fb38071c6009d4f8d916aff68d9803b8b32"
+    },
+    "production-validation-plan/validate.py": {
+      "bytes": 14303,
+      "sha256": "1e396bb60171eb764d964e8218051bad63b1832b7f2ab803d1e392d60a5c5888"
+    },
+    "production-validation-plan/compare.py": {
+      "bytes": 2561,
+      "sha256": "656378c2a4dac5b4d7602f8d44b128d65351a2ccf54fba087044fa6e9d302c73"
+    },
+    "production-validation-plan/preparation.json": {
+      "bytes": 735,
+      "sha256": "c811ae6291a7647682fe8c4b9b0223cd93707bd7fec904605bcc7733ac4fbfc6"
+    },
+    "production-validation-plan/independent-review/result.json": {
+      "bytes": 6158,
+      "sha256": "5e6957354cb44adbb52b865ece57eb57254fd1d6062610368ed42e5701a4dc25"
+    },
+    "production-validation-plan/independent-review/production-result.json": {
+      "bytes": 15149,
+      "sha256": "0f00f9d025ea7c9ab2fc88225edd9473421c99c6cf31cefb827f273108346fba"
+    },
+    "production-native-1/failure.json": {
+      "bytes": 330,
+      "sha256": "f9392459cf18e90aea2b4ebd7c8eeab9bff2ffbff0281f894e5b1ca263b44b22"
+    },
+    "production-native-2/result.json": {
+      "bytes": 1479,
+      "sha256": "c279bc09c38cb6137c635fea1c5d6538b08a38720594f4052fb5644e4f5441ab"
+    },
+    "architecture-boundary-fix/result.json": {
+      "bytes": 2191,
+      "sha256": "07d52728b07e8fa35e38a2ffca693a0e3968fd3a13af012a6fd51f5ea13f217f"
+    },
+    "publication-contracts.json": {
+      "bytes": 3762,
+      "sha256": "bbe0354ce617c54600f5c250ff96ddbfcc1d046ea552cf307db730edfcb1e237"
+    }
+  },
+  "qualification": {
+    "bounded_module_symbol_implementation_validated": true,
+    "production_compiler_built": true,
+    "authored_source_capture_object_readmission_all_current_targets": true,
+    "authored_paired_native_aarch64_execution": true,
+    "full_original_glibc_inventory_import": false,
+    "provider_closure_qualified": false,
+    "cross_isa_runtime_identity": false,
+    "i686_armv7_qualified": false,
+    "formal_proof": false
+  },
+  "pending": [
+    "Audit all 6172 observed captured LLVM units without omitting failures.",
+    "Complete original configured GNU inventory and provider capture, including all assembly and generated actions.",
+    "Implement remaining stack protection, explicit sections, TLS aliases, IFUNC and other unsupported constructs without deleting original semantics.",
+    "Qualify complete original runtimes, compiler output and generated-code behavior across every implemented ISA; implement missing i686/ARMv7 foundations."
+  ],
+  "architecture_registration_fix": {
+    "schema": "ostadix.architecture-module-geometry-fix/v1",
+    "passed": true,
+    "scope": "Declare exactly the two actual shared-core child module identities; no new exclusion or boundary waiver",
+    "source_sha256": {
+      "ci/architecture-roots.toml": "3ef2b7f2083ed29070f44b7cb371008e614f81b6821e4c6d84c38b26b65181de",
+      "tests/test_architecture_boundaries.py": "923ab433646d9ca608f85c96165bbff75a18f52009e06b011fb8067188139bde",
+      "scripts/check_architecture_boundaries.py": "3bb0cf18ee58359d1ffb05c1afe35fd417e9fb400b9f6b8d584790ee33541fa3",
+      "crates/ostadix-api/src/ocore/native_core.rs": "b52ac6a60a459b606fecc5bff4faff6fdc87a86d8349dc7bdd6ed261a5b3bda8"
+    },
+    "policy_delta": {
+      "compiled_fragment": "crates/ostadix-api/src/ocore/native_core.rs",
+      "owner": "ocore",
+      "included_from": "crates/ostadix-api/src/ocore/mod.rs",
+      "module_path": [
+        "ocore"
+      ],
+      "added_child_modules": [
+        "native_branch_protection",
+        "native_module_symbols"
+      ],
+      "other_parsed_policy_changes": false
+    },
+    "checks": {
+      "current_tree": "architecture dependency boundaries: PASS (231 production files, 55 roots, 266 cross-root edges)",
+      "focused_tests": 155,
+      "skips": 0,
+      "distinct_test_ids": 155,
+      "diff_check": true
+    },
+    "logs": {
+      "before.stderr": "a7421fc55e23b4dfd7fd770986a040d3a7f965602b51db2bbba69df479bcba6e",
+      "after.stdout": "93f8ef41958ce8ee62ba9675b5bed6b268e8a16c183ca0ac646a6b79b5d1a9c6",
+      "after.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "tests.log": "a8be8e7b2177818933f15527fc03cd0d3c22cbefab61ab29899d8b87033ad1bb",
+      "ci-7464-contracts.log": "eadfa223fb48cc66266b48642aedb859f779283a31288e646697a42e4456df9c"
+    },
+    "historical_ci": {
+      "repository": "lostadi/OSTADIX",
+      "run": 48337946304,
+      "job": 148424077769,
+      "url": "https://github.com/lostadi/OSTADIX/actions/runs/48337946304/job/148424077769",
+      "failure": "published native_branch_protection child absent from declared compiled fragment ownership"
+    },
+    "formal_proof": false,
+    "compiler_rebuild_required": false,
+    "script_sha256": "b930b894442dbfe7eb0c3f4d741178332996b93e5dde4629ed8e187c694b2479"
+  },
+  "publication_contract_checks": [
+    {
+      "argv": [
+        "python3",
+        "scripts/local_ci_posture.py",
+        "--profile",
+        "baseline",
+        "--format",
+        "text"
+      ],
+      "status": 0,
+      "log": {
+        "bytes": 1806,
+        "sha256": "230895e35f4ba8dbbfa5ef5b8501baa1ea8cba1d9d3de4333fbd4d76d614e3ec"
+      },
+      "tail": "ASS    baseline.workflows.permissions .github/workflows/native-runtime-release.yml:96 - reviewed SHA-256 4e02eddb556fae2731ea14c602267f78e7d9cde1c0c1f23928d8f59fa4e7f1e3, job publish: Only the release-published job receives contents write after native builds pass. It verifies both archive source commits and expected targets, then uploads release assets without an overwrite option. Pull-request and build jobs retain contents read.; detected: permission requires review: contents: write\nPASS    baseline.workflows.present - found 5 GitHub Actions workflow(s)\nPASS    baseline.workflows.risky-triggers - no high-risk workflow trigger is enabled\nPASS    baseline.workflows.self-hosted .github/workflows/native-runtime-release.yml:37 - reviewed SHA-256 4e02eddb556fae2731ea14c602267f78e7d9cde1c0c1f23928d8f59fa4e7f1e3, job native: The reviewed include matrix statically selects GitHub-hosted ubuntu-24.04-arm and macos-15 with their matching AArch64 targets. It accepts no input, expression-generated label or self-hosted runner.; detected: self-hosted or dynamic runner selection requires review: ${{ matrix.runner }}\nlocal-ci-posture: status=pass profile=baseline pass=9 findings=0 missing=0 exit=0\n"
+    },
+    {
+      "argv": [
+        "python3",
+        "scripts/contract_surfaces.py",
+        "validate"
+      ],
+      "status": 0,
+      "log": {
+        "bytes": 22,
+        "sha256": "1d250c30c40242c75c7d681b7ca5bad79df14561077a6717b77ef62a636de969"
+      },
+      "tail": "contract-surfaces: ok\n"
+    },
+    {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "-v",
+        "tests.test_contract_surfaces",
+        "tests.test_local_ci_posture",
+        "tests.test_commit_authors",
+        "tests.test_governance_surfaces",
+        "tests.test_ci_nix_profile"
+      ],
+      "status": 0,
+      "log": {
+        "bytes": 17038,
+        "sha256": "8e80c28963572c92cd43ba36befbe13b57233227bda1e03486f10efb81d625dd"
+      },
+      "tail": "inks) ... ok\ntest_checked_in_pin_is_an_immutable_official_archive (tests.test_ci_nix_profile.NixProfileTests.test_checked_in_pin_is_an_immutable_official_archive) ... ok\ntest_logical_path_without_readable_exact_bytes_does_not_qualify (tests.test_ci_nix_profile.NixProfileTests.test_logical_path_without_readable_exact_bytes_does_not_qualify) ... ok\ntest_missing_safe_extraction_support_fails_before_preparation (tests.test_ci_nix_profile.NixProfileTests.test_missing_safe_extraction_support_fails_before_preparation) ... ok\ntest_mutable_unofficial_malformed_or_remote_profile_is_rejected (tests.test_ci_nix_profile.NixProfileTests.test_mutable_unofficial_malformed_or_remote_profile_is_rejected) ... ok\ntest_transport_requires_exact_bytes_and_hash_before_retaining_archive (tests.test_ci_nix_profile.NixProfileTests.test_transport_requires_exact_bytes_and_hash_before_retaining_archive) ... ok\ntest_workflow_requires_preflight_before_original_examples_and_retains_report (tests.test_ci_nix_profile.NixProfileTests.test_workflow_requires_preflight_before_original_examples_and_retains_report) ... ok\n\n----------------------------------------------------------------------\nRan 100 tests in 15.401s\n\nOK\n"
+    },
+    {
+      "argv": [
+        "ruby",
+        "-e",
+        "require \"psych\"; Psych.parse_file(\".github/workflows/ci.yml\"); puts \"CI YAML parsed\""
+      ],
+      "status": 0,
+      "log": {
+        "bytes": 15,
+        "sha256": "1d60180cdf6c56ae98c59d729de069af23dd1dcece0c6861b2130e2e55a2b8a7"
+      },
+      "tail": "CI YAML parsed\n"
+    }
+  ],
+  "independent_portable_review": {
+    "schema": "ostadix.module-symbol-portable-independent-review/v1",
+    "decision": "GO for the bounded production module-symbol milestone",
+    "reviewed_portable": {
+      "bytes": 62018,
+      "sha256": "04f217d159a0a4d8b31c0d6eee52986aadc72588420c7b2bf1a71314c981b9be"
+    },
+    "reviewed_snapshot": {
+      "bytes": 62018,
+      "sha256": "04f217d159a0a4d8b31c0d6eee52986aadc72588420c7b2bf1a71314c981b9be"
+    },
+    "review_script": {
+      "bytes": 7653,
+      "sha256": "eeaccf9dc4853014e3925e93a44f96a80055104da243219effb84969c396053d"
+    },
+    "readme": {
+      "bytes": 28941,
+      "sha256": "d513af3d825a1e8639ae5da02e70b74fb9de370bdc054456b825681821a10b61"
+    },
+    "checks": {
+      "portable_source_files": 19,
+      "portable_evidence_pins": 28,
+      "owned_compiler_files": 15,
+      "compiled_source_files": 586,
+      "validation_input_pins": 28,
+      "generated_input_pins": 55,
+      "production_binaries": 2,
+      "unchanged_original_inputs": 11,
+      "original_object_pass": 4,
+      "original_refusals_retained": 7,
+      "implemented_targets_object_capture_and_readmission": 3,
+      "native_target": "aarch64",
+      "native_calls": 2,
+      "same_link_providers": 8,
+      "architecture_tests": 155,
+      "architecture_skips": 0,
+      "publication_tests": 100,
+      "publication_skips": 0,
+      "private_root_or_android_home_literals": 0
+    },
+    "reviewed_evidence": {
+      "source-identity-2.json": {
+        "bytes": 20756,
+        "sha256": "9a9abbbcc154f7ebc0a59f677743cc3104a7e53bbf4c29caf1d745899878478d"
+      },
+      "production-build-3/result-validated.json": {
+        "bytes": 3133,
+        "sha256": "86009e2123391164288c1d509ae0ff841f7415afc4c31dfdd13429dea705d561"
+      },
+      "production-validation-2/result.json": {
+        "bytes": 140858,
+        "sha256": "b8956e9558ba2b14fac2f95992387fb38071c6009d4f8d916aff68d9803b8b32"
+      },
+      "production-native-2/result.json": {
+        "bytes": 1479,
+        "sha256": "c279bc09c38cb6137c635fea1c5d6538b08a38720594f4052fb5644e4f5441ab"
+      },
+      "production-validation-plan/independent-review/production-result.json": {
+        "bytes": 15149,
+        "sha256": "0f00f9d025ea7c9ab2fc88225edd9473421c99c6cf31cefb827f273108346fba"
+      },
+      "architecture-boundary-fix/result.json": {
+        "bytes": 2191,
+        "sha256": "07d52728b07e8fa35e38a2ffca693a0e3968fd3a13af012a6fd51f5ea13f217f"
+      },
+      "publication-contracts.json": {
+        "bytes": 3762,
+        "sha256": "bbe0354ce617c54600f5c250ff96ddbfcc1d046ea552cf307db730edfcb1e237"
+      }
+    },
+    "findings": [],
+    "scope": "Exact current pins and normalized retained evidence checked. README and receipt distinguish three-target object/readmission coverage from one paired native AArch64 execution. All eleven original inputs and seven refusals remain visible; five unavailable Clang22 producer tests remain explicit skips. Prior failed build/readmission/native attempts are retained. No fresh compilation or execution was performed by this receipt review.",
+    "qualification": {
+      "full_gnu": false,
+      "provider_closure": false,
+      "cross_isa_runtime": false,
+      "formal_proof": false
+    }
+  },
+  "independent_portable_review_receipt": {
+    "bytes": 3055,
+    "sha256": "9b5445ce2b6eb818b80ea02f532cb90786539af7b7ecf73df78b3950d4ffc7c7"
+  },
+  "rust_format_check": {
+    "argv": [
+      "cargo",
+      "+1.97.1",
+      "fmt",
+      "--all",
+      "--",
+      "--check"
+    ],
+    "status": 0,
+    "log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  }
+}

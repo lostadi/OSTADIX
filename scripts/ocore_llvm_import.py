@@ -45,6 +45,77 @@ class ImportFailure(Exception):
 FAILURE_SRCLOC_SCHEMA = "ocore.llvm.srcloc-failure-diagnostics/v1"
 
 
+def ordinary_elf_module_symbol(name):
+    # Dot is the assembler location counter; local/$/numeric/quoted names and
+    # GOT pseudo-symbols have distinct target/linker semantics, not this profile.
+    return (len(name) <= 1024 and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) is not None
+            and name not in {"_GLOBAL_OFFSET_TABLE_", "_GLOBAL_OFFSET_TABLE", "_PROCEDURE_LINKAGE_TABLE_"})
+
+
+def parse_elf_module_symbols(raw):
+    if (not raw or len(raw) > 1024 * 1024 or not raw.isascii()
+            or any(ord(c) < 32 and c not in "\t\r\n" or ord(c) == 127 for c in raw)):
+        raise ImportFailure("ELF module symbols require nonempty bounded ASCII assembly")
+    statements, offset = [], 0
+    # Only LF separates statements; splitlines would also consume standalone CR.
+    lines = raw.split("\n")
+    for ordinal, part in enumerate(lines):
+        if ordinal == len(lines) - 1 and not part:
+            continue
+        line = part + ("\n" if ordinal < len(lines) - 1 else "")
+        text = line.strip(" \t\r\n")
+        if text:
+            match = re.fullmatch(r"\.hidden[ \t]+([^ \t]+)", text)
+            if match:
+                symbol = match[1]
+                if not ordinary_elf_module_symbol(symbol):
+                    raise ImportFailure("ELF module hidden requires one ordinary symbol")
+                operation = {"kind": "hidden", "symbol": symbol}
+            else:
+                parts = text.split("=")
+                if len(parts) != 2 or not all(ordinary_elf_module_symbol(p.strip(" \t")) for p in parts):
+                    raise ImportFailure("unsupported module assembly; assignment requires two ordinary symbols")
+                operation = {"kind": "assign", "alias": parts[0].strip(" \t"), "target": parts[1].strip(" \t")}
+            statements.append({"source_start": offset, "source_end": offset + len(line), "operation": operation})
+            if len(statements) > 65536:
+                raise ImportFailure("too many ELF module symbol statements")
+        offset += len(line)
+    if not statements:
+        raise ImportFailure("empty ELF module symbol program")
+    return {"profile": "undefined_symbols_v1", "raw_assembly": raw,
+            "raw_sha256": hashlib.sha256(raw.encode("ascii")).hexdigest(), "statements": statements}
+
+
+def validate_elf_module_symbols(program, module):
+    assignments, hidden = {}, set()
+    for row in program["statements"]:
+        op = row["operation"]
+        if op["kind"] == "hidden":
+            hidden.add(op["symbol"])
+        else:
+            name, target = op["alias"], op["target"]
+            if name == target or name in assignments and assignments[name] != target:
+                raise ImportFailure("ELF module self or conflicting assignment requires separate lowering")
+            assignments[name] = target
+    targets = set(assignments.values())
+    if hidden - targets or assignments.keys() & targets:
+        raise ImportFailure("ELF module chains, cycles and hidden names outside assignment targets are unsupported")
+    symbols = {r["name"] for kind in ("functions", "globals", "aliases", "comdats") for r in module[kind]}
+    if assignments.keys() & symbols:
+        raise ImportFailure("ELF module assignment LHS collides with a source symbol or group")
+    for name in targets:
+        if any(r["name"] == name for kind in ("aliases", "comdats") for r in module[kind]):
+            raise ImportFailure("ELF module alias/group target requires separate lowering")
+        declarations = [r for kind in ("functions", "globals") for r in module[kind] if r["name"] == name]
+        if len(declarations) > 1:
+            raise ImportFailure("ELF module target has duplicate declarations")
+        for row in declarations:
+            if (row.get("entry") is not None or row.get("initializer") is not None
+                    or row["linkage"] != "external" or row.get("intrinsic") is not None
+                    or row.get("thread_local", False) or row.get("visibility", "default") not in {"default", "hidden"}):
+                raise ImportFailure("ELF module target requires an ordinary external non-TLS declaration")
+
+
 def _failure_srcloc_initial(data):
     """A distinct, opt-in failure channel; never a NativeModule or raw-v1 packet."""
     return {"schema": FAILURE_SRCLOC_SCHEMA,
@@ -3794,13 +3865,25 @@ class Importer:
                 if field.startswith(("p:", "p0:")) and len(field.split(":")) > 4 and field.split(":")[-1] != "64":
                     self.reject("non-64-bit pointer index width is unsupported")
             length = S()
-            a.GetModuleInlineAsm(self.module, C.byref(length))
-            if length.value or a.GetFirstGlobalIFunc(self.module):
-                self.reject("module inline assembly and IFUNCs require explicit lowering")
+            assembly = a.GetModuleInlineAsm(self.module, C.byref(length))
+            if a.GetFirstGlobalIFunc(self.module):
+                self.reject("IFUNCs require explicit resolver lowering")
+            module_symbols = None
+            if length.value:
+                if length.value > 1024 * 1024:
+                    self.reject("ELF module assembly exceeds the bounded symbol profile")
+                raw = C.string_at(assembly, length.value)
+                try:
+                    module_symbols = parse_elf_module_symbols(raw.decode("ascii"))
+                except UnicodeDecodeError:
+                    self.reject("ELF module symbol assembly must be ASCII")
             source_functions = list(a.sequence(a.GetFirstFunction, a.GetNextFunction, self.module))
             source_globals = list(a.sequence(a.GetFirstGlobal, a.GetNextGlobal, self.module))
             source_aliases = list(a.sequence(a.GetFirstGlobalAlias, a.GetNextGlobalAlias, self.module))
             self.symbol_values = {a.name(value): value for value in [*source_functions, *source_globals, *source_aliases]}
+            if module_symbols and any(row["operation"]["kind"] == "assign"
+                    and row["operation"]["alias"] in self.symbol_values for row in module_symbols["statements"]):
+                self.reject("ELF module assignment LHS collides with an original LLVM symbol")
             self.classify_metadata_personalities(source_functions)
             globals_ = []
             for value in source_globals:
@@ -3896,6 +3979,11 @@ class Importer:
                                    "referenced_comdat_count": len(self.comdats),
                                    "noalias_metadata_source": [],
                                    "refinements": sorted(self.refinements)}}
+            if module_symbols is not None:
+                validate_elf_module_symbols(module_symbols, result)
+                result["elf_module_symbols"] = module_symbols
+                result["provenance"]["refinements"].append(
+                    "Exact parser-returned module assembly retained as a complete typed undefined-symbol program; source bytes are never forwarded to an assembler. Assignment-only RHS obligations do not invent function signatures, storage or cross-unit alias exports. Effective hidden visibility is derived separately from original declaration visibility. Owned lowering and object admission must reject generated LHS redirection and operational use of untyped RHS symbols; executable assembly, IFUNC resolvers and unsupported symbol programs remain unqualified.")
             if (self.aarch64_module_protection
                     or any(row["attributes"] for row in self.aarch64_function_protection)
                     or any(row["attributes"] for row in self.aarch64_call_protection)):

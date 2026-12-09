@@ -7,6 +7,26 @@
 use super::*;
 use o_lang::ocore::native_ir::{Alias, Comdat, ComdatSelection, Relocation};
 
+#[test]
+fn module_symbol_objects_require_owned_reproduction_without_operational_uses() {
+    use o_lang::ocore::native_ir::{ElfModuleSymbolProfile, ElfModuleSymbolProgram};
+    for target in o_lang::ocore::Target::ALL {
+        let mut source = module_for(target.architecture());
+        let raw = "module_alias=module_target\n";
+        source.elf_module_symbols = Some(ElfModuleSymbolProgram {
+            profile: ElfModuleSymbolProfile::UndefinedSymbolsV1,
+            raw_assembly: raw.into(),
+            raw_sha256: digest(raw.as_bytes()),
+            statements: o_lang::ocore::native_module_symbols::parse(raw).unwrap(),
+        });
+        assert!(needs_object_reproduction(&source));
+        let error = object_inventory(&[], target.architecture(), &source).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("independent exact object reproduction"));
+    }
+}
+
 struct TlsFixture {
     elf: Elf,
     module: NativeModule,

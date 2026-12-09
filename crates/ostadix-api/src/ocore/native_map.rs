@@ -10,6 +10,7 @@
 //! indirect terminator site, including repeated destinations, nearby full64
 //! transfer literals, and its UB trap.
 //! Global data, aliases, and module-wide directives have no instruction sites.
+//! Typed module symbol statements have a separate, noninstruction site list.
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -33,6 +34,16 @@ pub struct NativeAssemblyMap {
     pub assembly_sha256: String,
     pub assembly_bytes: usize,
     pub sites: Vec<NativeAssemblySite>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub module_symbol_sites: Vec<NativeModuleSymbolSite>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct NativeModuleSymbolSite {
+    pub statement: usize,
+    pub assembly_start: usize,
+    pub assembly_end: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -75,6 +86,19 @@ impl NativeAssemblyMap {
     ) -> Result<Self, Diagnostic> {
         let module_bytes = serde_json::to_vec(module)
             .map_err(|error| error_diagnostic(format!("native map module: {error}")))?;
+        let mut module_symbol_sites = Vec::new();
+        let mut offset = 0;
+        if let Some(program) = &module.elf_module_symbols {
+            for (statement, source) in program.statements.iter().enumerate() {
+                let line = super::native_module_symbols::canonical_statement(source);
+                module_symbol_sites.push(NativeModuleSymbolSite {
+                    statement,
+                    assembly_start: offset,
+                    assembly_end: offset + line.len(),
+                });
+                offset += line.len();
+            }
+        }
         Ok(Self {
             format: FORMAT.into(),
             target: target.name().into(),
@@ -83,6 +107,7 @@ impl NativeAssemblyMap {
             assembly_sha256: digest(assembly.as_bytes()),
             assembly_bytes: assembly.len(),
             sites,
+            module_symbol_sites,
         })
     }
 

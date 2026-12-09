@@ -173,7 +173,8 @@ fn emit_impl(
                 .map(|f| f.name.clone()),
         )
         .collect();
-    let mut out = String::new();
+    let module_symbol_prefix = super::native_module_symbols::canonical_program(module)?;
+    let mut out = module_symbol_prefix.clone();
     let mut frames = Vec::new();
     let mut namespace = 0usize;
     let label_prefix = loop {
@@ -385,6 +386,7 @@ fn emit_impl(
     if target == Target::Riscv64UnknownNone {
         out.push_str(".option pop\n");
     }
+    super::native_module_symbols::guard_owned_assembly(module, &out[module_symbol_prefix.len()..])?;
     Ok((out, frames))
 }
 

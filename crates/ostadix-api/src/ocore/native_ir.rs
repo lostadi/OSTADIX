@@ -41,7 +41,42 @@ pub struct NativeModule {
     /// Function and call-site bindings are independent; no callee inheritance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aarch64_branch_protection: Option<Aarch64BranchProtection>,
+    /// A bounded module-scope ELF symbol program, distinct from typed aliases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elf_module_symbols: Option<ElfModuleSymbolProgram>,
     pub provenance: Provenance,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ElfModuleSymbolProgram {
+    pub profile: ElfModuleSymbolProfile,
+    /// Exact parser-returned module assembly; never forwarded to an assembler.
+    pub raw_assembly: String,
+    pub raw_sha256: String,
+    pub statements: Vec<ElfModuleSymbolStatement>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ElfModuleSymbolProfile {
+    UndefinedSymbolsV1,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ElfModuleSymbolStatement {
+    /// Half-open byte range of the complete source line, including its newline.
+    pub source_start: usize,
+    pub source_end: usize,
+    pub operation: ElfModuleSymbolOperation,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ElfModuleSymbolOperation {
+    Assign { alias: String, target: String },
+    Hidden { symbol: String },
 }
 
 /// The Min module flags describe object-wide compatibility, independently of
