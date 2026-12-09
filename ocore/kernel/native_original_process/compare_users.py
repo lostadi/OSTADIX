@@ -10,8 +10,9 @@ from pathlib import Path
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[2]
 def load_o(name,path):
  # the verifier is a .O document, so lift its python block out and run it as a module
- tag='python{fs_read,fs_write,process,network}';lines=Path(path).read_text().split('\n');body=lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
- m=types.ModuleType(name);m.__file__=str(path);exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'),str(path),'exec'),m.__dict__);return m
+ # any capability list, up to the closing tag that repeats it
+ text=Path(path).read_text();opener=re.search(r'^python(\{[^}\n]*\})?\^\(\n',text,re.M);body=text[opener.end():text.rindex('\n)_'+opener.group(0)[:-3]+'\n')+1]
+ m=types.ModuleType(name);m.__file__=str(path);exec(compile(textwrap.dedent(body).strip('\n'),str(path),'exec'),m.__dict__);return m
 A=load_o('original_user_artifact_tools',HERE/'verify.O')
 info=A.info
 PROFILES={'x86_64':{'machine':62,'format':'elf64-x86-64','arch':'i386:x86-64','emulation':'elf_x86_64','syscalls':(102,60,231)},'aarch64':{'machine':183,'format':'elf64-littleaarch64','arch':'aarch64','emulation':'aarch64elf','syscalls':(174,93,94)},'riscv64':{'machine':243,'format':'elf64-littleriscv','arch':'riscv','emulation':'elf64lriscv','syscalls':(174,93,94)}}

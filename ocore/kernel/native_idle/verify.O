@@ -6,7 +6,7 @@
 # clang, ld.lld, nm and qemu still come from the host, O has no per-block
 # package provisioning yet
 O^(
-python{fs_read,fs_write,process,network}^(
+python{fs_read,fs_write,process}^(
 """Actual private native empty-runqueue syscall/idle/timer architecture gate.
 
 An owned CPL3 fixture exercises production registries and scheduler. This is
@@ -26,8 +26,9 @@ def info(p):
 def load(name,p):
  # sibling verifiers are .O documents, so lift their python block out and run it as a module
  if Path(p).suffix=='.O':
-  tag='python{fs_read,fs_write,process,network}';lines=Path(p).read_text().split('\n');body=lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
-  m=types.ModuleType(name);m.__file__=str(p);exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'),str(p),'exec'),m.__dict__);return m
+  # any capability list, up to the closing tag that repeats it
+  text=Path(p).read_text();opener=re.search(r'^python(\{[^}\n]*\})?\^\(\n',text,re.M);body=text[opener.end():text.rindex('\n)_'+opener.group(0)[:-3]+'\n')+1]
+  m=types.ModuleType(name);m.__file__=str(p);exec(compile(textwrap.dedent(body).strip('\n'),str(p),'exec'),m.__dict__);return m
  s=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 BASE=load('idle_build_base',KERNEL/'native_tls/verify.O')
 def main():
@@ -178,5 +179,5 @@ if O_ENTRY:
  except SystemExit as stop:code=stop.code
  except BaseException:sys.stderr.write(sys.stdout.getvalue());raise
  if code:sys.stderr.write(sys.stdout.getvalue());raise SystemExit(code)
-)_python{fs_read,fs_write,process,network}
+)_python{fs_read,fs_write,process}
 )_O

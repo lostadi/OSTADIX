@@ -26,6 +26,7 @@ import selectors
 import socket
 import struct
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -317,6 +318,12 @@ def run_case(kernel: Path, out: Path, qemu: str, initial: int, operands: list[in
             relay.close()
 
 
+def progress(text: str) -> None:
+    # O holds a block's stdout until the block ends but passes stderr through live,
+    # so per-case results go to stderr to show up while the cases run
+    print(text, file=sys.stderr, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kernel", type=Path)
@@ -331,9 +338,9 @@ def main():
              ("ring-wrap-retry", 7, [11, 13], True, 28)]
     for name, initial, operands, faults, dropped in cases:
         result = run_case(kernel, args.output / name, args.qemu, initial, operands, faults, args.timeout, dropped)
-        print(f"native-cluster {name}: PASS result={result['result']} executions={result['executions']}", flush=True)
+        progress(f"native-cluster {name}: PASS result={result['result']} executions={result['executions']}")
     run_case(kernel, args.output / "partition-abort", args.qemu, 3, [7, 11], True, args.timeout, 1000000, True)
-    print("native-cluster partition-abort: PASS bounded native failure and both NICs aborted", flush=True)
+    progress("native-cluster partition-abort: PASS bounded native failure and both NICs aborted")
 
 
 # ---- o entry ----
@@ -346,5 +353,7 @@ if O_ENTRY:
  except SystemExit as stop:code=stop.code
  except BaseException:sys.stderr.write(sys.stdout.getvalue());raise
  if code:sys.stderr.write(sys.stdout.getvalue());raise SystemExit(code)
+ # progress already went to stderr, so an empty result keeps O from printing a trailing null
+ __oval_result__=''
 )_python{fs_read,fs_write,process,network}
 )_O

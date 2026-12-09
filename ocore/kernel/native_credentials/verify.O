@@ -6,7 +6,7 @@
 # clang, ld.lld, nm and qemu still come from the host, O has no per-block
 # package provisioning yet
 O^(
-python{fs_read,fs_write,process,network}^(
+python{fs_read,fs_write,process}^(
 """Real CPL3 credential getters across the existing native idle/TLS carrier.
 
 Compose an owned fixture from the complete current idle fixture with explicit
@@ -108,12 +108,13 @@ static void check_credentials(U *sp){
 
 def load(name, path):
     # the idle carrier is a .O document, so lift its python block out and run it as a module
-    lines = Path(path).read_text().split('\n')
-    tag = 'python{fs_read,fs_write,process,network}'
-    body = lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
+    # any capability list, up to the closing tag that repeats it
+    text = Path(path).read_text()
+    opener = re.search(r'^python(\{[^}\n]*\})?\^\(\n', text, re.M)
+    body = text[opener.end():text.rindex('\n)_'+opener.group(0)[:-3]+'\n')+1]
     module = types.ModuleType(name)
     module.__file__ = str(path)
-    exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'), str(path), 'exec'), module.__dict__)
+    exec(compile(textwrap.dedent(body).strip('\n'), str(path), 'exec'), module.__dict__)
     return module
 
 
@@ -177,5 +178,5 @@ if O_ENTRY:
  except SystemExit as stop:code=stop.code
  except BaseException:sys.stderr.write(sys.stdout.getvalue());raise
  if code:sys.stderr.write(sys.stdout.getvalue());raise SystemExit(code)
-)_python{fs_read,fs_write,process,network}
+)_python{fs_read,fs_write,process}
 )_O

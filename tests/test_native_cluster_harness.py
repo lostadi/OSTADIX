@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 from pathlib import Path
+import re
 import struct
 import textwrap
 import types
@@ -9,12 +10,13 @@ import unittest
 
 # verifiers are .O documents, so lift the python block out and run it as a module
 def load_o(name, path):
-    tag = 'python{fs_read,fs_write,process,network}'
-    lines = Path(path).read_text().split('\n')
-    body = lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
+    # any capability list, up to the closing tag that repeats it
+    text = Path(path).read_text()
+    opener = re.search(r'^python(\{[^}\n]*\})?\^\(\n', text, re.M)
+    body = text[opener.end():text.rindex('\n)_'+opener.group(0)[:-3]+'\n')+1]
     module = types.ModuleType(name)
     module.__file__ = str(path)
-    exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'), str(path), 'exec'), module.__dict__)
+    exec(compile(textwrap.dedent(body).strip('\n'), str(path), 'exec'), module.__dict__)
     return module
 
 

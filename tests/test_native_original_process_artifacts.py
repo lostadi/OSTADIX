@@ -3,13 +3,14 @@
 Run with explicit OCORE_ORIGINAL_PROCESS_NOTE_OBJECT pointing to an already
 qualified x86 Linux USER getuid object. The authored entry is never executed.
 """
-import hashlib,os,shutil,struct,subprocess,tempfile,textwrap,types,unittest
+import hashlib,os,re,shutil,struct,subprocess,tempfile,textwrap,types,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1];HERE=ROOT/'ocore/kernel/native_original_process'
 def load_o(name,path):
  # the verifier is a .O document, so lift its python block out and run it as a module
- tag='python{fs_read,fs_write,process,network}';lines=Path(path).read_text().split('\n');body=lines[lines.index(tag+'^(')+1:len(lines)-1-lines[::-1].index(')_'+tag)]
- m=types.ModuleType(name);m.__file__=str(path);exec(compile(textwrap.dedent('\n'.join(body)).strip('\n'),str(path),'exec'),m.__dict__);return m
+ # any capability list, up to the closing tag that repeats it
+ text=Path(path).read_text();opener=re.search(r'^python(\{[^}\n]*\})?\^\(\n',text,re.M);body=text[opener.end():text.rindex('\n)_'+opener.group(0)[:-3]+'\n')+1]
+ m=types.ModuleType(name);m.__file__=str(path);exec(compile(textwrap.dedent(body).strip('\n'),str(path),'exec'),m.__dict__);return m
 gate=load_o('original_process_artifact_gate',HERE/'verify.O')
 class UserNotes(unittest.TestCase):
  @classmethod

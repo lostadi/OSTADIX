@@ -6,7 +6,7 @@
 # clang, ld.lld, nm and qemu still come from the host, O has no per-block
 # package provisioning yet
 O^(
-python{fs_read,fs_write,process,network}^(
+python{fs_read,fs_write,process}^(
 """Build/run an isolated production x86 CPL3 native-file boundary profile.
 
 This uses selector25 boot/router machinery with a dedicated probe, not the
@@ -186,5 +186,5 @@ if O_ENTRY:
  except SystemExit as stop:code=stop.code
  except BaseException:sys.stderr.write(sys.stdout.getvalue());raise
  if code:sys.stderr.write(sys.stdout.getvalue());raise SystemExit(code)
-)_python{fs_read,fs_write,process,network}
+)_python{fs_read,fs_write,process}
 )_O
