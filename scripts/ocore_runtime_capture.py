@@ -1574,6 +1574,24 @@ def clang_compiler_inputs(args: list[str], cwd: Path) -> list[dict]:
     return result
 
 
+def native_binary_link_input(path: Path) -> bool:
+    """Recognize positional ELF/archive inputs without relying on a suffix.
+
+    This is a discovery hint, not format or provider admission. LLVM bitcode
+    is deliberately excluded: Clang may treat it as a frontend input depending
+    on the filename and language flags. An unreadable probe must not prevent
+    the original compiler/linker from reporting its own result.
+    """
+    try:
+        if not path.is_file():
+            return False
+        with path.open("rb") as stream:
+            header = stream.read(8)
+    except OSError:
+        return False
+    return header.startswith((b"\x7fELF", b"!<arch>\n", b"!<thin>\n"))
+
+
 def clang_replay(args: list[str], source: Path, inputs: list[Path], cwd: Path,
                  output: Path, depfile: Path, stdin_source: Path | None = None) -> list[str]:
     result, i = [], 0
@@ -1600,7 +1618,8 @@ def clang_replay(args: list[str], source: Path, inputs: list[Path], cwd: Path,
             continue
         if not arg.startswith("-"):
             path = (cwd / arg).resolve()
-            if path in input_paths or path.suffix in {".o", ".obj", ".a", ".so", ".dylib"}:
+            if (path in input_paths or path.suffix in {".o", ".obj", ".a", ".so", ".dylib"}
+                    or native_binary_link_input(path)):
                 i += 1
                 continue
         result.append(arg)
@@ -2072,7 +2091,29 @@ def exact_rust_native_member_copy(artifact: dict, index: dict) -> dict | None:
 
 def observed_link_inputs(args: list[str], cwd: Path) -> dict:
     files, libraries, search_paths, ordered = [], [], [], []
-    args = [item for arg in args for item in (arg[4:].split(",") if arg.startswith("-Wl,") else [arg])]
+    # Normalize driver forwarding once. A paired compiler operand or an
+    # -Xlinker operand is literal, even when it begins with -Wl, itself.
+    expanded, i = [], 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "-Xlinker" and i + 1 < len(args):
+            expanded.append(args[i + 1])
+            i += 2
+        elif arg in PAIR_OPTIONS | {"-l", "-L", "--extern"} and i + 1 < len(args):
+            expanded.extend(args[i:i + 2])
+            i += 2
+        else:
+            expanded.extend(arg[4:].split(",") if arg.startswith("-Wl,") else [arg])
+            i += 1
+    args = expanded
+    # These values are output names, interpreter selections or scalar options,
+    # not positional object inputs. This is not a complete linker grammar;
+    # input-bearing script/just-symbols operands and actual tool traces remain
+    # separate evidence, and dependency_closure_complete stays false.
+    non_input_pairs = {"-Map", "--Map", "--output", "--dynamic-linker", "-e", "--entry",
+                       "-m", "-z", "--rpath", "--rpath-link", "-rpath", "-rpath-link",
+                       "--defsym", "--wrap", "--section-start", "--exclude-libs",
+                       "--orphan-handling", "--sort-section", "--oformat"}
     i = 0
     while i < len(args):
         arg = args[i]
@@ -2081,7 +2122,7 @@ def observed_link_inputs(args: list[str], cwd: Path) -> dict:
             ordered.append({"index": i, "kind": "library" if arg == "-l" else "search-path", "value": args[i + 1]})
             i += 2
             continue
-        if arg in PAIR_OPTIONS - {"-Xlinker"}:
+        if arg in (PAIR_OPTIONS - {"-Xlinker"}) | non_input_pairs:
             ordered.append({"index": i, "kind": "option", "argv": args[i:i + 2]})
             i += 2
             continue
@@ -2098,7 +2139,8 @@ def observed_link_inputs(args: list[str], cwd: Path) -> dict:
             ordered.append({"index": i, "kind": "search-path", "value": arg[2:]})
         elif not arg.startswith("-"):
             path = (cwd / arg).resolve()
-            if path.suffix in {".o", ".obj", ".a", ".so", ".rlib", ".rmeta", ".dylib"} and path.is_file():
+            if (path.suffix in {".o", ".obj", ".a", ".so", ".rlib", ".rmeta", ".dylib"} and path.is_file()
+                    or native_binary_link_input(path)):
                 artifact = file_info(path)
                 files.append(artifact)
                 ordered.append({"index": i, "kind": "file", "spelling": arg, "artifact": artifact})

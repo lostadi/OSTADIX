@@ -26,6 +26,8 @@ MUSL_COMMIT = "0784374d561435f7c787a555aeab8ede699ed298"
 # helper executes the worker only for native_archive_members. The current
 # revision also audits nonstandard ELF/bitcode/archive output names; that
 # conservative discovery does not change archive parsing or qualify lowering.
+# ELF/archive input discovery also preserves ordered link input evidence; it
+# changes neither native_archive_members nor provider/lowering qualification.
 WORKER_SHAS = frozenset({
     "a18a349afb994a8a3035209bc43f480cfeb399be4198022b29ef4d776cfc7779",
     "0f3cee8f19faa091281bc11033d20b18a6aad10915b07713cedc8a93a89de059",
@@ -39,6 +41,7 @@ WORKER_SHAS = frozenset({
     "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56",
     "17c3a8bd39cef8b395a0fe848d2ffbb11dcec47d1f2f18cd97e9d270f53f5655",
     "035c953a7ea2da9202e3bef63113ac4bb0a40ba41741defe04fde1a89049d106",
+    "69309fd55d5b674f1bc9610ad26dcab679777dc74b8cb9cbe42bb8d4a18810b7",
 })
 PROFILES = {
     "x86_64": {"triple": "x86_64-unknown-linux-musl", "flags": []},

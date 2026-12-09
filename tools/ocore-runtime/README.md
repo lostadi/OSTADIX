@@ -59,6 +59,15 @@ relocatable objects, archives and LLVM bitcode from their bytes, including
 recognized formats still require the original producing evidence. A complete Rust milestone
 also needs native compiler execution and routing newly compiled programs through
 O-core; capturing rustc's own implementation provides only one side of that bridge.
+
+C-family replay also separates ELF and archive linker inputs by their bytes,
+including nonstandard object names and versioned shared libraries, and records
+their hashes in the ordered input inventory. Compiler option operands and known
+linker output/scalar operands retain their option roles. This recognition does
+not include LLVM bitcode inputs, whose frontend or linker role depends on their
+names and language flags; it does not establish complete linker grammar or
+provider closure.
+
 The required-unit floor retains `core`, `alloc`, `std`, both panic runtimes, unwind,
 proc macros, the test runtime and compiler builtins. Full Cargo unit graphs and LLVM
 `compile_commands.json`, together with final output membership, must account for
