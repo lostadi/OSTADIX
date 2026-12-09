@@ -88,7 +88,10 @@ Self-test uses disposable fixtures and refuses to replace an existing policy.
 
 `build_candidate.py --output /path/to/new-output` runs on an x86-64 Linux
 builder using the pinned Android r510928 compiler. The manual GitHub Actions
-workflow **Android kernel candidate** runs this recipe. Source acquisition
+workflow **Android kernel candidate** runs this recipe. The builder also needs
+the AArch64 GNU userspace development libraries and linker for the original
+configuration's userspace link probes and UAPI header tests; these libraries
+are not linked into the kernel. Source acquisition
 fetches the exact pinned Git commit, verifies a clean checkout and records its
 tree identity. The profile's archive digest identifies the separate historical
 VM-build download; the candidate does not admit a generated archive whose bytes
@@ -116,6 +119,16 @@ actual retained module exports. Rebuilt modules cannot supply missing exports.
 Comparison receipts hash all three inputs. This does not establish dynamic
 lookup, type-layout, signature or GPL-only admission, recovery or boot behavior.
 Missing version records remain failures needing further qualification.
+
+`btf_abi.py --original running-kernel.btf --candidate vmlinux --output result.json`
+uses `bpftool` to compare every original named BTF record and its recursively
+referenced types, including cyclic pointers, member offsets, sizes, function
+signatures and qualifiers. Producer-assigned type IDs may differ. It records
+new names and rejects removed names, changed duplicate counts or changed type
+graphs. The comparison is intentionally exact, including parameter names;
+differences need review. Input and tool hashes are bound to the result. BTF
+does not describe every source type or symbol, and this additional static
+evidence does not waive module-version, dynamic lookup, CFI or runtime checks.
 
 Run the candidate input and negative provider checks with:
 
