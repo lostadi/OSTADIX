@@ -107,6 +107,17 @@ the changed source as an unqualified candidate. No boot image or device write
 is produced. Newly generated signing private keys and rebuilt modules are not
 published or substituted for the retained device modules.
 
+`package_boot.py --kernel Image --candidate-build build.json --tools AOSP_TOOLS
+--lz4 LZ4 --output NEW_DIRECTORY` creates an unsigned v4 envelope for offline
+inspection of that exact candidate. The selected original boot profile has an
+empty ramdisk and command line. The tool verifies the pinned AOSP mkbootimg
+sources, compresses the selected Image with legacy LZ4, checks its complete
+decompression roundtrip, and validates the resulting header, payload and
+padding. Output `boot.unsigned-unqualified.img` has no AVB footer or GKI
+certificate tail. It is not an authenticated or device-qualified boot image;
+bootloader admission and a tested recovery path remain separate requirements.
+The tool has no flashing, slot-changing or policy-activation operations.
+
 Before considering that candidate for a device, `module_abi.py capture` can
 inventory the exact selected GKI, vendor and boot modules. Each input uses
 `--modules gki=/path/to/modules`, `vendor=...` or `boot=/path/to/module.ko`;
