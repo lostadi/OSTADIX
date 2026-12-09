@@ -495,6 +495,10 @@ fn emit_from_mir(
 }
 
 fn native_block_labels_required(module: &super::native_ir::NativeModule) -> bool {
+    // Retain exact local landing labels for encoded BTI artifact verification.
+    if module.aarch64_branch_protection.is_some() {
+        return true;
+    }
     use super::native_ir::{Operand, Terminator};
     fn contains_block(value: &Operand) -> bool {
         let mut pending = vec![value];

@@ -341,6 +341,38 @@ Original glibc, GCC support and startup bodies still require their own source
 build and O-core qualification. Source library compilation, declared ELF RELRO,
 actual runtime protection, and Android kernel integration are separate gates.
 
+## AArch64 branch-protection diagnostic
+
+`build-aarch64-branch-gate.py` sends the complete authored
+`aarch64-branch-body.c` unit through the production `olangc` source recipe,
+capture, O-core import, object reproduction and admission path. Its caller-pinned
+archive records the unchanged diagnostic source and its build recipe. The gate
+requires both protected functions, the exact GNU feature note, map-bound BTI
+entries and encoded PAC/AUT instructions with matching CFA and return-address
+state throughout the owned frame. Run the script with `--help` for the explicit
+compiler, parser digest, frontend, sysroot and output arguments; `olangc` and
+`ocorec` must be siblings from the same source build.
+
+Both final executables use the same Clang-built observer and the same eight
+prebuilt glibc/GCC/startup providers. The recorded compiler-driver invocation,
+linker trace and map must match those exact pinned inputs under the same minimal
+build environment. The original-reference object comes from
+the captured C build. Run the comparison directly on AArch64 as an ordinary
+user, with the build receipt and its hash-matched binaries:
+
+```sh
+python3 tools/omerge/compare-aarch64-branch-gate.py \
+  --build-receipt "$BUILD/result.json" \
+  --owned "$BUILD/branch.owned" --reference "$BUILD/branch.reference" \
+  --output "$RUN"
+```
+
+The result records exact observable equality and separate hardware capability
+and `PR_PAC_GET_ENABLED_KEYS` observations. It does not establish BTI page
+enforcement, GCS or unwind-provider qualification, fault-injection behavior, or
+complete runtime source closure. The shared observer is a diagnostic input,
+not an O-core-compiled runtime provider.
+
 ## Unprivileged operation
 
 **Trust boundary:** every ebuild omerge builds is trusted code. The namespace

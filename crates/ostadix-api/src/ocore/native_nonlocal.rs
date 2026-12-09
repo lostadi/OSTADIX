@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use sha2::{Digest, Sha256};
 
-use super::native_ir::{error_diagnostic, ControlEffects, NativeModule, Signature, ValueId};
+use super::native_ir::{error_diagnostic, Aarch64ProtectionAttributes, ControlEffects, NativeModule, Signature, ValueId};
 use super::{Diagnostic, Target};
 
 pub const FORMAT: &str = "ocore-native-nonlocal-frame-v1";
@@ -34,6 +34,10 @@ pub struct NativeNonlocalReport {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct FunctionFrameProof {
+    /// The saved X30 is A-key signed using entry SP when signs_return() holds;
+    /// GCS restoration remains an original-provider obligation, not admission.
+    #[serde(default, skip_serializing_if = "Aarch64ProtectionAttributes::is_empty")]
+    pub aarch64_branch_protection: Aarch64ProtectionAttributes,
     pub function_index: usize,
     pub function: String,
     pub declaration_effects: ControlEffects,
@@ -242,6 +246,15 @@ impl NativeNonlocalReport {
                 Target::Riscv64UnknownNone if module.target.abi.as_deref() == Some("lp64d") => "RV64 LP64D original provider must account for RA, SP, S0-S11 and FS0-FS11 with the original FLEN/ABI contract",
                 Target::Riscv64UnknownNone => "RV64 LP64 original provider must account for RA, SP and S0-S11; hard-float provider compatibility is not inferred",
             }.into());
+            let related_frame = |frame: &&FunctionFrameProof| frame.function_index == index
+                || frame.call_sites.iter().any(|site| site.callee_function_index == index);
+            if functions.iter().filter(related_frame).any(|frame| frame.aarch64_branch_protection.signs_return()) {
+                required_context.push("retained AArch64 PAC-A frame stores authenticated-return state: saved X30 is signed with entry SP; original resume/unwind provider must preserve/authenticate that representation; ELF feature bits alone do not qualify the provider".into());
+            }
+            if functions.iter().filter(related_frame).any(|frame| frame.aarch64_branch_protection.guarded_control_stack)
+                || super::native_branch_protection::attributes(module, &function.name).guarded_control_stack {
+                required_context.push("retained AArch64 GCS compatibility requires an original GCS-aware save/resume provider and restoration of the enabled guarded control stack; compatibility attributes do not prove runtime enablement or provider qualification".into());
+            }
             obligations.push(OriginalProviderObligation {
                 function_index: index,
                 symbol: function.name.clone(),

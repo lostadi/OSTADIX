@@ -42,6 +42,8 @@ pub(super) use source_recipe::NativeSourceOptions;
 #[path = "native_runtime/object_inventory_tests.rs"]
 mod object_inventory_tests;
 
+#[path = "native_runtime/branch_protection_inventory.rs"]
+mod branch_protection_inventory;
 #[path = "native_runtime/exception_inventory.rs"]
 mod exception_inventory;
 
@@ -1900,6 +1902,16 @@ fn owned_block_bindings(
         }
     }
     for function in &module.functions {
+        if o_lang::ocore::native_branch_protection::attributes(module, &function.name)
+            .branch_target_enforcement
+        {
+            required.extend(
+                function
+                    .blocks
+                    .iter()
+                    .map(|block| (function.name.clone(), block.id)),
+            );
+        }
         required.extend(function_dependencies(function).1);
         for block in &function.blocks {
             if let Terminator::IndirectBranch { destinations, .. } = &block.terminator {
@@ -2020,21 +2032,23 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 }
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
-    module.globals.iter().any(|global| {
-        global
-            .initializer
-            .iter()
-            .flat_map(|init| &init.relocations)
-            .any(|relocation| relocation.block.is_some())
-    }) || module.functions.iter().any(|function| {
-        !function_dependencies(function).1.is_empty()
-            || function.blocks.iter().any(|block| {
-                matches!(
-                    block.terminator,
-                    o_lang::ocore::native_ir::Terminator::IndirectBranch { .. }
-                )
-            })
-    })
+    module.aarch64_branch_protection.is_some()
+        || module.globals.iter().any(|global| {
+            global
+                .initializer
+                .iter()
+                .flat_map(|init| &init.relocations)
+                .any(|relocation| relocation.block.is_some())
+        })
+        || module.functions.iter().any(|function| {
+            !function_dependencies(function).1.is_empty()
+                || function.blocks.iter().any(|block| {
+                    matches!(
+                        block.terminator,
+                        o_lang::ocore::native_ir::Terminator::IndirectBranch { .. }
+                    )
+                })
+        })
 }
 
 fn reproduce_object_if_required(
@@ -2509,7 +2523,9 @@ fn object_inventory_with_reproduction(
             // load relocation. Do not admit arbitrary writable constants.
             // Final image RELRO protection remains a separate loader gate.
             let names_index = usize::from(u16_at(62)?);
-            let names = sections.get(names_index).context("ELF RELRO section names missing")?;
+            let names = sections
+                .get(names_index)
+                .context("ELF RELRO section names missing")?;
             if names.kind != 3 {
                 bail!("ELF RELRO section names are not a string table");
             }
@@ -2517,8 +2533,12 @@ fn object_inventory_with_reproduction(
             if name_offset >= names.size {
                 bail!("ELF RELRO section name outside string table");
             }
-            let tail = &bytes[(names.offset + name_offset) as usize..(names.offset + names.size) as usize];
-            let end = tail.iter().position(|byte| *byte == 0).context("unterminated ELF RELRO section name")?;
+            let tail =
+                &bytes[(names.offset + name_offset) as usize..(names.offset + names.size) as usize];
+            let end = tail
+                .iter()
+                .position(|byte| *byte == 0)
+                .context("unterminated ELF RELRO section name")?;
             let name = std::str::from_utf8(&tail[..end])?;
             name == ".data.rel.ro" || name.starts_with(".data.rel.ro.")
         } else {
@@ -2988,6 +3008,14 @@ fn object_inventory_with_reproduction(
     }
     let exception_inventory =
         exception_inventory::inspect(bytes, arch, module, &sections, &definitions, &symbol_tables)?;
+    let branch_protection_inventory = branch_protection_inventory::inspect(
+        bytes,
+        arch,
+        module,
+        &sections,
+        &definitions,
+        &symbol_tables,
+    )?;
     let tls_inventory =
         tls_inventory::inspect(bytes, arch, module, &sections, &definitions, &symbol_tables)?;
     let mut expected_members: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
@@ -3052,6 +3080,7 @@ fn object_inventory_with_reproduction(
                 "relocation_records":matched_relocations.len(),"scope":"source_defined_globals"},
             "owned_code_blocks":block_inventory,
             "exception_tables":exception_inventory.receipt,
+            "aarch64_branch_protection":branch_protection_inventory,
             "generated_floating_helper_requirements":floating_helpers,
             "thread_local_storage":tls_inventory,
             "code_and_cfi_relocations":"structural_only" });

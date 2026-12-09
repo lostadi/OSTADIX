@@ -1805,6 +1805,7 @@ mod tests {
 
     fn module(target: Target) -> NativeModule {
         NativeModule {
+            aarch64_branch_protection: None,
             format: FORMAT.into(),
             name: "abi-reference".into(),
             target: TargetLayout {

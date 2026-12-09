@@ -289,6 +289,32 @@ containment.</p>
 Original glibc, GCC support and startup bodies still require their own source
 build and O-core qualification. Source library compilation, declared ELF RELRO,
 actual runtime protection, and Android kernel integration are separate gates.</p>
+<h2>AArch64 branch-protection diagnostic</h2>
+<p><code>build-aarch64-branch-gate.py</code> sends the complete authored
+<code>aarch64-branch-body.c</code> unit through the production <code>olangc</code> source recipe,
+capture, O-core import, object reproduction and admission path. Its caller-pinned
+archive records the unchanged diagnostic source and its build recipe. The gate
+requires both protected functions, the exact GNU feature note, map-bound BTI
+entries and encoded PAC/AUT instructions with matching CFA and return-address
+state throughout the owned frame. Run the script with <code>--help</code> for the explicit
+compiler, parser digest, frontend, sysroot and output arguments; <code>olangc</code> and
+<code>ocorec</code> must be siblings from the same source build.</p>
+<p>Both final executables use the same Clang-built observer and the same eight
+prebuilt glibc/GCC/startup providers. The recorded compiler-driver invocation,
+linker trace and map must match those exact pinned inputs under the same minimal
+build environment. The original-reference object comes from
+the captured C build. Run the comparison directly on AArch64 as an ordinary
+user, with the build receipt and its hash-matched binaries:</p>
+<pre><code class="language-sh">python3 tools/omerge/compare-aarch64-branch-gate.py \
+  --build-receipt &quot;$BUILD/result.json&quot; \
+  --owned &quot;$BUILD/branch.owned&quot; --reference &quot;$BUILD/branch.reference&quot; \
+  --output &quot;$RUN&quot;
+</code></pre>
+<p>The result records exact observable equality and separate hardware capability
+and <code>PR_PAC_GET_ENABLED_KEYS</code> observations. It does not establish BTI page
+enforcement, GCS or unwind-provider qualification, fault-injection behavior, or
+complete runtime source closure. The shared observer is a diagnostic input,
+not an O-core-compiled runtime provider.</p>
 <h2>Unprivileged operation</h2>
 <p><strong>Trust boundary:</strong> every ebuild omerge builds is trusted code. The namespace
 keeps builds away from the host&#39;s root account, but it is not a security

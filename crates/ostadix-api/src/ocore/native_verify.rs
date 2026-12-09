@@ -2310,6 +2310,7 @@ fn opaque_declarations(module: &NativeModule) -> Result<()> {
 /// Validate a complete module before target-specific support checks/emission.
 pub fn verify(module: &NativeModule) -> Result<()> {
     super::native_platform::verify(module)?;
+    super::native_branch_protection::verify(module)?;
     if module.format != FORMAT {
         return Err(fail("format", "unsupported native module format"));
     }

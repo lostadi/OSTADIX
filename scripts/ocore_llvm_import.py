@@ -611,6 +611,9 @@ class Importer:
         self.wide_volatile_profile = wide_volatile_profile
         self.atomic_sync_scope_names = None
         self.atomic_sync_scope_ids = set()
+        self.aarch64_module_protection = {}
+        self.aarch64_function_protection = []
+        self.aarch64_call_protection = []
         self.types, self.type_ids, self.refinements = [], {}, set()
         self.values, self.block_ids, self.next_id = {}, {}, 0
         self.instruction_positions = {}
@@ -832,6 +835,40 @@ class Importer:
                 return {"returns_twice": True}
         return {}
 
+    AARCH64_PROTECTION_KEYS = {
+        "branch-target-enforcement", "guarded-control-stack",
+        "sign-return-address", "sign-return-address-key",
+    }
+
+    def aarch64_protection(self, value, call=False):
+        """Preserve exactly this parsed function slot, without callee inheritance."""
+        a, result = self.a, {}
+        for attribute in self.attribute_records(value, 0xffffffff, call):
+            if not a.IsStringAttribute(attribute):
+                continue
+            key = a.string(a.GetStringAttributeKind, attribute, U)
+            if key not in self.AARCH64_PROTECTION_KEYS:
+                continue
+            text = a.string(a.GetStringAttributeValue, attribute, U)
+            if (a.GetTarget(self.module) or b"").split(b"-")[0] != b"aarch64":
+                self.reject("AArch64 branch protection requires the AArch64 target")
+            field = key.replace("-", "_")
+            if field in result:
+                self.reject("duplicate AArch64 protection attribute")
+            if key in {"branch-target-enforcement", "guarded-control-stack"}:
+                if text != "":
+                    self.reject(f"{key} requires the original empty presence attribute")
+                result[field] = True
+            elif key == "sign-return-address":
+                if text not in {"none", "non-leaf", "all"}:
+                    self.reject("unsupported AArch64 return-signing scope")
+                result[field] = text.replace("-", "_")
+            else:
+                if text != "a_key":
+                    self.reject("only A-key return signing is currently realized; B-key requires separate unwind admission")
+                result[field] = text
+        return result
+
     def attrs(self, value, index, call=False, intrinsic=None, attribute_type=None):
         a = self.a
         attributes = self.attribute_records(value, index, call)
@@ -840,6 +877,11 @@ class Importer:
             if a.IsStringAttribute(attribute):
                 key = a.string(a.GetStringAttributeKind, attribute, U)
                 text = a.string(a.GetStringAttributeValue, attribute, U)
+                if key in self.AARCH64_PROTECTION_KEYS:
+                    if index != 0xffffffff:
+                        self.reject("AArch64 protection requires the function attribute slot")
+                    self.aarch64_protection(value, call)
+                    continue
                 if key in {"alloc-family", "alloc-variant-zeroed"}:
                     self.allocator_profile(value, call, intrinsic)
                     if index != 0xffffffff or not text or "\0" in text:
@@ -3116,6 +3158,9 @@ class Importer:
                 if intrinsic == self.POINTER_MASK_INTRINSIC:
                     self.pointer_mask_identity(callee, intrinsic)
             signature = self.signature(a.GetCalledFunctionType(value), value, call=True, intrinsic=intrinsic)
+            protection_attributes = self.aarch64_protection(value, call=True)
+            if protection_attributes and (intrinsic or a.IsAInlineAsm(callee)):
+                self.reject("protected intrinsic/inline-assembly call requires separate attribute realization")
             site_effects = self.control_effects(value, call=True)
             declared_effects = self.control_effects(callee) if a.IsAFunction(callee) else {}
             if site_effects or declared_effects:
@@ -3291,6 +3336,7 @@ class Importer:
                 operation = {"op": "call", "callee": self.operand(callee), "signature": signature, "args": args}
                 if site_effects:
                     operation["control_effects"] = site_effects
+
         elif opcode == 44:
             incoming = {}
             for i in range(a.CountIncoming(value)):
@@ -3305,6 +3351,9 @@ class Importer:
             operation = {"op": "phi", "incoming": [{"block": block, "value": operand_} for block, operand_ in incoming.items()]}
         else:
             self.reject(f"unsupported instruction opcode {opcode}")
+        if opcode == 45 and operation["op"] == "call":
+            self.aarch64_call_protection.append({"site": self.source_sites[value],
+                "callee": operation["callee"], "attributes": protection_attributes})
         result = None if a.GetTypeKind(a.TypeOf(value)) == 0 else {"id": self.values[value], "ty": self.value_type(a.TypeOf(value))}
         instructions.append({"result": result, "operation": operation})
 
@@ -3329,6 +3378,8 @@ class Importer:
             result = None if a.GetTypeKind(a.TypeOf(value)) == 0 else {"id": self.values[value], "ty": self.value_type(a.TypeOf(value))}
             block = self.block_ids[a.GetInstructionParent(value)]
             self.refinements.add(f"{self.symbol}: invoke block {block} retains original callee, raw callsite signature/CC/arguments, result and normal/unwind destinations; result is available only on the normal edge; pinned LLVM and mandatory NativeModule edge-aware SSA verification required")
+            self.aarch64_call_protection.append({"site": self.source_sites[value],
+                "callee": self.operand(callee), "attributes": self.aarch64_protection(value, call=True)})
             return {"op": "invoke", "callee": self.operand(callee), "signature": signature,
                     "args": args, "result": result, "normal": self.block_ids[a.GetNormalDest(value)],
                     "unwind": self.block_ids[a.GetUnwindDest(value)]}
@@ -3417,6 +3468,10 @@ class Importer:
             if not self.supported_intrinsic(self.symbol) or not a.GetIntrinsicID(value):
                 self.reject(f"intrinsic {self.symbol} requires explicit lowering")
             intrinsic = self.symbol
+            self.refinements.add(
+                "LLVM22.1.6 UpgradeIntrinsicFunction canonicalizes valid intrinsic declaration attributes before the C API boundary; raw intrinsic declaration attributes may be replaced by LLVM builtin attributes; contracts bind parser-normalized IR and original input_sha256 retains raw bytes; canonicalization source llvmorg-22.1.6 llvm/lib/IR/AutoUpgrade.cpp (https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/IR/AutoUpgrade.cpp#L1848); surviving protection attributes still require separate realization")
+            if self.aarch64_protection(value):
+                self.reject("protected intrinsic declaration requires separate attribute realization")
             if self.vector_reduce_add_name(intrinsic) is not None:
                 self.vector_reduce_add_identity(value, intrinsic)
             if intrinsic in self.CONSTRAINED_MUL_INTRINSICS:
@@ -3502,6 +3557,8 @@ class Importer:
         source_abi = self.source_abi_witness(value)
         if source_abi is not None:
             function["source_abi"] = source_abi
+        self.aarch64_function_protection.append({"function": self.symbol,
+            "attributes": self.aarch64_protection(value)})
         return function
 
     def module_metadata(self):
@@ -3544,6 +3601,20 @@ class Importer:
                 # Other flags may change code generation, linking, EH or security.
                 if key in {"wchar_size", "Debug Info Version", "Dwarf Version"}:
                     self.refinements.add(f"erased descriptive module flag {key}")
+                elif key in {"branch-target-enforcement", "guarded-control-stack", "sign-return-address"}:
+                    field = key.replace("-", "_")
+                    if ((a.GetTarget(self.module) or b"").split(b"-")[0] != b"aarch64"
+                            or not a.IsAConstantInt(parts[0]) or not a.IsAConstantInt(parts[2])
+                            or a.GetIntTypeWidth(a.TypeOf(parts[0])) != 32
+                            or a.GetIntTypeWidth(a.TypeOf(parts[2])) != 32):
+                        self.reject(f"{key} requires AArch64 i32 Min module flag")
+                    behavior, flag = self.bounded_integer(parts[0]), self.bounded_integer(parts[2])
+                    if behavior != 8 or flag not in {0, 1, 2} or field in self.aarch64_module_protection:
+                        self.reject(f"unsupported or duplicate AArch64 module flag {key}: behavior={behavior}, value={flag}")
+                    # LLVM22 upgrades legacy enabled1 to marker2 and may add
+                    # missing definition attrs. Preserve the parsed value; both
+                    # nonzero forms have the same ELF feature-AND meaning.
+                    self.aarch64_module_protection[field] = flag
                 elif key in {"PIC Level", "PIE Level"}:
                     expected_behavior = 8 if key == "PIC Level" else 7
                     if (not a.IsAConstantInt(parts[0]) or not a.IsAConstantInt(parts[2])
@@ -3753,6 +3824,16 @@ class Importer:
                                    "referenced_comdat_count": len(self.comdats),
                                    "noalias_metadata_source": [],
                                    "refinements": sorted(self.refinements)}}
+            if (self.aarch64_module_protection
+                    or any(row["attributes"] for row in self.aarch64_function_protection)
+                    or any(row["attributes"] for row in self.aarch64_call_protection)):
+                result["aarch64_branch_protection"] = {
+                    "branch_target_enforcement": None, "guarded_control_stack": None,
+                    "sign_return_address": None, **self.aarch64_module_protection,
+                    "functions": self.aarch64_function_protection,
+                    "calls": self.aarch64_call_protection}
+                result["provenance"]["refinements"].append(
+                    "AArch64 module Min flags retain exact parsed 0/1/2; LLVM22.1.6 copyModuleAttrToFunctions upgrades legacy enabled 1 to 2 and normalizes definition attributes; canonicalization source llvmorg-22.1.6 llvm/lib/IR/AutoUpgrade.cpp (https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/IR/AutoUpgrade.cpp#L6328); original input_sha256 binds pre-upgrade bytes; parsed function/callsite protection attributes retained independently; own PAC-A, BTI and ordinary BL/RET GCS-compatible emission required; GNU feature-AND property is compatibility, not runtime enablement; original nonlocal/unwind/GCS providers remain unqualified")
             if self.noalias_graph_source is not None:
                 result["provenance"]["noalias_metadata_graph_source"] = self.noalias_graph_source
             return result

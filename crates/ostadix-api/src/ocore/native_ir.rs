@@ -37,7 +37,75 @@ pub struct NativeModule {
     /// are not global capability keys and must never be compared across images.
     #[serde(default)]
     pub atomic_sync_scopes: Vec<AtomicSyncScope>,
+    /// Exact AArch64 source attributes and module ELF feature-AND promises.
+    /// Function and call-site bindings are independent; no callee inheritance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aarch64_branch_protection: Option<Aarch64BranchProtection>,
     pub provenance: Provenance,
+}
+
+/// The Min module flags describe object-wide compatibility, independently of
+/// per-function code generation. Preserve parsed 0/1/2 exactly: LLVM22 upgrades
+/// legacy enabled1 to marker2. Absent and explicit zero remain distinct.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aarch64BranchProtection {
+    pub branch_target_enforcement: Option<u32>,
+    pub guarded_control_stack: Option<u32>,
+    pub sign_return_address: Option<u32>,
+    /// Complete original declaration/definition inventory, including empty attrs.
+    pub functions: Vec<Aarch64FunctionProtection>,
+    /// Complete ordinary Call/Invoke inventory, including empty site attrs.
+    /// Source intrinsics lowered into different operations require separate
+    /// admission if they themselves carry protection attributes.
+    pub calls: Vec<Aarch64CallProtection>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Aarch64ProtectionAttributes {
+    pub branch_target_enforcement: bool,
+    pub guarded_control_stack: bool,
+    pub sign_return_address: Option<Aarch64ReturnSigning>,
+    pub sign_return_address_key: Option<Aarch64ReturnKey>,
+}
+
+impl Aarch64ProtectionAttributes {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+    /// LLVM non-leaf signing means spills-LR. Every current own AArch64 frame
+    /// stores X30, so both non_leaf and all require authentication.
+    pub fn signs_return(self) -> bool {
+        matches!(self.sign_return_address,
+            Some(Aarch64ReturnSigning::NonLeaf | Aarch64ReturnSigning::All))
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Aarch64ReturnSigning { None, NonLeaf, All }
+
+/// B-key and newer PC-diversified PAuth contracts remain unsupported. Unknown
+/// serialized variants fail decoding rather than silently selecting A-key.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Aarch64ReturnKey { AKey }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aarch64FunctionProtection {
+    pub function: String,
+    pub attributes: Aarch64ProtectionAttributes,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aarch64CallProtection {
+    pub site: NoAliasSite,
+    /// Original callee identity additionally binds the retained site to its call.
+    pub callee: Operand,
+    pub attributes: Aarch64ProtectionAttributes,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

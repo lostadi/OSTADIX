@@ -1,0 +1,375 @@
+{
+  "schema": "ostadix.aarch64-branch-protection-validation/v1",
+  "scope": "typed AArch64 branch protection import, verification, emission and independently checked encoded ELF/CFI contracts",
+  "source_sha256": {
+    "crates/ostadix-api/src/api/aot_source.rs": "9e3c12f151bebddcf096b32efae45188a97ee8da1f278ae73ad8f8ae13c3aa69",
+    "crates/ostadix-api/src/ocore/driver.rs": "f04364c0e6b172d3993a5adb0d362eee42efc2ca5d9c5d48615675264ce23312",
+    "crates/ostadix-api/src/ocore/native_abi.rs": "bc454ce7236aa8e688a0c741707cbfea09b5d371e790139f26d7605af719bca0",
+    "crates/ostadix-api/src/ocore/native_codegen.rs": "9118ffa19cc1b560332e252c04f62c50d15583be5844b18b013f7983dfd9aaf4",
+    "crates/ostadix-api/src/ocore/native_core.rs": "2aae4e73013d08e3be963165bd28dfccf6c8def94cfa3269e02bdd7bd22bf00b",
+    "crates/ostadix-api/src/ocore/native_interpret.rs": "81d1b53aa45dfcb02d64c8cde6c6ca89c30490238171df4d3769698043084736",
+    "crates/ostadix-api/src/ocore/native_ir.rs": "b68e681a37a56c37e4cbdcfd9a9612ce15658168c4d0914c5640e7e655ab7bc2",
+    "crates/ostadix-api/src/ocore/native_nonlocal.rs": "af77b85655714e6779bade4e92879282391c6faa21a7cf8cad6d6af39dab1ed6",
+    "crates/ostadix-api/src/ocore/native_verify.rs": "2a059bb68985570f223b4d92ed857449444e2b22922a40fd3a44324c4f4b63d1",
+    "crates/ostadix-api/src/ocore/native_branch_protection.rs": "f6f9d3fe0d34210b4c47e9f54e974ad6c8963af7c3f8e5f9f7e75a79eb5cfa5d",
+    "scripts/ocore_llvm_import.py": "6764e9a81174ff2a27ce49cdf3a2b48d40fd37bbcf2b29fe5158b3f1113f19b1",
+    "src/bin/olangc/native_runtime.rs": "0803c66e5a4de7e98406fc1eb7f88a952f3875af1566680105042cb32eef52fd",
+    "src/bin/olangc/native_runtime/exception_inventory.rs": "6f577a199aa26287e0a16171becf1c16a77984f2c9ac08c987450a780c037ff3",
+    "src/bin/olangc/native_runtime/branch_protection_inventory.rs": "f7fbcb18f2d56b8f3583a67663cd307a9ba0c5c77a553264a3b26bd4080e4764",
+    "src/bin/olangc/native_runtime/aarch64_branch_cfi.rs": "4b3f0ac0a2ba67da5a0bf3c902d73cd6d5f9ffa7159f014e6ae67030fa346d67",
+    "tests/test_ocore_llvm_branch_protection.py": "4737e969dc1085de4448061512c2ce17c9d8c0b25ed1f4be1dcc48dbe8a263b7"
+  },
+  "parser": {
+    "version": "LLVM 22.1-rust-1.97.1-stable",
+    "library_sha256": "639f2d6b7e64b21decab15bb2851e62be84fac37d08fc2d921886ce72fd1e458",
+    "legacy_module_flag_normalization": "Raw legacy value 1 is upgraded by the selected LLVM parser to retained value 2; exact parsed 0, 1 and 2 remain distinct from independent function attributes.",
+    "intrinsic_declaration_normalization": "LLVM replaces intrinsic declaration attributes with builtin canonical attributes. The contract binds parser-normalized IR; raw source digest and normalization provenance are retained, and protected attributes that survive parsing are rejected.",
+    "upstream_references": [
+      "https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/IR/AutoUpgrade.cpp#L1848",
+      "https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/IR/AutoUpgrade.cpp#L6328"
+    ]
+  },
+  "checks": {
+    "python_actual_parser_positive_negative_tests": 9,
+    "isolated_native_core_compiled_tests": 9,
+    "isolated_encoded_inventory_compiled_tests": 8,
+    "production_olangc_metadata_check_passed": true,
+    "actual_encoded_property_landing_and_negative_controls_passed": true,
+    "actual_encoded_pac_cfi_semantic_checks_passed": true,
+    "all_other_canonical_backends_reject_aarch64_contract": true,
+    "production_olangc_source_gate_complete": true,
+    "independent_final_linked_instruction_and_receipt_checks_passed": true
+  },
+  "preserved_contract": [
+    "module/function/callsite protection bindings participate in serialized module identity and verification",
+    "GNU AArch64 FEATURE_1_AND promises retain exact parsed BTI/PAC/GCS bits",
+    "BTI C function entries and BTI JC indirect local/resume/EH entries bind encoded instructions",
+    "PACIASP before saved return state and stack adjustment; AUTIASP after original SP restoration",
+    "DW_CFA_AARCH64_negate_ra_state with remember/restore states matches every encoded function address row",
+    "A-key supported; B-key and unsupported extensions reject explicitly; no protection is lowered as a no-op"
+  ],
+  "original_glibc_checkpoint": {
+    "captured_units": 11,
+    "unchanged_llvm_inputs": true,
+    "original_branch_protection_flags_retained": true,
+    "production_ocorec_sha256": "1da43541e339a82b395fb06443d30c90374c276df2f2deb1263e16971cac3da4",
+    "units_imported_verified_emitted_and_encoded": 2,
+    "units_rejected": 9,
+    "successful_units_have_no_defined_function_frames": true,
+    "units": [
+      {
+        "source": "csu/check_fds.c",
+        "captured_llvm_sha256": "8d98464481630629e6e1d0fe1608a5b3576026befc731e264e32a08d6fb4d7ea",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "unsupported module flag debug-info-assignment-tracking"
+      },
+      {
+        "source": "csu/version.c",
+        "captured_llvm_sha256": "64a430175799c5110c98bc46b9edbf847892fcf88175338c7cad3360d94dbcdd",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "source": "csu/errno-loc.c",
+        "captured_llvm_sha256": "a750deef56fc3e019ed1ed7140e7e5f42c3a715f9d5b4dc6fad8d6eecbb8ceb0",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "source": "csu/init-first.c",
+        "captured_llvm_sha256": "b1206d68de4d77f48a618cd5226953f553a44d84467d7786d480b698d5caaed9",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "unsupported module flag debug-info-assignment-tracking"
+      },
+      {
+        "source": "csu/static-reloc.c",
+        "captured_llvm_sha256": "2a5a2555de201ae766b88b6dc6521c824638a5cad84e37b6960496d072d04a31",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "source": "sysdeps/aarch64/libc-start.c",
+        "captured_llvm_sha256": "e39453cd12d8355d20376c31de1dffabd212b193b8c87a98e643ca0357d49158",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "unsupported module flag debug-info-assignment-tracking"
+      },
+      {
+        "source": "csu/errno.c",
+        "captured_llvm_sha256": "ac5f80bfb435ce9e4407065b58e421b1234a5b23923f1e0ab29ed4e24cfd1ef0",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "unsupported alias #1 thread_local_mode at bit 4042"
+      },
+      {
+        "source": "csu/gmon-start.c",
+        "captured_llvm_sha256": "8480ee0413dece5339bf0fb0661ed64a582a18033baad0d36fef4b6bdec8860a",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "source": "csu/dso_handle.c",
+        "captured_llvm_sha256": "496d49525a672f6ca1f0b1a291c841ca5849b6544d686099c877d1e960fe1607",
+        "production_compiler_exit_code": 0,
+        "assembly_and_encoding_succeeded": true,
+        "remaining_rejection": null
+      },
+      {
+        "source": "csu/abi-note.c",
+        "captured_llvm_sha256": "7eb69abd0daf2ca3e74ce270016dbf6163c55b41f3925837053ffaf6070f2bef",
+        "production_compiler_exit_code": 1,
+        "assembly_and_encoding_succeeded": false,
+        "remaining_rejection": "module inline assembly and IFUNCs require explicit lowering"
+      },
+      {
+        "source": "csu/init.c",
+        "captured_llvm_sha256": "9a3ad0bea9d3d27733da6969473274b799b3fcaceb4d67e6afd10800dca099d2",
+        "production_compiler_exit_code": 0,
+        "assembly_and_encoding_succeeded": true,
+        "remaining_rejection": null
+      }
+    ],
+    "complete_glibc_provider_qualified": false
+  },
+  "native_programs_executed": true,
+  "full_runtime_source_closure_complete": false,
+  "unqualified": [
+    "BTI guarded page enforcement",
+    "GCS hardware execution and nonlocal restoration",
+    "runtime unwinder/provider behavior",
+    "complete glibc/GCC/CRT source closure",
+    "original glibc nine rejected units and remaining complete translation-unit inventory"
+  ],
+  "evidence": [
+    {
+      "path": "branch-protection-scratch/final-checks-1/result.json",
+      "sha256": "6a338732694217dabb685296abdf0358765a0a0762b16405f91b64484cd191eb"
+    },
+    {
+      "path": "branch-protection-scratch/encoded-smoke-3/result.json",
+      "sha256": "2158c5fcd445ba84c6b7ff465c6eb93d586ab5772c2bea582c3424f2c5de4c60"
+    },
+    {
+      "path": "branch-protection-scratch/independent-inventory-review.json",
+      "sha256": "96377f9b468b46ece311ad5fdcaf84966df4cc09acc3d98abeb75bb133d79289"
+    },
+    {
+      "path": "branch-protection-scratch/authored-preflight-1/result.json",
+      "sha256": "724d2dc96a82ab9340da2fefcbb3423e3b590a81ec2518ecd589e23742324d59"
+    },
+    {
+      "path": "branch-protection-scratch/original-source-production-2/result.json",
+      "sha256": "099e1d322e7ac3278a3b171809a0666745629cee889c2cd74bf1d011778461d2"
+    },
+    {
+      "path": "branch-inventory-scratch/production-source-identity.json",
+      "sha256": "e1aa0660eb09eaba732d778a5623cb65f9f06efabf9ac51de156c5714de3f8df"
+    },
+    {
+      "path": "branch-inventory-scratch/olangc-check-2.log",
+      "sha256": "228528901552853a002ab9547aa33005c5ddf3103365693bf24a2640ff5c7740"
+    },
+    {
+      "path": "branch-inventory-scratch/inventory-tests.log",
+      "sha256": "98e71c4430a431c72f4b1b1b2422b9178d430436c857aa4e38008e7e069e4ba0"
+    },
+    {
+      "path": "branch-inventory-scratch/encoded-inventory-result.json",
+      "sha256": "a0bd7553fc302c8ef82853f35e391bc6474e24f2bbc776f4d8fce6c63a38fbd3"
+    },
+    {
+      "path": "branch-inventory-scratch/encoded-cfi-result.json",
+      "sha256": "e4c3f1b24038d71fe007ee6630606335ee1f2726cac6e32b24b6c8e9a3ad9e4c"
+    },
+    {
+      "path": "branch-inventory-scratch/ocorec-production-copy.json",
+      "sha256": "3afebed5b5f43dd42329ec2d7859a999afb9d44c53229f012912c5e9b2555beb"
+    },
+    {
+      "path": "gnu-providers/glibc-import-probes-1/preserved-inputs.json",
+      "sha256": "afff209b616fbc3530622a69b4c8482e8f27c635dd503a45a6c7ff1b42e59e10"
+    },
+    {
+      "path": "branch-inventory-scratch/production-tools-result.json",
+      "sha256": "c03328de49a4ab50e2f44995bc318930b53d919fd414da9830aed4c0c56e4ee0"
+    },
+    {
+      "path": "branch-build-2/result.json",
+      "sha256": "bd7ec3284dfb488b96fd1657ef6feb0106b839437703c961200634d7cfdff17d"
+    },
+    {
+      "path": "branch-comparison-2/result.json",
+      "sha256": "1e697cfdad197b7759fc3995d49c05d0d99718aa44f28bb0ddfdad84b48a6fcf"
+    },
+    {
+      "path": "branch-protection-scratch/independent-production-review-2/result.json",
+      "sha256": "be61b813b0efca9ea22c724452ce216c709041b38181b1e78ff3d0b757001d12"
+    }
+  ],
+  "authored_diagnostic": {
+    "complete_required_units": 1,
+    "production_capture_import_verification_emission_reproduction_and_inventory_passed": true,
+    "defined_functions": [
+      "protected_leaf",
+      "protected_caller"
+    ],
+    "encoded_object_feature_and_bits": 7,
+    "encoded_signed_frame_count": 2,
+    "aligned_frame_addresses_checked": 78,
+    "native_calls": 2,
+    "matched_result": 49412,
+    "native_execution": "direct ordinary-user native subprocess",
+    "isa": "aarch64",
+    "kernel_release": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+    "ordinary_uid": 10402,
+    "cpu": {
+      "source": "/proc/cpuinfo",
+      "identity_groups": [
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd80",
+          "CPU revision": "1"
+        },
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd80",
+          "CPU revision": "1"
+        },
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd87",
+          "CPU revision": "1"
+        },
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd87",
+          "CPU revision": "1"
+        },
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd87",
+          "CPU revision": "1"
+        },
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd87",
+          "CPU revision": "1"
+        },
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd87",
+          "CPU revision": "1"
+        },
+        {
+          "CPU implementer": "0x41",
+          "CPU architecture": "8",
+          "CPU variant": "0x0",
+          "CPU part": "0xd82",
+          "CPU revision": "1"
+        }
+      ],
+      "sanitized_sha256": "73fdd5f7011bb7b3dc3176da52c07cb9b280a1f67821408f8b9de3d5a99212c4",
+      "serial_fields_retained": false
+    },
+    "observations": {
+      "hwcap_paca": true,
+      "hwcap2_bti": true,
+      "pr_pac_get_enabled_keys": 15,
+      "prctl_errno": 0,
+      "apia_key_enabled": true
+    },
+    "binaries": {
+      "owned": {
+        "bytes": 690776,
+        "sha256": "446c146483dc5340421ca3e026e0841574cf8289dd9d980ef4ed8f050fdec862"
+      },
+      "reference": {
+        "bytes": 690112,
+        "sha256": "bfbc5d9c7036229a50febf9e1ae31ff3c6c3dd5f22c044e1ddfe3038e886e819"
+      }
+    },
+    "shared_clang_observer_sha256": "c9d85d93f5dfdc49002bb9390cf2052f4d5bd686680d1ff89579456721310794",
+    "actual_link_provider_sets_identical": true,
+    "remaining_prebuilt_providers": [
+      {
+        "file": "libc.a",
+        "bytes": 5573326,
+        "sha256": "73d03a1bf2bf124feb76c8d9b627c357c05c64ed93d65fc3d66c8f4e398b7562"
+      },
+      {
+        "file": "rcrt1.o",
+        "bytes": 1880,
+        "sha256": "dcf15110e61cd89e7dfbfa85c558ad5bdffc220a23b53bc3a1e0e98e1ad80745"
+      },
+      {
+        "file": "crti.o",
+        "bytes": 1472,
+        "sha256": "4cd4fb7ae57f7925a641e857510ac8cbb5bc5d78b8586c28d8a1b788c82c63ad"
+      },
+      {
+        "file": "crtn.o",
+        "bytes": 1024,
+        "sha256": "d215867c82f4b5b5cc82c3472b5c1500322e82798fb204e0a6bb1ead36b7d528"
+      },
+      {
+        "file": "libgcc.a",
+        "bytes": 3227744,
+        "sha256": "60dbf748e1c310aa50300a33f30bf4ee070061071aee74a52cf115a7b8765e50"
+      },
+      {
+        "file": "libgcc_eh.a",
+        "bytes": 66040,
+        "sha256": "650392d9d4c54a58752b848625c60fbc6efa102f0ba93eb206a493bcc31cfdc8"
+      },
+      {
+        "file": "crtbeginS.o",
+        "bytes": 3640,
+        "sha256": "914923a3e6050a1e6c92ff5da1c1df026166f02e86de136d823c9320348bb37a"
+      },
+      {
+        "file": "crtendS.o",
+        "bytes": 1400,
+        "sha256": "e305989588bedaaccad21303e4b2fa40c8d8889ae88a2e45b2cf6979ff86c1ec"
+      }
+    ],
+    "bti_page_enforcement_observed": false,
+    "gcs_execution_qualified": false,
+    "unwind_execution_qualified": false
+  },
+  "diagnostic_source_sha256": {
+    "tools/omerge/build-aarch64-branch-gate.py": "77d3152a5ceeae8affbd83ddae2c26db98bcba51123f0f10f25d7bcdc42d6ad9",
+    "tools/omerge/compare-aarch64-branch-gate.py": "4cb572471f3ecb6e6ec27918e45e3ff5c35fb4bb6251778f7fadb6e4f3de43f4",
+    "tools/omerge/aarch64-branch-body.c": "eedc396170b742d468a8176f38854d6d0a05d68acf1b9c18772dea9a469c4cba",
+    "tools/omerge/aarch64-branch-observer.c": "dc342545b4064a985d94ba949c5aa569d39e4aced788b77bdf149743b8f7e550"
+  },
+  "retained_historical_failures": [
+    {
+      "checkpoint": "branch-protection-scratch/original-source-production-1",
+      "reason": "Noncanonical CLI target alias rejected before import; corrected backend selector preserves the original LLVM target triple."
+    },
+    {
+      "checkpoint": "branch-build-1",
+      "reason": "Resolving ld.lld executable symlink erased its required argv0 flavor. Diagnostic caller now preserves linker invocation basename while pinning bytes."
+    }
+  ]
+}

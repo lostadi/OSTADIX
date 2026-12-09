@@ -124,7 +124,7 @@ fn section_data<'a>(bytes: &'a [u8], section: &Section) -> Result<&'a [u8]> {
     bytes.get(start..end).context("EH section outside object")
 }
 
-fn section_names(bytes: &[u8], sections: &[Section]) -> Result<Vec<String>> {
+pub(super) fn section_names(bytes: &[u8], sections: &[Section]) -> Result<Vec<String>> {
     let index = usize::from(u16::from_le_bytes(
         bytes
             .get(62..64)
@@ -471,6 +471,7 @@ struct Cie<'a> {
     personality: Option<(usize, &'a Relocation<'a>)>,
     lsda_encoding: u8,
     augmentation: bool,
+    initial_cfi: (usize, usize),
 }
 struct Frame {
     function: String,
@@ -485,6 +486,7 @@ fn frames<'a>(
     module: &NativeModule,
     definitions: &BTreeMap<String, Definition>,
     used: &mut BTreeSet<usize>,
+    branch_cfi: &mut Vec<(String, Vec<u8>, Vec<u8>)>,
 ) -> Result<Vec<Frame>> {
     let mut reader = Reader::new(data, 0, data.len())?;
     let mut cies = BTreeMap::new();
@@ -595,6 +597,7 @@ fn frames<'a>(
                     personality,
                     lsda_encoding,
                     augmentation: true,
+                    initial_cfi: (aug_end, record.end),
                 },
             );
         } else {
@@ -684,6 +687,13 @@ fn frames<'a>(
                 });
             } else if cie.personality.is_some() || cie.lsda_encoding != 255 || aug_size != 0 {
                 bail!("ELF added exception metadata to a source function without it");
+            }
+            if arch == "aarch64" && module.aarch64_branch_protection.is_some() {
+                branch_cfi.push((
+                    function.name.clone(),
+                    data[cie.initial_cfi.0..cie.initial_cfi.1].to_vec(),
+                    data[aug_end..record.end].to_vec(),
+                ));
             }
             cfi_differences(
                 data,
@@ -1133,10 +1143,17 @@ pub(super) fn inspect(
     definitions: &BTreeMap<String, Definition>,
     symbols: &BTreeMap<usize, Vec<ObjectSymbol>>,
 ) -> Result<Inspection> {
-    if !module
-        .functions
-        .iter()
-        .any(|function| function.exception_handling.is_some())
+    let branch_frames = arch == "aarch64"
+        && module.aarch64_branch_protection.is_some()
+        && module
+            .functions
+            .iter()
+            .any(|function| function.entry.is_some());
+    if !branch_frames
+        && !module
+            .functions
+            .iter()
+            .any(|function| function.exception_handling.is_some())
     {
         return Ok(Inspection {
             sections: Vec::new(),
@@ -1190,6 +1207,7 @@ pub(super) fn inspect(
     let empty = BTreeMap::new();
     let frame_relocations = relocation_maps.get(&frame_index).unwrap_or(&empty);
     let mut used = BTreeSet::new();
+    let mut branch_cfi = Vec::new();
     let frames = frames(
         section_data(bytes, frame_section)?,
         frame_relocations,
@@ -1197,7 +1215,25 @@ pub(super) fn inspect(
         module,
         definitions,
         &mut used,
+        &mut branch_cfi,
     )?;
+    let mut branch_observations = Vec::new();
+    for (function, cie, fde) in branch_cfi {
+        let definition = &definitions[&function];
+        let code = section_data(bytes, &sections[definition.section])?;
+        let start = usize::try_from(definition.value)?;
+        let end = start
+            .checked_add(usize::try_from(definition.size)?)
+            .context("branch function extent overflow")?;
+        branch_observations.push(super::branch_protection_inventory::frame(
+            &cie,
+            &fde,
+            code.get(start..end)
+                .context("branch function outside section")?,
+            module,
+            &function,
+        )?);
+    }
     let mut by_section: BTreeMap<usize, Vec<Frame>> = BTreeMap::new();
     for frame in frames {
         by_section
@@ -1259,7 +1295,8 @@ pub(super) fn inspect(
         sections: owned,
         receipt: json!({"functions":observations,
         "scope":"source_owned_static_itanium_cie_fde_lsda_and_relocations",
-        "cfi_instructions":"structural_only","provider_closure_complete":false,"platform_execution_qualified":false}),
+        "cfi_instructions":"structural_only_except_declared_aarch64_branch_frames",
+        "aarch64_branch_frames":branch_observations,"provider_closure_complete":false,"platform_execution_qualified":false}),
     })
 }
 
@@ -1455,6 +1492,7 @@ mod tests {
                     &native,
                     &definitions,
                     &mut BTreeSet::new(),
+                    &mut Vec::new(),
                 );
                 if extent <= i32::MAX as u64 {
                     assert!(result.is_ok(), "paired={paired}");

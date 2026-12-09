@@ -7,6 +7,8 @@ pub use common::{Diagnostic, Span, Target};
 
 #[path = "native_abi.rs"]
 pub mod native_abi;
+#[path = "native_branch_protection.rs"]
+pub mod native_branch_protection;
 #[path = "native_codegen.rs"]
 pub mod native_codegen;
 #[path = "native_eh.rs"]

@@ -257,6 +257,9 @@ type SwitchDispatch = HashMap<BlockId, HashMap<BigUint, BlockId>>;
 
 impl<'a> Prepared<'a> {
     fn new(module: &'a NativeModule) -> Result<Self> {
+        if module.aarch64_branch_protection.is_some() {
+            return Err(fail("AArch64 branch-protection contracts require native realization, not reference evaluation"));
+        }
         super::native_verify::verify(module)?;
         if module
             .functions
@@ -834,6 +837,7 @@ mod tests {
 
     fn base(width: u16) -> NativeModule {
         NativeModule {
+            aarch64_branch_protection: None,
             format: FORMAT.into(),
             name: "integer-reference-tests".into(),
             target: TargetLayout {
