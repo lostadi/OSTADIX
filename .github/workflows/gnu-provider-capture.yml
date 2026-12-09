@@ -22,6 +22,11 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates git gzip tar \
             > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/minimal-install.log" 2>&1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Record exact checkout under the container account
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse HEAD > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/compiler-revision.txt"
       - name: Prepare pinned frontend and parser prerequisites
         run: |
           set -euo pipefail
@@ -42,7 +47,6 @@ jobs:
           set -euo pipefail
           cargo +1.97.1 build --release --locked --bin olangc --bin ocorec -j 2 \
             > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/cargo.log" 2>&1
-          git rev-parse HEAD > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/compiler-revision.txt"
           sha256sum target/release/olangc target/release/ocorec \
             > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/compiler-sha256.txt"
       - name: Capture every configured original glibc unit and retain failures
