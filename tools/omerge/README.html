@@ -144,6 +144,47 @@ ELF also ran as a user process under OKernel on a one-hart QEMU RV64 virt
 machine. Its <code>uname -sr</code> printed <code>Linux 6.18.0+</code> through the Linux slot
 and exited with status 0. The <a href="../../ocore/slots/lkl/README.md">Linux slot guide</a>
 gives the build and replay commands for this signed-package gate.</p>
+<h2>Compile upstream C and test a private <code>.deb</code></h2>
+<p>The native source gate uses Debian&#39;s GCC and the unchanged <code>example.c</code> and
+<code>zpipe.c</code> supplied by signed <code>zlib1g-dev</code>. It compiles static native executables,
+checks upstream results and independent compression round trips, and rejects
+invalid C and damaged compressed data. It then builds a small local <code>.deb</code>,
+installs it with a private Debian dpkg database, runs its installed executable,
+and purges the fixture package. The static binaries need no runtime dependencies
+registered in that otherwise empty package database.</p>
+<p>Run from a checkout as an ordinary user with Python and native PRoot available.
+Use the verified Debian 13 keyring described above and a dedicated new import:</p>
+<pre><code class="language-sh">omerge import-deb --architecture arm64 \
+  --package gcc --package libc6-dev --package zlib1g-dev \
+  --package dpkg --package busybox-static --package libc-bin \
+  --keyring /verified/debian-trixie.gpg --output /private/native-import
+python3 tools/omerge/run-deb-source-gate.py \
+  --import-dir /private/native-import --output /private/native-results
+</code></pre>
+<p>Use writable paths belonging to your ordinary account. The results directory
+must be new and separate from the import. The gate rechecks the import receipt&#39;s
+file hashes and rejects a foreign compiler ISA before execution. It adds a few
+runtime directories and BusyBox helper links to the dedicated guest root; use a
+disposable copy if preserving the original staged tree exactly is required.
+When PRoot advertises <code>--link2symlink</code>, the gate enables its hard-link emulation
+for dpkg&#39;s private status backups, preserving Android&#39;s hard-link restriction.
+It invokes Debian tools by absolute guest paths so BusyBox cannot substitute
+its own applets.
+It keeps per-command logs, native executables, the local package and
+<code>result.json</code>. A failure retains the private fixture for diagnosis.</p>
+<p>PRoot does not grant Android root privileges or emulate CPU instructions. This
+test does not initialize a complete Debian OS or run distribution maintainer
+scripts. The generated test package has no scripts, triggers or dependencies.
+Ordinary project compilation can use the imported GCC and libraries; additional
+projects may require their own signed build dependencies and build instructions.</p>
+<p>The <a href="validation/android-source-build-20261209.json">2026-12-09 source-build validation</a>
+passed on the Pixel 10 Pro as ordinary Termux UID 10402 with SELinux enforcing.
+Debian GCC 14.2 built both unchanged examples as static AArch64 PIE executables.
+The gate checked 1,048,603 bytes across independent codecs, rejected invalid C
+and corrupt/truncated streams, and built, installed, executed and purged its
+private <code>.deb</code>. The same <code>zpipe</code> binary also passed direct native execution
+outside PRoot. The record retains source/tool/artifact hashes and the earlier
+failed test-runner attempts with their resolutions.</p>
 <h2>Unprivileged operation</h2>
 <p><strong>Trust boundary:</strong> every ebuild omerge builds is trusted code. The namespace
 keeps builds away from the host&#39;s root account, but it is not a security

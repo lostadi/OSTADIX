@@ -1,0 +1,833 @@
+{
+  "schema": "ostadix.omerge-native-source-validation/v1",
+  "date": "2026-12-09",
+  "environment": {
+    "device": "Pixel 10 Pro",
+    "soc": "Tensor G5",
+    "isa": "aarch64",
+    "os": "Android 17",
+    "kernel": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+    "host_uid": 10402,
+    "selinux": "Enforcing; ordinary Termux app domain",
+    "proot": "5.1.107.104",
+    "cpu_emulation": false
+  },
+  "signed_import": {
+    "requested_packages": [
+      "gcc",
+      "libc6-dev",
+      "zlib1g-dev",
+      "dpkg",
+      "busybox-static",
+      "libc-bin"
+    ],
+    "packages": 54,
+    "archive_bytes": 59802004,
+    "signing_pins": [
+      "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+      "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+      "5E04A1E3223A19A20706E20F9904613D4CCE68C6"
+    ],
+    "release_files": [
+      {
+        "file": "deb.debian.org_debian-security_dists_trixie-security_InRelease",
+        "bytes": 43409,
+        "sha256": "a108d310232b9aa779b6068cb570b72035adf8157f318c108a7daeb0367b210a",
+        "date": "Wed, 09 Dec 2026 03:17:19 UTC"
+      },
+      {
+        "file": "deb.debian.org_debian_dists_trixie-updates_InRelease",
+        "bytes": 47340,
+        "sha256": "97b44ad90878a764f1687154dc8f29e1c417329a45adb3bdd793401fb82f1e0c",
+        "date": "Wed, 09 Dec 2026 02:11:26 UTC"
+      },
+      {
+        "file": "deb.debian.org_debian_dists_trixie_InRelease",
+        "bytes": 140420,
+        "sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+        "date": "Sat, 21 Nov 2026 09:15:44 UTC"
+      }
+    ],
+    "maintainer_scripts_run": false,
+    "inventory_entries": 4628,
+    "receipt_sha256": "d57b28297e1f8478e72b0a343e113090ece720e4fae035803f01baf3dc2e551d"
+  },
+  "native_gate": {
+    "schema": "ostadix.omerge-deb-source-gate/v1",
+    "passed": true,
+    "host_uid": 10402,
+    "architecture": "arm64",
+    "host_python_release": "17",
+    "receipt_sha256": "d57b28297e1f8478e72b0a343e113090ece720e4fae035803f01baf3dc2e551d",
+    "gate_sha256": "844397b07dfc5b907735057d2946a019f020ff370134dd4dffdb4ac62d18c51c",
+    "sources": {
+      "example.c": "b7aeca68f7585e29ca6572542e0ecbd9c3c9370035ae15152008b3efbd4f84ac",
+      "zpipe.c": "68140a82582ede938159630bca0fb13a93b4bf1cb2e85b08943c26242cf8f3a6"
+    },
+    "packages": [
+      {
+        "package": "binutils",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "7228716cad15e78d1571f1cd4ec7141f64608790d0fbcba23a07f2eda6298272"
+      },
+      {
+        "package": "binutils-aarch64-linux-gnu",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "79cbf1459118bce3535133ffbf1fd2adbd57af65271f95c829af5cfa7f474168"
+      },
+      {
+        "package": "binutils-common",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "f2d6b7d0b5521c4c90fc105e32819cd5268c1aa69104173b3fb856595f898249"
+      },
+      {
+        "package": "busybox-static",
+        "version": "1:1.37.0-6+b9",
+        "architecture": "arm64",
+        "sha256": "c833be48abfa16bc19c4966ec93e289ff1ce5d2f1476cad3a57bd105378cd15c"
+      },
+      {
+        "package": "cpp",
+        "version": "4:14.2.0-1",
+        "architecture": "arm64",
+        "sha256": "88b702b0fa5942a4ee52c27f1ccf6316b831357e86693b709d216ba43348172e"
+      },
+      {
+        "package": "cpp-14",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "0b440241f7c3e2e87f2d0f1dd36792c4e2705d38a699ed331818799f21ef9437"
+      },
+      {
+        "package": "cpp-14-aarch64-linux-gnu",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "8e588ac3efe06f7784b08feac584c70e6965b74c045bae7e4e80bb42938f7dbe"
+      },
+      {
+        "package": "cpp-aarch64-linux-gnu",
+        "version": "4:14.2.0-1",
+        "architecture": "arm64",
+        "sha256": "bd9c9f4536a0aea285c4735d2dfedff624f8457b8f1bb3d15ab924e029cd7aff"
+      },
+      {
+        "package": "dpkg",
+        "version": "1.22.22",
+        "architecture": "arm64",
+        "sha256": "1142468e57f69e13d174f517dff739508c61ee97d81c182c120cd6b281d8cdfa"
+      },
+      {
+        "package": "gcc",
+        "version": "4:14.2.0-1",
+        "architecture": "arm64",
+        "sha256": "f543b52e29a6780a78c73cf08e551e8e524d623c1092c477cfd8beb5285a86f5"
+      },
+      {
+        "package": "gcc-14",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "f4ba77903d7efc3c64c69a8a98c7efa8ea1ae4331521bb74abd76bcc43f1b576"
+      },
+      {
+        "package": "gcc-14-aarch64-linux-gnu",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "5ff736a332ba5d60ad463355ed25c8c39da1281acf9155cc2f8a55fc1d478be8"
+      },
+      {
+        "package": "gcc-14-base",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "34ee90679b018c0e64234747a4c4c0ae6b7f63541115037465a8627c2dfbc594"
+      },
+      {
+        "package": "gcc-aarch64-linux-gnu",
+        "version": "4:14.2.0-1",
+        "architecture": "arm64",
+        "sha256": "c8390408ed90cc96d4fead68e313ed5ce147f1654807c23235818d535d2d7d7e"
+      },
+      {
+        "package": "libacl1",
+        "version": "2.3.2-2+b1",
+        "architecture": "arm64",
+        "sha256": "10b2399169e42e6d8db55944116cb2ed61caab997cf700acb83de0b0668e5721"
+      },
+      {
+        "package": "libasan8",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "5621bd583a3390b45726a8eebe23601f7fad86a25193e5349976cbf17e2bc9ad"
+      },
+      {
+        "package": "libatomic1",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "7ccff90234484bf21ae5ecb79d25b6a84b2f4038f65dd139085b2e3a937cd8dc"
+      },
+      {
+        "package": "libbinutils",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "c51c0cc0272202d00fc3e6da8b96bfed2a428c239b689363abddd3bac6bd7a02"
+      },
+      {
+        "package": "libbz2-1.0",
+        "version": "1.0.8-6",
+        "architecture": "arm64",
+        "sha256": "3537fe4fc577a60c8a9568873cd577db7ebc135eb8bb1825f18caf8972d9d2f2"
+      },
+      {
+        "package": "libc-bin",
+        "version": "2.41-12+deb13u6",
+        "architecture": "arm64",
+        "sha256": "4974b72a1dbe563e3331c9072a670707773bd4c416cb06d3aad7c1962703e468"
+      },
+      {
+        "package": "libc-dev-bin",
+        "version": "2.41-12+deb13u6",
+        "architecture": "arm64",
+        "sha256": "56eaf5a97b1b12df308e6be124f3db6dfe051dde218d0a24eb0fb6a4ddfe3634"
+      },
+      {
+        "package": "libc6",
+        "version": "2.41-12+deb13u6",
+        "architecture": "arm64",
+        "sha256": "ebcfd639bfc151e63d4826ea573aebc2a1cda2e0558b544fe712ea0fbd58ac30"
+      },
+      {
+        "package": "libc6-dev",
+        "version": "2.41-12+deb13u6",
+        "architecture": "arm64",
+        "sha256": "8d673c98e7eace49037a0133dbb17dd0387ce7d23bee6d9b717df0c4f0e04a77"
+      },
+      {
+        "package": "libcc1-0",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "f5e390b5fd65432b820afa403a61ab4d6286948fc07ca3aacb4d230a81f5c9a5"
+      },
+      {
+        "package": "libcrypt-dev",
+        "version": "1:4.4.38-1",
+        "architecture": "arm64",
+        "sha256": "eec6d4658495cdb8ce505cad91e0918edb8086677f280f3851c07ccd70543054"
+      },
+      {
+        "package": "libcrypt1",
+        "version": "1:4.4.38-1",
+        "architecture": "arm64",
+        "sha256": "b9aaa808aa3812b3de3e54eb5dfb16762c1779db032604abef2354c02fdc29b8"
+      },
+      {
+        "package": "libctf-nobfd0",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "7b1894cbd09bd59507af259ba680a1f5d3b68c6ba9e5d69508ea2d75b3f01be6"
+      },
+      {
+        "package": "libctf0",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "12cb7df9eafd965c00c38a8720c5b78e7b0106390f69fe180a3b3589f407d550"
+      },
+      {
+        "package": "libgcc-14-dev",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "64b8ebc7182a69aa9525df6eab5e7eb849b947e350d821549f8a8a3e9b19e5ba"
+      },
+      {
+        "package": "libgcc-s1",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "1108bc87879833d6d9a145f22a4a15cddb34e065b4b5f4b97bee586adbac2851"
+      },
+      {
+        "package": "libgmp10",
+        "version": "2:6.3.0+dfsg-3",
+        "architecture": "arm64",
+        "sha256": "a27bbc27f119161ea9702c8dd66f54131cdf0d2ca73000f50ea91ef2fdfef0fb"
+      },
+      {
+        "package": "libgomp1",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "43e84cb7971d8a4d8870cab6204e998ea4f23ee1339bb0ff556dd881bac82d25"
+      },
+      {
+        "package": "libgprofng0",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "4642014c84f3d070d889725900fbd23165189597d45deddc7bdcf9928de9e32e"
+      },
+      {
+        "package": "libhwasan0",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "5a758db399fafd354b6488c4f250b7670fb1f61c31b4e4f329d0fbb750a17084"
+      },
+      {
+        "package": "libisl23",
+        "version": "0.27-1",
+        "architecture": "arm64",
+        "sha256": "21c490db3fa5f0a517c55090a199334da6164589772ebd922dff1e569c78515d"
+      },
+      {
+        "package": "libitm1",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "d6f0255b498af876ab7bf4420672e43cbe58dcd577f0711131cbfbcbee283cdb"
+      },
+      {
+        "package": "libjansson4",
+        "version": "2.14-2+b3",
+        "architecture": "arm64",
+        "sha256": "7938472b1ddfa8b0c8f58d5f44406ae7a77a342dbb502a02f6bf292b4f853ab0"
+      },
+      {
+        "package": "liblsan0",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "488a54a5fe01a926ae16d73dc7ea9f530f1bf63fae73640f741695eec2541a38"
+      },
+      {
+        "package": "liblzma5",
+        "version": "5.8.1-1+deb13u2",
+        "architecture": "arm64",
+        "sha256": "88f3aa499dc30edf01b9209ab40f11e37edfbecef971f84f4721de1874ed4827"
+      },
+      {
+        "package": "libmd0",
+        "version": "1.1.0-2+b1",
+        "architecture": "arm64",
+        "sha256": "772e86842fd3fa1816a0cfee4833a73996aaa550461491543b886b9c8f999052"
+      },
+      {
+        "package": "libmpc3",
+        "version": "1.3.1-1+b3",
+        "architecture": "arm64",
+        "sha256": "d4cfe026a624e51641c80ef2af77387185714f62f3b5c87035e62d9ed8d9eec1"
+      },
+      {
+        "package": "libmpfr6",
+        "version": "4.2.2-1",
+        "architecture": "arm64",
+        "sha256": "628a4ef58cc6815880f72e9d3953984a379a017e4042bc575f1fcbf3954d79ac"
+      },
+      {
+        "package": "libpcre2-8-0",
+        "version": "10.46-1~deb13u3",
+        "architecture": "arm64",
+        "sha256": "1a02b7129990690ea095fd35d7ace6853742923d158019e1fb4ef27efd2c51a7"
+      },
+      {
+        "package": "libselinux1",
+        "version": "3.8.1-1",
+        "architecture": "arm64",
+        "sha256": "fc13da4c7783b8f4361d92ef1045931f298d1b0ac78ed1a85c2232615f49fc6f"
+      },
+      {
+        "package": "libsframe1",
+        "version": "2.44-3",
+        "architecture": "arm64",
+        "sha256": "d4a90764fa79858347aaa3197bc4489404f005d9cdbea9b2ec75a607ea5ff518"
+      },
+      {
+        "package": "libstdc++6",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "6669b0c52a2e7c6af9adfdabce3ff6e286065cdfbc7b85280862b5f799daebee"
+      },
+      {
+        "package": "libtsan2",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "c767c05f3dade13b5780478366029f2ff32e44bea852c6a4d7a1f93f1363d3e3"
+      },
+      {
+        "package": "libubsan1",
+        "version": "14.2.0-19",
+        "architecture": "arm64",
+        "sha256": "b5539003465ea1e60f66b9e3a1019da182e826c82d480944f3656b12351c74c8"
+      },
+      {
+        "package": "libzstd1",
+        "version": "1.5.7+dfsg-1+deb13u1",
+        "architecture": "arm64",
+        "sha256": "ab5ad90f986b315bfa12be50f438aa3453e32da3b29540844d2d847800d2ce08"
+      },
+      {
+        "package": "linux-libc-dev",
+        "version": "6.12.121-1",
+        "architecture": "all",
+        "sha256": "7fbca56fa4db7ae4c5595b443eb3ff4dec98ab1294a79140d19e6dc9fb8c8904"
+      },
+      {
+        "package": "rpcsvc-proto",
+        "version": "1.4.3-1+b1",
+        "architecture": "arm64",
+        "sha256": "6ae3c216e6c7d8e042ad3f122b8aa89aff56b2b5174b1c5780a7841b3becd61c"
+      },
+      {
+        "package": "tar",
+        "version": "1.35+dfsg-3.1",
+        "architecture": "arm64",
+        "sha256": "c460a8294202ca3802b7c703b0bd70dd8bda1f2fc8785839595cf9d5e060d71b"
+      },
+      {
+        "package": "zlib1g",
+        "version": "1:1.3.dfsg+really1.3.1-1+deb13u1",
+        "architecture": "arm64",
+        "sha256": "0e41b3d7ad8ad7fcd36dd4d61ca91a70018478fc4af652e044f4be770784ddff"
+      },
+      {
+        "package": "zlib1g-dev",
+        "version": "1:1.3.dfsg+really1.3.1-1+deb13u1",
+        "architecture": "arm64",
+        "sha256": "b8f6740af90accda9a571ae7f3e5b0a40a83c2e9d095f4cab56b92b8ae744757"
+      }
+    ],
+    "steps": [
+      {
+        "name": "kernel-release",
+        "arguments": [
+          "/usr/bin/busybox",
+          "uname",
+          "-r"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "84ac3e4e6b530899bc8c6685950f665e42859d1291d7d11fec30e923ec970e37",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "compiler-version",
+        "arguments": [
+          "/usr/bin/gcc",
+          "--version"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "4dc9a4e32fd9e06d42fb307688c59d6d889f0ff90ce034cbefed21b0d451fd81",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "compile-example",
+        "arguments": [
+          "/usr/bin/gcc",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-static-pie",
+          "/usr/share/doc/zlib1g-dev/examples/example.c",
+          "-lz",
+          "-o",
+          "/tmp/example"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "elf-example",
+        "arguments": [
+          "/usr/bin/readelf",
+          "-l",
+          "-d",
+          "/tmp/example"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "af9a375e66154277ef5354f339b9f11479a46241ab7320527ef9bb8ae995d737",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "compile-zpipe",
+        "arguments": [
+          "/usr/bin/gcc",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-static-pie",
+          "/usr/share/doc/zlib1g-dev/examples/zpipe.c",
+          "-lz",
+          "-o",
+          "/tmp/zpipe"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "d5766d1afcb1464d5f4ee5fedd33c8170c074dce97492a23a530bb5c5ea28b37"
+      },
+      {
+        "name": "elf-zpipe",
+        "arguments": [
+          "/usr/bin/readelf",
+          "-l",
+          "-d",
+          "/tmp/zpipe"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "6b4464c140c5cd19e25b4ee2f158ca2c691a8b2f2c669453a9df5b1393709f0d",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "invalid-source",
+        "arguments": [
+          "/usr/bin/gcc",
+          "/tmp/invalid.c",
+          "-o",
+          "/tmp/invalid"
+        ],
+        "status": 1,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "7f0eaf04a10c2a4a5e82318cbd59305e3d8dc6c38fd4a8aaac42a802993f690e"
+      },
+      {
+        "name": "example",
+        "arguments": [
+          "/tmp/example",
+          "/tmp/example.gz"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "f310cbe7fd9b19e6a39db1d8085481e067f8fed6966519e4c192ae9a868da8c6",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "compress",
+        "arguments": [
+          "/tmp/zpipe"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "3e7ea64cbbd7a25fbe4db8cf3e6df5449348c79cbd9f085e1e96271cb9290e9d",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "decompress",
+        "arguments": [
+          "/tmp/zpipe",
+          "-d"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "cross-decompress",
+        "arguments": [
+          "/tmp/zpipe",
+          "-d"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "corrupt",
+        "arguments": [
+          "/tmp/zpipe",
+          "-d"
+        ],
+        "status": 253,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "e4c344ef292a742914c187101bedfc8b6064256662087e13faad6e7eafbd321b",
+        "stderr_sha256": "cb30856bdff7180db31f5ed64663d48ff0f9cf2729d1e23d9214d7027b13964d"
+      },
+      {
+        "name": "truncated",
+        "arguments": [
+          "/tmp/zpipe",
+          "-d"
+        ],
+        "status": 253,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_sha256": "cb30856bdff7180db31f5ed64663d48ff0f9cf2729d1e23d9214d7027b13964d"
+      },
+      {
+        "name": "build-deb",
+        "arguments": [
+          "/usr/bin/dpkg-deb",
+          "--root-owner-group",
+          "--build",
+          "/tmp/package",
+          "/tmp/omerge-source-smoke.deb"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "10c7348b6fe72c12b1abe18a8d19e1c9dcde716ef080f7ebb439df1c6e620162",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "install-deb",
+        "arguments": [
+          "/usr/bin/dpkg",
+          "--instdir=/",
+          "--admindir=/tmp/dpkg-state",
+          "--log=/tmp/dpkg.log",
+          "--install",
+          "/tmp/omerge-source-smoke.deb"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "bc57acfa9f6b93436c4032bcb0ac09734de969da117a49d9289eb84716b6ac50",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "package-status",
+        "arguments": [
+          "/usr/bin/dpkg-query",
+          "--admindir=/tmp/dpkg-state",
+          "-W",
+          "-f=${Status}",
+          "omerge-source-smoke"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "c30fa76196bbdd6ec8c51db046fc2a8d20331bc0983cdce281b2244ca84de5cb",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "installed-binary",
+        "arguments": [
+          "/opt/omerge-source-smoke/bin/zpipe",
+          "-d"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "remove-deb",
+        "arguments": [
+          "/usr/bin/dpkg",
+          "--instdir=/",
+          "--admindir=/tmp/dpkg-state",
+          "--log=/tmp/dpkg.log",
+          "--purge",
+          "omerge-source-smoke"
+        ],
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "42445de38324dc1c47ed3e6aadaa274c6fd0f91d1a24fe425f5db43f06b58b79",
+        "stderr_sha256": "492995f0155208461e0269bd8f048445829d10ef355cc9855efe4ea19888ee81"
+      },
+      {
+        "name": "removed-package-status",
+        "arguments": [
+          "/usr/bin/dpkg-query",
+          "--admindir=/tmp/dpkg-state",
+          "-W",
+          "omerge-source-smoke"
+        ],
+        "status": 1,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_sha256": "1944cf915da418f118c1481bd7d62d8f430fb59cee5ce265e04cc66160473611"
+      }
+    ],
+    "checks": {
+      "source_build": true,
+      "native_static_elf": true,
+      "invalid_source_rejected": true,
+      "upstream_examples": true,
+      "gzip_independent_check": true,
+      "roundtrip_bytes": 1048603,
+      "independent_codec_crosscheck": true,
+      "corrupt_and_truncated_rejected": true,
+      "deb_built": true,
+      "private_install_registered": true,
+      "installed_binary_passed": true,
+      "private_package_purged": true
+    },
+    "proot_link2symlink": true,
+    "kernel": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+    "compiler": "gcc (Debian 14.2.0-19) 14.2.0",
+    "artifacts": {
+      "example": "77d580cdbc6774f765e91b9f57376e9cb0b4c78eaa57a5c21b5ab746f262effc",
+      "zpipe": "a330a7643b97bdca9953269c7282ef8409fb0cfa397252f94b728acfea472a97",
+      "omerge-source-smoke.deb": "f716fbb0fdb1ed3226ee9d7e688d989fd7b7d3c3e566388081df2a8546df8a56"
+    }
+  },
+  "direct_native_execution": {
+    "passed": true,
+    "host_uid": 10402,
+    "host_resuid": [
+      10402,
+      10402,
+      10402
+    ],
+    "runner": "direct native subprocess; no PRoot or emulator",
+    "binary_sha256": "a330a7643b97bdca9953269c7282ef8409fb0cfa397252f94b728acfea472a97",
+    "payload_bytes": 1048604,
+    "payload_sha256": "35954916b5a6d6fe86ac7e309ec2dfc548736a82115cc3fd063b784b5284edb7",
+    "steps": [
+      {
+        "name": "direct-compress",
+        "status": 0,
+        "stdout_sha256": "db9c8901170dd2fb4b6c64c2d24faeb0bcc916958bc9bcaf86a1a99777de8603",
+        "stderr": ""
+      },
+      {
+        "name": "direct-decompress",
+        "status": 0,
+        "stdout_sha256": "35954916b5a6d6fe86ac7e309ec2dfc548736a82115cc3fd063b784b5284edb7",
+        "stderr": ""
+      },
+      {
+        "name": "direct-cross-decode",
+        "status": 0,
+        "stdout_sha256": "35954916b5a6d6fe86ac7e309ec2dfc548736a82115cc3fd063b784b5284edb7",
+        "stderr": ""
+      },
+      {
+        "name": "direct-corrupt-rejected",
+        "status": 253,
+        "stdout_sha256": "e4c344ef292a742914c187101bedfc8b6064256662087e13faad6e7eafbd321b",
+        "stderr": "zpipe: invalid or incomplete deflate data\n"
+      },
+      {
+        "name": "direct-truncated-rejected",
+        "status": 253,
+        "stdout_sha256": "35954916b5a6d6fe86ac7e309ec2dfc548736a82115cc3fd063b784b5284edb7",
+        "stderr": "zpipe: invalid or incomplete deflate data\n"
+      }
+    ],
+    "selinux_domain": "untrusted_app_27"
+  },
+  "boundary_review": {
+    "gate_sha256": "844397b07dfc5b907735057d2946a019f020ff370134dd4dffdb4ac62d18c51c",
+    "uid_and_path_controls_passed": 11,
+    "mock_timeout_controls_passed": 2,
+    "timeout_process_cleanup_budget_seconds": 10,
+    "scope": "Actual root refusal; mocked nonroot path/UID and timeout controls. No guest execution in these controls.",
+    "blockers": []
+  },
+  "resolved_attempts": [
+    {
+      "attempt": "gate",
+      "passed": false,
+      "gate_sha256": "84357ecc39c01c163b33641926752f3eff3aa76c4800ecb6c4f8c1a2411bb0c7",
+      "result_sha256": "9217176264233dcddfaab07d220bd7ef5d943cf753325300dda078b9434d4e16",
+      "error": "missing upstream example result",
+      "resolution": "The exact upstream output marker contains two spaces; the first runner expected one."
+    },
+    {
+      "attempt": "gate-2",
+      "passed": false,
+      "gate_sha256": "907240e8fb022f6185f6f4fca6c67d89c32934eb761dceee187f8d5db5198895",
+      "result_sha256": "fca7d22e6d5ccfa1d93745896d0f59e4523dba26c17478e81bd3a1d3a16c8b0e",
+      "error": "unexpected command status: build-deb",
+      "resolution": "BusyBox env selected its dpkg-deb applet; absolute Debian tool paths corrected dispatch."
+    },
+    {
+      "attempt": "gate-3",
+      "passed": false,
+      "gate_sha256": "70b9efd00e96cdf1ae12b79956834fc384e69990f36c8639028a37425eda65bd",
+      "result_sha256": "0b747cdca29295ba40619080fdd415f8dec98e965f6865448607364cb19fa46b",
+      "error": "unexpected command status: install-deb",
+      "resolution": "Android denied the dpkg status backup hard link; documented PRoot link emulation resolved it."
+    },
+    {
+      "attempt": "gate-4",
+      "passed": false,
+      "gate_sha256": "bbd7521c8041a7063f719128df6241aac13a506e0b1c7cbf2a5854958368a093",
+      "result_sha256": "c11f032536d0f7c747c54073882d3b6fb4962076897933061c00dd958dea2f5b",
+      "error": "unexpected command status: install-deb",
+      "resolution": "dpkg preflight required diff; a verified BusyBox helper alias supplied it."
+    }
+  ],
+  "notes": [
+    "Source files were unchanged from the signed Debian zlib1g-dev payload.",
+    "The unchanged zpipe.c emitted one implicit-fallthrough warning; compilation still exited successfully.",
+    "The private fixture has no maintainer scripts, triggers or runtime package dependencies.",
+    "Purge preserved the pre-existing nonempty shared /usr/share/doc directory and removed both fixture payload directories."
+  ],
+  "limitations": [
+    "This qualifies two upstream C examples and one private Debian package lifecycle, not arbitrary package compatibility.",
+    "Compilation uses Debian GCC and native Linux userspace under PRoot, not O-core lowering or an Android kernel component.",
+    "PRoot translates paths and emulates hard links; it is not a hostile-code sandbox.",
+    "The Debian import does not initialize a complete Debian OS or run distribution maintainer scripts.",
+    "This new source test does not qualify the separate Gentoo Portage gates."
+  ],
+  "preservation": {
+    "canonical_inventory_matches": true,
+    "runtime_original_inventory_matches": true,
+    "inventory_entries": 4628,
+    "runtime_receipt_matches": true,
+    "fixture_program_directory_absent": true,
+    "fixture_documentation_directory_absent": true,
+    "successful_artifacts_retained": true
+  },
+  "independent_review": {
+    "passed": true,
+    "source_sha256": "844397b07dfc5b907735057d2946a019f020ff370134dd4dffdb4ac62d18c51c",
+    "result_sha256": "e5c7380e7ccf9819c4d30ada4ec008c3f482ded01e47902d86fdf079c5ec2bd0",
+    "steps_checked": 19,
+    "all_recorded_stdout_stderr_hashes_match": true,
+    "independent_gzip_zlib_and_installed_output_checks": true,
+    "binary_artifacts": {
+      "example": {
+        "bytes": 845208,
+        "sha256": "77d580cdbc6774f765e91b9f57376e9cb0b4c78eaa57a5c21b5ab746f262effc",
+        "type": "ET_DYN static PIE",
+        "machine": 183,
+        "PT_INTERP": false,
+        "DT_NEEDED": []
+      },
+      "zpipe": {
+        "bytes": 845688,
+        "sha256": "a330a7643b97bdca9953269c7282ef8409fb0cfa397252f94b728acfea472a97",
+        "type": "ET_DYN static PIE",
+        "machine": 183,
+        "PT_INTERP": false,
+        "DT_NEEDED": []
+      }
+    },
+    "deb": {
+      "sha256": "f716fbb0fdb1ed3226ee9d7e688d989fd7b7d3c3e566388081df2a8546df8a56",
+      "bytes": 344636,
+      "control_files": [
+        "./control"
+      ],
+      "payload_files": [
+        "./opt/omerge-source-smoke/bin/example",
+        "./opt/omerge-source-smoke/bin/zpipe",
+        "./usr/share/doc/omerge-source-smoke/copyright"
+      ],
+      "maintainer_scripts": false,
+      "dependencies": false,
+      "payload_hashes_match_binaries": true
+    }
+  }
+}
