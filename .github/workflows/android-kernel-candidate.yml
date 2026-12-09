@@ -1,0 +1,25 @@
+name: Android kernel candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y bc bison flex libelf-dev libssl-dev dwarves zstd lz4
+      - name: Compile candidate with original hardening and GKI trust
+        run: python3 tools/android-kernel-lsm/build_candidate.py --output "$RUNNER_TEMP/ostadix-kernel-candidate" --jobs 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-kernel-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/ostadix-kernel-candidate/dist/
+          if-no-files-found: error
+          retention-days: 30

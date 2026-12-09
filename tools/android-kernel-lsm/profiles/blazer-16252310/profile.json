@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "device": "Pixel 10 Pro (blazer)",
+  "original_kernel_release": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+  "kernel_source": {
+    "commit": "91d825611104e75e1a9e0e0f6b25580eddb68828",
+    "archive_sha256": "43927386175d2f3294ad0e03dc45eaa8ea60aac2469c6687b01366f34144d27d"
+  },
+  "compiler": {
+    "repository": "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86",
+    "commit": "62dc563017359bca29c4a08f5f27d8ecae763462",
+    "directory": "clang-r510928",
+    "version": "18.0.0",
+    "based_on": "r510928"
+  },
+  "files": {
+    "original.config": "f3be4cd72a437f07d1c804f2127c72f60ff1474d6acf370e5c969618ed6388d0",
+    "gki-public.pem": "d8f8255b0cb2a3016878abb1f42bee89ce0f6c9819b546d30622f09b0d6144c7"
+  },
+  "public_key_evidence": {
+    "source": "public X.509 certificate in running kernel Image",
+    "der_sha256": "00cec07e4090504857e45f04c54a31b0eca8cdf49ea516e1180aecaf996b0bd2",
+    "verified_system_dlkm_modules": 74,
+    "verification": "Detached PKCS7 signatures verified against only this public certificate; no private key extracted or required"
+  },
+  "qualification": {
+    "native_lsm_phone_boot": false,
+    "module_abi_compatibility": false,
+    "recovery_qualified": false,
+    "purpose": "Build candidate with original configuration and hardening; not a flashable or qualified release"
+  }
+}

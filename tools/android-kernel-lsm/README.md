@@ -1,0 +1,125 @@
+# Built-in Ostadix inode guard
+
+Experimental kernel source, initially unqualified on the phone. This is the
+native LSM alternative to `../android-kernel-guard`; it requires a rebuilt
+kernel and a tested boot/recovery path. Building this directory is not a phone
+installation or evidence of complete Ostadix kernel residency.
+
+The tested stock revision disables function tracing. Its arm64 Kconfig also
+excludes ftrace call-ops when `CONFIG_CFI_CLANG=y`, preventing BPF LSM direct
+trampolines even if function tracing alone were enabled. This implementation
+registers ordinary built-in LSM hooks and preserves CFI, SELinux, module
+validation and the existing BPF configuration.
+
+## Policy and lifecycle
+
+The `inode_permission`, `file_permission` and `mmap_file` hooks deny access to
+registered inodes unless all four kernel real/effective/saved/filesystem UIDs
+are `GLOBAL_ROOT_UID`. Other LSM denials and DAC continue to apply. An immutable
+table holds references to up to 16 explicitly supplied regular-file/directory
+inodes; the production controller must select and validate the five intended
+root-private Ostadix targets. No path lookup or sleeping occurs in a hook.
+
+Root-only `/sys/kernel/security/ostadix/control` implements the fixed-width
+ioctl interface in `ostadix_lsm.h`. Every open and ioctl rechecks all four UIDs,
+including operations on a passed descriptor. `SET` accepts only an inactive
+policy. `CLEAR` unpublishes it and waits for existing hook readers. A policy
+mutation must supply the current status generation; stale `SET`/`CLEAR`
+requests fail with `ESTALE` under the same update lock, so cleanup cannot
+silently clear another administrator's replacement policy. A policy
+retains its inode references after provisioning descriptors close and after
+the controller exits; it lasts until explicit clear or reboot. Hook code itself
+is built into the kernel. Boot policy provisioning still needs a qualified
+administrator startup hook, and initial startup has an inactive policy.
+
+The policy covers new searches/opens, subsequent read/write permission checks
+on already-open descriptors, and new mappings. Existing mappings, metadata,
+ioctls, and rename/unlink through an unprotected parent remain outside these
+three hooks. It does not defend against an administrator. Path replacement
+requires clear and re-provisioning; references prevent inode reuse while active.
+Counters reset for each policy and count only denials reached by these hooks.
+
+## Integration
+
+Obtain the complete Android common tree at commit
+`91d825611104e75e1a9e0e0f6b25580eddb68828`, with its declared build dependencies.
+Then apply the reviewed overlay:
+
+```sh
+python3 tools/android-kernel-lsm/apply_overlay.py /path/to/common --check
+python3 tools/android-kernel-lsm/apply_overlay.py /path/to/common
+```
+
+The script checks the relevant upstream integration-file hashes and refuses
+unrecognized existing files. A Git checkout additionally requires the exact
+commit; an extracted archive requires separately retained source provenance.
+It modifies source only. Enable `CONFIG_SECURITY_OSTADIX=y` and append
+`ostadix` to the existing `CONFIG_LSM` list. Preserve existing security options;
+a boot-time `lsm=` override must also include `ostadix`. Do not disable CFI or
+SELinux to make a build or test pass.
+
+The overlay does not supply the full device build closure, matching vendor
+modules, a boot image, or a flashing recipe. The pinned common tree names
+Android clang `r510928`; a build using another compiler is separate evidence.
+Runtime qualification must cover mixed UIDs, passed control descriptors,
+preopened files, unrelated inodes, mappings, rejection paths, two policy
+cycles, controller exit, clear, and the actual reboot startup path. QEMU
+execution validates that guest and configuration; phone support requires
+independent tests on the compatible phone kernel.
+
+## Reproducible validation and candidate build
+
+`build_qemu.py all --kernel-source /path/to/common --output /path/to/new-output`
+builds the small ARM64 VM configuration with Clang 19, CFI and shadow call
+stacks, then runs the controller tests under QEMU TCG. On an ARM64 host, it
+requires Clang/LLD 19, a static C library, QEMU system ARM64, make, flex, bison
+and bc. `controller-test --reuse-build /path/to/prior-output` rebuilds only the
+controller and initramfs, verifies the prior kernel/config hashes and unchanged
+kernel overlay, and retains the original build provenance. Each output must
+be a separate directory. The recorded VM run in `validation/` passed 248
+checks; its configuration and execution remain separate from the phone.
+
+The production controller provides `activate`, `status`, `clear` and
+`self-test`. Activation selects the two root-private directories and three
+executables under `/data/adb/ostadix/kernel`; `status` validates their current
+ownership, permissions, link counts and inode identities against the installed
+policy. A stale path or replaced executable is an unsuccessful status result.
+Self-test uses disposable fixtures and refuses to replace an existing policy.
+
+`build_candidate.py --output /path/to/new-output` runs on an x86-64 Linux
+builder using the pinned Android r510928 compiler. The manual GitHub Actions
+workflow **Android kernel candidate** runs this recipe. The profile retains
+the observed original configuration and public GKI signing certificate. Only
+the new LSM setting, appended LSM name and additional trusted public key change;
+unexpected configuration changes fail the build. The original GKI symbol-list
+declaration determines the unsigned module allowlist. The build preserves
+CFI, shadow call stacks, pointer authentication, SELinux, module protection,
+module versions and BTF, and retains full vmlinux type information for review.
+The original release string is retained for compatibility; the manifest marks
+the changed source as an unqualified candidate. No boot image or device write
+is produced. Newly generated signing private keys and rebuilt modules are not
+published or substituted for the retained device modules.
+
+Before considering that candidate for a device, `module_abi.py capture` can
+inventory the exact selected GKI, vendor and boot modules. Each input uses
+`--modules gki=/path/to/modules`, `vendor=...` or `boot=/path/to/module.ko`;
+directory inputs select immediate `.ko` files, so alternative page-size
+subdirectories require their own explicit profile. `compare` accepts the
+inventory, candidate `Module.symvers` and `candidate-vermagic.json`. It checks
+declared CRCs, namespaces, the original loader's version-magic rule and missing
+version entries, resolving dependencies against candidate vmlinux plus the
+actual retained module exports. Rebuilt modules cannot supply missing exports.
+Comparison receipts hash all three inputs. This does not establish dynamic
+lookup, type-layout, signature or GPL-only admission, recovery or boot behavior.
+Missing version records remain failures needing further qualification.
+
+Run the candidate input and negative provider checks with:
+
+```sh
+python3 -m unittest discover -s tools/android-kernel-lsm -p 'test_*.py'
+```
+
+Primary implementation references:
+[arm64 Kconfig](https://android.googlesource.com/kernel/common/+/91d825611104e75e1a9e0e0f6b25580eddb68828/arch/arm64/Kconfig),
+[BPF trampoline attachment](https://android.googlesource.com/kernel/common/+/91d825611104e75e1a9e0e0f6b25580eddb68828/kernel/bpf/trampoline.c),
+and [LSM initialization/dispatch](https://android.googlesource.com/kernel/common/+/91d825611104e75e1a9e0e0f6b25580eddb68828/security/security.c).
