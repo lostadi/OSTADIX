@@ -2502,13 +2502,35 @@ fn object_inventory_with_reproduction(
         {
             bail!("ELF definition type/size mismatch: {name}");
         }
+        let relocation_readonly = if section.flags & !0x200 == 3
+            && o_lang::ocore::native_codegen::global_requires_relro(global)
+        {
+            // A relocatable object's RELRO storage is writable only for link /
+            // load relocation. Do not admit arbitrary writable constants.
+            // Final image RELRO protection remains a separate loader gate.
+            let names_index = usize::from(u16_at(62)?);
+            let names = sections.get(names_index).context("ELF RELRO section names missing")?;
+            if names.kind != 3 {
+                bail!("ELF RELRO section names are not a string table");
+            }
+            let name_offset = u32_at(shoff + (definition.section as u64) * 64)? as u64;
+            if name_offset >= names.size {
+                bail!("ELF RELRO section name outside string table");
+            }
+            let tail = &bytes[(names.offset + name_offset) as usize..(names.offset + names.size) as usize];
+            let end = tail.iter().position(|byte| *byte == 0).context("unterminated ELF RELRO section name")?;
+            let name = std::str::from_utf8(&tail[..end])?;
+            name == ".data.rel.ro" || name.starts_with(".data.rel.ro.")
+        } else {
+            false
+        };
         let valid_storage = if global.thread_local {
             matches!(section.kind, 1 | 8) && section.flags & !0x200 == 0x403
         } else {
             section.kind == 1
                 && section.flags & 2 != 0
                 && section.flags & 0x400 == 0
-                && (section.flags & 1 != 0) != global.constant
+                && ((section.flags & 1 != 0) != global.constant || relocation_readonly)
         };
         if !valid_storage {
             bail!("ELF global storage differs from verified mutability: {name}");

@@ -53,6 +53,21 @@ mod vector {
     include!("native_vector_codegen.rs");
 }
 
+/// Absolute pointer initializers need writable storage during ELF relocation.
+/// ELF linkers can place this section in GNU_RELRO for the loader to seal.
+/// Final image placement and protection must be qualified by its loader gate.
+/// Plain constants and position-independent relative differences stay read-only.
+pub fn global_requires_relro(global: &Global) -> bool {
+    global.constant
+        && !global.thread_local
+        && global.initializer.as_ref().is_some_and(|initializer| {
+            initializer
+                .relocations
+                .iter()
+                .any(|relocation| relocation.relative_to.is_none())
+        })
+}
+
 pub fn emit(module: &NativeModule, target: Target) -> Result<String, Diagnostic> {
     let (assembly, _) = emit_impl(module, target, None)?;
     Ok(assembly)
@@ -219,12 +234,15 @@ fn emit_impl(
         let zero_tls = global.thread_local
             && init.relocations.is_empty()
             && init.bytes.iter().all(|byte| *byte == 0);
+        let relro = global_requires_relro(global);
         let section = if global.thread_local {
             if zero_tls {
                 ".tbss"
             } else {
                 ".tdata"
             }
+        } else if relro {
+            ".data.rel.ro"
         } else if global.constant {
             ".rodata"
         } else {
@@ -236,7 +254,7 @@ fn emit_impl(
             section,
             if global.thread_local {
                 "awT"
-            } else if global.constant {
+            } else if global.constant && !relro {
                 "a"
             } else {
                 "aw"
@@ -432,7 +450,7 @@ fn emit_section(
         )
         .unwrap();
     } else {
-        if section == ".tdata" || section == ".tbss" {
+        if section == ".tdata" || section == ".tbss" || section == ".data.rel.ro" {
             writeln!(out, ".section {section},\"{flags}\",@{kind}").unwrap();
         } else {
             writeln!(out, ".section {section}").unwrap();
@@ -3916,6 +3934,43 @@ fn arm_immediate(out: &mut String, register: &str, value: u64) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn constant_absolute_pointers_use_relro_on_every_native_target() {
+        for (target, triple) in [
+            (Target::X86_64UnknownNone, "x86_64-unknown-linux-gnu"),
+            (Target::Aarch64UnknownNone, "aarch64-unknown-linux-gnu"),
+            (Target::Riscv64UnknownNone, "riscv64-unknown-linux-gnu"),
+        ] {
+            let mut module = noalias_scalar_module(triple);
+            module.globals = serde_json::from_value(json!([
+                {"name":"data", "ty":2, "linkage":"external", "alignment":8,
+                 "constant":false, "thread_local":false,
+                 "initializer":{"bytes":[42,0,0,0,0,0,0,0],"relocations":[]}},
+                {"name":"literal", "ty":2, "linkage":"external", "alignment":8,
+                 "constant":true, "thread_local":false,
+                 "initializer":{"bytes":[42,0,0,0,0,0,0,0],"relocations":[]}},
+                {"name":"pointer", "ty":2, "linkage":"external", "alignment":8,
+                 "constant":true, "thread_local":false,
+                 "initializer":{"bytes":[0,0,0,0,0,0,0,0],
+                    "relocations":[{"offset":0,"width":64,"symbol":"data","addend":0}]}}
+            ])).unwrap();
+            module.provenance.source_global_count = 3;
+            let assembly = emit(&module, target).unwrap();
+            assert!(assembly.contains(".section .data\n.global data"));
+            assert!(assembly.contains(".section .rodata\n.global literal"));
+            assert!(assembly.contains(".section .data.rel.ro,\"aw\",@progbits\n.global pointer"));
+            assert!(assembly.contains(".quad data+0"));
+            assert!(!global_requires_relro(&module.globals[0]));
+            assert!(!global_requires_relro(&module.globals[1]));
+            assert!(global_requires_relro(&module.globals[2]));
+            module.globals[2].thread_local = true;
+            assert!(!global_requires_relro(&module.globals[2]));
+            module.globals[2].thread_local = false;
+            module.globals[2].initializer.as_mut().unwrap().relocations[0].relative_to = Some("literal".into());
+            assert!(!global_requires_relro(&module.globals[2]));
+        }
+    }
 
     fn noalias_scalar_module(triple: &str) -> NativeModule {
         serde_json::from_value(json!({

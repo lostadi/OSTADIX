@@ -2,8 +2,9 @@
 """Compare source-built O-core programs with native Clang reference programs.
 
 Run directly as an ordinary AArch64 user; no PRoot or emulator is invoked.
-The supplied static libc/libz providers are prebuilt dependencies, not proof of
-O-core lowering those libraries. This runner performs no build or installation.
+Provider source ownership belongs to the separately retained build evidence;
+ELF inspection and matching behavior cannot establish library lowering.
+This runner performs no build or installation.
 """
 from __future__ import annotations
 
@@ -75,7 +76,7 @@ def qualify(paths: dict[str, dict[str, Path]], output: Path) -> dict:
               "runner_sha256": digest(Path(__file__).read_bytes()), "uid": os.getuid(),
               "resuid": list(ids), "architecture": platform.machine(),
               "host_python_release": platform.release(), "runner": "direct native subprocess",
-              "providers": "prebuilt signed libc/libz; not O-core-built libraries",
+              "providers": "Not inferred from execution; consult exact artifact-bound build evidence for source ownership.",
               "artifacts": identities, "steps": [], "checks": {}}
     context = Path("/proc/self/attr/current")
     if context.is_file():

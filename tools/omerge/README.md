@@ -279,6 +279,68 @@ parser-digest, target and provider-boundary rejection controls passed. The
 linked libraries remain signed prebuilt providers; this result does not
 qualify kernel execution, arbitrary source programs or other ISAs.
 
+## Build the original zlib library through O-core
+
+`build-ocore-zlib-gate.py` replaces the preceding application's prebuilt `libz.a`
+with every library unit selected by the original zlib configure and Makefile.
+It accepts the exact Debian source archives recorded in
+[`zlib-source-pin.json`](zlib-source-pin.json), applies their original Debian
+patches with `dpkg-source`, and keeps the extracted implementation unchanged.
+Archive SHA-256 checks enforce those selected bytes; they are not a fresh
+repository signature check. The pinned source version must match the signed
+application import's `zlib1g-dev` version.
+
+Supply `--archives-dir`, `--application-build`, `--import-dir`,
+`--gcc-install-dir`, a new `--output`, and explicit absolute paths for
+`--clang`, `--ocorec`, `--llvm-library`, `--linker`, `--readelf`, `--ar`, `--nm`,
+`--dpkg-source` and `--make`, plus `--llvm-sha256`. The application build is the
+output of `build-ocore-source-gate.py` with the same compiler tools. Keep all
+three input directories separate from the new output. Sources can be obtained
+from the pin's Debian pool URL with their exact filenames. The gate fetches no
+packages and installs nothing.
+
+The gate derives the complete unit inventory from `make -n libz.a`, rejects
+missing or additional archive members and unexplained commands, and attempts
+every required unit even after a lowering failure. Each successful unit keeps
+its original LLVM IR, verified O-core IR, assembly, object, instruction map and
+Clang reference object. Complete owned and reference archives must have the
+same exported ELF names, types, bindings, visibility and object sizes. Final
+links require the chosen source-built archive, reject prebuilt zlib, retain
+the remaining exact signed providers, and check constant pointer tables against
+`PT_GNU_RELRO` without text relocations. Use the ordinary-user
+`compare-ocore-source-gate.py` command above with the four new executables.
+
+`build-relro-probe.py` checks the same compiler's ELF object emission on
+x86-64, AArch64 and RV64GC, then builds a separate AArch64 runtime probe.
+It reads the compiler's canonical target catalog and rejects a newly added
+backend until that backend has its own qualification profile in this gate.
+Supply the same explicit compiler, parser, linker, readelf and GCC paths,
+`--llvm-sha256`, `--sysroot` pointing to the signed import's `root`, and a new
+`--output`. The probe reads the relocated constant pointer through a volatile
+load and inspects its actual `/proc/self/maps` permissions. After copying its
+two binaries and `result.json` to an ordinary user's native AArch64 environment,
+run:
+
+```sh
+python3 tools/omerge/compare-relro-probe.py \
+  --owned /absolute/probe/relro.owned \
+  --reference /absolute/probe/relro.reference \
+  --build-evidence /absolute/probe/result.json \
+  --output /absolute/new-relro-comparison
+```
+
+This runner requires exact build-bound binary hashes, the expected pointer
+value, and readable, nonwritable, nonexecutable page permissions for both
+programs. Object emission on the other two ISAs remains distinct from their
+runtime qualification. Run `python3 tools/omerge/test_ocore_zlib_gate.py` for
+independent positive and rejection controls on unit inventories and ELF RELRO
+containment.
+
+The report separates `library_complete` from `complete_runtime_closure`.
+Original glibc, GCC support and startup bodies still require their own source
+build and O-core qualification. Source library compilation, declared ELF RELRO,
+actual runtime protection, and Android kernel integration are separate gates.
+
 ## Unprivileged operation
 
 **Trust boundary:** every ebuild omerge builds is trusted code. The namespace
