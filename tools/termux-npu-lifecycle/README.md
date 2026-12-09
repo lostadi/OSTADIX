@@ -34,10 +34,11 @@ python3 tools/termux-npu-lifecycle/reconstruct.py --verify-deployment /path/to/o
 
 Reconstruction creates a new directory and verifies exact output hashes. It
 never installs or starts anything. Running the helper and regression tests
-requires the existing matching complete Ostadix voice deployment, including
-its conversation protocol, assistant/coordinator, agent, worker, optimizer,
-fake-host test fixtures, and separately pinned native NPU model/runtime
-closure. These eight files are an adapter patch, not a standalone replacement
+uses the complete source and offline test closure now published at
+[`apps/termux-npu-helper`](../../apps/termux-npu-helper/README.md), including its
+conversation protocol, assistant/coordinator, agent, worker, optimizer and fake
+fixtures. Real inference additionally requires the separately pinned native NPU
+model/runtime artifacts declared there. These eight files are an adapter patch, not a standalone replacement
 for that deployment or its dependencies. Apply only to the matching original
 hashes, preserve the ordinary app ownership/private state, and retain source
 backups before updating a stopped helper. Do not overwrite histories or model

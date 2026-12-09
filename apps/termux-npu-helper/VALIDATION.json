@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "at_utc": "2026-12-09T04:06:45.641575+00:00",
+  "scope": "Offline source/dependency and fake-engine protocol validation, not hardware or privileged PixelForge qualification",
+  "environment": {
+    "userspace": "Debian Linux AArch64",
+    "uid": 65534,
+    "isolated_home": true,
+    "isolated_source_copy": true,
+    "python": "3.13.5",
+    "cc": "Debian GCC 14.2.0-19",
+    "node": "22.23.5",
+    "external_native_runtime_or_model": false
+  },
+  "python_suite": {
+    "run": 1118,
+    "skipped": 2,
+    "skip_reason": "Optional PixelForge root-only fixtures require root. This package does not qualify that privileged deployment."
+  },
+  "native_protocol_tests": 6,
+  "checks": [
+    {
+      "command": [
+        "/usr/bin/python3",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_*.py",
+        "-v"
+      ],
+      "exit_code": 0,
+      "seconds": 85.24,
+      "log_sha256": "d115ad89985ebdb9eee7070f84951aed6992be562271fadbcffa3bd34e2ebddb"
+    },
+    {
+      "command": [
+        "/usr/bin/python3",
+        "runtime/npu/test_resident_protocol.py"
+      ],
+      "exit_code": 0,
+      "seconds": 0.54,
+      "log_sha256": "ce13825059962559db51267ef5a89fdc4705409fd34c1010c53521363d8b8363"
+    },
+    {
+      "command": [
+        "/usr/bin/node",
+        "tests/test_ui.cjs"
+      ],
+      "exit_code": 0,
+      "seconds": 0.13,
+      "log_sha256": "0df6585b7eeac9fd14bad052bcae5c2f9dd29e847b47b6b4335f6d76e7834f2d"
+    }
+  ]
+}

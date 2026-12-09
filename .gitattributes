@@ -14,3 +14,5 @@ ocore/guest/plan9/namespace-uart.patch -whitespace
 # Hash-pinned helper patch retains unified-diff context and exact LF bytes.
 tools/termux-npu-lifecycle/lifecycle.patch -whitespace -text
 tools/termux-npu-lifecycle/baseline/** -text
+# Published helper hashes cover exact bytes, including original third-party notices.
+apps/termux-npu-helper/** -text
