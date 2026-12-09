@@ -2094,6 +2094,7 @@ fn reproduce_object_if_required(
         .transpose()
 }
 
+#[cfg(test)]
 fn object_inventory(bytes: &[u8], arch: &str, module: &NativeModule) -> Result<Value> {
     object_inventory_with_reproduction(bytes, arch, module, None)
 }

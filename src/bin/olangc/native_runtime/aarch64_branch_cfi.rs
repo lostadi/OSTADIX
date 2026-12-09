@@ -188,7 +188,7 @@ pub(super) fn validate(
     signed: bool,
     bti: bool,
 ) -> Result<Evidence, String> {
-    if code.is_empty() || code.len() % 4 != 0 {
+    if code.is_empty() || !code.len().is_multiple_of(4) {
         return Err("unaligned AArch64 function extent".into());
     }
     let (initial, _) = decode(cie, Row::default(), 0, true)?;
