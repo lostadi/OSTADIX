@@ -162,6 +162,14 @@ certificate. Additional certificates in an input PEM bundle cannot authorize
 another signer. The result is offline OpenSSL evidence; it does not execute
 the candidate kernel's verifier or qualify runtime module admission or boot.
 
+The separate [candidate verifier VM evidence](validation/candidate-signature-vm-20261209.json)
+records the exact candidate Image authenticating all 74 original signed modules
+and rejecting two separately hashed, one-byte tampered copies. The observer
+recorded each genuine verifier return and successful `sig_ok` store before
+injecting a fatal return to force cleanup. No module reached ELF loading or
+initialization. This QEMU experiment retains its earlier failed attempts and
+independent review; ordinary module admission and phone boot remain unqualified.
+
 `btf_abi.py --original running-kernel.btf --candidate vmlinux --output result.json`
 uses `bpftool` to compare every original named BTF record and its recursively
 referenced types, including cyclic pointers, member offsets, sizes, function
