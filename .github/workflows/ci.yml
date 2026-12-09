@@ -171,7 +171,11 @@ jobs:
       - name: Capture clean original musl and freeze the newly built compiler
         run: |
           set -euo pipefail
-          git clone https://git.musl-libc.org/git/musl "$RUNNER_TEMP/musl-constrained-fp" 2>&1 | tee target/ocore-constrained-fp/musl-clone.log
+          python3 -m unittest -v tests.test_fetch_ci_musl
+          python3 scripts/fetch_ci_musl.py \
+            --destination "$RUNNER_TEMP/musl-constrained-fp" \
+            --evidence target/ocore-constrained-fp/musl-acquisition \
+            2>&1 | tee target/ocore-constrained-fp/musl-clone.log
           git -C "$RUNNER_TEMP/musl-constrained-fp" checkout --detach 0784374d561435f7c787a555aeab8ede699ed298
           test -z "$(git -C "$RUNNER_TEMP/musl-constrained-fp" status --porcelain)"
           git -C "$RUNNER_TEMP/musl-constrained-fp" rev-parse HEAD > target/ocore-constrained-fp/musl-commit.txt
