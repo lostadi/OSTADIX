@@ -1,0 +1,95 @@
+# Manual diagnostic capture; original source failures remain explicit.
+# The job intentionally remains red for unsupported source capture/inventory lanes.
+name: GNU provider source capture (ARM64 diagnostic)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    container: debian:trixie-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Prepare minimal container checkout prerequisites
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gnu-provider-evidence/bootstrap"
+          apt-get update > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/apt-update.log" 2>&1
+          apt-get install -y --no-install-recommends ca-certificates git gzip tar \
+            > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/minimal-install.log" 2>&1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare pinned frontend and parser prerequisites
+        run: |
+          set -euo pipefail
+          apt-get install -y --no-install-recommends \
+            ca-certificates git python3 build-essential pkg-config libssl-dev \
+            dpkg-dev=1.22.22 clang-19=1:19.1.7-3+b1 llvm-19=1:19.1.7-3+b1 \
+            bison gawk zstd xz-utils rustup \
+            > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/apt-install.log" 2>&1
+          dpkg-query -W > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/packages.txt"
+          rustup toolchain install 1.97.1 --profile minimal --no-self-update \
+            > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/rustup.log" 2>&1
+      - name: Validate portable preparation controls
+        run: python3 -m unittest discover -s tools/ocore-runtime/gnu-providers -p 'test_*.py'
+      - name: Build the selected O-core capture driver from this checkout
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          set -euo pipefail
+          cargo +1.97.1 build --release --locked --bin olangc --bin ocorec -j 2 \
+            > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/cargo.log" 2>&1
+          git rev-parse HEAD > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/compiler-revision.txt"
+          sha256sum target/release/olangc target/release/ocorec \
+            > "$RUNNER_TEMP/gnu-provider-evidence/bootstrap/compiler-sha256.txt"
+      - name: Capture every configured original glibc unit and retain failures
+        run: |
+          set -euo pipefail
+          GNU_CAPTURE_RUST_SYSROOT="$(rustc +1.97.1 --print sysroot)"
+          GNU_CAPTURE_OLANGC_SHA="$(sha256sum target/release/olangc | awk '{print $1}')"
+          GNU_CAPTURE_OCOREC_SHA="$(sha256sum target/release/ocorec | awk '{print $1}')"
+          python3 tools/ocore-runtime/gnu-providers/run_capture.py run \
+            --output "$RUNNER_TEMP/gnu-provider-evidence/run" \
+            --olangc "$GITHUB_WORKSPACE/target/release/olangc" \
+            --expected-olangc-sha256 "$GNU_CAPTURE_OLANGC_SHA" \
+            --expected-ocorec-sha256 "$GNU_CAPTURE_OCOREC_SHA" \
+            --llvm-library "$GNU_CAPTURE_RUST_SYSROOT/lib/libLLVM.so.22.1-rust-1.97.1-stable" \
+            --jobs 2
+      - name: Bundle complete successful and failed capture evidence
+        id: bundle
+        if: always()
+        run: |
+          set -euo pipefail
+          if command -v zstd >/dev/null 2>&1; then
+            GNU_CAPTURE_ARCHIVE="$RUNNER_TEMP/gnu-provider-evidence.tar.zst"
+            tar -I 'zstd -T2 -3' -cf "$GNU_CAPTURE_ARCHIVE" \
+              -C "$RUNNER_TEMP" gnu-provider-evidence
+          else
+            GNU_CAPTURE_ARCHIVE="$RUNNER_TEMP/gnu-provider-evidence.tar.gz"
+            tar -czf "$GNU_CAPTURE_ARCHIVE" -C "$RUNNER_TEMP" gnu-provider-evidence
+          fi
+          sha256sum "$GNU_CAPTURE_ARCHIVE" > "$GNU_CAPTURE_ARCHIVE.sha256"
+      - name: Upload archive and bootstrap evidence
+        id: archive_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gnu-provider-source-capture-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/gnu-provider-evidence.tar.*
+            ${{ runner.temp }}/gnu-provider-evidence/bootstrap
+          if-no-files-found: error
+          retention-days: 30
+      - name: Preserve raw capture evidence when archiving or upload fails
+        if: ${{ always() && (steps.bundle.outcome != 'success' || steps.archive_upload.outcome != 'success') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gnu-provider-source-capture-raw-${{ github.sha }}
+          path: ${{ runner.temp }}/gnu-provider-evidence
+          include-hidden-files: true
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
