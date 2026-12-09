@@ -9,7 +9,6 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
-import org.ostadix.terminal.HostMcpClient;
 
 /** Exclusive reservation against the separately supervised Termux NPU model. */
 final class NanoResidencyLease {
@@ -63,16 +62,16 @@ final class NanoResidencyLease {
 
     private static JSONObject exchange(Context context, String requestId, JSONObject request)
             throws Exception {
-        try (HostMcpClient host = new HostMcpClient()) {
-            JSONObject response = host.residency(context, request, requestId);
-            if (!response.getBoolean("ok")) throw new IOException("Nano reservation rejected");
-            return response.getJSONObject("result");
-        }
+        JSONObject response = NanoResidencyBridge.exchange(context, request, requestId);
+        if (!response.getBoolean("ok")) throw new IOException("Nano reservation rejected");
+        return response.getJSONObject("result");
     }
 
     void releaseAfterCleanup() throws Exception {
-        exchange(context, requestId, new JSONObject().put("operation", "release")
+        JSONObject result = exchange(context, requestId, new JSONObject().put("operation", "release")
                 .put("lease", lease).put("cleanup_complete", true));
+        if (!Boolean.TRUE.equals(result.opt("released")))
+            throw new IOException("Nano residency release was not confirmed");
     }
 
     static long requireMemoryHeadroom() throws IOException {

@@ -116,13 +116,26 @@ earlier configuration bytes. This matches the native loader contract; memory
 capacity with other resident models must still be checked on the device.
 
 The two owned NPU models now reserve residency through the existing pinned
-loopback host before Nano initializes native state. A separate 64-hex bearer in
-AICore's private `files/ostadix-nano-residency.json` authorizes only
+loopback host before Nano initializes native state. AICore has no network
+permission: an Android identity-sharing broadcast relays only the two fixed
+residency operations through the exact reviewed Google package. The receiver
+checks the framework-provided AICore UID/package and APK identity on a bounded
+worker; correlated Binder replies have a deadline and never authorize allocation
+after a lost reply. These owned broadcasts request foreground-priority,
+non-deferred delivery when the target app is cached; they open no UI. The Google
+relay holds a `goAsync()` result for at most eight seconds, including queueing,
+identity checks and HTTPS; an independent timer finishes it even if the worker
+or reply blocks and queues transport cancellation separately. This changes no global freezer
+or power setting. A separate 64-hex bearer in Google's private
+`files/ostadix-nano-residency.json` authorizes only
 `/nano_residency`; it cannot execute MCP source. That file contains `port`,
 `certificate_sha256`, and `token`. The host's private configuration has an
 optional `nano_residency` object with its matching dedicated `token`, fixed
 private NPU `helper_state` directory, and installed AICore `expected_uid`.
-The existing same-UID Unix socket remains private to Termux.
+The existing same-UID Unix socket remains private to Termux. AICore holds no
+residency bearer and needs no additional network permission. See
+[the provisioning recipe](../../docs/android-nano-residency-setup.md) for a
+read-only check and explicit private configuration installation.
 
 A durable helper reservation includes request, PID, start ticks, boot ID, and
 an opaque lease. Native cleanup must complete before explicit release. The
@@ -136,7 +149,7 @@ conservative device/profile limit follows the measured 3,124,104 KiB peak
 demand and leaves the existing 512 MiB watchdog unchanged. Other applications
 can still allocate memory, so admission is not a universal capacity guarantee.
 
-The build runs eight JVM regression suites, including identity mismatches,
+The build runs nine JVM regression suites, including identity mismatches,
 loader configuration, residency admission, and plain-input exclusions. The test sources also contain Android ART probes for
 the exact installed Google/AICore reflection contracts and stock coroutine
 cancellation behavior. These probes do not dispatch assistant requests or load

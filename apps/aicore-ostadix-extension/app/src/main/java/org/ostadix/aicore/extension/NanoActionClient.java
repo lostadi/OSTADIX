@@ -82,7 +82,7 @@ final class NanoActionClient {
             }
         };
         Intent request = new Intent(NanoActionReceiver.GENERATE)
-                .setPackage(ExtensionGate.AICORE_PACKAGE)
+                .setPackage(ExtensionGate.AICORE_PACKAGE).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 .putExtra("request_id", id).putExtra("prompt", prompt).putExtra("reply", reply);
         cancellation.throwIfCanceled();
         AtomicBoolean sent = new AtomicBoolean();
@@ -98,7 +98,8 @@ final class NanoActionClient {
             // Identity sharing is required for the AICore receiver's UID/package gate.
             sent.set(true);
             context.sendBroadcast(request, null, BroadcastOptions.makeBasic()
-                    .setShareIdentityEnabled(true).toBundle());
+                    .setShareIdentityEnabled(true)
+                    .setDeferralPolicy(BroadcastOptions.DEFERRAL_POLICY_NONE).toBundle());
             long deadline = SystemClock.elapsedRealtime() + NanoLocalProbe.CLIENT_REPLY_TIMEOUT_MS;
             while (!ready.await(Math.min(1000L, Math.max(1L,
                     deadline - SystemClock.elapsedRealtime())), TimeUnit.MILLISECONDS)) {
@@ -136,7 +137,9 @@ final class NanoActionClient {
 
     private static void cancel(Context context, String id) {
         context.sendBroadcast(new Intent(NanoActionReceiver.CANCEL)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                 .setPackage(ExtensionGate.AICORE_PACKAGE).putExtra("request_id", id), null,
-                BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle());
+                BroadcastOptions.makeBasic().setShareIdentityEnabled(true)
+                        .setDeferralPolicy(BroadcastOptions.DEFERRAL_POLICY_NONE).toBundle());
     }
 }

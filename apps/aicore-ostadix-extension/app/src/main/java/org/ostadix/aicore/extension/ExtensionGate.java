@@ -146,7 +146,7 @@ final class ExtensionGate {
         return packageMatches(context, AICORE_PACKAGE);
     }
 
-    private static boolean gsaMatches(Context context) {
+    static boolean gsaMatches(Context context) {
         return packageMatches(context, GSA_PACKAGE);
     }
 
@@ -172,6 +172,18 @@ final class ExtensionGate {
         try {
             return context.getPackageManager().getApplicationInfo(GSA_PACKAGE, 0).uid == uid
                     && gsaMatches(context);
+        } catch (PackageManager.NameNotFoundException missing) { return false; }
+    }
+
+    static boolean aicoreCallerIdentityMatches(int uid, String packageName, int expectedUid) {
+        return uid >= 0 && expectedUid >= 0 && uid == expectedUid && AICORE_PACKAGE.equals(packageName);
+    }
+
+    static boolean acceptsAicoreCaller(Context context, int uid, String packageName) {
+        try {
+            return aicoreCallerIdentityMatches(uid, packageName,
+                    context.getPackageManager().getApplicationInfo(AICORE_PACKAGE, 0).uid)
+                    && aicorePackageMatches(context);
         } catch (PackageManager.NameNotFoundException missing) { return false; }
     }
 

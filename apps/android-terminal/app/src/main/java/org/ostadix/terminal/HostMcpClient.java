@@ -40,7 +40,7 @@ public final class HostMcpClient implements AutoCloseable {
                 .put("constraints", new JSONObject().put("timeout_ms", timeoutMs));
         if (checkOnly) { body.put("action", "check"); }
         JSONObject toolResult = exchange(context, "ostadix-mcp-host.json", "/o_execute",
-                body, timeoutMs, requestId, cancellation);
+                body, (int) Math.min(timeoutMs + 10000L, 910000L), requestId, cancellation);
         if (!toolResult.has("structuredContent")) {
             throw new IOException("MCP omitted its structured result; no retry");
         }
@@ -50,11 +50,11 @@ public final class HostMcpClient implements AutoCloseable {
     /** Separate, narrowly scoped credential; never grants source execution. */
     public JSONObject residency(Context context, JSONObject body, String requestId) throws Exception {
         return exchange(context, "ostadix-nano-residency.json", "/nano_residency", body,
-                10000L, requestId, new CancellationSignal());
+                6000, requestId, new CancellationSignal());
     }
 
     private JSONObject exchange(Context context, String configurationName, String endpoint,
-            JSONObject body, long timeoutMs, String requestId, CancellationSignal cancellation)
+            JSONObject body, int readTimeoutMs, String requestId, CancellationSignal cancellation)
             throws Exception {
         File configuration = new File(context.getFilesDir(), configurationName);
         if (!configuration.isFile()) {
@@ -99,7 +99,7 @@ public final class HostMcpClient implements AutoCloseable {
         active.setInstanceFollowRedirects(false);
         active.setRequestMethod("POST");
         active.setConnectTimeout(3000);
-        active.setReadTimeout((int) Math.min(timeoutMs + 10000L, 910000L));
+        active.setReadTimeout(readTimeoutMs);
         active.setRequestProperty("Authorization", "Bearer " + token);
         active.setRequestProperty("Content-Type", "application/json");
         active.setRequestProperty("X-Ostadix-Request", requestId);

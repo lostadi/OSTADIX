@@ -313,14 +313,18 @@ def inspect(probe_transport=False):
             client = json.loads(path.read_text())
             check(package + ':client_credentials_match', client_matches(client, host, fingerprint))
         try:
-            package = 'com.google.android.aicore'
+            package = 'com.google.android.googlequicksearchbox'
             path = Path('/data/user/0') / package / 'files/ostadix-nano-residency.json'
             uid = packages.get(package, {}).get('uid')
             status = private_app_config_status(path, uid)
             check('nano_residency_config_permissions', status.pop('passed'), **status)
             client = json.loads(path.read_text())
             check('nano_residency_scoped_credentials',
-                  residency_client_matches(client, host, fingerprint, uid))
+                  residency_client_matches(client, host, fingerprint,
+                      packages.get('com.google.android.aicore', {}).get('uid')))
+            old_path = Path('/data/user/0/com.google.android.aicore/files/ostadix-nano-residency.json')
+            check('nano_residency_no_aicore_network_credential',
+                  not old_path.exists() and not old_path.is_symlink())
             helper = Path(host['nano_residency']['helper_state'])
             expected_helper = Path(host['root']).parent / '.local/state/ostadix-voice-npu'
             status = helper_state_status(helper, owner, expected_helper)

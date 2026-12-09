@@ -14,7 +14,9 @@ and administrator tools. The canonical repository is
 | Authenticated loopback execution and residency broker | [ostadix_appfunction_host.py](../scripts/ostadix_appfunction_host.py) |
 | Host supervision and Android service management | [ostadix_appfunction_supervisor.py](../scripts/ostadix_appfunction_supervisor.py), [ostadix_assistant_service.py](../scripts/ostadix_assistant_service.py) |
 | Installed identity, credential isolation and permission diagnostics | [check_assistant_permissions.py](../scripts/check_assistant_permissions.py) |
+| Read-only configuration check and explicit private provisioning | [Nano residency setup](../docs/android-nano-residency-setup.md), [configure_nano_residency.py](../scripts/configure_nano_residency.py) |
 | Native kernel capability probe and read-only process identity checker | [android-kernel-probe](../tools/android-kernel-probe/README.md) |
+| Complete owned helper, native host, optional clients and offline tests | [termux-npu-helper](termux-npu-helper/README.md) |
 | Original helper files, exact lifecycle patch and reconstruction hashes | [termux-npu-lifecycle](../tools/termux-npu-lifecycle/README.md) |
 
 ## Dependencies and installation order
@@ -22,7 +24,7 @@ and administrator tools. The canonical repository is
 Build the repository's Ostadix tools and Android terminal using their declared
 toolchains first. The extension build requires the terminal's exact seven-file
 native closure, Android platform/build tools, a JDK, and the pinned libxposed
-API AAR. It checks every native hash before packaging and runs eight JVM
+API AAR. It checks every native hash before packaging and runs nine JVM
 regression suites. Keep the original signing key private when updating an
 existing installation; a new key does not authorize replacing that package.
 
@@ -38,11 +40,19 @@ tree before enabling the residency broker. Follow its README's ELF checks and
 parent-directory ownership requirements. Build artifacts with an app-writable
 dynamic loader or library search path are unsuitable for this root tool.
 
-Configure the private helper, existing HTTPS host, and AICore residency client
-using a dedicated random credential. Preserve the separate execution credential
-and TLS pin. The Android app's configuration belongs to its actual installed
-UID and SELinux app label; the helper socket and state remain private to its
-ordinary app account. Run the permission checker after deployment. Source
+Configure the private helper, existing HTTPS host, and Google's residency bridge
+using a dedicated random credential. AICore's network sandbox prevents direct
+HTTPS calls: it sends a bounded Android message whose sender UID and package
+are verified by the reviewed Google process. That process uses the pinned
+loopback endpoint. The host independently verifies AICore's process identity.
+These scoped broadcasts request foreground-priority delivery without opening
+an activity. The relay finishes its receiver within eight seconds, including
+queueing, identity checks and transport; a lost reply never authorizes native
+allocation. Global freezer and power settings remain unchanged.
+Preserve the separate execution credential and TLS pin. The bridge's private
+configuration belongs to Google's actual installed UID and SELinux app label;
+the helper socket and state remain private to its ordinary app account. Run
+the permission checker after deployment. Source
 identity includes both shared Java dependencies and absolute checkout paths,
 so build and inspect using the same canonical path spelling.
 
@@ -87,7 +97,12 @@ python3 tools/termux-npu-lifecycle/reconstruct.py --output /tmp/ostadix-helper-r
 ```
 
 The kernel tool README supplies native build and synthetic-child tests. The
+complete helper README supplies offline Python, native-stub and browser tests
+that need neither a private source archive nor a running phone service. The
 extension build runs the JVM suites; ART reflection probes and real native
 inference require the separately installed reviewed phone dependencies.
 Synthetic tests, actual native inference, Google-to-AICore transport, a complete
 Gemini UI turn, and full OS boot are distinct acceptance results.
+
+The [dated phone validation record](../docs/android-phone-validation-20261209.md)
+identifies measured results, retained failed attempts and remaining limits.
