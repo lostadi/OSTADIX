@@ -139,3 +139,67 @@ image. SELinux remained enforcing. No boot image was written and no reboot test
 was performed. A complete onscreen Gemini UI/MCP interaction remains unqualified;
 transport tests do not establish that result. The user's foreground activity
 and drafts were preserved.
+
+## Subsequent persistent guard experiment
+
+The [experimental kernel guard](../tools/android-kernel-guard/README.md) was
+built natively with GCC 14.2.0 and clang 19.1.7. Its embedded CO-RE object uses
+three LSM hooks and a frozen exact-inode policy. The static PIE has no ELF
+interpreter or NEEDED/RPATH/RUNPATH entries. Final executable SHA-256:
+`3dd5b6b083351cee92bce9b05075ff15568e5684a0ded1121ef34deb11e2d15c`;
+guard source identity:
+`498c63f94720de27f1a9653beac2e69afcbf3f2f7f2d47af39e5bb8cc1067506`.
+The running BTF digest was
+`04515fa0e4023f6e5954d546bf0db29856dbcc3e4ffae68eb4233cb83f8e9c75`.
+
+The actual Android host-namespace test passed all 14 pre-attachment controls,
+including ordinary UID 65534 and effective-root processes with a non-root real
+or filesystem UID. The programs loaded, but the first `inode_permission` LSM
+attachment failed with kernel `ENOTSUPP` (524). The executable returned failure
+without timing out and removed every fixture. **The intended 82-case enforcement
+suite did not complete; no successful enforcement result is claimed.**
+
+Independent read-only BPF enumeration confirmed that all named programs, maps
+and links were gone after deferred reclamation settled. SELinux stayed enforcing.
+An earlier candidate had the same retained failure; a final durability fix to
+the disabled-marker handling did not change the kernel limitation.
+
+The running kernel sets `CONFIG_BPF_LSM=y` but disables
+`CONFIG_FUNCTION_TRACER`. At its exact source revision,
+[`register_fentry()` falls back to architecture text patching](https://android.googlesource.com/kernel/common/+/91d825611104e75e1a9e0e0f6b25580eddb68828/kernel/bpf/trampoline.c#205),
+and the [arm64 implementation rejects ordinary kernel-function text](https://android.googlesource.com/kernel/common/+/91d825611104e75e1a9e0e0f6b25580eddb68828/arch/arm64/net/bpf_jit_comp.c#2268).
+This explains the measured failure; additional userspace privileges do not
+provide the missing kernel mechanism.
+
+The reviewed service/controller and startup-hook source are published as an
+experiment for a future compatible kernel. No production guard executable or
+startup hook was installed, and no boot image, tracing configuration or SELinux
+policy was changed. `/data/adb/ostadix` was tightened from root:root 0755 to 0700;
+its parent was already root-private. Existing native administrator tools remain
+installed. Full kernel integration, enforcement lifecycle and reboot persistence
+are still unqualified.
+
+## Omerge deployment
+
+`~/.local/bin/omerge` is installed in ordinary Termux with its complete 24-file
+source closure. The final installed source identity is
+`a5ff5dfe6a29b84b9069372cef8300d89ab6c2f14ad452710202fdffcaaee54e`.
+Its doctor and import help run as the actual app UID/domain. Signed Debian
+BusyBox staging executed native AArch64 code and returned the expected `42`
+marker. A separate native PRoot fixture exercised the production guest command
+path as host UID 10402 with apparent guest UID zero; this was not a Gentoo build.
+
+The explicit package-name backports allowlist staged libelf 0.196 from four
+authenticated releases. The static archive matched the independently linked
+prerequisite byte-for-byte. Actual Termux APT rejected tampered metadata with
+`BADSIG` and an unknown-only signer with `NO_PUBKEY`; neither produced a valid
+signature marker. Independent checks passed 43 Omerge tests and ten carrier
+tests, with two preexisting optional carrier skips. All 117 tracked HTML exports
+were regenerated or checked using the pinned renderer.
+
+Gentoo setup verified its ARM64 stage and repository snapshot, then stopped
+before extraction: its 2,871,365,632-byte estimate plus a 1 GiB reserve exceeded
+the 2,583,863,296 bytes available at that check. Downloads remain available;
+no Gentoo source package or O0–O2 build gate passed on this phone. The
+[sanitized Omerge record](../tools/omerge/validation/android-arm64-20261209.json)
+contains artifact hashes, tool versions, signature negatives and exact limits.

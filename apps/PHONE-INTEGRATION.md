@@ -16,6 +16,8 @@ and administrator tools. The canonical repository is
 | Installed identity, credential isolation and permission diagnostics | [check_assistant_permissions.py](../scripts/check_assistant_permissions.py) |
 | Read-only configuration check and explicit private provisioning | [Nano residency setup](../docs/android-nano-residency-setup.md), [configure_nano_residency.py](../scripts/configure_nano_residency.py) |
 | Native kernel capability probe and read-only process identity checker | [android-kernel-probe](../tools/android-kernel-probe/README.md) |
+| Experimental eBPF LSM guard, currently blocked by this phone's kernel | [android-kernel-guard](../tools/android-kernel-guard/README.md) |
+| Standalone package imports and ARM64 Gentoo/Termux support | [Omerge](../tools/omerge/README.md) |
 | Complete owned helper, native host, optional clients and offline tests | [termux-npu-helper](termux-npu-helper/README.md) |
 | Original helper files, exact lifecycle patch and reconstruction hashes | [termux-npu-lifecycle](../tools/termux-npu-lifecycle/README.md) |
 
@@ -83,6 +85,27 @@ ownership, replace Android, or qualify a custom boot image. Other authorized
 root contexts remain privileged. The tested phone kept SELinux enforcing and
 its existing power policy. No boot image was changed and no reboot acceptance
 test was performed.
+
+The subsequent persistent LSM guard experiment loads its BPF programs but fails
+attachment with `ENOTSUPP` (524): this exact kernel disables function tracing and
+its arm64 trampoline cannot attach to the required ordinary kernel functions.
+The failed test removes its fixtures and BPF objects; no guard service or boot
+hook is active. Its reviewed source and negative qualification are retained for
+a future compatible kernel. Existing root-only tools and SELinux remain in force.
+
+## Omerge on the phone
+
+The standalone installer supplies `~/.local/bin/omerge` with its complete owned
+source dependency closure, without relying on an older installed `o` command
+catalog. Run `~/.local/bin/omerge doctor` from ordinary Termux. Signed Debian
+package staging works under that app account. ARM64 Gentoo uses native PRoot
+because this kernel lacks user namespaces; PRoot is path translation, not a
+security sandbox, and source builds refuse real/effective/saved root.
+
+Gentoo setup verified its upstream archives but stopped before extraction when
+the expanded-size estimate plus the 1 GiB reserve exceeded available storage.
+The verified downloads are retained. Gentoo source-package compilation remains
+unqualified until storage is available and the actual package gate passes.
 
 ## Portable checks
 

@@ -19,6 +19,11 @@ export OMERGE_HOME="$1"
 arch=$(uname -m)
 case "$arch" in
   x86_64) gcc_pattern='(x86_64-pc-linux-gnu-)?gcc';;
+  aarch64)
+    if [[ $through_o2 != true ]]; then
+      echo "Select --through-o2 for the ARM64 C package gate; Rust/overlay gates are unqualified." >&2; exit 2
+    fi
+    gcc_pattern='(aarch64-unknown-linux-gnu-)?gcc';;
   riscv64)
     if [[ $through_o2 != true ]]; then
       echo "Select --through-o2 for the supported RV64 C package gate." >&2; exit 2
@@ -36,10 +41,12 @@ portage=$("${OMERGE[@]}" --version)
 echo "O0 PASS: $portage"
 CONF="$ROOT/etc/portage/omerge-machine.conf"
 if grep -q native "$CONF"; then echo "O1 FAIL: profile mentions native" >&2; exit 1; fi
-MARCH="$(grep -o -- '-march=[A-Za-z0-9_.-]*' "$CONF" | head -1)"
+MARCH="$(grep -o -- '-march=[A-Za-z0-9_+.-]*' "$CONF" | head -1)"
 [[ -n "$MARCH" ]] || { echo "O1 FAIL: no -march in profile" >&2; exit 1; }
 if [[ $arch == x86_64 ]]; then
   grep -q '^CPU_FLAGS_X86="[a-z0-9_ ]\+"$' "$CONF" || { echo "O1 FAIL: no CPU_FLAGS_X86" >&2; exit 1; }
+elif [[ $arch == aarch64 ]]; then
+  grep -q '^CHOST="aarch64-unknown-linux-gnu"$' "$CONF" || { echo "O1 FAIL: expected ARM64 target profile" >&2; exit 1; }
 else
   grep -q '^CHOST="riscv64-unknown-linux-gnu"$' "$CONF" && grep -q -- ' -mabi=lp64d' "$CONF" \
     || { echo "O1 FAIL: expected RV64 LP64D target profile" >&2; exit 1; }
@@ -72,7 +79,7 @@ if not count:
 print(count)
 PYCOUNT
 )
-OUT="$(bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/hello)"
+OUT="$("${OMERGE[@]}" exec /usr/bin/hello)"
 [[ "$OUT" == "Hello, world!" ]] || { echo "O2 FAIL: hello printed: $OUT" >&2; exit 1; }
 echo "O2 PASS: $compiles compile commands carry the machine profile; hello runs"
 if [[ $through_o2 == true ]]; then
@@ -90,14 +97,14 @@ tuned="$(grep -c -- "target-cpu=$CPU" <<<"$crates" || true)"
 if [[ "$total" -lt 1 || "$total" != "$tuned" ]]; then
   echo "O3 FAIL: $tuned of $total crate compiles carry target-cpu=$CPU ($RLOG)" >&2; exit 1
 fi
-bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/rg --version >/dev/null
+"${OMERGE[@]}" exec /usr/bin/rg --version >/dev/null
 echo "O3 PASS: $total of $total crate compiles carry target-cpu=$CPU; rg runs"
 
 # O4: ocorec is built inside the root from the Ostadix repository, then an
 # O-core package is built through the ocore eclass, tested and run.
 FEATURES=test "${OMERGE[@]}" --quiet-build --oneshot dev-ostadix/hello-ocore
 status=0
-bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/hello-ocore || status=$?
+"${OMERGE[@]}" exec /usr/bin/hello-ocore || status=$?
 [[ $status -eq 42 ]] || { echo "O4 FAIL: hello-ocore exited $status, expected 42" >&2; exit 1; }
 [[ -x "$ROOT/usr/bin/ocorec" ]] || { echo "O4 FAIL: no ocorec in the root" >&2; exit 1; }
 echo "O4 PASS: ocorec built in the root; O-core package built, tested and run (exit 42)"
@@ -111,7 +118,7 @@ CLOG="$(ls -t "$ROOT"/var/log/portage/dev-ostadix:lkl-compartment-*.log | head -
 grep -q "KCFLAGS=.* $MARCH" "$CLOG" || { echo "OC1 FAIL: Linux not built with $MARCH ($CLOG)" >&2; exit 1; }
 VERIFY="$(grep -a '^SFI VERIFY: PASS' "$CLOG" | tail -1)"
 [[ -n "$VERIFY" ]] || { echo "OC1 FAIL: no verifier pass in $CLOG" >&2; exit 1; }
-RUN="$(bwrap --unshare-user --ro-bind "$ROOT" / --dev /dev --proc /proc -- /usr/bin/lkl-compartment 2>&1)"
+RUN="$("${OMERGE[@]}" exec /usr/bin/lkl-compartment 2>&1)"
 for marker in 'forwarded uname -> Linux 6.18.0' 'forwarded getpid -> 1' \
   'refused console write outside the compartment' 'OKSLOT compartment: PASS'; do
   grep -qF "$marker" <<<"$RUN" || { echo "OC1 FAIL: installed run lacks: $marker" >&2; exit 1; }

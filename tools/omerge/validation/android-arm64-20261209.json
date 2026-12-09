@@ -1,0 +1,140 @@
+{
+  "schema": "ostadix.omerge-validation/v1",
+  "date": "2026-12-09",
+  "environment": {
+    "isa": "aarch64",
+    "device": "Pixel 10 Pro",
+    "soc": "Tensor G5",
+    "os": "Android 17",
+    "kernel": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+    "host_uid": 10402,
+    "selinux": "enforcing; ordinary Termux app domain",
+    "python": "3.14",
+    "apt": "2.8.4",
+    "gnupg": "2.5.24",
+    "proot": "5.1.107.104"
+  },
+  "native_signed_package": {
+    "requested": [
+      "busybox-static"
+    ],
+    "packages": [
+      {
+        "package": "busybox-static",
+        "version": "1:1.37.0-6+b9",
+        "architecture": "arm64",
+        "bytes": 847552,
+        "sha256": "c833be48abfa16bc19c4966ec93e289ff1ce5d2f1476cad3a57bd105378cd15c"
+      }
+    ],
+    "signing_pins": [
+      "04B54C3CDCA79751B16BC6B5225629DF75B188BD",
+      "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
+      "5E04A1E3223A19A20706E20F9904613D4CCE68C6"
+    ],
+    "release_files": [
+      {
+        "file": "deb.debian.org_debian-security_dists_trixie-security_InRelease",
+        "bytes": 43409,
+        "sha256": "a108d310232b9aa779b6068cb570b72035adf8157f318c108a7daeb0367b210a",
+        "date": "Wed, 09 Dec 2026 03:17:19 UTC"
+      },
+      {
+        "file": "deb.debian.org_debian_dists_trixie-updates_InRelease",
+        "bytes": 47340,
+        "sha256": "97b44ad90878a764f1687154dc8f29e1c417329a45adb3bdd793401fb82f1e0c",
+        "date": "Wed, 09 Dec 2026 02:11:26 UTC"
+      },
+      {
+        "file": "deb.debian.org_debian_dists_trixie_InRelease",
+        "bytes": 140420,
+        "sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+        "date": "Sat, 21 Nov 2026 09:15:44 UTC"
+      }
+    ],
+    "maintainer_scripts_run": false,
+    "uname": "Linux aarch64",
+    "arithmetic_marker": "native-termux-omerge:42"
+  },
+  "backports": {
+    "allowlist": [
+      "libelf-dev",
+      "libelf1t64"
+    ],
+    "authenticated_releases": 4,
+    "selected": [
+      {
+        "package": "libelf-dev",
+        "version": "0.196-1~bpo13+2",
+        "architecture": "arm64",
+        "sha256": "36e449595373b0fbde80a4859ea6eecbbcd600553d67616315f5c68860bb4096"
+      },
+      {
+        "package": "libelf1t64",
+        "version": "0.196-1~bpo13+2",
+        "architecture": "arm64",
+        "sha256": "c2d25ca0c8838275d70c95b786a860f1844dc9be158530454b2a33ed3b660e8b"
+      }
+    ],
+    "static_libelf_sha256": "e2627d9fd0c287df63c6a5f57e7289c3e47566e64785621dc653408a0cbe9ed3",
+    "same_bytes_as_static_link_test": true,
+    "maintainer_scripts_run": false
+  },
+  "apt_negative_controls": {
+    "tampered": {
+      "status": 100,
+      "marker": "BADSIG",
+      "validsig_absent": true,
+      "passed": true
+    },
+    "untrusted-only": {
+      "status": 100,
+      "marker": "NO_PUBKEY",
+      "validsig_absent": true,
+      "passed": true
+    }
+  },
+  "native_proot": {
+    "host_uid": 10402,
+    "apparent_guest_uid": 0,
+    "machine": "aarch64",
+    "arithmetic_marker": "proot-native:42",
+    "emulation": false,
+    "scope": "production guest-command path with a temporary static BusyBox fixture, not Gentoo qualification"
+  },
+  "gentoo": {
+    "qualified": false,
+    "reason": "verified archive expansion plus reserve exceeds available space",
+    "storage": {
+      "schema": "ostadix.omerge-storage/v1",
+      "verified_archives": [
+        {
+          "name": "stage3-arm64-openrc-20261206T234605Z.tar.xz",
+          "sha256": "c1bf40f63dede198d419c0995c3fb62c70857efaf165c250a0ed6fc16fe5fafa",
+          "bytes": 247810820
+        },
+        {
+          "name": "portage-latest.tar.xz",
+          "sha256": "aa6454c84c96ad94d5f1e00ba7250967c9d1d031c03f2423fabce819369e6629",
+          "bytes": 50354496
+        }
+      ],
+      "members": 221886,
+      "estimated_extraction_bytes": 2871365632,
+      "available_bytes": 2583863296,
+      "reserve_bytes": 1073741824,
+      "ok": false
+    },
+    "source_build_gates": "O0-O2 not run; Rust and Ostadix overlay gates not qualified on Android"
+  },
+  "offline_tests": {
+    "omerge_passed": 43,
+    "debian_carrier_total": 12,
+    "debian_carrier_skipped_existing_optional": 2
+  },
+  "limitations": [
+    "Standalone command installed; old pre-existing o frontends were not replaced.",
+    "PRoot is not a hostile-build sandbox.",
+    "Portage remains userspace, not Android kernel code."
+  ]
+}

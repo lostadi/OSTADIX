@@ -26,6 +26,9 @@ def import_deb(args: argparse.Namespace) -> dict:
     requested = list(dict.fromkeys(args.package))
     if not requested or any(not re.fullmatch(r"[a-z0-9][a-z0-9+.\-]+", name) for name in requested):
         raise ValueError("--package requires a concrete Debian binary package name")
+    backports = list(dict.fromkeys(args.backports_package))
+    if not set(backports).issubset(requested):
+        raise ValueError("each --backports-package must also be an explicit --package")
     if (not re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.architecture)
             or args.architecture in {"all", "any", "source"}):
         raise ValueError("--architecture requires a concrete Debian binary architecture")
@@ -40,10 +43,11 @@ def import_deb(args: argparse.Namespace) -> dict:
     keyring = args.keyring.expanduser().resolve(strict=True)
     output = iso.new_output(destination)
     try:
-        apt = carrier.apt_root(output, keyring, args.mirror, args.security_mirror, args.architecture)
+        apt = carrier.apt_root(output, keyring, args.mirror, args.security_mirror, args.architecture, tuple(backports))
         archive_keyring = apt / "debian-archive.pgp"
         if carrier.keyring_fingerprints(archive_keyring) != carrier.KEY_FINGERPRINTS:
             raise ValueError("keyring must contain exactly the pinned Debian 13 archive keys")
+        origins.configure_verifier(apt)
         record = {
             "schema": "omerge-deb-import-v1", "architecture": args.architecture,
             "requested_packages": requested, "maintainer_scripts_run": False,
@@ -52,6 +56,8 @@ def import_deb(args: argparse.Namespace) -> dict:
                              "keyring": iso.identity(archive_keyring),
                              "key_fingerprints": sorted(carrier.KEY_FINGERPRINTS)},
         }
+        if backports:
+            record["distribution"]["backports_packages"] = backports
         packages = carrier.resolve_and_download(apt, requested, output, record)
         for package in packages:
             if package["architecture"] not in {args.architecture, "all"}:
@@ -83,6 +89,8 @@ def import_deb(args: argparse.Namespace) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="omerge import-deb", description=__doc__)
     parser.add_argument("--package", action="append", required=True, help="binary package name (repeatable)")
+    parser.add_argument("--backports-package", action="append", default=[],
+                        help="allow this explicitly requested package from signed trixie-backports (repeatable)")
     parser.add_argument("--architecture", required=True, help="Debian architecture, e.g. riscv64")
     parser.add_argument("--keyring", type=Path, required=True, help="the three pinned Debian 13 archive keys")
     parser.add_argument("--output", type=Path, required=True, help="new directory for the private APT state, payload and receipt")

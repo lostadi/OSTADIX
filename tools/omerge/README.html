@@ -2,13 +2,55 @@
 <p>Ostadix&#39;s userspace package manager builds Gentoo source packages and stages
 signed Debian binary packages. For source builds, <code>omerge</code> runs Gentoo&#39;s real,
 unmodified Portage (<code>emerge</code>) inside a verified Gentoo root through an
-unprivileged bubblewrap user namespace: no root access, nothing installed on
-the host, and no Gentoo code stored in this repository.</p>
+unprivileged bubblewrap user namespace, or native PRoot on Termux: no root
+access, no host package database changes, and no Gentoo code stored in this
+repository. Source builds and guest commands refuse real UID 0.</p>
 <pre><code class="language-sh">tools/omerge/omerge.py setup                 # fetch + verify + unpack, then profile
 tools/omerge/omerge.py --oneshot app-misc/hello
 tools/omerge/omerge.py shell                 # shell inside the root
 </code></pre>
 <p><code>OMERGE_HOME</code> selects where the root lives (default <code>~/.local/share/omerge</code>).</p>
+<h2>Standalone installation and Android ARM64</h2>
+<p>From a fresh checkout, run <code>python3 tools/omerge/install.py</code> as your ordinary
+user. It installs the complete source dependency closure, overlay and license
+under <code>~/.local/share/ostadix/omerge/&lt;source-hash&gt;</code> and links
+<code>~/.local/bin/omerge</code> to it. Add <code>~/.local/bin</code> to <code>PATH</code> if necessary.
+It preserves an existing unmanaged command and previous installed versions.
+The generated launcher uses the installing Python&#39;s absolute path, including
+Termux&#39;s prefix. <code>omerge doctor</code> reports prerequisites without downloading or
+executing a guest. Older installed <code>o</code> frontends may lack <code>o tool omerge</code>;
+the standalone command does not replace or rebuild those frontends.</p>
+<p>On ARM64 Termux, install Python, GnuPG, GNU tar, PRoot, APT, dpkg and curl
+through the ordinary Termux package tools. <code>OMERGE_BACKEND=auto</code> selects
+PRoot under the Termux Python interpreter and bubblewrap elsewhere; the
+explicit values <code>proot</code> and <code>bubblewrap</code> are also accepted. PRoot executes
+native ARM64 instructions while translating paths and selected syscalls.
+It needs no user namespaces, root privileges, CPU emulator, or SELinux
+change. Its apparent guest UID 0 is still the ordinary host app UID.</p>
+<p><code>setup</code> selects the pinned-signature <code>arm64-openrc</code> stage and verifies the
+shell&#39;s AArch64 ELF identity. <code>profile</code> expands the root GCC&#39;s <code>-march=native</code>
+into explicit flags and compiles a probe before recording them. Rust keeps
+the explicit portable <code>target-cpu=generic</code>; tuned Rust and Ostadix overlay
+build gates are not thereby qualified. ARM64 defaults to two make jobs;
+<code>OMERGE_JOBS</code> selects one through the host CPU count. Use
+<code>tools/omerge/run-gate.sh --through-o2 &quot;$OMERGE_HOME&quot;</code> to qualify the actual
+Portage version, machine profile and source-built GNU hello on a device.</p>
+<p>Downloads enforce a reserve of at least 1 GiB free. After verifying both
+archives, setup scans their contents and writes <code>setup-preflight.json</code> with
+hashes, member counts, estimated allocation and available storage. It stops
+before extraction when that estimate plus the reserve will not fit, keeping
+the verified archives for later use. <code>OMERGE_MIN_FREE_BYTES</code> may raise the
+reserve. This estimate is not a quota: concurrent writes can consume its
+headroom. Package compilation can require further space; a successful setup
+preflight does not guarantee every subsequent package build will fit.</p>
+<p>The <a href="validation/android-arm64-20261209.json">2026-12-09 Android validation</a>
+records the installed standalone command, signed ARM64 BusyBox import and
+native execution as Termux UID 10402, native PRoot path translation, and APT
+signature rejection controls on a Pixel 10 Pro. Signed backports libelf 0.196
+also staged successfully. The verified Gentoo archives required an estimated
+2,871,365,632 bytes to extract plus the 1 GiB reserve, exceeding the available
+2,583,863,296 bytes at that preflight. No Gentoo root was extracted and its
+Portage/source-build gates remain unqualified on this phone.</p>
 <h2>Trust</h2>
 <ul>
 <li>Signing keys come from Gentoo&#39;s published service keyring; omerge accepts
@@ -51,7 +93,8 @@ overlay package gates in this stage are still open.</p>
 run <code>tools/omerge/run-gate.sh --through-o2 &quot;${OMERGE_HOME:-$HOME/.local/share/omerge}&quot;</code>
 on the board with Python 3, bubblewrap, GNU tar, GnuPG and curl available.</p>
 <h2>Import a signed Debian package</h2>
-<p>On a Debian-family host with Python 3, APT, GnuPG, curl and <code>dpkg-deb</code>, run
+<p>On a Debian-family host or Termux with Python 3, APT (including its matching
+<code>apt-helper</code>), GnuPG, curl and <code>dpkg-deb</code>, run
 these commands from the checkout. The importer requires exactly Debian 13&#39;s
 archive, security and stable release keys. It checks their primary
 fingerprints against the pins shared with the Debian carrier.</p>
@@ -61,11 +104,11 @@ for key in archive-key-13 archive-key-13-security release-13; do
 done
 cat &quot;$work&quot;/*.asc | gpg --batch --dearmor &gt; &quot;$work/debian-trixie.gpg&quot;
 
-tools/omerge/omerge.py import-deb --architecture riscv64 \
+omerge import-deb --architecture arm64 \
     --package busybox-static --keyring &quot;$work/debian-trixie.gpg&quot; \
     --output &quot;$work/import&quot;
 </code></pre>
-<p><code>o tool omerge import-deb</code> accepts the same arguments. Repeat <code>--package</code>
+<p>Current <code>o tool omerge import-deb</code> accepts the same arguments. Repeat <code>--package</code>
 to resolve several packages together. Each invocation needs a new output
 directory. APT resolves the requested packages and their dependencies against
 a private, empty package database. The importer stages their payloads in
@@ -73,6 +116,27 @@ a private, empty package database. The importer stages their payloads in
 <code>import/receipt.json</code> records the staged file inventory and binds each
 archive&#39;s name, version, architecture and SHA-256 to its package index and
 signed <code>InRelease</code>.</p>
+<p>On Termux, a private verifier adapter asks the original GnuPG to process all
+signatures (<code>--proc-all-sigs</code>). This handles multi-signed Debian releases when
+GnuPG 2.5&#39;s <code>gpgv</code> stops at an unavailable older signature before reaching the
+pinned Debian 13 signer. APT still evaluates GnuPG&#39;s original signature status,
+using only the private keyring; unknown-only and tampered metadata are rejected.</p>
+<p>Backports are disabled by default. To stage a specific newer package from the
+authenticated <code>trixie-backports</code> suite, repeat <code>--backports-package NAME</code> for
+each allowed package, also listing each as <code>--package NAME</code>. Only those exact
+names receive priority 1001; every other backports package is denied. The
+receipt records the allowlist and fourth signed release, and origin validation
+independently rejects backports-only provenance for any unlisted dependency.
+For the Android kernel guard&#39;s static libelf prerequisite, use:</p>
+<pre><code class="language-sh">omerge import-deb --architecture arm64 \
+  --package libelf-dev --package libelf1t64 \
+  --backports-package libelf-dev --backports-package libelf1t64 \
+  --keyring &quot;$work/debian-trixie.gpg&quot; --output &quot;$work/libelf&quot;
+</code></pre>
+<p>This avoids Debian trixie&#39;s broken <code>libelf</code> 0.192 static archive. The same
+three Debian 13 signing-key pins apply; no host APT configuration changes.
+This optional lane checks an estimated download/extraction budget plus a
+1 GiB reserve before downloading packages.</p>
 <p>On RV64 Linux, <code>&quot;$work/import/root/usr/bin/busybox&quot; uname -m</code> runs the
 staged static executable. Debian&#39;s <code>busybox-static</code> version
 <code>1:1.37.0-6+b9</code> returned <code>riscv64</code> on the Orange Pi RV2. The same static
@@ -97,6 +161,13 @@ a hostile build.</p>
 it has (<code>PORTAGE_USERNAME=root</code>) with its own privilege-dropping sandboxes
 off, the same arrangement Gentoo Prefix uses. Packages that insist on
 changing ownership to other users will not install this way.</p>
+<p>PRoot likewise is <strong>not a security sandbox</strong>. Its binds, including the Ostadix
+overlay, remain writable to the ordinary host user; it does not implement
+bubblewrap&#39;s read-only mount or IPC namespace guarantees. Both backends run
+in a new terminal session. Only build ebuilds and upstream sources you trust.
+Omerge is a userspace package manager; installing it does not put Portage or
+package build scripts into the Android kernel, and running a Linux ELF under
+Android does not qualify an O-core Linux personality.</p>
 <h2>Gates</h2>
 <p><code>tools/omerge/run-gate.sh OMERGE_HOME</code> — passed on the development PC
 (i7-6800K, broadwell) on 2026-12-04 with stage3 20261129T170102Z and
@@ -140,7 +211,7 @@ reviewed tree the gates run from. To test unmerged toolchain changes, point
 </li>
 </ul>
 <h2>Ostadix overlay</h2>
-<p><code>tools/omerge/overlay</code> is bind-mounted read-only as the <code>ostadix</code> repository
+<p><code>tools/omerge/overlay</code> is bound as the <code>ostadix</code> repository (read-only with bubblewrap)
 (<code>masters = gentoo</code>). It contains only Ostadix&#39;s own files: <code>ocore.eclass</code>,
 <code>compartment.eclass</code> and <code>dev-ostadix/*</code> ebuilds. Gentoo eclasses (<code>cargo</code>, <code>git-r3</code>, <code>edo</code>,
 <code>toolchain-funcs</code>, ...) are inherited from the fetched Gentoo tree, never
