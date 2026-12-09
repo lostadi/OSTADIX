@@ -100,6 +100,8 @@ java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR
 java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR:$LIBXPOSED_CLASSES" \
     org.ostadix.aicore.extension.GeminiPlainTextInputSelfTest
 java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR:$LIBXPOSED_CLASSES" \
+    org.ostadix.aicore.extension.AicoreLoaderDefaultsSelfTest
+java -classpath "$INTERMEDIATES/test-classes:$INTERMEDIATES/classes:$ANDROID_JAR:$LIBXPOSED_CLASSES" \
     org.ostadix.aicore.extension.ExtensionGateSelfTest
 jar cf "$INTERMEDIATES/module-classes.jar" -C "$INTERMEDIATES/classes" .
 d8 --min-api "$MIN_SDK" --lib "$ANDROID_JAR" --classpath "$LIBXPOSED_CLASSES" \

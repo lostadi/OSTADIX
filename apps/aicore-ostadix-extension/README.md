@@ -110,8 +110,13 @@ Build after the Android terminal artifacts exist:
 ./apps/aicore-ostadix-extension/build.sh
 ```
 
-The build runs six JVM regression suites, including identity mismatches and
-plain-input exclusions. The test sources also contain Android ART probes for
+The current AICore profile preserves the stock Supplier-only loader's enabled
+lazy-loading default (protobuf field 7). Legacy profiles retain their exact
+earlier configuration bytes. This matches the native loader contract; memory
+capacity with other resident models must still be checked on the device.
+
+The build runs seven JVM regression suites, including identity mismatches,
+loader configuration, and plain-input exclusions. The test sources also contain Android ART probes for
 the exact installed Google/AICore reflection contracts and stock coroutine
 cancellation behavior. These probes do not dispatch assistant requests or load
 a model; native generation and the full assistant route need separate device

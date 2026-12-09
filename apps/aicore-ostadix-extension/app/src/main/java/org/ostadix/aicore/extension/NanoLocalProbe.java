@@ -600,7 +600,11 @@ public final class NanoLocalProbe {
                     }
                     configBuilder.string(1, base.getCanonicalPath()).integer(5, 0);
                 }
-                byte[] config = configBuilder.string(3, modelName).integer(4, 1).finish();
+                AicoreRuntimeContract contract = AicoreRuntimeContract.forVersion(
+                        context.getPackageManager().getPackageInfo(
+                                ExtensionGate.AICORE_PACKAGE, 0).getLongVersionCode());
+                byte[] config = contract.modelLoadConfiguration(
+                        configBuilder.string(3, modelName).integer(4, 1).finish());
                 JSONObject identity = new JSONObject();
                 identity.put("manifest_sha256", sha256(manifestBytes));
                 identity.put("native_config_sha256", sha256(config));
@@ -612,9 +616,6 @@ public final class NanoLocalProbe {
                 }
                 record("validation_complete", true, false, identity);
                 ClassLoader loader = context.getClassLoader();
-                AicoreRuntimeContract contract = AicoreRuntimeContract.forVersion(
-                        context.getPackageManager().getPackageInfo(
-                                ExtensionGate.AICORE_PACKAGE, 0).getLongVersionCode());
                 phase = "library_init";
                 record("library_init_enter", true, true, null);
                 try {

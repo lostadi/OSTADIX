@@ -44,6 +44,17 @@ final class AicoreRuntimeContract {
         return bitmapArguments ? new Object[]{null} : new Object[]{null, null};
     }
 
+    byte[] modelLoadConfiguration(byte[] baseConfiguration) {
+        if (!bitmapArguments) return baseConfiguration;
+        // The current Supplier-only stock wrapper defaults enable_lazy_load_llm
+        // to true. Its hnq protobuf stores that option at field 7 (presence bit 5).
+        // The caller's base contains only the existing location/files/kind fields.
+        byte[] result = java.util.Arrays.copyOf(baseConfiguration, baseConfiguration.length + 2);
+        result[baseConfiguration.length] = (byte) (7 << 3);
+        result[baseConfiguration.length + 1] = 1;
+        return result;
+    }
+
     Constructor<?> modelConstructor(ClassLoader loader, Class<?> model)
             throws ReflectiveOperationException {
         return bitmapArguments ? model.getDeclaredConstructor(long.class,
