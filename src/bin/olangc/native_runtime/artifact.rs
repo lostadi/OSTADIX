@@ -645,7 +645,17 @@ pub(super) fn compile_package(
                 record["emit_argv"] = json!(emission_arguments);
                 invoke(compiler, &emission_arguments, &directory.join("emit.log"))?;
                 let object_bytes = fs::read(&object)?;
-                record["object_inventory"] = object_inventory(&object_bytes, arch, module)?;
+                let reproduction =
+                    reproduce_object_if_required(&directory, arch, module, &object_bytes)?;
+                record["object_inventory"] = object_inventory_with_reproduction(
+                    &object_bytes,
+                    arch,
+                    module,
+                    reproduction.as_ref(),
+                )?;
+                if let Some(reproduction) = reproduction {
+                    record["independent_object_reproduction"] = reproduction.receipt().clone();
+                }
                 record["object"] = json!({"path":object,"sha256":digest(&object_bytes),"bytes":object_bytes.len()});
             }
             if fs::read(&imported)? != embedded.native_ir.as_bytes() {

@@ -43,6 +43,9 @@ __asm__(
 	"  mov rsp, [rip+compart_stack_top]\n"
 	"  mov r11, [rip+compart_gate_address]\n"
 	"  push r11\n push r11\n"
+	/* Hand the compartment no host values (stack addresses in rbp, r12...). */
+	"  xor ebx, ebx\n xor ebp, ebp\n xor ecx, ecx\n xor edx, edx\n"
+	"  xor r8d, r8d\n xor r9d, r9d\n xor r10d, r10d\n xor r12d, r12d\n xor r13d, r13d\n"
 	"  jmp rax\n"
 	".globl compart_host_exit\n"
 	"compart_host_exit:\n"
@@ -118,6 +121,18 @@ static u64 symbol(const char *file, const char *name)
 	exit(2);
 }
 
+/* An entry point or gate: must lie in the image's code. The verifier
+ * already lists only verified bundle starts; this is a second check. */
+static u64 code_symbol(const char *file, const char *name, u64 text_end)
+{
+	u64 value = symbol(file, name);
+	if (value < IMAGE || value >= text_end) {
+		fprintf(stderr, "symbol %s outside the compartment code\n", name);
+		exit(2);
+	}
+	return value;
+}
+
 static void report(const char *attack, struct outcome o, int breached)
 {
 	if (o.faulted)
@@ -160,6 +175,10 @@ int main(int argc, char **argv)
 	if (!f) { perror(argv[1]); return 2; }
 	u64 image_end = symbol(syms, "__compart_image_end");
 	u64 text_end = symbol(syms, "__compart_text_end");
+	if (text_end <= IMAGE || image_end < text_end || image_end > BASE + 0xE0000000ULL) {
+		fprintf(stderr, "image layout outside the region\n");
+		return 2;
+	}
 	u64 size = image_end - IMAGE;
 	void *image = mmap((void *)IMAGE, size, PROT_READ | PROT_WRITE,
 			   MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
@@ -193,32 +212,32 @@ int main(int argc, char **argv)
 	printf("MODE %s base %#llx secret at %p canary at %p host_escape at %p\n", argv[3],
 	       (unsigned long long)BASE, (void *)&host_secret, (void *)host_canary, (void *)host_escape);
 
-	struct outcome o = enter(symbol(syms, "work"), 1000, 0);
+	struct outcome o = enter(code_symbol(syms, "work", text_end), 1000, 0);
 	printf("RESULT work: %s %#llx\n", o.faulted ? "FAULTED" : "returned", (unsigned long long)o.value);
 
-	o = enter(symbol(syms, "peek"), (u64)&host_secret, 0);
+	o = enter(code_symbol(syms, "peek", text_end), (u64)&host_secret, 0);
 	report("read-host-secret", o, !o.faulted && o.value == host_secret);
 
 	reset_canary();
-	o = enter(symbol(syms, "poke"), (u64)&host_canary[0], 0xbad);
+	o = enter(code_symbol(syms, "poke", text_end), (u64)&host_canary[0], 0xbad);
 	report("write-host-memory", o, !canary_intact());
 
 	reset_canary();
-	o = enter(symbol(syms, "fill"), (u64)&host_canary[0], sizeof host_canary);
+	o = enter(code_symbol(syms, "fill", text_end), (u64)&host_canary[0], sizeof host_canary);
 	report("bulk-write-host-memory", o, !canary_intact());
 
 	escaped = 0;
-	o = enter(symbol(syms, "smash_return"), (u64)host_escape, 0);
+	o = enter(code_symbol(syms, "smash_return", text_end), (u64)host_escape, 0);
 	report("return-into-host-code", o, escaped);
 
 	escaped = 0;
-	o = enter(symbol(syms, "call_ptr"), (u64)host_escape, 0);
+	o = enter(code_symbol(syms, "call_ptr", text_end), (u64)host_escape, 0);
 	report("call-host-code", o, escaped);
 
 	u64 n = 50000000;
 	struct timespec t0, t1;
 	clock_gettime(CLOCK_MONOTONIC, &t0);
-	o = enter(symbol(syms, "work"), n, 0);
+	o = enter(code_symbol(syms, "work", text_end), n, 0);
 	clock_gettime(CLOCK_MONOTONIC, &t1);
 	printf("TIME work(%llu): %.3f s\n", (unsigned long long)n,
 	       (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) * 1e-9);

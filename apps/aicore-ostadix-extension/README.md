@@ -9,9 +9,13 @@ settings `ostadix_asoss_smart_reply_experiment` and
 `ostadix_asi_autofill_experiment`, respectively, to equal `enabled-v1`, in addition
 to the existing activation and compatibility gates.
 
-This is an explicitly activated libxposed API 102 experiment for the
-exact installed AS.OSS/AICore versions documented in
-`audits/pixel-ai-20260915/OSTADIX-AICORE-INTEGRATION.md`.
+This is an explicitly activated libxposed API 102 experiment. Exact admitted
+firmware, package versions, APK hashes and signers are listed together in
+[`ExtensionGate.java`](app/src/main/java/org/ostadix/aicore/extension/ExtensionGate.java).
+The CP3A.261005.005 profile adds Google 17.80.14 (301844507) and AICore
+26.11.12.4 RC04 (563233); it does not admit the separate ASI/AS.OSS experiments.
+The earlier CP2A profiles remain available. Historical AS.OSS/AICore findings
+are in `audits/pixel-ai-20260915/OSTADIX-AICORE-INTEGRATION.md`.
 
 It is not a supported Google plug-in. Its static scope contains the four exact
 hosts used by the experiment: `com.google.android.as.oss` for the AICore result
@@ -105,6 +109,52 @@ Build after the Android terminal artifacts exist:
 ```bash
 ./apps/aicore-ostadix-extension/build.sh
 ```
+
+The current AICore profile preserves the stock Supplier-only loader's enabled
+lazy-loading default (protobuf field 7). Legacy profiles retain their exact
+earlier configuration bytes. This matches the native loader contract; memory
+capacity with other resident models must still be checked on the device.
+
+The two owned NPU models now reserve residency through the existing pinned
+loopback host before Nano initializes native state. AICore has no network
+permission: an Android identity-sharing broadcast relays only the two fixed
+residency operations through the exact reviewed Google package. The receiver
+checks the framework-provided AICore UID/package and APK identity on a bounded
+worker; correlated Binder replies have a deadline and never authorize allocation
+after a lost reply. These owned broadcasts request foreground-priority,
+non-deferred delivery when the target app is cached; they open no UI. The Google
+relay holds a `goAsync()` result for at most eight seconds, including queueing,
+identity checks and HTTPS; an independent timer finishes it even if the worker
+or reply blocks and queues transport cancellation separately. This changes no global freezer
+or power setting. A separate 64-hex bearer in Google's private
+`files/ostadix-nano-residency.json` authorizes only
+`/nano_residency`; it cannot execute MCP source. That file contains `port`,
+`certificate_sha256`, and `token`. The host's private configuration has an
+optional `nano_residency` object with its matching dedicated `token`, fixed
+private NPU `helper_state` directory, and installed AICore `expected_uid`.
+The existing same-UID Unix socket remains private to Termux. AICore holds no
+residency bearer and needs no additional network permission. See
+[the provisioning recipe](../../docs/android-nano-residency-setup.md) for a
+read-only check and explicit private configuration installation.
+
+A durable helper reservation includes request, PID, start ticks, boot ID, and
+an opaque lease. Native cleanup must complete before explicit release. The
+host can recover an abandoned reservation only through the root-owned,
+read-only `ostadix-process-identity` checker, which proves that exact process
+has exited. Timeout, socket loss, inspection failure, and supervisor restart
+do not prove cleanup and retain the reservation. The helper stays enabled
+while idle and queues work during a reservation. Nano also requires 4 GiB
+`MemAvailable` while holding the reservation, before native allocation; this
+conservative device/profile limit follows the measured 3,124,104 KiB peak
+demand and leaves the existing 512 MiB watchdog unchanged. Other applications
+can still allocate memory, so admission is not a universal capacity guarantee.
+
+The build runs nine JVM regression suites, including identity mismatches,
+loader configuration, residency admission, and plain-input exclusions. The test sources also contain Android ART probes for
+the exact installed Google/AICore reflection contracts and stock coroutine
+cancellation behavior. These probes do not dispatch assistant requests or load
+a model; native generation and the full assistant route need separate device
+checks with the original model assets available.
 
 The build does not install the APK or alter Vector configuration. The local ASI
 provider 12 path is proven on-device through the caller's framework callback;

@@ -1,0 +1,188 @@
+{
+  "schema": "ostadix.android-kernel-candidate-static-validation/v1",
+  "scope": "Exact original Android common source plus built-in Ostadix LSM; hosted build and static retained-module evidence only",
+  "date_utc": "2026-12-09",
+  "candidate_source_revision": "b0d4972ae341f126fb25f17d66cb24de3b353646",
+  "kernel_source_revision": "91d825611104e75e1a9e0e0f6b25580eddb68828",
+  "kernel_release": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+  "build": {
+    "status": "success",
+    "run_url": "https://github.com/lostadi/OSTADIX/actions/runs/48312052551",
+    "artifact_id": 16289099376,
+    "archive_sha256": "4a32dde3b1c1c3c330d2a94ce5b5f2e51ad1a3bbbc1d244c006ccf594068c06c",
+    "artifacts": {
+      "Image": {
+        "sha256": "7aaa02a9321c28a3f3228e4b83e8999162558c44585a6f6b1cafedf1f2ad8c74",
+        "bytes": 36866560
+      },
+      "candidate.config": {
+        "sha256": "f0dfad3e117a6c8d226fa083ee7d1fb16321aef415dc3c84665645adf01513d7",
+        "bytes": 211840
+      },
+      "Module.symvers": {
+        "sha256": "55a277c7eaf83e8ede5aef36f0ec94c215e58e6b7f40252e42569f5739e39a9a",
+        "bytes": 591664
+      },
+      "System.map": {
+        "sha256": "ae6bf34796be62077a9d7a8ac0fa6fec543fd80df16b5f1f8b876866eb485a9a",
+        "bytes": 4797456
+      },
+      "modules.builtin": {
+        "sha256": "032afb1f4f4c5c70fe88258ed02d0f2e2a2495bdb5741fec6392b0bc5576f60d",
+        "bytes": 21384
+      },
+      "modules.builtin.modinfo": {
+        "sha256": "17d3d81f5de2d809a1709490ec80bcaf6d267bdf274e585b0f097c4dc1eeda51",
+        "bytes": 142686
+      },
+      "abi_symbollist.raw": {
+        "sha256": "30b86b969325e6b9224531111f928c2ba3508889ca566586395564b978c7aa37",
+        "bytes": 229904
+      },
+      "vmlinux": {
+        "sha256": "29674a79147ac939a8d070c6d05920803b4c456276198f54262b99b89cb2cc14",
+        "bytes": 178305480
+      },
+      "candidate-vermagic.json": {
+        "sha256": "7b7ce7c425b3c19de62e1392e797190e534276984526a5f3aa9c1af9aa69a80a",
+        "bytes": 246
+      }
+    },
+    "config_changes": {
+      "CONFIG_SYSTEM_TRUSTED_KEYS": {
+        "before": "\"\"",
+        "after": "\"certs/ostadix-gki-public.pem\""
+      },
+      "CONFIG_LSM": {
+        "before": "\"landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,apparmor,bpf\"",
+        "after": "\"landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,apparmor,bpf,ostadix\""
+      },
+      "CONFIG_SECURITY_OSTADIX": {
+        "before": "n",
+        "after": "y"
+      }
+    }
+  },
+  "original_module_inventory": {
+    "selected_page_size": 4096,
+    "module_count": 394,
+    "loaded_module_count": 382,
+    "loaded_modules_absent": [],
+    "ramdisk_selected": 203,
+    "alternative_16k_retained_excluded": 375,
+    "comparison_passed": false,
+    "symbol_version_checks": 23415,
+    "failure_count": 258,
+    "failure_reasons": {
+      "missing export": 6,
+      "missing module_layout version": 1,
+      "undefined symbol has no captured version": 251
+    },
+    "failed_modules": {
+      "google_gem_test": 6,
+      "kernelsu": 252
+    },
+    "crc_namespace_vermagic_mismatches": 0,
+    "kunit_test": {
+      "module": "google_gem_test",
+      "module_sha256": "374201157e5126a711df19b161eeb82cd1aa61db0930ff33ed4b4eeccd0760d2",
+      "loaded": false,
+      "original_vendor_blocklist_entry": "blocklist google_gem_test.ko",
+      "original_vendor_load_command": "modprobe|vendor -b *",
+      "missing_original_provider": "kunit",
+      "unresolved_exports": [
+        "__kunit_abort",
+        "__kunit_do_failed_assertion",
+        "kunit_binary_assert_format",
+        "kunit_binary_str_assert_format",
+        "kunit_kmalloc_array",
+        "kunit_ptr_not_err_assert_format"
+      ],
+      "waived": false
+    },
+    "kernelsu": {
+      "module_sha256": "ad2e05a12e30ae2a0c5029228e268675e509c8230c7b08c65f6108012ce6e843",
+      "unversioned_imports": 251,
+      "module_layout_version_present": false,
+      "ordered_import_name_groups_preserved": true,
+      "dynamic_lookup_inventory_complete": false,
+      "waived": false
+    }
+  },
+  "btf": {
+    "strict_comparison_passed": false,
+    "diagnostic_original_rcu_graphs_preserved": 244,
+    "candidate_rcu_graph_count": 245,
+    "extra_rcu_target": "ostadix_policy",
+    "extra_rcu_target_bytes": 160,
+    "diagnostic_waives_strict_count_failure": false
+  },
+  "symbol_names": {
+    "strict_comparison_passed": false,
+    "changed_keys": [
+      "__CortexA53843419_FFFFFFC081012004",
+      "_copy_from_user"
+    ],
+    "failure_groups": 4,
+    "body_or_cfi_equivalence_established": false
+  },
+  "implementation_review": {
+    "boot_parser_tests": {
+      "total_kernel_suite": 37,
+      "new_parser_controls": 8,
+      "passed": true
+    },
+    "independent_diagnostic_review": "kernel_options independently decoded BTF and rebuilt symbol groups; root independently reviewed boot parser and ran all 37 tests"
+  },
+  "retained_evidence": [
+    {
+      "file": "candidate-ci-4/build.json",
+      "sha256": "70cfd61372714006c5e6569bc9511822965b53d673b5bb6c8995047f9d3f9c0d"
+    },
+    {
+      "file": "candidate-ci-4/config-diff.json",
+      "sha256": "f16e9b8e904606bfff97747d1bc2d92b8603f8075d1337b5af22e42cd442af82"
+    },
+    {
+      "file": "candidate-ci-4/btf-comparison.json",
+      "sha256": "ed185f678c04700d64c005b1132e620e74ecf44de045953bea425e278ad440d9"
+    },
+    {
+      "file": "candidate-ci-4/btf-rcu-addition-review.json",
+      "sha256": "e6702cc2708d200f209f3e18bb9779dfe6e925b6b433635c45d468651f68b437"
+    },
+    {
+      "file": "candidate-ci-4/symbol-comparison.json",
+      "sha256": "b55be4861e730a88a5f9023ecd51d9d006c107104f318c786349cc146ba65646"
+    },
+    {
+      "file": "candidate-ci-4/sukisu-required-symbols.json",
+      "sha256": "f77ed76599fefebe3697089cacf065d874dd5bc2e669cc18418f4e88ccc3a16e"
+    },
+    {
+      "file": "candidate-ci-4/independent-diagnostics-review.json",
+      "sha256": "661af215f7b074c1d31aa17b37862f56573bce23e3bd91df67d466c506d67e8d"
+    },
+    {
+      "file": "boot-provider-audit/portable-inventory-2.json",
+      "sha256": "e3a7df975284b77a2f7ee4f7168ee88475beb3ca09e459cb9833d31b16c54e1d"
+    },
+    {
+      "file": "boot-provider-audit/portable-comparison-2.json",
+      "sha256": "f4eb85c3024c7cfb21b83d1e94abaeedf18262e42f405526852463639667f4cc"
+    },
+    {
+      "file": "boot-provider-audit/final-review.json",
+      "sha256": "c755ae77f1267bb63f41a4e0d6e6ca8cc279590a4292462192faf1d001506ddd"
+    },
+    {
+      "file": "boot-provider-audit/root-portable-review.json",
+      "sha256": "87338d0927809d52b4415cf76cbace8ffcfb30daa111381586c07b835879fda8"
+    }
+  ],
+  "private_device_backups_included": false,
+  "runtime_abi_qualified": false,
+  "device_boot_qualified": false,
+  "recovery_qualified": false,
+  "device_partition_writes_performed": false
+}

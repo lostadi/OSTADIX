@@ -13,12 +13,173 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import select
 import signal
 import ssl
+import socket
+import struct
 import subprocess
 import threading
 import time
+
+
+class ResidencyBroker:
+    """Serialize the two owned NPU paths without widening the private Unix socket.
+
+    Reservations survive host/helper restarts. Time, disconnects and failed
+    process inspection never authorize release; only cleanup or proven death do.
+    """
+    CHECKER = '/data/adb/ostadix/kernel/ostadix-process-identity'
+    UUID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}')
+
+    def __init__(self, config):
+        if (not isinstance(config, dict) or set(config) != {'token', 'helper_state', 'expected_uid'}
+                or not isinstance(config['token'], str)
+                or not re.fullmatch(r'[0-9a-f]{64}', config['token'])
+                or type(config['expected_uid']) is not int or not 1 <= config['expected_uid'] <= 4294967295):
+            raise ValueError('invalid Nano residency host configuration')
+        self.state = Path(config['helper_state'])
+        metadata = self.state.stat()
+        if (not self.state.is_absolute() or not self.state.is_dir()
+                or metadata.st_uid != os.getuid() or metadata.st_mode & 0o077):
+            raise ValueError('Nano helper state must be private and owned by this account')
+        self.token = config['token']
+        self.uid = config['expected_uid']
+        self.lock = threading.RLock()
+
+    def helper(self, command, **parameters):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(10)
+            connection.connect(str(self.state / 'control.sock'))
+            _, uid, _ = struct.unpack('3i', connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            if uid != os.getuid():
+                raise RuntimeError('Nano helper peer identity mismatch')
+            connection.sendall(json.dumps(dict(command=command, **parameters)).encode() + b'\n')
+            with connection.makefile('rb') as incoming:
+                frame = incoming.readline(16385)
+            if len(frame) > 16384 or not frame.endswith(b'\n'):
+                raise RuntimeError('invalid Nano helper response')
+            response = json.loads(frame)
+            if not isinstance(response, dict) or response.get('ok') is not True:
+                raise RuntimeError('Nano helper rejected residency request')
+            return response['result']
+
+    @classmethod
+    def owner(cls, value, require_boot=False):
+        if (not isinstance(value, dict)
+                or not isinstance(value.get('request_id'), str)
+                or not re.fullmatch(r'[A-Za-z0-9._:-]{1,80}', value['request_id'])
+                or type(value.get('pid')) is not int or not 1 <= value['pid'] <= 2147483647
+                or not isinstance(value.get('start_ticks'), str)
+                or not re.fullmatch(r'[1-9][0-9]{0,19}', value['start_ticks'])
+                or int(value['start_ticks']) > 18446744073709551615):
+            raise ValueError('invalid Nano residency owner')
+        if require_boot and (not isinstance(value.get('boot_id'), str)
+                             or not cls.UUID.fullmatch(value['boot_id'])):
+            raise ValueError('invalid Nano residency boot identity')
+
+    def identity(self, owner):
+        self.owner(owner, require_boot='boot_id' in owner)
+        # Fixed root-owned executable and validated decimal/UUID arguments only.
+        arguments = [str(owner['pid']), owner['start_ticks'], str(self.uid)]
+        if 'boot_id' in owner:
+            arguments.append(owner['boot_id'])
+        command = self.CHECKER + ' ' + ' '.join(arguments)
+        try:
+            result = subprocess.run(['/system/bin/su', '0', '-c', command],
+                                    capture_output=True, timeout=5, check=False)
+            if result.returncode != 0 or len(result.stdout) > 4096:
+                return None
+            record = json.loads(result.stdout)
+            if (not isinstance(record, dict) or set(record) != {'state', 'reason', 'pid', 'uid',
+                    'start_ticks', 'boot_id', 'expected_uid', 'expected_start_ticks'}
+                    or record.get('state') not in ('alive', 'dead')
+                    or type(record.get('pid')) is not int or record['pid'] != owner['pid']
+                    or (record.get('uid') is not None and (type(record['uid']) is not int
+                        or not 0 <= record['uid'] <= 4294967295))
+                    or (record.get('start_ticks') is not None and (type(record['start_ticks']) is not int
+                        or not 1 <= record['start_ticks'] <= 18446744073709551615))
+                    or type(record.get('expected_uid')) is not int or record['expected_uid'] != self.uid
+                    or type(record.get('expected_start_ticks')) is not int
+                    or record['expected_start_ticks'] != int(owner['start_ticks'])
+                    or not isinstance(record.get('reason'), str)
+                    or not isinstance(record.get('boot_id'), str)
+                    or not self.UUID.fullmatch(record['boot_id'])):
+                return None
+            reasons = {'alive': {'identity_matches'}, 'dead': {'different_boot', 'different_start_ticks',
+                                                             'matched_process_exited', 'pid_absent'}}
+            if record['reason'] not in reasons[record['state']]:
+                return None
+            if record['state'] == 'dead':
+                reason = record['reason']
+                if (reason == 'different_boot' and ('boot_id' not in owner or record['boot_id'] == owner['boot_id']
+                            or record['uid'] is not None or record['start_ticks'] is not None)
+                        or reason != 'different_boot' and 'boot_id' in owner and record['boot_id'] != owner['boot_id']
+                        or reason == 'different_start_ticks' and (record['start_ticks'] is None
+                            or record['start_ticks'] == int(owner['start_ticks']) or record['uid'] is not None)
+                        or reason == 'pid_absent' and (record['uid'] is not None or record['start_ticks'] is not None)
+                        or reason == 'matched_process_exited' and (record['uid'] != self.uid
+                            or record['start_ticks'] != int(owner['start_ticks']))):
+                    return None
+            if record['state'] == 'alive' and (record.get('uid') != self.uid
+                    or str(record.get('start_ticks')) != owner['start_ticks']
+                    or ('boot_id' in owner and record['boot_id'] != owner['boot_id'])):
+                return None
+            return record
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None
+
+    def recover(self):
+        with self.lock:
+            reservation = self.helper('external_reservation')
+            if reservation is None:
+                return
+            self.owner(reservation, require_boot=True)
+            lease = reservation.get('lease')
+            if not isinstance(lease, str) or not re.fullmatch(r'[0-9a-f]{32}', lease):
+                raise RuntimeError('invalid persisted Nano reservation')
+            state = self.identity(reservation)
+            if state is not None and state['state'] == 'dead':
+                self.helper('release_external', lease=lease)
+                log('nano_residency_dead_owner_released', pid=reservation['pid'])
+
+    def request(self, body):
+        if not isinstance(body, dict):
+            raise ValueError('residency request must be an object')
+        with self.lock:
+            if body.get('operation') == 'acquire':
+                if set(body) != {'operation', 'request_id', 'pid', 'start_ticks'}:
+                    raise ValueError('invalid residency acquire fields')
+                self.owner(body)
+                self.recover()
+                state = self.identity(body)
+                if state is None or state['state'] != 'alive':
+                    raise RuntimeError('Nano process identity is not proven alive; not dispatched')
+                result = self.helper('reserve_external', request_id=body['request_id'],
+                                     pid=body['pid'], start_ticks=body['start_ticks'], boot_id=state['boot_id'])
+                if (not isinstance(result, dict) or not isinstance(result.get('lease'), str)
+                        or not re.fullmatch(r'[0-9a-f]{32}', result['lease'])
+                        or result.get('residency') != 'idle'):
+                    raise RuntimeError('Nano reservation was not confirmed; not dispatched')
+                return result
+            if body.get('operation') == 'release':
+                if (set(body) != {'operation', 'lease', 'cleanup_complete'}
+                        or body['cleanup_complete'] is not True
+                        or not isinstance(body['lease'], str)
+                        or not re.fullmatch(r'[0-9a-f]{32}', body['lease'])):
+                    raise ValueError('invalid residency cleanup confirmation')
+                return self.helper('release_external', lease=body['lease'])
+            raise ValueError('unknown residency operation')
+
+    def monitor(self):
+        while True:
+            try:
+                self.recover()
+            except Exception:
+                # Unavailable helper/checker never means the owner has exited.
+                pass
+            time.sleep(5)
 
 
 def log(event, **fields):
@@ -133,6 +294,25 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         config = self.server.config
+        if self.path == '/nano_residency':
+            broker = getattr(self.server, 'residency', None)
+            if broker is None or not hmac.compare_digest(
+                    self.headers.get('Authorization', ''), 'Bearer ' + broker.token):
+                self.respond(403, dict(error='unauthorized'))
+                return
+            try:
+                self.connection.settimeout(5)
+                length = int(self.headers.get('Content-Length', '-1'))
+                if not 1 <= length <= 1024:
+                    raise ValueError('residency request exceeds transport limit')
+                body = json.loads(self.rfile.read(length))
+                result = broker.request(body)
+                self.respond(200, dict(ok=True, result=result))
+            except ValueError:
+                self.respond(400, dict(error='invalid residency request; not dispatched'))
+            except Exception:
+                self.respond(503, dict(error='residency unavailable; no native dispatch authorized'))
+            return
         if self.path != '/o_execute' or not hmac.compare_digest(
                 self.headers.get('Authorization', ''), 'Bearer ' + config['token']):
             self.respond(403, dict(error='unauthorized'))
@@ -265,7 +445,13 @@ def main():
     server.socket = tls.wrap_socket(server.socket, server_side=True)
     server.config = config
     server.slots = threading.BoundedSemaphore(4)
-    log('host_ready', uid=os.getuid(), port=config['port'], tool='o_execute')
+    server.residency = ResidencyBroker(config['nano_residency']) if 'nano_residency' in config else None
+    if server.residency is not None:
+        if hmac.compare_digest(server.residency.token, config['token']):
+            raise SystemExit('Nano residency must have its own credential')
+        threading.Thread(target=server.residency.monitor, name='nano-residency-recovery', daemon=True).start()
+    log('host_ready', uid=os.getuid(), port=config['port'], tool='o_execute',
+        nano_residency=server.residency is not None)
     server.serve_forever()
 
 

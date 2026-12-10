@@ -1,0 +1,687 @@
+{
+  "schema": "ostadix.glibc-make-context-validation/v1",
+  "status": "bounded implementation and original-rule replay passed",
+  "baseline_commit": "028e56862eb81205a7ee84fe15eee66dc014f6dc",
+  "implementation": {
+    "schema": "ostadix.glibc-context-extension-review-point/v1",
+    "scope": "Declared exporter context expansion and original-rule replay; no configured dependency/action/unit inventory or lowering qualification.",
+    "source_files": [
+      {
+        "path": "repository/tools/ocore-runtime/gnu-providers/export_glibc_make_graph.py",
+        "bytes": 27756,
+        "sha256": "cc2472f3a9eb1aab1619f9448a2488dc513c7b3a9420a6e327516ec2db3ba0d4"
+      },
+      {
+        "path": "repository/tools/ocore-runtime/gnu-providers/test_export_glibc_make_graph.py",
+        "bytes": 28708,
+        "sha256": "5a33236335cdf770dd4eecca70fba3d7f386b2f2524117dad1882601f556574d"
+      }
+    ],
+    "tests": {
+      "log": {
+        "path": "evidence/hosted-gnu-2/context-extension/all-provider-tests-4.log",
+        "bytes": 7724,
+        "sha256": "67740b79381172dbfb8e2148911d7fa3320326457c292e864ae521d250068bc4"
+      },
+      "test_ids": [
+        "test_diagnostics_changed_between_discovery_and_bound_reject (test_export_glibc_make_graph.DiagnosticTests.test_diagnostics_changed_between_discovery_and_bound_reject)",
+        "test_origin_mutation_after_parse_identity_rejects (test_export_glibc_make_graph.DiagnosticTests.test_origin_mutation_after_parse_identity_rejects)",
+        "test_real_make_assignment_cannot_spoof_duplicate_rule_origin (test_export_glibc_make_graph.DiagnosticTests.test_real_make_assignment_cannot_spoof_duplicate_rule_origin)",
+        "test_real_make_duplicate_target_is_bound (test_export_glibc_make_graph.DiagnosticTests.test_real_make_duplicate_target_is_bound)",
+        "test_real_make_extra_warning_is_not_waived (test_export_glibc_make_graph.DiagnosticTests.test_real_make_extra_warning_is_not_waived)",
+        "test_real_make_paired_warnings_do_not_hide_missing_required_include (test_export_glibc_make_graph.DiagnosticTests.test_real_make_paired_warnings_do_not_hide_missing_required_include)",
+        "test_real_make_repeated_overrides_retain_order_origins_and_raw_bytes (test_export_glibc_make_graph.DiagnosticTests.test_real_make_repeated_overrides_retain_order_origins_and_raw_bytes)",
+        "test_real_make_warning_function_cannot_spoof_duplicate_rule_origin (test_export_glibc_make_graph.DiagnosticTests.test_real_make_warning_function_cannot_spoof_duplicate_rule_origin)",
+        "test_real_make_warning_function_cannot_spoof_paired_recipe_origins (test_export_glibc_make_graph.DiagnosticTests.test_real_make_warning_function_cannot_spoof_paired_recipe_origins)",
+        "test_source_mutation_during_discovery_rejects_even_with_same_fields (test_export_glibc_make_graph.DiagnosticTests.test_source_mutation_during_discovery_rejects_even_with_same_fields)",
+        "test_unpaired_mismatched_reversed_and_malformed_pairs_reject (test_export_glibc_make_graph.DiagnosticTests.test_unpaired_mismatched_reversed_and_malformed_pairs_reject)",
+        "test_unparsed_out_of_range_zero_and_non_recipe_origins_reject (test_export_glibc_make_graph.DiagnosticTests.test_unparsed_out_of_range_zero_and_non_recipe_origins_reject)",
+        "test_absent_optional_include_is_recorded_without_running_its_recipe (test_export_glibc_make_graph.GraphTests.test_absent_optional_include_is_recorded_without_running_its_recipe)",
+        "test_duplicate_subdirectory_fails (test_export_glibc_make_graph.GraphTests.test_duplicate_subdirectory_fails)",
+        "test_makefile_mutation_between_bound_rows_is_rejected (test_export_glibc_make_graph.GraphTests.test_makefile_mutation_between_bound_rows_is_rejected)",
+        "test_missing_required_include_fails_without_running_its_remake (test_export_glibc_make_graph.GraphTests.test_missing_required_include_fails_without_running_its_remake)",
+        "test_relative_output_retains_every_subdirectory_without_running_recipes (test_export_glibc_make_graph.GraphTests.test_relative_output_retains_every_subdirectory_without_running_recipes)",
+        "test_subdirectory_named_root_cannot_collide_with_root_context (test_export_glibc_make_graph.GraphTests.test_subdirectory_named_root_cannot_collide_with_root_context)",
+        "test_added_removed_or_reordered_context_between_passes_is_refused (test_export_glibc_make_graph.RtldTests.test_added_removed_or_reordered_context_between_passes_is_refused)",
+        "test_changed_recursive_command_is_refused (test_export_glibc_make_graph.RtldTests.test_changed_recursive_command_is_refused)",
+        "test_child_cannot_discard_required_repeated_modules (test_export_glibc_make_graph.RtldTests.test_child_cannot_discard_required_repeated_modules)",
+        "test_child_membership_is_dynamic_not_a_fixed_directory_list (test_export_glibc_make_graph.RtldTests.test_child_membership_is_dynamic_not_a_fixed_directory_list)",
+        "test_child_outside_ordinary_inventory_is_refused (test_export_glibc_make_graph.RtldTests.test_child_outside_ordinary_inventory_is_refused)",
+        "test_child_shared_profile_cannot_conflict_with_driver (test_export_glibc_make_graph.RtldTests.test_child_shared_profile_cannot_conflict_with_driver)",
+        "test_duplicate_child_directory_is_refused_without_losing_object_duplicates (test_export_glibc_make_graph.RtldTests.test_duplicate_child_directory_is_refused_without_losing_object_duplicates)",
+        "test_dynamic_contexts_preserve_repeated_members_original_command_and_order (test_export_glibc_make_graph.RtldTests.test_dynamic_contexts_preserve_repeated_members_original_command_and_order)",
+        "test_external_source_override_is_explicitly_unsupported (test_export_glibc_make_graph.RtldTests.test_external_source_override_is_explicitly_unsupported)",
+        "test_library_variants_and_root_classes_use_make_filters_and_profile (test_export_glibc_make_graph.RtldTests.test_library_variants_and_root_classes_use_make_filters_and_profile)",
+        "test_missing_generated_driver_input_does_not_run_a_generator (test_export_glibc_make_graph.RtldTests.test_missing_generated_driver_input_does_not_run_a_generator)",
+        "test_missing_rtld_child_include_is_not_hidden_by_stop (test_export_glibc_make_graph.RtldTests.test_missing_rtld_child_include_is_not_hidden_by_stop)",
+        "test_recursive_executable_accepts_canonical_alias_but_not_another_make_basename (test_export_glibc_make_graph.RtldTests.test_recursive_executable_accepts_canonical_alias_but_not_another_make_basename)",
+        "test_recursive_executable_must_match_selected_make_even_with_identical_tail (test_export_glibc_make_graph.RtldTests.test_recursive_executable_must_match_selected_make_even_with_identical_tail)",
+        "test_recursive_make_path_entries_resolve_from_driver_cwd (test_export_glibc_make_graph.RtldTests.test_recursive_make_path_entries_resolve_from_driver_cwd)",
+        "test_root_cannot_suppress_an_enabled_subdirectory_shared_profile (test_export_glibc_make_graph.RtldTests.test_root_cannot_suppress_an_enabled_subdirectory_shared_profile)",
+        "test_rtld_driver_does_not_accept_a_new_default_goal (test_export_glibc_make_graph.RtldTests.test_rtld_driver_does_not_accept_a_new_default_goal)",
+        "test_unknown_driver_callsite_is_refused (test_export_glibc_make_graph.RtldTests.test_unknown_driver_callsite_is_refused)",
+        "test_unknown_shared_profile_is_not_treated_as_disabled (test_export_glibc_make_graph.RtldTests.test_unknown_shared_profile_is_not_treated_as_disabled)",
+        "test_artifact_filename_cannot_escape_output (test_run_capture.PortableCaptureTests.test_artifact_filename_cannot_escape_output)",
+        "test_cached_artifact_byte_mismatch_is_rejected (test_run_capture.PortableCaptureTests.test_cached_artifact_byte_mismatch_is_rejected)",
+        "test_copy_reserves_disk_before_writing (test_run_capture.PortableCaptureTests.test_copy_reserves_disk_before_writing)",
+        "test_disk_interruption_stays_failure_when_child_exits_zero (test_run_capture.PortableCaptureTests.test_disk_interruption_stays_failure_when_child_exits_zero)",
+        "test_failure_receipt_rejects_helper_changed_during_command (test_run_capture.PortableCaptureTests.test_failure_receipt_rejects_helper_changed_during_command)",
+        "test_oversized_download_is_bounded_and_retained_as_partial (test_run_capture.PortableCaptureTests.test_oversized_download_is_bounded_and_retained_as_partial)",
+        "test_plan_pins_original_providers_without_claiming_closure (test_run_capture.PortableCaptureTests.test_plan_pins_original_providers_without_claiming_closure)",
+        "test_portable_header_manifest_is_independent_of_staging_root (test_run_capture.PortableCaptureTests.test_portable_header_manifest_is_independent_of_staging_root)",
+        "test_truncated_download_is_not_admitted (test_run_capture.PortableCaptureTests.test_truncated_download_is_not_admitted)"
+      ],
+      "executed": 46,
+      "skipped": 0,
+      "passed": 46
+    },
+    "original_rule_replay": {
+      "path": "evidence/hosted-gnu-2/context-extension/original-rule-replay-4.json",
+      "bytes": 21683,
+      "sha256": "f8cb26b0c41d3fc676ae1f7ddaf09161cb1fe558fe8728e53c542bdc3ec53ccc"
+    },
+    "replay_script": {
+      "path": "evidence/hosted-gnu-2/context-extension/replay-4.py",
+      "bytes": 8267,
+      "sha256": "04ab78914561607ed7701fc4449b03d416193e6031daeeab3dd3c103604f3ca0"
+    },
+    "replay_log": {
+      "path": "evidence/hosted-gnu-2/context-extension/original-rule-replay-4.log",
+      "bytes": 199,
+      "sha256": "5b1947e59c652d24aa8ea529ecae0207a55b7d768544bef8b01bf0e61aff5e54"
+    },
+    "counts": {
+      "ordinary_subdirectories": 51,
+      "declared_contexts": 69,
+      "rtld_children": 16,
+      "ordered_rtld_member_occurrences": 125,
+      "distinct_rtld_targets": 86
+    },
+    "historical_published_receipt_unchanged": {
+      "path": "repository/tools/ocore-runtime/gnu-providers/make-diagnostics.validation.json",
+      "bytes": 13457,
+      "sha256": "df2d85056092ed009b4d757d7079d3a22e619e7b861c33895206060a1973ce5f"
+    },
+    "source_or_paused_build_mutations": false,
+    "graph_schema": "ostadix.glibc-expanded-make-graph/v2",
+    "retained_previous_attempts": [
+      "portable-tests-1.log",
+      "all-provider-tests-1.log",
+      "original-rule-replay.json",
+      "original-rule-fixture",
+      "original-rule-replay-2.json",
+      "original-rule-fixture-2",
+      "all-provider-tests-2.log",
+      "freeze-1",
+      "original-rule-replay-3.json",
+      "original-rule-fixture-3",
+      "all-provider-tests-3.log",
+      "freeze-2"
+    ],
+    "full_original_configured_graph_replayed": false,
+    "unit_inventory_complete": false,
+    "dependency_graph_complete": false,
+    "action_graph_complete": false,
+    "assembly_lowering_qualified": false,
+    "independent_review_pending": false,
+    "supersedes_review_point": {
+      "path": "evidence/hosted-gnu-2/context-extension/review-point-2.json",
+      "bytes": 11074,
+      "sha256": "0c946d8bda9d8f39fd1ba189b4836fd6a77e7391cd3a418f5b944daf00461e93"
+    },
+    "review_corrections": [
+      "Original recursive executable resolves in driver cwd/PATH and must match the selected canonical executable and full hash; no basename-only waiver. Wrappers preserve their argv[0] so GNU Make naturally retains their selected identity.",
+      "Every recursive child build-shared profile must equal the driver profile.",
+      "Bare recursive executable lookup resolves every PATH entry, including empty and relative entries, from source/elf instead of the Python caller cwd. Both shadowing cases reject; corresponding canonical symlink aliases pass."
+    ]
+  },
+  "original_rule_replay": {
+    "schema": "ostadix.glibc-original-rule-context-replay/v1",
+    "scope": "Unchanged selected original rtld/extra-lib/iterator rules plus actual hosted generated librtld.mk, evaluated in authored support scaffolding; not the full original configured source/build graph.",
+    "helper": {
+      "path": "repository/tools/ocore-runtime/gnu-providers/export_glibc_make_graph.py",
+      "bytes": 27756,
+      "sha256": "cc2472f3a9eb1aab1619f9448a2488dc513c7b3a9420a6e327516ec2db3ba0d4"
+    },
+    "replay": {
+      "path": "evidence/hosted-gnu-2/context-extension/replay-4.py",
+      "bytes": 8267,
+      "sha256": "04ab78914561607ed7701fc4449b03d416193e6031daeeab3dd3c103604f3ca0"
+    },
+    "source_manifest": {
+      "path": "evidence/hosted-gnu-2/selected/0011-selected-tree-manifest.json",
+      "bytes": 4763037,
+      "sha256": "b1303347cb9b578dae5e8abe0f8bfd0d67f309fd5ac6a061446ca53afa7ebe27"
+    },
+    "graph_input_manifest": {
+      "path": "evidence/hosted-gnu-2/diagnostic/graph-input-manifest.json",
+      "bytes": 28566,
+      "sha256": "7b02a777104d93ffee217a022e403f85f19768316a60bf449ba353e3109f94ac"
+    },
+    "retained_root_stdout": {
+      "path": "evidence/hosted-gnu-2/diagnostic/graph-inputs/make-graph/discovery-root.stdout",
+      "bytes": 9774,
+      "sha256": "6d0e362574b5439eed4c54bb053ec61ef32a6e48e5f1cbfa99ff5cb3a7b7a0b2"
+    },
+    "original_build_log": {
+      "path": "evidence/hosted-gnu-2/selected/0003-build-1.log",
+      "bytes": 12997346,
+      "sha256": "6058b446b58681e09583e91bfc8da4c219b20ce49d461b254a429059c2164a38"
+    },
+    "original_sources": [
+      {
+        "source": {
+          "path": "evidence/glibc-olangc-backport-2/capture/source-origin/source/elf/rtld-Rules",
+          "bytes": 5209,
+          "sha256": "94b2608418a96e6d7ddc76fc0d0570667202494c2e213ca15efd98d1f171f592"
+        },
+        "selected_tree_entry": {
+          "path": "elf/rtld-Rules",
+          "mode": 420,
+          "kind": "file",
+          "bytes": 5209,
+          "sha256": "94b2608418a96e6d7ddc76fc0d0570667202494c2e213ca15efd98d1f171f592"
+        },
+        "copy": {
+          "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/elf/rtld-Rules",
+          "bytes": 5209,
+          "sha256": "94b2608418a96e6d7ddc76fc0d0570667202494c2e213ca15efd98d1f171f592"
+        }
+      },
+      {
+        "source": {
+          "path": "evidence/glibc-olangc-backport-2/capture/source-origin/source/extra-lib.mk",
+          "bytes": 3937,
+          "sha256": "de70c07a9acd029acf5abbd87c5b075559aafeaf2df3b911af3d8439217abcf2"
+        },
+        "selected_tree_entry": {
+          "path": "extra-lib.mk",
+          "mode": 420,
+          "kind": "file",
+          "bytes": 3937,
+          "sha256": "de70c07a9acd029acf5abbd87c5b075559aafeaf2df3b911af3d8439217abcf2"
+        },
+        "copy": {
+          "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/extra-lib.mk",
+          "bytes": 3937,
+          "sha256": "de70c07a9acd029acf5abbd87c5b075559aafeaf2df3b911af3d8439217abcf2"
+        }
+      },
+      {
+        "source": {
+          "path": "evidence/glibc-olangc-backport-2/capture/source-origin/source/o-iterator.mk",
+          "bytes": 358,
+          "sha256": "9d9d564594bb007da114545b3c9a027223abfbb1dfd202f51c00c938c106eb14"
+        },
+        "selected_tree_entry": {
+          "path": "o-iterator.mk",
+          "mode": 420,
+          "kind": "file",
+          "bytes": 358,
+          "sha256": "9d9d564594bb007da114545b3c9a027223abfbb1dfd202f51c00c938c106eb14"
+        },
+        "copy": {
+          "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/o-iterator.mk",
+          "bytes": 358,
+          "sha256": "9d9d564594bb007da114545b3c9a027223abfbb1dfd202f51c00c938c106eb14"
+        }
+      },
+      {
+        "source": {
+          "path": "evidence/glibc-olangc-backport-2/capture/source-origin/source/libof-iterator.mk",
+          "bytes": 291,
+          "sha256": "6cfe1bff7ef06ba6dfc8f33ee31f8d0cbd54f191f22a63f0ac2547d0be38188e"
+        },
+        "selected_tree_entry": {
+          "path": "libof-iterator.mk",
+          "mode": 420,
+          "kind": "file",
+          "bytes": 291,
+          "sha256": "6cfe1bff7ef06ba6dfc8f33ee31f8d0cbd54f191f22a63f0ac2547d0be38188e"
+        },
+        "copy": {
+          "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/libof-iterator.mk",
+          "bytes": 291,
+          "sha256": "6cfe1bff7ef06ba6dfc8f33ee31f8d0cbd54f191f22a63f0ac2547d0be38188e"
+        }
+      },
+      {
+        "source": {
+          "path": "evidence/glibc-olangc-backport-2/capture/source-origin/source/elf/Makefile",
+          "bytes": 118760,
+          "sha256": "fdd85948ec281c73837f0407aa615867dad7f0a01d74895ecad2d40bf256a93e"
+        },
+        "selected_tree_entry": {
+          "path": "elf/Makefile",
+          "mode": 420,
+          "kind": "file",
+          "bytes": 118760,
+          "sha256": "fdd85948ec281c73837f0407aa615867dad7f0a01d74895ecad2d40bf256a93e"
+        },
+        "selected_lines": [
+          1533,
+          1534
+        ],
+        "verbatim_callsite": "$(objpfx)rtld-libc.a: $(objpfx)librtld.mk FORCE\n\t$(MAKE) -f $< -f rtld-Rules\n"
+      }
+    ],
+    "generated_input": {
+      "retained": {
+        "path": "evidence/hosted-gnu-2/diagnostic/graph-inputs/build/elf/librtld.mk",
+        "bytes": 3345,
+        "sha256": "906932f0c9d15b48917b616d59c67d6b2bf5d433c9cbb04a5c073528c2fe108b"
+      },
+      "archive_member": {
+        "member": "gnu-provider-evidence/run/glibc-owned/build/elf/librtld.mk",
+        "file": "graph-inputs/build/elf/librtld.mk",
+        "bytes": 3345,
+        "sha256": "906932f0c9d15b48917b616d59c67d6b2bf5d433c9cbb04a5c073528c2fe108b"
+      }
+    },
+    "scaffolding": [
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/Makeconfig",
+        "bytes": 275,
+        "sha256": "a8b3f0a6e4e01a92aa83c8f9cfafe89f07280d0872e08c612d13138e95171d9f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/Makefile",
+        "bytes": 390,
+        "sha256": "a1564f6b751d2133d980d0a1e621fa4d1b233ec7a8875556796503851e51ab7f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/argp/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/assert/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/catgets/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/conform/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/csu/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/ctype/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/debug/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/dirent/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/dlfcn/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/elf/Makefile",
+        "bytes": 123,
+        "sha256": "31b9af46881b2804609aed951e3ddfeba7690b4cd3b17d079d9c93960af1396d"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/gmon/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/gnulib/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/hesiod/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/iconv/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/iconvdata/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/inet/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/intl/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/io/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/libio/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/locale/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/localedata/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/login/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/malloc/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/manual/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/math/Makefile",
+        "bytes": 535,
+        "sha256": "0da66f92a4ef523e163d1bc2f38494db7a4ae0060b01c15f8b370aa88e7c163c"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/mathvec/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/misc/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/nis/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/nptl/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/nptl_db/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/nscd/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/nss/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/po/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/posix/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/resolv/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/resource/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/rt/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/setjmp/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/signal/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/socket/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/stdio-common/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/stdlib/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/string/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/sunrpc/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/support/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/sysvipc/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/termios/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/time/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/timezone/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/wcsmbs/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/source/wctype/Makefile",
+        "bytes": 46,
+        "sha256": "73cb7cf66406e4591e57f17ecdb778648b5139295d96e78851b74a7d1cce2f1f"
+      }
+    ],
+    "graph": {
+      "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/graph/graph.json",
+      "bytes": 1108329,
+      "sha256": "3b328df02494c712c28a986029f1b08cbfb99041192eed8b71069dd1f45b73da"
+    },
+    "original_argv_evidence": {
+      "path": "evidence/hosted-gnu-2/context-extension/original-rule-fixture-4/actual-recursive-commands.json",
+      "bytes": 26927,
+      "sha256": "0c5a80a1835514485019f9dc0cd3b6d348170505aec7e91ffbed0ecec808f0de"
+    },
+    "ordinary_subdirectories": 51,
+    "declared_contexts": 69,
+    "rtld_children": 16,
+    "ordered_rtld_member_occurrences": 125,
+    "distinct_rtld_targets": 86,
+    "original_extra_lib_object_oracle_passed": true,
+    "original_recursive_argv_match": true,
+    "no_target_recipe_executed": true,
+    "full_original_configured_graph_replayed": false,
+    "unit_inventory_complete": false,
+    "action_graph_complete": false,
+    "assembly_lowering_qualified": false
+  },
+  "independent_review": {
+    "schema": "ostadix.glibc-context-independent-review/v1",
+    "passed": true,
+    "scope": "Independent root review of implementation, real GNU Make controls and retained original-rule replay; no full configured graph or semantic qualification.",
+    "reviewer": "root, separate from implementing provider_closure agent",
+    "script": {
+      "path": "evidence/hosted-gnu-2/context-extension/publish-reviewed.py",
+      "bytes": 7252,
+      "sha256": "31a67a878347aaff4d6fcc866af35c8d003c116d750ef9d5c54e839b8bddf551"
+    },
+    "checked_distinct_file_pins": 358,
+    "frozen_review_point": {
+      "path": "evidence/hosted-gnu-2/context-extension/review-point-3.json",
+      "bytes": 11583,
+      "sha256": "aaaf669bd65973de32347c88fa3a37d75c795914df19b6b8a2709ce58b0e4dd2"
+    },
+    "original_replay": {
+      "path": "evidence/hosted-gnu-2/context-extension/original-rule-replay-4.json",
+      "bytes": 21683,
+      "sha256": "f8cb26b0c41d3fc676ae1f7ddaf09161cb1fe558fe8728e53c542bdc3ec53ccc"
+    },
+    "root_controls": {
+      "path": "evidence/hosted-gnu-2/context-extension/root-review-3/result.json",
+      "bytes": 1866,
+      "sha256": "57e764629f78e76dea247bc6dbc6ab17aab68d82e8cb09c7c3fa842e4e819075"
+    },
+    "generated_input_members_independently_parsed": 125,
+    "actual_native_log_lines_rechecked": 34,
+    "all_three_root_regressions_reject": true,
+    "review_findings": [
+      "Bind the recursive executable, not only its argv tail.",
+      "Resolve relative and empty PATH entries in the original driver cwd.",
+      "Reject a child build-shared profile conflicting with its driver."
+    ],
+    "historical_review_results": [
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/root-review-1/result.json",
+        "bytes": 3413,
+        "sha256": "d7e0d306ecdbd90e096d56bad327d9c58d2d8a1f549120c49d024df8f0e17ed9"
+      },
+      {
+        "path": "evidence/hosted-gnu-2/context-extension/root-review-2/result.json",
+        "bytes": 2703,
+        "sha256": "af3102f2c71cb9f370e53e5fc43fe98b99fa307ab0af8385ddd91a801b2a9ffa"
+      }
+    ],
+    "formal_proof": false
+  },
+  "independent_root_controls": {
+    "scope": "Independent root controls for frozen declared Make contexts; no complete build or lowering claim",
+    "source_pins": [
+      {
+        "path": "repository/tools/ocore-runtime/gnu-providers/test_export_glibc_make_graph.py",
+        "bytes": 28708,
+        "sha256": "5a33236335cdf770dd4eecca70fba3d7f386b2f2524117dad1882601f556574d"
+      },
+      {
+        "path": "repository/tools/ocore-runtime/gnu-providers/export_glibc_make_graph.py",
+        "bytes": 27756,
+        "sha256": "cc2472f3a9eb1aab1619f9448a2488dc513c7b3a9420a6e327516ec2db3ba0d4"
+      }
+    ],
+    "sources_unchanged": true,
+    "tests": {
+      "argv": [
+        "python3",
+        "-m",
+        "unittest",
+        "-v",
+        "test_export_glibc_make_graph",
+        "test_run_capture"
+      ],
+      "exit_code": 0,
+      "elapsed_seconds": 7.899731022000196,
+      "log": {
+        "path": "evidence/hosted-gnu-2/context-extension/root-review-3/tests.log",
+        "bytes": 7724,
+        "sha256": "e72e8f97c2c3ab2b50b086b4261509d7a6f3e9b9d8e9095930801db0855a88e6"
+      }
+    },
+    "probes": [
+      {
+        "name": "changed_recursive_executable",
+        "rejected": true,
+        "error": "original rtld recursive executable is not the selected pinned make: alpha"
+      },
+      {
+        "name": "conflicting_child_profile",
+        "rejected": true,
+        "error": "rtld child has a conflicting build-shared profile"
+      },
+      {
+        "name": "relative_path_impostor",
+        "rejected": true,
+        "error": "original rtld recursive executable is not the selected pinned make: alpha"
+      }
+    ],
+    "script": {
+      "path": "evidence/hosted-gnu-2/context-extension/root-review-3.py",
+      "bytes": 3455,
+      "sha256": "52c2c082f8a38c6be22b3f40dbf625b8fc262b977348e8f0315df99891b163cf"
+    }
+  },
+  "limitations": [
+    "The replay uses unchanged original rtld/extra-lib rules and actual hosted generated input with authored support Makefiles.",
+    "The full original configured graph was not replayed by this checkpoint.",
+    "Dependency/action/unit inventories, generated assembly and complete provider closure remain unfinished.",
+    "Parse-time shell effects remain outside an admitted source/build closure."
+  ],
+  "full_original_configured_graph_replayed": false,
+  "dependency_graph_complete": false,
+  "action_graph_complete": false,
+  "unit_inventory_complete": false,
+  "assembly_lowering_qualified": false,
+  "full_glibc_qualified": false,
+  "formal_proof": false
+}

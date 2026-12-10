@@ -1,0 +1,1090 @@
+{
+  "schema": "ostadix.native-link-input-names-validation/v1",
+  "date": "2026-12-09",
+  "base_commit": "a30bd1a8ff81bdfdbc9a2db4aeeac3262e4da97d",
+  "scope": "Bounded original Make/Git/Clang input discovery, replay and ordered positional input evidence; not provider or runtime qualification",
+  "source_inputs": {
+    "scripts/ocore_runtime_capture.py": {
+      "bytes": 403227,
+      "sha256": "69309fd55d5b674f1bc9610ad26dcab679777dc74b8cb9cbe42bb8d4a18810b7"
+    },
+    "scripts/ocore_producer_registry.json": {
+      "bytes": 1875,
+      "sha256": "210d674f30c31c02de4e13fa22553e7a02e50b4f3642b193ff4a271e7cc6db48"
+    },
+    "tools/ocore-runtime/libc/build_inventory.py": {
+      "bytes": 19498,
+      "sha256": "1b0eaa95d878cb1557c0add52f773801d8cc3f4bac80fcafe4f5cd9effa2d7c1"
+    },
+    "tools/ocore-runtime/libc/test_inventory_recipe_worker_contract.py": {
+      "bytes": 4945,
+      "sha256": "0c7bd188e85129083a2ffce3b9efd5a724c4d5db60a2978ca2cf5be882253376"
+    },
+    "tests/test_ocore_runtime_capture_assembly_action.py": {
+      "bytes": 37982,
+      "sha256": "33eef9c33210c85c2fa1ddf3812fdbd2755f46f80962884249cbe659094eb435"
+    },
+    "tests/test_ocore_original_archive_origin.py": {
+      "bytes": 23152,
+      "sha256": "9692cc6504192033c7f75edfffc5ad94f2078fed9767a0eeeb9bac6235db9849"
+    },
+    "tests/test_ocore_original_archive_pax_comments.py": {
+      "bytes": 14151,
+      "sha256": "1dd3f826e5ead941380380f53b78471c7a60111f012c168f9e8d156dd43c874e"
+    },
+    "tests/test_ocore_debian_source_origin.py": {
+      "bytes": 28414,
+      "sha256": "5017db5d80da65f25f845edb20bd5d9896f243ec4ad00008c894214e70bb3798"
+    },
+    ".github/workflows/ci.yml": {
+      "bytes": 133018,
+      "sha256": "e5b2363ef5136137db7f8f36d32e3b475e38d8e4bf724dd73f62c0d6e03b02ed"
+    },
+    "tests/test_ocore_runtime_capture_link_input_names.py": {
+      "bytes": 18783,
+      "sha256": "1f45bc9355beb0beb7507da1e6cc1430c12226d75960af3d5112c7186d42e769"
+    },
+    "tools/ocore-runtime/README.md": {
+      "bytes": 27995,
+      "sha256": "bfd7bf1a5a62848c10d388ddd745e00d4cc795e90103ca65eeca6e14837bb630"
+    },
+    "tools/ocore-runtime/libc/aarch64.static.recipe.json": {
+      "bytes": 5977,
+      "sha256": "dd04d44ed16089618027cc4ca9f124a6df63fed9d3d3073c810c41e5e298c400"
+    },
+    "tools/ocore-runtime/libc/riscv64.static.recipe.json": {
+      "bytes": 6122,
+      "sha256": "c3a0c5aaa3ecd35830fd13d53ce0aa8da45cd24516b44c0dc046ba75709d212e"
+    },
+    "tools/ocore-runtime/libc/x86_64.static.recipe.json": {
+      "bytes": 5971,
+      "sha256": "644f52831a8fe7040ee8d43dd3aaa4110e37074a51b7680e946368ca7014fc69"
+    },
+    "tools/ocore-runtime/test_capture.py": {
+      "bytes": 54080,
+      "sha256": "d327e56b29e8caf6843cf0496939a6515ba6a8b97c0abeb0cf22fa8112865c9a"
+    },
+    "tests/test_ocore_runtime_capture_stdin.py": {
+      "bytes": 9821,
+      "sha256": "15a89afc54a4fe4006b53acf93dadc2c9f92739493be13bed9d0bf322a9458a9"
+    },
+    "tests/test_ocore_runtime_capture_ownership.py": {
+      "bytes": 22997,
+      "sha256": "2149f540002aecf61e85c241a972bfa64915e58276e4e646a7b7cfc02d705985"
+    },
+    "tests/test_ocore_held_mixed_capture_verifier.py": {
+      "bytes": 20175,
+      "sha256": "c8332501f31152ffa347cd0511500e9591d2eb0dd2835187dc241bdcbde45fe6"
+    },
+    "tests/test_ocore_identity_assembly_capture.py": {
+      "bytes": 15797,
+      "sha256": "1ca5716ed377f8b84678b01ae69a3721b6d85993a7b3df4ffc32d9cb6a1676e2"
+    },
+    "tests/test_ocore_runtime_capture_output_audit.py": {
+      "bytes": 8241,
+      "sha256": "b40e3d9b09eef93b7976a2b00f2204fa29515a16d8c4c7e61b902f38b352f894"
+    },
+    "tools/ocore-runtime/libc/test_build_inventory.py": {
+      "bytes": 7039,
+      "sha256": "e509f9c5bce511584cf4b41a6e73edb9b8eb5bc9332cd52ab603edfd43ac186f"
+    },
+    "tools/ocore-runtime/libc/test_inventory_worker_identity.py": {
+      "bytes": 2605,
+      "sha256": "a6a0220fca8b6d1bc68e7a31948d8a2f927471c1977ab54a7869cb542eb955a8"
+    }
+  },
+  "before": {
+    "diagnosis": {
+      "bytes": 19419,
+      "sha256": "20bd0387b8272aae33a4929cbad0da8974ecde02631f53844f6e71ba592f49db"
+    },
+    "worker": {
+      "bytes": 401265,
+      "sha256": "035c953a7ea2da9202e3bef63113ac4bb0a40ba41741defe04fde1a89049d106"
+    },
+    "cases": [
+      {
+        "name": "legacy_mixed",
+        "input_name": "selected.o",
+        "capture_complete": true,
+        "capture_status": 0,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 75692,
+          "sha256": "270ca3c4f1a69c325b3521b37e7ff62f44a6c6326279e849ddd8a0a5fe46145a"
+        }
+      },
+      {
+        "name": "os_mixed",
+        "input_name": "selected.os",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 71228,
+          "sha256": "a202905b98e9c56ff9771a1da4724235929a1dd65d9838f360c09f0e8d7324b1"
+        }
+      },
+      {
+        "name": "os_permissive",
+        "input_name": "selected.os",
+        "capture_complete": true,
+        "capture_status": 0,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 73247,
+          "sha256": "c171cf5dc568b38e12bbf690cbfe5a718bbb2a3ce94fe84a0f72b059d74f5cb0"
+        }
+      },
+      {
+        "name": "oS_mixed",
+        "input_name": "selected.oS",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 71228,
+          "sha256": "af1288f61ef88878e2726c2d1846ab1f46614e93f4a98578ae45a323e8dff849"
+        }
+      },
+      {
+        "name": "extensionless_mixed",
+        "input_name": "selected",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 72114,
+          "sha256": "c1f99693e517660a60edf69ab6c082c5eacd04d160045b5f7f3b55ab908b0223"
+        }
+      },
+      {
+        "name": "archive_legacy",
+        "input_name": "selected.a",
+        "capture_complete": true,
+        "capture_status": 0,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 92484,
+          "sha256": "1df5f6350f3babbc5bc84b1a43bed7e6e839fd9f1c4331e66bddf60f1956d4f8"
+        }
+      },
+      {
+        "name": "archive_nonstandard",
+        "input_name": "selected-archive",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 89453,
+          "sha256": "d5601e846ae9363e4b236299926373d1e480236224e4a2943b0ae493208d7c08"
+        }
+      },
+      {
+        "name": "os_pure_link",
+        "input_name": "selected.os",
+        "capture_complete": true,
+        "capture_status": 0,
+        "native_reference_status": 0,
+        "native_values": [
+          42,
+          42
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 76250,
+          "sha256": "9d12d959bd780c38cc1b726e7dd83d7a6ef36df4edc9a14af5817e990ae5a276"
+        }
+      },
+      {
+        "name": "dso_versioned",
+        "input_name": "libprovider.so.1",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          "42",
+          "42"
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 98164,
+          "sha256": "e45f69bdaf051c45acb430cc1e0033f6dcc03fe9a084722edf81db99268c9d7c"
+        }
+      },
+      {
+        "name": "bitcode_bc",
+        "input_name": "selected.bc",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          "42",
+          "42"
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 71000,
+          "sha256": "b4640933410ca3d4fd3248b618cb9e41a9903831d594b733094fee51dfa1b9a6"
+        }
+      },
+      {
+        "name": "bitcode_ll",
+        "input_name": "selected.ll",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          "42",
+          "42"
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 70870,
+          "sha256": "324530cefa99a3ca26bc63a554d1ad655b7142470bdc056a20034aa99137c13d"
+        }
+      },
+      {
+        "name": "bitcode_o",
+        "input_name": "selected.o",
+        "capture_complete": true,
+        "capture_status": 0,
+        "native_reference_status": 0,
+        "native_values": [
+          "42",
+          "42"
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 72434,
+          "sha256": "f54c8d6e4da6763db808cdef6d5f4a837ecfc230307b2c71217da24cb5c61541"
+        }
+      },
+      {
+        "name": "bitcode_extensionless",
+        "input_name": "selected-bitcode",
+        "capture_complete": false,
+        "capture_status": 1,
+        "native_reference_status": 0,
+        "native_values": [
+          "42",
+          "42"
+        ],
+        "native_result_bytes_identical": true,
+        "report_pin": {
+          "bytes": 69745,
+          "sha256": "b54b737b2d4cecf965526cfc80a202286a3ad2201a9fbd08974cc5f944cb235f"
+        }
+      }
+    ],
+    "findings": [
+      "Nonstandard ELF/archive input names caused replay failures or omission from explicit positional input records.",
+      "Native linker provider traces and snapshots already retained those selected inputs; this evidence does not establish a missing traced provider.",
+      "Identical LLVM bitcode can be a frontend or linker input depending on filename/language selection; bitcode recognition is not expanded here."
+    ]
+  },
+  "after": {
+    "actual_original_fixtures": [
+      {
+        "name": "test_actual_bc_frontend_input_retains_mixed_replay_refusal-tb0v8w5g",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_bc_frontend_input_retains_mixed_replay_refusal-tb0v8w5g/capture/report.json",
+          "bytes": 79217,
+          "sha256": "5a44df43c3a647883245c87d615d55f5d38c8c8aa016eb60c69e5fccc3dbaa52"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_bc_frontend_input_retains_mixed_replay_refusal-tb0v8w5g/recipe.json",
+          "bytes": 1253,
+          "sha256": "086ec9eef5ed239bb4f39af6a90d7e019e91682f2ea83f098c5c1dac06747b34"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_bc_frontend_input_retains_mixed_replay_refusal-tb0v8w5g/source/Makefile",
+          "bytes": 189,
+          "sha256": "3b0e244571e50d989ee9e4f3448c63e61e9aceeba1415b3b8b51fd09903bb8b1"
+        },
+        "capture_complete": false,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 1,
+        "issues": [
+          "invocation f6d8fb5f1aa14687a71568add226679b: LLVM replay failed for evidence/current-regressions/frozen-fixtures/test_actual_bc_frontend_input_retains_mixed_replay_refusal-tb0v8w5g/source/main.c: exit 1",
+          "required unit incomplete: main (main.c)"
+        ],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_bc_frontend_input_retains_mixed_replay_refusal-tb0v8w5g/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_bc_frontend_input_retains_mixed_replay_refusal-tb0v8w5g/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_extensionless_object_replays_and_is_recorded-bew_mc0d",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_object_replays_and_is_recorded-bew_mc0d/capture/report.json",
+          "bytes": 87033,
+          "sha256": "ac38e078e8e4fce7523adff6477e247068b08e21503204ce73deb2fb1f6065ab"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_object_replays_and_is_recorded-bew_mc0d/recipe.json",
+          "bytes": 1247,
+          "sha256": "5222c1c1ea9081030ba38c7b08db0d853c1759c3c9096c240b877f7208fb1a4d"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_object_replays_and_is_recorded-bew_mc0d/source/Makefile",
+          "bytes": 198,
+          "sha256": "114aff9dbf62d4c2c2d7213edbbe1f347d26de63ac2bbbda5979c63dbd289bde"
+        },
+        "capture_complete": true,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 0,
+        "issues": [],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_object_replays_and_is_recorded-bew_mc0d/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_object_replays_and_is_recorded-bew_mc0d/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_extensionless_shared_library_replays_and_is_recorded-j207ynze",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_shared_library_replays_and_is_recorded-j207ynze/capture/report.json",
+          "bytes": 115869,
+          "sha256": "6c372ec8a16c07608286d8f25f87b0192779f517dd0677df33a039cc808363f8"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_shared_library_replays_and_is_recorded-j207ynze/recipe.json",
+          "bytes": 1271,
+          "sha256": "00e54241fa7c2499ed2c04e91debf1324fb655d49ca15518f148cf7a96b215d0"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_shared_library_replays_and_is_recorded-j207ynze/source/Makefile",
+          "bytes": 277,
+          "sha256": "f7d9c1559108d2f30612d0a363760889c813d04ff6f1a653b4fa3dd0d83fcfe8"
+        },
+        "capture_complete": true,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 0,
+        "issues": [],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_shared_library_replays_and_is_recorded-j207ynze/reference/result.so",
+          "bytes": 2752,
+          "sha256": "1da09f37b0dc610e7b7cf09c23c72a7124c1dd481e8ea160623267906b7abd65"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_extensionless_shared_library_replays_and_is_recorded-j207ynze/build/result.so",
+          "bytes": 2752,
+          "sha256": "1da09f37b0dc610e7b7cf09c23c72a7124c1dd481e8ea160623267906b7abd65"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_ll_frontend_input_retains_mixed_replay_refusal-0b7l188x",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_ll_frontend_input_retains_mixed_replay_refusal-0b7l188x/capture/report.json",
+          "bytes": 79088,
+          "sha256": "2981a97db569c6899d7eacb2e05d9e89a3dc1b72e6cf7243744b42505ebed2e3"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_ll_frontend_input_retains_mixed_replay_refusal-0b7l188x/recipe.json",
+          "bytes": 1253,
+          "sha256": "77be09ab4adbf7b23d0e03d7cc59a2e6eec0796697e4276456de485826133762"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_ll_frontend_input_retains_mixed_replay_refusal-0b7l188x/source/Makefile",
+          "bytes": 189,
+          "sha256": "f678275ee0e27ae2a7f2b56597cce3908f4c66e81f61ce4c0933bc31192c791d"
+        },
+        "capture_complete": false,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 1,
+        "issues": [
+          "invocation 392409aefd274afea9a32aafc15079cc: LLVM replay failed for evidence/current-regressions/frozen-fixtures/test_actual_ll_frontend_input_retains_mixed_replay_refusal-0b7l188x/source/main.c: exit 1",
+          "required unit incomplete: main (main.c)"
+        ],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_ll_frontend_input_retains_mixed_replay_refusal-0b7l188x/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_ll_frontend_input_retains_mixed_replay_refusal-0b7l188x/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_map_and_interpreter_option_operands_are_not_positional_inputs-o5gos39g",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_map_and_interpreter_option_operands_are_not_positional_inputs-o5gos39g/capture/report.json",
+          "bytes": 92194,
+          "sha256": "73a6a71626ee4fa821f614b512f8a7fe9346910db67ecbfa603b1acbb9d5d85e"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_map_and_interpreter_option_operands_are_not_positional_inputs-o5gos39g/recipe.json",
+          "bytes": 1298,
+          "sha256": "d4f9746ec6c5ddc797079bbd7adfa7cb1bb8af663bf6f0d066371898cd8a6e1e"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_map_and_interpreter_option_operands_are_not_positional_inputs-o5gos39g/source/Makefile",
+          "bytes": 282,
+          "sha256": "04b1f35611e7ee2732dad3e46859731e159c50257e33486e5eeed83759795a3b"
+        },
+        "capture_complete": true,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 0,
+        "issues": [],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_map_and_interpreter_option_operands_are_not_positional_inputs-o5gos39g/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_map_and_interpreter_option_operands_are_not_positional_inputs-o5gos39g/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_native_failure_status_is_preserved-604pfd0i",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_native_failure_status_is_preserved-604pfd0i/capture/report.json",
+          "bytes": 51330,
+          "sha256": "ee1e3848f92511ef47d3f6c95b46254d079f772fae1ecb61a9426b1cebc57ec8"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_native_failure_status_is_preserved-604pfd0i/recipe.json",
+          "bytes": 1217,
+          "sha256": "df061a12beea3444a7f39a5048f81d6ff062ec3592457a82373559f7ca7f9139"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_native_failure_status_is_preserved-604pfd0i/source/Makefile",
+          "bytes": 253,
+          "sha256": "126e516e0be3837eba891036f6670fcf5ea2d7230c1ae4ca8da2281ab0e2c20c"
+        },
+        "capture_complete": false,
+        "original_native_exit_code": 2,
+        "capture_process_returncode": 1,
+        "issues": [
+          "native output audit: unclassifiable ELF output: evidence/current-regressions/frozen-fixtures/test_actual_native_failure_status_is_preserved-604pfd0i/build/invalid-object",
+          "required build did not complete successfully",
+          "required build output missing: result.so",
+          "required unit incomplete: main (main.c)"
+        ],
+        "native_failure_diagnostic_preserved": true
+      },
+      {
+        "name": "test_actual_oS_object_replays_and_is_recorded-tsie_9lh",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_oS_object_replays_and_is_recorded-tsie_9lh/capture/report.json",
+          "bytes": 85667,
+          "sha256": "b9178715ed93ec46be11fcca68c42a98271a95d436b24cb10fefbd63f774b0d7"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_oS_object_replays_and_is_recorded-tsie_9lh/recipe.json",
+          "bytes": 1214,
+          "sha256": "42010f5111e6fe92dcd85743f82f8b67c44db67d53a868c749dc00f3d272765b"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_oS_object_replays_and_is_recorded-tsie_9lh/source/Makefile",
+          "bytes": 204,
+          "sha256": "d7bbb0cf0f934ee95754b7e72e5e3d197a79b9c0cff313f524c3572dc15c68a7"
+        },
+        "capture_complete": true,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 0,
+        "issues": [],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_oS_object_replays_and_is_recorded-tsie_9lh/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_oS_object_replays_and_is_recorded-tsie_9lh/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_os_object_replays_and_is_recorded-ax_x4xhr",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_os_object_replays_and_is_recorded-ax_x4xhr/capture/report.json",
+          "bytes": 85667,
+          "sha256": "c1d8ad271907f5d9f53b4f8f1c410d3ffbc9f927b8b094edc6448a88f14355c9"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_os_object_replays_and_is_recorded-ax_x4xhr/recipe.json",
+          "bytes": 1214,
+          "sha256": "1751b5f9f6693f4de726ff593785ac30c0de2ad1a9276cd0bed358b432ae28c1"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_os_object_replays_and_is_recorded-ax_x4xhr/source/Makefile",
+          "bytes": 204,
+          "sha256": "f40993ace2f22f9d30f4c7088d1ed0a234ee74c6dc13e0a3a8adada4c50e3201"
+        },
+        "capture_complete": true,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 0,
+        "issues": [],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_os_object_replays_and_is_recorded-ax_x4xhr/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_os_object_replays_and_is_recorded-ax_x4xhr/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_renamed_archive_preserves_duplicate_input_order-a7nhb4td",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_renamed_archive_preserves_duplicate_input_order-a7nhb4td/capture/report.json",
+          "bytes": 112312,
+          "sha256": "e6708421c4a1981c23c42d15b05cb0e7358967f56b49518e4fc0b874fe7167d3"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_renamed_archive_preserves_duplicate_input_order-a7nhb4td/recipe.json",
+          "bytes": 1256,
+          "sha256": "a5de316492e68ce4ef6bbef7c0ffd49375b2679350193d521be0d4c2b9901a70"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_renamed_archive_preserves_duplicate_input_order-a7nhb4td/source/Makefile",
+          "bytes": 272,
+          "sha256": "94cc1234e1bed0b97bef55b38f86e45156bf6e33d102837ff38e808b10314ae9"
+        },
+        "capture_complete": true,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 0,
+        "issues": [],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_renamed_archive_preserves_duplicate_input_order-a7nhb4td/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_renamed_archive_preserves_duplicate_input_order-a7nhb4td/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_thin_archive_input_does_not_waive_unsupported_membership-zqm2202i",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_thin_archive_input_does_not_waive_unsupported_membership-zqm2202i/capture/report.json",
+          "bytes": 87504,
+          "sha256": "4b3c2cd417a5699818712a2b110c3725e5b45e46954e323ee64f38768a0eabf1"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_thin_archive_input_does_not_waive_unsupported_membership-zqm2202i/recipe.json",
+          "bytes": 1283,
+          "sha256": "bb1ef468b112256467657b69c2d0c81ba1c54018f036c42db877458a2c676075"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_thin_archive_input_does_not_waive_unsupported_membership-zqm2202i/source/Makefile",
+          "bytes": 216,
+          "sha256": "d5d310effe80921abb4505b0ff9a5f606951da8c50054c2b97a627505bc1d1f4"
+        },
+        "capture_complete": false,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 1,
+        "issues": [
+          "1 native object/archive outputs have no captured compiler invocation",
+          "invocation 6ba90e3ed02543b48d072f889e4c37e2: native linkage: archive command requires a supported ordinary archive operation"
+        ],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_thin_archive_input_does_not_waive_unsupported_membership-zqm2202i/reference/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_thin_archive_input_does_not_waive_unsupported_membership-zqm2202i/build/result.so",
+          "bytes": 2880,
+          "sha256": "1aec8d38bc656047e6200f949ad113c7bea89b94b44c90d26606cc7aa3ec00aa"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      },
+      {
+        "name": "test_actual_versioned_shared_library_replays_and_is_recorded-vykhlokl",
+        "report": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_versioned_shared_library_replays_and_is_recorded-vykhlokl/capture/report.json",
+          "bytes": 115727,
+          "sha256": "4a09211f6e41963e294433c83c42b7149f5451b59130ce246aca0319431c4d3d"
+        },
+        "recipe": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_versioned_shared_library_replays_and_is_recorded-vykhlokl/recipe.json",
+          "bytes": 1259,
+          "sha256": "82d52a88ff8867dd7dccfed75592342ef97342c5c52b6b8e33f252ca1c813311"
+        },
+        "source_makefile": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_versioned_shared_library_replays_and_is_recorded-vykhlokl/source/Makefile",
+          "bytes": 280,
+          "sha256": "cd62ba7ed538c694aa1e3ab64b0fb07e5eb3f4d314a55815e927b806f6e7edf5"
+        },
+        "capture_complete": true,
+        "original_native_exit_code": 0,
+        "capture_process_returncode": 0,
+        "issues": [],
+        "reference_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_versioned_shared_library_replays_and_is_recorded-vykhlokl/reference/result.so",
+          "bytes": 2752,
+          "sha256": "191b3986f7279130aede2669bceae9b3e10330f420e3433f02b136f87f3b1d2b"
+        },
+        "captured_output": {
+          "path": "evidence/current-regressions/frozen-fixtures/test_actual_versioned_shared_library_replays_and_is_recorded-vykhlokl/build/result.so",
+          "bytes": 2752,
+          "sha256": "191b3986f7279130aede2669bceae9b3e10330f420e3433f02b136f87f3b1d2b"
+        },
+        "native_output_bytes_equal": true,
+        "native_return_value": 42
+      }
+    ],
+    "summary": {
+      "fixtures": 11,
+      "native_successes": 10,
+      "native_failures": 1,
+      "capture_complete": 7,
+      "capture_incomplete": 4
+    },
+    "changed_definitions": [
+      "clang_replay",
+      "native_binary_link_input",
+      "observed_link_inputs"
+    ],
+    "archive_parser_ast_unchanged": true
+  },
+  "validation": {
+    "distinct_tests": 245,
+    "passed": 245,
+    "failed": 0,
+    "skipped": 0,
+    "checks": [
+      {
+        "log": "final-worker-capture51.log",
+        "bytes": 8325,
+        "sha256": "2be76fd2977e29f3f0045f6d3f2283a0076c76abb5e5ac7fc890a825d5252537",
+        "passed": 51,
+        "failed": 0,
+        "skipped": 0,
+        "test_ids": [
+          "tools.ocore-runtime.test_capture.ArgumentTests.test_actual_linker_dependency_path_escaping_retains_order",
+          "tools.ocore-runtime.test_capture.ArgumentTests.test_clang_replay_preserves_frontend_options_and_separates_linking",
+          "tools.ocore-runtime.test_capture.ArgumentTests.test_link_order_duplicates_and_state_transitions_are_preserved",
+          "tools.ocore-runtime.test_capture.ArgumentTests.test_response_file_languages_and_recursion_guard",
+          "tools.ocore-runtime.test_capture.ArgumentTests.test_rust_replay_isolated_from_original_outputs_and_incremental_cache",
+          "tools.ocore-runtime.test_capture.ArgumentTests.test_tracked_recipes_are_pinned_and_keep_full_scope",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_absolute_compiler_bypass_detected_by_native_output_audit",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_absolute_linker_bypass_preserves_host_build_and_rejects_admission",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_actual_c_and_cpp_parallel_capture_and_execution",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_actual_cpp_implicit_providers_are_recorded_without_binary_changes",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_actual_lld_trace_keeps_original_driver_selected_tool",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_actual_pch_named_object_cannot_become_link_dependency",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_actual_pch_preserves_cache_context_and_cold_runtime_ir",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_added_event_reusing_a_unit_id_cannot_take_over_its_owner",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_assembly_source_keeps_the_importer_refusal_without_an_assembly_policy",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_changed_actual_native_provider_snapshot_rejects_readmission",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_changed_build_log_cannot_be_rebound_by_rewritten_report",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_changed_frozen_worker_rejected_before_execution_and_admission",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_changed_non_lowering_evidence_invalidates_partition",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_changed_pch_and_pch_runtime_root_fail_closed",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_cold_archive_members_and_source_producers_are_retained",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_complete_inventory_can_distinguish_same_source_host_and_runtime_variants",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_embedded_stdin_worker_verifies_without_module_file",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_explicit_probe_partition_preserves_all_ir_and_cold_runtime_definitions",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_failed_partition_recheck_removes_stale_receipt",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_failed_required_compile_preserves_invocation_failure",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_frozen_worker_survives_repository_source_copy_changes",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_independent_partition_verifier_preserves_original_report_bytes",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_ir_tampering_invalidates_recomputed_report",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_journal_unit_reusing_a_carried_unit_id_is_refused",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_journal_unit_without_a_carried_representation_cannot_meet_a_requirement",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_legacy_or_mixed_worker_journal_cannot_be_admitted",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_linked_cold_runtime_unit_cannot_be_declared_host_tool",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_llvm_tool_version_mismatch_stops_before_build",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_mutually_rewritten_worker_session_report_rejected_by_trusted_digest",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_no_inventory_fails_closed_even_after_successful_execution",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_partition_receipt_cannot_overwrite_capture_journal",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_probe_without_inventory_role_fails_closed",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_rewritten_inventory_and_report_cannot_replace_original_journal_binding",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_rewritten_inventory_cannot_exclude_linked_cold_definition",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_rewritten_selected_and_required_lists_cannot_redefine_capture_partition",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_rewritten_wrapper_hash_cannot_replace_frozen_execution_path",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_runtime_archive_member_cannot_be_declared_host_tool",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_runtime_unit_cannot_also_be_excluded_as_probe",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_source_pin_and_tool_version_mismatches_emit_incomplete_report",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_successful_build_cannot_cover_missing_required_translation_unit",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_successful_native_compile_with_failed_llvm_replay_fails_closed",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_unsupported_archive_mode_preserves_upstream_result_and_fails_closed",
+          "tools.ocore-runtime.test_capture.NativeCaptureTests.test_verbose_actual_link_is_traced_without_becoming_a_query",
+          "tools.ocore-runtime.test_capture.RustBootstrapPreparationTests.test_explicit_initial_tools_and_captured_c_drivers_precede_python_bootstrap",
+          "tools.ocore-runtime.test_capture.RustWrapperTests.test_actual_rust_codegen_units_and_crate_kind_preserved"
+        ]
+      },
+      {
+        "log": "final-worker-ownership77.log",
+        "bytes": 15182,
+        "sha256": "dd4bff61a047119c6374dccbf657473bf26c85f9e2cd02fd2b9b160748675467",
+        "passed": 77,
+        "failed": 0,
+        "skipped": 0,
+        "test_ids": [
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_assembly_stdin_preserves_native_result_but_rejects_llvm_capture",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_busybox_joined_language_probe_preserves_original_command",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_cpp_response_file_and_empty_stdin",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_dash_output_does_not_consume_stdin_as_source",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_default_stdin_llvm_text_output_is_bound",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_default_stdin_object_is_bound_to_actual_output",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_driver_query_does_not_wait_for_stdin_eof",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_language_switches_do_not_silently_change_stdin_abi",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_mixed_sources_forward_native_build_but_reject_ambiguous_replay",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_native_failure_keeps_status_and_source_without_successful_ir",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_option_values_are_not_stdin_sources",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_original_bytes_macros_local_include_and_ir_replay",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_preprocessing_is_query_and_preserves_stdout",
+          "tests.test_ocore_runtime_capture_stdin.StdinCaptureTests.test_repeated_stdin_is_not_qualified_as_one_translation_unit",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_archive_symbol_table_like_prefix_does_not_hide_native_members",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_archive_update_records_retained_input_before_mutation",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_assembly_source_origin_does_not_claim_a_corresponding_llvm_replay",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_cold_retained_member_requires_its_own_observed_archive_edge",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_compiler_owned_rlib_does_not_bless_prebuilt_members_for_root_or_link_provider",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_duplicate_names_payloads_and_all_source_candidates_keep_order",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_elf_metadata_and_bundled_archive_wrappers_have_no_blanket_exemption",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_exact_source_object_and_corresponding_replay_own_every_root_member",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_future_same_hash_producer_cannot_own_earlier_archive_input",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_identity_cache_rechecks_changed_frontend_and_final_traversal",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_membership_retains_archive_hash_size_and_every_member_ordinal",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_missing_hash_size_or_source_contract_never_matches_member",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_ranlib_propagates_prior_archive_edges_without_creating_source_owners",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_renamed_member_keeps_content_producer_through_actual_input_edge",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_source_less_partial_link_output_is_not_a_source_producer",
+          "tests.test_ocore_runtime_capture_ownership.CaptureOwnershipTests.test_source_matched_replay_identity_and_success_are_mandatory",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_bool_integer_equality_cannot_substitute",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_complete_mixed_boundary_uses_genuine_completion_names",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_duplicate_nested_keys_and_nonfinite_numbers_refused",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_event_scan_error_is_not_empty_journal",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_existing_receipt_not_replaced",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_extra_event_is_membership_failure",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_extra_rebuilt_field_refused",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_genuine_make_report_declares_the_projected_source_fields",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_genuine_partition_contributing_probe_refusal_is_retained",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_genuine_partition_duplicate_ids_remain_failure",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_genuine_partition_positive_projects_unit_id_and_hashed_evidence",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_incomplete_cohort_keeps_tags_diagnostics_and_unknown_terminal",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_inventory_write_is_real_postguard_failure",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_raw_pin_length_refuses_bool_float",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_receipt_inside_journal_refused_without_write",
+          "tests.test_ocore_held_mixed_capture_verifier.HeldMixedCaptureVerifierTests.test_wrong_external_context_pin_precedes_builder",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_boolean_file_length_cannot_authorize_consumed_bytes",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_communicate_failure_never_claims_known_reap",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_constructor_entry_failure_remains_unknown",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_default_and_selected_report_versions_remain_distinct",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_default_config_and_abi_overrides_are_refused",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_directive_names_in_strings_and_comments_are_not_dependencies",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_effective_cpp_override_before_lowercase_source_is_rejected",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_include_incbin_macro_and_conditional_generators_are_refused",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_last_global_target_controls_profile_matching",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_later_language_does_not_retroactively_change_original_input",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_missing_paired_operands_are_capture_errors",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_paired_output_operand_is_not_a_language_selection",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_plain_and_explicit_assembler_language_are_positive",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_real_elf_envelope_is_positive_magic_only_is_not",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_transformed_or_multiple_inputs_are_refused",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_unknown_and_refused_representation_rows_are_retained",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_v1_cannot_accept_machine_representation",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyCaptureContractTests.test_wrong_isa_float_flags_and_section_bounds_are_refused",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyQuotedLabelAndOptionControls.test_output_operand_cannot_satisfy_default_config_guard",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyQuotedLabelAndOptionControls.test_output_operand_is_not_a_tool_override_option",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyQuotedLabelAndOptionControls.test_quoted_labels_cannot_hide_dependency_directives",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyQuotedLabelAndOptionControls.test_quoted_labels_without_dependencies_remain_supported",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyQuotedLabelAndOptionControls.test_secondary_output_and_tool_override_forms_are_refused",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyRequiredRefusalRepairTests.test_duplicate_existing_required_ids_are_retained_and_diagnosed",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyRequiredRefusalRepairTests.test_existing_required_unit_is_preserved",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyRequiredRefusalRepairTests.test_numeric_dollar_label_dependency_directives_are_inspected",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyRequiredRefusalRepairTests.test_query_raw_selection_creates_no_required_unit",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyRequiredRefusalRepairTests.test_required_known_failed_action_retains_refusal_without_consumption",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyRequiredRefusalRepairTests.test_required_missing_delivery_stays_refused_even_with_known_zero",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyRequiredRefusalRepairTests.test_required_unknown_action_does_not_use_default_exit_as_terminal",
+          "tests.test_ocore_identity_assembly_capture.IdentityAssemblyStrictRecordTypes.test_saved_native_and_selector_records_preserve_json_types"
+        ]
+      },
+      {
+        "log": "final-output4.log",
+        "bytes": 880,
+        "sha256": "7b2caacd37f415ca79f5290a927800a38239fb56e27e759fa26606ff292f158f",
+        "passed": 4,
+        "failed": 0,
+        "skipped": 0,
+        "test_ids": [
+          "tests.test_ocore_runtime_capture_output_audit.OutputAuditTests.test_actual_captured_nonstandard_object_remains_owned",
+          "tests.test_ocore_runtime_capture_output_audit.OutputAuditTests.test_actual_unwrapped_objects_bitcode_and_archives_fail_whole_capture",
+          "tests.test_ocore_runtime_capture_output_audit.OutputAuditTests.test_selector_preserves_legacy_and_refuses_unclassifiable_elf",
+          "tests.test_ocore_runtime_capture_output_audit.OutputAuditTests.test_unclassifiable_new_output_refuses_report_reconstruction"
+        ]
+      },
+      {
+        "log": "current-regressions/frozen.log",
+        "bytes": 2972,
+        "sha256": "19dfa6a833a6d0a5fda2793db3553d50718732aca5c5c456dcef8940c4be877c",
+        "passed": 14,
+        "failed": 0,
+        "skipped": 0,
+        "test_ids": [
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_bc_frontend_input_retains_mixed_replay_refusal",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_extensionless_object_replays_and_is_recorded",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_extensionless_shared_library_replays_and_is_recorded",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_ll_frontend_input_retains_mixed_replay_refusal",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_map_and_interpreter_option_operands_are_not_positional_inputs",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_native_failure_status_is_preserved",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_oS_object_replays_and_is_recorded",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_os_object_replays_and_is_recorded",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_renamed_archive_preserves_duplicate_input_order",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_thin_archive_input_does_not_waive_unsupported_membership",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_actual_versioned_shared_library_replays_and_is_recorded",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_forwarded_linker_pairs_preserve_literal_operands_and_order",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_input_bearing_linker_operands_and_bitcode_boundaries_are_retained",
+          "tests.test_ocore_runtime_capture_link_input_names.NativeLinkInputNameTests.test_probe_errors_and_compiler_option_operands_remain_non_destructive"
+        ]
+      },
+      {
+        "log": "independent/source-assembly82-rerun.log",
+        "bytes": 16805,
+        "sha256": "fbaf6ef08320bb7d80282ffadb03c0cdd3f0e0eeaa93d5578614d780088bc819",
+        "passed": 82,
+        "failed": 0,
+        "skipped": 0,
+        "test_ids": [
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_ambiguous_output_flags_never_fall_back_to_an_invented_default",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_atomic_original_object_replacement_is_observed_and_rejected",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_compile_flag_used_as_include_operand_never_selects_an_object",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_conflicting_save_temp_modes_remain_missing_not_guessed",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_constructor_exception_propagates_with_all_capture_closes",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_duplicate_default_object_names_reject_complete_selection",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_failed_original_action_does_not_consume_written_object",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_fresh_explicit_save_temps_stage_retains_exact_candidate",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_header_keeps_original_call_without_assembly_record",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_inputless_link_keeps_original_call_without_assembly_record",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_missing_explicit_save_temps_never_promotes_existing_s",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_missing_original_object_is_not_an_empty_success",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_mode_like_explicit_output_operand_is_a_filename",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_mode_like_option_operands_do_not_hide_a_real_compile",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_multiple_assembly_sources_retain_every_default_object_without_reordering",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_nonstandard_explicit_object_suffix_is_bound_by_compile_intent",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_nonzero_original_retains_status_and_diagnostic_stage",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_original_object_hardlink_is_refused_without_alias_byte_acceptance",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_original_object_retains_full_bytes_and_original_action_selector",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_original_object_symlink_is_refused_after_reached_action",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_plain_s_retains_bytes_without_claiming_include_or_consumption_closure",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_preexisting_object_overwrite_does_not_manufacture_original_authority",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_preexisting_stage_even_rewritten_is_not_attributed",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_query_keeps_original_call_without_assembly_record",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_retained_object_late_mutation_reaches_final_custody_guard",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_retained_source_mutation_reaches_actual_late_guard",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_same_inode_original_object_mutation_is_observed_and_rejected",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_source_mutation_preserves_original_zero_but_fails_custody",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_stage_symlink_refused_without_target_copy",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_stdout_object_destination_is_not_a_stage_filename",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_unknown_and_boolean_statuses_do_not_consume_written_objects",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_unknown_option_and_end_of_options_do_not_invent_compile_intent",
+          "tests.test_ocore_runtime_capture_assembly_action.CaptureOnlyControls.test_wrong_compile_mode_never_reads_a_misleading_object_name",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_boolean_false_returncode_is_unknown_not_success",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_cold_extra_source_member_and_authenticity_claim_are_not_ignored",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_complete_tar_preflight_rejects_unsafe_members_without_extracting",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_constructor_exception_never_consumes_generated_log_or_tree",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_descriptor_rejects_mixed_missing_unknown_and_boolean_fields",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_epoch_is_explicit_and_git_debian_behavior_is_preserved",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_final_publication_failure_preserves_known_extractor_terminal",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_known_nonzero_keeps_diagnostic_log_without_tree_consumption",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_legacy_git_and_debian_dispatch_remain_distinct",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_log_close_failure_is_reached_once_and_never_returns_source_context",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_prior_expected_tree_mismatch_retains_known_native_zero_without_context",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_real_dispatch_materialization_and_revalidation_preserve_selected_source",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_revalidation_rejects_boolean_exit_even_with_refreshed_exact_receipt_pin",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_revalidation_rejects_false_errors_and_incomplete_close_inventory",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_safe_internal_and_dangling_links_remain_data_not_authentication",
+          "tests.test_ocore_original_archive_origin.OriginalArchiveOriginTests.test_same_bytes_replaced_extractor_inode_is_not_accepted",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_comment_changes_digest_and_revalidation_rejects_a_changed_retained_claim",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_comment_never_permits_sparse_xattr_or_other_unknown_attributes",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_comment_never_waives_duplicate_traversal_or_special_mode_guards",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_non_utf8_surrogate_refuses_before_body_consumption",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_nonstring_effective_comments_refuse_before_body_consumption",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_nul_comment_is_explicitly_outside_the_supported_text_profile",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_retained_gnu_member_comment_is_preserved_in_complete_inventory",
+          "tests.test_ocore_original_archive_pax_comments.OriginalArchivePaxCommentTests.test_text_is_not_restricted_to_git_hex_or_an_arbitrary_size_limit",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_actual_capture_dispatch_retains_realized_tree_before_frontend_stop",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_archive_byte_mismatch_fails_before_fresh_extractor",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_boolean_input_length_is_rejected_before_tools",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_escaping_symlink_fails_before_tool",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_git_verifier_ast_and_epoch_behavior_are_preserved",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_legacy_git_actual_checkout_revision_and_dirty_guards",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_legacy_git_keeps_version_metadata_but_rejects_debian_fields_and_tags",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_make_report_missing_tag_cannot_bypass_via_clean_at_start",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_malformed_dsc_checksum_row_is_reached_after_valid_pin",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_missing_archive_row_fails_before_fresh_extractor",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_missing_or_malformed_expected_tree_digest_refuses_before_tools",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_parent_traversal_archive_member_fails_before_tool",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_postbuild_content_mode_and_membership_mutations_fail",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_primary_orig_root_symlink_is_rejected_before_prefix_stripping",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_readmission_coherent_input_record_forgery_cannot_replace_recipe_pins",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_real_quilt_materialization_matches_preheld_tree_and_rechecks",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_recorded_errors_require_actual_empty_list_after_coherent_pin_update",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_recorded_exit_requires_exact_integer_zero_after_coherent_pin_update",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_recorded_materialization_schema_is_exact_after_coherent_pin_update",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_reordered_complete_archive_rows_fail_before_fresh_extractor",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_special_archive_member_fails_before_tool",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_unknown_and_mixed_origin_tags_refuse_before_git_or_extractor",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_unsupported_source_format_is_explicit_before_fresh_extractor",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_verify_report_rechecks_tagged_source_before_reconstruction",
+          "tests.test_ocore_debian_source_origin.DebianSourceOriginTests.test_wrong_expected_tree_rejects_after_real_extraction_before_build"
+        ]
+      },
+      {
+        "log": "independent/musl17.log",
+        "bytes": 3086,
+        "sha256": "f87c6e41ba7603b54fd3782915eea6d41feda3b160aaaef0171b41a16e6680da",
+        "passed": 17,
+        "failed": 0,
+        "skipped": 0,
+        "test_ids": [
+          "test_build_inventory.SourceInventoryTests.test_configure_preserves_default_math_and_full_static_graph",
+          "test_build_inventory.SourceInventoryTests.test_duplicate_output_and_external_source_are_rejected",
+          "test_build_inventory.SourceInventoryTests.test_entire_original_graph_keeps_cold_libc_tls_math_arch_and_startup_units",
+          "test_build_inventory.SourceInventoryTests.test_expanded_graph_missing_or_duplicate_fields_is_rejected",
+          "test_build_inventory.SourceInventoryTests.test_fast_math_rejects_semantic_profile_change",
+          "test_build_inventory.SourceInventoryTests.test_include_and_output_filenames_are_not_mistaken_for_source_units",
+          "test_build_inventory.SourceInventoryTests.test_missing_and_unplanned_producers_fail_exact_full_graph",
+          "test_build_inventory.SourceInventoryTests.test_original_profile_guards_all_three_targets",
+          "test_build_inventory.SourceInventoryTests.test_rv_soft_float_or_overridden_target_cannot_relabel_lp64d",
+          "test_build_inventory.SourceInventoryTests.test_thread_tls_malloc_math_and_assembly_must_not_disappear",
+          "test_inventory_recipe_worker_contract.RecipeWorkerContractTests.test_current_and_historical_worker_set_stays_explicit",
+          "test_inventory_recipe_worker_contract.RecipeWorkerContractTests.test_every_recipe_inventory_invocation_binds_the_same_helper",
+          "test_inventory_recipe_worker_contract.RecipeWorkerContractTests.test_stale_helper_binding_stops_before_source_configuration",
+          "test_inventory_worker_identity.InventoryWorkerIdentityTests.test_current_real_worker_loads_with_its_bound_identity",
+          "test_inventory_worker_identity.InventoryWorkerIdentityTests.test_mutated_worker_is_rejected_before_execution",
+          "test_inventory_worker_identity.InventoryWorkerIdentityTests.test_self_consistent_unreviewed_worker_is_rejected_before_execution",
+          "test_inventory_worker_identity.InventoryWorkerIdentityTests.test_session_cannot_relabel_another_worker_identity"
+        ]
+      }
+    ],
+    "ci_hashes_match": true,
+    "yaml_syntax_verified_by_ruby_psych": true,
+    "all_source_input_hashes_rechecked": true,
+    "native_host": {
+      "system": "Linux",
+      "release": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+      "machine": "aarch64"
+    }
+  },
+  "independent_review": {
+    "decision": "GO for bounded input discovery/replay and explicit ordered input evidence",
+    "receipt": {
+      "bytes": 29094,
+      "sha256": "e6a66d84931b91bec53c371c0bda64263d95574932a94ba26ca20ffa38622abe"
+    },
+    "consumer_validation": {
+      "bytes": 4524,
+      "sha256": "09a90856cd3cc5b5786ca2298ebb63281bc5dd058c62f5f8e7ae6c95b1d10f8c"
+    }
+  },
+  "retained_harness_failures": [
+    {
+      "log": {
+        "path": "evidence/current-regressions/first.log",
+        "bytes": 3652,
+        "sha256": "099ae945e048c968f968eea5c2fb882c5f1b5e9110d4c458fb7c836f48f7a4c4"
+      },
+      "reason": "Expected another linker diagnostic wording; actual native error/status preserved."
+    },
+    {
+      "log": {
+        "path": "evidence/current-regressions/final.log",
+        "bytes": 3673,
+        "sha256": "0350815545efaaf3db941f64b1639fefd335bb5095dfcf3b3563ef1bb0cca228"
+      },
+      "reason": "Looked for child diagnostic on outer capture stderr; actual diagnostic correctly retained in build log."
+    },
+    {
+      "log": {
+        "bytes": 12619,
+        "sha256": "6997287b96ccbb0b98b429c34dd3fe0e7a54ca1adc2cd9c1503c018ac1b2d5e3"
+      },
+      "description": "Initial source/assembly invocation omitted the required exact dpkg-source environment. Its 57 passing tests and 25 prerequisite errors remain retained; the frozen rerun above passed all 82 with the declared extractor."
+    }
+  ],
+  "behavior": [
+    "Recognize ELF, ordinary archives and thin archives by bytes independently of filename for replay separation and ordered input evidence.",
+    "Preserve input spelling, order and duplicates, compiler paired operands, single-level linker forwarding and known output/scalar option roles.",
+    "Probe stat/read errors do not introduce an early native-command failure; unsupported formats and native error outcomes remain explicit."
+  ],
+  "remaining_requirements": [
+    "No production compiler was rebuilt for this milestone; embedded workers in existing binaries retain their earlier identities.",
+    "LLVM bitcode/IR frontend versus linker phase handling, complete linker grammar and provider dependency closure remain open.",
+    "Thin archive input recognition does not admit unsupported thin archive membership.",
+    "Native x86-64 CI62 gate was not executed on this AArch64 host.",
+    "Complete configured GNU inventories, assembly producer admission, full-unit O-core lowering, final linkage and per-ISA semantics remain open.",
+    "i686 and ARMv7 target foundations and qualification remain unmet."
+  ],
+  "runtime_complete": false,
+  "provider_closure_complete": false,
+  "production_compiler_rebuilt": false,
+  "cross_isa_qualified": false,
+  "formal_proof": false
+}

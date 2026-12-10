@@ -36,6 +36,10 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
     ("common.rs", include_str!("../ocore/common.rs")),
     ("native_abi.rs", include_str!("../ocore/native_abi.rs")),
     (
+        "native_branch_protection.rs",
+        include_str!("../ocore/native_branch_protection.rs"),
+    ),
+    (
         "native_floating_helpers.rs",
         include_str!("../ocore/native_floating_helpers.rs"),
     ),
@@ -118,6 +122,10 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
         include_str!("../ocore/native_machine_lift_rv64.rs"),
     ),
     ("native_map.rs", include_str!("../ocore/native_map.rs")),
+    (
+        "native_module_symbols.rs",
+        include_str!("../ocore/native_module_symbols.rs"),
+    ),
     (
         "native_nonlocal.rs",
         include_str!("../ocore/native_nonlocal.rs"),

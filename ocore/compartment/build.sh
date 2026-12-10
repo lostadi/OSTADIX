@@ -28,8 +28,10 @@ for source in "$@"; do
 done
 ld -static -nostdlib --no-relax -z noexecstack --defsym=COMPART_BASE=$BASE \
   -T "$HERE/compart.ld" -o "$OUT/image.elf" "${objects[@]}"
-objcopy -O binary "$OUT/image.elf" "$OUT/image.bin"
-nm "$OUT/image.elf" > "$OUT/symbols.txt"
 if [[ "$MODE" == sfi ]]; then
-  python3 "$HERE/sfi_verify.py" "$OUT/image.elf"
+  # The loader's image bytes and addresses come only from the verifier.
+  python3 "$HERE/sfi_verify.py" "$OUT/image.elf" --symbols "$OUT/symbols.txt" --image "$OUT/image.bin"
+else
+  objcopy -O binary "$OUT/image.elf" "$OUT/image.bin"
+  nm "$OUT/image.elf" > "$OUT/symbols.txt"
 fi

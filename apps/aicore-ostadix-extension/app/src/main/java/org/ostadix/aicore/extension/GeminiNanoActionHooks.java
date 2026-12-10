@@ -30,10 +30,12 @@ final class GeminiNanoActionHooks {
     static XposedInterface.HookHandle installSideStreams(XposedInterface module, Context context)
             throws Throwable {
         ClassLoader loader = context.getClassLoader();
-        String[] names = {"audl", "auja", "asgm", "asfw", "aygx", "asff", "ataa", "hdne", "hdkj"};
+        String[] names = GeminiHostSymbols.sideParameters();
         Class<?>[] parameters = new Class<?>[names.length];
-        for (int i = 0; i < names.length; i++) { parameters[i] = GeminiLocalResponse.type(loader, names[i]); }
-        Method method = GeminiLocalResponse.type(loader, "asvw").getDeclaredMethod("c", parameters);
+        for (int i = 0; i < names.length; i++) {
+            parameters[i] = "boolean".equals(names[i]) ? boolean.class : GeminiLocalResponse.type(loader, names[i]);
+        }
+        Method method = GeminiLocalResponse.type(loader, "asvw").getDeclaredMethod(GeminiHostSymbols.sideMethod(), parameters);
         method.setAccessible(true);
         return module.hook(method).setId("ostadix-gemini/local-turn-side-streams-v1")
                 .setExceptionMode(XposedInterface.ExceptionMode.PASSTHROUGH)
@@ -75,9 +77,11 @@ final class GeminiNanoActionHooks {
             Object streams = Proxy.newProxyInstance(loader,
                     new Class<?>[]{GeminiLocalResponse.type(loader, "asfw")}, (p, m, a) -> {
                 if (m.getDeclaringClass() == Object.class) { return objectMethod(p, m, a); }
-                if ("l".equals(m.getName())) { return audio; }
-                if ("m".equals(m.getName())) { return operations; }
-                if ("n".equals(m.getName())) { return null; }
+                if ((GeminiHostSymbols.december() ? "q" : "l").equals(m.getName())) { return audio; }
+                if ((GeminiHostSymbols.december() ? "p" : "m").equals(m.getName())) { return operations; }
+                // The current handler explicitly skips null r/s side-state flows.
+                if (GeminiHostSymbols.december() ? ("r".equals(m.getName()) || "s".equals(m.getName()))
+                        : "n".equals(m.getName())) { return null; }
                 throw new UnsupportedOperationException(m.toString());
             });
             Object[] arguments = new Object[parameters.length];
@@ -117,7 +121,7 @@ final class GeminiNanoActionHooks {
     private static Object emptySideStream(ClassLoader loader) throws Throwable {
         Class<?> function = GeminiLocalResponse.type(loader, "kotlin.jvm.functions.Function1");
         Method channel = GeminiLocalResponse.type(loader, "hdzk").getDeclaredMethod(
-                "f", int.class, int.class, function, int.class);
+                GeminiHostSymbols.december() ? "g" : "f", int.class, int.class, function, int.class);
         Object value = GeminiLocalResponse.call(channel, null, 0, 0, null, 6);
         Method close = GeminiLocalResponse.type(loader, "hdzp").getMethod("e", Throwable.class);
         GeminiLocalResponse.call(close, value, (Object) null);
@@ -138,7 +142,7 @@ final class GeminiNanoActionHooks {
                 .intercept(new XposedInterface.Hooker() {
                     @Override public Object intercept(XposedInterface.Chain chain) throws Throwable {
                         Object input;
-                        try { input = GeminiLocalResponse.field(chain.getThisObject(), "f"); }
+                        try { input = GeminiLocalResponse.field(chain.getThisObject(), GeminiHostSymbols.callbackInputField()); }
                         catch (Throwable failure) {
                             ExtensionGate.rethrowIfVmFatal(failure);
                             Log.w("OstadixGeminiNano", "event=unclaimed_callback_skipped error_class="
@@ -174,10 +178,10 @@ final class GeminiNanoActionHooks {
             resume = continuation.getMethod("resumeWith", Object.class);
             emit = type("heac").getMethod("a", Object.class, continuation);
             contextGet = type("hdkp").getMethod("get", type("hdko"));
-            jobListen = type("hdwc").getMethod("l", boolean.class, boolean.class, function);
-            dispose = type("hdvj").getMethod(GeminiHostSymbols.current() ? "jj" : "jg");
-            fail = type("hdhg").getMethod("b", Throwable.class);
-            checkFailure = type("hdhg").getMethod("a", Object.class);
+            jobListen = type("hdwc").getMethod(GeminiHostSymbols.december() ? "jr" : "l", boolean.class, boolean.class, function);
+            dispose = type("hdvj").getMethod(GeminiHostSymbols.december() ? "jd" : GeminiHostSymbols.current() ? "jj" : "jg");
+            fail = type("hdhg").getMethod(GeminiHostSymbols.december() ? "c" : "b", Throwable.class);
+            checkFailure = type("hdhg").getMethod(GeminiHostSymbols.december() ? "b" : "a", Object.class);
             intercept = type("hdkl").getMethod("g", continuation);
             release = type("hdkl").getMethod("f", continuation);
             unit = GeminiLocalResponse.constant(loader, "hdhs", "a");
@@ -194,7 +198,7 @@ final class GeminiNanoActionHooks {
             AtomicBoolean collected = new AtomicBoolean();
             return Proxy.newProxyInstance(loader, new Class<?>[]{flow}, (proxy, method, args) -> {
                 if (method.getDeclaringClass() == Object.class) { return objectMethod(proxy, method, args); }
-                if (!(GeminiHostSymbols.current() ? "jz" : "jw").equals(method.getName())) {
+                if (!(GeminiHostSymbols.december() ? "ju" : GeminiHostSymbols.current() ? "jz" : "jw").equals(method.getName())) {
                     throw new UnsupportedOperationException(method.toString());
                 }
                 if (!collected.compareAndSet(false, true)) {

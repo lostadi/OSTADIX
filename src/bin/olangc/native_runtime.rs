@@ -42,8 +42,12 @@ pub(super) use source_recipe::NativeSourceOptions;
 #[path = "native_runtime/object_inventory_tests.rs"]
 mod object_inventory_tests;
 
+#[path = "native_runtime/branch_protection_inventory.rs"]
+mod branch_protection_inventory;
 #[path = "native_runtime/exception_inventory.rs"]
 mod exception_inventory;
+#[path = "native_runtime/module_symbol_inventory.rs"]
+mod module_symbol_inventory;
 
 #[path = "native_runtime/tls_inventory.rs"]
 mod tls_inventory;
@@ -933,6 +937,8 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     }
     o_lang::ocore::native_verify::verify(module)
         .context("symbol contracts require a verified owned NativeModule")?;
+    let module_symbols = o_lang::ocore::native_module_symbols::verify(module)
+        .map_err(|e| anyhow::anyhow!(e.message))?;
     let mut result = Vec::new();
     let metadata_personalities =
         o_lang::ocore::native_eh::metadata_personality_declarations(module);
@@ -1071,6 +1077,25 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
                 "requirement":requirement,"derivation":"original_verified_operations_and_target",
                 "source_function_inventory_changed":false,"provider_required":true})),
         });
+    }
+    // Preserve the original declaration in NativeModule; only the effective
+    // ELF visibility participates in image resolution. Untyped module-only
+    // names are inventoried separately and never become invented ABI symbols.
+    for symbol in &mut result {
+        if let Some(effect) = module_symbols.undefined.get(&symbol.name) {
+            let source_visibility = effect.source_visibility;
+            symbol.visibility = effect.effective_visibility;
+            let adaptation = symbol.abi_adaptation.get_or_insert_with(|| json!({}));
+            adaptation
+                .as_object_mut()
+                .context("symbol ABI adaptation must be an object")?
+                .insert(
+                    "module_symbol_visibility".into(),
+                    json!({
+                    "source":source_visibility,"effective":effect.effective_visibility,
+                    "source_declaration_preserved":true}),
+                );
+        }
     }
     Ok(result)
 }
@@ -1900,6 +1925,16 @@ fn owned_block_bindings(
         }
     }
     for function in &module.functions {
+        if o_lang::ocore::native_branch_protection::attributes(module, &function.name)
+            .branch_target_enforcement
+        {
+            required.extend(
+                function
+                    .blocks
+                    .iter()
+                    .map(|block| (function.name.clone(), block.id)),
+            );
+        }
         required.extend(function_dependencies(function).1);
         for block in &function.blocks {
             if let Terminator::IndirectBranch { destinations, .. } = &block.terminator {
@@ -2020,21 +2055,24 @@ fn object_target(arch: &str) -> Result<o_lang::ocore::Target> {
 }
 
 fn needs_object_reproduction(module: &NativeModule) -> bool {
-    module.globals.iter().any(|global| {
-        global
-            .initializer
-            .iter()
-            .flat_map(|init| &init.relocations)
-            .any(|relocation| relocation.block.is_some())
-    }) || module.functions.iter().any(|function| {
-        !function_dependencies(function).1.is_empty()
-            || function.blocks.iter().any(|block| {
-                matches!(
-                    block.terminator,
-                    o_lang::ocore::native_ir::Terminator::IndirectBranch { .. }
-                )
-            })
-    })
+    module.elf_module_symbols.is_some()
+        || module.aarch64_branch_protection.is_some()
+        || module.globals.iter().any(|global| {
+            global
+                .initializer
+                .iter()
+                .flat_map(|init| &init.relocations)
+                .any(|relocation| relocation.block.is_some())
+        })
+        || module.functions.iter().any(|function| {
+            !function_dependencies(function).1.is_empty()
+                || function.blocks.iter().any(|block| {
+                    matches!(
+                        block.terminator,
+                        o_lang::ocore::native_ir::Terminator::IndirectBranch { .. }
+                    )
+                })
+        })
 }
 
 fn reproduce_object_if_required(
@@ -2056,6 +2094,7 @@ fn reproduce_object_if_required(
         .transpose()
 }
 
+#[cfg(test)]
 fn object_inventory(bytes: &[u8], arch: &str, module: &NativeModule) -> Result<Value> {
     object_inventory_with_reproduction(bytes, arch, module, None)
 }
@@ -2066,10 +2105,12 @@ fn object_inventory_with_reproduction(
     module: &NativeModule,
     reproduction: Option<&o_lang::ocore::driver::NativeObjectReproduction>,
 ) -> Result<Value> {
+    let module_symbol_effects = o_lang::ocore::native_module_symbols::verify(module)
+        .map_err(|e| anyhow::anyhow!(e.message))?;
     if needs_object_reproduction(module) {
         reproduction
             .context(
-                "new code-block object admission requires independent exact object reproduction",
+                "owned symbol/code-block object admission requires independent exact object reproduction",
             )?
             .verify(module, object_target(arch)?, bytes)?;
     }
@@ -2262,6 +2303,12 @@ fn object_inventory_with_reproduction(
         known_symbols
             .entry(requirement.name.as_str())
             .or_insert((Visibility::Default, "external"));
+    }
+    for effect in module_symbol_effects.undefined.values() {
+        known_symbols.insert(
+            effect.name.as_str(),
+            (effect.effective_visibility, "external"),
+        );
     }
     let mut undefined_symbols = BTreeSet::new();
     let mut weak_undefined_symbols = BTreeSet::new();
@@ -2502,13 +2549,41 @@ fn object_inventory_with_reproduction(
         {
             bail!("ELF definition type/size mismatch: {name}");
         }
+        let relocation_readonly = if section.flags & !0x200 == 3
+            && o_lang::ocore::native_codegen::global_requires_relro(global)
+        {
+            // A relocatable object's RELRO storage is writable only for link /
+            // load relocation. Do not admit arbitrary writable constants.
+            // Final image RELRO protection remains a separate loader gate.
+            let names_index = usize::from(u16_at(62)?);
+            let names = sections
+                .get(names_index)
+                .context("ELF RELRO section names missing")?;
+            if names.kind != 3 {
+                bail!("ELF RELRO section names are not a string table");
+            }
+            let name_offset = u32_at(shoff + (definition.section as u64) * 64)? as u64;
+            if name_offset >= names.size {
+                bail!("ELF RELRO section name outside string table");
+            }
+            let tail =
+                &bytes[(names.offset + name_offset) as usize..(names.offset + names.size) as usize];
+            let end = tail
+                .iter()
+                .position(|byte| *byte == 0)
+                .context("unterminated ELF RELRO section name")?;
+            let name = std::str::from_utf8(&tail[..end])?;
+            name == ".data.rel.ro" || name.starts_with(".data.rel.ro.")
+        } else {
+            false
+        };
         let valid_storage = if global.thread_local {
             matches!(section.kind, 1 | 8) && section.flags & !0x200 == 0x403
         } else {
             section.kind == 1
                 && section.flags & 2 != 0
                 && section.flags & 0x400 == 0
-                && (section.flags & 1 != 0) != global.constant
+                && ((section.flags & 1 != 0) != global.constant || relocation_readonly)
         };
         if !valid_storage {
             bail!("ELF global storage differs from verified mutability: {name}");
@@ -2964,8 +3039,18 @@ fn object_inventory_with_reproduction(
     if matched_relocations.len() != expected_relocation_records {
         bail!("ELF omitted verified initializer relocation");
     }
+    let module_symbol_inventory =
+        module_symbol_inventory::inspect(bytes, module, &sections, &symbol_tables)?;
     let exception_inventory =
         exception_inventory::inspect(bytes, arch, module, &sections, &definitions, &symbol_tables)?;
+    let branch_protection_inventory = branch_protection_inventory::inspect(
+        bytes,
+        arch,
+        module,
+        &sections,
+        &definitions,
+        &symbol_tables,
+    )?;
     let tls_inventory =
         tls_inventory::inspect(bytes, arch, module, &sections, &definitions, &symbol_tables)?;
     let mut expected_members: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
@@ -3030,12 +3115,16 @@ fn object_inventory_with_reproduction(
                 "relocation_records":matched_relocations.len(),"scope":"source_defined_globals"},
             "owned_code_blocks":block_inventory,
             "exception_tables":exception_inventory.receipt,
+            "aarch64_branch_protection":branch_protection_inventory,
             "generated_floating_helper_requirements":floating_helpers,
             "thread_local_storage":tls_inventory,
             "code_and_cfi_relocations":"structural_only" });
     if let Some(requirement) = linux_requirement {
         inventory["required_platform_interfaces"] = json!([requirement]);
         inventory["platform_resource_closure_complete"] = json!(false);
+    }
+    if let Some(symbols) = module_symbol_inventory {
+        inventory["elf_module_symbols"] = symbols;
     }
     if !weak_undefined_symbols.is_empty() {
         inventory["weak_undefined_symbols"] = json!(weak_undefined_symbols);

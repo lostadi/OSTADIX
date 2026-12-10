@@ -1805,6 +1805,8 @@ mod tests {
 
     fn module(target: Target) -> NativeModule {
         NativeModule {
+            elf_module_symbols: None,
+            aarch64_branch_protection: None,
             format: FORMAT.into(),
             name: "abi-reference".into(),
             target: TargetLayout {
@@ -1853,6 +1855,7 @@ mod tests {
                 referenced_comdat_count: 0,
                 noalias_metadata_source: vec![],
                 noalias_metadata_graph_source: None,
+                debug_metadata_source: None,
                 refinements: vec![],
             },
         }

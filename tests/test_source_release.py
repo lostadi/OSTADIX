@@ -2943,6 +2943,50 @@ class SourceReleaseTests(unittest.TestCase):
         ):
             self._build("broken-links.zip")
 
+    def test_phone_tool_sources_and_exact_lifecycle_patch_survive_archive(self) -> None:
+        included = {
+            "tools/android-kernel-guard/README.md": "# Guard\n[implementation](runtime.c)\n",
+            "tools/android-kernel-guard/runtime.c": "int guard_fixture(void) { return 0; }\n",
+            "tools/android-kernel-probe/README.md": "# Probe\n[implementation](process_identity.c)\n",
+            "tools/android-kernel-probe/process_identity.c": "int probe_fixture(void) { return 0; }\n",
+            "tools/omerge/README.md": (
+                "# Omerge\n[profile](orangepi-rv2.make.conf)\n"
+                "[evidence](validation/android-arm64-20261209.json)\n"
+                "[overlay](overlay/eclass/ocore.eclass)\n"
+            ),
+            "tools/omerge/orangepi-rv2.make.conf": 'CHOST="riscv64-unknown-linux-gnu"\n',
+            "tools/omerge/validation/android-arm64-20261209.json": '{"fixture": true}\n',
+            "tools/omerge/overlay/eclass/ocore.eclass": "# source recipe fixture\n",
+            "tools/termux-npu-lifecycle/README.md": (
+                "# Lifecycle\n[reconstruct](reconstruct.py)\n"
+                "[baseline](baseline/local_runtime.py)\n[patch](lifecycle.patch)\n"
+            ),
+            "tools/termux-npu-lifecycle/reconstruct.py": "# reconstruction fixture\n",
+            "tools/termux-npu-lifecycle/baseline/local_runtime.py": "# original source fixture\n",
+            "tools/termux-npu-lifecycle/lifecycle.patch": (
+                PROJECT_ROOT / "tools/termux-npu-lifecycle/lifecycle.patch"
+            ).read_bytes(),
+        }
+        excluded = {
+            "tools/unrelated/private.py": "# unrelated tool\n",
+            "tools/android-kernel-guard/build/private.o": b"private object",
+            "tools/android-kernel-probe/target/private.bin": b"private output",
+            "tools/omerge/README.html": "<p>generated companion</p>\n",
+            "tools/omerge/unreviewed.patch": "unreviewed patch\n",
+            "tools/termux-npu-lifecycle/other.patch": "unreviewed patch\n",
+            "tools/termux-npu-lifecycle/baseline/__pycache__/private.pyc": b"cache",
+        }
+        self._commit({**included, **excluded})
+        result = self._build("phone-tool-sources.zip")
+        manifest = release.verify_archive(result.output)
+        selected = {item["path"] for item in manifest["files"]}
+        self.assertTrue(included.keys() <= selected)
+        self.assertTrue(excluded.keys().isdisjoint(selected))
+        with zipfile.ZipFile(result.output) as archive:
+            for path, content in included.items():
+                expected = content.encode() if isinstance(content, str) else content
+                self.assertEqual(archive.read(f"{result.prefix}/{path}"), expected, path)
+
     def test_document_link_check_accepts_fragments_directories_and_external_urls(self) -> None:
         self._commit(
             {

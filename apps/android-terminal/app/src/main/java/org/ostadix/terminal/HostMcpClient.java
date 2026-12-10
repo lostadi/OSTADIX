@@ -35,7 +35,28 @@ public final class HostMcpClient implements AutoCloseable {
 
     private String request(Context context, String source, String bindingsJson, long timeoutMs,
             String requestId, CancellationSignal cancellation, boolean checkOnly) throws Exception {
-        File configuration = new File(context.getFilesDir(), "ostadix-mcp-host.json");
+        JSONObject body = new JSONObject().put("source", source)
+                .put("bindings", new JSONObject(bindingsJson))
+                .put("constraints", new JSONObject().put("timeout_ms", timeoutMs));
+        if (checkOnly) { body.put("action", "check"); }
+        JSONObject toolResult = exchange(context, "ostadix-mcp-host.json", "/o_execute",
+                body, (int) Math.min(timeoutMs + 10000L, 910000L), requestId, cancellation);
+        if (!toolResult.has("structuredContent")) {
+            throw new IOException("MCP omitted its structured result; no retry");
+        }
+        return toolResult.getJSONObject("structuredContent").toString();
+    }
+
+    /** Separate, narrowly scoped credential; never grants source execution. */
+    public JSONObject residency(Context context, JSONObject body, String requestId) throws Exception {
+        return exchange(context, "ostadix-nano-residency.json", "/nano_residency", body,
+                6000, requestId, new CancellationSignal());
+    }
+
+    private JSONObject exchange(Context context, String configurationName, String endpoint,
+            JSONObject body, int readTimeoutMs, String requestId, CancellationSignal cancellation)
+            throws Exception {
+        File configuration = new File(context.getFilesDir(), configurationName);
         if (!configuration.isFile()) {
             throw new IOException("Ostadix MCP host is not configured; nothing was dispatched");
         }
@@ -68,7 +89,7 @@ public final class HostMcpClient implements AutoCloseable {
             }
         } }, null);
         HttpsURLConnection active = (HttpsURLConnection) new URL(
-                "https://127.0.0.1:" + port + "/o_execute").openConnection();
+                "https://127.0.0.1:" + port + endpoint).openConnection();
         active.setSSLSocketFactory(tls.getSocketFactory());
         active.setHostnameVerifier(new javax.net.ssl.HostnameVerifier() {
             public boolean verify(String hostname, javax.net.ssl.SSLSession session) {
@@ -78,15 +99,11 @@ public final class HostMcpClient implements AutoCloseable {
         active.setInstanceFollowRedirects(false);
         active.setRequestMethod("POST");
         active.setConnectTimeout(3000);
-        active.setReadTimeout((int) Math.min(timeoutMs + 10000L, 910000L));
+        active.setReadTimeout(readTimeoutMs);
         active.setRequestProperty("Authorization", "Bearer " + token);
         active.setRequestProperty("Content-Type", "application/json");
         active.setRequestProperty("X-Ostadix-Request", requestId);
         active.setDoOutput(true);
-        JSONObject body = new JSONObject().put("source", source)
-                .put("bindings", new JSONObject(bindingsJson))
-                .put("constraints", new JSONObject().put("timeout_ms", timeoutMs));
-        if (checkOnly) { body.put("action", "check"); }
         byte[] bytes = body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         active.setFixedLengthStreamingMode(bytes.length);
         connection = active;
@@ -101,9 +118,7 @@ public final class HostMcpClient implements AutoCloseable {
             String response;
             try (InputStream result = input) { response = read(result, 8 * 1024 * 1024); }
             if (status != 200) { throw new IOException("MCP host returned " + status + ": " + response); }
-            JSONObject toolResult = new JSONObject(response);
-            if (!toolResult.has("structuredContent")) { throw new IOException("MCP omitted its structured result; no retry"); }
-            return toolResult.getJSONObject("structuredContent").toString();
+            return new JSONObject(response);
         } finally { close(); }
     }
 

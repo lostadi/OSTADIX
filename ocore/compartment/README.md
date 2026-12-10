@@ -47,8 +47,12 @@ The rules:
 - **Every byte decoded.** Code is filled with int3 to the end of its page,
   the decoded code must end exactly at `__compart_text_end`, and runs of
   zero bytes are decoded rather than skipped.
+- **Own decoder.** `x86dec.py` decodes the bytes and accepts only the
+  allowed integer instructions, with structured operands. Segment and
+  address-size prefixes, vector and x87 code, and encodings that Intel and
+  AMD execute differently (such as a 16-bit prefix on a jump) are refused.
 - **Recognised operands only.** Every operand must be a general register,
-  an immediate, or a bracketed memory operand. rsp may be written only by
+  an immediate, or an allowed memory form. rsp may be written only by
   `mov`/`lea`/`add`/`sub`/`and` (then re-masked) and read only by
   `mov`/`cmp`/`test`/`cmovcc`.
 
@@ -156,9 +160,18 @@ compartment.
 
 ## Limits (version 1)
 
-- **Trusted decoder.** The verifier uses binutils `objdump` as its x86
-  decoder, so that decoder is trusted. A self-contained decoder in the
-  verifier is planned.
+- **The build is not inside the compartment.** The compartment contains the
+  code at run time. Compiling and linking it runs with the builder's rights:
+  hostile C can embed any file the build can read (`.incbin`) and print it
+  later through the console gate. Build untrusted sources only where the
+  build cannot read anything secret.
+
+- **Own decoder, still Python.** The verifier decodes the code itself with
+  `x86dec.py` and reads the ELF file itself; binutils is no longer trusted.
+  The decoder is checked against objdump on every instruction of the Linux
+  images (`test/decoder_diff.py`) and on millions of random byte strings
+  (`test/decoder_fuzz.py`), but that is testing, not proof. Where objdump
+  and the CPU could disagree, the decoder refuses the encoding.
 - **Hosted only.** C0 runs in an ordinary Linux process, not at ring 0
   inside O-core.
 - **Fixed gate set.** The four gates are written by the loader into fixed

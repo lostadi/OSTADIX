@@ -130,7 +130,8 @@ class BitstreamAuditTests(unittest.TestCase):
                           "global_alignments": [], "function_alignments": [],
                           "alias_count": 0, "alias_contracts": [],
                           "comdat_count": 0, "comdat_contracts": [],
-                          "global_comdat_ids": [], "function_comdat_ids": []})
+                          "global_comdat_ids": [], "function_comdat_ids": [],
+                          "function_debug_record_codes": []})
         glob, function = _global(True), _function()
         glob[15], function[17] = 1, 1
         result = audit_bitcode(_module([_global(), glob], [function, _function()]))
@@ -462,6 +463,61 @@ class BitstreamAuditTests(unittest.TestCase):
         self.assertEqual(audit_bitcode(stream.data() + stream_module[4:])["module_count"], 1)
 
 
+class DebugRecordBitstreamAuditTests(unittest.TestCase):
+    reject = BitstreamAuditTests.reject
+
+    @staticmethod
+    def fixture(bodies):
+        stream = _Stream()
+        module = stream.begin(8)
+        stream.record(1, [2])
+        for codes in bodies:
+            body = stream.begin(12)
+            for code in codes:
+                stream.record(code, [])
+            stream.end(body)
+        stream.end(module)
+        return stream.data()
+
+    def test_ordered_debug_codes_preserve_empty_body_and_ignore_nested_constants(self):
+        self.assertEqual(audit_bitcode(self.fixture([[61, 62, 63, 64, 65], [], [65, 61]]))[
+            "function_debug_record_codes"], [[61, 62, 63, 64, 65], [], [65, 61]])
+        stream = _Stream()
+        module = stream.begin(8)
+        stream.record(1, [2])
+        body = stream.begin(12)
+        constants = stream.begin(11)
+        stream.record(66, [])
+        stream.end(constants)
+        stream.record(63, [])
+        stream.end(body)
+        stream.end(module)
+        self.assertEqual(audit_bitcode(stream.data())["function_debug_record_codes"], [[63]])
+
+    def test_ambiguous_declare_value_and_unknown_function_codes_reject(self):
+        self.reject(self.fixture([[63, 66, 61]]), "DEBUG_RECORD_DECLARE_VALUE")
+        for code in (0, 67, (1 << 32) - 1):
+            with self.subTest(code=code):
+                self.reject(self.fixture([[code]]), "unknown pinned FUNCTION record")
+
+    def test_function_body_requires_module_parent_and_debug_records_cannot_be_blobs(self):
+        stream = _Stream()
+        body = stream.begin(12)
+        stream.end(body)
+        self.reject(stream.data(), "FUNCTION block directly in module version 2")
+        stream = _Stream()
+        module = stream.begin(8)
+        stream.record(1, [2])
+        body = stream.begin(12)
+        stream.abbrev([(0, 63), (5, 0)])
+        stream.fixed(4, 3)
+        stream.vbr(0, 6)
+        stream.align()
+        stream.end(body)
+        stream.end(module)
+        self.reject(stream.data(), "unexpected blob in function debug record")
+
+
 class ComdatBitstreamAuditTests(unittest.TestCase):
     reject = BitstreamAuditTests.reject
 
@@ -600,7 +656,10 @@ class RealLlvmBitcodeTests(unittest.TestCase):
         path = candidates[0]
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        if digest != "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09":
+        if digest not in {
+                "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",  # x86-64
+                "639f2d6b7e64b21decab15bb2851e62be84fac37d08fc2d921886ce72fd1e458",  # AArch64
+        }:
             raise AssertionError("pinned LLVM fixture library hash mismatch")
         cls.lib = C.CDLL(str(path.resolve()))
         pointer = C.c_void_p
@@ -669,6 +728,47 @@ class RealLlvmBitcodeTests(unittest.TestCase):
                 lib.LLVMDisposeModule(module)
             lib.LLVMDisposeMemoryBuffer(buffer)
             lib.LLVMContextDispose(context)
+
+    @staticmethod
+    def debug_body():
+        return '''
+declare void @external()
+define void @f(ptr %p, i32 %x) !dbg !3 {
+entry:
+  #dbg_declare(ptr %p, !6, !DIExpression(), !7)
+  #dbg_value(i32 %x, !6, !DIExpression(), !7)
+  store volatile i32 %x, ptr %p, align 4, !DIAssignID !8
+  #dbg_assign(i32 %x, !6, !DIExpression(), !8, ptr %p, !DIExpression(), !7)
+  #dbg_label(!9, !7)
+  ret void
+}
+define void @g() { ret void }
+!llvm.dbg.cu = !{!0}
+!llvm.module.flags = !{!4}
+!0 = distinct !DICompileUnit(language: DW_LANG_C99, file: !1, producer: "audit", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
+!1 = !DIFile(filename: "audit.c", directory: "/fixture")
+!2 = !DISubroutineType(types: !10)
+!3 = distinct !DISubprogram(name: "f", scope: !1, file: !1, line: 1, type: !2, scopeLine: 1, spFlags: DISPFlagDefinition, unit: !0, retainedNodes: !10)
+!4 = !{i32 2, !"Debug Info Version", i32 3}
+!5 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+!6 = !DILocalVariable(name: "x", scope: !3, file: !1, line: 1, type: !5)
+!7 = !DILocation(line: 1, column: 1, scope: !3)
+!8 = distinct !DIAssignID()
+!9 = !DILabel(scope: !3, name: "label", file: !1, line: 1)
+!10 = !{}
+'''
+
+    def test_real_debug_records_follow_definition_and_record_order(self):
+        result = audit_bitcode(self.serialize(self.debug_body()))
+        # The writer uses VALUE_SIMPLE for the direct SSA debug value.
+        self.assertEqual(result["function_debug_record_codes"], [[62, 64, 63, 65], []])
+        self.assertEqual(result["function_count"], 3)  # declaration has no body row
+
+    def test_real_verified_declare_value_rejects_before_ambiguous_c_api_kind(self):
+        body = self.debug_body().replace("#dbg_value(", "#dbg_declare_value(", 1)
+        data = self.serialize(body)  # actual pinned LLVM parser + verifier succeed
+        with self.assertRaisesRegex(BitcodeFailure, "DEBUG_RECORD_DECLARE_VALUE"):
+            audit_bitcode(data)
 
     def test_real_comdat_names_membership_ids_and_c_api_selection_agree(self):
         expected_groups = {"shared": 0, "retained": 3}

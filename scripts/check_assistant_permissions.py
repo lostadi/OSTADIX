@@ -84,6 +84,43 @@ def client_matches(client, host, fingerprint):
             and client.get('certificate_sha256') == fingerprint)
 
 
+def residency_client_matches(client, host, fingerprint, expected_uid):
+    """A separate scoped credential must agree without entering the report."""
+    broker = host.get('nano_residency')
+    if (not isinstance(broker, dict)
+            or set(broker) != {'token', 'helper_state', 'expected_uid'}
+            or type(expected_uid) is not int
+            or type(broker.get('expected_uid')) is not int
+            or broker['expected_uid'] != expected_uid
+            or not isinstance(broker.get('token'), str)
+            or not re.fullmatch('[0-9a-f]{64}', broker['token'])
+            or not isinstance(host.get('token'), str)
+            or hmac.compare_digest(broker['token'], host['token'])):
+        return False
+    return client_matches(client, dict(token=broker['token'], port=host.get('port')), fingerprint)
+
+
+def private_app_config_status(path, expected_uid):
+    result = file_status(path, expected_uid, private=True)
+    # Android's Python does not expose getxattr; toybox stat reads the label
+    # without changing permissions or following a final symlink.
+    context = command('/system/bin/stat', '-c', '%C', str(path))
+    expected = command('/system/bin/stat', '-c', '%C', str(path.parent))
+    result['app_context_matches'] = (context == expected and bool(re.fullmatch(
+        r'u:object_r:(?:privapp_data_file|app_data_file):s0:c[0-9]+(?:,c[0-9]+)*', context)))
+    result['passed'] = result['passed'] and result['mode'] == '0o600' and result['app_context_matches']
+    return result
+
+
+def helper_state_status(path, expected_uid, expected_path):
+    metadata = path.lstat()
+    mode = stat.S_IMODE(metadata.st_mode)
+    return {'uid': metadata.st_uid, 'mode': oct(mode),
+            'passed': (path.is_absolute() and stat.S_ISDIR(metadata.st_mode)
+                       and metadata.st_uid == expected_uid and mode == 0o700
+                       and path.samefile(expected_path))}
+
+
 def allowed_package_identities(source):
     """Read the exact identity tuples actually passed to the Java package gate."""
     constants = {}
@@ -97,12 +134,21 @@ def allowed_package_identities(source):
         identities.setdefault(constants[package], []).append({
             'version_code': constants[code], 'version_name': constants[name],
             'apk_sha256': constants[apk], 'signer_sha256': constants[signer]})
+    for firmware, package, code, name, apk, signer in re.findall(
+            r'new ReviewedPackage\(\s*([A-Z_0-9]+)\s*,\s*([A-Z_0-9]+)\s*,'
+            r'\s*([A-Z_0-9]+)\s*,\s*([A-Z_0-9]+)\s*,\s*([A-Z_0-9]+)\s*,'
+            r'\s*([A-Z_0-9]+)\s*\)', source):
+        identities.setdefault(constants[package], []).append({
+            'firmware': constants[firmware], 'version_code': constants[code],
+            'version_name': constants[name], 'apk_sha256': constants[apk],
+            'signer_sha256': constants[signer]})
     return identities
 
 
-def identity_matches(snapshot, apk_digest, signers, allowed):
+def identity_matches(snapshot, apk_digest, signers, allowed, firmware=None):
     return len(signers) == 1 and any(
-        snapshot['version_code'] == identity['version_code']
+        ('firmware' not in identity or firmware == identity['firmware'])
+        and snapshot['version_code'] == identity['version_code']
         and snapshot['version_name'] == identity['version_name']
         and apk_digest == identity['apk_sha256']
         and signers[0] == identity['signer_sha256'] for identity in allowed)
@@ -121,9 +167,23 @@ def signers_for_sdk(text, sdk):
     return signers
 
 
-def source_identity():
+def runtime_root_matches(configured, expected=ROOT):
+    """Accept a canonical checkout symlink, never an unrelated or missing root."""
+    try:
+        return (isinstance(configured, str) and Path(configured).is_absolute()
+                and Path(configured).is_dir() and Path(configured).samefile(expected))
+    except OSError:
+        return False
+
+
+def source_identity(root=ROOT):
+    # Released APKs hash absolute source paths as well as their bytes. Preserve
+    # the configured canonical spelling when that directory is a checkout link.
     records = []
-    for source in sorted((EXTENSION / 'app/src/main/java').rglob('*.java')):
+    sources = list((root / 'apps/aicore-ostadix-extension/app/src/main/java').rglob('*.java'))
+    shared = root / 'apps/android-terminal/app/src/main/java/org/ostadix/terminal'
+    sources.extend(shared / name for name in ('OstadixRuntime.java', 'HostMcpClient.java'))
+    for source in sorted(sources):
         digest = hashlib.sha256(source.read_bytes()).hexdigest()
         records.append(digest + '  ' + str(source) + '\n')
     return hashlib.sha256(''.join(records).encode()).hexdigest()
@@ -140,7 +200,16 @@ def transport_denials(host, fingerprint):
     checks = []
     context = ssl.create_default_context(cafile=host['certificate'])
     context.check_hostname = False
-    for label, authorization in [('missing_token', None), ('wrong_token', 'Bearer invalid-probe')]:
+    requests = [('missing_token', '/o_execute', None),
+                ('wrong_token', '/o_execute', 'Bearer invalid-probe')]
+    broker = host.get('nano_residency')
+    if isinstance(broker, dict) and isinstance(broker.get('token'), str):
+        requests.extend([
+            ('residency_missing_token', '/nano_residency', None),
+            ('residency_wrong_token', '/nano_residency', 'Bearer invalid-probe'),
+            ('execution_token_cannot_reserve', '/nano_residency', 'Bearer ' + host['token']),
+            ('residency_token_cannot_execute', '/o_execute', 'Bearer ' + broker['token'])])
+    for label, endpoint, authorization in requests:
         connection = http.client.HTTPSConnection('127.0.0.1', host['port'],
                                                 context=context, timeout=5)
         try:
@@ -151,7 +220,7 @@ def transport_denials(host, fingerprint):
             headers = {'Content-Type': 'application/json'}
             if authorization is not None:
                 headers['Authorization'] = authorization
-            connection.request('POST', '/o_execute', '{}', headers)
+            connection.request('POST', endpoint, '{}', headers)
             response = connection.getresponse()
             response.read(1024)
             checks.append({'boundary': label, 'status': response.status,
@@ -189,6 +258,7 @@ def inspect(probe_transport=False):
         gate = EXTENSION / 'app/src/main/java/org/ostadix/aicore/extension/ExtensionGate.java'
         identities = allowed_package_identities(gate.read_text())
         sdk = int(command('/system/bin/getprop', 'ro.build.version.sdk'))
+        firmware = command('/system/bin/getprop', 'ro.build.fingerprint')
         for package in ('com.google.android.googlequicksearchbox', 'com.google.android.aicore'):
             paths = command('/system/bin/pm', 'path', package).splitlines()
             base = next(Path(line.removeprefix('package:')) for line in paths
@@ -198,10 +268,13 @@ def inspect(probe_transport=False):
             signatures = command('apksigner', 'verify', '--print-certs', str(base))
             signers = signers_for_sdk(signatures, sdk)
             check(package + ':source_reviewed_identity', identity_matches(packages[package],
-                  digest, signers, identities.get(package, [])), apk_sha256=digest)
+                  digest, signers, identities.get(package, []), firmware), apk_sha256=digest)
         module_path = command('/system/bin/pm', 'path', 'org.ostadix.aicore.extension')
+        configured_root = json.loads(CONFIG.read_text()).get('root')
+        if not runtime_root_matches(configured_root):
+            raise RuntimeError('configured checkout does not match inspected sources')
         with zipfile.ZipFile(module_path.removeprefix('package:')) as archive:
-            expected_source = source_identity().encode()
+            expected_source = source_identity(Path(configured_root)).encode()
             installed_source_matches = any(expected_source in archive.read(name)
                                            for name in archive.namelist() if name.endswith('.dex'))
         check('installed_extension_matches_source_identity', installed_source_matches)
@@ -227,7 +300,7 @@ def inspect(probe_transport=False):
         check('host_non_root_owner', owner != 0, uid=owner)
         status = file_status(CONFIG, owner, private=True)
         check('host_config_permissions', status.pop('passed'), **status)
-        check('host_runtime_root', host.get('root') == str(ROOT))
+        check('host_runtime_root', runtime_root_matches(host.get('root')))
         for key in ('certificate', 'private_key'):
             status = file_status(Path(host[key]), owner, private=key == 'private_key')
             check('host_' + key + '_permissions', status.pop('passed'), **status)
@@ -239,6 +312,25 @@ def inspect(probe_transport=False):
             check(package + ':client_config_permissions', status.pop('passed'), **status)
             client = json.loads(path.read_text())
             check(package + ':client_credentials_match', client_matches(client, host, fingerprint))
+        try:
+            package = 'com.google.android.googlequicksearchbox'
+            path = Path('/data/user/0') / package / 'files/ostadix-nano-residency.json'
+            uid = packages.get(package, {}).get('uid')
+            status = private_app_config_status(path, uid)
+            check('nano_residency_config_permissions', status.pop('passed'), **status)
+            client = json.loads(path.read_text())
+            check('nano_residency_scoped_credentials',
+                  residency_client_matches(client, host, fingerprint,
+                      packages.get('com.google.android.aicore', {}).get('uid')))
+            old_path = Path('/data/user/0/com.google.android.aicore/files/ostadix-nano-residency.json')
+            check('nano_residency_no_aicore_network_credential',
+                  not old_path.exists() and not old_path.is_symlink())
+            helper = Path(host['nano_residency']['helper_state'])
+            expected_helper = Path(host['root']).parent / '.local/state/ostadix-voice-npu'
+            status = helper_state_status(helper, owner, expected_helper)
+            check('nano_residency_helper_state', status.pop('passed'), **status)
+        except Exception as error:
+            check('nano_residency_inspection', False, error_class=type(error).__name__)
         state = json.loads((CONFIG.parent / 'host-supervisor.json').read_text())
         for kind in ('supervisor', 'host'):
             pid = state.get(kind + '_pid')

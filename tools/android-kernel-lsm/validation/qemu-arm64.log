@@ -1,0 +1,346 @@
+Booting Linux on physical CPU 0x0000000000 [0x000f0510]
+Linux version 6.6.127 (root@localhost) (Debian clang version 19.1.7 (3+b1), Debian LLD 19.1.7) #1 SMP Wed Dec  9 12:41:59 UTC 2026
+random: crng init done
+Machine model: linux,dummy-virt
+Zone ranges:
+  Normal   [mem 0x0000000040000000-0x000000005fffffff]
+Movable zone start for each node
+NoSplit zone start for each node
+NoMerge zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000040000000-0x000000005fffffff]
+Initmem setup node 0 [mem 0x0000000040000000-0x000000005fffffff]
+psci: probing for conduit method from DT.
+psci: PSCIv1.1 detected in firmware.
+psci: Using standard PSCI v0.2 function IDs
+psci: Trusted OS migration not required
+psci: SMC Calling Convention v1.0
+percpu: Embedded 16 pages/cpu s35072 r0 d30464 u65536
+Detected PIPT I-cache on CPU0
+CPU features: detected: Address authentication (IMP DEF algorithm)
+CPU features: detected: Spectre-v4
+CPU features: kernel page table isolation disabled by kernel configuration
+alternatives: applying boot alternatives
+Kernel command line: console=ttyAMA0 rdinit=/init panic=-1
+printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+Built 1 zonelists, mobility grouping on.  Total pages: 129024
+mem auto-init: stack:all(zero), heap alloc:off, heap free:off
+software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+software IO TLB: area num 2.
+software IO TLB: mapped [mem 0x000000005fe77000-0x000000005fef7000] (0MB)
+Memory: 508948K/524288K available (2752K kernel code, 590K rwdata, 296K rodata, 320K init, 224K bss, 15340K reserved, 0K cma-reserved)
+SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+rcu: Hierarchical RCU implementation.
+rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+Root IRQ handler: 0xffffffc080010004
+rcu: srcu_init: Setting srcu_struct sizes based on contention.
+arch_timer: cp15 timer(s) running at 1000.00MHz (virt).
+clocksource: arch_sys_counter: mask: 0x1fffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+sched_clock: 61 bits at 1000MHz, resolution 1ns, wraps every 4398046511103ns
+Calibrating delay loop (skipped), value calculated using timer frequency.. 2000.00 BogoMIPS (lpj=4000000)
+pid_max: default: 4096 minimum: 301
+LSM: initializing lsm=capability,ostadix
+ostadix: built-in inode guard initialized; policy inactive
+Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+cacheinfo: Unable to detect cache hierarchy for CPU 0
+rcu: Hierarchical SRCU implementation.
+rcu: 	Max phase no-delay instances is 1000.
+smp: Bringing up secondary CPUs ...
+Detected PIPT I-cache on CPU1
+CPU1: Booted secondary processor 0x0000000001 [0x000f0510]
+smp: Brought up 1 node, 2 CPUs
+SMP: Total of 2 processors activated.
+CPU features: detected: 32-bit EL0 Support
+CPU features: detected: ARMv8.4 Translation Table Level
+CPU features: detected: Instruction cache invalidation not required for I/D coherence
+CPU features: detected: Data cache clean to the PoU not required for I/D coherence
+CPU features: detected: CRC32 instructions
+CPU features: detected: Data independent timing control (DIT)
+CPU features: detected: Enhanced Counter Virtualization
+CPU features: detected: Enhanced Counter Virtualization (CNTPOFF)
+CPU features: detected: Enhanced Virtualization Traps
+CPU features: detected: Fine Grained Traps
+CPU features: detected: Generic authentication (IMP DEF algorithm)
+CPU features: detected: RCpc load-acquire (LDAPR)
+CPU features: detected: Memory Copy and Memory Set instructions
+CPU features: detected: Random Number Generator
+CPU features: detected: Speculation barrier (SB)
+CPU features: detected: Stage-2 Force Write-Back
+CPU features: detected: Trap EL0 IMPLEMENTATION DEFINED functionality
+CPU features: detected: TLB range maintenance instructions
+CPU features: detected: WFx with timeout
+CPU features: detected: Speculative Store Bypassing Safe (SSBS)
+CPU: All CPU(s) started at EL1
+alternatives: applying system-wide alternatives
+devtmpfs: initialized
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+futex hash table entries: 16 (order: 0, 1024 bytes, linear)
+NET: Registered PF_NETLINK/PF_ROUTE protocol family
+DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+ASID allocator initialised with 65536 entries
+Serial: AMBA PL011 UART driver
+9000000.pl011: ttyAMA0 at MMIO 0x9000000 (irq = 13, base_baud = 0) is a PL011 rev1
+printk: console [ttyAMA0] enabled
+clocksource: Switched to clocksource arch_sys_counter
+NET: Registered PF_UNIX/PF_LOCAL protocol family
+Unpacking initramfs...
+workingset: timestamp_bits=62 max_order=17 bucket_order=0
+Freeing initrd memory: 332K
+clk: Disabling unused clocks
+Freeing unused kernel memory: 320K
+Run /init as init process
+{"test":"baseline_root_open","passed":true}
+{"test":"baseline_root_read","passed":true}
+{"test":"baseline_root_write","passed":true}
+{"test":"baseline_root_mmap","passed":true}
+{"test":"baseline_root_search","passed":true}
+{"test":"baseline_root_control","passed":true}
+{"test":"baseline_root_open_control","passed":true}
+{"test":"baseline_ordinary_open","passed":true}
+{"test":"baseline_ordinary_read","passed":true}
+{"test":"baseline_ordinary_write","passed":true}
+{"test":"baseline_ordinary_mmap","passed":true}
+{"test":"baseline_ordinary_search","passed":true}
+{"test":"baseline_ordinary_control","passed":true}
+{"test":"baseline_ordinary_open_control","passed":true}
+{"test":"baseline_ordinary_set_control","passed":true}
+{"test":"baseline_ordinary_clear_control","passed":true}
+{"test":"baseline_real_open","passed":true}
+{"test":"baseline_real_read","passed":true}
+{"test":"baseline_real_write","passed":true}
+{"test":"baseline_real_mmap","passed":true}
+{"test":"baseline_real_search","passed":true}
+{"test":"baseline_real_control","passed":true}
+{"test":"baseline_real_open_control","passed":true}
+{"test":"baseline_real_set_control","passed":true}
+{"test":"baseline_real_clear_control","passed":true}
+{"test":"baseline_effective_open","passed":true}
+{"test":"baseline_effective_read","passed":true}
+{"test":"baseline_effective_write","passed":true}
+{"test":"baseline_effective_mmap","passed":true}
+{"test":"baseline_effective_search","passed":true}
+{"test":"baseline_effective_control","passed":true}
+{"test":"baseline_effective_open_control","passed":true}
+{"test":"baseline_effective_set_control","passed":true}
+{"test":"baseline_effective_clear_control","passed":true}
+{"test":"baseline_saved_open","passed":true}
+{"test":"baseline_saved_read","passed":true}
+{"test":"baseline_saved_write","passed":true}
+{"test":"baseline_saved_mmap","passed":true}
+{"test":"baseline_saved_search","passed":true}
+{"test":"baseline_saved_control","passed":true}
+{"test":"baseline_saved_open_control","passed":true}
+{"test":"baseline_saved_set_control","passed":true}
+{"test":"baseline_saved_clear_control","passed":true}
+{"test":"baseline_filesystem_open","passed":true}
+{"test":"baseline_filesystem_read","passed":true}
+{"test":"baseline_filesystem_write","passed":true}
+{"test":"baseline_filesystem_mmap","passed":true}
+{"test":"baseline_filesystem_search","passed":true}
+{"test":"baseline_filesystem_control","passed":true}
+{"test":"baseline_filesystem_open_control","passed":true}
+{"test":"baseline_filesystem_set_control","passed":true}
+{"test":"baseline_filesystem_clear_control","passed":true}
+{"test":"reject_abi","passed":true}
+{"test":"reject_flags","passed":true}
+{"test":"reject_reserved","passed":true}
+{"test":"reject_empty","passed":true}
+{"test":"reject_overflow_count","passed":true}
+{"test":"reject_unused_descriptor","passed":true}
+{"test":"reject_bad_descriptor","passed":true}
+{"test":"reject_duplicate_inode","passed":true}
+{"test":"reject_pipe","passed":true}
+{"test":"reject_invalid_user_pointer","passed":true}
+{"test":"reject_unknown_ioctl","passed":true}
+{"test":"reject_stale_set","passed":true}
+{"test":"readonly_control_open","passed":true}
+{"test":"readonly_set_rejected","passed":true}
+{"test":"readonly_clear_rejected","passed":true}
+{"test":"provisioning_child","passed":true}
+{"test":"policy_survives_provisioner_exit","passed":true}
+{"test":"nonproduction_policy_not_current","passed":true}
+{"test":"stale_clear_preserves_policy","passed":true}
+{"test":"active_policy_immutable","passed":true}
+{"test":"active_root_open","passed":true}
+{"test":"active_root_read","passed":true}
+{"test":"active_root_write","passed":true}
+{"test":"active_root_mmap","passed":true}
+{"test":"active_root_search","passed":true}
+{"test":"active_root_control","passed":true}
+{"test":"active_root_open_control","passed":true}
+{"test":"active_ordinary_open","passed":true}
+{"test":"active_ordinary_read","passed":true}
+{"test":"active_ordinary_write","passed":true}
+{"test":"active_ordinary_mmap","passed":true}
+{"test":"active_ordinary_search","passed":true}
+{"test":"active_ordinary_control","passed":true}
+{"test":"active_ordinary_open_control","passed":true}
+{"test":"active_ordinary_set_control","passed":true}
+{"test":"active_ordinary_clear_control","passed":true}
+{"test":"active_real_open","passed":true}
+{"test":"active_real_read","passed":true}
+{"test":"active_real_write","passed":true}
+{"test":"active_real_mmap","passed":true}
+{"test":"active_real_search","passed":true}
+{"test":"active_real_control","passed":true}
+{"test":"active_real_open_control","passed":true}
+{"test":"active_real_set_control","passed":true}
+{"test":"active_real_clear_control","passed":true}
+{"test":"active_effective_open","passed":true}
+{"test":"active_effective_read","passed":true}
+{"test":"active_effective_write","passed":true}
+{"test":"active_effective_mmap","passed":true}
+{"test":"active_effective_search","passed":true}
+{"test":"active_effective_control","passed":true}
+{"test":"active_effective_open_control","passed":true}
+{"test":"active_effective_set_control","passed":true}
+{"test":"active_effective_clear_control","passed":true}
+{"test":"active_saved_open","passed":true}
+{"test":"active_saved_read","passed":true}
+{"test":"active_saved_write","passed":true}
+{"test":"active_saved_mmap","passed":true}
+{"test":"active_saved_search","passed":true}
+{"test":"active_saved_control","passed":true}
+{"test":"active_saved_open_control","passed":true}
+{"test":"active_saved_set_control","passed":true}
+{"test":"active_saved_clear_control","passed":true}
+{"test":"active_filesystem_open","passed":true}
+{"test":"active_filesystem_read","passed":true}
+{"test":"active_filesystem_write","passed":true}
+{"test":"active_filesystem_mmap","passed":true}
+{"test":"active_filesystem_search","passed":true}
+{"test":"active_filesystem_control","passed":true}
+{"test":"active_filesystem_open_control","passed":true}
+{"test":"active_filesystem_set_control","passed":true}
+{"test":"active_filesystem_clear_control","passed":true}
+{"test":"unrelated_inode_allowed","passed":true}
+{"test":"dac_denial_preserved","passed":true}
+{"test":"status_counters","passed":true}
+{"test":"policy_tracks_inode_not_replacement_path","passed":true}
+{"test":"status_inode_identity","passed":true}
+{"test":"clear_reserved_argument","passed":true}
+{"test":"clear_synchronous_status","passed":true}
+{"test":"cleared_root_open","passed":true}
+{"test":"cleared_root_read","passed":true}
+{"test":"cleared_root_write","passed":true}
+{"test":"cleared_root_mmap","passed":true}
+{"test":"cleared_root_search","passed":true}
+{"test":"cleared_root_control","passed":true}
+{"test":"cleared_root_open_control","passed":true}
+{"test":"cleared_ordinary_open","passed":true}
+{"test":"cleared_ordinary_read","passed":true}
+{"test":"cleared_ordinary_write","passed":true}
+{"test":"cleared_ordinary_mmap","passed":true}
+{"test":"cleared_ordinary_search","passed":true}
+{"test":"cleared_ordinary_control","passed":true}
+{"test":"cleared_ordinary_open_control","passed":true}
+{"test":"cleared_ordinary_set_control","passed":true}
+{"test":"cleared_ordinary_clear_control","passed":true}
+{"test":"cleared_real_open","passed":true}
+{"test":"cleared_real_read","passed":true}
+{"test":"cleared_real_write","passed":true}
+{"test":"cleared_real_mmap","passed":true}
+{"test":"cleared_real_search","passed":true}
+{"test":"cleared_real_control","passed":true}
+{"test":"cleared_real_open_control","passed":true}
+{"test":"cleared_real_set_control","passed":true}
+{"test":"cleared_real_clear_control","passed":true}
+{"test":"cleared_effective_open","passed":true}
+{"test":"cleared_effective_read","passed":true}
+{"test":"cleared_effective_write","passed":true}
+{"test":"cleared_effective_mmap","passed":true}
+{"test":"cleared_effective_search","passed":true}
+{"test":"cleared_effective_control","passed":true}
+{"test":"cleared_effective_open_control","passed":true}
+{"test":"cleared_effective_set_control","passed":true}
+{"test":"cleared_effective_clear_control","passed":true}
+{"test":"cleared_saved_open","passed":true}
+{"test":"cleared_saved_read","passed":true}
+{"test":"cleared_saved_write","passed":true}
+{"test":"cleared_saved_mmap","passed":true}
+{"test":"cleared_saved_search","passed":true}
+{"test":"cleared_saved_control","passed":true}
+{"test":"cleared_saved_open_control","passed":true}
+{"test":"cleared_saved_set_control","passed":true}
+{"test":"cleared_saved_clear_control","passed":true}
+{"test":"cleared_filesystem_open","passed":true}
+{"test":"cleared_filesystem_read","passed":true}
+{"test":"cleared_filesystem_write","passed":true}
+{"test":"cleared_filesystem_mmap","passed":true}
+{"test":"cleared_filesystem_search","passed":true}
+{"test":"cleared_filesystem_control","passed":true}
+{"test":"cleared_filesystem_open_control","passed":true}
+{"test":"cleared_filesystem_set_control","passed":true}
+{"test":"cleared_filesystem_clear_control","passed":true}
+{"test":"clear_idempotent","passed":true}
+{"test":"second_cycle_root_open","passed":true}
+{"test":"second_cycle_root_read","passed":true}
+{"test":"second_cycle_root_write","passed":true}
+{"test":"second_cycle_root_mmap","passed":true}
+{"test":"second_cycle_root_search","passed":true}
+{"test":"second_cycle_root_control","passed":true}
+{"test":"second_cycle_root_open_control","passed":true}
+{"test":"second_cycle_ordinary_open","passed":true}
+{"test":"second_cycle_ordinary_read","passed":true}
+{"test":"second_cycle_ordinary_write","passed":true}
+{"test":"second_cycle_ordinary_mmap","passed":true}
+{"test":"second_cycle_ordinary_search","passed":true}
+{"test":"second_cycle_ordinary_control","passed":true}
+{"test":"second_cycle_ordinary_open_control","passed":true}
+{"test":"second_cycle_ordinary_set_control","passed":true}
+{"test":"second_cycle_ordinary_clear_control","passed":true}
+{"test":"second_cycle_real_open","passed":true}
+{"test":"second_cycle_real_read","passed":true}
+{"test":"second_cycle_real_write","passed":true}
+{"test":"second_cycle_real_mmap","passed":true}
+{"test":"second_cycle_real_search","passed":true}
+{"test":"second_cycle_real_control","passed":true}
+{"test":"second_cycle_real_open_control","passed":true}
+{"test":"second_cycle_real_set_control","passed":true}
+{"test":"second_cycle_real_clear_control","passed":true}
+{"test":"second_cycle_effective_open","passed":true}
+{"test":"second_cycle_effective_read","passed":true}
+{"test":"second_cycle_effective_write","passed":true}
+{"test":"second_cycle_effective_mmap","passed":true}
+{"test":"second_cycle_effective_search","passed":true}
+{"test":"second_cycle_effective_control","passed":true}
+{"test":"second_cycle_effective_open_control","passed":true}
+{"test":"second_cycle_effective_set_control","passed":true}
+{"test":"second_cycle_effective_clear_control","passed":true}
+{"test":"second_cycle_saved_open","passed":true}
+{"test":"second_cycle_saved_read","passed":true}
+{"test":"second_cycle_saved_write","passed":true}
+{"test":"second_cycle_saved_mmap","passed":true}
+{"test":"second_cycle_saved_search","passed":true}
+{"test":"second_cycle_saved_control","passed":true}
+{"test":"second_cycle_saved_open_control","passed":true}
+{"test":"second_cycle_saved_set_control","passed":true}
+{"test":"second_cycle_saved_clear_control","passed":true}
+{"test":"second_cycle_filesystem_open","passed":true}
+{"test":"second_cycle_filesystem_read","passed":true}
+{"test":"second_cycle_filesystem_write","passed":true}
+{"test":"second_cycle_filesystem_mmap","passed":true}
+{"test":"second_cycle_filesystem_search","passed":true}
+{"test":"second_cycle_filesystem_control","passed":true}
+{"test":"second_cycle_filesystem_open_control","passed":true}
+{"test":"second_cycle_filesystem_set_control","passed":true}
+{"test":"second_cycle_filesystem_clear_control","passed":true}
+{"test":"second_cycle_cleared","passed":true}
+{"test":"production_inactive_not_current","passed":true}
+{"test":"production_paths_current","passed":true}
+{"test":"production_mode_change_detected","passed":true}
+{"test":"production_owner_change_detected","passed":true}
+{"test":"production_hardlink_detected","passed":true}
+{"test":"production_parent_mode_detected","passed":true}
+{"test":"production_symlink_detected","passed":true}
+{"test":"production_replaced_inode_detected","passed":true}
+{"test":"production_restored_paths_current","passed":true}
+{"test":"production_clear_not_current","passed":true}
+{"test":"production_fixture_cleanup","passed":true}
+{"checks":248,"failures":0,"passed":true}
+OSTADIX_LSM_SELFTEST_PASS
+reboot: Power down

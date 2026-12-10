@@ -1,0 +1,1566 @@
+{
+  "schema": "ostadix.omerge-ocore-source-validation/v1",
+  "date": "2026-12-09",
+  "passed": true,
+  "qualification": "Two unchanged upstream C application translation units compiled through O-core AArch64 instruction selection and executed directly on this phone with prebuilt signed library providers.",
+  "environment": {
+    "device": "Pixel 10 Pro",
+    "soc": "Tensor G5",
+    "isa": "aarch64",
+    "os": "Android 17",
+    "kernel": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+    "host_uid": 10402,
+    "selinux": "Enforcing; ordinary Termux app domain",
+    "cpu_emulation": false,
+    "build_context": "AArch64 Debian userspace on the same Android phone",
+    "execution_context": "ordinary Termux app; direct native subprocess; no PRoot",
+    "host_python_release_note": "Android app Python reports 17; the separately observed kernel release is recorded above."
+  },
+  "pipeline": [
+    "unchanged signed upstream C source",
+    "Clang frontend LLVM IR",
+    "pinned LLVM parser and complete captured-unit O-core native IR import",
+    "O-core structural native IR verification",
+    "O-core AArch64 instruction selection and assembly emission",
+    "Clang assembler encoding of O-core assembly",
+    "static native link against signed prebuilt providers",
+    "direct ordinary-UID reference comparison"
+  ],
+  "build": {
+    "passed": true,
+    "isa": "aarch64",
+    "programs_executed": false,
+    "programs": {
+      "zpipe": {
+        "source": {
+          "path": "usr/share/doc/zlib1g-dev/examples/zpipe.c",
+          "bytes": 6323,
+          "sha256": "68140a82582ede938159630bca0fb13a93b4bf1cb2e85b08943c26242cf8f3a6"
+        },
+        "llvm_ir": {
+          "path": "zpipe.ll",
+          "bytes": 18170,
+          "sha256": "efc0a6a8e98a90f1f820a05d19441aa35a38b0c1ecbd66e9833b1b090c76eb84"
+        },
+        "native_ir": {
+          "path": "zpipe.native.json",
+          "bytes": 141380,
+          "sha256": "febeb6a2a20d2f10c27249346694f0d625565ab4b69660fb491b38a46a9325d4"
+        },
+        "verification": {
+          "path": "zpipe.verify.json",
+          "bytes": 2852,
+          "sha256": "2d9b41ce4d193f52ed49775cac8d73226f3e8d233064dc4c4c12c3926cfcd76e"
+        },
+        "owned_object": {
+          "path": "zpipe.o",
+          "bytes": 10456,
+          "sha256": "1110adbe00a6f7deac89152a3e547dcad83449da62d317aec8975b1beb2eb205"
+        },
+        "owned_assembly": {
+          "path": "zpipe.s",
+          "bytes": 40415,
+          "sha256": "d9ea3a51f765930d94741e2d7fa4727911d1fdacacbb4d5a356b2e2929d28287"
+        },
+        "native_map": {
+          "path": "zpipe.map.json",
+          "bytes": 208508,
+          "sha256": "96a4ec7b393f079de72f9468fa088849bc4ce4f102d453fc69bdc9c080b17411"
+        },
+        "binaries": {
+          "zpipe": {
+            "binary": {
+              "path": "zpipe",
+              "bytes": 846192,
+              "sha256": "944af3272175597d3addb2430781269443dd9614befe4f1a64b7ac0d0a654c4c"
+            },
+            "link_map": {
+              "path": "zpipe.link.map",
+              "bytes": 948379,
+              "sha256": "731cc7d813b247187b9fff35318d861f7dca58862ba56714232bcb89c91b5659"
+            },
+            "application_object": {
+              "path": "zpipe.o",
+              "bytes": 10456,
+              "sha256": "1110adbe00a6f7deac89152a3e547dcad83449da62d317aec8975b1beb2eb205"
+            },
+            "linker_generated": [
+              "linker stubs"
+            ],
+            "providers": [
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crti.o",
+                "bytes": 1472,
+                "sha256": "4cd4fb7ae57f7925a641e857510ac8cbb5bc5d78b8586c28d8a1b788c82c63ad"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crtn.o",
+                "bytes": 1024,
+                "sha256": "d215867c82f4b5b5cc82c3472b5c1500322e82798fb204e0a6bb1ead36b7d528"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libc.a",
+                "bytes": 5573326,
+                "sha256": "73d03a1bf2bf124feb76c8d9b627c357c05c64ed93d65fc3d66c8f4e398b7562"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libz.a",
+                "bytes": 152276,
+                "sha256": "d5e118f26b4e84f44b50ba71d6137cb9c513b0c59db245a4f8ef7e21e047d6a8"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/rcrt1.o",
+                "bytes": 1880,
+                "sha256": "dcf15110e61cd89e7dfbfa85c558ad5bdffc220a23b53bc3a1e0e98e1ad80745"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o",
+                "bytes": 3640,
+                "sha256": "914923a3e6050a1e6c92ff5da1c1df026166f02e86de136d823c9320348bb37a"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o",
+                "bytes": 1400,
+                "sha256": "e305989588bedaaccad21303e4b2fa40c8d8889ae88a2e45b2cf6979ff86c1ec"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc.a",
+                "bytes": 3227744,
+                "sha256": "60dbf748e1c310aa50300a33f30bf4ee070061071aee74a52cf115a7b8765e50"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc_eh.a",
+                "bytes": 66040,
+                "sha256": "650392d9d4c54a58752b848625c60fbc6efa102f0ba93eb206a493bcc31cfdc8"
+              }
+            ]
+          },
+          "zpipe.reference": {
+            "binary": {
+              "path": "zpipe.reference",
+              "bytes": 845704,
+              "sha256": "a99483f922c0d5e945918b5a8a1e3547493aef63f18b0f6f6a2af1e6a56efce8"
+            },
+            "link_map": {
+              "path": "zpipe.reference.link.map",
+              "bytes": 948690,
+              "sha256": "c659a8bf0a6cff4f41134173c53945db83d2bda6e3b114e9840bb4de9f9805f4"
+            },
+            "application_object": {
+              "path": "zpipe.reference.o",
+              "bytes": 5488,
+              "sha256": "e21327f9c1aff39712a325e22701c163a4b5ebf446e9703409e3e229618f9246"
+            },
+            "linker_generated": [
+              "linker stubs"
+            ],
+            "providers": [
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crti.o",
+                "bytes": 1472,
+                "sha256": "4cd4fb7ae57f7925a641e857510ac8cbb5bc5d78b8586c28d8a1b788c82c63ad"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crtn.o",
+                "bytes": 1024,
+                "sha256": "d215867c82f4b5b5cc82c3472b5c1500322e82798fb204e0a6bb1ead36b7d528"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libc.a",
+                "bytes": 5573326,
+                "sha256": "73d03a1bf2bf124feb76c8d9b627c357c05c64ed93d65fc3d66c8f4e398b7562"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libz.a",
+                "bytes": 152276,
+                "sha256": "d5e118f26b4e84f44b50ba71d6137cb9c513b0c59db245a4f8ef7e21e047d6a8"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/rcrt1.o",
+                "bytes": 1880,
+                "sha256": "dcf15110e61cd89e7dfbfa85c558ad5bdffc220a23b53bc3a1e0e98e1ad80745"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o",
+                "bytes": 3640,
+                "sha256": "914923a3e6050a1e6c92ff5da1c1df026166f02e86de136d823c9320348bb37a"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o",
+                "bytes": 1400,
+                "sha256": "e305989588bedaaccad21303e4b2fa40c8d8889ae88a2e45b2cf6979ff86c1ec"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc.a",
+                "bytes": 3227744,
+                "sha256": "60dbf748e1c310aa50300a33f30bf4ee070061071aee74a52cf115a7b8765e50"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc_eh.a",
+                "bytes": 66040,
+                "sha256": "650392d9d4c54a58752b848625c60fbc6efa102f0ba93eb206a493bcc31cfdc8"
+              }
+            ]
+          }
+        }
+      },
+      "example": {
+        "source": {
+          "path": "usr/share/doc/zlib1g-dev/examples/example.c",
+          "bytes": 15547,
+          "sha256": "b7aeca68f7585e29ca6572542e0ecbd9c3c9370035ae15152008b3efbd4f84ac"
+        },
+        "llvm_ir": {
+          "path": "example.ll",
+          "bytes": 51351,
+          "sha256": "601e40824468b8f240ddbc411fef840fadb25804c5d1ef65fbebdc45e2604afd"
+        },
+        "native_ir": {
+          "path": "example.native.json",
+          "bytes": 456959,
+          "sha256": "f45e266546eda8be3f052e203ca03220c7f0620e071935c0a4f330f7875ddd7d"
+        },
+        "verification": {
+          "path": "example.verify.json",
+          "bytes": 5048,
+          "sha256": "3cb49a638d2890c8b0ab2a7efb739f66a4ddeea5980265dce73a5b50dc8c2c65"
+        },
+        "owned_object": {
+          "path": "example.o",
+          "bytes": 34944,
+          "sha256": "70bfdd75f62572aa0ea8ebd359367ac44a092ad0b7a6a73976ac4c5f771988f8"
+        },
+        "owned_assembly": {
+          "path": "example.s",
+          "bytes": 101214,
+          "sha256": "7e2d9290d3cd8934fa0116a215c47ec32d6ce626c024fd2fd2fa46a5da68547f"
+        },
+        "native_map": {
+          "path": "example.map.json",
+          "bytes": 668045,
+          "sha256": "c09e95508114a34a01583670b51630f6b1cb36682a06d867c6531ad3ea2848d9"
+        },
+        "binaries": {
+          "example": {
+            "binary": {
+              "path": "example",
+              "bytes": 846680,
+              "sha256": "7b1424542506ac176be5ef555fcb4611228273d933d44ea3d2f2132032328445"
+            },
+            "link_map": {
+              "path": "example.link.map",
+              "bytes": 932744,
+              "sha256": "92e93ecbfadb6b634603b2bdf403b2fe2192f08f14778ca88402683027a8cfa3"
+            },
+            "application_object": {
+              "path": "example.o",
+              "bytes": 34944,
+              "sha256": "70bfdd75f62572aa0ea8ebd359367ac44a092ad0b7a6a73976ac4c5f771988f8"
+            },
+            "linker_generated": [
+              "linker stubs"
+            ],
+            "providers": [
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crti.o",
+                "bytes": 1472,
+                "sha256": "4cd4fb7ae57f7925a641e857510ac8cbb5bc5d78b8586c28d8a1b788c82c63ad"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crtn.o",
+                "bytes": 1024,
+                "sha256": "d215867c82f4b5b5cc82c3472b5c1500322e82798fb204e0a6bb1ead36b7d528"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libc.a",
+                "bytes": 5573326,
+                "sha256": "73d03a1bf2bf124feb76c8d9b627c357c05c64ed93d65fc3d66c8f4e398b7562"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libz.a",
+                "bytes": 152276,
+                "sha256": "d5e118f26b4e84f44b50ba71d6137cb9c513b0c59db245a4f8ef7e21e047d6a8"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/rcrt1.o",
+                "bytes": 1880,
+                "sha256": "dcf15110e61cd89e7dfbfa85c558ad5bdffc220a23b53bc3a1e0e98e1ad80745"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o",
+                "bytes": 3640,
+                "sha256": "914923a3e6050a1e6c92ff5da1c1df026166f02e86de136d823c9320348bb37a"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o",
+                "bytes": 1400,
+                "sha256": "e305989588bedaaccad21303e4b2fa40c8d8889ae88a2e45b2cf6979ff86c1ec"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc.a",
+                "bytes": 3227744,
+                "sha256": "60dbf748e1c310aa50300a33f30bf4ee070061071aee74a52cf115a7b8765e50"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc_eh.a",
+                "bytes": 66040,
+                "sha256": "650392d9d4c54a58752b848625c60fbc6efa102f0ba93eb206a493bcc31cfdc8"
+              }
+            ]
+          },
+          "example.reference": {
+            "binary": {
+              "path": "example.reference",
+              "bytes": 845160,
+              "sha256": "215582825604b3f5199a312bbf38bf86044fd6b712373402ff9b1e2a825924fd"
+            },
+            "link_map": {
+              "path": "example.reference.link.map",
+              "bytes": 933505,
+              "sha256": "f00c004c5fb7e1580b6b9d4999364490d26adaad78a9404f3287af3b02222f53"
+            },
+            "application_object": {
+              "path": "example.reference.o",
+              "bytes": 14368,
+              "sha256": "bc2e46f767c2f776bfe99e5bdf67b57322bec58a631524141ceb348822e65b7f"
+            },
+            "linker_generated": [
+              "linker stubs"
+            ],
+            "providers": [
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crti.o",
+                "bytes": 1472,
+                "sha256": "4cd4fb7ae57f7925a641e857510ac8cbb5bc5d78b8586c28d8a1b788c82c63ad"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/crtn.o",
+                "bytes": 1024,
+                "sha256": "d215867c82f4b5b5cc82c3472b5c1500322e82798fb204e0a6bb1ead36b7d528"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libc.a",
+                "bytes": 5573326,
+                "sha256": "73d03a1bf2bf124feb76c8d9b627c357c05c64ed93d65fc3d66c8f4e398b7562"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/libz.a",
+                "bytes": 152276,
+                "sha256": "d5e118f26b4e84f44b50ba71d6137cb9c513b0c59db245a4f8ef7e21e047d6a8"
+              },
+              {
+                "path": "usr/lib/aarch64-linux-gnu/rcrt1.o",
+                "bytes": 1880,
+                "sha256": "dcf15110e61cd89e7dfbfa85c558ad5bdffc220a23b53bc3a1e0e98e1ad80745"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtbeginS.o",
+                "bytes": 3640,
+                "sha256": "914923a3e6050a1e6c92ff5da1c1df026166f02e86de136d823c9320348bb37a"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/crtendS.o",
+                "bytes": 1400,
+                "sha256": "e305989588bedaaccad21303e4b2fa40c8d8889ae88a2e45b2cf6979ff86c1ec"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc.a",
+                "bytes": 3227744,
+                "sha256": "60dbf748e1c310aa50300a33f30bf4ee070061071aee74a52cf115a7b8765e50"
+              },
+              {
+                "path": "usr/lib/gcc/aarch64-linux-gnu/14/libgcc_eh.a",
+                "bytes": 66040,
+                "sha256": "650392d9d4c54a58752b848625c60fbc6efa102f0ba93eb206a493bcc31cfdc8"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "script": {
+      "path": "build-ocore-source-gate.py",
+      "bytes": 11228,
+      "sha256": "38a9155fdc69d7b2430bd2e94b4b9f73cf89c40c7c5277ebf1fb5705ced1525d"
+    },
+    "receipt": {
+      "path": "receipt.json",
+      "bytes": 894850,
+      "sha256": "d57b28297e1f8478e72b0a343e113090ece720e4fae035803f01baf3dc2e551d"
+    },
+    "tools": {
+      "clang": {
+        "path": "clang",
+        "bytes": 136400,
+        "sha256": "8bba5d733f54ada0cc50ba7646a87ddc798d5de73f67e397cdefada07297bb65"
+      },
+      "ocorec": {
+        "path": "ocorec",
+        "bytes": 5051048,
+        "sha256": "a5ec9ccfd8c1a6de15a37ee6c1b788f77deb7f29981aadbc70c3dde4f777b92f"
+      },
+      "llvm_library": {
+        "path": "libLLVM.so.22.1-rust-1.97.1-stable",
+        "bytes": 165558632,
+        "sha256": "639f2d6b7e64b21decab15bb2851e62be84fac37d08fc2d921886ce72fd1e458"
+      },
+      "linker": {
+        "path": "ld",
+        "bytes": 2499576,
+        "sha256": "5a284e435cdf41bc05d93f0683da12b8a42608b93c79e187e7d03fab6a22ddf4"
+      },
+      "readelf": {
+        "path": "readelf",
+        "bytes": 798368,
+        "sha256": "f31afa74b95d9619afc85c940393141fdb8340407fc0130d98cd1a48770dca48"
+      }
+    },
+    "source_package": {
+      "uri": "https://deb.debian.org/debian/pool/main/z/zlib/zlib1g-dev_1.3.dfsg%2breally1.3.1-1%2bdeb13u1_arm64.deb",
+      "file": "zlib1g-dev_1%3a1.3.dfsg+really1.3.1-1+deb13u1_arm64.deb",
+      "bytes": 916416,
+      "sha256": "b8f6740af90accda9a571ae7f3e5b0a40a83c2e9d095f4cab56b92b8ae744757",
+      "package": "zlib1g-dev",
+      "version": "1:1.3.dfsg+really1.3.1-1+deb13u1",
+      "architecture": "arm64",
+      "signed_origins": [
+        {
+          "release_sha256": "bfacad4ca61899ce20d4a0d439f29339f66541561b67506364efb88e27dee870",
+          "index": "main/binary-arm64/Packages",
+          "index_sha256": "0acef0390edcc88ec243516960a8530d5938a1fe63ce9859653ff8b68b55ec0b"
+        }
+      ]
+    },
+    "provider_scope": "Prebuilt signed Debian libc, libz, startup objects and compiler support; not O-core-built libraries",
+    "frontend_version": "Debian clang version 19.1.7 (3+b1)",
+    "signed_import_unchanged": true,
+    "steps": [
+      {
+        "name": "frontend-version",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "frontend-version.stdout",
+          "bytes": 124,
+          "sha256": "d35c15a17b1b9e91e6dedc0d2b3c7f798615d33c9abaa4082af4c90881285c08"
+        },
+        "stderr": {
+          "path": "frontend-version.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe-frontend",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-frontend.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "zpipe-frontend.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe-import",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-import.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "zpipe-import.stderr",
+          "bytes": 93,
+          "sha256": "2b1ab3ce73675f80196037ec40fe1f2df81cada71c8e898edec97f5e47c8dd0e"
+        }
+      },
+      {
+        "name": "zpipe-verify",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-verify.stdout",
+          "bytes": 68,
+          "sha256": "0552b00fa0e2a1314379004708c0a3c80166ed4c2394f95191423ae6d991e87a"
+        },
+        "stderr": {
+          "path": "zpipe-verify.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe-object",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-object.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "zpipe-object.stderr",
+          "bytes": 275,
+          "sha256": "1453308f68126ca2328cdc6b6c6d276abfe299212754e7238cbf7e901716f67c"
+        }
+      },
+      {
+        "name": "zpipe-map",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-map.stdout",
+          "bytes": 57,
+          "sha256": "d1e59841ba5779b50f5c6cf6f05340ba7fcb7866b0492b123fd57bb021147a2c"
+        },
+        "stderr": {
+          "path": "zpipe-map.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe-reference",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-reference.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "zpipe-reference.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe-link",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-link.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "zpipe-link.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe-elf",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe-elf.stdout",
+          "bytes": 4079,
+          "sha256": "46bb08e53e0fdd87810e77a93c50a072074c6d433741d515b32bf0fb31bb4c09"
+        },
+        "stderr": {
+          "path": "zpipe-elf.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe.reference-link",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe.reference-link.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "zpipe.reference-link.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "zpipe.reference-elf",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "zpipe.reference-elf.stdout",
+          "bytes": 4079,
+          "sha256": "bfb358015070cf04030ddd95f65dfe0417b3cfe92e297d0acd711fa37bbc7d99"
+        },
+        "stderr": {
+          "path": "zpipe.reference-elf.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example-frontend",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-frontend.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "example-frontend.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example-import",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-import.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "example-import.stderr",
+          "bytes": 95,
+          "sha256": "d60139b1aeb69710b1c99629de1e84d28ee409a27167402dd3330bc52a72b79d"
+        }
+      },
+      {
+        "name": "example-verify",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-verify.stdout",
+          "bytes": 68,
+          "sha256": "eb4bacc06098172d8a8ed3c28e4a42bcbbb2b22719d6870a471190216fb23661"
+        },
+        "stderr": {
+          "path": "example-verify.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example-object",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-object.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "example-object.stderr",
+          "bytes": 281,
+          "sha256": "00b9a3c395914f5e7cacd255179caa25a51417d0dc060839f604a8eb03f96cdf"
+        }
+      },
+      {
+        "name": "example-map",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-map.stdout",
+          "bytes": 57,
+          "sha256": "d1e59841ba5779b50f5c6cf6f05340ba7fcb7866b0492b123fd57bb021147a2c"
+        },
+        "stderr": {
+          "path": "example-map.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example-reference",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-reference.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "example-reference.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example-link",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-link.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "example-link.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example-elf",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example-elf.stdout",
+          "bytes": 4079,
+          "sha256": "c01cb5d614cab60d2b36900206275d6b2a308767ffc97d373e6796d268eb8733"
+        },
+        "stderr": {
+          "path": "example-elf.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example.reference-link",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example.reference-link.stdout",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "stderr": {
+          "path": "example.reference-link.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "example.reference-elf",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout": {
+          "path": "example.reference-elf.stdout",
+          "bytes": 4079,
+          "sha256": "55d50b9286456bc0a7512a9e655a15750ce36b930a25499cf816f17b97675e34"
+        },
+        "stderr": {
+          "path": "example.reference-elf.stderr",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    ],
+    "step_count": 21,
+    "frontend_flags": [
+      "--target=aarch64-unknown-linux-gnu",
+      "--sysroot=SIGNED_IMPORT_ROOT",
+      "-O1",
+      "-fno-builtin",
+      "-fno-vectorize",
+      "-fno-slp-vectorize",
+      "-fno-stack-protector",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables"
+    ],
+    "ocore_target": "aarch64-unknown-none",
+    "assembly_encoder": "same Clang binary as frontend, invoked in assembler mode by ocorec",
+    "link_mode": "static PIE; Clang driver invokes selected GNU ld with -fno-lto and signed prebuilt providers",
+    "llvm_parser_version": "22.1.6",
+    "full_command_receipt": {
+      "file": "build-3/result.json",
+      "bytes": 43567,
+      "sha256": "640784d6261ff4ecea0c850c13da0ade3938304d663a301221b5d1894223d163"
+    }
+  },
+  "native_comparison": {
+    "schema": "ostadix.ocore-native-source-comparison/v1",
+    "passed": true,
+    "runner_sha256": "581cfc742a9a301677dc10ee231cec41bb756dd98f94ccbc9a93331ca4417bb0",
+    "uid": 10402,
+    "resuid": [
+      10402,
+      10402,
+      10402
+    ],
+    "architecture": "aarch64",
+    "host_python_release": "17",
+    "runner": "direct native subprocess",
+    "providers": "prebuilt signed libc/libz; not O-core-built libraries",
+    "artifacts": {
+      "ocore": {
+        "example": {
+          "sha256": "7b1424542506ac176be5ef555fcb4611228273d933d44ea3d2f2132032328445",
+          "bytes": 846680,
+          "elf_machine": 183,
+          "mode": 448
+        },
+        "zpipe": {
+          "sha256": "944af3272175597d3addb2430781269443dd9614befe4f1a64b7ac0d0a654c4c",
+          "bytes": 846192,
+          "elf_machine": 183,
+          "mode": 448
+        }
+      },
+      "reference": {
+        "example": {
+          "sha256": "215582825604b3f5199a312bbf38bf86044fd6b712373402ff9b1e2a825924fd",
+          "bytes": 845160,
+          "elf_machine": 183,
+          "mode": 448
+        },
+        "zpipe": {
+          "sha256": "a99483f922c0d5e945918b5a8a1e3547493aef63f18b0f6f6a2af1e6a56efce8",
+          "bytes": 845704,
+          "elf_machine": 183,
+          "mode": 448
+        }
+      }
+    },
+    "steps": [
+      {
+        "name": "example",
+        "role": "reference",
+        "program": "example",
+        "arguments": [
+          "reference.gz"
+        ],
+        "input_bytes": 0,
+        "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 252,
+        "stdout_sha256": "f310cbe7fd9b19e6a39db1d8085481e067f8fed6966519e4c192ae9a868da8c6",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "example",
+        "role": "ocore",
+        "program": "example",
+        "arguments": [
+          "ocore.gz"
+        ],
+        "input_bytes": 0,
+        "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 252,
+        "stdout_sha256": "f310cbe7fd9b19e6a39db1d8085481e067f8fed6966519e4c192ae9a868da8c6",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "empty-compress",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [],
+        "input_bytes": 0,
+        "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 8,
+        "stdout_sha256": "aca503def43dc086a5aaa5c3d6f86bcbbc2aa6a80007ddea4a81bce2b376fceb",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "empty-compress",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [],
+        "input_bytes": 0,
+        "input_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 8,
+        "stdout_sha256": "aca503def43dc086a5aaa5c3d6f86bcbbc2aa6a80007ddea4a81bce2b376fceb",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "empty-decompress",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 8,
+        "input_sha256": "aca503def43dc086a5aaa5c3d6f86bcbbc2aa6a80007ddea4a81bce2b376fceb",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "empty-decompress",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 8,
+        "input_sha256": "aca503def43dc086a5aaa5c3d6f86bcbbc2aa6a80007ddea4a81bce2b376fceb",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "empty-cross-decode",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 8,
+        "input_sha256": "09d469dfeeaf4c436fd3f80ba7e168bcc34e5050993b5da3c8416fbae680f18f",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "empty-cross-decode",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 8,
+        "input_sha256": "09d469dfeeaf4c436fd3f80ba7e168bcc34e5050993b5da3c8416fbae680f18f",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 0,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "small-compress",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [],
+        "input_bytes": 23,
+        "input_sha256": "50ceb9bfb56003968d7a3d16c77228a26c3815a20eeb911f5a96587f60122735",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 31,
+        "stdout_sha256": "60b9540043350203e7a9e0e425adb030cf78b2f95d722361fa03177c24958a7b",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "small-compress",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [],
+        "input_bytes": 23,
+        "input_sha256": "50ceb9bfb56003968d7a3d16c77228a26c3815a20eeb911f5a96587f60122735",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 31,
+        "stdout_sha256": "60b9540043350203e7a9e0e425adb030cf78b2f95d722361fa03177c24958a7b",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "small-decompress",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 31,
+        "input_sha256": "60b9540043350203e7a9e0e425adb030cf78b2f95d722361fa03177c24958a7b",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 23,
+        "stdout_sha256": "50ceb9bfb56003968d7a3d16c77228a26c3815a20eeb911f5a96587f60122735",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "small-decompress",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 31,
+        "input_sha256": "60b9540043350203e7a9e0e425adb030cf78b2f95d722361fa03177c24958a7b",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 23,
+        "stdout_sha256": "50ceb9bfb56003968d7a3d16c77228a26c3815a20eeb911f5a96587f60122735",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "small-cross-decode",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 31,
+        "input_sha256": "122f9dfaeda745a9f9610410f1404faf8f9a96b151fc4048dc1c83604a482a0f",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 23,
+        "stdout_sha256": "50ceb9bfb56003968d7a3d16c77228a26c3815a20eeb911f5a96587f60122735",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "small-cross-decode",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 31,
+        "input_sha256": "122f9dfaeda745a9f9610410f1404faf8f9a96b151fc4048dc1c83604a482a0f",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 23,
+        "stdout_sha256": "50ceb9bfb56003968d7a3d16c77228a26c3815a20eeb911f5a96587f60122735",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "mixed-compress",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [],
+        "input_bytes": 1048603,
+        "input_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 527724,
+        "stdout_sha256": "3e7ea64cbbd7a25fbe4db8cf3e6df5449348c79cbd9f085e1e96271cb9290e9d",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "mixed-compress",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [],
+        "input_bytes": 1048603,
+        "input_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 527724,
+        "stdout_sha256": "3e7ea64cbbd7a25fbe4db8cf3e6df5449348c79cbd9f085e1e96271cb9290e9d",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "mixed-decompress",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 527724,
+        "input_sha256": "3e7ea64cbbd7a25fbe4db8cf3e6df5449348c79cbd9f085e1e96271cb9290e9d",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1048603,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "mixed-decompress",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 527724,
+        "input_sha256": "3e7ea64cbbd7a25fbe4db8cf3e6df5449348c79cbd9f085e1e96271cb9290e9d",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1048603,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "mixed-cross-decode",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 529625,
+        "input_sha256": "4786231f3eabc2ce5741cfb42ab77b647aa711b07963868e8be64229848850e6",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1048603,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "mixed-cross-decode",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 529625,
+        "input_sha256": "4786231f3eabc2ce5741cfb42ab77b647aa711b07963868e8be64229848850e6",
+        "status": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1048603,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "corrupt",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 527724,
+        "input_sha256": "eca36cbcfb7f890db06e5db4edeb24b838ecf05526df87f1c30ddef2444a9284",
+        "status": 253,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1045176,
+        "stdout_sha256": "e4c344ef292a742914c187101bedfc8b6064256662087e13faad6e7eafbd321b",
+        "stderr_bytes": 42,
+        "stderr_sha256": "cb30856bdff7180db31f5ed64663d48ff0f9cf2729d1e23d9214d7027b13964d"
+      },
+      {
+        "name": "corrupt",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 527724,
+        "input_sha256": "eca36cbcfb7f890db06e5db4edeb24b838ecf05526df87f1c30ddef2444a9284",
+        "status": 253,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1045176,
+        "stdout_sha256": "e4c344ef292a742914c187101bedfc8b6064256662087e13faad6e7eafbd321b",
+        "stderr_bytes": 42,
+        "stderr_sha256": "cb30856bdff7180db31f5ed64663d48ff0f9cf2729d1e23d9214d7027b13964d"
+      },
+      {
+        "name": "truncated",
+        "role": "reference",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 527720,
+        "input_sha256": "b01c4f5c69cb1005a381a71d717c230946a1d35e21da3104cae9a305e28c1f19",
+        "status": 253,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1048603,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_bytes": 42,
+        "stderr_sha256": "cb30856bdff7180db31f5ed64663d48ff0f9cf2729d1e23d9214d7027b13964d"
+      },
+      {
+        "name": "truncated",
+        "role": "ocore",
+        "program": "zpipe",
+        "arguments": [
+          "-d"
+        ],
+        "input_bytes": 527720,
+        "input_sha256": "b01c4f5c69cb1005a381a71d717c230946a1d35e21da3104cae9a305e28c1f19",
+        "status": 253,
+        "timed_out": false,
+        "leader_reaped": true,
+        "stdout_bytes": 1048603,
+        "stdout_sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5",
+        "stderr_bytes": 42,
+        "stderr_sha256": "cb30856bdff7180db31f5ed64663d48ff0f9cf2729d1e23d9214d7027b13964d"
+      }
+    ],
+    "checks": {
+      "upstream_example_exact": true,
+      "empty_small_mixed_exact": true,
+      "independent_codec_crosschecks": true,
+      "malformed_status_and_partial_output_exact": true,
+      "input_artifacts_unchanged": true
+    },
+    "gzip_sha256": "8105512c252dfe6d5b610f38adc851da5f1ac8d48d5824c81634ebba74e2e63f",
+    "inputs": {
+      "empty": {
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "small": {
+        "bytes": 23,
+        "sha256": "50ceb9bfb56003968d7a3d16c77228a26c3815a20eeb911f5a96587f60122735"
+      },
+      "mixed": {
+        "bytes": 1048603,
+        "sha256": "9f6b1c1190d734ad08edc7d611397920f3e82b50e97bda94eb4cbd14c38893a5"
+      }
+    },
+    "selinux_domain": "untrusted_app_27",
+    "security_category_tags_omitted": true,
+    "program_invocations": 24,
+    "exact_reference_pairs": 12,
+    "raw_result_receipt": {
+      "file": "native-comparison-1/result.json",
+      "bytes": 15435,
+      "sha256": "fd90b9c4cdfa0cddf4661c2f8f8a16bd052d14e31f51c1583b8fc5a87126f654"
+    }
+  },
+  "negative_controls": {
+    "receipt": {
+      "file": "negative-controls/results.json",
+      "bytes": 7575,
+      "sha256": "62280449a4ca280be6e3ae403ca0b618cb476957c5602d97524df9a86021b893"
+    },
+    "original_outputs_unchanged": true,
+    "original_file_count": 65,
+    "basis": "Controls executed on build-2 with the same compiler and application object bytes as final build-3; the final provider check was tested separately.",
+    "compiler": {
+      "path": "ocorec",
+      "bytes": 5051048,
+      "sha256": "a5ec9ccfd8c1a6de15a37ee6c1b788f77deb7f29981aadbc70c3dde4f777b92f"
+    },
+    "control_build_gate_sha256": "92f74025e80c9f8ee09e11975e7b8306180b2202e1afc30d851c0953f9007b42",
+    "tamper": {
+      "original_sha256": "1110adbe00a6f7deac89152a3e547dcad83449da62d317aec8975b1beb2eb205",
+      "copied_tampered_sha256": "65d07f0880126f9b3dffdf8bee9048fcdc38ff85ea57f1570fb57506b7ec7c4d",
+      "bytes_changed": 1,
+      "offset": 5228,
+      "original_byte": 41,
+      "changed_byte": 40
+    },
+    "controls": [
+      {
+        "name": "original-artifact-map-positive",
+        "exit_code": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "elapsed_seconds": 0.015353489998233272,
+        "expected_success": true,
+        "expected_outcome_observed": true,
+        "stdout": "ok: native assembly correspondence and artifact bindings\n",
+        "stderr": ""
+      },
+      {
+        "name": "artifact-map-tampered-object",
+        "exit_code": 1,
+        "timed_out": false,
+        "leader_reaped": true,
+        "elapsed_seconds": 0.014094895999733126,
+        "expected_success": false,
+        "expected_outcome_observed": true,
+        "stdout": "",
+        "stderr": "error: ocorec failed\nphase: native map verification\ncause: native artifact map output binding mismatch\n\n  --> <ocorec>\n  This compiler failure has no source span.\n\nO-core pipeline: source -> AST -> typed HIR -> SSA MIR -> target assembly/object.\n  O-core native compilation does not construct a hosted O HGraph.\n\nnext: check the selected target, assembler, and output path reported in the cause.\n\n"
+      },
+      {
+        "name": "llvm-digest-mismatch",
+        "exit_code": 1,
+        "timed_out": false,
+        "leader_reaped": true,
+        "elapsed_seconds": 0.22995492200061562,
+        "expected_success": false,
+        "expected_outcome_observed": true,
+        "stdout": "",
+        "stderr": "error: ocorec failed\nphase: command\ncause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"toolchain\", \"symbol\": \"\", \"message\": \"LLVM library digest mismatch: expected 039f2d6b7e64b21decab15bb2851e62be84fac37d08fc2d921886ce72fd1e458, got 639f2d6b7e64b21decab15bb2851e62be84fac37d08fc2d921886ce72fd1e458\"}}\n\n\nnext: check the cause and command arguments; use the command's --help for its supported options.\n\n"
+      },
+      {
+        "name": "native-ir-foreign-target",
+        "exit_code": 1,
+        "timed_out": false,
+        "leader_reaped": true,
+        "elapsed_seconds": 0.015870285998971667,
+        "expected_success": false,
+        "expected_outcome_observed": true,
+        "stdout": "",
+        "stderr": "error: ocorec failed\nphase: native compilation\ncause: frontend target `aarch64-unknown-linux-gnu` does not match x86_64-unknown-none; regenerate frontend IR for this ISA\n\n  --> <native-module>\n  This compiler failure has no source span.\n\nO-core pipeline: source -> AST -> typed HIR -> SSA MIR -> target assembly/object.\n  O-core native compilation does not construct a hosted O HGraph.\n\nnext: check the selected target, assembler, and output path reported in the cause.\n\n"
+      },
+      {
+        "name": "unchanged-copy-path-positive",
+        "exit_code": 0,
+        "timed_out": false,
+        "leader_reaped": true,
+        "elapsed_seconds": 0.018214428000646876,
+        "expected_success": true,
+        "expected_outcome_observed": true,
+        "stdout": "ok: native assembly correspondence and artifact bindings\n",
+        "stderr": ""
+      }
+    ],
+    "wrong_digest_output_absent": true,
+    "foreign_target_output_absent": true,
+    "all_expected_outcomes_observed": true,
+    "provider_boundary_tests": {
+      "reviewed_at": "2026-12-09T11:54:39.388854+00:00",
+      "builder_sha256": "38a9155fdc69d7b2430bd2e94b4b9f73cf89c40c7c5277ebf1fb5705ced1525d",
+      "passed": true,
+      "tests": [
+        {
+          "name": "recorded_provider_passes",
+          "passed": true
+        },
+        {
+          "name": "unsigned_extra_rejected",
+          "passed": true
+        },
+        {
+          "name": "same_size_modified_bytes_rejected",
+          "passed": true
+        },
+        {
+          "name": "wrong_receipt_size_rejected",
+          "passed": true
+        },
+        {
+          "name": "outside_import_rejected",
+          "passed": true
+        }
+      ],
+      "method": "Executed provider_identity from the reviewed builder in temporary fixtures; no compiler or native program execution.",
+      "real_signed_import_mutated": false,
+      "temporary_fixtures_removed": true
+    }
+  },
+  "independent_review": {
+    "source_and_provenance": {
+      "reviewed_at": "2026-12-09T11:54:39.388854+00:00",
+      "passed": true,
+      "scope": "Independent source and read-only artifact review; native differential execution is separately owned by the comparison worker.",
+      "builder_sha256": "38a9155fdc69d7b2430bd2e94b4b9f73cf89c40c7c5277ebf1fb5705ced1525d",
+      "comparison_runner_sha256": "581cfc742a9a301677dc10ee231cec41bb756dd98f94ccbc9a93331ca4417bb0",
+      "build2_receipt_sha256": "bac31b25f254997f98443873e185171e3a5a822d781391fbffd775b8b1583d51",
+      "build3_receipt_sha256": "640784d6261ff4ecea0c850c13da0ade3938304d663a301221b5d1894223d163",
+      "build3_all_four_executable_hashes_match_reviewed_build2": true,
+      "final_build3_program_artifacts_and_21_log_pairs_rehashed": true,
+      "provenance_checks": {
+        "signed_unchanged_source_hashes_verified": true,
+        "native_map_embedded_module_exactly_matches_native_ir": true,
+        "native_ir_verification_receipt_and_map_module_hashes_match": true,
+        "captured_llvm_ir_hash_bound_by_native_ir_and_map": true,
+        "assembly_hash_and_object_hash_match_map": true,
+        "llvm_definitions_native_ir_definitions_map_sites_object_symbols_match": true,
+        "final_link_application_function_bytes_match_object_except_declared_relocations": true,
+        "ocore_executables_link_no_reference_application_objects": true,
+        "exactly_nine_provider_files_match_signed_inventory_and_actual_bytes": true
+      },
+      "function_evidence": {
+        "example": {
+          "captured_definitions": [
+            "main"
+          ],
+          "assembly_sites": 760,
+          "linked_functions": [
+            {
+              "name": "main",
+              "bytes": 16472,
+              "address": "0x7aa8",
+              "relocations": 569
+            }
+          ]
+        },
+        "zpipe": {
+          "captured_definitions": [
+            "def",
+            "inf",
+            "main",
+            "zerr"
+          ],
+          "assembly_sites": 243,
+          "linked_functions": [
+            {
+              "name": "def",
+              "bytes": 1792,
+              "address": "0x8fe8",
+              "relocations": 31
+            },
+            {
+              "name": "inf",
+              "bytes": 2148,
+              "address": "0x96e8",
+              "relocations": 19
+            },
+            {
+              "name": "main",
+              "bytes": 696,
+              "address": "0xa1d0",
+              "relocations": 20
+            },
+            {
+              "name": "zerr",
+              "bytes": 644,
+              "address": "0x9f4c",
+              "relocations": 29
+            }
+          ]
+        }
+      },
+      "observed_application_relocation_types": [
+        275,
+        277,
+        283
+      ],
+      "provider_boundary": [
+        "Clang 19 supplies C/LLVM IR frontend processing.",
+        "Pinned LLVM 22.1.6 library parses imported IR.",
+        "O-core owns native IR lowering, AArch64 instruction selection and assembly emission.",
+        "Clang assembler encodes the emitted assembly; GNU ld links the application object.",
+        "Signed Debian libz/libc/libgcc/libgcc_eh and CRT objects are prebuilt external providers; linker stubs are synthetic linker output."
+      ],
+      "limitations": [
+        "Structural IR verification is not semantic-equivalence proof.",
+        "Artifact map verification regenerates assembly/site mapping and binds hashes; it does not prove assembler correctness or library closure.",
+        "Clang -O1 inlines example static helpers into main; definitions are matched against captured IR.",
+        "This application-only route does not qualify olangc --native-runtime complete-runtime closure, the Android kernel, or O-core rebuilding linked libraries."
+      ],
+      "resolved_findings": [
+        "Added missing import zlib to comparison runner.",
+        "Require each linked provider to be an exact file entry in signed inventory, not merely below the import root."
+      ],
+      "runtime_review_completed_separately": {
+        "file": "independent-native-review.json",
+        "bytes": 9569,
+        "sha256": "ce5d8ed5661e1b42a75cd0ffd3545261351639f9e309886463ea450c51889976"
+      }
+    },
+    "native_results": {
+      "reviewed_at": "2026-12-09T11:59:02.448383+00:00",
+      "passed": true,
+      "scope": "Independent read-only validation of final ordinary-UID native differential evidence; no target executable rerun by reviewer.",
+      "result_sha256": "fd90b9c4cdfa0cddf4661c2f8f8a16bd052d14e31f51c1583b8fc5a87126f654",
+      "staging_sha256": "d311f0da87ce80e3be6c67e310f58a3f605eeba8a1d8c9ded2e2c99118f8016c",
+      "build3_receipt_sha256": "640784d6261ff4ecea0c850c13da0ade3938304d663a301221b5d1894223d163",
+      "runner_sha256": "581cfc742a9a301677dc10ee231cec41bb756dd98f94ccbc9a93331ca4417bb0",
+      "ordinary_uid": 10402,
+      "direct_native_aarch64": true,
+      "program_invocations": 24,
+      "exact_reference_pairs": 12,
+      "raw_output_files_rehashed": 48,
+      "gzip_outputs_rehashed_and_decoded": 2,
+      "all_four_executables_bound_to_final_build3": true,
+      "input_payload_bytes": {
+        "empty": 0,
+        "small": 23,
+        "mixed": 1048603
+      },
+      "checks": {
+        "exact_status_stdout_stderr_all_pairs": true,
+        "all_children_reported_reaped_no_timeouts": true,
+        "independent_reconstructed_input_hashes": true,
+        "independent_zlib_decode_and_cross_encoder_hashes": true,
+        "example_all_seven_markers_and_gzip_exact": true,
+        "malformed_and_truncated_status253_stderr42_and_partial_output_exact": true,
+        "malformed_input_rejected_by_independent_zlib": true,
+        "final_source_runner_hash_matches_execution": true
+      },
+      "limits": [
+        "Confirms tested behavior for these two complete C translation units and selected inputs, not arbitrary C-program correctness.",
+        "Linked signed libc/libz/libgcc/CRT remain prebuilt external providers.",
+        "Application-only pipeline does not qualify complete olangc native-runtime closure, O-core-built libraries or kernel ownership."
+      ]
+    },
+    "receipts": [
+      {
+        "file": "independent-provenance-review.json",
+        "bytes": 3749,
+        "sha256": "41403c8e0b7fe759577f99042f0c851744b2b979887106513677c7864f785517"
+      },
+      {
+        "file": "independent-native-review.json",
+        "bytes": 9569,
+        "sha256": "ce5d8ed5661e1b42a75cd0ffd3545261351639f9e309886463ea450c51889976"
+      },
+      {
+        "file": "provider-negative-review.json",
+        "bytes": 778,
+        "sha256": "22cda06e8c14d89ff5c3a915ba0a66ef0e857656fc9946e56add20c924383c68"
+      }
+    ]
+  },
+  "resolved_attempts": [
+    {
+      "attempt": "build-1",
+      "result": "Reporting failed after successful zpipe object generation and link when GNU ld synthetic LOAD linker stubs was interpreted as a file.",
+      "resolution": "Recognize that exact synthetic label; require every actual provider to match a signed inventory file. Final build-3 passed all 21 steps."
+    },
+    {
+      "attempt": "comparison runner review",
+      "result": "Missing Python zlib import found before actual execution.",
+      "resolution": "Added import before the single successful native comparison."
+    },
+    {
+      "attempt": "provider boundary review",
+      "result": "Being below the import root did not prove a file was in its signed inventory.",
+      "resolution": "Require exact inventory file type, SHA-256 and size; recorded provider accepted and four invalid provider cases rejected."
+    }
+  ],
+  "limitations": [
+    "Qualifies these two complete captured application translation units and these selected inputs; does not establish arbitrary C-program correctness.",
+    "Clang -O1 inlines example.c helpers into main; function inventories are matched against the complete captured LLVM IR.",
+    "Linked libc, zlib, CRT and compiler-support providers remain prebuilt; their implementations were not compiled through O-core here.",
+    "Structural IR and artifact map verification are distinct from the separately performed native behavior comparison.",
+    "This is the standalone ocorec application route, not qualification of complete olangc --native-runtime dependency closure.",
+    "No kernel-space runtime, kernel replacement, per-CPU tuning, Gentoo setup, or additional ISA qualification follows from this test."
+  ],
+  "evidence_handling": "Public report preserves hashes, sizes and observations. Absolute private paths and SELinux category tags are omitted; full commands, intermediates and raw logs are retained in private evidence."
+}

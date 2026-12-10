@@ -7,6 +7,8 @@ pub use common::{Diagnostic, Span, Target};
 
 #[path = "native_abi.rs"]
 pub mod native_abi;
+#[path = "native_branch_protection.rs"]
+pub mod native_branch_protection;
 #[path = "native_codegen.rs"]
 pub mod native_codegen;
 #[path = "native_eh.rs"]
@@ -37,6 +39,8 @@ pub mod native_machine_unit;
 pub mod native_machine_verify;
 #[path = "native_map.rs"]
 pub mod native_map;
+#[path = "native_module_symbols.rs"]
+pub mod native_module_symbols;
 #[path = "native_nonlocal.rs"]
 pub mod native_nonlocal;
 #[path = "native_platform.rs"]

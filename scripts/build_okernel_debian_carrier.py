@@ -84,9 +84,12 @@ def keyring_fingerprints(keyring: Path) -> set[str]:
     return primary
 
 
-def apt_root(output: Path, keyring: Path, mirror: str, security: str, architecture: str = "amd64") -> Path:
+def apt_root(output: Path, keyring: Path, mirror: str, security: str, architecture: str = "amd64",
+             backports_packages: tuple[str, ...] = ()) -> Path:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", architecture):
         raise ValueError("invalid Debian architecture")
+    if any(not re.fullmatch(r"[a-z0-9][a-z0-9+.\-]+", name) for name in backports_packages):
+        raise ValueError("backports allowlist requires concrete package names")
     apt = output / "apt"
     for directory in ("etc/apt/sources.list.d", "etc/apt/trusted.gpg.d", "etc/apt/preferences.d", "etc/apt/apt.conf.d",
                       "var/lib/apt/lists/partial", "var/cache/apt/archives/partial", "var/lib/dpkg"):
@@ -96,7 +99,8 @@ def apt_root(output: Path, keyring: Path, mirror: str, security: str, architectu
     sources = "".join(
         f"Types: deb\nURIs: {uri}\nSuites: {suites}\nComponents: {COMPONENTS}\n"
         f"Architectures: {architecture}\nSigned-By: {apt / 'debian-archive.pgp'}\n\n"
-        for uri, suites in ((mirror, f"{SUITE} {SUITE}-updates"), (security, f"{SUITE}-security")))
+        for uri, suites in ((mirror, f"{SUITE} {SUITE}-updates" + (f" {SUITE}-backports" if backports_packages else "")),
+                            (security, f"{SUITE}-security")))
     (apt / "etc/apt/sources.list.d/debian.sources").write_text(sources)
     config = {
         "Dir": f"{apt}/", "Dir::State": f"{apt}/var/lib/apt/", "Dir::State::status": f"{apt}/var/lib/dpkg/status",
@@ -110,6 +114,10 @@ def apt_root(output: Path, keyring: Path, mirror: str, security: str, architectu
     }
     (apt / "apt.conf").write_text("".join(f'{key} "{value}";\n' for key, value in config.items())
                                   + f'APT::Architectures {{ "{architecture}"; }};\n')
+    if backports_packages:
+        (apt / "etc/apt/preferences.d/omerge-backports").write_text(
+            "Package: " + " ".join(backports_packages) + f"\nPin: release n={SUITE}-backports\nPin-Priority: 1001\n\n"
+            f"Package: *\nPin: release n={SUITE}-backports\nPin-Priority: -1\n")
     return apt
 
 
@@ -121,8 +129,10 @@ def resolve_and_download(apt: Path, packages: list[str], output: Path, record: d
         date = next((line.split(":", 1)[1].strip() for line in path.read_text(errors="replace").splitlines()
                      if line.startswith("Date:")), None)
         releases.append({"file": path.name, "bytes": path.stat().st_size, "sha256": iso.sha(path), "date": date})
-    if len(releases) != 3:
-        raise ValueError("expected signed trixie, trixie-updates and trixie-security Release files")
+    backports = record.get("distribution", {}).get("backports_packages", [])
+    if len(releases) != (4 if backports else 3):
+        raise ValueError("expected signed trixie, trixie-updates, trixie-security" +
+                         (" and trixie-backports" if backports else "") + " Release files")
     record["release_files"] = releases
     plan = iso.run(record, "apt-plan", [iso.tool("apt-get"), "install", "--print-uris", "-qq", *packages],
                    output, 600, environment)
@@ -135,6 +145,15 @@ def resolve_and_download(apt: Path, packages: list[str], output: Path, record: d
         selected.append({"uri": uri, "file": filename, "bytes": int(size), "sha256": checksum[7:]})
     if not selected:
         raise ValueError("APT planned no packages")
+    if backports:
+        # This optional staging lane preserves room for the running device.
+        archive_bytes = sum(item["bytes"] for item in selected)
+        budget = archive_bytes * 8 + (256 << 20)
+        available = shutil.disk_usage(output).free
+        record["storage_preflight"] = {"archive_bytes": archive_bytes, "estimated_budget_bytes": budget,
+                                       "available_bytes": available, "reserve_bytes": 1 << 30}
+        if available < budget + (1 << 30):
+            raise ValueError("backports staging estimate would violate one-GiB reserve")
     iso.run(record, "apt-download", [iso.tool("apt-get"), "install", "--download-only", "-y", "-qq", *packages],
             output, 3600, environment)
     archives = apt / "var/cache/apt/archives"

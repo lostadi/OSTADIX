@@ -31,6 +31,192 @@ fn fail(context: &str, message: impl std::fmt::Display) -> Diagnostic {
     error_diagnostic(format!("{context}: {message}"))
 }
 
+/// Debug provenance cannot introduce execution or assert native debugger fidelity.
+/// Its source ranges must still describe the complete current native module;
+/// transformations must preserve or explicitly remap these owned anchors.
+fn debug_metadata_source(module: &NativeModule) -> Result<()> {
+    let Some(source) = &module.provenance.debug_metadata_source else {
+        return Ok(());
+    };
+    let context = "debug metadata source";
+    if source.schema != "ocore.llvm-debug-source/v1"
+        || source.source_debug_fidelity
+        || (source.assignment_tracking.is_none()
+            && source.assignment_attachments.is_empty()
+            && source.records.is_empty())
+        || source.functions.len() != module.functions.len()
+    {
+        return Err(fail(
+            context,
+            "unsupported schema/fidelity or incomplete source inventory",
+        ));
+    }
+    let mut sites = BTreeMap::new();
+    let mut rank = 0usize;
+    for (original, function) in source.functions.iter().zip(&module.functions) {
+        if original.function != function.name || original.blocks.len() != function.blocks.len() {
+            return Err(fail(
+                context,
+                "source function/block inventory differs from native module",
+            ));
+        }
+        for (original_block, block) in original.blocks.iter().zip(&function.blocks) {
+            if original_block.block != block.id || original_block.instructions.is_empty() {
+                return Err(fail(context, "missing source block or terminator"));
+            }
+            let mut end = 0usize;
+            let last = original_block.instructions.len() - 1;
+            for (index, instruction) in original_block.instructions.iter().enumerate() {
+                let next = instruction
+                    .instruction
+                    .checked_add(instruction.instruction_count)
+                    .ok_or_else(|| fail(context, "source instruction range overflow"))?;
+                if instruction.instruction != end || next > block.instructions.len() {
+                    return Err(fail(
+                        context,
+                        "source ranges must partition native instructions",
+                    ));
+                }
+                let terminal = match &block.terminator {
+                    Terminator::Return { .. } => 1,
+                    Terminator::Jump { .. } | Terminator::Branch { .. } => 2,
+                    Terminator::Switch { .. } => 3,
+                    Terminator::IndirectBranch { .. } => 4,
+                    Terminator::Invoke { .. } => 5,
+                    Terminator::Unreachable => 7,
+                    Terminator::Resume { .. } => 58,
+                };
+                if index == last {
+                    if instruction.opcode != terminal
+                        || instruction.instruction_count != 0
+                        || next != block.instructions.len()
+                    {
+                        return Err(fail(
+                            context,
+                            "source terminator does not match native terminator",
+                        ));
+                    }
+                } else if instruction.instruction_count == 0
+                    || !matches!(instruction.opcode,
+                    8..=46 | 50 | 51 | 53..=57 | 59 | 66 | 68)
+                {
+                    return Err(fail(context, "unsupported executable source opcode"));
+                }
+                if let Some(intrinsic) = &instruction.intrinsic {
+                    // This is a declared source witness, not a second proof of
+                    // each intrinsic's lowered arithmetic graph. Any retained
+                    // call must nevertheless retain that exact intrinsic.
+                    let calls_match = block.instructions[instruction.instruction..next]
+                        .iter()
+                        .all(|row| {
+                            !matches!(&row.operation, Operation::Call { callee, .. }
+                            if !matches!(callee, Operand::Symbol { name, .. } if name == intrinsic))
+                        });
+                    if !calls_match
+                        || instruction.opcode != 45
+                        || !module.functions.iter().any(|candidate| {
+                            candidate.name == *intrinsic
+                                && candidate.intrinsic.as_ref() == Some(intrinsic)
+                                && candidate.blocks.is_empty()
+                        })
+                    {
+                        return Err(fail(
+                            context,
+                            "intrinsic source row has no matching owned declaration",
+                        ));
+                    }
+                }
+                let site = LlvmDebugSite {
+                    function: function.name.clone(),
+                    block: block.id,
+                    source_instruction: index,
+                };
+                if sites.insert(site, (rank, instruction, block)).is_some() {
+                    return Err(fail(context, "duplicate source instruction identity"));
+                }
+                rank += 1;
+                end = next;
+            }
+        }
+    }
+    let mut ids = BTreeSet::new();
+    let mut attachment_sites = BTreeSet::new();
+    let mut previous_attachment_rank = None;
+    for attachment in &source.assignment_attachments {
+        let Some((rank, instruction, block)) = sites.get(&attachment.site) else {
+            return Err(fail(
+                context,
+                "DIAssignID attachment has no owned source instruction",
+            ));
+        };
+        if !attachment_sites.insert(&attachment.site)
+            || previous_attachment_rank.is_some_and(|previous| previous >= *rank)
+            || attachment.id >= source.assignment_id_count
+            || (!ids.contains(&attachment.id) && attachment.id != ids.len())
+        {
+            return Err(fail(
+                context,
+                "duplicate, unordered or noncanonical DIAssignID identity",
+            ));
+        }
+        let end = instruction.instruction + instruction.instruction_count;
+        let range = &block.instructions[instruction.instruction..end];
+        let owner = match instruction.opcode {
+            26 => matches!(
+                range,
+                [Instruction {
+                    operation: Operation::Alloca { .. },
+                    ..
+                }]
+            ),
+            28 => matches!(
+                range,
+                [Instruction {
+                    operation: Operation::Store { .. } | Operation::AtomicStore { .. },
+                    ..
+                }]
+            ),
+            45 => instruction.intrinsic.is_some(),
+            _ => false,
+        };
+        if !owner {
+            return Err(fail(
+                context,
+                "DIAssignID requires a retained alloca/store or owned intrinsic source",
+            ));
+        }
+        ids.insert(attachment.id);
+        previous_attachment_rank = Some(*rank);
+    }
+    if ids.len() != source.assignment_id_count {
+        return Err(fail(
+            context,
+            "DIAssignID attachment inventory contains unused identities",
+        ));
+    }
+    let mut previous_record = None;
+    for record in &source.records {
+        let Some((rank, _, _)) = sites.get(&record.site) else {
+            return Err(fail(context, "debug record has no owned source anchor"));
+        };
+        let expected = match previous_record {
+            Some((previous, ordinal)) if previous == *rank => ordinal + 1,
+            Some((previous, _)) if previous > *rank => {
+                return Err(fail(context, "debug record source anchors are unordered"));
+            }
+            _ => 0,
+        };
+        if record.ordinal != expected {
+            return Err(fail(
+                context,
+                "debug record ordinals are not contiguous at their source anchor",
+            ));
+        }
+        previous_record = Some((*rank, record.ordinal));
+    }
+    Ok(())
+}
+
 fn alignment(value: u64, allow_zero: bool, context: &str) -> Result<()> {
     if (value == 0 && allow_zero) || (value.is_power_of_two() && value <= (1_u64 << 32)) {
         Ok(())
@@ -2309,7 +2495,9 @@ fn opaque_declarations(module: &NativeModule) -> Result<()> {
 
 /// Validate a complete module before target-specific support checks/emission.
 pub fn verify(module: &NativeModule) -> Result<()> {
+    super::native_module_symbols::verify(module)?;
     super::native_platform::verify(module)?;
+    super::native_branch_protection::verify(module)?;
     if module.format != FORMAT {
         return Err(fail("format", "unsupported native module format"));
     }
@@ -2345,6 +2533,7 @@ pub fn verify(module: &NativeModule) -> Result<()> {
             "source declaration/definition inventory does not match module",
         ));
     }
+    debug_metadata_source(module)?;
     comdats(module)?;
     super::native_eh::validate_resume_interface(module)?;
     let data_layout = DataLayout::parse(module)?;
@@ -5242,6 +5431,136 @@ mod tests {
             "provenance": {"input_sha256":"0000000000000000000000000000000000000000000000000000000000000000","frontend":"test","frontend_version":"1","importer":"test","importer_version":"1","source_function_count":1,"source_global_count":0,"refinements":[]}
         })).unwrap()
     }
+
+    // BEGIN DEBUG ASSIGNMENT CONTROLS (also compiled by the bounded harness).
+    fn debug_source_fixture() -> NativeModule {
+        serde_json::from_value(serde_json::json!({
+            "format": FORMAT, "name":"debug-source",
+            "target":{"triple":"aarch64-unknown-linux-gnu","data_layout":"e-p:64:64-i64:64-S128","pointer_bits":64,"little_endian":true},
+            "semantics":"llvm_defined_behavior_v1",
+            "types":[{"kind":"void"},{"kind":"int","bits":32},{"kind":"pointer","address_space":0}],
+            "globals":[], "functions":[{
+                "name":"f","linkage":"external","signature":{"params":[2,1],"result":0,"abi":"c","variadic":false},
+                "params":[{"id":0,"ty":2},{"id":1,"ty":1}],"entry":0,
+                "blocks":[{"id":0,"instructions":[
+                    {"result":{"id":2,"ty":2},"operation":{"op":"alloca","size":4,"alignment":4}},
+                    {"operation":{"op":"store","pointer":{"kind":"value","id":0},"value":{"kind":"value","id":1},"alignment":4,"volatile":true}}
+                ],"terminator":{"op":"return","value":null}}]
+            }],
+            "provenance":{"input_sha256":"0".repeat(64),"frontend":"fixture","frontend_version":"1","importer":"fixture","importer_version":"1","source_function_count":1,"source_global_count":0,"refinements":[],
+                "debug_metadata_source":{"schema":"ocore.llvm-debug-source/v1","assignment_tracking":true,"source_debug_fidelity":false,
+                    "functions":[{"function":"f","blocks":[{"block":0,"instructions":[
+                        {"instruction":0,"instruction_count":1,"opcode":26,"intrinsic":null},
+                        {"instruction":1,"instruction_count":1,"opcode":28,"intrinsic":null},
+                        {"instruction":2,"instruction_count":0,"opcode":1,"intrinsic":null}
+                    ]}]}],
+                    "assignment_id_count":2,"assignment_attachments":[
+                        {"id":0,"site":{"function":"f","block":0,"source_instruction":0}},
+                        {"id":1,"site":{"function":"f","block":0,"source_instruction":1}}
+                    ],"records":[
+                        {"kind":"value","ordinal":0,"site":{"function":"f","block":0,"source_instruction":1}},
+                        {"kind":"assign","ordinal":0,"site":{"function":"f","block":0,"source_instruction":2}},
+                        {"kind":"label","ordinal":1,"site":{"function":"f","block":0,"source_instruction":2}}
+                    ]}
+            }
+        })).unwrap()
+    }
+
+    #[test]
+    fn debug_assignment_typed_roundtrip_preserves_operations_and_attachment_identity() {
+        let module = debug_source_fixture();
+        verify(&module).unwrap();
+        let roundtrip = NativeModule::from_json(&module.to_json().unwrap()).unwrap();
+        assert_eq!(module.to_json().unwrap(), roundtrip.to_json().unwrap());
+        let mut shared = module.clone();
+        let source = shared.provenance.debug_metadata_source.as_mut().unwrap();
+        source.assignment_id_count = 1;
+        source.assignment_attachments[1].id = 0;
+        verify(&shared).unwrap();
+        for value in [None, Some(false), Some(true)] {
+            let mut flag = module.clone();
+            flag.provenance
+                .debug_metadata_source
+                .as_mut()
+                .unwrap()
+                .assignment_tracking = value;
+            verify(&flag).unwrap();
+        }
+    }
+
+    #[test]
+    fn debug_assignment_rejects_forged_fidelity_missing_ownership_and_ranges() {
+        let valid = debug_source_fixture();
+        for change in 0..10 {
+            let mut bad = valid.clone();
+            let source = bad.provenance.debug_metadata_source.as_mut().unwrap();
+            match change {
+                0 => source.source_debug_fidelity = true,
+                1 => source.schema = "unknown".into(),
+                2 => source.functions.clear(),
+                3 => source.functions[0].function = "unknown".into(),
+                4 => source.functions[0].blocks[0].block = 1,
+                5 => source.functions[0].blocks[0].instructions[1].instruction = 0,
+                6 => source.functions[0].blocks[0].instructions[0].instruction_count = usize::MAX,
+                7 => source.functions[0].blocks[0].instructions[2].opcode = 2,
+                8 => source.functions[0].blocks[0].instructions[0].opcode = 999,
+                _ => source.functions[0].blocks[0].instructions[0].instruction_count = 0,
+            }
+            assert!(
+                verify(&bad).is_err(),
+                "accepted range/control mutation {change}"
+            );
+        }
+    }
+
+    #[test]
+    fn debug_assignment_rejects_forged_ids_attachment_owners_and_record_anchors() {
+        let valid = debug_source_fixture();
+        for change in 0..11 {
+            let mut bad = valid.clone();
+            let source = bad.provenance.debug_metadata_source.as_mut().unwrap();
+            match change {
+                0 => source.assignment_id_count = 3,
+                1 => source.assignment_attachments[0].id = 1,
+                2 => source.assignment_attachments[0].id = 2,
+                3 => source.assignment_attachments[1].site.source_instruction = 0,
+                4 => source.assignment_attachments[1].site.source_instruction = 2,
+                5 => source.assignment_attachments[1].site.function = "missing".into(),
+                6 => source.records[0].site.source_instruction = 20,
+                7 => source.records[0].ordinal = 1,
+                8 => source.records.swap(0, 2),
+                9 => source.records[2].ordinal = 0,
+                _ => source.functions[0].blocks[0].instructions[0].opcode = 28,
+            }
+            assert!(
+                verify(&bad).is_err(),
+                "accepted attachment/record mutation {change}"
+            );
+        }
+        let mut malformed = serde_json::to_value(&valid).unwrap();
+        malformed["provenance"]["debug_metadata_source"]["records"][0]["kind"] =
+            serde_json::json!("declare_value");
+        assert!(serde_json::from_value::<NativeModule>(malformed).is_err());
+    }
+
+    #[test]
+    fn debug_assignment_does_not_invent_intrinsic_or_multioperation_store_owner() {
+        let mut bad = debug_source_fixture();
+        let source = bad.provenance.debug_metadata_source.as_mut().unwrap();
+        source.functions[0].blocks[0].instructions[0].opcode = 45;
+        source.functions[0].blocks[0].instructions[0].intrinsic = Some("llvm.nonexistent".into());
+        assert!(verify(&bad).is_err());
+        let mut bad = debug_source_fixture();
+        let source = bad.provenance.debug_metadata_source.as_mut().unwrap();
+        source.assignment_id_count = 1;
+        source.assignment_attachments.truncate(1);
+        source.records.clear();
+        let rows = &mut source.functions[0].blocks[0].instructions;
+        rows.remove(1);
+        rows[0].instruction_count = 2;
+        assert!(verify(&bad).is_err());
+    }
+    // END DEBUG ASSIGNMENT CONTROLS.
 
     #[test]
     fn executable_constant_ptrtoint_requires_a_typed_integral_constant_child() {

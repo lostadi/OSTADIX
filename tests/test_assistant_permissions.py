@@ -2,7 +2,9 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import os
+import hashlib
 
 spec = importlib.util.spec_from_file_location('assistant_permissions',
     Path(__file__).resolve().parents[1] / 'scripts/check_assistant_permissions.py')
@@ -11,6 +13,44 @@ spec.loader.exec_module(doctor)
 
 
 class AssistantPermissionTests(unittest.TestCase):
+    def test_canonical_checkout_link_preserves_released_source_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            checkout = directory / 'physical-checkout'
+            sources = checkout / 'apps/aicore-ostadix-extension/app/src/main/java'
+            sources.mkdir(parents=True)
+            source = sources / 'Example.java'
+            source.write_text('class Example {}\n')
+            shared = checkout / 'apps/android-terminal/app/src/main/java/org/ostadix/terminal'
+            shared.mkdir(parents=True)
+            for name in ('HostMcpClient.java', 'OstadixRuntime.java'):
+                (shared / name).write_text('class ' + name.removesuffix('.java') + ' {}\n')
+            canonical = directory / 'OSTADIX'
+            canonical.symlink_to(checkout, target_is_directory=True)
+            other = directory / 'unrelated'
+            other.mkdir()
+            self.assertTrue(doctor.runtime_root_matches(str(canonical), checkout))
+            self.assertFalse(doctor.runtime_root_matches(str(other), checkout))
+            self.assertFalse(doctor.runtime_root_matches(str(directory / 'missing'), checkout))
+            self.assertFalse(doctor.runtime_root_matches(None, checkout))
+            inputs = [source, *shared.glob('*.java')]
+            records = ''.join(hashlib.sha256(item.read_bytes()).hexdigest() + '  ' +
+                              str(canonical / item.relative_to(checkout)) + '\n'
+                              for item in sorted(inputs))
+            released_identity = hashlib.sha256(records.encode()).hexdigest()
+            self.assertEqual(doctor.source_identity(canonical), released_identity)
+            self.assertNotEqual(doctor.source_identity(checkout), released_identity)
+            for item in shared.glob('*.java'):
+                original = item.read_bytes()
+                item.write_bytes(original + b'// changed shared transport/runtime\n')
+                self.assertNotEqual(doctor.source_identity(canonical), released_identity)
+                item.unlink()
+                with self.assertRaises(FileNotFoundError):
+                    doctor.source_identity(canonical)
+                item.write_bytes(original)
+            source.write_text('class Example { int changed; }\n')
+            self.assertNotEqual(doctor.source_identity(canonical), released_identity)
+
     def test_route_requires_explicit_selection_and_identifies_legacy_catch_all(self):
         self.assertTrue(doctor.assistant_route_status('local-o-v1')['passed'])
         for mode in ('local-all-v1', 'null', '', 'off', 'unknown', 'local-o-v2'):
@@ -54,6 +94,26 @@ class AssistantPermissionTests(unittest.TestCase):
         self.assertFalse(doctor.identity_matches(new, 'new-hash', ['trusted', 'extra'], identities))
         without_call = source.split('||')[0]
         self.assertEqual(len(doctor.allowed_package_identities(without_call)['gsa']), 1)
+
+    def test_current_gate_binds_package_identity_to_reviewed_firmware(self):
+        gate = doctor.EXTENSION / 'app/src/main/java/org/ostadix/aicore/extension/ExtensionGate.java'
+        identities = doctor.allowed_package_identities(gate.read_text())
+        self.assertEqual(sum(map(len, identities.values())), 8)
+        current = 'google/blazer/blazer:17/CP3A.261005.005/16271449:user/release-keys'
+        approved = [(package, identity) for package, profiles in identities.items()
+                    for identity in profiles if identity.get('firmware') == current]
+        self.assertEqual({package for package, _ in approved}, {
+            'com.google.android.googlequicksearchbox', 'com.google.android.aicore'})
+        for package, identity in approved:
+            with self.subTest(package=package):
+                snapshot = {key: identity[key] for key in ('version_code', 'version_name')}
+                args = (snapshot, identity['apk_sha256'], [identity['signer_sha256']],
+                        identities[package])
+                self.assertTrue(doctor.identity_matches(*args, firmware=current))
+                self.assertFalse(doctor.identity_matches(*args))
+                self.assertFalse(doctor.identity_matches(*args, firmware=current + 'x'))
+                wrong_version = dict(snapshot, version_code=snapshot['version_code'] + 1)
+                self.assertFalse(doctor.identity_matches(wrong_version, *args[1:], firmware=current))
 
     def test_active_package_permissions_exclude_hidden_backup(self):
         dump = '''Packages:
@@ -109,6 +169,49 @@ Hidden system packages:
             link = Path(temporary) / 'link'
             link.symlink_to(path)
             self.assertFalse(doctor.file_status(link, os.getuid(), private=True)['passed'])
+
+    def test_residency_credentials_are_scoped_and_bind_aicore_uid(self):
+        broker = dict(token='b' * 64, helper_state='/private/helper', expected_uid=10173)
+        host = dict(token='a' * 64, port=12345, nano_residency=broker)
+        client = dict(token='b' * 64, port=12345, certificate_sha256='f' * 64)
+        self.assertTrue(doctor.residency_client_matches(client, host, 'f' * 64, 10173))
+        for changed in (dict(host, nano_residency=None),
+                        dict(host, nano_residency=dict(broker, expected_uid=10191)),
+                        dict(host, nano_residency=dict(broker, expected_uid=True)),
+                        dict(host, token=broker['token'])):
+            self.assertFalse(doctor.residency_client_matches(client, changed, 'f' * 64, 10173))
+        for key, value in (('token', 'a' * 64), ('port', 12346),
+                           ('certificate_sha256', 'd' * 64)):
+            self.assertFalse(doctor.residency_client_matches(
+                dict(client, **{key: value}), host, 'f' * 64, 10173))
+
+    def test_private_residency_config_requires_exact_app_label_and_mode(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'config.json'
+            path.write_text('not a credential')
+            path.chmod(0o600)
+            label = 'u:object_r:privapp_data_file:s0:c512,c768'
+            with patch.object(doctor, 'command', return_value=label):
+                self.assertTrue(doctor.private_app_config_status(path, os.getuid())['passed'])
+                path.chmod(0o400)
+                self.assertFalse(doctor.private_app_config_status(path, os.getuid())['passed'])
+            path.chmod(0o600)
+            for actual in ('u:object_r:privapp_data_file:s0:c1,c2',
+                           'u:object_r:system_data_file:s0'):
+                with patch.object(doctor, 'command', side_effect=[actual, label]):
+                    self.assertFalse(doctor.private_app_config_status(path, os.getuid())['passed'])
+
+    def test_helper_state_requires_private_owned_actual_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            state = Path(temporary) / 'state'
+            state.mkdir(mode=0o700)
+            self.assertTrue(doctor.helper_state_status(state, os.getuid(), state)['passed'])
+            self.assertFalse(doctor.helper_state_status(state, os.getuid() + 1, state)['passed'])
+            link = Path(temporary) / 'link'
+            link.symlink_to(state, target_is_directory=True)
+            self.assertFalse(doctor.helper_state_status(link, os.getuid(), state)['passed'])
+            state.chmod(0o755)
+            self.assertFalse(doctor.helper_state_status(state, os.getuid(), state)['passed'])
 
     def test_boot_entry_requires_executable_and_protected_owner(self):
         with tempfile.TemporaryDirectory() as temporary:

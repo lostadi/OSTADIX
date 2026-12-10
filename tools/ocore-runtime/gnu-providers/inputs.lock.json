@@ -1,0 +1,77 @@
+{
+  "schema": "ostadix.gnu-provider-inputs/v1",
+  "source_date_epoch": 1796774400,
+  "original_sources": [
+    {
+      "package": "glibc",
+      "file": "glibc_2.41-12+deb13u6.dsc",
+      "bytes": 7576,
+      "sha256": "9d517f8d3de5e02723cae4a72cecb6716c12124650a1a5b64512cea6b5193bb3",
+      "uri": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.41-12%2bdeb13u6.dsc"
+    },
+    {
+      "package": "glibc",
+      "file": "glibc_2.41.orig.tar.xz",
+      "bytes": 20323540,
+      "sha256": "f24aa441021121a79266f0d75242706cab8843a47901fefe74527491807f1998",
+      "uri": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.41.orig.tar.xz"
+    },
+    {
+      "package": "glibc",
+      "file": "glibc_2.41-12+deb13u6.debian.tar.xz",
+      "bytes": 538464,
+      "sha256": "04dbed3792de0b90cef921e4c52720f62b1706703943dc3883d8249ecc2bf1e0",
+      "uri": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.41-12%2bdeb13u6.debian.tar.xz"
+    },
+    {
+      "package": "gcc-14",
+      "file": "gcc-14_14.2.0-19.dsc",
+      "bytes": 47347,
+      "sha256": "7db1e202cce66617e9134a662c877a3a773de5b612fd52179815877e0ecfb847",
+      "uri": "https://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14_14.2.0-19.dsc"
+    },
+    {
+      "package": "gcc-14",
+      "file": "gcc-14_14.2.0.orig.tar.gz",
+      "bytes": 94299633,
+      "sha256": "e162a5ef3f0077ecae598c6556908d2ab80841532df3398072a96a6df6e6aa29",
+      "uri": "https://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14_14.2.0.orig.tar.gz"
+    },
+    {
+      "package": "gcc-14",
+      "file": "gcc-14_14.2.0-19.debian.tar.xz",
+      "bytes": 2577016,
+      "sha256": "31cbab4bafa48aa1c540497bd8098cbcf98e673778f927651ed944709f687781",
+      "uri": "https://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14_14.2.0-19.debian.tar.xz"
+    }
+  ],
+  "linux_headers_package": {
+    "package": "linux-libc-dev",
+    "version": "6.12.121-1",
+    "architecture": "all",
+    "file": "linux-libc-dev_6.12.121-1_all.deb",
+    "uri": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux-libc-dev_6.12.121-1_all.deb",
+    "bytes": 3172564,
+    "sha256": "7fbca56fa4db7ae4c5595b443eb3ff4dec98ab1294a79140d19e6dc9fb8c8904",
+    "signed_origins": [
+      {
+        "release_sha256": "a108d310232b9aa779b6068cb570b72035adf8157f318c108a7daeb0367b210a",
+        "index": "main/binary-arm64/Packages",
+        "index_sha256": "a232c1bc5bd83d9f06a40dd4a7e9f5ce5d04199479f54b0d72e9f18ae75bc02d"
+      }
+    ]
+  },
+  "portable_headers_manifest_sha256": "9033b1e6306aa3b5867936643f3e6b06aeb8a005f1b7afc9d6b44c89bab2b67f",
+  "llvm_frontend_version": "19.1.7",
+  "debian_llvm_package_version": "1:19.1.7-3+b1",
+  "rust_toolchain": "1.97.1",
+  "tools": {
+    "cc": "8bba5d733f54ada0cc50ba7646a87ddc798d5de73f67e397cdefada07297bb65",
+    "cxx": "8bba5d733f54ada0cc50ba7646a87ddc798d5de73f67e397cdefada07297bb65",
+    "llvm_nm": "ee345248d4df1bf674ab810179bdd7083dce4dd7b62b0a25b938437c4af6582a",
+    "extractor": "af8ba2372c50ea36dd533b5e39d0a27c475b2ee5f6841eaf855968a3ba93a236",
+    "llvm_library": "639f2d6b7e64b21decab15bb2851e62be84fac37d08fc2d921886ce72fd1e458"
+  },
+  "authentication": "Caller-pinned exact artifacts; retained original signature metadata does not by itself establish new signature verification.",
+  "gcc_capture_status": "Required original libgcc/CRT provider; complete GCC configured bootstrap/runtime recipe remains unresolved."
+}

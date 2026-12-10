@@ -63,8 +63,14 @@ def install():
         raise SystemExit('KernelSU service.d is missing; no alternate boot mechanism was installed')
     config = json.loads(CONFIG.read_text())
     uid = CONFIG.stat().st_uid
-    if uid == 0 or CONFIG.stat().st_mode & 0o077 or config['root'] != str(ROOT):
+    try:
+        root_matches = (Path(config['root']).is_absolute() and Path(config['root']).is_dir()
+                        and Path(config['root']).samefile(ROOT))
+    except (OSError, TypeError):
+        root_matches = False
+    if uid == 0 or CONFIG.stat().st_mode & 0o077 or not root_matches:
         raise SystemExit('Expected an app-owned private configuration for this canonical checkout')
+    canonical_root = Path(config['root'])
     if status()['supervisor_running']:
         names = ('ostadix_appfunction_host.py', 'ostadix_appfunction_supervisor.py')
         if all((DEPLOY / name).is_file() and (DEPLOY / name).read_bytes()
@@ -81,7 +87,7 @@ def install():
         hashes[name] = hashlib.sha256(data).hexdigest()
     env = [str(PREFIX / 'bin/env'), '-i', 'HOME=' + str(TERMUX_HOME), 'PREFIX=' + str(PREFIX),
            'TMPDIR=' + str(PREFIX / 'tmp'),
-           'PATH=' + ':'.join(map(str, [PREFIX / 'bin', ROOT / 'target/release',
+           'PATH=' + ':'.join(map(str, [PREFIX / 'bin', canonical_root / 'target/release',
                                       TERMUX_HOME / '.cargo/bin', Path('/system/bin')])),
            'LD_PRELOAD=' + str(PREFIX / 'lib/libtermux-exec-ld-preload.so'),
            str(PREFIX / 'bin/python'), str(DEPLOY / 'ostadix_appfunction_supervisor.py'),
@@ -104,7 +110,7 @@ worker() {{
 worker >>{shlex.quote(str(DEPLOY / 'boot.log'))} 2>&1 &
 '''
     BOOT.write_text(text); os.chown(BOOT, 0, 0); os.chmod(BOOT, 0o755)
-    (DEPLOY / 'installed.json').write_text(json.dumps(dict(root=str(ROOT), uid=uid, hashes=hashes), indent=2) + '\n')
+    (DEPLOY / 'installed.json').write_text(json.dumps(dict(root=str(canonical_root), uid=uid, hashes=hashes), indent=2) + '\n')
     return dict(installed=True, uid=uid, hashes=hashes)
 
 

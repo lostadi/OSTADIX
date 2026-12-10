@@ -1,0 +1,47 @@
+{
+  "schema": "ostadix.gnu-provider-workflow-checkout/v1",
+  "date": "2026-12-09",
+  "failed_run": {
+    "url": "https://github.com/lostadi/OSTADIX/actions/runs/48322235465",
+    "revision": "fb3e42422fadf1af92c00b52870c311898baf5c1",
+    "compiler_build": "release build completed in 8m43s",
+    "failure": "Post-build git rev-parse HEAD rejected differing container checkout ownership; source capture did not run.",
+    "capture_executed": false,
+    "artifact_id": 16296681399,
+    "artifact_zip_sha256": "79d20b26defc2964a0e1af4626683805e425a6e1356cfef1365fe2a9f57b5192",
+    "evidence_archive_sha256": "2168c0d31d0ebecfabea1273c7784844c00f49ac71f3b5e503c635739ede9d61",
+    "cargo_log_sha256": "9f7ae2feeade7a24b69bc3076fba0f0852d571c833818038c2b01285cb82a203",
+    "failed_steps_log_sha256": "84cb4b39145a8c32193271b0af855f94bc5ea09e697fdc70cf28f249c04c8570"
+  },
+  "change": "Register only the exact GITHUB_WORKSPACE as a safe directory under the container account immediately after checkout; record HEAD before prerequisite and compiler work.",
+  "controls": {
+    "isolated_foreign_owner_checkout": {
+      "initial_exit": 128,
+      "initial_error": "dubious ownership",
+      "after_exact_path_exception_exit": 0,
+      "head_unchanged": true,
+      "wildcard_exception": false,
+      "receipt_sha256": "e1c94245e6f2a568f444c072f087644178d6b88ff554aa4e96a968727dd7b826"
+    },
+    "existing_portable_preparation_controls": {
+      "tests": 14,
+      "passed": 14
+    },
+    "independent_review": {
+      "reviewer": "provider_closure",
+      "decision": "GO for bounded hosted checkout fix",
+      "active_and_example_workflow_diff_reviewed": true,
+      "ruby_yaml_parse": "passed",
+      "bash_syntax_all_run_blocks": "passed"
+    }
+  },
+  "files": {
+    ".github/workflows/gnu-provider-capture.yml": "d493c244cb7bf12382328f729238e6ce8e816c560de3432c1aa72c6faa66c267",
+    "tools/ocore-runtime/gnu-providers/workflow.example.yml": "55a8c6cdbcde4f2ea5f73b11af9321a598e49f3742dcceb81c6ba6d54aadfc7e"
+  },
+  "qualification": {
+    "successful_hosted_capture": false,
+    "full_source_inventory_bound": false,
+    "provider_closure_qualified": false
+  }
+}

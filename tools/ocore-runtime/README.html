@@ -46,10 +46,21 @@ toolchain&#39;s library paths when its linker needs compatibility libraries.
 The pinned Rust bootstrap forwards an existing wrapper through
 <code>RUSTC_WRAPPER_REAL</code>; the capture records each actual stage compiler separately.
 Its C/C++ configuration must select the supplied wrappers. Object files produced
-by a compiler that bypasses them fail the output audit. A complete Rust milestone
+by a compiler that bypasses them fail the output audit. In addition to the
+existing <code>.o</code>, <code>.obj</code> and <code>.rlib</code> obligations, the audit recognizes ELF
+relocatable objects, archives and LLVM bitcode from their bytes, including
+<code>.os</code>, <code>.oS</code> and extensionless files. Unclassifiable ELF headers fail the audit;
+recognized formats still require the original producing evidence. A complete Rust milestone
 also needs native compiler execution and routing newly compiled programs through
-O-core; capturing rustc&#39;s own implementation provides only one side of that bridge.
-The required-unit floor retains <code>core</code>, <code>alloc</code>, <code>std</code>, both panic runtimes, unwind,
+O-core; capturing rustc&#39;s own implementation provides only one side of that bridge.</p>
+<p>C-family replay also separates ELF and archive linker inputs by their bytes,
+including nonstandard object names and versioned shared libraries, and records
+their hashes in the ordered input inventory. Compiler option operands and known
+linker output/scalar operands retain their option roles. This recognition does
+not include LLVM bitcode inputs, whose frontend or linker role depends on their
+names and language flags; it does not establish complete linker grammar or
+provider closure.</p>
+<p>The required-unit floor retains <code>core</code>, <code>alloc</code>, <code>std</code>, both panic runtimes, unwind,
 proc macros, the test runtime and compiler builtins. Full Cargo unit graphs and LLVM
 <code>compile_commands.json</code>, together with final output membership, must account for
 bootstrap helpers, stage-specific library/compiler variants and source dependencies
@@ -275,6 +286,19 @@ so source-selected unit text cannot merge their private symbol scopes.</p>
 rejects implicit retargeting and importer/profile/dependency overrides, because
 the package already binds that closure and execution profile. Object emission
 still needs <code>ocorec</code> and its assembler; it does not link an executable.</p>
+<p>ELF module assembly supports a bounded program of ordinary symbol assignments
+and <code>.hidden</code> directives whose targets remain undefined. Import preserves the
+complete source bytes, statement order and spans; the independent verifier
+checks that program again. Effective hidden visibility participates in ABI and
+ELF checks without changing the original declaration. Untyped targets cannot
+be used by generated instructions or relocations. Object admission and exported
+module-set readmission both require fresh exact object reproduction for this
+profile. Other module-assembly programs, including executable directives and
+IFUNC definitions, remain explicit failures.
+The <a href="validation/module-symbols-20261209.json">module-symbol validation</a> records
+production object/readmission checks on all three implemented targets and one
+paired AArch64 execution fixture. Complete GNU lowering and cross-ISA runtime
+identity remain separate unfinished gates.</p>
 <p>The receipt separates <code>native_module_dependency_closure_complete</code> and
 <code>module_set_artifact</code> from whole-runtime <code>dependency_closure_complete</code>,
 <code>artifact_complete</code> and native runtime acceptance. Complete module closure does

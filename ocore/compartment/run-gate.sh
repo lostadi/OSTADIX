@@ -13,9 +13,13 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 W="${1:?work directory}"
 python3 "$HERE/test/test_rewrite.py"
 "$HERE/test/run-escapes.sh" "$W/escapes"
+# The verifier's decoder must agree with objdump (used only as an oracle)
+# on random encodings and on the compiled image.
+python3 "$HERE/test/decoder_fuzz.py" 100000 "$(date +%s)"
 rm -rf "$W"; mkdir -p "$W"
 "$HERE/build.sh" sfi "$W/sfi" "$HERE/test/guest.c" "$HERE/test/libc.c"
 "$HERE/build.sh" plain "$W/plain" "$HERE/test/guest.c" "$HERE/test/libc.c"
+python3 "$HERE/test/decoder_diff.py" "$W/sfi/image.elf"
 gcc -O2 -static -masm=intel -o "$W/host" "$HERE/test/host.c"
 fail() { echo "C0 FAIL: $*" >&2; exit 1; }
 

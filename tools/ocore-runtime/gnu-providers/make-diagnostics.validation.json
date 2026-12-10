@@ -1,0 +1,293 @@
+{
+  "schema": "ostadix.glibc-make-diagnostics-validation/v1",
+  "date": "2026-12-09",
+  "scope": "Bounded GNU Make diagnostic handling; no full configured graph or provider qualification.",
+  "hosted_failure": {
+    "run_url": "https://github.com/lostadi/OSTADIX/actions/runs/48325470646",
+    "revision": "0e714ca8fc817802be8bb7d22555f5694fb8521a",
+    "artifact_id": 16300850244,
+    "evidence_zip_sha256": "4befb65ba3ee2cc16d7eded7516f775bd5ea45473e22555b39dfd0a1734d4f7d",
+    "evidence_archive_sha256": "0c104e280962204a549e0804dc4a35d6920e72a288db2c6d85efba255853b1bb",
+    "original_configure_exit_code": 0,
+    "original_make_all_exit_code": 0,
+    "original_capture_exit_code": 1,
+    "reason": "Original string Rules override/ignore-old recipe warning pairs reached the deliberate parse stop but were rejected by the prior diagnostic whitelist.",
+    "old_evidence_unchanged": true
+  },
+  "change": "Retain ordered adjacent matching warning pairs with both parsed source origins and exact line digests, and require stable diagnostics and makefile identities across both passes.",
+  "implementation_validation": {
+    "schema": "ostadix.glibc-make-diagnostic-fix-review/v1",
+    "status": "pass",
+    "scope": "bounded paired diagnostic parser and real GNU make fixture tests; not complete configured graph or provider inventory",
+    "source_files": [
+      {
+        "path": "tools/ocore-runtime/gnu-providers/export_glibc_make_graph.py",
+        "bytes": 13826,
+        "sha256": "b28ec858a93b72b3275e9fba243ff8229be2fad6855f35470bfc3c951a1704c8"
+      },
+      {
+        "path": "tools/ocore-runtime/gnu-providers/test_export_glibc_make_graph.py",
+        "bytes": 13015,
+        "sha256": "c5d8ab2f614bcf427594b36f1e74327a57b6cd51f850c866245007c7c6415f18"
+      }
+    ],
+    "tests": {
+      "path": "private-evidence/hosted-gnu-2/diagnostic/graph-tests-4.log",
+      "bytes": 2668,
+      "sha256": "dfa989adb5ce89d1eb3a2261c5375f870691fddc2b0f48989171b4dbf60a0d65"
+    },
+    "original_rules_manifest_entry": {
+      "path": "Rules",
+      "mode": 420,
+      "kind": "file",
+      "bytes": 16351,
+      "sha256": "62dfb595604dfd932b5083cc46d07dda02e7d570757dd394e8d1600624759fc2"
+    },
+    "local_byte_identical_rules": {
+      "path": "private-evidence/glibc-olangc-backport-2/capture/source-origin/source/Rules",
+      "bytes": 16351,
+      "sha256": "62dfb595604dfd932b5083cc46d07dda02e7d570757dd394e8d1600624759fc2"
+    },
+    "original_failure_replays": [
+      {
+        "subdir": "string",
+        "original_stderr": {
+          "path": "private-evidence/hosted-gnu-2/diagnostic/discovery-string.stderr",
+          "bytes": 650,
+          "sha256": "400e4f8a9bb3ca83e935c4bd87f94c88c1b0172be29759fb208b5f760f19a175"
+        },
+        "original_stdout": {
+          "path": "private-evidence/hosted-gnu-2/diagnostic/graph-inputs/make-graph/discovery-string.stdout",
+          "bytes": 84138,
+          "sha256": "f549bdb0a992fdf2936a9da8cfa8c6bf80757674bb9795a0a4271cb8b8943d15"
+        },
+        "original_makefile_list_contains_origin": true,
+        "original_include_trace_contains_origin": true,
+        "diagnostics": [
+          {
+            "kind": "recipe_override",
+            "target": "/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/string/tst-strerror.out",
+            "new": {
+              "reported_path": "../Rules",
+              "path": "private-evidence/glibc-olangc-backport-2/capture/source-origin/source/Rules",
+              "line": 382,
+              "source_line_sha256": "e8684b3d5305b547bfcd64d734e7c2ee8a0f94f7be0908289ec8af8b46e8f8d5"
+            },
+            "old": {
+              "reported_path": "../Rules",
+              "path": "private-evidence/glibc-olangc-backport-2/capture/source-origin/source/Rules",
+              "line": 369,
+              "source_line_sha256": "e6a0e3bb9d184f9248c67bd84579962a1a6624250d8db2dedcef5b198740e64b"
+            },
+            "raw": [
+              "../Rules:382: warning: overriding recipe for target '/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/string/tst-strerror.out'",
+              "../Rules:369: warning: ignoring old recipe for target '/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/string/tst-strerror.out'"
+            ]
+          },
+          {
+            "kind": "recipe_override",
+            "target": "/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/string/tst-strsignal.out",
+            "new": {
+              "reported_path": "../Rules",
+              "path": "private-evidence/glibc-olangc-backport-2/capture/source-origin/source/Rules",
+              "line": 382,
+              "source_line_sha256": "e8684b3d5305b547bfcd64d734e7c2ee8a0f94f7be0908289ec8af8b46e8f8d5"
+            },
+            "old": {
+              "reported_path": "../Rules",
+              "path": "private-evidence/glibc-olangc-backport-2/capture/source-origin/source/Rules",
+              "line": 369,
+              "source_line_sha256": "e6a0e3bb9d184f9248c67bd84579962a1a6624250d8db2dedcef5b198740e64b"
+            },
+            "raw": [
+              "../Rules:382: warning: overriding recipe for target '/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/string/tst-strsignal.out'",
+              "../Rules:369: warning: ignoring old recipe for target '/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/string/tst-strsignal.out'"
+            ]
+          }
+        ]
+      },
+      {
+        "subdir": "nptl",
+        "original_stderr": {
+          "path": "private-evidence/hosted-gnu-2/diagnostic/discovery-nptl.stderr",
+          "bytes": 244,
+          "sha256": "4845092fc1058a34f6f4dd0003c64fb57f5db707c6f5e0ffc4d05acf27cc7ab9"
+        },
+        "original_stdout": {
+          "path": "private-evidence/hosted-gnu-2/diagnostic/graph-inputs/make-graph/discovery-nptl.stdout",
+          "bytes": 204003,
+          "sha256": "a11874a845b59cd6b77f32b1bedc78a655ce0bf909e707a80c3476f9a6fc1993"
+        },
+        "original_makefile_list_contains_origin": true,
+        "original_include_trace_contains_origin": true,
+        "diagnostics": [
+          {
+            "kind": "duplicate_target",
+            "target": "/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/nptl/tst-stack2",
+            "origin": {
+              "reported_path": "../Rules",
+              "path": "private-evidence/glibc-olangc-backport-2/capture/source-origin/source/Rules",
+              "line": 244,
+              "source_line_sha256": "4d4034fdfd502012322e2fdcff86e8f96074dab6adf18fb48f1886ff1ddd3430"
+            },
+            "raw": [
+              "../Rules:244: target '/__w/_temp/gnu-provider-evidence/run/glibc-owned/build/nptl/tst-stack2' given more than once in the same rule"
+            ]
+          }
+        ]
+      }
+    ],
+    "original_graph_failure_retained": {
+      "path": "private-evidence/hosted-gnu-2/diagnostic/expanded-make-graph.stderr",
+      "bytes": 936,
+      "sha256": "006912a8223f3dbc1864af138e80e72f77ff2f25b4dacd757feb03e3b25a5982"
+    },
+    "limits": [
+      "Native target recipes remain unreachable before the deliberate parse stop.",
+      "Original make parse-time shell expressions still run; external input/effect closure is not admitted.",
+      "Arbitrary shell output from malicious makefiles is not authenticated.",
+      "Only source-stored tab-prefixed recipe origins are supported for override pairs."
+    ]
+  },
+  "implementation_receipt": {
+    "bytes": 6607,
+    "sha256": "2a1ae5c1d1102e04f489ae02674de0088c655b57f57c5de27d0fd99fa3ce7aaf"
+  },
+  "regression_controls": {
+    "argv": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tools/ocore-runtime/gnu-providers",
+      "-p",
+      "test_*.py",
+      "-v"
+    ],
+    "status": 0,
+    "tests": 26,
+    "passed": 26,
+    "skipped": 0,
+    "log": {
+      "bytes": 4365,
+      "sha256": "fc51e97f547bb720bc37a75e56f47420eb334f3fe3c31e3362e81a3ddea48df3"
+    },
+    "graph_tests": 17,
+    "portable_capture_tests": 9
+  },
+  "history": {
+    "first_frozen_review": {
+      "bytes": 6607,
+      "sha256": "f2aa96601f46a4f94a379460fcf17e4f0c919e98479cd8a4a020d91e48278396"
+    },
+    "first_review_followup": "Duplicate-rule origin matching was tightened to reject assignment operators; an intermediate ::= control failed and was retained before the corrected 17-test run.",
+    "intermediate_log": {
+      "bytes": 3606,
+      "sha256": "25ba8597c70d2a4d33488eaa6205762198eb91af8c2089108ecd7c12345bb8e8"
+    }
+  },
+  "qualification": {
+    "full_configured_graph_complete": false,
+    "full_required_unit_inventory_bound": false,
+    "provider_closure_qualified": false,
+    "native_execution_qualified": false,
+    "formal_proof": false
+  },
+  "pending": [
+    "Complete original configured graph, including all 16 recursive rtld contexts and their driver.",
+    "Bind actual variants, source/generated inputs, native actions, ordered archive members, links and runtime roles.",
+    "Retry the original complete capture and retain every failure."
+  ],
+  "source_files": {
+    "tools/ocore-runtime/gnu-providers/export_glibc_make_graph.py": {
+      "bytes": 13826,
+      "sha256": "b28ec858a93b72b3275e9fba243ff8229be2fad6855f35470bfc3c951a1704c8"
+    },
+    "tools/ocore-runtime/gnu-providers/test_export_glibc_make_graph.py": {
+      "bytes": 13015,
+      "sha256": "c5d8ab2f614bcf427594b36f1e74327a57b6cd51f850c866245007c7c6415f18"
+    },
+    "tools/ocore-runtime/gnu-providers/README.md": {
+      "bytes": 3055,
+      "sha256": "f03957a9da1f133ef656d74e30a26a4a9a220d77736bdf884da9e143a7cd36b5"
+    }
+  },
+  "independent_review": {
+    "receipt": {
+      "bytes": 3661,
+      "sha256": "bd890ddb33a57cf8ac6b79dddc9a18d5f68334b531b7ff71f898d8c0ffa9bd48"
+    },
+    "review": {
+      "schema": "ostadix.glibc-graph-fix-independent-review/v1",
+      "decision": "GO for bounded Make diagnostic parsing and corrected documentation",
+      "source_files": [
+        {
+          "path": "tools/ocore-runtime/gnu-providers/export_glibc_make_graph.py",
+          "bytes": 13826,
+          "sha256": "b28ec858a93b72b3275e9fba243ff8229be2fad6855f35470bfc3c951a1704c8"
+        },
+        {
+          "path": "tools/ocore-runtime/gnu-providers/test_export_glibc_make_graph.py",
+          "bytes": 13015,
+          "sha256": "c5d8ab2f614bcf427594b36f1e74327a57b6cd51f850c866245007c7c6415f18"
+        }
+      ],
+      "readme": {
+        "path": "tools/ocore-runtime/gnu-providers/README.md",
+        "bytes": 3055,
+        "sha256": "f03957a9da1f133ef656d74e30a26a4a9a220d77736bdf884da9e143a7cd36b5"
+      },
+      "portable_receipt_reviewed_before_review_append": {
+        "path": "tools/ocore-runtime/gnu-providers/make-diagnostics.validation.json",
+        "bytes": 9579,
+        "sha256": "8eb6eff0485732c317e12537ff5001340db54aff1dfaaf6eba857b1426f29beb"
+      },
+      "independent_tests": {
+        "executed": 17,
+        "passed": 17,
+        "skipped": 0,
+        "log": {
+          "path": "private-evidence/hosted-gnu-2/inventory-design/graph-fix-independent/tests17.log",
+          "bytes": 2668,
+          "sha256": "cfbd90dbf42b4c1239bf1fef066edc637c3befd8d2a7eec08b351c037d37e072"
+        }
+      },
+      "original_warning_replays": {
+        "path": "private-evidence/hosted-gnu-2/inventory-design/graph-fix-independent/original-warning-replays.json",
+        "bytes": 5233,
+        "sha256": "4a3f5fec1a341955decfa35897a2b2bda97d9412556486ecb4d3fc6afb050732"
+      },
+      "portable_receipt_checks": {
+        "implementation_projection_matches_exact_private_receipt": true,
+        "actual_zip_bytes_sha256_recomputed": "4befb65ba3ee2cc16d7eded7516f775bd5ea45473e22555b39dfd0a1734d4f7d",
+        "archive_identity_matches_independently_streamed_census": true,
+        "original_configure_and_make_status_rechecked": true,
+        "actual_capture_failure_retained": true,
+        "root26_controls_log_hash_and_count_checked": true,
+        "historical_failed_assignment_control_retained": true,
+        "qualification_flags_false": true,
+        "no_private_machine_paths_or_uid_in_portable_receipt": true,
+        "readme_wording_corrections_reviewed": true
+      },
+      "findings": [
+        "Only adjacent ordered override/ignored-old pairs for the same target are admitted. Both line origins must belong to actual parsed byte-bound makefiles and source-stored tab recipes.",
+        "Duplicate-target origins reject variables/functions/assignment operators; unmatched, extra, malformed, changed, unknown-origin and missing-required-include diagnostics fail.",
+        "Discovery and bound passes compare diagnostics and complete ordered makefile identities; deliberate parse stop prevents target and include-remake execution.",
+        "Supported-origin check is intentionally not a GNU Make parser or authentication of arbitrary parse-time shell output; limitation remains explicit.",
+        "No complete configured graph, recursive rtld coverage, unit inventory or provider qualification is inferred."
+      ],
+      "required_portable_finalization": [
+        "Refresh README source_files pin to the reviewed corrected bytes, then append this review without changing implementation."
+      ],
+      "reviewer_repository_edits": false,
+      "full_glibc_make_rerun": false,
+      "qualification": {
+        "full_graph_complete": false,
+        "unit_inventory_complete": false,
+        "provider_closure": false,
+        "native_execution": false
+      }
+    }
+  }
+}

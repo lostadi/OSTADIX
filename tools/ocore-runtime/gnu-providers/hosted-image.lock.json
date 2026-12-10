@@ -1,0 +1,34 @@
+{
+  "observed_utc": "2026-12-09T14:02:21.067892+00:00",
+  "tag": "docker.io/library/debian:trixie-slim",
+  "index_digest": "sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+  "selected": {
+    "annotations": {
+      "com.docker.official-images.bashbrew.arch": "arm64v8",
+      "org.opencontainers.image.base.name": "scratch",
+      "org.opencontainers.image.created": "2026-11-23T00:00:00Z",
+      "org.opencontainers.image.revision": "657d5664bd8e7d6833fa48225b8110774cc17666",
+      "org.opencontainers.image.source": "https://github.com/debuerreotype/docker-debian-artifacts.git",
+      "org.opencontainers.image.url": "https://hub.docker.com/_/debian",
+      "org.opencontainers.image.version": "trixie-slim"
+    },
+    "digest": "sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b",
+    "mediaType": "application/vnd.oci.image.manifest.v1+json",
+    "platform": {
+      "architecture": "arm64",
+      "os": "linux",
+      "variant": "v8"
+    },
+    "size": 1041
+  },
+  "config_digest": "sha256:486bbdb6417a70eba0898bf3a24a44648eb27938ac952f5bf7db09eca27ef7a6",
+  "image_created": "2026-11-23T00:00:00Z",
+  "layers": [
+    {
+      "digest": "sha256:48fb00926fe468d83ca04ee6775f36350d17e0f328dfcb03aadb5de0c52ae3f6",
+      "size": 30198034
+    }
+  ],
+  "source": "Docker Official Images library/debian registry, exact manifest/config SHA256 verified; layers not downloaded",
+  "execution_verified": false
+}

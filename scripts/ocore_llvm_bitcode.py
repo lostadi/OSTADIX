@@ -19,6 +19,9 @@ BitcodeReader::parseSyncScopeNames/convertToString and LLVMContextImpl:
 module child block 26, record 1, ordered by context-local ID. Name records
 contain uint64 integers converted back to char bytes, including signed-char
 promotion by the writer; their raw values need not fit in an unsigned byte.
+Function debug-record codes are pinned to LLVMBitCodes.h and writeFunction:
+61..65 distinguish the supported records; 66 (DeclareValue) is rejected
+because LLVMDbgRecordGetKind can report it as Assign in release LLVM builds.
 The caller owns the library hash/version check. No native handles cross here.
 """
 
@@ -350,6 +353,11 @@ def audit_bitcode(data: bytes) -> dict:
     context-local ID (0=singlethread, 1=empty system name). Embedded NULs
     and arbitrary bytes are retained. An absent block adds no result key;
     names are never fabricated from instructions or decoded as text.
+    function_debug_record_codes contains one ordered code list per function
+    definition (including empty lists), in fresh writer body order. The importer
+    must bind these lists to its full defined-function C API traversal before
+    relying on LLVMDbgRecordGetKind. Debug operands remain opaque; this is not
+    source-level debugger fidelity or a general instruction semantics audit.
     """
     if not isinstance(data, bytes):
         raise BitcodeFailure("bitcode audit requires owned bytes")
@@ -362,7 +370,8 @@ def audit_bitcode(data: bytes) -> dict:
               "comdat_count": 0, "comdat_contracts": [],
               "global_comdat_ids": [], "function_comdat_ids": [],
               "triple": None, "data_layout": None,
-              "global_alignments": [], "function_alignments": []}
+              "global_alignments": [], "function_alignments": [],
+              "function_debug_record_codes": []}
     inherited = {}
     strtab_seen, strtab_range = False, None
     # Frames avoid a recursion limit for deeply nested bitstreams. Each frame
@@ -416,8 +425,15 @@ def audit_bitcode(data: bytes) -> dict:
                 if "sync_scope_names" in result:
                     bits.fail("duplicate synchronization scope names block")
                 result["sync_scope_names"] = []
+            debug_records = None
+            if block_id == 12:
+                if frame["id"] != 8 or result["version"] != 2:
+                    bits.fail("expected FUNCTION block directly in module version 2")
+                debug_records = []
+                result["function_debug_record_codes"].append(debug_records)
             frames.append({"id": block_id, "width": width, "end": end,
-                           "abbreviations": list(inherited.get(block_id, ())), "setbid": None})
+                           "abbreviations": list(inherited.get(block_id, ())), "setbid": None,
+                           "debug_records": debug_records})
             continue
         if abbrev_id == 2:
             abbreviation = _abbreviation(bits)
@@ -445,6 +461,15 @@ def audit_bitcode(data: bytes) -> dict:
             strtab_range = blob_range
         elif frame["id"] == 26:
             _sync_scope_record(bits, code, values, blob, result["sync_scope_names"])
+        elif frame["id"] == 12:
+            if code == 66:
+                bits.fail("unsupported DEBUG_RECORD_DECLARE_VALUE; LLVM C API kind is ambiguous")
+            if not 1 <= code <= 65:
+                bits.fail(f"unknown pinned FUNCTION record code {code}")
+            if 61 <= code <= 65:
+                if blob:
+                    bits.fail("unexpected blob in function debug record")
+                frame["debug_records"].append(code)
     if result["module_count"] != 1 or result["version"] != 2:
         raise BitcodeFailure("expected exactly one complete LLVM module version 2")
     if strtab_seen and strtab_range is None:

@@ -2,13 +2,55 @@
 <p>Ostadix&#39;s userspace package manager builds Gentoo source packages and stages
 signed Debian binary packages. For source builds, <code>omerge</code> runs Gentoo&#39;s real,
 unmodified Portage (<code>emerge</code>) inside a verified Gentoo root through an
-unprivileged bubblewrap user namespace: no root access, nothing installed on
-the host, and no Gentoo code stored in this repository.</p>
+unprivileged bubblewrap user namespace, or native PRoot on Termux: no root
+access, no host package database changes, and no Gentoo code stored in this
+repository. Source builds and guest commands refuse real UID 0.</p>
 <pre><code class="language-sh">tools/omerge/omerge.py setup                 # fetch + verify + unpack, then profile
 tools/omerge/omerge.py --oneshot app-misc/hello
 tools/omerge/omerge.py shell                 # shell inside the root
 </code></pre>
 <p><code>OMERGE_HOME</code> selects where the root lives (default <code>~/.local/share/omerge</code>).</p>
+<h2>Standalone installation and Android ARM64</h2>
+<p>From a fresh checkout, run <code>python3 tools/omerge/install.py</code> as your ordinary
+user. It installs the complete source dependency closure, overlay and license
+under <code>~/.local/share/ostadix/omerge/&lt;source-hash&gt;</code> and links
+<code>~/.local/bin/omerge</code> to it. Add <code>~/.local/bin</code> to <code>PATH</code> if necessary.
+It preserves an existing unmanaged command and previous installed versions.
+The generated launcher uses the installing Python&#39;s absolute path, including
+Termux&#39;s prefix. <code>omerge doctor</code> reports prerequisites without downloading or
+executing a guest. Older installed <code>o</code> frontends may lack <code>o tool omerge</code>;
+the standalone command does not replace or rebuild those frontends.</p>
+<p>On ARM64 Termux, install Python, GnuPG, GNU tar, PRoot, APT, dpkg and curl
+through the ordinary Termux package tools. <code>OMERGE_BACKEND=auto</code> selects
+PRoot under the Termux Python interpreter and bubblewrap elsewhere; the
+explicit values <code>proot</code> and <code>bubblewrap</code> are also accepted. PRoot executes
+native ARM64 instructions while translating paths and selected syscalls.
+It needs no user namespaces, root privileges, CPU emulator, or SELinux
+change. Its apparent guest UID 0 is still the ordinary host app UID.</p>
+<p><code>setup</code> selects the pinned-signature <code>arm64-openrc</code> stage and verifies the
+shell&#39;s AArch64 ELF identity. <code>profile</code> expands the root GCC&#39;s <code>-march=native</code>
+into explicit flags and compiles a probe before recording them. Rust keeps
+the explicit portable <code>target-cpu=generic</code>; tuned Rust and Ostadix overlay
+build gates are not thereby qualified. ARM64 defaults to two make jobs;
+<code>OMERGE_JOBS</code> selects one through the host CPU count. Use
+<code>tools/omerge/run-gate.sh --through-o2 &quot;$OMERGE_HOME&quot;</code> to qualify the actual
+Portage version, machine profile and source-built GNU hello on a device.</p>
+<p>Downloads enforce a reserve of at least 1 GiB free. After verifying both
+archives, setup scans their contents and writes <code>setup-preflight.json</code> with
+hashes, member counts, estimated allocation and available storage. It stops
+before extraction when that estimate plus the reserve will not fit, keeping
+the verified archives for later use. <code>OMERGE_MIN_FREE_BYTES</code> may raise the
+reserve. This estimate is not a quota: concurrent writes can consume its
+headroom. Package compilation can require further space; a successful setup
+preflight does not guarantee every subsequent package build will fit.</p>
+<p>The <a href="validation/android-arm64-20261209.json">2026-12-09 Android validation</a>
+records the installed standalone command, signed ARM64 BusyBox import and
+native execution as Termux UID 10402, native PRoot path translation, and APT
+signature rejection controls on a Pixel 10 Pro. Signed backports libelf 0.196
+also staged successfully. The verified Gentoo archives required an estimated
+2,871,365,632 bytes to extract plus the 1 GiB reserve, exceeding the available
+2,583,863,296 bytes at that preflight. No Gentoo root was extracted and its
+Portage/source-build gates remain unqualified on this phone.</p>
 <h2>Trust</h2>
 <ul>
 <li>Signing keys come from Gentoo&#39;s published service keyring; omerge accepts
@@ -51,7 +93,8 @@ overlay package gates in this stage are still open.</p>
 run <code>tools/omerge/run-gate.sh --through-o2 &quot;${OMERGE_HOME:-$HOME/.local/share/omerge}&quot;</code>
 on the board with Python 3, bubblewrap, GNU tar, GnuPG and curl available.</p>
 <h2>Import a signed Debian package</h2>
-<p>On a Debian-family host with Python 3, APT, GnuPG, curl and <code>dpkg-deb</code>, run
+<p>On a Debian-family host or Termux with Python 3, APT (including its matching
+<code>apt-helper</code>), GnuPG, curl and <code>dpkg-deb</code>, run
 these commands from the checkout. The importer requires exactly Debian 13&#39;s
 archive, security and stable release keys. It checks their primary
 fingerprints against the pins shared with the Debian carrier.</p>
@@ -61,11 +104,11 @@ for key in archive-key-13 archive-key-13-security release-13; do
 done
 cat &quot;$work&quot;/*.asc | gpg --batch --dearmor &gt; &quot;$work/debian-trixie.gpg&quot;
 
-tools/omerge/omerge.py import-deb --architecture riscv64 \
+omerge import-deb --architecture arm64 \
     --package busybox-static --keyring &quot;$work/debian-trixie.gpg&quot; \
     --output &quot;$work/import&quot;
 </code></pre>
-<p><code>o tool omerge import-deb</code> accepts the same arguments. Repeat <code>--package</code>
+<p>Current <code>o tool omerge import-deb</code> accepts the same arguments. Repeat <code>--package</code>
 to resolve several packages together. Each invocation needs a new output
 directory. APT resolves the requested packages and their dependencies against
 a private, empty package database. The importer stages their payloads in
@@ -73,6 +116,27 @@ a private, empty package database. The importer stages their payloads in
 <code>import/receipt.json</code> records the staged file inventory and binds each
 archive&#39;s name, version, architecture and SHA-256 to its package index and
 signed <code>InRelease</code>.</p>
+<p>On Termux, a private verifier adapter asks the original GnuPG to process all
+signatures (<code>--proc-all-sigs</code>). This handles multi-signed Debian releases when
+GnuPG 2.5&#39;s <code>gpgv</code> stops at an unavailable older signature before reaching the
+pinned Debian 13 signer. APT still evaluates GnuPG&#39;s original signature status,
+using only the private keyring; unknown-only and tampered metadata are rejected.</p>
+<p>Backports are disabled by default. To stage a specific newer package from the
+authenticated <code>trixie-backports</code> suite, repeat <code>--backports-package NAME</code> for
+each allowed package, also listing each as <code>--package NAME</code>. Only those exact
+names receive priority 1001; every other backports package is denied. The
+receipt records the allowlist and fourth signed release, and origin validation
+independently rejects backports-only provenance for any unlisted dependency.
+For the Android kernel guard&#39;s static libelf prerequisite, use:</p>
+<pre><code class="language-sh">omerge import-deb --architecture arm64 \
+  --package libelf-dev --package libelf1t64 \
+  --backports-package libelf-dev --backports-package libelf1t64 \
+  --keyring &quot;$work/debian-trixie.gpg&quot; --output &quot;$work/libelf&quot;
+</code></pre>
+<p>This avoids Debian trixie&#39;s broken <code>libelf</code> 0.192 static archive. The same
+three Debian 13 signing-key pins apply; no host APT configuration changes.
+This optional lane checks an estimated download/extraction budget plus a
+1 GiB reserve before downloading packages.</p>
 <p>On RV64 Linux, <code>&quot;$work/import/root/usr/bin/busybox&quot; uname -m</code> runs the
 staged static executable. Debian&#39;s <code>busybox-static</code> version
 <code>1:1.37.0-6+b9</code> returned <code>riscv64</code> on the Orange Pi RV2. The same static
@@ -80,6 +144,177 @@ ELF also ran as a user process under OKernel on a one-hart QEMU RV64 virt
 machine. Its <code>uname -sr</code> printed <code>Linux 6.18.0+</code> through the Linux slot
 and exited with status 0. The <a href="../../ocore/slots/lkl/README.md">Linux slot guide</a>
 gives the build and replay commands for this signed-package gate.</p>
+<h2>Compile upstream C and test a private <code>.deb</code></h2>
+<p>The native source gate uses Debian&#39;s GCC and the unchanged <code>example.c</code> and
+<code>zpipe.c</code> supplied by signed <code>zlib1g-dev</code>. It compiles static native executables,
+checks upstream results and independent compression round trips, and rejects
+invalid C and damaged compressed data. It then builds a small local <code>.deb</code>,
+installs it with a private Debian dpkg database, runs its installed executable,
+and purges the fixture package. The static binaries need no runtime dependencies
+registered in that otherwise empty package database.</p>
+<p>Run from a checkout as an ordinary user with Python and native PRoot available.
+Use the verified Debian 13 keyring described above and a dedicated new import:</p>
+<pre><code class="language-sh">omerge import-deb --architecture arm64 \
+  --package gcc --package libc6-dev --package zlib1g-dev \
+  --package dpkg --package busybox-static --package libc-bin \
+  --keyring /verified/debian-trixie.gpg --output /private/native-import
+python3 tools/omerge/run-deb-source-gate.py \
+  --import-dir /private/native-import --output /private/native-results
+</code></pre>
+<p>Use writable paths belonging to your ordinary account. The results directory
+must be new and separate from the import. The gate rechecks the import receipt&#39;s
+file hashes and rejects a foreign compiler ISA before execution. It adds a few
+runtime directories and BusyBox helper links to the dedicated guest root; use a
+disposable copy if preserving the original staged tree exactly is required.
+When PRoot advertises <code>--link2symlink</code>, the gate enables its hard-link emulation
+for dpkg&#39;s private status backups, preserving Android&#39;s hard-link restriction.
+It invokes Debian tools by absolute guest paths so BusyBox cannot substitute
+its own applets.
+It keeps per-command logs, native executables, the local package and
+<code>result.json</code>. A failure retains the private fixture for diagnosis.</p>
+<p>PRoot does not grant Android root privileges or emulate CPU instructions. This
+test does not initialize a complete Debian OS or run distribution maintainer
+scripts. The generated test package has no scripts, triggers or dependencies.
+Ordinary project compilation can use the imported GCC and libraries; additional
+projects may require their own signed build dependencies and build instructions.</p>
+<p>The <a href="validation/android-source-build-20261209.json">2026-12-09 source-build validation</a>
+passed on the Pixel 10 Pro as ordinary Termux UID 10402 with SELinux enforcing.
+Debian GCC 14.2 built both unchanged examples as static AArch64 PIE executables.
+The gate checked 1,048,603 bytes across independent codecs, rejected invalid C
+and corrupt/truncated streams, and built, installed, executed and purged its
+private <code>.deb</code>. The same <code>zpipe</code> binary also passed direct native execution
+outside PRoot. The record retains source/tool/artifact hashes and the earlier
+failed test-runner attempts with their resolutions.</p>
+<h2>Compile those sources through O-core for the phone</h2>
+<p><code>build-ocore-source-gate.py</code> sends both unchanged C translation units through
+Clang&#39;s frontend into LLVM IR, imports O-core native IR and runs its structural
+verification, then uses O-core&#39;s AArch64 backend to select instructions and
+emit assembly.
+Clang&#39;s assembler encodes that assembly. A final static link uses the resulting
+O-core application object with the signed import&#39;s prebuilt libc, zlib, startup
+objects and compiler support. Those libraries are recorded external providers;
+they are not claimed to have been compiled through O-core.</p>
+<p>The build retains the original IR, verified native IR, O-core assembly and
+objects, artifact-bound instruction maps, linker maps and provider hashes. A
+separate Clang reference build uses identical source, flags and libraries.
+The O-core executable never links the reference application object. This uses
+the existing <code>ocorec</code> C-language route; it does not qualify the separate
+<code>olangc --native-runtime</code> complete-runtime dependency closure.</p>
+<p>Use the signed native import from the preceding recipe and explicitly selected
+trusted compiler tools. The build gate currently requires an AArch64 Linux
+build host and a new output directory. Its LLVM parser must match O-core&#39;s
+exact version and explicit SHA-256 pin. The build does not run the outputs.</p>
+<pre><code class="language-sh">python3 tools/omerge/build-ocore-source-gate.py \
+  --import-dir /private/native-import \
+  --gcc-install-dir /private/native-import/root/usr/lib/gcc/aarch64-linux-gnu/14 \
+  --clang /absolute/bin/clang --ocorec /absolute/bin/ocorec \
+  --llvm-library /absolute/lib/libLLVM.so --llvm-sha256 EXACT_SHA256 \
+  --linker /absolute/bin/ld --readelf /absolute/bin/readelf \
+  --output /private/ocore-build
+
+python3 tools/omerge/compare-ocore-source-gate.py \
+  --ocore-example /private/ocore-build/example \
+  --ocore-zpipe /private/ocore-build/zpipe \
+  --reference-example /private/ocore-build/example.reference \
+  --reference-zpipe /private/ocore-build/zpipe.reference \
+  --output /private/ocore-results
+</code></pre>
+<p>Run the comparison as an ordinary AArch64 user with access to those exact
+artifacts. It executes them directly, without PRoot or CPU emulation. It compares
+upstream example output and gzip bytes, empty/small/mixed binary round trips,
+independent codecs, and corrupt/truncated stream exit statuses, partial output
+and diagnostics. Program bytes are rechecked after execution. A matching native
+ELF header alone is not compiler-provenance or semantic-equivalence evidence.</p>
+<p>The <a href="validation/android-ocore-source-20261209.json">2026-12-09 O-core validation</a>
+records both unchanged programs built as static AArch64 PIE executables and run
+directly on the Pixel 10 Pro as ordinary Termux UID 10402. All 24 native
+invocations (12 reference pairs) matched output, diagnostics and status,
+including a 1,048,603-byte binary payload and damaged streams. Clang 19.1.7
+supplied the frontend and assembler; O-core used the pinned LLVM 22.1.6 parser
+and generated the application instructions. Independent review checked source,
+IR, assembly, object, final-link and runtime evidence. Modified-object,
+parser-digest, target and provider-boundary rejection controls passed. The
+linked libraries remain signed prebuilt providers; this result does not
+qualify kernel execution, arbitrary source programs or other ISAs.</p>
+<h2>Build the original zlib library through O-core</h2>
+<p><code>build-ocore-zlib-gate.py</code> replaces the preceding application&#39;s prebuilt <code>libz.a</code>
+with every library unit selected by the original zlib configure and Makefile.
+It accepts the exact Debian source archives recorded in
+<a href="zlib-source-pin.json"><code>zlib-source-pin.json</code></a>, applies their original Debian
+patches with <code>dpkg-source</code>, and keeps the extracted implementation unchanged.
+Archive SHA-256 checks enforce those selected bytes; they are not a fresh
+repository signature check. The pinned source version must match the signed
+application import&#39;s <code>zlib1g-dev</code> version.</p>
+<p>Supply <code>--archives-dir</code>, <code>--application-build</code>, <code>--import-dir</code>,
+<code>--gcc-install-dir</code>, a new <code>--output</code>, and explicit absolute paths for
+<code>--clang</code>, <code>--ocorec</code>, <code>--llvm-library</code>, <code>--linker</code>, <code>--readelf</code>, <code>--ar</code>, <code>--nm</code>,
+<code>--dpkg-source</code> and <code>--make</code>, plus <code>--llvm-sha256</code>. The application build is the
+output of <code>build-ocore-source-gate.py</code> with the same compiler tools. Keep all
+three input directories separate from the new output. Sources can be obtained
+from the pin&#39;s Debian pool URL with their exact filenames. The gate fetches no
+packages and installs nothing.</p>
+<p>The gate derives the complete unit inventory from <code>make -n libz.a</code>, rejects
+missing or additional archive members and unexplained commands, and attempts
+every required unit even after a lowering failure. Each successful unit keeps
+its original LLVM IR, verified O-core IR, assembly, object, instruction map and
+Clang reference object. Complete owned and reference archives must have the
+same exported ELF names, types, bindings, visibility and object sizes. Final
+links require the chosen source-built archive, reject prebuilt zlib, retain
+the remaining exact signed providers, and check constant pointer tables against
+<code>PT_GNU_RELRO</code> without text relocations. Use the ordinary-user
+<code>compare-ocore-source-gate.py</code> command above with the four new executables.</p>
+<p><code>build-relro-probe.py</code> checks the same compiler&#39;s ELF object emission on
+x86-64, AArch64 and RV64GC, then builds a separate AArch64 runtime probe.
+It reads the compiler&#39;s canonical target catalog and rejects a newly added
+backend until that backend has its own qualification profile in this gate.
+Supply the same explicit compiler, parser, linker, readelf and GCC paths,
+<code>--llvm-sha256</code>, <code>--sysroot</code> pointing to the signed import&#39;s <code>root</code>, and a new
+<code>--output</code>. The probe reads the relocated constant pointer through a volatile
+load and inspects its actual <code>/proc/self/maps</code> permissions. After copying its
+two binaries and <code>result.json</code> to an ordinary user&#39;s native AArch64 environment,
+run:</p>
+<pre><code class="language-sh">python3 tools/omerge/compare-relro-probe.py \
+  --owned /absolute/probe/relro.owned \
+  --reference /absolute/probe/relro.reference \
+  --build-evidence /absolute/probe/result.json \
+  --output /absolute/new-relro-comparison
+</code></pre>
+<p>This runner requires exact build-bound binary hashes, the expected pointer
+value, and readable, nonwritable, nonexecutable page permissions for both
+programs. Object emission on the other two ISAs remains distinct from their
+runtime qualification. Run <code>python3 tools/omerge/test_ocore_zlib_gate.py</code> for
+independent positive and rejection controls on unit inventories and ELF RELRO
+containment.</p>
+<p>The report separates <code>library_complete</code> from <code>complete_runtime_closure</code>.
+Original glibc, GCC support and startup bodies still require their own source
+build and O-core qualification. Source library compilation, declared ELF RELRO,
+actual runtime protection, and Android kernel integration are separate gates.</p>
+<h2>AArch64 branch-protection diagnostic</h2>
+<p><code>build-aarch64-branch-gate.py</code> sends the complete authored
+<code>aarch64-branch-body.c</code> unit through the production <code>olangc</code> source recipe,
+capture, O-core import, object reproduction and admission path. Its caller-pinned
+archive records the unchanged diagnostic source and its build recipe. The gate
+requires both protected functions, the exact GNU feature note, map-bound BTI
+entries and encoded PAC/AUT instructions with matching CFA and return-address
+state throughout the owned frame. Run the script with <code>--help</code> for the explicit
+compiler, parser digest, frontend, sysroot and output arguments; <code>olangc</code> and
+<code>ocorec</code> must be siblings from the same source build.</p>
+<p>Both final executables use the same Clang-built observer and the same eight
+prebuilt glibc/GCC/startup providers. The recorded compiler-driver invocation,
+linker trace and map must match those exact pinned inputs under the same minimal
+build environment. The original-reference object comes from
+the captured C build. Run the comparison directly on AArch64 as an ordinary
+user, with the build receipt and its hash-matched binaries:</p>
+<pre><code class="language-sh">python3 tools/omerge/compare-aarch64-branch-gate.py \
+  --build-receipt &quot;$BUILD/result.json&quot; \
+  --owned &quot;$BUILD/branch.owned&quot; --reference &quot;$BUILD/branch.reference&quot; \
+  --output &quot;$RUN&quot;
+</code></pre>
+<p>The result records exact observable equality and separate hardware capability
+and <code>PR_PAC_GET_ENABLED_KEYS</code> observations. It does not establish BTI page
+enforcement, GCS or unwind-provider qualification, fault-injection behavior, or
+complete runtime source closure. The shared observer is a diagnostic input,
+not an O-core-compiled runtime provider.</p>
 <h2>Unprivileged operation</h2>
 <p><strong>Trust boundary:</strong> every ebuild omerge builds is trusted code. The namespace
 keeps builds away from the host&#39;s root account, but it is not a security
@@ -87,10 +322,23 @@ sandbox against a hostile ebuild. Portage&#39;s own sandboxes are off, the Gento
 root is writable, and network access is on. The namespace runs in its own
 terminal session (<code>--new-session</code>, so a build cannot inject keystrokes into
 the user&#39;s terminal) and its own IPC namespace.</p>
+<p>This includes the sources a package builds. <code>lkl-compartment</code> builds Linux
+(kbuild and its host tools) before the compartment verifier runs, in the
+same writable root that holds the verifier and the loader source, so a
+hostile Linux tree could alter them. The Manifest pins the LKL tarball&#39;s
+hashes; the compartment protects against the code at run time, not against
+a hostile build.</p>
 <p>The bubblewrap namespace maps a single uid, so Portage runs as the only user
 it has (<code>PORTAGE_USERNAME=root</code>) with its own privilege-dropping sandboxes
 off, the same arrangement Gentoo Prefix uses. Packages that insist on
 changing ownership to other users will not install this way.</p>
+<p>PRoot likewise is <strong>not a security sandbox</strong>. Its binds, including the Ostadix
+overlay, remain writable to the ordinary host user; it does not implement
+bubblewrap&#39;s read-only mount or IPC namespace guarantees. Both backends run
+in a new terminal session. Only build ebuilds and upstream sources you trust.
+Omerge is a userspace package manager; installing it does not put Portage or
+package build scripts into the Android kernel, and running a Linux ELF under
+Android does not qualify an O-core Linux personality.</p>
 <h2>Gates</h2>
 <p><code>tools/omerge/run-gate.sh OMERGE_HOME</code> — passed on the development PC
 (i7-6800K, broadwell) on 2026-12-04 with stage3 20261129T170102Z and
@@ -134,7 +382,7 @@ reviewed tree the gates run from. To test unmerged toolchain changes, point
 </li>
 </ul>
 <h2>Ostadix overlay</h2>
-<p><code>tools/omerge/overlay</code> is bind-mounted read-only as the <code>ostadix</code> repository
+<p><code>tools/omerge/overlay</code> is bound as the <code>ostadix</code> repository (read-only with bubblewrap)
 (<code>masters = gentoo</code>). It contains only Ostadix&#39;s own files: <code>ocore.eclass</code>,
 <code>compartment.eclass</code> and <code>dev-ostadix/*</code> ebuilds. Gentoo eclasses (<code>cargo</code>, <code>git-r3</code>, <code>edo</code>,
 <code>toolchain-funcs</code>, ...) are inherited from the fetched Gentoo tree, never

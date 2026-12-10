@@ -1574,6 +1574,24 @@ def clang_compiler_inputs(args: list[str], cwd: Path) -> list[dict]:
     return result
 
 
+def native_binary_link_input(path: Path) -> bool:
+    """Recognize positional ELF/archive inputs without relying on a suffix.
+
+    This is a discovery hint, not format or provider admission. LLVM bitcode
+    is deliberately excluded: Clang may treat it as a frontend input depending
+    on the filename and language flags. An unreadable probe must not prevent
+    the original compiler/linker from reporting its own result.
+    """
+    try:
+        if not path.is_file():
+            return False
+        with path.open("rb") as stream:
+            header = stream.read(8)
+    except OSError:
+        return False
+    return header.startswith((b"\x7fELF", b"!<arch>\n", b"!<thin>\n"))
+
+
 def clang_replay(args: list[str], source: Path, inputs: list[Path], cwd: Path,
                  output: Path, depfile: Path, stdin_source: Path | None = None) -> list[str]:
     result, i = [], 0
@@ -1600,7 +1618,8 @@ def clang_replay(args: list[str], source: Path, inputs: list[Path], cwd: Path,
             continue
         if not arg.startswith("-"):
             path = (cwd / arg).resolve()
-            if path in input_paths or path.suffix in {".o", ".obj", ".a", ".so", ".dylib"}:
+            if (path in input_paths or path.suffix in {".o", ".obj", ".a", ".so", ".dylib"}
+                    or native_binary_link_input(path)):
                 i += 1
                 continue
         result.append(arg)
@@ -2072,7 +2091,29 @@ def exact_rust_native_member_copy(artifact: dict, index: dict) -> dict | None:
 
 def observed_link_inputs(args: list[str], cwd: Path) -> dict:
     files, libraries, search_paths, ordered = [], [], [], []
-    args = [item for arg in args for item in (arg[4:].split(",") if arg.startswith("-Wl,") else [arg])]
+    # Normalize driver forwarding once. A paired compiler operand or an
+    # -Xlinker operand is literal, even when it begins with -Wl, itself.
+    expanded, i = [], 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "-Xlinker" and i + 1 < len(args):
+            expanded.append(args[i + 1])
+            i += 2
+        elif arg in PAIR_OPTIONS | {"-l", "-L", "--extern"} and i + 1 < len(args):
+            expanded.extend(args[i:i + 2])
+            i += 2
+        else:
+            expanded.extend(arg[4:].split(",") if arg.startswith("-Wl,") else [arg])
+            i += 1
+    args = expanded
+    # These values are output names, interpreter selections or scalar options,
+    # not positional object inputs. This is not a complete linker grammar;
+    # input-bearing script/just-symbols operands and actual tool traces remain
+    # separate evidence, and dependency_closure_complete stays false.
+    non_input_pairs = {"-Map", "--Map", "--output", "--dynamic-linker", "-e", "--entry",
+                       "-m", "-z", "--rpath", "--rpath-link", "-rpath", "-rpath-link",
+                       "--defsym", "--wrap", "--section-start", "--exclude-libs",
+                       "--orphan-handling", "--sort-section", "--oformat"}
     i = 0
     while i < len(args):
         arg = args[i]
@@ -2081,7 +2122,7 @@ def observed_link_inputs(args: list[str], cwd: Path) -> dict:
             ordered.append({"index": i, "kind": "library" if arg == "-l" else "search-path", "value": args[i + 1]})
             i += 2
             continue
-        if arg in PAIR_OPTIONS - {"-Xlinker"}:
+        if arg in (PAIR_OPTIONS - {"-Xlinker"}) | non_input_pairs:
             ordered.append({"index": i, "kind": "option", "argv": args[i:i + 2]})
             i += 2
             continue
@@ -2098,7 +2139,8 @@ def observed_link_inputs(args: list[str], cwd: Path) -> dict:
             ordered.append({"index": i, "kind": "search-path", "value": arg[2:]})
         elif not arg.startswith("-"):
             path = (cwd / arg).resolve()
-            if path.suffix in {".o", ".obj", ".a", ".so", ".rlib", ".rmeta", ".dylib"} and path.is_file():
+            if (path.suffix in {".o", ".obj", ".a", ".so", ".rlib", ".rmeta", ".dylib"} and path.is_file()
+                    or native_binary_link_input(path)):
                 artifact = file_info(path)
                 files.append(artifact)
                 ordered.append({"index": i, "kind": "file", "spelling": arg, "artifact": artifact})
@@ -5825,6 +5867,27 @@ def partition_units(units: list[dict], required: list[dict], inventory: dict | N
             "unclassified_unit_ids": unclassified, "complete": not issues, "issues": issues}
 
 
+def native_object_audit_candidate(path: Path) -> bool:
+    """Discover relocatable objects by bytes, independently of their filename.
+
+    This is a conservative audit selector, never format validation or source
+    admission. Keep historical suffix obligations even for malformed outputs;
+    ELF relocatables, archives and LLVM bitcode also need producing evidence
+    when a build names them .os, .oS or with no conventional suffix.
+    """
+    if path.suffix in {".o", ".obj", ".rlib"}:
+        return True
+    with path.open("rb") as stream:
+        header = stream.read(20)
+    if header.startswith((b"!<arch>\n", b"!<thin>\n", b"BC\xc0\xde", b"\xde\xc0\x17\x0b")):
+        return True
+    if not header.startswith(b"\x7fELF"):
+        return False
+    if len(header) < 20 or header[4] not in {1, 2} or header[5] not in {1, 2} or header[6] != 1:
+        raise CaptureError("unclassifiable ELF output: " + str(path))
+    return int.from_bytes(header[16:18], "little" if header[5] == 1 else "big") == 1
+
+
 def make_report(directory: Path, persist: bool = True, expected_worker_sha256: str | None = None,
                 unit_observer=None) -> dict:
     session = read_json(directory / "session.json")
@@ -5927,7 +5990,14 @@ def make_report(directory: Path, persist: bool = True, expected_worker_sha256: s
             issues.append(f"audit root missing: {root}")
             continue
         for path in root_path.rglob("*"):
-            if path.is_file() and path.suffix in {".o", ".obj", ".rlib"} and str(path.resolve()) not in produced:
+            if not path.is_file() or str(path.resolve()) in produced:
+                continue
+            try:
+                candidate = native_object_audit_candidate(path)
+            except (OSError, CaptureError) as error:
+                issues.append("native output audit: " + str(error))
+                continue
+            if candidate:
                 item = file_info(path)
                 if item["sha256"] in output_hashes:
                     copied_outputs.append({**item, "captured_origin": output_hashes[item["sha256"]]})

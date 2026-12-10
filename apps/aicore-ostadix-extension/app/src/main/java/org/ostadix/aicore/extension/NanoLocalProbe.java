@@ -37,7 +37,6 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -213,6 +212,8 @@ public final class NanoLocalProbe {
         private Generation requestGeneration;
         private ResultReceiver reply;
         private JSONObject generationResult;
+        private boolean nativeAllocationUncertain;
+        private boolean nativeCleanupFailed;
 
         Probe(Context context, String requestId, long deadlineElapsedMs, boolean allowGeneration) {
             this.context = context;
@@ -332,12 +333,17 @@ public final class NanoLocalProbe {
             try {
                 if (!cleanup) checkGates();
                 if (name.equals("generation")) inferenceDispatched = true;
+                boolean allocation = name.equals("runtime_create") || name.equals("model_load")
+                        || name.equals("session_create");
+                if (allocation) nativeAllocationUncertain = true;
                 Object result = method.invoke(instance, arguments);
+                if (allocation) nativeAllocationUncertain = false;
                 if (name.equals("generation")) inferenceReturned = true;
                 // Preserve returned handle even if recording its return fails, so cleanup owns it.
                 bestEffort(name + "_return", true, false, null);
                 return result;
             } catch (Throwable failure) {
+                if (cleanup) nativeCleanupFailed = true;
                 Throwable actual = unwrap(failure);
                 bestEffort(name + "_failure", false, false, actual.toString());
                 throw actual;
@@ -370,15 +376,14 @@ public final class NanoLocalProbe {
         }
 
         private void generate(ClassLoader host, Object modelWrapper, long model,
-                              Generation parameters) throws Throwable {
+                              Generation parameters, AicoreRuntimeContract contract) throws Throwable {
             Class<?> sessionClass = Class.forName(
                     "com.google.android.apps.aicore.runtime.wrapper.StatefulSessionWrapper", true, host);
             Class<?> controllerClass = Class.forName(
                     "com.google.android.apps.aicore.runtime.wrapper.StatefulSessionWrapper$Controller", false, host);
             Method create = modelWrapper.getClass().getDeclaredMethod(
                     "nativeCreateSession", long.class, byte[].class);
-            Method generate = sessionClass.getDeclaredMethod(
-                    "nativeGenerateResponse", long.class, byte[].class, controllerClass);
+            Method generate = contract.generateResponse(host, sessionClass, controllerClass);
             Method unload = sessionClass.getDeclaredMethod("nativeUnload", long.class);
             create.setAccessible(true);
             generate.setAccessible(true);
@@ -451,7 +456,7 @@ public final class NanoLocalProbe {
                         }
                     });
                 byte[] response = (byte[]) invokeNative("generation", generate,
-                        sessionWrapper, session, request, controller);
+                        sessionWrapper, contract.generationArguments(session, request, controller));
                 long returnedAt = SystemClock.elapsedRealtime();
                 verifyEvidence();
                 if (response == null || response.length > 4 * 1024 * 1024) {
@@ -519,6 +524,7 @@ public final class NanoLocalProbe {
             Method nativeFree = null;
             Method nativeUnload = null;
             Throwable failure = null;
+            NanoResidencyLease residency = null;
             try {
                 record("request_enter", true, false, null);
                 checkGates();
@@ -602,7 +608,11 @@ public final class NanoLocalProbe {
                     }
                     configBuilder.string(1, base.getCanonicalPath()).integer(5, 0);
                 }
-                byte[] config = configBuilder.string(3, modelName).integer(4, 1).finish();
+                AicoreRuntimeContract contract = AicoreRuntimeContract.forVersion(
+                        context.getPackageManager().getPackageInfo(
+                                ExtensionGate.AICORE_PACKAGE, 0).getLongVersionCode());
+                byte[] config = contract.modelLoadConfiguration(
+                        configBuilder.string(3, modelName).integer(4, 1).finish());
                 JSONObject identity = new JSONObject();
                 identity.put("manifest_sha256", sha256(manifestBytes));
                 identity.put("native_config_sha256", sha256(config));
@@ -613,19 +623,18 @@ public final class NanoLocalProbe {
                     identity.put("opened_descriptor_count", openFiles.size());
                 }
                 record("validation_complete", true, false, identity);
+                phase = "residency_acquire";
+                checkGates();
+                residency = NanoResidencyLease.acquire(context, requestId);
+                record("residency_acquired", true, false, null);
+                record("memory_admitted", true, false, NanoResidencyLease.requireMemoryHeadroom());
                 ClassLoader loader = context.getClassLoader();
                 phase = "library_init";
                 record("library_init_enter", true, true, null);
                 try {
-                    checkGates();
-                    Class.forName("cja", true, loader);
-                    checkGates();
-                    Class.forName("cji", true, loader);
-                    checkGates();
-                    Class.forName("cje", true, loader);
-                    if (generation != null) {
+                    for (String initializer : contract.libraryInitializers(generation != null)) {
                         checkGates();
-                        Class.forName("cjn", true, loader);
+                        Class.forName(initializer, true, loader);
                     }
                     bestEffort("library_init_return", true, false, null);
                 } catch (Throwable error) {
@@ -640,25 +649,26 @@ public final class NanoLocalProbe {
                 Method nativeLoad = loaderClass.getDeclaredMethod("nativeLoadModel", long.class, byte[].class);
                 nativeFree = loaderClass.getDeclaredMethod("nativeFree", long.class);
                 nativeUnload = modelClass.getDeclaredMethod("nativeUnload", long.class);
-                Method nativeTokens = modelClass.getDeclaredMethod("nativeGetTokenInfo", long.class, byte[].class);
+                Method nativeTokens = contract.tokenInfo(loader, modelClass);
                 nativeCreate.setAccessible(true);
                 nativeLoad.setAccessible(true);
                 nativeFree.setAccessible(true);
                 nativeUnload.setAccessible(true);
                 nativeTokens.setAccessible(true);
-                Constructor<?> runtimeConstructor = loaderClass.getDeclaredConstructor(Supplier.class, Class.forName("cba", false, loader));
+                Constructor<?> runtimeConstructor = contract.runtimeConstructor(loader, loaderClass);
                 runtimeConstructor.setAccessible(true);
-                runtimeWrapper = runtimeConstructor.newInstance(null, null);
-                Constructor<?> modelConstructor = modelClass.getDeclaredConstructor(long.class, Class.forName("bos", false, loader));
+                runtimeWrapper = runtimeConstructor.newInstance(contract.runtimeArguments());
+                Constructor<?> modelConstructor = contract.modelConstructor(loader, modelClass);
                 modelConstructor.setAccessible(true);
                 checkGates();
+                NanoResidencyLease.requireMemoryHeadroom();
                 runtime = ((Long) invokeNative("runtime_create", nativeCreate, null)).longValue();
                 if (runtime == 0) throw new IllegalStateException("nativeCreate returned zero");
                 verifyEvidence();
                 checkGates();
                 model = ((Long) invokeNative("model_load", nativeLoad, null, runtime, config)).longValue();
                 if (model == 0) throw new IllegalStateException("nativeLoadModel returned zero");
-                modelWrapper = modelConstructor.newInstance(model, null);
+                modelWrapper = modelConstructor.newInstance(contract.modelArguments(model));
                 verifyEvidence();
                 record("model_loaded", true, false, "nonzero native model handle");
                 if (tokenText != null) {
@@ -666,7 +676,8 @@ public final class NanoLocalProbe {
                     byte[] textPart = new Wire().string(1, tokenText).finish();
                     byte[] textInput = new Wire().bytes(1, textPart).integer(10, 1).finish();
                     byte[] request = new Wire().bytes(11, textInput).finish();
-                    byte[] result = (byte[]) invokeNative("token_info", nativeTokens, modelWrapper, model, request);
+                    byte[] result = (byte[]) invokeNative("token_info", nativeTokens,
+                            modelWrapper, contract.tokenArguments(model, request));
                     verifyEvidence();
                     if (result.length > 4096) throw new IllegalStateException("token-info response exceeds 4096 bytes");
                     JSONObject tokenInfo = new JSONObject();
@@ -675,7 +686,7 @@ public final class NanoLocalProbe {
                     tokenInfo.put("token_count", tokenCount(result));
                     record("token_info_result", true, false, tokenInfo);
                 }
-                if (generation != null) generate(loader, modelWrapper, model, generation);
+                if (generation != null) generate(loader, modelWrapper, model, generation, contract);
             } catch (Throwable error) {
                 failure = unwrap(error);
                 bestEffort(phase + "_failure", false, false, failure.toString());
@@ -686,6 +697,7 @@ public final class NanoLocalProbe {
                         if (failure == null) failure = unwrap(error);
                     }
                 } else if (model != 0) {
+                    nativeCleanupFailed = true;
                     Throwable error = new IllegalStateException("model handle has no original wrapper for cleanup");
                     bestEffort("model_unload_failure", false, false, error.toString());
                     if (failure == null) failure = error;
@@ -702,11 +714,26 @@ public final class NanoLocalProbe {
                     for (ParcelFileDescriptor descriptor : openFiles) {
                         try { descriptor.close(); closed++; }
                         catch (Throwable error) {
+                            nativeCleanupFailed = true;
                             bestEffort("descriptors_close_failure", false, false, unwrap(error).toString());
                             if (failure == null) failure = unwrap(error);
                         }
                     }
                     bestEffort("descriptors_close_return", closed == openFiles.size(), false, closed);
+                }
+                if (residency != null) {
+                    if (!nativeAllocationUncertain && !nativeCleanupFailed) {
+                        try {
+                            residency.releaseAfterCleanup();
+                            bestEffort("residency_released", true, false, null);
+                        } catch (Throwable error) {
+                            bestEffort("residency_release_failure", false, false, unwrap(error).toString());
+                            if (failure == null) failure = unwrap(error);
+                        }
+                    } else {
+                        bestEffort("residency_retained", false, false,
+                                "native allocation or cleanup incomplete; only proven process death permits recovery");
+                    }
                 }
                 finish(failure == null, failure);
             }

@@ -1,0 +1,271 @@
+{
+  "schema": "ostadix.gnu-provider-preparation-validation/v1",
+  "observed_utc": "2026-12-09T14:09:31.229563+00:00",
+  "scope": "Portable source preparation and diagnostic orchestration only; no provider or execution qualification.",
+  "environment": {
+    "os": "Linux",
+    "isa": "aarch64",
+    "execution": "native phone userspace; hosted image not executed"
+  },
+  "original_source_inputs": [
+    {
+      "package": "glibc",
+      "file": "glibc_2.41-12+deb13u6.dsc",
+      "bytes": 7576,
+      "sha256": "9d517f8d3de5e02723cae4a72cecb6716c12124650a1a5b64512cea6b5193bb3",
+      "uri": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.41-12%2bdeb13u6.dsc"
+    },
+    {
+      "package": "glibc",
+      "file": "glibc_2.41.orig.tar.xz",
+      "bytes": 20323540,
+      "sha256": "f24aa441021121a79266f0d75242706cab8843a47901fefe74527491807f1998",
+      "uri": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.41.orig.tar.xz"
+    },
+    {
+      "package": "glibc",
+      "file": "glibc_2.41-12+deb13u6.debian.tar.xz",
+      "bytes": 538464,
+      "sha256": "04dbed3792de0b90cef921e4c52720f62b1706703943dc3883d8249ecc2bf1e0",
+      "uri": "https://deb.debian.org/debian-security/pool/updates/main/g/glibc/glibc_2.41-12%2bdeb13u6.debian.tar.xz"
+    },
+    {
+      "package": "gcc-14",
+      "file": "gcc-14_14.2.0-19.dsc",
+      "bytes": 47347,
+      "sha256": "7db1e202cce66617e9134a662c877a3a773de5b612fd52179815877e0ecfb847",
+      "uri": "https://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14_14.2.0-19.dsc"
+    },
+    {
+      "package": "gcc-14",
+      "file": "gcc-14_14.2.0.orig.tar.gz",
+      "bytes": 94299633,
+      "sha256": "e162a5ef3f0077ecae598c6556908d2ab80841532df3398072a96a6df6e6aa29",
+      "uri": "https://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14_14.2.0.orig.tar.gz"
+    },
+    {
+      "package": "gcc-14",
+      "file": "gcc-14_14.2.0-19.debian.tar.xz",
+      "bytes": 2577016,
+      "sha256": "31cbab4bafa48aa1c540497bd8098cbcf98e673778f927651ed944709f687781",
+      "uri": "https://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14_14.2.0-19.debian.tar.xz"
+    }
+  ],
+  "glibc_backport": {
+    "original_source": {
+      "package": "glibc",
+      "version": "2.41-12+deb13u6",
+      "patched_tree_sha256": "a415576b74ab42043f43d64e2211f4b23e42bd127b1f4b28c99d37a55a010a5c"
+    },
+    "patch": {
+      "file": "glibc-2.41-clang.patch",
+      "sha256": "dfaf17ea55230aad53e31833561e2e33a11fbb854524d6c308503d39f6c2649a",
+      "bytes": 146775,
+      "changed_files": 202
+    },
+    "provenance": {
+      "file": "glibc-2.41-clang-backport.json",
+      "bytes": 33954,
+      "sha256": "cf155febc6832408097b8dd6481da06f27d9b41f44f28bd276ce3b4f04b7cf51"
+    },
+    "upstream_series": "https://sourceware.org/pipermail/libc-alpha/2025-October/171205.html",
+    "original_series_patches_retained": 58,
+    "semantic_qualification_complete": false
+  },
+  "linux_uapi_roundtrip": {
+    "package": {
+      "package": "linux-libc-dev",
+      "version": "6.12.121-1",
+      "architecture": "all",
+      "file": "linux-libc-dev_6.12.121-1_all.deb",
+      "uri": "https://deb.debian.org/debian-security/pool/updates/main/l/linux/linux-libc-dev_6.12.121-1_all.deb",
+      "bytes": 3172564,
+      "sha256": "7fbca56fa4db7ae4c5595b443eb3ff4dec98ab1294a79140d19e6dc9fb8c8904",
+      "signed_origins": [
+        {
+          "release_sha256": "a108d310232b9aa779b6068cb570b72035adf8157f318c108a7daeb0367b210a",
+          "index": "main/binary-arm64/Packages",
+          "index_sha256": "a232c1bc5bd83d9f06a40dd4a7e9f5ce5d04199479f54b0d72e9f18ae75bc02d"
+        }
+      ]
+    },
+    "operation": "Extract exact original .deb, stage all selected AArch64 UAPI headers without byte edits, verify complete portable membership and digest.",
+    "header_count": 861,
+    "portable_manifest_sha256": "9033b1e6306aa3b5867936643f3e6b06aeb8a005f1b7afc9d6b44c89bab2b67f",
+    "status": "passed"
+  },
+  "controls": {
+    "argv": [
+      "python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tools/ocore-runtime/gnu-providers",
+      "-p",
+      "test_*.py"
+    ],
+    "exit_code": 0,
+    "test_count": 14,
+    "status": "passed",
+    "stdout": {
+      "file": "portable-preparation-controls.stdout",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stderr": {
+      "file": "portable-preparation-controls.stderr",
+      "bytes": 113,
+      "sha256": "e73ca75843c0e1e1422bdccd557a43532033b21f2ac3f2152135354eb457619d"
+    },
+    "coverage": [
+      "required/optional make includes and no target/remake execution",
+      "two-pass parsed makefile identity stability and complete declared subdirectories",
+      "relative output directory handling",
+      "portable complete UAPI header manifest",
+      "selected artifact mismatch, path escape, oversized and truncated transfer refusal",
+      "reserve checked before artifact copy",
+      "helper mutation retained as failed identity after command failure",
+      "disk interruption remains failed when terminated child exits zero"
+    ]
+  },
+  "expanded_make_graph": {
+    "artifact": {
+      "file": "clang-upstream/full-make-graph-3/graph.json",
+      "bytes": 12672523,
+      "sha256": "82f5cc24ee6da98475b286bd3a7de6709d0b9aea33e369c9ead3e2eaca1cdb4d"
+    },
+    "profile": "Earlier explicitly retained adapted-source-2 reference configuration; not evidence for the future portable source package.",
+    "selected_tree_sha256": "f53496c46c6c8ba7256071e65cb8d0780e80a9d17ccb0d7bd95a0c8a6698160c",
+    "configured_rows": 52,
+    "configured_subdirectories": 51,
+    "bound_makefiles": 97,
+    "helper": {
+      "bytes": 9265,
+      "sha256": "a1c6f24f66c26f2cee5c920d4edfd96b224100aa2e93a4c771257e5476d9271f"
+    },
+    "make": {
+      "bytes": 335664,
+      "sha256": "442d0d9908e6e1968a2e1f9a82aad5231ff6b02deb3071ce38750e2e2f7a2a45",
+      "version": "GNU Make 4.4.1\nBuilt for aarch64-unknown-linux-gnu\nCopyright (C) 1988-2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n"
+    },
+    "make_expansion_complete": true,
+    "unit_inventory_complete": false,
+    "limitations": [
+      "Original make parse-time shell expressions run; their external inputs and effects are not an admitted source/build closure."
+    ],
+    "required_next_steps": [
+      "Resolve every source and generated assembly action.",
+      "Bind every configured output variant to its original invocation.",
+      "Check archive/link membership and explicit roles for all units."
+    ]
+  },
+  "review": {
+    "status": "GO for bounded preparation/orchestration scope",
+    "independent_reviews": [
+      "Parent reran all 14 controls and reviewed immutable identities, interrupted-child status, disk reserve, sibling compiler selection and bootstrap evidence retention.",
+      "Independent packaging review checked preservation of original Debian contents, explicit backport lineage, complete header bundling and local package identity.",
+      "Independent make graph reviews checked two-pass expansion, include handling and its nonadmitting limitations."
+    ],
+    "review_hashes": [
+      {
+        "file": "README.md",
+        "bytes": 2601,
+        "sha256": "8e96d066c84f6bb1be7700eea1f728c9b8eab2968178e5e4739c0e615b863779"
+      },
+      {
+        "file": "export_glibc_make_graph.py",
+        "bytes": 9265,
+        "sha256": "a1c6f24f66c26f2cee5c920d4edfd96b224100aa2e93a4c771257e5476d9271f"
+      },
+      {
+        "file": "glibc-2.41-clang-backport.json",
+        "bytes": 33954,
+        "sha256": "cf155febc6832408097b8dd6481da06f27d9b41f44f28bd276ce3b4f04b7cf51"
+      },
+      {
+        "file": "glibc-2.41-clang.patch",
+        "bytes": 146775,
+        "sha256": "dfaf17ea55230aad53e31833561e2e33a11fbb854524d6c308503d39f6c2649a"
+      },
+      {
+        "file": "hosted-image.lock.json",
+        "bytes": 1456,
+        "sha256": "c7349a620acc3613a896423688117338c80c999795c7b171f819e1fa55edce81"
+      },
+      {
+        "file": "inputs.lock.json",
+        "bytes": 3460,
+        "sha256": "4e33f6f1cd8d4192df1d44c21dc646beffec7030f13590cb5acda2449b71e78c"
+      },
+      {
+        "file": "prepare_glibc_backport_source.py",
+        "bytes": 6865,
+        "sha256": "cf171da0a73c056596dcca12627403d43baf908dc1fc4558bef6eeff4dba6637"
+      },
+      {
+        "file": "prepare_glibc_recipe.py",
+        "bytes": 8521,
+        "sha256": "7b96128372bcaf414d8dacee2e073713f26859d7caf9b4e85efe41c15ddaf6c7"
+      },
+      {
+        "file": "run_capture.py",
+        "bytes": 17144,
+        "sha256": "62b1507c3ba02aa0089e76af889f52f2d46cbd590f47f18ad27af2e2d4320bdb"
+      },
+      {
+        "file": "stage_linux_headers.py",
+        "bytes": 5380,
+        "sha256": "fcf761b4e153759e687577d4520413850afdf77495d911fc02b7af1f817e8741"
+      },
+      {
+        "file": "test_export_glibc_make_graph.py",
+        "bytes": 4680,
+        "sha256": "488f7ad27fced1e8bf205f239d0a8925d4c02941dc5cae34406f7381a6e277cd"
+      },
+      {
+        "file": "test_run_capture.py",
+        "bytes": 10505,
+        "sha256": "ce839d1c43f203892553784809e7832cee4369e1af34dc4ece8bda833de8bf37"
+      },
+      {
+        "file": "workflow.example.yml",
+        "bytes": 4990,
+        "sha256": "bdbc36f725fe919d0043612f4ad896a26cbffacb62f8d830530fe14b3a684dd8"
+      }
+    ],
+    "backport_independent_review_receipt_sha256": "e28869756a0e79df0679b190953459e21785f731c9f8869abc2590840ed2efc8"
+  },
+  "hosted_workflow": {
+    "file": "workflow.example.yml",
+    "dispatch_enabled": false,
+    "image_pin": "hosted-image.lock.json",
+    "image_manifest_sha256_verified": true,
+    "image_layers_downloaded": false,
+    "image_executed": false,
+    "hosted_capture_executed": false,
+    "reviewed_dispatcher": {
+      "file": ".github/workflows/gnu-provider-capture.yml",
+      "sha256": "9c8d8da2cc341fb33ca32da1f43420eeeb424a6510a26ca12b3b2e3ec9b95245",
+      "manual_dispatch_configured": true,
+      "hosted_capture_executed": false
+    }
+  },
+  "pending_gates": [
+    "Complete successful original glibc configure/build under the selected owned frontend, retaining every original required C and assembly unit.",
+    "Independently bind all source/generated actions, variants, invocations, archive/link members and explicit roles into the full required unit inventory.",
+    "Admit original configured/preprocessed AArch64 assembly with preserved BTI/PAC/GCS and startup/ABI/unwind behavior; identity copying is not lowering.",
+    "Lower and independently verify every original glibc unit; module assembly/IFUNC, debug metadata, TLS/alias and subsequent unsupported constructs remain explicit failures.",
+    "Configure and build original GCC/libgcc/CRT with its generated compiler/runtime configuration and complete source inventory.",
+    "Link the full provider closure and qualify reference-versus-owned functionality on every required ISA."
+  ],
+  "qualification": {
+    "reference_build_complete": false,
+    "full_required_unit_inventory_bound": false,
+    "assembly_source_lowering_complete": false,
+    "gcc_capture_complete": false,
+    "ocore_lowering_complete": false,
+    "provider_closure_qualified": false,
+    "native_execution_qualified": false
+  }
+}

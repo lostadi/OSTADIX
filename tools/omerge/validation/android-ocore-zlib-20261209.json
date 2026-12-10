@@ -1,0 +1,649 @@
+{
+  "schema": "ostadix.omerge-ocore-zlib-validation/v1",
+  "source_package": "zlib",
+  "source_version": "1:1.3.dfsg+really1.3.1-1+deb13u1",
+  "original_source_unchanged": true,
+  "required_library_units": 15,
+  "verified_library_units": 15,
+  "complete_archive_constructed": true,
+  "native_application_reference_pairs": 12,
+  "native_application_calls": 24,
+  "native_execution_isa": "aarch64",
+  "native_runtime": "direct native subprocess under an ordinary Android application user; no emulator or PRoot execution",
+  "compiler_object_relro_targets": [
+    "x86_64",
+    "aarch64",
+    "riscv64"
+  ],
+  "dedicated_probe_runtime_readonly_observed": true,
+  "dedicated_probe_runtime_calls": 2,
+  "zlib_pointer_tables_final_elf_relro_contained": true,
+  "zlib_table_runtime_page_permissions_directly_observed": false,
+  "independent_review_passed": true,
+  "full_runtime_source_closure_complete": false,
+  "remaining_prebuilt_providers": [
+    "libc.a",
+    "rcrt1.o",
+    "crti.o",
+    "crtn.o",
+    "libgcc.a",
+    "libgcc_eh.a",
+    "crtbeginS.o",
+    "crtendS.o"
+  ],
+  "unqualified": [
+    "glibc/GCC/CRT O-core source closure",
+    "zlib runtime parity on x86-64/RV64 and additional required ISAs",
+    "complete zlib semantics beyond declared workloads",
+    "kernel integration (separate parent workstream)"
+  ],
+  "rust_admission_test_status": "passed: targeted changed validator plus 76 adjacent independent ELF fixture tests",
+  "evidence": [
+    {
+      "path": "compiler-source-identity.json",
+      "sha256": "6aaf4592ac4b3c7f52a2b69dfc05f22092ff81ab27b140f68d6f1ddfc6493091"
+    },
+    {
+      "path": "compiler-binary-identity.json",
+      "sha256": "0c43d153d5f2589fc77350718e8400c58b8de07a8043de4283fcc0a406c70245"
+    },
+    {
+      "path": "zlib-source-authentication.json",
+      "sha256": "f787066869ac393a03f662a8f10ddd5980963302f315ea9f3891d6ce34056d58"
+    },
+    {
+      "path": "applications-relro-1/result.json",
+      "sha256": "07287f7b873bff08da17cfe8bd1550191bcd69db2eeb53dc27fd0fa44972633d"
+    },
+    {
+      "path": "build-relro-2/result.json",
+      "sha256": "1672e55b95fe3d9c03a18780616cf87b1cc56c3c10e556089698c6a28321a8b4"
+    },
+    {
+      "path": "relro-regression-4/result.json",
+      "sha256": "59b902378e1a18e0447d05c5a67c381c5a7e648f62d7f1bf11a5746dda2ba364"
+    },
+    {
+      "path": "comparison-2/result.json",
+      "sha256": "b6d13c8ae06c025885081fdac5bfaca60d2c8d3aff28d786e0ea7bd7070370ed"
+    },
+    {
+      "path": "relro-comparison-3/result.json",
+      "sha256": "47093942c69583fb73e02b80ec6a569872cbf805cfb0a6e3ab1f8e3cf640034b"
+    },
+    {
+      "path": "negative-controls/result.json",
+      "sha256": "241aab2584caf88451fdb7b2f231259c41800681487fb03fde3309c1b5b25b8c"
+    },
+    {
+      "path": "independent-relro-review.json",
+      "sha256": "9ae4526ef0520cb6f2264c1a15d210c634194ea2d519540c37bbcff9e3010096"
+    },
+    {
+      "path": "olangc-relro-test-command.json",
+      "sha256": "8034d358a557a4380ae6284deaca3fa8b554d3ae66ffcbf5d87d83765bd7211c"
+    }
+  ],
+  "canonical_backend_inventory_checked": true,
+  "python_positive_and_negative_controls": 14,
+  "retained_historical_failures": [
+    {
+      "checkpoint": "build-1",
+      "reason": "Overly strict nm storage-letter comparison rejected valid Clang RELRO difference; gate now compares exact ELF ABI contracts."
+    },
+    {
+      "checkpoint": "build-2",
+      "reason": "Original compiler put absolute constant pointers in rodata; static PIE link rejected dynamic relocations in readonly segment. General compiler RELRO fix addresses this."
+    },
+    {
+      "checkpoint": "relro-regression-1",
+      "reason": "Initial authored diagnostic used unsupported nested LLVM constant-expression add(ptrtoint(global),8). Diagnostic was changed to parameter-based address observation; original zlib sources unchanged. This LLVM expression remains unqualified."
+    }
+  ],
+  "rust_inventory_tests": 76,
+  "compiler_source_identity": {
+    "head": "4a9f510c2453ecc40d95091b8bc4d08f84dc6d7e",
+    "diff_sha256": "945a1586a13f547d5ba970847eb22ba415cbaf26cff016cedd490f91a62ec762",
+    "files": {
+      "crates/ostadix-api/src/ocore/native_codegen.rs": "9e9fb4abd1c967116d00be01e424a00d8c83e4f87190e3c729cb44b19a091061",
+      "src/bin/olangc/native_runtime.rs": "7c4e18d6b2d115bb050b441fcc5b97e3829176c663d61b968b96808d6a2488af",
+      "src/bin/olangc/native_runtime/object_inventory_tests.rs": "0789212561bc8778102d828aa62c4a76016bd08b1eed1e6f5e6b3064819873ef"
+    }
+  },
+  "compiler_binary_sha256": "7b81d6bc8f1bc197e68c624b2035fbb7e8315784924aee8e2d160ee058a7e59f",
+  "inputs": {
+    "source_archives": [
+      {
+        "name": "zlib_1.3.dfsg+really1.3.1-1+deb13u1.dsc",
+        "bytes": 3271,
+        "sha256": "7954224611bd043d62c094abf81cefcf9d97276479fc495767fcbc92cc6552f2"
+      },
+      {
+        "name": "zlib_1.3.dfsg+really1.3.1.orig.tar.gz",
+        "bytes": 1325737,
+        "sha256": "60dd315c07f616887caa029408308a018ace66e3d142726a97db164b3b8f69fb"
+      },
+      {
+        "name": "zlib_1.3.dfsg+really1.3.1-1+deb13u1.debian.tar.xz",
+        "bytes": 17836,
+        "sha256": "4e99de80447700cf16ecf8ed3e77fabb39f085a5fffc66713466ccf07397cc04"
+      }
+    ],
+    "source_inventory": {
+      "name": "source-inventory.json",
+      "bytes": 24591,
+      "sha256": "181f4e31c615b6f252c632b6cac9b45711900791e13659e7e9e2e4baa71e19b4"
+    },
+    "build_inputs": [
+      {
+        "name": "build-ocore-zlib-gate.py",
+        "bytes": 22290,
+        "sha256": "a09648eb494ef4e650750107de4bad939a1e82fc47d1442a77566f3c764d862f"
+      },
+      {
+        "name": "build-ocore-source-gate.py",
+        "bytes": 11228,
+        "sha256": "38a9155fdc69d7b2430bd2e94b4b9f73cf89c40c7c5277ebf1fb5705ced1525d"
+      },
+      {
+        "name": "run-deb-source-gate.py",
+        "bytes": 14914,
+        "sha256": "844397b07dfc5b907735057d2946a019f020ff370134dd4dffdb4ac62d18c51c"
+      },
+      {
+        "name": "zlib-source-pin.json",
+        "bytes": 967,
+        "sha256": "51b017058e7fee58d65181e5988ab920b39e4c7278a539fd8e5acf78b3e6c212"
+      },
+      {
+        "name": "result.json",
+        "bytes": 46287,
+        "sha256": "07287f7b873bff08da17cfe8bd1550191bcd69db2eeb53dc27fd0fa44972633d"
+      },
+      {
+        "name": "receipt.json",
+        "bytes": 894850,
+        "sha256": "d57b28297e1f8478e72b0a343e113090ece720e4fae035803f01baf3dc2e551d"
+      }
+    ],
+    "applications": [
+      {
+        "name": "zpipe.c",
+        "bytes": 6323,
+        "sha256": "68140a82582ede938159630bca0fb13a93b4bf1cb2e85b08943c26242cf8f3a6"
+      },
+      {
+        "name": "zpipe.native.json",
+        "bytes": 141401,
+        "sha256": "2fbf28d2ed4c6f1890e1ded3dbdee11c91433ab41c5bafa79872ff4edce1bbb4"
+      },
+      {
+        "name": "zpipe.map.json",
+        "bytes": 208529,
+        "sha256": "63f844794fc7952f2d80e9c9d3a6e1ecbe2e03ae49ba1a87b5a3b8b8a8b46563"
+      },
+      {
+        "name": "zpipe.o",
+        "bytes": 10456,
+        "sha256": "1110adbe00a6f7deac89152a3e547dcad83449da62d317aec8975b1beb2eb205"
+      },
+      {
+        "name": "zpipe.s",
+        "bytes": 40415,
+        "sha256": "d9ea3a51f765930d94741e2d7fa4727911d1fdacacbb4d5a356b2e2929d28287"
+      },
+      {
+        "name": "zpipe.o",
+        "bytes": 10456,
+        "sha256": "1110adbe00a6f7deac89152a3e547dcad83449da62d317aec8975b1beb2eb205"
+      },
+      {
+        "name": "zpipe.reference.o",
+        "bytes": 5488,
+        "sha256": "e21327f9c1aff39712a325e22701c163a4b5ebf446e9703409e3e229618f9246"
+      },
+      {
+        "name": "example.c",
+        "bytes": 15547,
+        "sha256": "b7aeca68f7585e29ca6572542e0ecbd9c3c9370035ae15152008b3efbd4f84ac"
+      },
+      {
+        "name": "example.native.json",
+        "bytes": 456980,
+        "sha256": "b9e246172d27e7a47e8e28d7e1c39049679de3690a372891165febfcaae17b81"
+      },
+      {
+        "name": "example.map.json",
+        "bytes": 668066,
+        "sha256": "08a79e03b197e4ee339844e2c1546a3bb8a9886b15dfdd095c50d9bf75c969b2"
+      },
+      {
+        "name": "example.o",
+        "bytes": 34944,
+        "sha256": "70bfdd75f62572aa0ea8ebd359367ac44a092ad0b7a6a73976ac4c5f771988f8"
+      },
+      {
+        "name": "example.s",
+        "bytes": 101214,
+        "sha256": "7e2d9290d3cd8934fa0116a215c47ec32d6ce626c024fd2fd2fa46a5da68547f"
+      },
+      {
+        "name": "example.o",
+        "bytes": 34944,
+        "sha256": "70bfdd75f62572aa0ea8ebd359367ac44a092ad0b7a6a73976ac4c5f771988f8"
+      },
+      {
+        "name": "example.reference.o",
+        "bytes": 14368,
+        "sha256": "bc2e46f767c2f776bfe99e5bdf67b57322bec58a631524141ceb348822e65b7f"
+      }
+    ]
+  },
+  "units": [
+    {
+      "object": "adler32.o",
+      "source": {
+        "name": "adler32.c",
+        "bytes": 4964,
+        "sha256": "9cd1443a24ff2a3053961695bd432035c58347386a420d3388232376ebabe211"
+      }
+    },
+    {
+      "object": "crc32.o",
+      "source": {
+        "name": "crc32.c",
+        "bytes": 31677,
+        "sha256": "c22779085fe88efe499c67a95bd6d5e752ffb62149b4d24e715178285a9247ab"
+      }
+    },
+    {
+      "object": "deflate.o",
+      "source": {
+        "name": "deflate.c",
+        "bytes": 81731,
+        "sha256": "3b956337350f94c34987750f785587ef33d9c89ceaebb7c2afb189c956360cbe"
+      }
+    },
+    {
+      "object": "infback.o",
+      "source": {
+        "name": "infback.c",
+        "bytes": 22669,
+        "sha256": "62df9a6dd3eef126f1d81d0ad7a534504610dec44482b0a472b61c93cbab6554"
+      }
+    },
+    {
+      "object": "inffast.o",
+      "source": {
+        "name": "inffast.c",
+        "bytes": 12924,
+        "sha256": "e6ef64ce5dc0a4cd5c7ad08ceeb2b2a698b8447f6bd156057caeb2edab68c0cb"
+      }
+    },
+    {
+      "object": "inflate.o",
+      "source": {
+        "name": "inflate.c",
+        "bytes": 55519,
+        "sha256": "34c998ce0037c0537c04b03b276f680b945f9b2c9d1e01b287605bd6879f7fd2"
+      }
+    },
+    {
+      "object": "inftrees.o",
+      "source": {
+        "name": "inftrees.c",
+        "bytes": 13024,
+        "sha256": "5d4f335221d2dc76f17abd2577d92c2d7baf68fa6d7f23373b360830493d1563"
+      }
+    },
+    {
+      "object": "trees.o",
+      "source": {
+        "name": "trees.c",
+        "bytes": 40937,
+        "sha256": "f63c68c16c05fcd196050529d1a0e7657960e4136b9987d90a6ac3e58a964b0f"
+      }
+    },
+    {
+      "object": "zutil.o",
+      "source": {
+        "name": "zutil.c",
+        "bytes": 7179,
+        "sha256": "8ced40d8c88588811edd2bdb35b7439983d5e1f8e9e32b8a3b244731f3c317b7"
+      }
+    },
+    {
+      "object": "compress.o",
+      "source": {
+        "name": "compress.c",
+        "bytes": 2613,
+        "sha256": "86f802c16a965e7a28737e3730b4e576c5ba40981753967e3e30916f4dc1b4b1"
+      }
+    },
+    {
+      "object": "uncompr.o",
+      "source": {
+        "name": "uncompr.c",
+        "bytes": 2911,
+        "sha256": "04dca5e31b3b8a17d1806426f66f0c539f4184d657e149d40be07070c6227b52"
+      }
+    },
+    {
+      "object": "gzclose.o",
+      "source": {
+        "name": "gzclose.c",
+        "bytes": 668,
+        "sha256": "35ea6e991a63095f797d8c4cc25817fac7a7155c2ba7dcdbbf648f7871c7ea40"
+      }
+    },
+    {
+      "object": "gzlib.o",
+      "source": {
+        "name": "gzlib.c",
+        "bytes": 16270,
+        "sha256": "042c2be8ec67ad525a2812e508de7381c6766dde903acf5ae6ac4fa6b541946d"
+      }
+    },
+    {
+      "object": "gzread.o",
+      "source": {
+        "name": "gzread.c",
+        "bytes": 19918,
+        "sha256": "72e481aca07b0b85a9783237b85dc67ff3a4c1d19878d0cec69f58d38634867b"
+      }
+    },
+    {
+      "object": "gzwrite.o",
+      "source": {
+        "name": "gzwrite.c",
+        "bytes": 19344,
+        "sha256": "ce2da7e2567c7f3fd361cbdf56bc4354e179c1d91257ea26eeb281cbbe83e1ca"
+      }
+    }
+  ],
+  "archives": {
+    "owned": {
+      "name": "libz.owned.a",
+      "bytes": 717980,
+      "sha256": "168f421958fb9a4d8bbf2c819978110e451f57058e83976fc9a4b72a1ab36d3c"
+    },
+    "reference": {
+      "name": "libz.reference.a",
+      "bytes": 110196,
+      "sha256": "2d2d16e2d689fca8c38e8adc0ff7088ae59459a070d66a16a5bf4384504d360f"
+    }
+  },
+  "programs": {
+    "zpipe": {
+      "binary": {
+        "name": "zpipe",
+        "bytes": 1305728,
+        "sha256": "0b3df0c190abac3b81337eead6f5b7009f6407402c7571539901b5aa473af827"
+      },
+      "link_map": {
+        "name": "zpipe.link.map",
+        "bytes": 938306,
+        "sha256": "05eaada509b6f4cd7840216a30ddd9cab9681548ea797d11a268711f73c57702"
+      },
+      "relocation_readonly": {
+        "regions": [
+          [
+            1226608,
+            1245184
+          ]
+        ],
+        "constant_tables": [
+          {
+            "name": "configuration_table",
+            "address": 1235280,
+            "bytes": 160
+          },
+          {
+            "name": "static_l_desc",
+            "address": 1235440,
+            "bytes": 32
+          },
+          {
+            "name": "static_d_desc",
+            "address": 1235472,
+            "bytes": 32
+          },
+          {
+            "name": "static_bl_desc",
+            "address": 1235504,
+            "bytes": 32
+          },
+          {
+            "name": "z_errmsg",
+            "address": 1235536,
+            "bytes": 80
+          }
+        ],
+        "runtime_protection_observed": false
+      }
+    },
+    "zpipe.reference": {
+      "binary": {
+        "name": "zpipe.reference",
+        "bytes": 845720,
+        "sha256": "65d9e87f2ca5af60f1939d0cb7e809eae9f40678cd7f57c2d2ddcc9df972b905"
+      },
+      "link_map": {
+        "name": "zpipe.reference.link.map",
+        "bytes": 940298,
+        "sha256": "de012bc0bf438d4f636cd1dbc7fc83de30da213c867643a9cf62416d6b7a337e"
+      },
+      "relocation_readonly": {
+        "regions": [
+          [
+            767840,
+            786432
+          ]
+        ],
+        "constant_tables": [
+          {
+            "name": "configuration_table",
+            "address": 776512,
+            "bytes": 160
+          },
+          {
+            "name": "static_l_desc",
+            "address": 776672,
+            "bytes": 32
+          },
+          {
+            "name": "static_d_desc",
+            "address": 776704,
+            "bytes": 32
+          },
+          {
+            "name": "static_bl_desc",
+            "address": 776736,
+            "bytes": 32
+          },
+          {
+            "name": "z_errmsg",
+            "address": 776768,
+            "bytes": 80
+          }
+        ],
+        "runtime_protection_observed": false
+      }
+    },
+    "example": {
+      "binary": {
+        "name": "example",
+        "bytes": 1371800,
+        "sha256": "e40c937b9e28ec537678ee2b05e12409849f721237302a92ff9e07a31dbbf9e8"
+      },
+      "link_map": {
+        "name": "example.link.map",
+        "bytes": 911195,
+        "sha256": "3e4f5e7e7dc43797e0eee8d2a6e356d6d5d1e4678c9fc421e86e9bb6d311ade3"
+      },
+      "relocation_readonly": {
+        "regions": [
+          [
+            1228416,
+            1245184
+          ]
+        ],
+        "constant_tables": [
+          {
+            "name": "configuration_table",
+            "address": 1235296,
+            "bytes": 160
+          },
+          {
+            "name": "static_l_desc",
+            "address": 1235456,
+            "bytes": 32
+          },
+          {
+            "name": "static_d_desc",
+            "address": 1235488,
+            "bytes": 32
+          },
+          {
+            "name": "static_bl_desc",
+            "address": 1235520,
+            "bytes": 32
+          },
+          {
+            "name": "z_errmsg",
+            "address": 1235552,
+            "bytes": 80
+          }
+        ],
+        "runtime_protection_observed": false
+      }
+    },
+    "example.reference": {
+      "binary": {
+        "name": "example.reference",
+        "bytes": 779216,
+        "sha256": "60ce1a16ff0c8657864eaed1d1384b68103515b2d8f4df65291cdd41b55f9c7e"
+      },
+      "link_map": {
+        "name": "example.reference.link.map",
+        "bytes": 914701,
+        "sha256": "7f8f3a6ee44afacd7a2df19be2e92cb72c82d3d90a85318a6f6b13d0660c8292"
+      },
+      "relocation_readonly": {
+        "regions": [
+          [
+            704112,
+            720896
+          ]
+        ],
+        "constant_tables": [
+          {
+            "name": "configuration_table",
+            "address": 710992,
+            "bytes": 160
+          },
+          {
+            "name": "static_l_desc",
+            "address": 711152,
+            "bytes": 32
+          },
+          {
+            "name": "static_d_desc",
+            "address": 711184,
+            "bytes": 32
+          },
+          {
+            "name": "static_bl_desc",
+            "address": 711216,
+            "bytes": 32
+          },
+          {
+            "name": "z_errmsg",
+            "address": 711248,
+            "bytes": 80
+          }
+        ],
+        "runtime_protection_observed": false
+      }
+    }
+  },
+  "remaining_prebuilt_provider_artifacts": [
+    {
+      "name": "crti.o",
+      "bytes": 1472,
+      "sha256": "4cd4fb7ae57f7925a641e857510ac8cbb5bc5d78b8586c28d8a1b788c82c63ad"
+    },
+    {
+      "name": "crtn.o",
+      "bytes": 1024,
+      "sha256": "d215867c82f4b5b5cc82c3472b5c1500322e82798fb204e0a6bb1ead36b7d528"
+    },
+    {
+      "name": "libc.a",
+      "bytes": 5573326,
+      "sha256": "73d03a1bf2bf124feb76c8d9b627c357c05c64ed93d65fc3d66c8f4e398b7562"
+    },
+    {
+      "name": "rcrt1.o",
+      "bytes": 1880,
+      "sha256": "dcf15110e61cd89e7dfbfa85c558ad5bdffc220a23b53bc3a1e0e98e1ad80745"
+    },
+    {
+      "name": "crtbeginS.o",
+      "bytes": 3640,
+      "sha256": "914923a3e6050a1e6c92ff5da1c1df026166f02e86de136d823c9320348bb37a"
+    },
+    {
+      "name": "crtendS.o",
+      "bytes": 1400,
+      "sha256": "e305989588bedaaccad21303e4b2fa40c8d8889ae88a2e45b2cf6979ff86c1ec"
+    },
+    {
+      "name": "libgcc.a",
+      "bytes": 3227744,
+      "sha256": "60dbf748e1c310aa50300a33f30bf4ee070061071aee74a52cf115a7b8765e50"
+    },
+    {
+      "name": "libgcc_eh.a",
+      "bytes": 66040,
+      "sha256": "650392d9d4c54a58752b848625c60fbc6efa102f0ba93eb206a493bcc31cfdc8"
+    }
+  ],
+  "compiled_validator_tests": {
+    "binary_sha256": "0c0624bbc47e71bafd3c52dab4d06c74a84f0d76472ddac44032f3d7a8a9dc19",
+    "targeted_test_passed": true,
+    "adjacent_suite_passed": 76,
+    "ignored": 0,
+    "targeted_log_sha256": "28b3503389f1c980c53f81f6603f483390c61979c39c0ee0850f922ba6330921",
+    "adjacent_log_sha256": "5d67059360358dfa0b94ef79d6583b7fcbbd3adfeb400870b7fa174826a3b580",
+    "source_files_rechecked": true
+  },
+  "review": {
+    "passed": true,
+    "checks": [
+      "all15 original library units passed",
+      "owned/reference full archive ELF contracts equal",
+      "application/library/probe compiler hashes identical",
+      "4 actual ET_DYN AArch64 binaries without INTERP/NEEDED/TEXTREL",
+      "5 constant tables per binary fully contained in non-executable GNU_RELRO",
+      "4 exact binary hashes bound to24 direct-native run receipts",
+      "all frozen gate/helper/application input bytes still match",
+      "3 actual backend object machine and hash checks",
+      "2 volatile pointer probe binary/build/stdout identities bound,42+r-- observed",
+      "3 CLI rejection control receipt passed",
+      "canonical live compiler target inventory exactly covers3 backend profiles; missing/new/duplicate backends rejected by reviewed helper",
+      "3 added catalog controls and14 total Python controls pass per retained worker run",
+      "latest2call runtime probe binds relro-regression-4 exact result and both binary hashes"
+    ],
+    "scope_limits": [
+      "Actual kernel LSM residency on phone remains unqualified",
+      "Source-lowered glibc, GCC support and CRT closure remains incomplete",
+      "Runtime read-only observation is for the dedicated probe, not asserted individually for zlib tables"
+    ],
+    "reviewer": "independent peer agent",
+    "receipt_sha256": "9ae4526ef0520cb6f2264c1a15d210c634194ea2d519540c37bbcff9e3010096"
+  },
+  "kernel_release": "6.6.127-android15-8-g91d825611104-ab16252310-4k",
+  "raw_evidence_retained": true,
+  "raw_evidence_published": false
+}

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config SECURITY_OSTADIX
+	bool "Ostadix explicit-inode administrator guard"
+	depends on SECURITY && SECURITYFS
+	default n
+	help
+	  Register a built-in supplemental LSM for administrator-selected inodes.
+	  The inode_permission, file_permission and mmap_file hooks allow those
+	  inodes only when real, effective, saved and filesystem kernel UIDs are
+	  all initial UID zero. Existing DAC and other LSM checks still apply.
+
+	  The policy starts empty. Initial-root administrators may provision or
+	  clear a bounded immutable policy through a root-only securityfs ioctl.
+	  An installed policy survives controller exit but not a reboot. Add
+	  ostadix to CONFIG_LSM or the boot lsm= list to initialize this LSM.
+	  This is built-in code, not a loadable module or a BPF trampoline.
+
+	  If unsure, say N.

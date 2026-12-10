@@ -37,7 +37,118 @@ pub struct NativeModule {
     /// are not global capability keys and must never be compared across images.
     #[serde(default)]
     pub atomic_sync_scopes: Vec<AtomicSyncScope>,
+    /// Exact AArch64 source attributes and module ELF feature-AND promises.
+    /// Function and call-site bindings are independent; no callee inheritance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aarch64_branch_protection: Option<Aarch64BranchProtection>,
+    /// A bounded module-scope ELF symbol program, distinct from typed aliases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elf_module_symbols: Option<ElfModuleSymbolProgram>,
     pub provenance: Provenance,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ElfModuleSymbolProgram {
+    pub profile: ElfModuleSymbolProfile,
+    /// Exact parser-returned module assembly; never forwarded to an assembler.
+    pub raw_assembly: String,
+    pub raw_sha256: String,
+    pub statements: Vec<ElfModuleSymbolStatement>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ElfModuleSymbolProfile {
+    UndefinedSymbolsV1,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ElfModuleSymbolStatement {
+    /// Half-open byte range of the complete source line, including its newline.
+    pub source_start: usize,
+    pub source_end: usize,
+    pub operation: ElfModuleSymbolOperation,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ElfModuleSymbolOperation {
+    Assign { alias: String, target: String },
+    Hidden { symbol: String },
+}
+
+/// The Min module flags describe object-wide compatibility, independently of
+/// per-function code generation. Preserve parsed 0/1/2 exactly: LLVM22 upgrades
+/// legacy enabled1 to marker2. Absent and explicit zero remain distinct.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aarch64BranchProtection {
+    pub branch_target_enforcement: Option<u32>,
+    pub guarded_control_stack: Option<u32>,
+    pub sign_return_address: Option<u32>,
+    /// Complete original declaration/definition inventory, including empty attrs.
+    pub functions: Vec<Aarch64FunctionProtection>,
+    /// Complete ordinary Call/Invoke inventory, including empty site attrs.
+    /// Source intrinsics lowered into different operations require separate
+    /// admission if they themselves carry protection attributes.
+    pub calls: Vec<Aarch64CallProtection>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Aarch64ProtectionAttributes {
+    pub branch_target_enforcement: bool,
+    pub guarded_control_stack: bool,
+    pub sign_return_address: Option<Aarch64ReturnSigning>,
+    pub sign_return_address_key: Option<Aarch64ReturnKey>,
+}
+
+impl Aarch64ProtectionAttributes {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+    /// LLVM non-leaf signing means spills-LR. Every current own AArch64 frame
+    /// stores X30, so both non_leaf and all require authentication.
+    pub fn signs_return(self) -> bool {
+        matches!(
+            self.sign_return_address,
+            Some(Aarch64ReturnSigning::NonLeaf | Aarch64ReturnSigning::All)
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Aarch64ReturnSigning {
+    None,
+    NonLeaf,
+    All,
+}
+
+/// B-key and newer PC-diversified PAuth contracts remain unsupported. Unknown
+/// serialized variants fail decoding rather than silently selecting A-key.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Aarch64ReturnKey {
+    AKey,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aarch64FunctionProtection {
+    pub function: String,
+    pub attributes: Aarch64ProtectionAttributes,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Aarch64CallProtection {
+    pub site: NoAliasSite,
+    /// Original callee identity additionally binds the retained site to its call.
+    pub callee: Operand,
+    pub attributes: Aarch64ProtectionAttributes,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -576,7 +687,82 @@ pub struct Provenance {
     /// Legacy packets omit this field and retain their exact old evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub noalias_metadata_graph_source: Option<LlvmMetadataGraphSource>,
+    /// Parsed debugger provenance only. This does not promise native source
+    /// locations, variable expressions, or emitted debugger fidelity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debug_metadata_source: Option<LlvmDebugSource>,
     pub refinements: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugSource {
+    pub schema: String,
+    pub assignment_tracking: Option<bool>,
+    pub source_debug_fidelity: bool,
+    /// Complete source instruction/native-range maps, including declarations
+    /// and zero-range terminators. Record operands are not executable values.
+    pub functions: Vec<LlvmDebugFunction>,
+    /// IDs describe attached DIAssignID identities, not record-to-ID edges.
+    /// A valid debug assignment can have no surviving attached instruction.
+    pub assignment_id_count: usize,
+    pub assignment_attachments: Vec<LlvmDebugAttachment>,
+    pub records: Vec<LlvmDebugRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugFunction {
+    pub function: String,
+    pub blocks: Vec<LlvmDebugBlock>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugBlock {
+    pub block: BlockId,
+    pub instructions: Vec<LlvmDebugInstruction>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugInstruction {
+    pub instruction: usize,
+    pub instruction_count: usize,
+    pub opcode: u32,
+    pub intrinsic: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugSite {
+    pub function: String,
+    pub block: BlockId,
+    pub source_instruction: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugAttachment {
+    pub id: usize,
+    pub site: LlvmDebugSite,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum LlvmDebugRecordKind {
+    Label,
+    Declare,
+    Value,
+    Assign,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlvmDebugRecord {
+    pub kind: LlvmDebugRecordKind,
+    pub site: LlvmDebugSite,
+    pub ordinal: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

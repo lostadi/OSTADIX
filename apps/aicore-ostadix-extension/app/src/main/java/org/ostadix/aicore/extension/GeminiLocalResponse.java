@@ -45,11 +45,18 @@ final class GeminiLocalResponse {
         parse.setAccessible(true);
         Object result = call(parse, null, constant(loader, "gaik", "a"), response);
         // Round trip through the stock parser before entering its response stream.
-        Object parsedCandidate = ((List<?>) field(result, "d")).get(0);
-        Object parsedPart = ((List<?>) field(field(parsedCandidate, "f"), "b")).get(0);
+        boolean december = GeminiHostSymbols.december();
+        List<?> candidates = (List<?>) field(result, "d");
+        if (candidates.size() != 1 || (december && !Boolean.TRUE.equals(field(result, "l")))) {
+            throw new IllegalStateException("pinned Gemini completed response contract mismatch");
+        }
+        // December keeps the wire numbers but moves candidate.content and the
+        // part oneof Java fields. Stock parsing validates the complete chain.
+        Object parsedCandidate = candidates.get(0);
+        Object parsedPart = ((List<?>) field(field(parsedCandidate, december ? "g" : "f"), "b")).get(0);
         if (!id.equals(field(parsedCandidate, "c"))
-                || !Integer.valueOf(1).equals(field(parsedPart, "b"))
-                || !text.equals(field(field(field(parsedPart, "c"), "c"), "c"))) {
+                || !Integer.valueOf(1).equals(field(parsedPart, december ? "c" : "b"))
+                || !text.equals(field(field(field(parsedPart, december ? "d" : "c"), "c"), "c"))) {
             throw new IllegalStateException("pinned Gemini text response contract mismatch");
         }
         return result;

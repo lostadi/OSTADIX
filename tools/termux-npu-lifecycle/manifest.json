@@ -1,0 +1,38 @@
+{
+  "schema": "ostadix.termux-npu-lifecycle/v1",
+  "files": {
+    "local_runtime.py": {
+      "before": "7071ab9e81b2e49a0fc65a2a2b3c965cf0d7620706b040b44cf84ae4978e14c3",
+      "after": "1d2167199007f76a4f82d45637a13d22d6bfa6b2824d7604615e37ed78ead2a5"
+    },
+    "local_service.py": {
+      "before": "2eaad777b824ea0fd6b7ab89633c843248983549efe0017476523556c59ce69f",
+      "after": "f30275be1e501b0ed2086303f1bc820ccc5fbeeb262a25a34a419b755eb166ff"
+    },
+    "npu_runtime.py": {
+      "before": "68b8f51650e5ccd196ebf4959a41ce9b8531878625f329f9ef58126c7878211e",
+      "after": "1b747a5992cedcec056b25faeaf0a7c01009060039fa77de86d3d1f48f09ddd1"
+    },
+    "npu_chat.py": {
+      "before": "e1f68f726b25ccce72a4c50949b408964b452b3656b88daf921a8031936b3665",
+      "after": "500def21a46367880a31eb20f74667369160ccb3b0da4c640509783429b7a0a3"
+    },
+    "npu_tools.py": {
+      "before": "c5b0c2866b8403589996fd100d9f650696d3d3291a26653fe5fb4bdb81320f1b",
+      "after": "8e4123204debac44bc84c7004ae7a206cc8a24a9a1960b77b06633193a076e0c"
+    },
+    "tests/test_npu_runtime.py": {
+      "before": "3bfcd79df82bdaea7ff40ac789ac5197afeaafaf67b0cb1d5aaabdadda3a47b2",
+      "after": "3fb314b63bc4cf65408856133228e6523726fb692b40d0520997f176d74fb205"
+    },
+    "tests/test_npu_chat.py": {
+      "before": "ac3749ceafd91cc630329e00e17695a62eaffbac0fc62b050a950d920f78a097",
+      "after": "f7ac1c0440c6398d8bc2a6e3dd3798b73cf82f9ae7f551c11c4b3f31f335dd17"
+    },
+    "tests/test_idle_residency.py": {
+      "before": null,
+      "after": "234f8fc50b12f1fc966ecd9c21b7e0274a9b70f9cdbc261e3d252fa499a12328"
+    }
+  },
+  "patch_sha256": "b8acf911382e7f9fd0fe15de7ec876d40cd8a5ea467685f2748827c9c407f253"
+}

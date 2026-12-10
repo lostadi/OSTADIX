@@ -7,6 +7,26 @@
 use super::*;
 use o_lang::ocore::native_ir::{Alias, Comdat, ComdatSelection, Relocation};
 
+#[test]
+fn module_symbol_objects_require_owned_reproduction_without_operational_uses() {
+    use o_lang::ocore::native_ir::{ElfModuleSymbolProfile, ElfModuleSymbolProgram};
+    for target in o_lang::ocore::Target::ALL {
+        let mut source = module_for(target.architecture());
+        let raw = "module_alias=module_target\n";
+        source.elf_module_symbols = Some(ElfModuleSymbolProgram {
+            profile: ElfModuleSymbolProfile::UndefinedSymbolsV1,
+            raw_assembly: raw.into(),
+            raw_sha256: digest(raw.as_bytes()),
+            statements: o_lang::ocore::native_module_symbols::parse(raw).unwrap(),
+        });
+        assert!(needs_object_reproduction(&source));
+        let error = object_inventory(&[], target.architecture(), &source).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("independent exact object reproduction"));
+    }
+}
+
 struct TlsFixture {
     elf: Elf,
     module: NativeModule,
@@ -1232,6 +1252,37 @@ fn exact_initializer_bytes_and_abs64_rela_contract_are_checked_on_all_three_isas
         assert!(object_inventory(&literal_elf.bytes, arch, &literal).is_ok());
         literal_elf.bytes[data + 9] ^= 1;
         group_rejected(&literal_elf, arch, &literal, "initializer bytes differ");
+    }
+}
+
+#[test]
+fn constant_absolute_initializer_accepts_only_named_relro_writable_storage() {
+    for (machine, arch) in [(62, "x86_64"), (183, "aarch64"), (243, "riscv64")] {
+        let mut fixture = InitializerFixture::new(machine, arch);
+        fixture.module.globals[0].constant = true;
+        let names = fixture
+            .elf
+            .append_section(3, 0, b"\0.data.rel.ro\0.data\0", 0, 0, 1, 0);
+        put16(&mut fixture.elf.bytes, 62, names as u16);
+        fixture.elf.section32(DATA, 0, 1);
+        assert!(object_inventory(&fixture.elf.bytes, arch, &fixture.module).is_ok());
+        let mut wrong_name = fixture.elf.clone();
+        wrong_name.section32(DATA, 0, 14);
+        group_rejected(&wrong_name, arch, &fixture.module, "global storage differs");
+        let mut executable = fixture.elf.clone();
+        executable.section64(DATA, 8, 7);
+        group_rejected(&executable, arch, &fixture.module, "global storage differs");
+        let mut literal = fixture.module.clone();
+        literal.globals[0]
+            .initializer
+            .as_mut()
+            .unwrap()
+            .relocations
+            .clear();
+        group_rejected(&fixture.elf, arch, &literal, "global storage differs");
+        let mut no_names = fixture.elf.clone();
+        put16(&mut no_names.bytes, 62, 0);
+        group_rejected(&no_names, arch, &fixture.module, "RELRO section names");
     }
 }
 

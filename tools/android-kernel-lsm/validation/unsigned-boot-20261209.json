@@ -1,0 +1,56 @@
+{
+  "schema": "ostadix.unsigned-boot-package-validation/v1",
+  "date_utc": "2026-12-09",
+  "scope": "Offline candidate envelope construction, exact compression roundtrip and header/padding validation",
+  "passed": true,
+  "candidate_source_revision": "b0d4972ae341f126fb25f17d66cb24de3b353646",
+  "candidate_Image_sha256": "7aaa02a9321c28a3f3228e4b83e8999162558c44585a6f6b1cafedf1f2ad8c74",
+  "original_boot_raw_sha256": "b51511a2b2c35afc13e13ef933e871e6805799eaa1ef97291746ad0ed20ea4a2",
+  "aosp_tool_source": "https://android.googlesource.com/platform/system/tools/mkbootimg/+/d2bb0af5ba6d3198a3e99529c97eda1be0b5a093/",
+  "header": {
+    "header_version": 4,
+    "header_bytes": 1584,
+    "page_size": 4096,
+    "kernel_bytes": 17319216,
+    "ramdisk_bytes": 0,
+    "os_version_field": 0,
+    "signature_bytes": 0,
+    "command_line": ""
+  },
+  "artifacts": {
+    "Image.lz4": {
+      "sha256": "f4eb60b4dfb36a4087fe5e370fdbf0ea0f405535db397f636803787f0a74046d",
+      "bytes": 17319216
+    },
+    "boot.unsigned-unqualified.img": {
+      "sha256": "95eeeb8e58287280bb4735745c9c483b2b1ab956fbd4be689893c71670628502",
+      "bytes": 17326080
+    }
+  },
+  "corrected_packaging_receipt_sha256": "16c96a15882027ccb92a3de4599c16d7fb838aa0f07f434e9ec060c1d0310fb0",
+  "same_artifact_bytes_as_initial_roundtrip": true,
+  "final_input_identities_unchanged": true,
+  "implementation_sha256": {
+    "package_boot.py": "af6669b50ce9d7335a218a1e1dce4955fea0129291eed34acfc81c7b7cbad01a",
+    "test_package_boot.py": "291accdf0065254513eb88328bd0b398f0ed3f27a4f1ba5d50368ac57ffe1bfe"
+  },
+  "independent_review": {
+    "reviewer": "provider_closure",
+    "result": "GO for offline unsigned envelope scope only",
+    "original_backup_header_and_raw_digest_independently_verified": true,
+    "kernel_controls_passed": 43,
+    "new_envelope_and_failure_controls": 6,
+    "resolved_findings": [
+      "Bind parsed candidate receipt bytes before later file identity checks.",
+      "Record attempted command before launch and retain timeout/launch errors.",
+      "Recheck input identities on successful and failed attempts."
+    ]
+  },
+  "avb_footer_present": false,
+  "gki_signature_present": false,
+  "original_certificate_tail_reused": false,
+  "module_abi_qualified": false,
+  "device_boot_qualified": false,
+  "recovery_qualified": false,
+  "device_partition_writes_performed": false
+}

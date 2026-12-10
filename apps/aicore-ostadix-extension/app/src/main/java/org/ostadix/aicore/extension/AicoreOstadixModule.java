@@ -316,6 +316,7 @@ public final class AicoreOstadixModule extends XposedModule {
                     "Installed version-pinned Gemini AppFunction schema inventory hook");
             observations = GeminiRouteObservation.install(this, context);
             NanoActionClient.registerDiagnostic(context);
+            NanoResidencyBridge.register(context);
             nanoAction = GeminiNanoActionHooks.install(this, context);
             nanoSideStreams = GeminiNanoActionHooks.installSideStreams(this, context);
             Log.i(TAG, "event=nano_assistant_action_installed");

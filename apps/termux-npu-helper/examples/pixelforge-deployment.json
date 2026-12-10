@@ -1,0 +1,7 @@
+{
+  "rootfs": "/opt/ostadix/ubuntu",
+  "app": "/opt/ostadix/voice",
+  "kit": "/opt/ostadix/pixelforge-kit",
+  "python": "/opt/ostadix/pixelforge-venv/bin/python",
+  "native": "/opt/ostadix/pixelforge-native/npu_pipe_gguf"
+}

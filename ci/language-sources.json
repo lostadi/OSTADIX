@@ -1337,6 +1337,21 @@
       "sources": [
         "tests/fixtures/ocore_array_bounds.oc"
       ]
+    },
+    {
+      "id": "termux-npu-helper",
+      "category": "runtime-module",
+      "reason": "Owned optional PixelForge adapter included in the complete Termux helper source closure.",
+      "coverage": [
+        {
+          "path": "apps/termux-npu-helper/tests/test_pixelforge_o.py",
+          "kind": "contract",
+          "conditions": "Offline tests inspect the fixed request envelope; actual Android root runtime and model assets are separate prerequisites and are not executed by source parsing."
+        }
+      ],
+      "sources": [
+        "apps/termux-npu-helper/runtime/pixelforge.O"
+      ]
     }
   ],
   "expected_parse_failures": {

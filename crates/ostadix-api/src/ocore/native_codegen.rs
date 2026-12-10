@@ -53,6 +53,21 @@ mod vector {
     include!("native_vector_codegen.rs");
 }
 
+/// Absolute pointer initializers need writable storage during ELF relocation.
+/// ELF linkers can place this section in GNU_RELRO for the loader to seal.
+/// Final image placement and protection must be qualified by its loader gate.
+/// Plain constants and position-independent relative differences stay read-only.
+pub fn global_requires_relro(global: &Global) -> bool {
+    global.constant
+        && !global.thread_local
+        && global.initializer.as_ref().is_some_and(|initializer| {
+            initializer
+                .relocations
+                .iter()
+                .any(|relocation| relocation.relative_to.is_none())
+        })
+}
+
 pub fn emit(module: &NativeModule, target: Target) -> Result<String, Diagnostic> {
     let (assembly, _) = emit_impl(module, target, None)?;
     Ok(assembly)
@@ -158,7 +173,8 @@ fn emit_impl(
                 .map(|f| f.name.clone()),
         )
         .collect();
-    let mut out = String::new();
+    let module_symbol_prefix = super::native_module_symbols::canonical_program(module)?;
+    let mut out = module_symbol_prefix.clone();
     let mut frames = Vec::new();
     let mut namespace = 0usize;
     let label_prefix = loop {
@@ -219,12 +235,15 @@ fn emit_impl(
         let zero_tls = global.thread_local
             && init.relocations.is_empty()
             && init.bytes.iter().all(|byte| *byte == 0);
+        let relro = global_requires_relro(global);
         let section = if global.thread_local {
             if zero_tls {
                 ".tbss"
             } else {
                 ".tdata"
             }
+        } else if relro {
+            ".data.rel.ro"
         } else if global.constant {
             ".rodata"
         } else {
@@ -236,7 +255,7 @@ fn emit_impl(
             section,
             if global.thread_local {
                 "awT"
-            } else if global.constant {
+            } else if global.constant && !relro {
                 "a"
             } else {
                 "aw"
@@ -362,10 +381,12 @@ fn emit_impl(
         }
         out.push_str(".p2align 2\n");
     }
+    super::native_branch_protection::emit_property(module, &mut out);
     out.push_str(".section .note.GNU-stack,\"\",@progbits\n");
     if target == Target::Riscv64UnknownNone {
         out.push_str(".option pop\n");
     }
+    super::native_module_symbols::guard_owned_assembly(module, &out[module_symbol_prefix.len()..])?;
     Ok((out, frames))
 }
 
@@ -432,7 +453,7 @@ fn emit_section(
         )
         .unwrap();
     } else {
-        if section == ".tdata" || section == ".tbss" {
+        if section == ".tdata" || section == ".tbss" || section == ".data.rel.ro" {
             writeln!(out, ".section {section},\"{flags}\",@{kind}").unwrap();
         } else {
             writeln!(out, ".section {section}").unwrap();
@@ -1385,7 +1406,8 @@ impl<'a> Emitter<'a> {
             }
         }
         let proof = FunctionFrameProof { function_index: self.index, function: self.function.name.clone(),
-            declaration_effects: self.function.control_effects, signature: self.function.signature.clone(),
+            declaration_effects: self.function.control_effects,
+            aarch64_branch_protection: super::native_branch_protection::attributes(self.module, &self.function.name), signature: self.function.signature.clone(),
             source_abi: native_nonlocal::snapshot(&self.function.source_abi)?,
             entry_abi_plan: native_nonlocal::snapshot(&self.abi_plan)?, frame_pointer: fp.into(),
             stack_pointer: sp.into(), entry_sp_from_fp: entry_sp,
@@ -1883,6 +1905,16 @@ impl<'a> Emitter<'a> {
         )
         .unwrap();
     }
+    fn indirect_landing(&self, out: &mut String) {
+        if self.target == Target::Aarch64UnknownNone
+            && super::native_branch_protection::attributes(self.module, &self.function.name)
+                .branch_target_enforcement {
+            // CJ admits both call-like X16/X17 veneers and ordinary indirect
+            // jumps. All source block labels are conservatively valid entries.
+            out.push_str("  hint #38 // bti jc\n");
+        }
+    }
+
     /// Indirect edges may cross arbitrarily large PHI-copy stubs. Load a full
     /// address from an adjacent literal instead of imposing a direct-branch
     /// range on those edges. The literal belongs to this function's section
@@ -1978,6 +2010,7 @@ impl<'a> Emitter<'a> {
     ) -> Result<Option<FunctionFrameProof>, Diagnostic> {
         // Compute from the final actual allocation/ABI plan before any assembly.
         let mut frame_proof = self.nonlocal_frame_proof()?;
+        let protection = super::native_branch_protection::attributes(self.module, &self.function.name);
         let prologue_start = out.len();
         emit_section(
             out,
@@ -2017,7 +2050,18 @@ impl<'a> Emitter<'a> {
         match self.target {
             Target::X86_64UnknownNone => out.push_str("  .cfi_def_cfa rsp, 8\n  .cfi_offset rip, -8\n  .cfi_same_value rbp\n  push rbp\n  .cfi_def_cfa_offset 16\n  .cfi_offset rbp, -16\n  mov rbp, rsp\n  .cfi_def_cfa_register rbp\n"),
             Target::Aarch64UnknownNone => {
-                out.push_str("  .cfi_def_cfa sp, 0\n  .cfi_same_value x29\n  .cfi_same_value x30\n  stp x29, x30, [sp, #-16]!\n  .cfi_def_cfa_offset 16\n  .cfi_offset x29, -16\n  .cfi_offset x30, -8\n  mov x29, sp\n  .cfi_def_cfa_register x29\n")
+                out.push_str("  .cfi_def_cfa sp, 0\n  .cfi_same_value x29\n  .cfi_same_value x30\n");
+                if protection.branch_target_enforcement {
+                    // The architectural HINT encoding is the genuine BTI C
+                    // instruction, compatible with the generic Armv8-A ISA.
+                    out.push_str("  hint #34 // bti c\n");
+                }
+                if protection.signs_return() {
+                    // Sign X30 with A-key and the caller's unmodified SP before
+                    // saving it. Non-leaf includes every own frame (spills LR).
+                    out.push_str("  hint #25 // paciasp\n  .cfi_negate_ra_state\n");
+                }
+                out.push_str("  stp x29, x30, [sp, #-16]!\n  .cfi_def_cfa_offset 16\n  .cfi_offset x29, -16\n  .cfi_offset x30, -8\n  mov x29, sp\n  .cfi_def_cfa_register x29\n")
             }
             Target::Riscv64UnknownNone => {
                 let header = self.incoming_stack_base();
@@ -2057,6 +2101,9 @@ impl<'a> Emitter<'a> {
                 label_start,
                 out.len(),
             );
+            // BlockLabel remains one exact label for object-symbol binding;
+            // canonical whole-assembly identity binds its landing instruction.
+            self.indirect_landing(out);
             for (index, instruction) in block.instructions.iter().enumerate() {
                 let instruction_start = out.len();
                 self.instruction(out, instruction, block.id, index)?;
@@ -2172,6 +2219,7 @@ impl<'a> Emitter<'a> {
                     });
                     for (destination, edge) in edges {
                         writeln!(out, "{edge}:").unwrap();
+                        self.indirect_landing(out);
                         self.phis(out, block.id, destination);
                         self.indirect_edge_jump(out, &self.block_label(destination));
                     }
@@ -2270,7 +2318,14 @@ impl<'a> Emitter<'a> {
                     out.push_str("  .cfi_remember_state\n");
                     match self.target {
                         Target::X86_64UnknownNone => out.push_str("  mov rsp, rbp\n  .cfi_def_cfa rsp, 16\n  pop rbp\n  .cfi_def_cfa_offset 8\n  .cfi_same_value rbp\n  ret\n"),
-                        Target::Aarch64UnknownNone => out.push_str("  mov sp, x29\n  .cfi_def_cfa sp, 16\n  ldp x29, x30, [sp], #16\n  .cfi_def_cfa_offset 0\n  .cfi_same_value x29\n  .cfi_same_value x30\n  ret\n"),
+                        Target::Aarch64UnknownNone => {
+                            out.push_str("  mov sp, x29\n  .cfi_def_cfa sp, 16\n  ldp x29, x30, [sp], #16\n  .cfi_def_cfa_offset 0\n  .cfi_same_value x29\n  .cfi_same_value x30\n");
+                            if protection.signs_return() {
+                                out.push_str("  hint #29 // autiasp\n  .cfi_negate_ra_state\n");
+                            }
+                            // RET is the GCS pop operation, never a general jump.
+                            out.push_str("  ret\n");
+                        }
                         Target::Riscv64UnknownNone => {
                             let header = self.incoming_stack_base();
                             writeln!(out, "  mv sp, s0\n  .cfi_def_cfa sp, {header}\n  ld ra, 8(sp)\n  .cfi_same_value ra\n  ld s0, 0(sp)\n  .cfi_same_value s0\n  addi sp, sp, {header}\n  .cfi_def_cfa_offset 0\n  ret").unwrap();
@@ -2299,6 +2354,7 @@ impl<'a> Emitter<'a> {
             if let Terminator::Invoke { unwind, .. } = &block.terminator {
                 let landing_start = out.len();
                 writeln!(out, "{}:", self.unwind_label(block.id)).unwrap();
+                self.indirect_landing(out);
                 let landing = self
                     .function
                     .blocks
@@ -3811,6 +3867,7 @@ impl<'a> Emitter<'a> {
                         error_diagnostic("nonlocal continuation stack extent overflow")
                     })?;
                 writeln!(out, "{label}:").unwrap();
+                self.indirect_landing(out);
                 let resume_end = out.len();
                 let proof = NonlocalCallSiteProof {
                     block,
@@ -3916,6 +3973,43 @@ fn arm_immediate(out: &mut String, register: &str, value: u64) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn constant_absolute_pointers_use_relro_on_every_native_target() {
+        for (target, triple) in [
+            (Target::X86_64UnknownNone, "x86_64-unknown-linux-gnu"),
+            (Target::Aarch64UnknownNone, "aarch64-unknown-linux-gnu"),
+            (Target::Riscv64UnknownNone, "riscv64-unknown-linux-gnu"),
+        ] {
+            let mut module = noalias_scalar_module(triple);
+            module.globals = serde_json::from_value(json!([
+                {"name":"data", "ty":2, "linkage":"external", "alignment":8,
+                 "constant":false, "thread_local":false,
+                 "initializer":{"bytes":[42,0,0,0,0,0,0,0],"relocations":[]}},
+                {"name":"literal", "ty":2, "linkage":"external", "alignment":8,
+                 "constant":true, "thread_local":false,
+                 "initializer":{"bytes":[42,0,0,0,0,0,0,0],"relocations":[]}},
+                {"name":"pointer", "ty":2, "linkage":"external", "alignment":8,
+                 "constant":true, "thread_local":false,
+                 "initializer":{"bytes":[0,0,0,0,0,0,0,0],
+                    "relocations":[{"offset":0,"width":64,"symbol":"data","addend":0}]}}
+            ])).unwrap();
+            module.provenance.source_global_count = 3;
+            let assembly = emit(&module, target).unwrap();
+            assert!(assembly.contains(".section .data\n.global data"));
+            assert!(assembly.contains(".section .rodata\n.global literal"));
+            assert!(assembly.contains(".section .data.rel.ro,\"aw\",@progbits\n.global pointer"));
+            assert!(assembly.contains(".quad data+0"));
+            assert!(!global_requires_relro(&module.globals[0]));
+            assert!(!global_requires_relro(&module.globals[1]));
+            assert!(global_requires_relro(&module.globals[2]));
+            module.globals[2].thread_local = true;
+            assert!(!global_requires_relro(&module.globals[2]));
+            module.globals[2].thread_local = false;
+            module.globals[2].initializer.as_mut().unwrap().relocations[0].relative_to = Some("literal".into());
+            assert!(!global_requires_relro(&module.globals[2]));
+        }
+    }
 
     fn noalias_scalar_module(triple: &str) -> NativeModule {
         serde_json::from_value(json!({

@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "target": "Android AArch64 / Google Tensor G5",
+  "artifacts": [
+    {
+      "file": "litert_lm_c_api-0.1.0.zip",
+      "url": "https://github.com/google-ai-edge/LiteRT-LM/releases/download/v0.16.0/litert_lm_c_api-0.1.0.zip",
+      "bytes": 161599098,
+      "sha256": "f0f3ae7b5730af783d1f018f7ad9a8de20c25fedf01af4e35fc11d4382246f7d"
+    },
+    {
+      "file": "litert_npu_runtime_libraries-2.2.0.zip",
+      "url": "https://github.com/google-ai-edge/LiteRT/releases/download/v2.2.0/litert_npu_runtime_libraries.zip",
+      "bytes": 1023229,
+      "sha256": "b4c8380df3e9652677dbb93a5aad4499eb756a9b7d9651a9baacb122faadbf0d"
+    }
+  ],
+  "loaded_libraries": {
+    "c_api-0.1.0/lib/android_arm64/liblitert-lm.so": "e9cbdddb0f1c693c549e1cde40bf90ad8aaa124d15944d0dd18faaf016dd6938",
+    "dispatch-2.2.0/google_tensor_runtime/src/main/jni/arm64-v8a/libLiteRtDispatch_GoogleTensor.so": "35b59265eb8595a1d28c2f69693b1cad39d1fa4a38c2c18d5d54550d079264ac"
+  },
+  "headers_source": "LiteRT-LM v0.16.0, C API 0.1.0; archive SHA-256 above",
+  "native_host_source_sha256": "7450f032b275e2ce07bda26ec919a3674c61439664de1a5034d979172da69fe3",
+  "observed_deployed_native_sha256": "64d337313f376a274e9f1865ae605085abf63e2cf3d1e01f2401cd4fd1bfebaa",
+  "note": "Source/build provenance only. Binary hashes are platform/toolchain specific. No runtime binaries or models are redistributed.",
+  "model": {
+    "repository": "litert-community/gemma-4-E2B-it-litert-lm",
+    "revision": "b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1",
+    "filename": "gemma-4-E2B-it_Google_Tensor_G5.litertlm",
+    "url": "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/b3ca0d2f076785a8f4b2219ddbd2bdb99954eae1/gemma-4-E2B-it_Google_Tensor_G5.litertlm",
+    "bytes": 3113545589,
+    "sha256": "af1082986639ecde7db95d91be6fe54f8b6b458104734c5bafc204e69d6852dc",
+    "terms": "Acquire separately under upstream Gemma/model-repository terms; no credentials or weights included."
+  }
+}

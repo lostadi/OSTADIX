@@ -1,0 +1,51 @@
+{
+  "scope": "ARM64 QEMU TCG only; no phone kernel installation or boot qualification",
+  "kernel_source_commit": "91d825611104e75e1a9e0e0f6b25580eddb68828",
+  "source_sha256": {
+    "lsm.c": "82a6e035739ad7f16b641848c8afd00ec30c2b2e47821673e9bb486e882e594b",
+    "ostadix_lsm.h": "0f4a654d1f470c68e2e061600866cd284d6d387810676b89cdfa2885f86d03d6",
+    "Kconfig": "85ba3068ff05cb971e180609c57b229f2643d2a0cf625ddbd93a46ab77102dbf",
+    "Makefile": "aec542a1ad1df03f43a5ef4ac0d5a0016af2ac11fc09c5bd685f397cd9f69d9c",
+    "qemu.config": "561222997b12144400e852c685fe23e70fe0a668cca582a94471650a23d4e628",
+    "controller.c": "87fe243ece5db841ad1a3f6e8f47c3a248d787569b907e95f620079fb0b3f3d6",
+    "build_qemu.py": "9edca76acc5dd0352ed885e3c170ca47853b4c3e5c3d78c688e5cf4fb5db4d47",
+    "apply_overlay.py": "dba80ab3d5d2e37a74f6124ddc4482540ca332e8a08e01eb91ac05abc4f5c481"
+  },
+  "toolchain": {
+    "compiler": "Debian clang 19.1.7",
+    "linker": "LLD 19",
+    "qemu": "10.0.13",
+    "host_architecture": "aarch64"
+  },
+  "artifacts": {
+    "kernel": {
+      "sha256": "6d54ee3c4959bcf077187ad816dbc862f7c850db0028df58f5546e49d9338dbc",
+      "bytes": 4143112
+    },
+    "config": {
+      "sha256": "8503d20a51c2745ea575b4a85d06d5a7680022457bef76713f45282b6ae8dce8",
+      "bytes": 43920
+    },
+    "init": {
+      "sha256": "938475a64306cc437a4f552f70751674e839ae2e39793371f1d6ff9265cc4485",
+      "bytes": 787368
+    },
+    "initramfs": {
+      "sha256": "9d5c5712df685fb6e78c4fe9e17a4431d159b8bf1e94a3c95b2f79877baf601e",
+      "bytes": 341549
+    }
+  },
+  "log_sha256": "5b95c6db0368329ac7d9cb53f96819d1b22d450582712d51ed1b4569966eedae",
+  "checks": 248,
+  "failures": 0,
+  "passed": true,
+  "review": {
+    "independent_reviewer": "kernel_options",
+    "scope": "controller lifecycle/CAS/status, kernel hooks/UAPI, overlay source preservation, VM tests",
+    "resolved_findings": [
+      "Generation-checked cleanup prevents clearing another policy",
+      "Current path ownership/modes/hardlinks/symlinks/inodes validated"
+    ]
+  },
+  "phone_qualified": false
+}

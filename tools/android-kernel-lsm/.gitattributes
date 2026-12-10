@@ -1,0 +1,2 @@
+# Preserve the byte-exact serial console transcript, including CRLF endings.
+validation/qemu-arm64.log -text whitespace=cr-at-eol

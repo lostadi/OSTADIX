@@ -69,13 +69,17 @@ OSTADIX_API_ALLOWED_PREFIXES = (
     f"{OSTADIX_API_ROOT}/test-assets/",
     f"{OSTADIX_API_ROOT}/tests/",
 )
-# Setup consumes these reviewed tools directly. Keep the boundary scoped to
-# their complete source trees rather than admitting unrelated tools/research.
+# Setup and the published phone integration instructions consume these reviewed
+# tools. Keep complete source trees without admitting unrelated tools/research.
 SETUP_TOOL_ALLOWED_PREFIXES = (
     "tools/syntax/",
     "tools/nano-factory-reader/",
     "tools/nano-local-loader/",
     "tools/ocore-runtime/",
+    "tools/android-kernel-guard/",
+    "tools/android-kernel-probe/",
+    "tools/omerge/",
+    "tools/termux-npu-lifecycle/",
 )
 SETUP_COMPONENT_RELEASE_PATHS = frozenset(
     {
@@ -832,10 +836,13 @@ OKERNEL_PACKAGE_BOOT_RELEASE_PATHS = frozenset(
     }
 )
 
-# Most patches remain local/research debris. This one is reviewed input to the
-# original u9fs provider source build and must travel with that build recipe.
+# Most patches remain local/research debris. These exact reviewed inputs must
+# travel with the u9fs build and Termux lifecycle reconstruction recipes.
 ALLOWED_SOURCE_PATCH_PATHS = frozenset(
-    {"ocore/guest/linux/package-domain/u9fs-path-hardening.patch"}
+    {
+        "ocore/guest/linux/package-domain/u9fs-path-hardening.patch",
+        "tools/termux-npu-lifecycle/lifecycle.patch",
+    }
 )
 
 REQUIRED_RELEASE_PATHS = frozenset(

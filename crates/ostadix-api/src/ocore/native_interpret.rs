@@ -10,6 +10,9 @@
 //! Memory, external/indirect calls, globals, and noninteger executable values
 //! are rejected across the entire module before execution. This is an oracle
 //! for the declared pure subset, not a substitute for native runtime tests.
+//! The validated undefined module-symbol profile adds no source operand names;
+//! these statements affect ELF symbol tables only. No interpreter helpers or
+//! untyped providers are synthesized, and external calls remain unsupported.
 
 use std::collections::HashMap;
 
@@ -257,6 +260,9 @@ type SwitchDispatch = HashMap<BlockId, HashMap<BigUint, BlockId>>;
 
 impl<'a> Prepared<'a> {
     fn new(module: &'a NativeModule) -> Result<Self> {
+        if module.aarch64_branch_protection.is_some() {
+            return Err(fail("AArch64 branch-protection contracts require native realization, not reference evaluation"));
+        }
         super::native_verify::verify(module)?;
         if module
             .functions
@@ -834,6 +840,8 @@ mod tests {
 
     fn base(width: u16) -> NativeModule {
         NativeModule {
+            elf_module_symbols: None,
+            aarch64_branch_protection: None,
             format: FORMAT.into(),
             name: "integer-reference-tests".into(),
             target: TargetLayout {
@@ -873,6 +881,7 @@ mod tests {
                 referenced_comdat_count: 0,
                 noalias_metadata_source: vec![],
                 noalias_metadata_graph_source: None,
+                debug_metadata_source: None,
                 refinements: vec![],
             },
         }

@@ -45,8 +45,11 @@ import sys
 path = sys.argv[1]
 text = open(path).read()
 start = text.index(" .text :")
-end = text.index("\n }\n", start)
-if not text[end:end + 20].startswith("\n } =0xcccccccc"):
+# Idempotent: kbuild keeps an already patched script when nothing changed.
+end = text.index("\n }", start)
+if not text.startswith("\n } =0xcccccccc", end):
+    if not text.startswith("\n }\n", end):
+        sys.exit("vmlinux.lds: unexpected end of the .text output section")
     text = text[:end] + "\n } =0xcccccccc\n" + text[end + 4:]
 open(path, "w").write(text)
 PY
