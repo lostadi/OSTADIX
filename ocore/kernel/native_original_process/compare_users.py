@@ -5,10 +5,15 @@ External Linux user-process execution only, using actual per-ISA captures.
 QEMU-user foreign execution is not a native O-core kernel provider proof.
 No foreign seccomp/exit fallback, complete musl/CRT or general OS claim.
 """
-import argparse,hashlib,importlib.util,json,os,re,shutil,struct,subprocess,time,traceback
+import argparse,hashlib,json,os,re,shutil,struct,subprocess,textwrap,time,traceback,types
 from pathlib import Path
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[2]
-spec=importlib.util.spec_from_file_location('original_user_artifact_tools',HERE/'verify.py');A=importlib.util.module_from_spec(spec);spec.loader.exec_module(A)
+def load_o(name,path):
+ # the verifier is a .O document, so lift its python block out and run it as a module
+ # any capability list, up to the closing tag that repeats it
+ text=Path(path).read_text();opener=re.search(r'^python(\{[^}\n]*\})?\^\(\n',text,re.M);body=text[opener.end():text.rindex('\n)_'+opener.group(0)[:-3]+'\n')+1]
+ m=types.ModuleType(name);m.__file__=str(path);exec(compile(textwrap.dedent(body).strip('\n'),str(path),'exec'),m.__dict__);return m
+A=load_o('original_user_artifact_tools',HERE/'verify.O')
 info=A.info
 PROFILES={'x86_64':{'machine':62,'format':'elf64-x86-64','arch':'i386:x86-64','emulation':'elf_x86_64','syscalls':(102,60,231)},'aarch64':{'machine':183,'format':'elf64-littleaarch64','arch':'aarch64','emulation':'aarch64elf','syscalls':(174,93,94)},'riscv64':{'machine':243,'format':'elf64-littleriscv','arch':'riscv','emulation':'elf64lriscv','syscalls':(174,93,94)}}
 def main():
@@ -18,7 +23,7 @@ def main():
  def run(label,argv):
   argv=list(map(str,argv));p=subprocess.run(argv,cwd=ROOT,capture_output=True,timeout=120);(out/(label+'.stdout')).write_bytes(p.stdout);(out/(label+'.stderr')).write_bytes(p.stderr);result['commands'].append({'label':label,'argv':argv,'returncode':p.returncode,'stdout':info(out/(label+'.stdout')),'stderr':info(out/(label+'.stderr'))});write();assert p.returncode==0,(label,p.stderr.decode(errors='replace'));return p.stdout
  try:
-  sr=a.source_run.resolve(strict=True);result['entry_inputs']=[info(x)for x in[Path(__file__),HERE/'verify.py',HERE/'bootstrap.c',HERE/'user.ld',sr/'result.json',sr/'product/provider-group.json']]
+  sr=a.source_run.resolve(strict=True);result['entry_inputs']=[info(x)for x in[Path(__file__),HERE/'verify.O',HERE/'bootstrap.c',HERE/'user.ld',sr/'result.json',sr/'product/provider-group.json']]
   for x in result['entry_inputs']:
    d=out/'entry-inputs'/x['sha256']/Path(x['path']).name;d.parent.mkdir(parents=True,exist_ok=True);d.write_bytes(Path(x['path']).read_bytes());d.chmod(0o444)
   prior=json.loads((sr/'result.json').read_bytes());pg=json.loads((sr/'product/provider-group.json').read_bytes());assert prior['ok']and prior['isa']==a.isa and prior['source_unchanged']and pg['source_group_complete']and pg['lowering_complete']and pg['object_reemission_complete'],'complete original two-unit build/reopen prerequisite unmet'
@@ -43,7 +48,7 @@ def main():
   expected_notes=[x['interface']for x in readmission['required_platform_interfaces']];assert len(expected_notes)==2
   for x in owned:
    e=A.elf(x,profile['machine']);assert len(e['notes'])==1 and e['notes'][0]['payload']in expected_notes and not e['undefined'];assert e['notes'][0]['payload']['architecture']==a.isa and e['notes'][0]['payload']['privilege']=='user_mode_only'
-  clang=Path(shutil.which('clang'));lld=Path(shutil.which('ld.lld'));runner=(a.runner or(Path(shutil.which('strace'))if a.isa=='x86_64'else Path.home()/'.local/share/ostadix/bm-dev/host/usr/bin'/('qemu-'+a.isa))).resolve(strict=True);result['tools']=[info(x)for x in[clang,lld,runner,Path('/proc/self/exe')]];run('runner-version',[runner,'--version']);inputs=[Path(__file__),HERE/'verify.py',HERE/'bootstrap.c',HERE/'user.ld',group_path,readmission_path,manifest_path,coverage_path,*references,*owned,*[Path(x['path'])for x in manifest['original_sources']]];before=[info(x)for x in inputs];result['source_before']=before
+  clang=Path(shutil.which('clang'));lld=Path(shutil.which('ld.lld'));runner=(a.runner or(Path(shutil.which('strace'))if a.isa=='x86_64'else Path.home()/'.local/share/ostadix/bm-dev/host/usr/bin'/('qemu-'+a.isa))).resolve(strict=True);result['tools']=[info(x)for x in[clang,lld,runner,Path('/proc/self/exe')]];run('runner-version',[runner,'--version']);inputs=[Path(__file__),HERE/'verify.O',HERE/'bootstrap.c',HERE/'user.ld',group_path,readmission_path,manifest_path,coverage_path,*references,*owned,*[Path(x['path'])for x in manifest['original_sources']]];before=[info(x)for x in inputs];result['source_before']=before
   for x in inputs:
    d=out/'source'/info(x)['sha256']/x.name;d.parent.mkdir(parents=True,exist_ok=True);d.write_bytes(x.read_bytes());d.chmod(0o444)
   text=(HERE/'user.ld').read_text().replace('OUTPUT_FORMAT(elf64-x86-64)','OUTPUT_FORMAT('+profile['format']+')').replace('OUTPUT_ARCH(i386:x86-64)','OUTPUT_ARCH('+profile['arch']+')');linker=out/'user.ld';linker.write_text(text)

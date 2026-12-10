@@ -1,4 +1,12 @@
-#!/usr/bin/env python3
+#!/usr/bin/env O
+# native_idle probe verifier. the former verify.py lives whole in the python block
+# below, so O runs it with the same commands, flags, artifacts and result.json.
+# run from the repository root, flags go through the environment:
+#   OCORE_VERIFY_ARGS='--output DIR --compiler OCOREC --codec-manifest MANIFEST' O ocore/kernel/native_idle/verify.O
+# clang, ld.lld, nm and qemu still come from the host, O has no per-block
+# package provisioning yet
+O^(
+python{fs_read,fs_write,process}^(
 """Actual private native empty-runqueue syscall/idle/timer architecture gate.
 
 An owned CPL3 fixture exercises production registries and scheduler. This is
@@ -6,12 +14,23 @@ not Linux exit60/231, upstream application or final platform qualification.
 """
 import argparse,hashlib,importlib.util,json,os,re,selectors,shutil,socket,subprocess,tempfile,time,traceback
 from pathlib import Path
+import textwrap,types
+# ---- o entry ----
+# O hands this block no __file__, so name the verifier from the repository root
+O_ENTRY='__file__' not in globals()
+if O_ENTRY:__file__=str(Path.cwd()/'ocore/kernel/native_idle/verify.O')
+if O_ENTRY and not Path(__file__).is_file():raise SystemExit('run '+__file__+' from the repository root')
 HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[2];KERNEL=ROOT/'ocore/kernel';RUNTIME=ROOT/'ocore/runtime/x86_64';COMMON=ROOT/'ocore/runtime/common'
 def info(p):
  p=Path(p).resolve();b=p.read_bytes();return {'path':str(p),'bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()}
 def load(name,p):
+ # sibling verifiers are .O documents, so lift their python block out and run it as a module
+ if Path(p).suffix=='.O':
+  # any capability list, up to the closing tag that repeats it
+  text=Path(p).read_text();opener=re.search(r'^python(\{[^}\n]*\})?\^\(\n',text,re.M);body=text[opener.end():text.rindex('\n)_'+opener.group(0)[:-3]+'\n')+1]
+  m=types.ModuleType(name);m.__file__=str(p);exec(compile(textwrap.dedent(body).strip('\n'),str(p),'exec'),m.__dict__);return m
  s=importlib.util.spec_from_file_location(name,p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
-BASE=load('idle_build_base',KERNEL/'native_tls/verify.py')
+BASE=load('idle_build_base',KERNEL/'native_tls/verify.O')
 def main():
  ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--output',required=True,type=Path);ap.add_argument('--compiler',required=True,type=Path);ap.add_argument('--codec-manifest',required=True,type=Path);ap.add_argument('--qemu',type=Path,default=Path.home()/'.local/opt/qemu-11.1.3/bin/qemu-system-x86_64');ap.add_argument('--boot-source',type=Path,default=KERNEL/'boot.S',help='Explicit recorded boot source for owned semantic mutation tests; default is production boot.S');ap.add_argument('--timeout',type=float,default=90);ap.add_argument('--negative-case',type=int,default=0,choices=range(21));a=ap.parse_args();out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
  result={'schema':'ostadix.native-syscall-idle-architecture/v1','ok':False,'scope':__doc__,'negative_case':a.negative_case,'commands':[]}
@@ -24,7 +43,7 @@ def main():
   clang=Path(shutil.which('clang'));lld=Path(shutil.which('ld.lld'));nm=Path(shutil.which('nm'))
   tools=[a.compiler,a.qemu,clang,lld,nm];result['tools']=[info(p) for p in tools];result['python']=info(Path('/proc/self/exe'))
   sources=[RUNTIME/(n+'.oc') for n in BASE.RUNTIME_NAMES+['linux_thread_syscalls']]+[KERNEL/(n+'.oc') for n in BASE.KERNEL_NAMES]+[KERNEL/'x86_64/boot_info_stub.oc']+[COMMON/(n+'.oc') for n in ['namespace_store','u9fs_codec','posix_namespace_files']]
-  originals=sources+[KERNEL/'boot.S',KERNEL/'linker.ld',KERNEL/'m6_stub.oc',KERNEL/'bind-image.py',ROOT/'ocore/user/pack_ovfs.py',ROOT/'ocore/user/verify_ovfs.py',ROOT/'scripts/okernel_native_codec.py',KERNEL/'native_tls/verify.py',KERNEL/'native_tls/entry.S',KERNEL/'native_tls/user.ld',HERE/'probe.oc',HERE/'fixture.c',HERE/'platform.S',HERE/'scheduler_test_hooks.oc.inc',Path(__file__)];originals += [a.boot_source.resolve()] if a.boot_source.resolve()!=(KERNEL/'boot.S').resolve() else [];before=[info(p) for p in originals];result['source_before']=before;result['selected_boot_source']=info(a.boot_source)
+  originals=sources+[KERNEL/'boot.S',KERNEL/'linker.ld',KERNEL/'m6_stub.oc',KERNEL/'bind-image.py',ROOT/'ocore/user/pack_ovfs.py',ROOT/'ocore/user/verify_ovfs.py',ROOT/'scripts/okernel_native_codec.py',KERNEL/'native_tls/verify.O',KERNEL/'native_tls/entry.S',KERNEL/'native_tls/user.ld',HERE/'probe.oc',HERE/'fixture.c',KERNEL/'native_common/platform.S',HERE/'scheduler_test_hooks.oc.inc',Path(__file__)];originals += [a.boot_source.resolve()] if a.boot_source.resolve()!=(KERNEL/'boot.S').resolve() else [];before=[info(p) for p in originals];result['source_before']=before;result['selected_boot_source']=info(a.boot_source)
   for source in originals:
    relative=source.relative_to(ROOT) if source.is_relative_to(ROOT) else Path('_external')/info(source)['sha256']/source.name
    dest=out/'source'/relative;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(source.read_bytes());dest.chmod(0o444)
@@ -40,7 +59,7 @@ def main():
   (out/'probe.oc').write_text(probe+'\n'+adapter);result['generated_probe']=info(out/'probe.oc')
   rebuilt=[]
   for i in (1,2):
-   run(f'kernel-object-{i}',[a.compiler,*sources,out/'probe.oc','--target','x86_64-unknown-none','--emit','obj','--function-sections','-o',out/f'kernel-{i}.o']);run(f'boot-object-{i}',[clang,'-target','x86_64-unknown-none-elf','-c','-x','assembler-with-cpp','-DOCORE_PROBE_MODE=25','-DOCORE_BOOT_INFO_ENABLED=0',f'-DOCORE_M6_LINUX_IMAGE_PATH="{image}"',a.boot_source,'-o',out/f'boot-{i}.o']);run(f'platform-object-{i}',[clang,'-target','x86_64-unknown-none-elf','-c',HERE/'platform.S','-o',out/f'platform-{i}.o']);elf=out/f'kernel-{i}.elf';run(f'kernel-link-{i}',[lld,'-m','elf_x86_64','-nostdlib','--build-id=none','--gc-sections','-z','max-page-size=0x1000','-T',KERNEL/'linker.ld','-o',elf,out/f'boot-{i}.o',out/f'kernel-{i}.o',out/f'platform-{i}.o',*[x['path'] for x in frozen['objects']]]);rebuilt.append(info(elf))
+   run(f'kernel-object-{i}',[a.compiler,*sources,out/'probe.oc','--target','x86_64-unknown-none','--emit','obj','--function-sections','-o',out/f'kernel-{i}.o']);run(f'boot-object-{i}',[clang,'-target','x86_64-unknown-none-elf','-c','-x','assembler-with-cpp','-DOCORE_PROBE_MODE=25','-DOCORE_BOOT_INFO_ENABLED=0',f'-DOCORE_M6_LINUX_IMAGE_PATH="{image}"',a.boot_source,'-o',out/f'boot-{i}.o']);run(f'platform-object-{i}',[clang,'-target','x86_64-unknown-none-elf','-c','-DOCORE_PLATFORM_TIER=3',KERNEL/'native_common/platform.S','-o',out/f'platform-{i}.o']);elf=out/f'kernel-{i}.elf';run(f'kernel-link-{i}',[lld,'-m','elf_x86_64','-nostdlib','--build-id=none','--gc-sections','-z','max-page-size=0x1000','-T',KERNEL/'linker.ld','-o',elf,out/f'boot-{i}.o',out/f'kernel-{i}.o',out/f'platform-{i}.o',*[x['path'] for x in frozen['objects']]]);rebuilt.append(info(elf))
   result['kernel_rebuilds']=rebuilt;assert rebuilt[0]['sha256']==rebuilt[1]['sha256'];result['fixture']=info(out/'fixture.elf');result['image']=info(image);assert not run('undefined',[nm,'-u',out/'kernel-1.elf']).strip();symtext=run('symbols',[nm,'-S',out/'kernel-1.elf']);symbols={line.split()[-1]:int(line.split()[0],16) for line in symtext.splitlines() if len(line.split())>=3 and re.fullmatch('[0-9a-fA-F]+',line.split()[0])};sizes={line.split()[-1]:int(line.split()[1],16) for line in symtext.splitlines() if len(line.split())==4 and re.fullmatch('[0-9a-fA-F]+',line.split()[1])};result['qemu_version']=run('qemu-version',[a.qemu,'--version'])
   with tempfile.TemporaryDirectory(prefix='oidle.',dir='/tmp') as sockets:
    qmp=Path(sockets)/'q';argv=[str(a.qemu),'-machine','q35','-cpu','max','-accel','tcg','-m','128M','-smp','1','-display','none','-monitor','none','-serial','stdio','-no-reboot','-no-shutdown','-d','int','-D',str(out/'qemu-interrupts.log'),'-qmp',f'unix:{qmp},server=on,wait=off','-kernel',str(out/'kernel-1.elf')];result['qemu_argv']=argv;proc=subprocess.Popen(argv,stdout=subprocess.PIPE,stderr=subprocess.STDOUT);result['owned_qemu_pid']=proc.pid
@@ -150,4 +169,15 @@ def main():
  except Exception as e:result['error']=repr(e);result['traceback']=traceback.format_exc()
  finally:write()
  print(json.dumps({'ok':result['ok'],'result':str(out/'result.json'),'error':result.get('error')},indent=2));return 0 if result['ok'] else 1
-if __name__=='__main__':raise SystemExit(main())
+# ---- o entry ----
+# O takes no program arguments, so flags arrive in OCORE_VERIFY_ARGS. a failed run
+# can only leave O as an error, so the captured summary is copied to stderr first
+if O_ENTRY:
+ import os,shlex,sys
+ sys.argv=[__file__,*shlex.split(os.environ.get('OCORE_VERIFY_ARGS',''))]
+ try:code=main()
+ except SystemExit as stop:code=stop.code
+ except BaseException:sys.stderr.write(sys.stdout.getvalue());raise
+ if code:sys.stderr.write(sys.stdout.getvalue());raise SystemExit(code)
+)_python{fs_read,fs_write,process}
+)_O

@@ -782,7 +782,7 @@
       "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
       "coverage": [
         {
-          "path": "ocore/kernel/native_posix_files/verify.py",
+          "path": "ocore/kernel/native_posix_files/verify.O",
           "kind": "runtime",
           "conditions": "Isolated x86-64 protected CPL3 file/startup profile with original lowered codec manifest, Clang/LLD and QEMU; controlled fixture, not an unchanged upstream application."
         }
@@ -797,7 +797,7 @@
       "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
       "coverage": [
         {
-          "path": "ocore/kernel/native_idle/verify.py",
+          "path": "ocore/kernel/native_idle/verify.O",
           "kind": "runtime",
           "conditions": "Explicit trusted opt-in x86-64 bootCPU syscall/empty-runqueue/management-idle/timer-wake profile with original lowered codec closure. Owned CPL3 fixtures and same-module negative fragments are scoped tests, not Linux exit60/231, upstream application, SMP, other-ISA or final OS qualification."
         }
@@ -812,7 +812,7 @@
       "reason": "Dedicated protected Linux60/231 lifecycle profile compiled with the native runtime and its trusted policy/cleanup provider; not a standalone program.",
       "coverage": [
         {
-          "path": "ocore/kernel/native_linux_exit/verify.py",
+          "path": "ocore/kernel/native_linux_exit/verify.O",
           "kind": "runtime",
           "conditions": "Explicit trusted opt-in x86-64 bootCPU loaded sole-task/sole-mm leader profile; actual CPL3 exit60/231, native owner file cleanup and final management idle, original codec closure and QEMU. Authored carrier, not libc/application source lowering, clone/shared-mm/futex/wait/signals/SMP or full OS acceptance."
         }
@@ -827,7 +827,7 @@
       "reason": "Native Linux compatibility boundary requires current registry generations, token-bound scheduler and an independently admitted trusted cleanup provider.",
       "coverage": [
         {
-          "path": "ocore/kernel/native_linux_exit/verify.py",
+          "path": "ocore/kernel/native_linux_exit/verify.O",
           "kind": "runtime",
           "conditions": "Protected actual CPL3 policy/status/cleanup/terminal-frame profile with per-attempt captured inputs; no default Linux exit enablement or full process ABI claim."
         }
@@ -842,7 +842,7 @@
       "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
       "coverage": [
         {
-          "path": "ocore/kernel/native_tls/verify.py",
+          "path": "ocore/kernel/native_tls/verify.O",
           "kind": "runtime",
           "conditions": "Isolated x86-64 CPL3 per-TCB FS selector/base profile; original codec closure and QEMU required. Qualifies the declared one-CPU profile, not full musl or a unified OS."
         }
@@ -979,7 +979,7 @@
           "conditions": "Actual native x86-64 registry/loader carrier with image delivery and privileged hooks supplied by host; immutable policy, auxv, generation teardown/reuse and semantic negatives. No original libc or full provider closure."
         },
         {
-          "path": "ocore/kernel/native_credentials/verify.py",
+          "path": "ocore/kernel/native_credentials/verify.O",
           "kind": "runtime",
           "conditions": "Actual four-principal CPL3 getters against matching configured auxv before/after scheduler preemption/idle; supports explicit unadmitted-role negatives. QEMU1CPU is separate from physical hardware, original program and broad Linux ABI acceptance."
         }
@@ -994,13 +994,44 @@
       "reason": "Authored trusted native x86 USER component integration provider/bootstrap compiled with the production native runtime, never a standalone program or original libc replacement.",
       "coverage": [
         {
-          "path": "ocore/kernel/native_original_process/verify.py",
+          "path": "ocore/kernel/native_original_process/verify.O",
           "kind": "runtime",
           "conditions": "Complete original getuid/_Exit two-unit O-core source artifact and fresh detached readmission, two RO mandatory USER notes, explicit native sole-task102/60/231 workload provider, originalcodecclosure, named1CPU QEMU. Integer-only source execution/resource/status checks; opaque returning FENV/wholeLinux/CRT/runtime/provider and physical-driver obligations remain unmet."
         }
       ],
       "sources": [
         "ocore/kernel/native_original_process/probe.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-probe-verifiers",
+      "category": "fixture",
+      "reason": "Host-side probe verifiers run by O through one python block each; they build and boot their own isolated kernel and are not standalone examples.",
+      "coverage": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "kind": "runtime",
+          "conditions": "native-systems builds O and ocorec, then runs the native-cluster verifier against its freshly built kernel under QEMU."
+        },
+        {
+          "path": "ocore/kernel/native_tls/README.md",
+          "kind": "manual",
+          "conditions": "The x86 probe verifiers need an explicit codec manifest, ocorec, Clang/LLD, nm and QEMU from the host; parsing is host-independent and boots nothing."
+        },
+        {
+          "path": "docs/OKERNEL_NATIVE_CREDENTIALS.md",
+          "kind": "manual",
+          "conditions": "The credential verifier reuses the idle verifier as its carrier and needs the same explicit host tools and codec manifest."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native-cluster/verify.O",
+        "ocore/kernel/native_credentials/verify.O",
+        "ocore/kernel/native_idle/verify.O",
+        "ocore/kernel/native_linux_exit/verify.O",
+        "ocore/kernel/native_original_process/verify.O",
+        "ocore/kernel/native_posix_files/verify.O",
+        "ocore/kernel/native_tls/verify.O"
       ]
     },
     {

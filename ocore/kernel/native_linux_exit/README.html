@@ -45,10 +45,10 @@ not shared-mm clear/futex wake. The hardware fixture registers invalid raw
 addresses and valid private sentinels; independent stopped-memory reads must
 show the sentinels unchanged after exit and the TCB metadata cleared.</p>
 <p>Run the explicit owned profile with matching Clang/LLD on PATH:</p>
-<pre><code class="language-bash">python3 -B ocore/kernel/native_linux_exit/verify.py \
-  --output /absolute/new-output \
-  --compiler /absolute/ocorec \
-  --codec-manifest /absolute/native-codec.json
+<pre><code class="language-bash">OCORE_VERIFY_ARGS=&quot;--output /absolute/new-output
+  --compiler /absolute/ocorec
+  --codec-manifest /absolute/native-codec.json&quot; \
+  O ocore/kernel/native_linux_exit/verify.O
 </code></pre>
 <p>The controlled C carrier is authored ABI/lifecycle test code. It executes real
 CPL3 syscall instructions under four separately loaded address spaces; it is

@@ -6,7 +6,7 @@ exit services. It is a bounded application-component execution milestone,
 not a complete musl/CRT, arbitrary Linux application, general Linux provider,
 interactive OS, hardware-driver or efficiency claim.
 
-`verify.py` requires the complete original two-source compiler-owned recipe
+`verify.O` requires the complete original two-source compiler-owned recipe
 and a successful detached source-group/body readmission. The earlier optimized
 `_Exit` attribute failure is preserved. A separately staged typed-range compiler
 candidate now imports both units and completes fresh readmission on all three

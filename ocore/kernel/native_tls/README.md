@@ -5,9 +5,9 @@ per-TCB FS selector/base state to the production native file profile. It is not
 an original musl/application admission, a shell, or the completed unified OS.
 
 ```sh
-python3 -B ocore/kernel/native_tls/verify.py \
-  --output "$HOME/.cache/native-thread-fs-new" \
-  --codec-manifest "$HOME/.cache/okernel-u9fs-native-recipe/runs/x86_64-O1-final/native-codec.json"
+OCORE_VERIFY_ARGS="--output $HOME/.cache/native-thread-fs-new
+  --codec-manifest $HOME/.cache/okernel-u9fs-native-recipe/runs/x86_64-O1-final/native-codec.json" \
+  O ocore/kernel/native_tls/verify.O
 ```
 
 The output directory must be new. The test starts and stops only its own QEMU

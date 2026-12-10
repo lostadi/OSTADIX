@@ -9,9 +9,9 @@ or the completed unified OS.
 Run into a **new output directory**:
 
 ```sh
-python3 -B ocore/kernel/native_posix_files/verify.py \
-  --output "$HOME/.cache/native-posix-files-new" \
-  --codec-manifest "$HOME/.cache/okernel-u9fs-native-recipe/runs/x86_64-O1-final/native-codec.json"
+OCORE_VERIFY_ARGS="--output $HOME/.cache/native-posix-files-new
+  --codec-manifest $HOME/.cache/okernel-u9fs-native-recipe/runs/x86_64-O1-final/native-codec.json" \
+  O ocore/kernel/native_posix_files/verify.O
 ```
 
 The default tool paths select the existing O-core compiler and the installed
@@ -169,9 +169,9 @@ or new grant. Unknown selections fail before changing the live binding.
 The isolated verifier exposes this boot choice only for qualification:
 
 ```sh
-python3 -B ocore/kernel/native_posix_files/verify.py \
-  --backend local --output /NEW/PRIVATE/OUTPUT \
-  --compiler /PATH/TO/PINNED/ocorec --codec-manifest /PATH/TO/native-codec.json
+OCORE_VERIFY_ARGS="--backend local --output /NEW/PRIVATE/OUTPUT
+  --compiler /PATH/TO/PINNED/ocorec --codec-manifest /PATH/TO/native-codec.json" \
+  O ocore/kernel/native_posix_files/verify.O
 ```
 
 The independent boot producer continues to use the original source-built codec.

@@ -3573,7 +3573,7 @@ class SourceReleaseTests(unittest.TestCase):
             "ocore/kernel/native-cluster/linker.ld",
             "ocore/kernel/native-cluster/main.oc",
             "ocore/kernel/native-cluster/README.md",
-            "ocore/kernel/native-cluster/verify.py",
+            "ocore/kernel/native-cluster/verify.O",
             "ocore/runtime/aarch64/kernel_world_monitor.oc",
             "ocore/runtime/common/lifecycle_identity.oc",
             "ocore/runtime/aarch64/kernel_world_virtio.oc",

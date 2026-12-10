@@ -48,10 +48,10 @@ the original bounded completion path.
 Run the owned hardware gate with pinned tools and original codec closure:
 
 ```bash
-python3 -B ocore/kernel/native_idle/verify.py \
-  --output /absolute/new-output \
-  --compiler /absolute/ocorec \
-  --codec-manifest /absolute/native-codec.json
+OCORE_VERIFY_ARGS="--output /absolute/new-output
+  --compiler /absolute/ocorec
+  --codec-manifest /absolute/native-codec.json" \
+  O ocore/kernel/native_idle/verify.O
 ```
 
 Use the matching Clang/LLD SDK in PATH. Each run builds the native kernel twice,

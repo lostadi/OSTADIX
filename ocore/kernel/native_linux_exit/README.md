@@ -54,10 +54,10 @@ show the sentinels unchanged after exit and the TCB metadata cleared.
 Run the explicit owned profile with matching Clang/LLD on PATH:
 
 ```bash
-python3 -B ocore/kernel/native_linux_exit/verify.py \
-  --output /absolute/new-output \
-  --compiler /absolute/ocorec \
-  --codec-manifest /absolute/native-codec.json
+OCORE_VERIFY_ARGS="--output /absolute/new-output
+  --compiler /absolute/ocorec
+  --codec-manifest /absolute/native-codec.json" \
+  O ocore/kernel/native_linux_exit/verify.O
 ```
 
 The controlled C carrier is authored ABI/lifecycle test code. It executes real
