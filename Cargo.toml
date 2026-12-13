@@ -148,8 +148,9 @@ strip           = "symbols" # Strip debug symbols from release binary
 overflow-checks = false     # No overflow panics in release (panic=abort anyway)
 
 # Evidence admission intentionally re-hashes exact backend artifacts at
-# freshness boundaries. Keep that cryptographic work representative in debug
-# and integration-test binaries instead of running SHA-256's software rounds
-# entirely unoptimized.
+# freshness boundaries; a direct launcher is read again whenever its file
+# identity is new to the per-user digest cache. Keep that cryptographic work
+# representative in debug and integration-test binaries instead of running
+# SHA-256's software rounds entirely unoptimized.
 [profile.dev.package.sha2]
 opt-level = 3

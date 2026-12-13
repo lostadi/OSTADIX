@@ -36,8 +36,10 @@ graph, analyzer identity, the canonical backend-catalog specifications
 referenced by the plan, consumed legacy Python shim artifacts, the current
 direct-executable manifest, execution environment, and a descriptive ambient
 `HostWorld` snapshot. Execution selects plan-used direct launchers once,
-preserves absolute invocation paths, opens and hashes each canonical target
-once, records Unix identity, and retains the handles through dispatch. The current O
+preserves absolute invocation paths, opens each canonical target once and
+hashes it, or on Unix reuses the digest a private per-user cache recorded for
+the same canonical path and an identical file identity, records Unix identity,
+and retains the handles through dispatch. The current O
 proxy and macOS sandbox wrapper are included when consumed. On non-Unix hosts,
 an immediate canonical-target content rehash preserves backend capacity under a
 weaker portable guarantee. Inspection remains

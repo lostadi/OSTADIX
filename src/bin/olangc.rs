@@ -2486,6 +2486,11 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
     fs::write(src_dir.join("wire.rs"), RUNTIME_WIRE_RS)?;
     fs::write(src_dir.join("effects.rs"), RUNTIME_EFFECTS_RS)?;
     fs::write(src_dir.join("runtime_exec.rs"), RUNTIME_RUNTIME_EXEC_RS)?;
+    fs::create_dir_all(src_dir.join("runtime_exec"))?;
+    fs::write(
+        src_dir.join("runtime_exec/digest_cache.rs"),
+        RUNTIME_EXECUTABLE_DIGEST_CACHE_RS,
+    )?;
 
     // ── placement/catalog — shared semantic identity and capabilities ──────
     let placement_dir = src_dir.join("placement");
@@ -5456,6 +5461,11 @@ mod tests {
             fs::read_to_string(src_dir.join("effects.rs")).unwrap(),
             RUNTIME_EFFECTS_RS,
             "generated runtimes must receive the shared semantic effect model verbatim"
+        );
+        assert_eq!(
+            fs::read_to_string(src_dir.join("runtime_exec/digest_cache.rs")).unwrap(),
+            RUNTIME_EXECUTABLE_DIGEST_CACHE_RS,
+            "generated runtimes must receive the executable digest cache verbatim"
         );
         assert_eq!(
             fs::read_to_string(src_dir.join("execution_contract.rs")).unwrap(),

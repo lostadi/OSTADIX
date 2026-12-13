@@ -9,6 +9,24 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- `O` no longer reads every byte of a launcher on every run to fingerprint it.
+  Admission hashes each selected launcher with SHA-256 for the executable
+  manifest, and every new process hashed it again. A static single-file
+  Node.js build is 112 MiB; on an Orange Pi RV2 (Ky X1, RISC-V) hashing it
+  took about 3 s, so a JavaScript block that only printed `1` took 4.0 s
+  against 1.0 s for a Python block. A digest is now kept in a private per-user
+  cache, `$XDG_CACHE_HOME/o-lang/executable-digests` or by default
+  `~/.cache/o-lang/executable-digests`, and reused only for the same canonical
+  path with an identical file identity: device, inode, size, mode, mtime and
+  ctime. A launcher whose newest timestamp is less than 2 s older than the
+  start of its hash is never cached, and a cache directory or entry that is
+  not owned by the user with mode 0700 or 0600 is ignored. The cache creates
+  its directory only inside a tree the user owns, so `sudo` with `HOME`
+  preserved cannot leave root-owned directories in a user's home. Manifests,
+  their digests and the `direct-launcher-path-and-open-file-identity`
+  guarantee are unchanged; its documented blind spot, a byte rewrite that
+  keeps the identity, now also spans runs. `O_EXECUTABLE_DIGEST_CACHE=off`
+  hashes every time, and `O_EXECUTABLE_DIGEST_CACHE_DIR` moves the cache.
 - The O wire writers now refuse a frame larger than the 128 MiB cap the
   readers already enforce. Rust `write_frame` and the Python shim's
   `write_wire_message` used to send it anyway, so the peer rejected the length

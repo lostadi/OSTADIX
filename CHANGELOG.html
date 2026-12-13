@@ -6,6 +6,24 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li><code>O</code> no longer reads every byte of a launcher on every run to fingerprint it.
+Admission hashes each selected launcher with SHA-256 for the executable
+manifest, and every new process hashed it again. A static single-file
+Node.js build is 112 MiB; on an Orange Pi RV2 (Ky X1, RISC-V) hashing it
+took about 3 s, so a JavaScript block that only printed <code>1</code> took 4.0 s
+against 1.0 s for a Python block. A digest is now kept in a private per-user
+cache, <code>$XDG_CACHE_HOME/o-lang/executable-digests</code> or by default
+<code>~/.cache/o-lang/executable-digests</code>, and reused only for the same canonical
+path with an identical file identity: device, inode, size, mode, mtime and
+ctime. A launcher whose newest timestamp is less than 2 s older than the
+start of its hash is never cached, and a cache directory or entry that is
+not owned by the user with mode 0700 or 0600 is ignored. The cache creates
+its directory only inside a tree the user owns, so <code>sudo</code> with <code>HOME</code>
+preserved cannot leave root-owned directories in a user&#39;s home. Manifests,
+their digests and the <code>direct-launcher-path-and-open-file-identity</code>
+guarantee are unchanged; its documented blind spot, a byte rewrite that
+keeps the identity, now also spans runs. <code>O_EXECUTABLE_DIGEST_CACHE=off</code>
+hashes every time, and <code>O_EXECUTABLE_DIGEST_CACHE_DIR</code> moves the cache.</li>
 <li>The O wire writers now refuse a frame larger than the 128 MiB cap the
 readers already enforce. Rust <code>write_frame</code> and the Python shim&#39;s
 <code>write_wire_message</code> used to send it anyway, so the peer rejected the length

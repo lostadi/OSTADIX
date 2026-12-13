@@ -5,13 +5,18 @@
 //! until execution completes. Dispatch consumes admitted absolute invocation
 //! paths from this manifest instead of resolving command names through `PATH`
 //! again; each invocation name is bound to its opened and hashed canonical
-//! target so multicall symlinks keep their required `argv[0]` behavior.
+//! target so multicall symlinks keep their required `argv[0]` behavior. On
+//! Unix a private per-user cache lets a capture, in this or a later `O`
+//! process, reuse the digest recorded for the same canonical path and an
+//! identical file identity instead of reading every byte again;
+//! `O_EXECUTABLE_DIGEST_CACHE=off` disables it.
 //!
 //! This is deliberately a *direct-launcher* guarantee.  It does not claim to
 //! bind interpreters selected by shebangs, compiler drivers' subordinate tools,
 //! dynamic libraries, or descendants launched by user code. The retained
 //! handle plus path/file-identity checks close ambient `PATH` reselection and
-//! detect identity-visible drift; equal identities can hide byte rewrites.
+//! detect identity-visible drift; equal identities can hide byte rewrites,
+//! across runs as well once the digest cache holds an entry.
 //! They do not make bytes immutable or eliminate the final same-principal
 //! verification-to-path-exec window for foreign launchers. On Linux, the
 //! runtime-owned O proxy opportunistically uses its retained `/proc` file
@@ -29,6 +34,7 @@ use std::fs::{self, File, Metadata};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -42,6 +48,10 @@ use crate::backend_catalog::{BackendAdapterKind, BackendRegistry, ExecutionMode}
 use crate::ir::{ExecutionPlan, PlanNodeKind};
 use crate::placement::SemanticDigestV1;
 use crate::resource_identity::ArtifactId;
+
+mod digest_cache;
+
+use self::digest_cache::ExecutableDigestCache;
 
 pub const EXECUTABLE_MANIFEST_SCHEMA_V1: &str = "oexec.direct-executable-manifest/v1";
 pub const ADMITTED_EXECUTABLE_MANIFEST_ENV: &str = "O_ADMITTED_EXECUTABLE_MANIFEST";
@@ -127,8 +137,11 @@ fn ensure_native_executable_image(file: &File, path: &Path) -> Result<()> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ExecutableGuaranteeV1 {
-    /// Hash once at capture; recheck retained-file/path identities immediately before each spawn.
-    /// Same-identity byte rewrites remain undetected; executable bytes are not immutable.
+    /// Hash once per settled file identity; recheck retained-file/path identities immediately
+    /// before each spawn. A capture may reuse the digest a private per-user cache holds for the
+    /// same canonical path and an identical identity (`O_EXECUTABLE_DIGEST_CACHE=off` hashes
+    /// every time). Same-identity byte rewrites remain undetected, within a run and across runs;
+    /// executable bytes are not immutable.
     DirectLauncherPathAndOpenFileIdentity,
     /// Portable fallback for platforms without stable Unix file identity.
     /// The canonical target is re-hashed immediately before every launch.
@@ -1038,6 +1051,7 @@ fn capture_execution_manifest_for_shim_backends(
     let backends = shim_backends.clone();
     let mut artifacts = Vec::new();
     let mut retained = BTreeMap::new();
+    let digest_cache = ExecutableDigestCache::from_env();
 
     for backend in backends {
         let launch_selection =
@@ -1058,6 +1072,7 @@ fn capture_execution_manifest_for_shim_backends(
                 "direct-launcher",
                 &path,
                 &mut retained,
+                digest_cache.as_ref(),
             )?);
         }
 
@@ -1075,6 +1090,7 @@ fn capture_execution_manifest_for_shim_backends(
                 "ostadix-proxy",
                 current_executable,
                 &mut retained,
+                digest_cache.as_ref(),
             )?);
 
             #[cfg(target_os = "macos")]
@@ -1089,6 +1105,7 @@ fn capture_execution_manifest_for_shim_backends(
                 "sandbox-wrapper",
                 Path::new("/usr/bin/sandbox-exec"),
                 &mut retained,
+                digest_cache.as_ref(),
             )?);
         }
     }
@@ -1335,6 +1352,7 @@ fn capture_artifact(
     role: &str,
     path: &Path,
     retained: &mut BTreeMap<PathBuf, RetainedExecutable>,
+    digest_cache: Option<&ExecutableDigestCache>,
 ) -> Result<ExecutableArtifactV1> {
     let invocation_path = absolute_invocation_path(path)?;
     let invocation_file_identity =
@@ -1437,7 +1455,7 @@ fn capture_artifact(
             canonical_path.display()
         );
     }
-    let sha256 = sha256_file(&file, &canonical_path)?;
+    let digest = capture_executable_digest(digest_cache, &file, &canonical_path, &identity)?;
     #[cfg(target_os = "linux")]
     let is_elf = file_is_elf(&file, &canonical_path)?;
     let handle_identity_after = file_identity(&file.metadata().with_context(|| {
@@ -1465,6 +1483,8 @@ fn capture_artifact(
         &invocation_file_identity,
         &identity,
     )?;
+    digest.persist_verified(digest_cache, &canonical_path, &identity);
+    let sha256 = digest.sha256;
     retained.insert(
         canonical_path.clone(),
         RetainedExecutable {
@@ -1889,6 +1909,51 @@ fn verify_decoded_artifact(artifact: &ExecutableArtifactV1) -> Result<()> {
     Ok(())
 }
 
+/// Content digest of a launcher opened for capture, together with the moment
+/// hashing started when the bytes were actually read.
+struct CapturedExecutableDigest {
+    sha256: String,
+    hashing_started: Option<SystemTime>,
+}
+
+impl CapturedExecutableDigest {
+    /// Persist a freshly read digest. Call only after the capture has
+    /// re-verified that the file still has the identity it was read under.
+    fn persist_verified(
+        &self,
+        digest_cache: Option<&ExecutableDigestCache>,
+        canonical_path: &Path,
+        identity: &ExecutableFileIdentityV1,
+    ) {
+        if let (Some(digest_cache), Some(hashing_started)) = (digest_cache, self.hashing_started) {
+            digest_cache.remember(canonical_path, identity, &self.sha256, hashing_started);
+        }
+    }
+}
+
+/// Reuse the digest persisted for exactly this canonical path and identity,
+/// or read every byte of the opened handle.
+fn capture_executable_digest(
+    digest_cache: Option<&ExecutableDigestCache>,
+    file: &File,
+    canonical_path: &Path,
+    identity: &ExecutableFileIdentityV1,
+) -> Result<CapturedExecutableDigest> {
+    if let Some(sha256) =
+        digest_cache.and_then(|digest_cache| digest_cache.lookup(canonical_path, identity))
+    {
+        return Ok(CapturedExecutableDigest {
+            sha256,
+            hashing_started: None,
+        });
+    }
+    let hashing_started = SystemTime::now();
+    Ok(CapturedExecutableDigest {
+        sha256: sha256_file(file, canonical_path)?,
+        hashing_started: Some(hashing_started),
+    })
+}
+
 fn sha256_file(file: &File, path: &Path) -> Result<String> {
     use std::io::{Read, Seek, SeekFrom};
     let mut reader = file
@@ -2055,6 +2120,13 @@ struct RuntimeCommandLeaseInner {
 
 impl RuntimeCommandLease {
     pub(crate) fn capture(logical_command: &str) -> Result<Self> {
+        Self::capture_with_digest_cache(logical_command, ExecutableDigestCache::from_env().as_ref())
+    }
+
+    fn capture_with_digest_cache(
+        logical_command: &str,
+        digest_cache: Option<&ExecutableDigestCache>,
+    ) -> Result<Self> {
         let discovered = which::which(logical_command).with_context(|| {
             format!("required runtime command `{logical_command}` is not available on PATH")
         })?;
@@ -2098,7 +2170,7 @@ impl RuntimeCommandLease {
             &invocation_identity,
             &identity,
         )?;
-        let sha256 = sha256_file(&file, &canonical_path)?;
+        let digest = capture_executable_digest(digest_cache, &file, &canonical_path, &identity)?;
         let lease = Self {
             inner: Arc::new(RuntimeCommandLeaseInner {
                 logical_command: logical_command.to_string(),
@@ -2107,10 +2179,15 @@ impl RuntimeCommandLease {
                 invocation_identity,
                 identity,
                 file,
-                sha256,
+                sha256: digest.sha256.clone(),
             }),
         };
         lease.verify()?;
+        digest.persist_verified(
+            digest_cache,
+            &lease.inner.canonical_path,
+            &lease.inner.identity,
+        );
         Ok(lease)
     }
 
@@ -2260,6 +2337,7 @@ mod tests {
                 "direct-launcher",
                 path,
                 &mut retained,
+                None,
             )
             .unwrap();
             ExecutableManifestV1::finish(vec![artifact])
@@ -2307,6 +2385,138 @@ mod tests {
     }
 
     #[test]
+    fn capture_reuses_a_persisted_digest_only_for_the_identical_identity() {
+        let temp = tempfile::tempdir().unwrap();
+        let digest_cache = ExecutableDigestCache::at(temp.path().join("digests"))
+            .with_settled_margin(std::time::Duration::ZERO);
+        let launcher = temp.path().join("launcher");
+        let original = b"#!/bin/sh\nexit 0\n";
+        fs::write(&launcher, original).unwrap();
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        let selection = ArtifactSelection {
+            requirement_key: "shell",
+            selected_alternative: Some(0),
+            selection: ExecutableSelectionV1::CompleteCatalogAlternative,
+        };
+        let capture = |digest_cache: Option<&ExecutableDigestCache>| {
+            capture_artifact(
+                "shell",
+                selection,
+                "sh",
+                "direct-launcher",
+                &launcher,
+                &mut BTreeMap::new(),
+                digest_cache,
+            )
+            .unwrap()
+        };
+
+        let first = capture(Some(&digest_cache));
+        let read_digest = hex::encode(Sha256::digest(original));
+        assert_eq!(first.sha256.as_deref(), Some(read_digest.as_str()));
+        let canonical = first.canonical_path.clone().unwrap();
+        let identity = first.file_identity.clone().unwrap();
+        assert_eq!(
+            digest_cache.lookup(&canonical, &identity).as_deref(),
+            Some(read_digest.as_str())
+        );
+
+        // Plant a different digest for the same identity: a later capture
+        // reports it without reading the bytes, and the rest of the row is
+        // unchanged.
+        let planted = "ab".repeat(32);
+        digest_cache.remember(&canonical, &identity, &planted, SystemTime::now());
+        let reused = capture(Some(&digest_cache));
+        assert_eq!(reused.sha256.as_deref(), Some(planted.as_str()));
+        assert_eq!(
+            ExecutableArtifactV1 {
+                sha256: first.sha256.clone(),
+                ..reused
+            },
+            first
+        );
+        assert_eq!(capture(None).sha256.as_deref(), Some(read_digest.as_str()));
+
+        // Any rewrite that changes the identity reads the bytes again.
+        let rewritten = b"#!/bin/sh\nexit 10\n";
+        fs::write(&launcher, rewritten).unwrap();
+        assert_eq!(
+            capture(Some(&digest_cache)).sha256.as_deref(),
+            Some(hex::encode(Sha256::digest(rewritten)).as_str())
+        );
+    }
+
+    #[test]
+    fn runtime_command_lease_reuses_a_persisted_digest_only_for_the_identical_identity() {
+        let temp = tempfile::tempdir().unwrap();
+        let digest_cache = ExecutableDigestCache::at(temp.path().join("digests"))
+            .with_settled_margin(std::time::Duration::ZERO);
+        let command = temp.path().join("nix");
+        let original = b"#!/bin/sh\nexit 0\n";
+        fs::write(&command, original).unwrap();
+        fs::set_permissions(&command, fs::Permissions::from_mode(0o755)).unwrap();
+        let command = command.to_str().unwrap();
+        let capture = |digest_cache: Option<&ExecutableDigestCache>| {
+            RuntimeCommandLease::capture_with_digest_cache(command, digest_cache).unwrap()
+        };
+
+        let first = capture(Some(&digest_cache));
+        let read_digest = hex::encode(Sha256::digest(original));
+        assert_eq!(first.inner.sha256, read_digest);
+        assert_eq!(
+            digest_cache
+                .lookup(&first.inner.canonical_path, &first.inner.identity)
+                .as_deref(),
+            Some(read_digest.as_str())
+        );
+
+        let planted = "cd".repeat(32);
+        digest_cache.remember(
+            &first.inner.canonical_path,
+            &first.inner.identity,
+            &planted,
+            SystemTime::now(),
+        );
+        assert_eq!(capture(Some(&digest_cache)).inner.sha256, planted);
+        assert_eq!(capture(None).inner.sha256, read_digest);
+    }
+
+    #[test]
+    fn capture_does_not_persist_a_launcher_changed_within_the_settled_margin() {
+        let temp = tempfile::tempdir().unwrap();
+        // An hour-long margin keeps the launcher written below unsettled however
+        // slowly the test runs.
+        let digest_cache = ExecutableDigestCache::at(temp.path().join("digests"))
+            .with_settled_margin(std::time::Duration::from_secs(3600));
+        let launcher = temp.path().join("launcher");
+        fs::write(&launcher, b"#!/bin/sh\nexit 0\n").unwrap();
+        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        let artifact = capture_artifact(
+            "shell",
+            ArtifactSelection {
+                requirement_key: "shell",
+                selected_alternative: Some(0),
+                selection: ExecutableSelectionV1::CompleteCatalogAlternative,
+            },
+            "sh",
+            "direct-launcher",
+            &launcher,
+            &mut BTreeMap::new(),
+            Some(&digest_cache),
+        )
+        .unwrap();
+
+        assert_eq!(
+            digest_cache.lookup(
+                artifact.canonical_path.as_ref().unwrap(),
+                artifact.file_identity.as_ref().unwrap()
+            ),
+            None
+        );
+        assert!(!temp.path().join("digests").exists());
+    }
+
+    #[test]
     fn o_proxy_reuse_rejects_a_previously_retained_script() {
         let temp = tempfile::tempdir().unwrap();
         let wrapper = temp.path().join("shared-launcher");
@@ -2325,6 +2535,7 @@ mod tests {
             "direct-launcher",
             &wrapper,
             &mut retained,
+            None,
         )
         .unwrap();
 
@@ -2337,6 +2548,7 @@ mod tests {
                 "ostadix-proxy",
                 &wrapper,
                 &mut retained,
+                None,
             )
             .unwrap_err()
         );
@@ -2435,6 +2647,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         let manifest = ExecutableManifestV1::finish(vec![artifact]);
@@ -2471,6 +2684,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         let manifest = ExecutableManifestV1::finish(vec![artifact]);
@@ -2531,6 +2745,7 @@ mod tests {
             "ostadix-proxy",
             &current,
             &mut retained,
+            None,
         )
         .unwrap();
         let expected = artifact.invocation_path.clone().unwrap();
@@ -2568,6 +2783,7 @@ mod tests {
             "ostadix-proxy",
             &current,
             &mut retained,
+            None,
         )
         .unwrap();
         verify_running_linux_proxy(&artifact).unwrap();
@@ -2589,6 +2805,7 @@ mod tests {
             "ostadix-proxy",
             &current,
             &mut retained,
+            None,
         )
         .unwrap();
         for coordinate in 0..6 {
@@ -2631,6 +2848,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         let second = capture_artifact(
@@ -2644,6 +2862,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
 
@@ -2670,6 +2889,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         let manifest = ExecutableManifestV1::finish(vec![artifact.clone(), artifact]);
@@ -2697,6 +2917,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         artifact.logical_command = CURRENT_O_LOGICAL_COMMAND.to_string();
@@ -2722,6 +2943,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         let proxy = capture_artifact(
@@ -2735,6 +2957,7 @@ mod tests {
             "ostadix-proxy",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         let manifest = ExecutableManifestV1::finish(vec![direct, proxy]);
@@ -2762,6 +2985,7 @@ mod tests {
             "direct-launcher",
             &admitted,
             &mut retained,
+            None,
         )
         .unwrap();
         let manifest = ExecutableManifestV1::finish(vec![artifact]);
@@ -2794,6 +3018,7 @@ mod tests {
                     "direct-launcher",
                     &admitted,
                     &mut retained,
+                    None,
                 )
                 .unwrap()
             })

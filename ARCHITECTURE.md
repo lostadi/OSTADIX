@@ -282,8 +282,10 @@ specifications referenced by the plan, consumed legacy Python shim files, a
 direct-executable manifest V1, the execution environment, and a descriptive
 ambient `HostWorld` snapshot. For an execution snapshot, the manifest selects
 each plan-used shim backend's direct launchers once, preserves their absolute
-invocation paths, opens and hashes each canonical target once, records Unix
-identity, and retains the handles through dispatch. On non-Unix platforms the
+invocation paths, opens each canonical target once and hashes it, or on Unix
+reuses the digest a private per-user cache recorded for the same canonical path
+and an identical file identity, records Unix identity, and retains the handles
+through dispatch. On non-Unix platforms the
 portable fallback re-hashes the canonical target immediately before launch
 rather than removing backend capacity. It includes the current O proxy and the
 macOS sandbox wrapper when consumed. The same backend-scoped manifest reaches

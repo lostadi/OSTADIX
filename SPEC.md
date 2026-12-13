@@ -266,7 +266,11 @@ manifest, environment, and descriptive ambient-World snapshot. An execution
 manifest selects the plan-used shim backends' direct launch entrypoints once,
 records absolute invocation paths plus SHA-256 digests and file identity for
 their canonical targets, and retains the opened targets as process-local launch
-authority. Unix launch rechecks stable path/handle identity; non-Unix launch
+authority. On Unix an implementation MAY take a target's digest from a private
+per-user cache that recorded it for the same canonical path and an identical
+file identity, after a read that began at least two seconds after the file's
+newest timestamp; a byte rewrite that keeps the identity then also goes
+undetected across runs. Unix launch rechecks stable path/handle identity; non-Unix launch
 uses a portable immediate content rehash instead of disabling execution. On
 Linux, an ELF O backend proxy SHOULD execute through its retained open object
 when procfs exposes it; failure to obtain that compatible route MUST fall back
@@ -500,9 +504,11 @@ through the per-run persistent pool. Enforced strict hosted footprints,
 actor-owned persistent environments, renewable-capacity allocation, and
 unification with the Request and project schedulers are not V6 behavior.
 Legacy compatibility shims remain separately content-bound. The V6
-direct-executable manifest additionally opens and hashes each unique selected
-canonical launcher target once, retains the handle through execution, and checks
-its admitted identity immediately before spawn. Backend-scoped manifests carry
+direct-executable manifest additionally opens each unique selected canonical
+launcher target once and hashes it, or reuses the digest a private per-user cache
+recorded for the same canonical path with an identical file identity (device,
+inode, size, mode, mtime and ctime), retains the handle through execution, and
+checks its admitted identity immediately before spawn. Backend-scoped manifests carry
 the selected absolute invocation paths into the O proxy, so a later `PATH`
 candidate is never substituted and multicall symlink names remain intact. A
 persistent actor is keyed by a backend launch-generation digest over its

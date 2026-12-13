@@ -265,6 +265,8 @@ pub const RUNTIME_SYNTAX_DIALECT_RS: &str = include_str!("../syntax_dialect.rs")
 pub const RUNTIME_WIRE_RS: &str = include_str!("../wire.rs");
 pub const RUNTIME_EFFECTS_RS: &str = include_str!("../effects.rs");
 pub const RUNTIME_RUNTIME_EXEC_RS: &str = include_str!("../runtime_exec.rs");
+pub const RUNTIME_EXECUTABLE_DIGEST_CACHE_RS: &str =
+    include_str!("../runtime_exec/digest_cache.rs");
 
 // placement protocol + compiled catalog — the canonical identity, state,
 // quota, and backend-capability vocabulary. Generated runtimes load the
