@@ -504,11 +504,78 @@ selects a commit listed in `state/rejected-commits` unless it names that commit
 with `--allow-rejected`, and `--wait-for-lock` waits for a running update or
 rollback instead of failing.
 
+`scripts/ostadix_rebuild.O` runs the whole sequence on the machine that hosts
+the MCP. It starts `scripts/ostadix_rebuild.py` as the transient user unit
+`ostadix-rebuild.service`, so restarting the MCP cannot end it. The unit uses
+the `PATH` and `CARGO_BUILD_JOBS` of `ostadix-mcp-http-update.service`. It
+does not run inline inside the MCP service, whose restart would end it.
+
+```bash
+o run "$MCP_BASE/state/current/scripts/ostadix_rebuild.O"
+journalctl --user -u ostadix-rebuild -f
+cat "$MCP_BASE/state/rebuild/status.json"
+```
+
+The orchestrator first probes every remembered mesh peer with the selected
+release's `octl`, running a one-line Bash document on each (`--no-peer-probes`
+turns this off). One fetch then fixes the commit every tier builds, and the
+Rust channel that commit's `rust-toolchain.toml` pins is installed with rustup
+if it is missing. It runs the fast tier, then after the switch it points the
+runtime commands in `~/.local/bin` at `state/current` with links, keeping the
+files they replace under `state/rebuild/shell-backups`. From then on those
+commands follow every switch and rollback. It then checks the mesh node:
+
+1. `scripts/smoke_ostadix_mcp_node.py` runs a disposable loopback node with
+   the new binaries.
+2. Every peer that answered before must answer the new `octl`; each peer gets
+   a second probe before it counts as silent. A peer that answers neither
+   release no longer counts against the new one.
+3. `ostadix-node.service` restarts, must listen on port 7337, and must not
+   restart itself during the following seconds. A node unit that was not
+   running when the run started is left stopped; one that was still starting
+   is restarted, but its liveness then does not count against the release.
+
+Any failure adds the commit to `state/rejected-commits` and rolls the MCP back,
+restarting the node on the previous release. Every later update skips that
+commit until a newer one lands, the daily `update` included.
+`--retry-rejected` tries it again; the commit stays listed until its node checks
+pass, so the daily update keeps skipping it meanwhile. The run writes
+`state/rebuild/needs-attention.json`, and later runs stop until someone removes
+that file, when the rollback fails, when the node does not come back after it,
+when an update that ran during the rollback's wait leaves another release
+selected, or when the restored release's own updater predates
+`state/rejected-commits` (stop `ostadix-mcp-http-update.timer` until a newer
+commit lands; the file says so). Finally the sealed tier
+builds the same commit and, after its switch, repeats the node checks. A switch
+that the daily update makes while the orchestrator waits for it, at the first
+fetch or before a tier, is checked the same way.
+
+The orchestrator runs the updater from a private copy in `state/rebuild`, so
+pruning a release cannot remove the code a later rollback needs, and passes
+`--wait-for-lock`, so it waits, without a deadline, behind a running update.
+It stops before building if the node unit is not loaded; pass
+`--node-service ''` on a machine without a mesh node.
+
+The daily update still selects new commits on its own, without the node checks
+or a node restart. The orchestrator checks only the switches it makes and those
+it sees while it runs; a release the daily update selected between runs is
+already current when the next run starts and is not node-checked.
+
 A fast release's receipt records its directory name as `commit` and the commit
 it was built from as `source_commit`, so service launchers and validators from
 before this change still start it. An updater from before this change cannot
 run `update` while a fast release is selected; the daily update uses the
 selected release's own updater, which can.
+
+Pass orchestrator options in `OSTADIX_REBUILD_ARGS`, for example
+`OSTADIX_REBUILD_ARGS="--tiers fast"` or `--dry-run`. The MCP restart options
+not given there (`--restart`, `--mcp-service`, `--health-url` and
+`--health-timeout`) come from the scheduled update's unit,
+`ostadix-mcp-http-update.service`, so a rebuild restarts and health-checks
+the MCP on the address the daily update uses; `--update-unit ''` turns that
+off. A second run refuses to start while one is active. Stopping
+`ostadix-rebuild.service` is safe: the next run continues from the same
+checkouts.
 
 ### Linux: systemd user service and daily updates
 

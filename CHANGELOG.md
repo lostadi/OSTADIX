@@ -141,6 +141,21 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `scripts/ostadix_rebuild.O` pulls the latest commit on the machine that
+  hosts the MCP and rebuilds only what changed. It runs
+  `scripts/ostadix_rebuild.py` as the user unit `ostadix-rebuild.service`, so
+  the MCP restart cannot end it. One fetch fixes the commit, whose pinned Rust
+  channel is installed if missing. A fast build goes live first, then the
+  sealed build of the same commit replaces it while that fast release is
+  still selected. After each switch the mesh node gets a disposable loopback
+  smoke, a probe of every peer that answered before, a restart and a liveness
+  check. Any failure records the commit in `state/rejected-commits` and rolls
+  the MCP and the node back; a rollback that fails, or that cannot keep the
+  daily update from selecting the commit, stops later runs until someone
+  looks. Runtime commands in `~/.local/bin` become links into
+  `state/current`, so they follow every switch and rollback. The MCP is
+  restarted and health-checked with the options the scheduled update's unit
+  passes, so a host serving on another port needs no extra arguments.
 - The MCP updater's `update --incremental` builds in one long-lived checkout
   per profile, `state/incremental/PROFILE/checkout`, moved between commits
   with `git checkout`. Git rewrites only the files that differ, so Cargo

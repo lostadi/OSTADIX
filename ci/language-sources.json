@@ -1352,6 +1352,21 @@
       "sources": [
         "apps/termux-npu-helper/runtime/pixelforge.O"
       ]
+    },
+    {
+      "id": "mcp-host-rebuild",
+      "category": "platform-demo",
+      "reason": "Host maintenance entry point: starts scripts/ostadix_rebuild.py for a deployed MCP state directory, which rebuilds and switches that machine's MCP, mesh node and shell commands.",
+      "coverage": [
+        {
+          "path": "tests/test_ostadix_rebuild.py",
+          "kind": "contract",
+          "conditions": "Offline tests check the entry point's Python block and the orchestrator with fakes; running it needs a deployed MCP state, systemd user services and the mesh node, and changes them."
+        }
+      ],
+      "sources": [
+        "scripts/ostadix_rebuild.O"
+      ]
     }
   ],
   "expected_parse_failures": {

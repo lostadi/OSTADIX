@@ -1,0 +1,138 @@
+#!/usr/bin/env O
+# Pull the latest Ostadix on this machine and rebuild only what changed, then
+# bring the MCP, the mesh node and the shell commands up to it. The work runs
+# as its own systemd user unit, so the MCP restart cannot interrupt it: a fast
+# incremental build goes live first and the sealed build replaces it later.
+#
+#   O scripts/ostadix_rebuild.O
+#
+# Settings come from the environment: OSTADIX_REBUILD_STATE (MCP state dir),
+# OSTADIX_REBUILD_ARGS (extra scripts/ostadix_rebuild.py options, for example
+# --tiers fast or --dry-run), OSTADIX_REBUILD_SCRIPTS (a scripts directory to
+# use instead of the selected release), OSTADIX_REBUILD_UNIT (unit name) and
+# OSTADIX_REBUILD_INLINE=1 (run in this process instead of a separate unit).
+
+O^(
+python^(
+import fcntl
+import os
+import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
+
+home = pathlib.Path.home()
+state = pathlib.Path(os.environ.get('OSTADIX_REBUILD_STATE') or str(home / '.local/share/ostadix-mcp/state')).expanduser()
+unit = os.environ.get('OSTADIX_REBUILD_UNIT') or 'ostadix-rebuild'
+lines = []
+
+
+def find_scripts():
+    choices = [os.environ.get('OSTADIX_REBUILD_SCRIPTS'), str(state / 'current' / 'scripts')]
+    if os.environ.get('O_LANG_ROOT'):
+        choices.append(str(pathlib.Path(os.environ['O_LANG_ROOT']) / 'scripts'))
+    choices.append(str(state / 'incremental' / 'fast' / 'checkout' / 'scripts'))
+    for choice in choices:
+        if choice and (pathlib.Path(choice) / 'ostadix_rebuild.py').is_file():
+            return pathlib.Path(choice)
+    return None
+
+
+def rustup_ready():
+    # The rebuild installs the Rust channel each commit pins; rustup itself is a prerequisite.
+    rustup = shutil.which('rustup') or str(home / '.cargo' / 'bin' / 'rustup')
+    if pathlib.Path(rustup).exists():
+        return True
+    lines.append('rustup is missing: install it from https://rustup.rs and run this again')
+    return False
+
+
+def rebuild_running():
+    # Any running rebuild holds this lock, whatever unit or process started it.
+    try:
+        handle = open(state / 'rebuild' / 'rebuild.lock', 'a')
+    except OSError:
+        return False
+    with handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def inside_mcp_service():
+    try:
+        return 'ostadix-mcp-http.service' in pathlib.Path('/proc/self/cgroup').read_text()
+    except OSError:
+        return False
+
+
+def updater_environment():
+    # Build with the same PATH and job limit as the scheduled MCP updater.
+    shown = subprocess.run(['systemctl', '--user', 'show', 'ostadix-mcp-http-update.service',
+                            '--property=Environment', '--value'], capture_output=True, text=True)
+    values = {}
+    for item in shlex.split(shown.stdout.strip()):
+        key, _, value = item.partition('=')
+        if key in ('PATH', 'CARGO_BUILD_JOBS'):
+            values[key] = value
+    return values
+
+
+scripts = find_scripts()
+missing = [tool for tool in ('git',) if shutil.which(tool) is None]
+if scripts is None:
+    lines.append('scripts/ostadix_rebuild.py was not found; set OSTADIX_REBUILD_SCRIPTS to a scripts directory that has it')
+elif missing:
+    lines.append('missing required tools: ' + ', '.join(missing))
+elif rustup_ready():
+    command = [sys.executable, str(scripts / 'ostadix_rebuild.py'), '--state-dir', str(state)]
+    command += shlex.split(os.environ.get('OSTADIX_REBUILD_ARGS', ''))
+    status = state / 'rebuild' / 'status.json'
+    inline = os.environ.get('OSTADIX_REBUILD_INLINE') == '1' or shutil.which('systemd-run') is None
+    if rebuild_running():
+        lines.append('a rebuild is already running')
+        if status.is_file():
+            lines.append('its status: ' + status.read_text().strip())
+    elif inline and inside_mcp_service():
+        lines.append('not running inline inside the MCP service: its restart would end the rebuild before '
+                     'the node checks; run this from a shell, or without OSTADIX_REBUILD_INLINE')
+    elif inline:
+        finished = subprocess.run(command, capture_output=True, text=True)
+        lines += [finished.stdout.strip(), finished.stderr.strip()[-6000:]]
+    else:
+        active = subprocess.run(['systemctl', '--user', 'is-active', unit + '.service'],
+                                capture_output=True, text=True).stdout.strip()
+        if active in ('active', 'activating', 'reloading'):
+            lines.append('a rebuild is already running as ' + unit + '.service')
+            if status.is_file():
+                lines.append('its status: ' + status.read_text().strip())
+            lines.append('stop it with: systemctl --user stop ' + unit + '.service (the next run resumes safely)')
+        else:
+            environment = updater_environment()
+            path = environment.get('PATH') or os.environ.get('PATH', '')
+            cargo_bin = str(home / '.cargo' / 'bin')
+            if cargo_bin not in path.split(os.pathsep):
+                path = cargo_bin + os.pathsep + path
+            launch = ['systemd-run', '--user', '--unit', unit, '--collect', '--quiet',
+                      '--property', 'Nice=10', '--setenv', 'PATH=' + path]
+            jobs = os.environ.get('CARGO_BUILD_JOBS') or environment.get('CARGO_BUILD_JOBS')
+            if jobs:
+                launch += ['--setenv', 'CARGO_BUILD_JOBS=' + jobs]
+            # The orchestrator restarts user units, so it needs this session's bus.
+            for name in ('XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'):
+                if os.environ.get(name):
+                    launch += ['--setenv', name + '=' + os.environ[name]]
+            started = subprocess.run(launch + command, capture_output=True, text=True)
+            if started.returncode:
+                lines.append('could not start the rebuild: ' + (started.stderr or started.stdout).strip())
+            else:
+                lines.append('started ' + unit + '.service: the fast build goes live first, then the sealed build replaces it')
+                lines.append('follow it with: journalctl --user -u ' + unit + ' -f')
+                lines.append('phase and result: ' + str(status))
+
+__oval_result__ = '\n'.join(line for line in lines if line)
+)_python
+)_O

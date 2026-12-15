@@ -138,6 +138,22 @@ retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p><code>scripts/ostadix_rebuild.O</code> pulls the latest commit on the machine that
+hosts the MCP and rebuilds only what changed. It runs
+<code>scripts/ostadix_rebuild.py</code> as the user unit <code>ostadix-rebuild.service</code>, so
+the MCP restart cannot end it. One fetch fixes the commit, whose pinned Rust
+channel is installed if missing. A fast build goes live first, then the
+sealed build of the same commit replaces it while that fast release is
+still selected. After each switch the mesh node gets a disposable loopback
+smoke, a probe of every peer that answered before, a restart and a liveness
+check. Any failure records the commit in <code>state/rejected-commits</code> and rolls
+the MCP and the node back; a rollback that fails, or that cannot keep the
+daily update from selecting the commit, stops later runs until someone
+looks. Runtime commands in <code>~/.local/bin</code> become links into
+<code>state/current</code>, so they follow every switch and rollback. The MCP is
+restarted and health-checked with the options the scheduled update&#39;s unit
+passes, so a host serving on another port needs no extra arguments.</p>
+</li>
 <li><p>The MCP updater&#39;s <code>update --incremental</code> builds in one long-lived checkout
 per profile, <code>state/incremental/PROFILE/checkout</code>, moved between commits
 with <code>git checkout</code>. Git rewrites only the files that differ, so Cargo
