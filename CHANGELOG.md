@@ -9,6 +9,12 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- The MCP updater no longer leaves a candidate checkout behind for every
+  update that is stopped from outside. Its cleanup only ran when the build
+  itself failed, so a systemd stop, a timeout or a reboot during a build left
+  the worktree in `state/staging`; one host had collected twelve. Each update
+  now removes them first, under the update lock, and rebuilds a release that
+  was left unverified instead of refusing it.
 - `O` no longer reads every byte of a launcher on every run to fingerprint it.
   Admission hashes each selected launcher with SHA-256 for the executable
   manifest, and every new process hashed it again. A static single-file
@@ -135,6 +141,20 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- The MCP updater's `update --incremental` builds in one long-lived checkout
+  per profile, `state/incremental/PROFILE/checkout`, moved between commits
+  with `git checkout`. Git rewrites only the files that differ, so Cargo
+  recompiles only the crates whose inputs changed. Each checkout feeds its own
+  cache, and the verified binaries are copied into a fresh release that still
+  runs the relocated HTTP and OAuth smokes. `--profile fast` drops link-time
+  optimization and enables incremental rustc in a release named
+  `COMMIT-fast`. Its receipt keeps `commit` equal to the release name and
+  records the built commit as `source_commit`, so older updaters and service
+  launchers still start it. `--expect-current` and `--keep-releases` support
+  the follow-up sealed build and release retention. No update builds or
+  selects a commit listed in `state/rejected-commits` unless
+  `--allow-rejected` names it, and `--wait-for-lock` waits for a running
+  update instead of failing.
 - `./install` (and `make install`) is the short installer entry point. It
   accepts the `minimal`, `runtime` and `full` profiles, `help`, and every
   existing `setup.sh` flag, and it follows symlinks and refuses to run without

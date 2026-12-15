@@ -229,6 +229,25 @@ class UpdaterTests(unittest.TestCase):
             assert os.environ["O_LANG_ROOT"] == str(root)
             assert "CARGO_TARGET_DIR" not in os.environ
             behavior = (root / "behavior").read_text()
+            if behavior == "interrupt" and "--build-runtime" in sys.argv:
+                # Stopped before the build recorded anything, like a killed Cargo.
+                sys.exit(25)
+            cache = os.environ.get("OSTADIX_MCP_BUILD_CACHE")
+            if "--build-runtime" in sys.argv and cache:
+                # Record what a Cargo freshness check would see: tracked files
+                # newer than the end of the previous build into this cache.
+                stamp = Path(cache) / "stamp"
+                since = stamp.stat().st_mtime_ns if stamp.exists() else -1
+                changed = sorted(str(path.relative_to(root)) for path in root.rglob("*")
+                                 if path.is_file() and ".git" not in path.relative_to(root).parts
+                                 and path.stat().st_mtime_ns > since)
+                builds = Path(cache) / "builds.json"
+                history = json.loads(builds.read_text()) if builds.exists() else []
+                history.append({"root": str(root), "changed": changed,
+                                "lto": os.environ.get("CARGO_PROFILE_RELEASE_LTO"),
+                                "incremental": os.environ.get("CARGO_PROFILE_RELEASE_INCREMENTAL")})
+                builds.write_text(json.dumps(history))
+                stamp.write_text("built")
             root_log = root / "verification-roots.json"
             roots = json.loads(root_log.read_text()) if root_log.exists() else []
             roots.append(str(root))
@@ -243,6 +262,10 @@ class UpdaterTests(unittest.TestCase):
                 (root / "README").write_text("changed tracked source")
             server = root / "mcp/ostadix_lang_mcp_server/target/release/ostadix-mcp"
             if "--build-runtime" in sys.argv:
+                runtime = root / "target/release/O"
+                runtime.parent.mkdir(parents=True, exist_ok=True)
+                runtime.write_text("#!/bin/sh\\nexit 0\\n")
+                runtime.chmod(0o755)
                 server.parent.mkdir(parents=True)
                 server.write_text("#!/usr/bin/env python3\\nimport json, os, sys\\nprint(json.dumps({'root': os.environ.get('O_LANG_ROOT'), 'token': os.environ.get('OSTADIX_MCP_TOKEN'), 'olang': os.environ.get('OLANG'), 'args': sys.argv[1:]}))\\n")
                 server.chmod(0o700)
@@ -445,6 +468,229 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(payload["token"], "fixture-token")
         self.assertIsNone(payload["olang"])
         self.assertEqual(payload["args"], ["--transport", "http"])
+
+    def builds(self, profile: str) -> list[dict]:
+        return json.loads((self.state / "incremental" / profile / "cache/builds.json").read_text())
+
+    def test_incremental_build_rewrites_only_files_changed_between_commits(self) -> None:
+        self.invoke("update", "--repo", str(self.repo), "--branch", "main", "--incremental")
+        checkout = self.state / "incremental/sealed/checkout"
+        self.assertEqual(self.selected(), self.first)
+        self.assertIn("README", self.builds("sealed")[0]["changed"])
+        readme = (checkout / "README").stat().st_mtime_ns
+        second = self.next_commit()
+        self.invoke("update", "--incremental")
+        self.assertEqual(self.selected(), second)
+        history = self.builds("sealed")
+        self.assertEqual([entry["changed"] for entry in history[1:]], [["version"]])
+        self.assertEqual({entry["root"] for entry in history}, {str(checkout)})
+        self.assertEqual((checkout / "README").stat().st_mtime_ns, readme)
+        release = self.state / "releases" / second
+        receipt = updater.validate_release(release)
+        self.assertEqual((receipt["profile"], receipt["incremental"]), ("sealed", True))
+        self.assertTrue(os.access(release / "target/release/O", os.X_OK))
+        self.assertTrue(os.access(release / updater.SERVER, os.X_OK))
+        self.assertEqual(json.loads((release / "verification-roots.json").read_text()), [str(release)])
+        self.assertEqual(list((self.state / "staging").iterdir()), [])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_fast_profile_names_its_release_and_owns_cargo_settings(self) -> None:
+        fast = f"{self.first}-fast"
+        with patch.dict(os.environ, {"CARGO_PROFILE_RELEASE_LTO": "fat", "CARGO_INCREMENTAL": "0"}):
+            out, _ = self.invoke("update", "--repo", str(self.repo), "--branch", "main",
+                                 "--incremental", "--profile", "fast")
+        self.assertEqual((json.loads(out)["current"], self.selected()), (fast, fast))
+        receipt = updater.validate_release(self.state / "releases" / fast)
+        self.assertEqual((receipt["profile"], receipt["source_commit"]), ("fast", self.first))
+        # Updaters and service launchers from before profiles accept a release
+        # whose receipt "commit" equals its directory name.
+        self.assertEqual(receipt["commit"], fast)
+        self.assertEqual((self.builds("fast")[0]["lto"], self.builds("fast")[0]["incremental"]), ("off", "true"))
+        out, _ = self.invoke("update", "--incremental", "--profile", "fast")
+        self.assertFalse(json.loads(out)["update_available"])
+        with patch.dict(os.environ, {"CARGO_PROFILE_RELEASE_LTO": "off"}):
+            self.invoke("update", "--incremental", "--commit", self.first, "--expect-current", fast)
+        self.assertEqual((self.selected(), self.selected("previous")), (self.first, fast))
+        self.assertIsNone(self.builds("sealed")[0]["lto"])
+        out, _ = self.invoke("check", "--profile", "fast")
+        self.assertEqual((json.loads(out)["release"], json.loads(out)["update_available"]), (fast, False))
+
+    def test_follow_up_build_is_skipped_once_another_release_is_selected(self) -> None:
+        self.invoke("update", "--repo", str(self.repo), "--branch", "main", "--incremental", "--profile", "fast")
+        second = self.next_commit()
+        self.invoke("update", "--incremental", "--profile", "fast")
+        with patch.object(updater, "build_candidate") as build:
+            out, _ = self.invoke("update", "--incremental", "--commit", self.first,
+                                 "--expect-current", f"{self.first}-fast")
+        result = json.loads(out)
+        self.assertEqual((result["superseded"], result["update_available"]), (True, False))
+        build.assert_not_called()
+        self.assertEqual(self.selected(), f"{second}-fast")
+
+    def test_staging_left_by_an_interrupted_update_is_swept_under_the_lock(self) -> None:
+        self.initial_update()
+        orphan = self.state / "staging" / f"{self.first}-interrupted"
+        updater.git(self.state / "repository.git", "worktree", "add", "--detach", str(orphan), self.first)
+        stray = self.state / "staging" / "not-a-worktree"
+        stray.mkdir()
+        second = self.next_commit()
+        out, err = self.invoke("update")
+        self.assertEqual(json.loads(out)["swept_staging"], [orphan.name])
+        self.assertFalse(orphan.exists())
+        self.assertTrue(stray.is_dir())
+        self.assertIn("not a managed worktree", err)
+        self.assertEqual(self.selected(), second)
+
+    def test_keep_releases_prunes_the_oldest_but_never_current_or_previous(self) -> None:
+        self.initial_update()
+        commits = [self.first]
+        for index in range(3):
+            (self.repo / "version").write_text(f"v{index}")
+            commits.append(self.commit(f"v{index}"))
+            self.invoke("update")
+        (self.repo / "version").write_text("last")
+        last = self.commit("last")
+        out, _ = self.invoke("update", "--keep-releases", "3")
+        self.assertEqual((self.selected(), self.selected("previous")), (last, commits[-1]))
+        remaining = sorted(path.name for path in (self.state / "releases").iterdir())
+        self.assertEqual(remaining, sorted([last, commits[-1], commits[-2]]))
+        self.assertEqual(sorted(json.loads(out)["pruned_releases"]), sorted(commits[:2]))
+        worktrees = updater.git(self.state / "repository.git", "worktree", "list", "--porcelain")
+        for name in commits[:2]:
+            self.assertNotIn(name, worktrees)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            updater.parse_args(["update", "--keep-releases", "1"])
+
+    def test_incremental_checkout_must_be_a_managed_worktree(self) -> None:
+        self.initial_update()
+        checkout = self.state / "incremental/sealed/checkout"
+        checkout.mkdir(parents=True)
+        (checkout / "stray").write_text("not a worktree")
+        self.next_commit()
+        _, err = self.invoke("update", "--incremental", success=False)
+        self.assertIn("not a worktree of the managed repository", err)
+        self.assertEqual(self.selected(), self.first)
+        self.assertEqual((checkout / "stray").read_text(), "not a worktree")
+
+    def test_failed_incremental_build_preserves_selection_and_keeps_log(self) -> None:
+        self.invoke("update", "--repo", str(self.repo), "--branch", "main", "--incremental")
+        failed = self.next_commit("fail")
+        _, err = self.invoke("update", "--incremental", success=False)
+        self.assertIn("incremental-build/HTTP smoke failed", err)
+        self.assertEqual(self.selected(), self.first)
+        self.assertFalse((self.state / "releases" / failed).exists())
+        self.assertEqual(list((self.state / "staging").iterdir()), [])
+        self.assertEqual(len(list((self.state / "logs").glob(f"{failed}-incremental-build-*.log"))), 1)
+
+    def test_unverified_release_left_by_an_interrupted_update_is_rebuilt(self) -> None:
+        self.initial_update()
+        second = self.next_commit()
+        self.invoke("check")
+        updater.git(self.state / "repository.git", "worktree", "add", "--detach",
+                    str(self.state / "releases" / second), second)
+        self.invoke("update")
+        self.assertEqual(self.selected(), second)
+        self.assertEqual(updater.validate_release(self.state / "releases" / second)["commit"], second)
+
+    def test_interrupted_build_leaves_every_later_change_visible_to_the_next_build(self) -> None:
+        self.invoke("update", "--repo", str(self.repo), "--branch", "main", "--incremental")
+        (self.repo / "alpha").write_text("changed by the interrupted commit")
+        (self.repo / "behavior").write_text("interrupt")
+        self.commit("interrupted")
+        self.invoke("update", "--incremental", success=False)
+        (self.repo / "beta").write_text("changed afterwards")
+        (self.repo / "behavior").write_text("success")
+        third = self.commit("third")
+        self.invoke("update", "--incremental")
+        self.assertEqual(self.selected(), third)
+        history = self.builds("sealed")
+        self.assertEqual(len(history), 2)
+        self.assertEqual(history[1]["changed"], ["alpha", "behavior", "beta"])
+
+    def test_stale_index_lock_in_the_incremental_checkout_is_recovered(self) -> None:
+        self.invoke("update", "--repo", str(self.repo), "--branch", "main", "--incremental")
+        checkout = self.state / "incremental/sealed/checkout"
+        lock = Path(updater.git(checkout, "rev-parse", "--git-path", "index.lock"))
+        lock = lock if lock.is_absolute() else checkout / lock
+        lock.write_text("left by a killed git checkout")
+        second = self.next_commit()
+        self.invoke("update", "--incremental")
+        self.assertEqual(self.selected(), second)
+        self.assertFalse(lock.exists())
+
+    def test_unverified_previous_release_is_never_deleted(self) -> None:
+        self.initial_update()
+        self.next_commit()
+        self.invoke("update")
+        first = self.state / "releases" / self.first
+        (first / updater.RECEIPT).write_text("{}")
+        _, err = self.invoke("update", "--commit", self.first, "--allow-rewind", success=False)
+        self.assertIn("release is not verified", err)
+        self.assertTrue((first / "README").is_file())
+
+    def test_pruning_problems_after_a_switch_are_reported_without_failing(self) -> None:
+        self.initial_update()
+        stray = self.state / "releases" / "unmanaged-directory"
+        stray.mkdir()
+        os.utime(stray, (0, 0))
+        second = self.next_commit()
+        out, err = self.invoke("update", "--keep-releases", "2")
+        self.assertEqual(self.selected(), second)
+        self.assertTrue(stray.is_dir())
+        self.assertIn("not a managed worktree", err)
+        third = self.next_commit_named("third")
+        with patch.object(updater, "prune_releases", side_effect=updater.UpdateError("disk trouble")):
+            out, _ = self.invoke("update", "--keep-releases", "2")
+        self.assertEqual((self.selected(), json.loads(out)["prune_error"]), (third, "disk trouble"))
+
+    def next_commit_named(self, label: str) -> str:
+        (self.repo / "version").write_text(label)
+        return self.commit(label)
+
+    def test_receipts_without_a_profile_remain_sealed_releases(self) -> None:
+        self.initial_update()
+        release = self.state / "releases" / self.first
+        receipt = json.loads((release / updater.RECEIPT).read_text())
+        for key in ("profile", "incremental", "source_commit"):
+            receipt.pop(key)
+        (release / updater.RECEIPT).write_text(json.dumps(receipt))
+        self.assertEqual(updater.validate_release(release)["commit"], self.first)
+        receipt["profile"] = "fast"
+        (release / updater.RECEIPT).write_text(json.dumps(receipt))
+        with self.assertRaises(updater.UpdateError):
+            updater.validate_release(release)
+
+    def test_rejected_commit_is_never_built_or_selected(self) -> None:
+        self.initial_update()
+        second = self.next_commit()
+        (self.state / updater.REJECTED).write_text(f"# rolled back by a rebuild\n{second}\n")
+        with patch.object(updater, "build_candidate") as build:
+            updated, _ = self.invoke("update", "--incremental", "--profile", "fast")
+            checked, _ = self.invoke("check")
+        for out in (updated, checked):
+            self.assertEqual((json.loads(out)["rejected"], json.loads(out)["update_available"]), (True, False))
+        build.assert_not_called()
+        self.assertEqual(self.selected(), self.first)
+        out, _ = self.invoke("update", "--allow-rejected", second)
+        self.assertEqual((json.loads(out)["current"], self.selected()), (second, second))
+        third = self.next_commit_named("third")
+        self.invoke("update")
+        self.assertEqual(self.selected(), third)
+
+    def test_wait_for_lock_waits_for_the_running_update(self) -> None:
+        self.initial_update()
+        command = [sys.executable, str(SCRIPT), "--state-dir", str(self.state), "--wait-for-lock", "check"]
+        with updater.update_lock(self.state):
+            waiting = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            time.sleep(2)
+            still_waiting = waiting.poll() is None
+            refused = subprocess.run(command[:4] + ["check"], capture_output=True, text=True)
+        out, err = waiting.communicate(timeout=120)
+        self.assertTrue(still_waiting, err)
+        self.assertEqual((refused.returncode, "another update" in refused.stderr), (1, True))
+        self.assertEqual(waiting.returncode, 0, err)
+        self.assertIn("waiting for another update or rollback", err)
+        self.assertFalse(json.loads(out)["update_available"])
 
 
 class HealthTests(unittest.TestCase):

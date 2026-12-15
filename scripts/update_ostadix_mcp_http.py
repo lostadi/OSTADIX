@@ -5,11 +5,16 @@ Examples (Python 3.10+, Git, and preinstalled compiler/runtime dependencies):
   python3 scripts/update_ostadix_mcp_http.py --state-dir ~/.local/state/ostadix-mcp-http update --repo https://github.com/lostadi/OSTADIX --branch master
   python3 scripts/update_ostadix_mcp_http.py check
   python3 scripts/update_ostadix_mcp_http.py update --restart systemd-user
+  python3 scripts/update_ostadix_mcp_http.py update --incremental --profile fast --keep-releases 4 --restart systemd-user
+  python3 scripts/update_ostadix_mcp_http.py update --incremental --commit C --expect-current C-fast --restart systemd-user
   python3 scripts/update_ostadix_mcp_http.py rollback --restart systemd-user
   python3 scripts/update_ostadix_mcp_http.py run -- --transport http --token-file /path/to/token
 
 Schedule the update command using cron, a systemd timer, or launchd. No scheduler
-is installed by this program. Without --restart, the current process continues
+is installed by this program. A commit listed in STATE/rejected-commits (one per
+line; scripts/ostadix_rebuild.py adds a commit whose mesh node checks failed) is
+never built or selected. --wait-for-lock waits for a running update or rollback
+instead of failing. Without --restart, the current process continues
 running its original release until restarted. Restarting ends in-memory MCP
 sessions, intent handles, and managed jobs; schedule restarts while idle.
 """
@@ -25,6 +30,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -37,11 +43,24 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 SERVER = Path("mcp/ostadix_lang_mcp_server/target/release/ostadix-mcp")
 RECEIPT = ".ostadix-mcp-release.json"
+REJECTED = "rejected-commits"
 SCHEMA = "ostadix.mcp-http-release/v1"
 DEFAULT_HEALTH_URL = "http://127.0.0.1:8787/healthz"
 RUNTIME_OVERRIDES = {
     "OLANG", "O_LANG_ROOT", "O_BACKENDS_DIR", "OSTADIX_O_INFO_BIN",
     "OSTADIX_O_CLI_BIN", "OSTADIX_OCTL_BIN",
+}
+# "sealed" is the repository's own release profile. "fast" keeps its
+# optimization level, panic, strip and overflow settings but drops link-time
+# optimization and turns on rustc incremental compilation, so a small change
+# recompiles in minutes. Releases of one commit are named by profile.
+PROFILES = {
+    "sealed": {"suffix": "", "cargo": {}},
+    "fast": {"suffix": "-fast", "cargo": {
+        "CARGO_PROFILE_RELEASE_LTO": "off",
+        "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "256",
+        "CARGO_PROFILE_RELEASE_INCREMENTAL": "true",
+    }},
 }
 
 
@@ -105,15 +124,27 @@ def validate_remote(value: str) -> str:
 
 
 @contextmanager
-def update_lock(state: Path):
+def update_lock(state: Path, wait: bool = False):
     if (state / "update.lock").is_symlink():
         raise UpdateError("update.lock must not be a symlink")
     with (state / "update.lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise UpdateError("another update or rollback is already running") from error
+            if not wait:
+                raise UpdateError("another update or rollback is already running") from error
+            print("ostadix-mcp update: waiting for another update or rollback to finish", file=sys.stderr, flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
         yield
+
+
+def rejected_commits(state: Path) -> set[str]:
+    """Commits whose node checks failed after a rebuild; no update selects them."""
+    path = state / REJECTED
+    if not path.is_file():
+        return set()
+    return {line.split()[0] for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")}
 
 
 def configure(state: Path, repo: str | None, branch: str | None) -> dict:
@@ -179,9 +210,25 @@ def release_at(state: Path, name: str) -> Path | None:
     return release
 
 
+def release_name(commit: str, profile: str) -> str:
+    return commit + PROFILES[profile]["suffix"]
+
+
+def release_source(receipt: dict) -> str:
+    """The Git commit a release was built from."""
+    return receipt.get("source_commit", receipt["commit"])
+
+
 def validate_release(release: Path) -> dict:
     receipt = json.loads((release / RECEIPT).read_text(encoding="utf-8"))
-    if (receipt.get("schema") != SCHEMA or receipt.get("commit") != release.name
+    # Receipts written before profiles existed describe sealed releases. The
+    # "commit" field always equals the release directory name, so updaters and
+    # service launchers that predate profiles still accept a "-fast" release;
+    # "source_commit" records the commit it was built from.
+    profile = receipt.get("profile", "sealed")
+    source = receipt.get("source_commit", receipt.get("commit"))
+    if (receipt.get("schema") != SCHEMA or profile not in PROFILES or not isinstance(source, str)
+            or receipt.get("commit") != release.name or release.name != release_name(source, profile)
             or not receipt.get("http_smoke_passed") or receipt.get("verified_root") != str(release)):
         raise UpdateError(f"release is not verified: {release}")
     if not (release / SERVER).is_file() or not os.access(release / SERVER, os.X_OK):
@@ -226,6 +273,13 @@ def health_url(value: str) -> str:
     except ValueError as error:
         raise argparse.ArgumentTypeError("health URL has an invalid port") from error
     return value
+
+
+def keep_count(value: str) -> int:
+    count = int(value)
+    if count != 0 and count < 2:
+        raise argparse.ArgumentTypeError("keep 0 (every release) or at least 2 (current and previous)")
+    return count
 
 
 def health_timeout(value: str) -> float:
@@ -298,8 +352,115 @@ def activate(state: Path, candidate: Path, restart: str, service_name: str | Non
         raise UpdateError(f"restart failed; release selection restored: {error}{recovery}") from error
 
 
-def build_candidate(state: Path, repository: Path, commit: str) -> Path:
-    release = state / "releases" / commit
+def installer_environment(profile: str | None, cache: Path | None = None) -> dict[str, str]:
+    environment = os.environ.copy()
+    # Keep builds and setup inside the selected checkout. Never inherit
+    # another checkout's root, target directory, or executable overrides.
+    clear_runtime_overrides(environment)
+    for key in list(environment):
+        if key.startswith("GIT_") or key == "CARGO_TARGET_DIR":
+            environment.pop(key)
+    if profile is not None:
+        # A named profile owns every release-profile override; inherited
+        # settings would silently change what "sealed" or "fast" means.
+        for key in list(environment):
+            if key.startswith("CARGO_PROFILE_RELEASE_") or key == "CARGO_INCREMENTAL":
+                environment.pop(key)
+        environment.update(PROFILES[profile]["cargo"])
+    if cache is not None:
+        environment["OSTADIX_MCP_BUILD_CACHE"] = str(cache)
+    return environment
+
+
+def run_installer(state: Path, root: Path, name: str, phase: str, options: list[str],
+                  environment: dict[str, str], logs: dict[str, str]) -> Path:
+    installer = root / "scripts/setup_ostadix_mcp_http.sh"
+    if not installer.is_file():
+        raise UpdateError("candidate has no portable MCP installer; publish the HTTP deployment changes first")
+    environment = dict(environment, O_LANG_ROOT=str(root), O_BACKENDS_DIR=str(root / "backends"))
+    log = state / "logs" / f"{name}-{phase}-{uuid.uuid4().hex}.log"
+    logs[phase] = str(log)
+    with log.open("x", encoding="utf-8") as output:
+        result = subprocess.run(["bash", str(installer), "--root", str(root), *options],
+                                cwd=root, env=environment, stdout=output,
+                                stderr=subprocess.STDOUT, check=False)
+    if result.returncode:
+        raise UpdateError(f"candidate {phase}/HTTP smoke failed ({result.returncode}); log: {log}")
+    return log
+
+
+def check_installed_tree(root: Path, commit: str, log: Path) -> None:
+    if not os.access(root / SERVER, os.X_OK):
+        raise UpdateError(f"installer succeeded without an executable MCP server; log: {log}")
+    if git(root, "rev-parse", "HEAD") != commit or git(root, "diff", "--name-only", "HEAD"):
+        raise UpdateError(f"installer changed tracked source files; log: {log}")
+
+
+def prepare_incremental_checkout(repository: Path, checkout: Path, commit: str) -> None:
+    """Move one long-lived worktree to commit, rewriting only the files that differ.
+
+    Git leaves files that are identical in the previous and the new commit
+    untouched, so their modification times stay older than Cargo's dependency
+    records and Cargo recompiles only crates whose inputs changed. Each checkout
+    feeds exactly one dedicated cache: Cargo's freshness check is only sound
+    while every artifact in that cache was compiled from this same tree, which
+    also keeps an interrupted build correct on the next run.
+    """
+    if checkout.is_symlink():
+        raise UpdateError("incremental checkout must not be a symlink")
+    if checkout.exists():
+        common = command(["git", "-C", str(checkout), "rev-parse", "--git-common-dir"], check=False)
+        common_path = Path(common.stdout.strip())
+        if not common_path.is_absolute():
+            common_path = checkout / common_path
+        if common.returncode or common_path.resolve() != repository.resolve():
+            raise UpdateError(f"incremental checkout is not a worktree of the managed repository: {checkout}; "
+                              "remove it to rebuild that profile from scratch")
+        try:
+            git(checkout, "checkout", "--quiet", "--detach", "--force", commit)
+        except UpdateError:
+            # A checkout stopped from outside can leave this worktree's
+            # index.lock behind. The caller holds update.lock, so no other
+            # updater is using the tree; remove the stale lock and retry once.
+            lock = Path(git(checkout, "rev-parse", "--git-path", "index.lock"))
+            (lock if lock.is_absolute() else checkout / lock).unlink(missing_ok=True)
+            git(checkout, "checkout", "--quiet", "--detach", "--force", commit)
+        git(checkout, "clean", "-ffdxq")
+    else:
+        git(repository, "worktree", "prune")
+        git(repository, "worktree", "add", "--detach", str(checkout), commit)
+    if git(checkout, "rev-parse", "HEAD") != commit or git(checkout, "status", "--porcelain", "--untracked-files=all"):
+        raise UpdateError(f"incremental checkout does not match candidate {commit}")
+
+
+def copy_built_executables(source: Path, destination: Path) -> list[str]:
+    """Copy the executables the installer placed in a build checkout into a release."""
+    copied: list[str] = []
+    for directory, only in ((Path("target/release"), None), (SERVER.parent, {SERVER.name})):
+        origin = source / directory
+        names = sorted(entry.name for entry in origin.iterdir()
+                       if entry.is_file() and not entry.is_symlink() and os.access(entry, os.X_OK)
+                       and (only is None or entry.name in only)) if origin.is_dir() else []
+        if not names:
+            raise UpdateError(f"incremental build left no executables in {origin}")
+        (destination / directory).mkdir(parents=True, exist_ok=True)
+        for name in names:
+            target = destination / directory / name
+            temporary = target.with_name(f".{name}.{uuid.uuid4().hex}")
+            try:
+                shutil.copyfile(origin / name, temporary)
+                os.chmod(temporary, 0o755)
+                os.replace(temporary, target)
+            finally:
+                temporary.unlink(missing_ok=True)
+            copied.append(str(directory / name))
+    return copied
+
+
+def build_candidate(state: Path, repository: Path, commit: str, profile: str = "sealed",
+                    incremental: bool = False) -> Path:
+    name = release_name(commit, profile)
+    release = state / "releases" / name
     for directory in ("releases", "staging", "logs"):
         path = state / directory
         if path.is_symlink():
@@ -308,43 +469,49 @@ def build_candidate(state: Path, repository: Path, commit: str) -> Path:
     if release.is_symlink():
         raise UpdateError("release directory must not be a symlink")
     if release.exists():
-        validate_release(release)
-        return release
-    staging = state / "staging" / f"{commit}-{uuid.uuid4().hex}"
+        try:
+            validate_release(release)
+            return release
+        except (UpdateError, OSError, ValueError, KeyError):
+            # An update stopped during relocated verification leaves a release
+            # that was never selectable; replace it with a fresh build.
+            if release in {release_at(state, "current"), release_at(state, "previous")}:
+                raise
+            command(["git", "-C", str(repository), "worktree", "remove", "--force", str(release)], check=False)
+            if release.exists():
+                raise UpdateError(f"unverified release is not a managed worktree: {release}")
+    logs: dict[str, str] = {}
+    build_checkout = None
+    if incremental:
+        build_root = state / "incremental" / profile
+        build_checkout, cache = build_root / "checkout", build_root / "cache"
+        for path in (state / "incremental", build_root, cache):
+            if path.is_symlink():
+                raise UpdateError(f"incremental build directory must not be a symlink: {path}")
+            path.mkdir(mode=0o700, exist_ok=True)
+        prepare_incremental_checkout(repository, build_checkout, commit)
+        log = run_installer(state, build_checkout, name, "incremental-build",
+                            ["--build-runtime", "--skip-smoke"], installer_environment(profile, cache), logs)
+        check_installed_tree(build_checkout, commit, log)
+    staging = state / "staging" / f"{name}-{uuid.uuid4().hex}"
     git(repository, "worktree", "add", "--detach", str(staging), commit)
     owned_path = staging
-    logs: dict[str, str] = {}
     try:
-        for phase, root, option in (("build", staging, "--build-runtime"),
-                                    ("relocated-verify", release, "--verify-only")):
-            if phase == "relocated-verify":
-                git(repository, "worktree", "move", str(staging), str(release))
-                owned_path = release
-            installer = root / "scripts/setup_ostadix_mcp_http.sh"
-            if not installer.is_file():
-                raise UpdateError("candidate has no portable MCP installer; publish the HTTP deployment changes first")
-            environment = os.environ.copy()
-            # Keep builds and setup inside the detached candidate. Never inherit
-            # another checkout's root, target directory, or executable overrides.
-            clear_runtime_overrides(environment)
-            for key in list(environment):
-                if key.startswith("GIT_") or key == "CARGO_TARGET_DIR":
-                    environment.pop(key)
-            environment["O_LANG_ROOT"] = str(root)
-            environment["O_BACKENDS_DIR"] = str(root / "backends")
-            log = state / "logs" / f"{commit}-{phase}-{uuid.uuid4().hex}.log"
-            logs[phase] = str(log)
-            with log.open("x", encoding="utf-8") as output:
-                result = subprocess.run(["bash", str(installer), "--root", str(root), option],
-                                        cwd=root, env=environment, stdout=output,
-                                        stderr=subprocess.STDOUT, check=False)
-            if result.returncode:
-                raise UpdateError(f"candidate {phase}/HTTP smoke failed ({result.returncode}); log: {log}")
-            if not os.access(root / SERVER, os.X_OK):
-                raise UpdateError(f"installer succeeded without an executable MCP server; log: {log}")
-            if git(root, "rev-parse", "HEAD") != commit or git(root, "diff", "--name-only", "HEAD"):
-                raise UpdateError(f"installer changed tracked source files; log: {log}")
-        receipt = {"schema": SCHEMA, "commit": commit,
+        if build_checkout is not None:
+            copy_built_executables(build_checkout, staging)
+        else:
+            # The original layout builds every release from its own checkout.
+            # A sealed profile keeps the caller's environment unchanged.
+            log = run_installer(state, staging, name, "build", ["--build-runtime"],
+                                installer_environment("fast" if profile == "fast" else None), logs)
+            check_installed_tree(staging, commit, log)
+        git(repository, "worktree", "move", str(staging), str(release))
+        owned_path = release
+        log = run_installer(state, release, name, "relocated-verify", ["--verify-only"],
+                            installer_environment(None), logs)
+        check_installed_tree(release, commit, log)
+        receipt = {"schema": SCHEMA, "commit": name, "source_commit": commit, "profile": profile,
+                   "incremental": build_checkout is not None,
                    "built_at": datetime.now(timezone.utc).isoformat(),
                    "http_smoke_passed": True, "verified_root": str(release), "logs": logs}
         write_json(release / RECEIPT, receipt)
@@ -359,24 +526,106 @@ def build_candidate(state: Path, repository: Path, commit: str) -> Path:
         raise
 
 
+def sweep_staging(state: Path, repository: Path) -> list[str]:
+    """Remove candidate worktrees left behind by interrupted updates.
+
+    A build stopped from outside (SIGTERM, a reboot) never reaches the cleanup
+    in build_candidate. Callers hold update.lock, so no other updater can own
+    anything in staging while this runs.
+    """
+    staging = state / "staging"
+    removed: list[str] = []
+    if staging.is_symlink() or not staging.is_dir():
+        return removed
+    for entry in sorted(staging.iterdir()):
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        result = command(["git", "-C", str(repository), "worktree", "remove", "--force", "--force", str(entry)],
+                         check=False)
+        if result.returncode:
+            print(f"left staging entry that is not a managed worktree: {entry}", file=sys.stderr)
+        else:
+            removed.append(entry.name)
+    git(repository, "worktree", "prune")
+    return removed
+
+
+def release_age(release: Path) -> float:
+    try:
+        return datetime.fromisoformat(validate_release(release)["built_at"]).timestamp()
+    except (UpdateError, OSError, ValueError, KeyError, TypeError):
+        return release.stat().st_mtime
+
+
+def prune_releases(state: Path, repository: Path, keep: int) -> list[str]:
+    """Keep current, previous and the newest releases up to keep; remove the rest with Git."""
+    releases = state / "releases"
+    if keep <= 0 or releases.is_symlink() or not releases.is_dir():
+        return []
+    kept = {release for release in (release_at(state, "current"), release_at(state, "previous")) if release}
+    entries = sorted((entry for entry in releases.iterdir() if entry.is_dir() and not entry.is_symlink()),
+                     key=release_age, reverse=True)
+    for entry in entries:
+        if len(kept) >= keep:
+            break
+        kept.add(entry)
+    removed: list[str] = []
+    for entry in entries:
+        if entry in kept:
+            continue
+        result = command(["git", "-C", str(repository), "worktree", "remove", "--force", str(entry)], check=False)
+        if result.returncode:
+            print(f"left release that is not a managed worktree: {entry}", file=sys.stderr)
+        else:
+            removed.append(entry.name)
+    git(repository, "worktree", "prune")
+    return removed
+
+
 def update(args: argparse.Namespace, state: Path) -> dict:
     config = configure(state, args.repo, args.branch)
     repository, commit = fetch_candidate(state, config, args.commit)
+    profile = args.profile
+    wanted = release_name(commit, profile)
     current = release_at(state, "current")
-    result = {"current": current.name if current else None, "candidate": commit,
-              "update_available": current is None or current.name != commit}
-    if args.action == "check" or not result["update_available"]:
+    current_commit = release_source(validate_release(current)) if current else None
+    # A fast build never replaces any release of the same commit; a sealed
+    # build replaces anything but the sealed release of that commit.
+    available = current is None or (current.name != wanted if profile == "sealed" else current_commit != commit)
+    result = {"current": current.name if current else None, "candidate": commit, "profile": profile,
+              "release": wanted, "update_available": available}
+    expected = getattr(args, "expect_current", None)
+    if expected is not None and (current.name if current else "") != expected:
+        # A background follow-up build is moot once anything else is selected.
+        result.update(update_available=False, superseded=True)
         return result
-    if current and not args.allow_rewind:
+    if commit in rejected_commits(state) and commit != getattr(args, "allow_rejected", None):
+        # A rebuild rolled this commit back after its mesh node checks failed;
+        # no update, scheduled or not, may select it again.
+        result.update(update_available=False, rejected=True)
+        return result
+    if args.action == "check" or not available:
+        return result
+    if current_commit and not args.allow_rewind:
         ancestry = command(["git", "-C", str(repository), "merge-base", "--is-ancestor",
-                            current.name, commit], check=False)
+                            current_commit, commit], check=False)
         if ancestry.returncode:
             raise UpdateError("candidate rewinds/diverges from current release; use rollback or explicit --allow-rewind")
-    candidate = build_candidate(state, repository, commit)
+    swept = sweep_staging(state, repository)
+    if swept:
+        result["swept_staging"] = swept
+    candidate = build_candidate(state, repository, commit, profile, args.incremental)
     activate(state, candidate, args.restart, args.service_name, args.health_url, args.health_timeout)
-    result["current"] = commit
+    result["current"] = candidate.name
     result["restart"] = args.restart
     result["process_restart_required"] = args.restart == "none"
+    if args.keep_releases:
+        # The switch has already happened; a pruning problem must not turn a
+        # successful update into a reported failure.
+        try:
+            result["pruned_releases"] = prune_releases(state, repository, args.keep_releases)
+        except (UpdateError, OSError, ValueError) as error:
+            result["prune_error"] = str(error)
     return result
 
 
@@ -384,14 +633,26 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     default_state = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "ostadix-mcp-http"
     parser.add_argument("--state-dir", type=Path, default=default_state)
+    parser.add_argument("--wait-for-lock", action="store_true",
+                        help="wait for a running update or rollback to finish instead of failing")
     actions = parser.add_subparsers(dest="action", required=True)
     for action in ("check", "update"):
         sub = actions.add_parser(action, help="fetch branch and report" if action == "check" else "build, smoke, then atomically select a release")
         sub.add_argument("--repo", help="Git remote URL (required on first use)")
         sub.add_argument("--branch", help="exact branch (required on first use)")
         sub.add_argument("--commit", help="optional commit ID within the branch history")
+        sub.add_argument("--allow-rejected", metavar="COMMIT",
+                         help="build and select this commit even though rejected-commits lists it")
+        sub.add_argument("--profile", choices=sorted(PROFILES), default="sealed",
+                         help="sealed: the repository's release profile (default); fast: no LTO, incremental rustc")
         if action == "update":
             sub.add_argument("--allow-rewind", action="store_true")
+            sub.add_argument("--incremental", action="store_true",
+                             help="build in a long-lived per-profile checkout so Cargo recompiles only what changed")
+            sub.add_argument("--expect-current", metavar="RELEASE",
+                             help="do nothing unless this release is selected (for background follow-up builds)")
+            sub.add_argument("--keep-releases", type=keep_count, default=0, metavar="N",
+                             help="after a switch, keep current, previous and the newest releases up to N (0 keeps all)")
             add_restart_arguments(sub)
     add_restart_arguments(actions.add_parser("rollback", help="swap current and previous verified releases"))
     actions.add_parser("status", help="show selected releases without network access")
@@ -416,10 +677,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.action in {"update", "check"}:
             state.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with update_lock(state):
+            with update_lock(state, args.wait_for_lock):
                 result = update(args, state)
         elif args.action == "rollback":
-            with update_lock(state):
+            with update_lock(state, args.wait_for_lock):
                 previous = release_at(state, "previous")
                 if previous is None:
                     raise UpdateError("no previous verified release is available")

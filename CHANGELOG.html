@@ -6,6 +6,12 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>The MCP updater no longer leaves a candidate checkout behind for every
+update that is stopped from outside. Its cleanup only ran when the build
+itself failed, so a systemd stop, a timeout or a reboot during a build left
+the worktree in <code>state/staging</code>; one host had collected twelve. Each update
+now removes them first, under the update lock, and rebuilds a release that
+was left unverified instead of refusing it.</li>
 <li><code>O</code> no longer reads every byte of a launcher on every run to fingerprint it.
 Admission hashes each selected launcher with SHA-256 for the executable
 manifest, and every new process hashed it again. A static single-file
@@ -132,6 +138,21 @@ retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p>The MCP updater&#39;s <code>update --incremental</code> builds in one long-lived checkout
+per profile, <code>state/incremental/PROFILE/checkout</code>, moved between commits
+with <code>git checkout</code>. Git rewrites only the files that differ, so Cargo
+recompiles only the crates whose inputs changed. Each checkout feeds its own
+cache, and the verified binaries are copied into a fresh release that still
+runs the relocated HTTP and OAuth smokes. <code>--profile fast</code> drops link-time
+optimization and enables incremental rustc in a release named
+<code>COMMIT-fast</code>. Its receipt keeps <code>commit</code> equal to the release name and
+records the built commit as <code>source_commit</code>, so older updaters and service
+launchers still start it. <code>--expect-current</code> and <code>--keep-releases</code> support
+the follow-up sealed build and release retention. No update builds or
+selects a commit listed in <code>state/rejected-commits</code> unless
+<code>--allow-rejected</code> names it, and <code>--wait-for-lock</code> waits for a running
+update instead of failing.</p>
+</li>
 <li><p><code>./install</code> (and <code>make install</code>) is the short installer entry point. It
 accepts the <code>minimal</code>, <code>runtime</code> and <code>full</code> profiles, <code>help</code>, and every
 existing <code>setup.sh</code> flag, and it follows symlinks and refuses to run without

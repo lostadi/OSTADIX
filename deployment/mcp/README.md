@@ -472,6 +472,44 @@ when their configuration changes:
 git -C "$MCP_BASE/controller" pull --ff-only
 ```
 
+### Incremental builds and the one-command rebuild
+
+`update --incremental` builds in one long-lived checkout per build profile,
+`state/incremental/PROFILE/checkout`, instead of a new checkout per commit.
+Moving that checkout to the next commit with `git checkout` rewrites only the
+files that differ between the two commits. Unchanged files keep their older
+modification times, so Cargo recompiles only the crates whose inputs changed,
+plus their dependents. The first incremental build of each profile is a full
+build.
+
+Each checkout feeds exactly one cache, `state/incremental/PROFILE/cache`.
+Incremental builds ignore `OSTADIX_MCP_BUILD_CACHE`, because Cargo's freshness
+check is only sound while every artifact in a cache came from the same tree;
+for the same reason an interrupted build is still correct on the next run. The
+built binaries are copied into a fresh release checkout, which runs the
+relocated HTTP and OAuth smokes before it can be selected.
+
+`--profile fast` keeps the release profile's optimization level, panic, strip
+and overflow settings, but turns off link-time optimization, uses 256 codegen
+units and enables incremental rustc. Its release is named `COMMIT-fast`. The
+default `--profile sealed` is the repository's release profile. A fast build
+never replaces a release of the same commit, while a sealed build replaces the
+fast release of its commit. `--expect-current RELEASE` makes an update do
+nothing unless that release is still selected. `--keep-releases N` keeps the
+current, the previous and the newest releases up to N after a switch, removing
+the rest with `git worktree remove`; 0, the default, keeps every release. Each
+update also removes candidate checkouts that an interrupted update left in
+`staging`, and rebuilds a release that was left unverified. No update builds or
+selects a commit listed in `state/rejected-commits` unless it names that commit
+with `--allow-rejected`, and `--wait-for-lock` waits for a running update or
+rollback instead of failing.
+
+A fast release's receipt records its directory name as `commit` and the commit
+it was built from as `source_commit`, so service launchers and validators from
+before this change still start it. An updater from before this change cannot
+run `update` while a fast release is selected; the daily update uses the
+selected release's own updater, which can.
+
 ### Linux: systemd user service and daily updates
 
 Create the token and initial release first. Copy the three unit templates,
