@@ -169,6 +169,13 @@ Package SemVer is only one of the independent coordinates documented in
   and a unit beyond them is refused instead of written. Imported native
   modules are unchanged; see
   [serialized O-core MIR](docs/OCORE.md#serialized-o-core-mir).
+- `ocorec --native-route mir` compiles a verified pure-integer NativeIR module
+  by lowering it to an `ocore-mir-v1` document, which the O-core MIR backend
+  then emits for the module's own ISA. `--native-route-receipt` binds the
+  input, module, document, assembly and object by SHA-256. The earlier emitter
+  stays the default and its output is unchanged. A module outside the admitted
+  subset is refused, with no fallback. The route is not qualified; see
+  [the NativeIR to MIR route](docs/OCORE.md#nativeir-to-mir-route-m1-opt-in).
 - An experimental configured-assembly machine-unit route preserves selected
   source/configuration and rejects unsupported RV64 bodies or profiles. It is
   not a linked runtime artifact; see

@@ -168,6 +168,14 @@ and a unit beyond them is refused instead of written. Imported native
 modules are unchanged; see
 <a href="docs/OCORE.md#serialized-o-core-mir">serialized O-core MIR</a>.</p>
 </li>
+<li><p><code>ocorec --native-route mir</code> compiles a verified pure-integer NativeIR module
+by lowering it to an <code>ocore-mir-v1</code> document, which the O-core MIR backend
+then emits for the module&#39;s own ISA. <code>--native-route-receipt</code> binds the
+input, module, document, assembly and object by SHA-256. The earlier emitter
+stays the default and its output is unchanged. A module outside the admitted
+subset is refused, with no fallback. The route is not qualified; see
+<a href="docs/OCORE.md#nativeir-to-mir-route-m1-opt-in">the NativeIR to MIR route</a>.</p>
+</li>
 <li><p>An experimental configured-assembly machine-unit route preserves selected
 source/configuration and rejects unsupported RV64 bodies or profiles. It is
 not a linked runtime artifact; see
