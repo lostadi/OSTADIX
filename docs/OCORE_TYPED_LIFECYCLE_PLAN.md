@@ -221,7 +221,8 @@ tails. A final size correction shares the identical type/rights/object-ID tail
 of two capability validators. Their distinct owner lookups and live-slot checks
 still run first. The final image ends at the unchanged `0x380000` limit, with
 behavior checked by fresh Modes 0, 13, 19 and 24. Authority predicates, fail-stop
-paths and publication order remain unchanged.
+paths and publication order remain unchanged. That limit has since become the
+4 MiB bootstrap mapping ceiling, `0x00400000`, for every probe mode.
 
 The finite model distinguishes a provisioned namespace frontend from bound
 authority. After withdraw, restore, then withdraw before binding, the baseline

@@ -309,13 +309,28 @@ def _end_limit_assignments() -> list[tuple[int, int, str]]:
     return found
 
 
+def _emulates_elf_x86_64(linker: str) -> bool:
+    """Whether the linker can write an x86-64 ELF at all: a GNU ld built for
+    another architecture cannot, so the limit's verdict is not its to give."""
+    with tempfile.TemporaryDirectory(prefix="ocore-ld-probe-") as temporary:
+        directory = Path(temporary)
+        (directory / "empty.bin").write_bytes(b"")
+        result = subprocess.run(
+            [linker, "-m", "elf_x86_64", "-b", "binary", "empty.bin", "-o", "out.elf"],
+            cwd=directory,
+            capture_output=True,
+            check=False,
+        )
+        return result.returncode == 0
+
+
 def _linkers() -> list[str]:
     names = []
     for candidate in (os.environ.get("OCORE_LLD"), "ld.lld", "rust-lld", "ld"):
         if not candidate:
             continue
         resolved = shutil.which(candidate)
-        if resolved and resolved not in names:
+        if resolved and resolved not in names and _emulates_elf_x86_64(resolved):
             names.append(resolved)
     return names
 
