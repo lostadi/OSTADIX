@@ -1,0 +1,617 @@
+% !TeX program = xelatex
+% Standalone. Compile twice with XeLaTeX. No shell escape, external images or local evidence files.
+% Requirements: TeX Live 2025 (XeTeX, LaTeX extra, PGF, TeX Gyre), Lato and DejaVu Sans Mono fonts.
+% Reproducible time metadata: SOURCE_DATE_EPOCH=1797292800 FORCE_SOURCE_DATE=1
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,left=22mm,right=22mm,top=23mm,bottom=22mm,headheight=22pt,headsep=18pt,footskip=30pt]{geometry}
+\usepackage{fontspec}
+\setmainfont{TeX Gyre Pagella}[Ligatures=TeX]
+\setsansfont{Lato}[BoldFont=Lato Bold,Ligatures=TeX]
+\newfontfamily\display{Lato Heavy}
+\setmonofont{DejaVu Sans Mono}[Scale=0.82,Ligatures=NoCommon]
+\usepackage[table]{xcolor}
+\usepackage{array,tabularx,booktabs,fancyhdr,enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc}
+\usepackage{tcolorbox,fvextra,xurl,hyperref}
+\definecolor{ink}{HTML}{142C3A}
+\definecolor{night}{HTML}{102939}
+\definecolor{sea}{HTML}{006A67}
+\definecolor{aqua}{HTML}{63E1C3}
+\definecolor{orange}{HTML}{B64B24}
+\definecolor{warm}{HTML}{FFBA86}
+\definecolor{mist}{HTML}{EDF5F4}
+\definecolor{ash}{HTML}{465E69}
+\definecolor{rulec}{HTML}{C1D4D6}
+\definecolor{paper}{HTML}{F3F6F7}
+\hypersetup{pdftitle={Tuning Linux and OSTADIX for the Intel Core Ultra 5 226V},
+ pdfsubject={Kernel configuration, compiler targeting, thermal control and measured results},
+ pdfauthor={OSTADIX},colorlinks=true,linkcolor=sea,urlcolor=sea,bookmarksnumbered=false}
+\pagestyle{fancy}\fancyhf{}
+\newcommand{\labeltype}{\sffamily\bfseries\fontsize{8.5}{11}\selectfont}
+\fancyhead[L]{\labeltype\color{sea}OSTADIX\quad\textcolor{rulec}{/}\quad\textcolor{ash}{ENGINEERING GUIDE}}
+\fancyhead[R]{\labeltype\color{ash}HP OMNIBOOK X FLIP 14}
+\fancyfoot[L]{\labeltype\color{ash}INTEL CORE ULTRA 5 226V\quad\textcolor{rulec}{/}\quad DECEMBER 2026}
+\fancyfoot[R]{\sffamily\bfseries\color{sea}\ifnum\value{page}<10 0\fi\thepage}
+\renewcommand{\headrulewidth}{0.45pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulec}\leaders\hrule height \headrulewidth\hfill}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5.8pt}
+\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.23}
+\setlist[enumerate]{leftmargin=18pt,itemsep=4pt,topsep=3pt,parsep=0pt,label=\textcolor{sea}{\sffamily\bfseries\arabic*.}}
+\setlist[itemize]{leftmargin=14pt,itemsep=3pt,topsep=4pt,parsep=0pt,label=\textcolor{sea}{\small\textbullet}}
+\setlength{\emergencystretch}{1.5em}
+\raggedbottom
+\newcommand{\id}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\heading}[4]{\clearpage\pdfbookmark[1]{#3}{#2}%
+ {\labeltype\color{orange}#1\par}\vspace{0.5mm}%
+ {\display\fontsize{25}{28}\selectfont\color{ink}\raggedright #3\par}\vspace{1.2mm}%
+ {\sffamily\fontsize{12.5}{16.3}\selectfont\color{ash}\raggedright #4\par}\vspace{2mm}}
+\newcommand{\sub}[1]{\par\vspace{2.2mm}{\display\fontsize{14.4}{17}\selectfont\color{sea}\raggedright #1\par}\nopagebreak}
+\newcommand{\smallcap}[1]{{\sffamily\fontsize{9.3}{12}\selectfont\color{ash}\raggedright #1\par}}
+\newcommand{\evidence}[1]{\par\vfill\vspace{4pt}{\color{rulec}\hrule height .6pt}\vspace{4pt}%
+ {\setlength{\parskip}{0pt}\sffamily\fontsize{9}{11.6}\selectfont\color{ash}\raggedright\textbf{\textcolor{sea}{RECORDS}}\enspace #1\par}}
+\newcommand{\insight}[2]{\begin{tcolorbox}[colback=mist,colframe=sea,boxrule=0pt,leftrule=2pt,arc=0pt,before skip=7pt,after skip=5pt,top=5pt,bottom=5pt,left=8pt,right=8pt]%
+ \sffamily\fontsize{10.7}{14.2}\selectfont\color{ink}\raggedright \textbf{\textcolor{sea}{#1}}\enspace #2\end{tcolorbox}}
+\newenvironment{shell}{\VerbatimEnvironment\begin{tcolorbox}[colback=paper,colframe=rulec,boxrule=.35pt,arc=1.5pt,before skip=5pt,after skip=6pt,top=5pt,bottom=5pt,left=7pt,right=7pt]
+ \begin{Verbatim}[fontsize=\small,formatcom=\color{ink},breaklines=false]}{\end{Verbatim}\end{tcolorbox}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\tabstyle}{\sffamily\fontsize{10.3}{13.3}\selectfont\color{ink}\arrayrulecolor{rulec}}
+\newcommand{\thd}[1]{\textbf{\color{sea}#1}}
+\newcommand{\tocrow}[3]{\hyperlink{#1.1}{\textbf{#2}} & #3\\[2.6pt]}
+\newcommand{\degc}{\,°C}
+\begin{document}
+\color{ink}
+\begin{titlepage}
+\thispagestyle{empty}
+\pdfbookmark[0]{Tuning Linux and OSTADIX}{cover}
+\begin{tikzpicture}[remember picture,overlay,x=1mm,y=1mm]
+ \begin{scope}[shift={(current page.south west)}]
+ \fill[night] (0,0) rectangle (210,297);
+ \fill[aqua] (22,267) rectangle (29,274);
+ \node[anchor=west,font=\display\fontsize{14}{16}\selectfont,text=white] at (32,270.5) {OSTADIX};
+ \node[anchor=east,font=\labeltype,text=aqua] at (189,270.5) {ENGINEERING GUIDE\quad / \quad 01};
+ \draw[white!28!night,line width=.5pt] (22,260)--(188,260);
+ \node[anchor=north west,inner sep=0pt,text=white,align=left,font=\display\fontsize{37}{41}\selectfont] at (22,244) {Tuning Linux\\and OSTADIX};
+ \node[anchor=north west,inner sep=0pt,text=aqua,font=\sffamily\fontsize{21}{26}\selectfont] at (22,209) {for the Intel Core Ultra 5 226V};
+ \node[anchor=north west,inner sep=0pt,text=white!87!night,text width=151mm,align=left,font=\sffamily\fontsize{13}{18}\selectfont] at (22,187) {How an eight-core laptop shaped the kernel build, the handling of parallel work, and the tests used to measure the results.};
+ \foreach \n in {0,...,7} {
+   \pgfmathsetmacro{\xx}{31+20.95*\n}
+   \ifnum\n<4\def\cc{aqua}\else\def\cc{warm}\fi
+   \fill[\cc!12!night] (\xx-8.3,111) rectangle (\xx+8.3,133);
+   \draw[\cc,line width=.7pt] (\xx-8.3,111) rectangle (\xx+8.3,133);
+   \foreach \s in {-5,-2.5,0,2.5,5} {
+     \draw[\cc!62!night,line width=.6pt] (\xx+\s,133)--++(0,2.4);
+   }
+   \node[font=\display\fontsize{18}{20}\selectfont,text=\cc] at (\xx,122) {0\n};
+   \draw[\cc!75!night, line width=.7pt] (\xx,111)--(\xx,103)--(104.325+3.65*\n-12.775,82)--(104.325+3.65*\n-12.775,76);
+   \fill[\cc] (104.325+3.65*\n-14.175,72.6) rectangle ++(2.8,2.8);
+ }
+ \node[anchor=west,text=aqua,font=\labeltype,inner sep=0pt] at (22.7,144) {4 PERFORMANCE CORES};
+ \node[anchor=west,text=warm,font=\labeltype,inner sep=0pt] at (106.5,144) {4 EFFICIENCY CORES};
+ \node[text=white!80!night,font=\labeltype] at (104.3,64.5) {8 CPU BITS IN ONE 64-BIT WORD};
+ \draw[white!28!night] (22,39)--(188,39);
+ \node[anchor=west,text=white,font=\sffamily\bfseries\small,inner sep=0pt] at (22,29) {HP OmniBook X Flip 14\quad / \quad x86-64};
+ \node[anchor=east,text=white,font=\sffamily\small,inner sep=0pt] at (188,29) {15 December 2026};
+ \node[anchor=west,text=aqua,font=\ttfamily\small,inner sep=0pt] at (22,20.8) {7.0.14-38-ostadix-native};
+ \end{scope}
+\end{tikzpicture}
+\null
+\end{titlepage}
+\setcounter{page}{2}
+\heading{01\quad ORIENTATION}{map}{What changed on this laptop?}{The system ran Ubuntu 26.04.1 LTS with a custom Linux kernel. A separate set of experiments changed the programs running above it.}
+The most concrete kernel change fits in eight bytes. Linux can track the eight logical CPUs in one machine word. The biggest measured time saving came from a different change. The OSTADIX graph solver stopped checking thousands of constraints whose inputs had stayed the same.
+
+\sub{Choose the part you want to reproduce}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{40mm}Y@{}}
+\toprule
+\tocrow{codegen}{03\enspace CPU targeting}{Read the compiler flags and compare two assembly listings.}
+\tocrow{masks}{04\enspace CPU masks}{Work through the size calculation and check the actual symbols.}
+\tocrow{config}{05--07\enspace Kernel}{Recreate the configuration, build packages and check the booted image.}
+\tocrow{tools}{08--09\enspace User space}{Build the Rust and C17 tools and audit the 32 Ubuntu source packages.}
+\tocrow{heat}{10--11\enspace Scheduling}{Follow the temperature feedback, worker queues and cancellation paths.}
+\tocrow{solver}{12--13\enspace Algorithms}{Reproduce the solver and compiler experiments from the archived source.}
+\tocrow{measure}{14\enspace Measurements}{Read the timing ranges and design a separate kernel comparison.}
+\tocrow{save}{15--16\enspace Recovery}{Preserve the work before a reflash and locate the original evidence.}
+\bottomrule
+\end{tabularx}}
+
+\sub{Read the build history in order}
+\textbf{20 October 2026.} The build used Ubuntu source package \id{linux} version \id{7.0.0-38.38}, based on Linux 7.0.14. It produced a kernel and modules for the Core Ultra 5 226V. The OSTADIX tools and selected Ubuntu packages had independent builds.
+
+\textbf{22 October.} The component comparisons ran under \id{7.0.0-38-generic}. Installation of the custom kernel, headers and ZFS modules came later that day.
+
+\textbf{2 November.} A new supervisor checked that every worker thread had actually stopped during cooling. An archive preserved the historical OSTADIX sources and tests.
+
+\textbf{15 December.} The running kernel's GNU build ID matched the retained Linux binary. The inspected project revision, \id{56606ca3}, still used full graph scans and an eight-worker cap. Use the archived code for the experiments on pages 10--13.
+\insight{How to use the commands}{Use a dedicated Bash session with \id{set -euo pipefail}. Start at the project root unless specified. Set \id{BUILD_ROOT} to a new private scratch directory outside the checkout. The historical archive and build records under \id{target/} are separate from a fresh clone.}
+\evidence{The build inventory, installation receipt and source snapshots are indexed on page 16. Dates refer to the recorded work. The diagrams describe software behavior and CPU numbering.}
+
+\heading{02\quad LINUX}{codegen}{How the compiler targeted the CPU}{One kernel option selected the processor detected by the build machine. The change is visible in both the saved commands and the compiled scheduler.}
+Ubuntu targeted generic x86-64 processors. Setting \id{CONFIG_X86_NATIVE_CPU=y} changed the x86 makefile's choices for C and Rust. The kernel still applies its own calling convention and register restrictions.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}lYY@{}}
+\toprule\thd{Compiler} & \thd{Generic choice} & \thd{Selected for this build}\\\midrule
+GCC & \id{-march=x86-64 -mtune=generic} & \id{-march=native}\\
+Rust & \id{-Ctarget-cpu=x86-64} plus generic tuning & \id{-Ctarget-cpu=native}\\\bottomrule
+\end{tabularx}}
+GCC 15.2 reported \id{arrowlake-s} for both architecture and tuning. The Rust 1.97.1 user-space toolchain reported \id{lunarlake}. These names describe the same host in each compiler's terminology. The processor model was the Intel Core Ultra 5 226V.
+\begin{shell}
+lscpu | grep -E 'Model name|Thread.s. per core|NUMA node.s.'
+gcc -march=native -Q --help=target | grep -E ' -m(arch|tune)='
+rustc --print target-cpus | grep -E '^ +native '
+\end{shell}
+
+\sub{Try a small experiment}
+In a scratch directory, produce two assembly files from the same C expression. Hold the optimization level constant so the only change is the architecture flag.
+\begin{shell}
+printf '%s\n' 'unsigned long mask(unsigned long i) {
+  return 1UL << (i & 63);
+}' > mask.c
+for cpu in x86-64 native; do
+  gcc -O2 -march="$cpu" -S mask.c -o "$cpu.s"
+  grep -E 'mov|sal|shl|ret' "$cpu.s"
+done
+\end{shell}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}YY@{}}
+\toprule\thd{Generic output on this host} & \thd{Native output on this host}\\\midrule
+\texttt{movl \%edi, \%ecx}\newline\texttt{movl \$1, \%eax}\newline\texttt{salq \%cl, \%rax} &
+\texttt{movl \$1, \%eax}\newline\texttt{shlx \%rdi, \%rax, \%rax}\\\bottomrule
+\end{tabularx}}
+The BMI2 instruction \id{shlx} accepts the shift count directly from a general-purpose register. The generic sequence first copies it into the register containing \id{cl}. The saved kernel also uses \id{shlx} in \id{sched_core_lock}. The shorter sequence alone cannot predict elapsed time.
+\insight{Kernel constraints still apply}{The saved C command disables ordinary SSE, MMX and AVX use. Rust disables SSE and AVX families as well. A CPU feature reported by GCC need not appear in general kernel code.}
+\evidence{Linux \id{arch/x86/Makefile}, \id{arch/x86/Kconfig.cpu}, the saved scheduler and Rust commands on page 6, and the \href{https://gcc.gnu.org/onlinedocs/gcc-15.2.0/gcc/x86-Options.html}{GCC x86 options} and \href{https://doc.rust-lang.org/rustc/codegen-options/index.html\#target-cpu}{Rust code generation options}.}
+
+\heading{02\quad LINUX}{masks}{Eight CPUs in one word}{A CPU mask is a set of logical processors. Bit 0 represents CPU 0, bit 1 represents CPU 1, and so on. Its size affects how Linux searches and copies the set.}
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\node[anchor=west,inner sep=0,text=ink,font=\labeltype] at (0,41) {GENERIC LIMIT\quad / \quad 8,192 BITS};
+\node[anchor=east,inner sep=0,text=ash] at (162,41) {128 words};
+\foreach \i in {0,...,31} {\foreach \j in {0,...,3} {
+\fill[rulec] (5.07*\i,34-4*\j) rectangle ++(4.47,3.25);}}
+\fill[sea] (0,34) rectangle ++(4.47,3.25);
+\node[anchor=west,inner sep=0,text=ink,font=\labeltype] at (0,15) {LOCAL LIMIT\quad / \quad 8 ACTIVE BIT POSITIONS};
+\node[anchor=east,inner sep=0,text=ash] at (162,15) {1 word, expanded below};
+\foreach \i in {0,...,63} {\fill[paper,draw=rulec,line width=.25pt] (2.535*\i,3) rectangle ++(2.2,7);}
+\foreach \i in {0,...,7} {\fill[sea] (2.535*\i,3) rectangle ++(2.2,7);}
+\end{tikzpicture}
+\end{center}
+\smallcap{Each upper cell represents a 64-bit word. Each lower cell represents one bit. The first eight positions are enough for this laptop's four performance cores and four efficiency cores.}
+
+\sub{Calculate the storage}
+For a fixed Linux \id{cpumask_t} on this x86-64 build, round the configured CPU limit up to a whole number of 64-bit words. Each word takes eight bytes.
+\begin{center}
+{\display\fontsize{15}{19}\selectfont\color{sea}8,192 bits → 1,024 bytes\quad\textcolor{ash}{/}\quad 8 bits → 8 bytes}
+\end{center}
+This is a 128-fold reduction for a fixed mask. Linux can already allocate some variable masks according to the range of possible CPU IDs. The 128-fold figure applies only to the fixed type. It says nothing about total kernel memory or overall speed.
+
+\sub{Why the smaller limit changes the code}
+With \id{NR_CPUS} at or below the machine word size, the kernel can select constant-size bitmap operations. The compiler can then use a single-word search for a candidate CPU. Disabling \id{MAXSMP} also allowed inline variable masks here. The resulting configuration limits Linux to eight logical processors and up to two NUMA memory nodes. This laptop exposed one node.
+
+\sub{Inspect the retained binary}
+\begin{shell}
+v=target/native-host/kernel/build/vmlinux
+nm -S "$v" | grep -E ' (__cpu_online_mask|__cpu_possible_mask)$'
+cat /sys/bus/event_source/devices/cpu_{core,atom}/cpus
+\end{shell}
+The size field was \id{0000000000000008} for both symbols. The CPU lists were \id{0-3} and \id{4-7} respectively. On another machine, inspect the topology before choosing limits or pinning a workload.
+\evidence{Linux \id{include/linux/cpumask_types.h}, \id{include/linux/cpumask.h}, \id{include/linux/nodemask_types.h} and \id{arch/x86/Kconfig}. The 8-byte symbol sizes were read from the linked kernel.}
+
+
+\heading{02\quad LINUX}{config}{Recreate the configuration}{Start from the matching Ubuntu configuration. Use a new output directory so the working kernel stays intact.}
+
+\sub{1\quad Match the source and the build tools}
+The builder checked Ubuntu source hashes against authenticated APT indexes. The historical pair was \id{linux=7.0.0-38.38} with \id{7.0.0-38-generic}. For a new release, choose maintained matching inputs, assign a new suffix and review the differences.
+
+On the target CPU, prepare GNU make and awk, flex, bison, OpenSSL, ELF and libdw headers, \id{pahole}, Zstd and Debian packaging tools. This build used GCC 15.2, ld 2.46, \id{bindgen} 0.72.1, libclang and Ubuntu Rust 1.93.1 with matching library sources. Keep Ubuntu's certificate inputs.
+
+\sub{2\quad Apply the choices in an isolated build tree}
+The saved seed already enables native code and Zstd. For fresh inputs, adapt the source, seed and tool paths. Set \id{BUILD_ROOT} to a private absolute path outside the checkout. Allow more than the original 23 GiB build size for sources, logs and packages.
+\begin{shell}
+set -eu
+base="$PWD/target/native-host"
+k="$base/kernel"
+src="$k/linux-7.0.0"
+seed="$k/generic-native.config"
+: "${BUILD_ROOT:?Choose a private build volume}"
+df -h "$BUILD_ROOT"
+out=$(mktemp -d "$BUILD_ROOT/226v-build.XXXXXXXX")
+export PATH="$base/apt/tools/usr/bin:$PATH"
+export RUST_LIB_SRC="$k/toolchain/root/usr/src/rustc-1.93.1/library"
+export LIBCLANG_PATH=/usr/lib/x86_64-linux-gnu
+cp "$seed" "$out/.config"
+"$src/scripts/config" --file "$out/.config" \
+  -e X86_NATIVE_CPU -d MAXSMP -d CPUMASK_OFFSTACK \
+  --set-val NR_CPUS 8 --set-val NODES_SHIFT 1 \
+  -d DEBUG_INFO_COMPRESSED_NONE -e DEBUG_INFO_COMPRESSED_ZSTD \
+  --set-str LOCALVERSION "-38-ostadix-native"
+km=(make -C "$src" O="$out" RUSTC=/usr/bin/rustc
+    HOSTRUSTC=/usr/bin/rustc BINDGEN="$k/toolchain/root/usr/bin/bindgen")
+"${km[@]}" olddefconfig
+sha256sum "$out/.config"
+\end{shell}
+\insight{Configuration replay}{On 15 December, the resulting digest matched the installed configuration despite a Kconfig warning about an AppArmor multiline string. The replay stopped before compilation.}
+\evidence{\id{kernel/sources-verified.json}, \id{kernel/config-diff.json} and \id{kernel/manifest.json} under the local native build directory. See \href{https://ubuntu.com/kernel/docs/how-to/develop-customise/build-kernel/}{Ubuntu kernel preparation} and \href{https://docs.kernel.org/kbuild/kbuild.html}{Kbuild output directories}.}
+
+\heading{02\quad LINUX}{build}{Build and inspect the kernel}{The original build kept general driver coverage, hardware power management and the security mitigations from its Ubuntu base. Native compilation was only one part of the recipe.}
+\sub{3\quad Review the resolved settings}
+Continue in the Bash session from page 5. \id{olddefconfig} resolves dependent settings. Inspect its output before committing the time and disk space to a build.
+\begin{shell}
+grep -E 'MAXSMP|NR_CPUS=|NODES_SHIFT=|X86_NATIVE_CPU|CPUMASK_OFFSTACK' \
+  "$out/.config"
+grep -E 'RUST=|SCHED_MC_PRIO=|INTEL_PSTATE=|HFI_THERMAL=|CPU_MITIGATIONS=' \
+  "$out/.config"
+grep -c '=m$' "$out/.config"
+\end{shell}
+The result should show an eight-CPU ceiling with \id{MAXSMP} off and 6,709 module selections for this exact configuration. Kconfig may omit \id{CPUMASK_OFFSTACK} entirely. The \id{NR_CPUS_DEFAULT} value of 64 is a menu default. The effective limit is \id{NR_CPUS=8}.
+
+\sub{4\quad Compile the image and the modules}
+The original wrapper started with four jobs, then allowed six when available memory exceeded 9 GiB. The example below uses four. Select the archived supervisor only on a compatible machine and use trusted copies of all input binaries.
+\begin{shell}
+guard="$base/native-build"
+km+=("HOSTCFLAGS=-I$k/toolchain/root/usr/include"
+     "HOSTLDFLAGS=-L$k/toolchain/root/usr/lib/x86_64-linux-gnu")
+"$guard" -- "${km[@]}" -j4 bzImage modules
+\end{shell}
+The build kept Intel P-state control, hardware feedback, multicore scheduling priorities, CPU mitigations, CPU and memory hotplug, Rust, DWARF 5 and BTF type information. Zstd compresses the debug sections. Ubuntu already used Zstd for the boot image.
+
+\sub{5\quad Look for the flags in the files that actually compiled}
+For the original build, use the saved files below. For a repeat, set \id{obj} to the new output directory. Inspect the assembly from the matching uncompressed binary.
+\begin{shell}
+obj="$k/build"
+grep -o -- '-march=[^ ]*' "$obj/kernel/sched/.core.o.cmd"
+grep -o -- '-Ctarget-cpu=[^ ]*' "$obj/rust/.kernel.o.cmd"
+objdump -d --disassemble=sched_core_lock "$obj/vmlinux" | grep shlx
+\end{shell}
+The records show \id{-march=native}, \id{-Ctarget-cpu=native} and a shift instruction with operands \texttt{\%rax,\%r13,\%rax}. A different compiler may make other valid choices.
+\evidence{\id{kernel/build-kernel.sh}, \id{kernel/configuration-validation.json}, \id{kernel/build/.config} and the saved Kbuild command files. The older supervisor and its November correction are separate binaries.}
+
+\heading{02\quad LINUX}{verify}{Package, test and identify the build}{A kernel image, a usable driver set and a successful boot answer different questions. The original work recorded each separately.}
+
+\sub{6\quad Assemble a matching package set}
+The \id{bindeb-pkg} step used the source name \id{linux-ostadix-native}. The local package version was \id{7.0.0-38.38+ostadixnative1}. The recipe set \id{JOBS} explicitly so duplicate parallelism flags did not pass a stray number to \id{pahole}. The packaging step restored execute permission on Ubuntu's signing helper, omitted the duplicate debug package and replaced build-tree links in the headers with the required helper files.
+
+The ZFS build used Ubuntu \id{zfs-linux} version \id{2.4.1-1ubuntu5.1} with the Linux 7 compatibility path. It signed the stripped SPL and ZFS modules with the build's local key. A subsequent byte change would invalidate the signature. Keep that private key out of published artifacts.
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{41mm}Y@{}}
+\toprule\thd{Check} & \thd{Recorded outcome}\\\midrule
+Module inventory & 6,901 in-tree files plus SPL and ZFS gave 6,903 modules. One configuration selection can produce several files.\\
+Versions and signatures & 608,996 symbol CRC checks. The audit verified 6,829 signatures and recorded 74 staging exceptions under Ubuntu policy.\\
+Isolated boot & KVM with the host CPU model, eight virtual CPUs, 1 GiB RAM, no host disks and no network. The guest loaded \id{dummy}, \id{nls_utf8}, \id{qt2025}, SPL and ZFS with signature enforcement, then cycled CPU 7 offline and online.\\
+Installation & A dependency simulation preceded the image, headers and matching ZFS install. The stock boot entries were kept. The separate \id{linux-libc-dev} package stayed out of the install.\\\bottomrule
+\end{tabularx}}
+
+\sub{7\quad Check what actually booted}
+\begin{shell}
+release=$(uname -r)
+printf '%s\n' "$release"
+cat /proc/version_signature
+perf buildid-list --kernel
+readelf -n target/native-host/kernel/build/vmlinux | grep 'Build ID:'
+sha256sum "/boot/vmlinuz-$release" "/boot/config-$release"
+dpkg-query -W "linux-image-$release" "linux-headers-$release"
+lspci -nnk | grep 'Kernel driver in use'
+\end{shell}
+On 15 December, \id{uname -r} returned \id{7.0.14-38-ostadix-native}. The running GNU build ID matched \id{vmlinux}. The boot image hash matched the KVM input. The unversioned \id{/boot/vmlinuz} link pointed to a newer generic package.
+\insight{Two different checks}{The guest enforced module signatures. Firmware Secure Boot was disabled on the laptop. A successful module load does not establish firmware trust or coverage of every device.}
+\evidence{\id{kernel/package-kernel.sh}, \id{kernel/build-zfs.py}, \id{kernel/boot-test/receipt.json}, \id{kernel/install-20261022/verification.json} and the \href{https://docs.kernel.org/admin-guide/module-signing.html}{Linux module-signing guide}.}
+
+
+\heading{03\quad USER SPACE}{tools}{Build the native OSTADIX tools}{Each Rust workspace, C target and generated program needs its own CPU flags.}
+
+\sub{Rust workspace and MCP server}
+The October build used Rust 1.97.1 with \id{target-cpu=native}, optimization level 3 and one code generation unit. The 16 workspace tools used fat link-time optimization (LTO) across crates. The separately locked MCP server used thin LTO.
+
+Use the November source root (page 15), pinned toolchain and a private \id{BUILD_ROOT}.
+\begin{shell}
+CARGO_TARGET_DIR=$(mktemp -d "$BUILD_ROOT/native-rust.XXXXXXXX")
+export CARGO_TARGET_DIR
+export RUSTFLAGS='-C target-cpu=native'
+cargo build --release --locked --workspace --all-features --bins -j2
+cargo build --release --locked -j1 \
+  --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml
+"$CARGO_TARGET_DIR/release/O" examples/hello.O backends
+"$CARGO_TARGET_DIR/release/olangc" examples/hello.O \
+  --target ir --shim-dir backends
+\end{shell}
+The evaluator printed \id{[number] 2}. The earlier build ran that evaluator and a C17 hello program on CPUs 0 through 7. All 16 affinity checks passed across the two core types.
+
+\sub{C17 interpreter, compiler and generated application}
+Remove the trailing \id{-O2} override in the scratch copy. Use a wrapper so the generated program also receives \id{-O3} and native flags after the compiler defaults.
+\begin{shell}
+# From a Git checkout containing the original commit
+snap=$(mktemp -d "$BUILD_ROOT/csrc.XXXXXXXX")
+git archive e4727e456bc2 c_cpp examples tests backends | tar -xC "$snap"
+cd "$snap"
+sed -i 's/-Wpedantic -O2)/-Wpedantic)/' c_cpp/CMakeLists.txt
+cbuild=$(mktemp -d "$BUILD_ROOT/native-c17.XXXXXXXX")
+cmake -S c_cpp -B "$cbuild" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_FLAGS_RELEASE='-O3 -DNDEBUG -march=native -mtune=native -flto=2' \
+  -DOLANG_WARNINGS_AS_ERRORS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build "$cbuild" -j2
+ctest --test-dir "$cbuild" --output-on-failure
+printf '%s\n' '#!/bin/sh' \
+  'exec /usr/bin/cc "$@" -O3 -march=native -mtune=native -flto=2' > "$cbuild/cc"
+chmod u+x "$cbuild/cc"
+CC="$cbuild/cc" "$cbuild/olangc" examples/hello.O --shim-dir backends \
+  -o "$cbuild/hello"
+"$cbuild/hello"
+\end{shell}
+The December replay passed 7/7 tests with pinned examples and printed \id{2}. Using newer examples failed 3/7. The original AOT manifest had two unsupported cases.
+\evidence{Native build records \id{ostadix/receipt.json}, \id{mcp/receipt.json}, \id{c17/provenance.json}, \id{c17/aot-cc-argv.jsonl} and \id{validation/native-core-affinity.json}.}
+
+\heading{03\quad USER SPACE}{packages}{What the Ubuntu rebuild covered}{The experiment rebuilt 32 source packages. An APT simulation found 90 installed binary packages that the resulting files could replace. The experiment left those candidates staged.}
+
+\sub{Follow one package from source to test}
+For gzip, the build appended CPU flags to the distribution's C and C++ options, retaining the existing hardening flags. Two jobs limited parallel compilation. The example shows the method in a fresh, authenticated source directory with build dependencies already satisfied. Assign a distinct local package version first. The archival wrapper used its own extracted dependencies.
+\begin{shell}
+export DEB_CFLAGS_APPEND='-O3 -march=native -mtune=native'
+export DEB_CXXFLAGS_APPEND="$DEB_CFLAGS_APPEND"
+export DEB_BUILD_OPTIONS=parallel=2
+dpkg-buildflags --get CFLAGS
+dpkg-buildpackage -B -us -uc -j2
+\end{shell}
+Review the real compiler invocations and the final binaries. A build system may override environment flags. Preserve package-specific assembly, size, debug and security options where appropriate.
+
+\sub{All 32 source packages, grouped by use}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{39mm}Y@{}}
+\toprule\thd{Group} & \thd{Ubuntu source names}\\\midrule
+Compression and files & bzip2, gzip, libdeflate, libzstd, lz4, tar, xz-utils, zlib\\
+Shell and tools & bash, coreutils, diffutils, findutils, grep, make-dfsg, patch, rust-coreutils, sed, util-linux\\
+Runtime and terminal & glibc, libedit, libffi, ncurses, python3.14, readline\\
+Data and networking & curl, expat, gdbm, libpng1.6, openssl, pcre2, sqlite3, xxhash\\\bottomrule
+\end{tabularx}}
+
+\sub{What the audit found}
+The audit examined 51,457 logged compiler commands. A separate scan covered 8,376 ELF files across user-space and kernel packages. It checked for temporary library search paths, compared command behavior and exercised 25 selected libraries together. The dependency simulation resolved the selected replacements with no removals. Before and after package-state hashes matched.
+
+Some upstream tests still required investigation. Python's full static and shared runs reported failures, Rust coreutils saw a timing failure in \id{tail}, and SQLite reproduced two outcomes with stock binaries. Selected reruns and comparisons narrowed the causes. They do not turn the original reports into clean passes.
+\insight{For a replacement OS}{Keep the rebuild separate from the running base system until the package set passes its own integration tests. Ubuntu packages require a compatible distribution, loader and library set.}
+\evidence{\id{artifacts.json}, \id{packages/receipts/summary.json}, \id{packages/receipts/gzip.json}, \id{package-cohort.json} and \id{validation/final-package-native-command-audit.json}.}
+
+\heading{04\quad SCHEDULING}{heat}{Use heat to pace the work}{The archived OSTADIX runtime controlled how many tasks could start. A separate supervisor could also pause compiler processes that were already running.}
+The runtime started with the logical CPUs available to the process, falling back to one if detection failed. Explicit worker limits still applied. Removing the old cap let larger hosts request more than eight workers. On this eight-core laptop, the useful difference was how the runtime responded to heat.
+
+\sub{A worked example with eight workers}
+The governor cached samples for 250 ms and searched for sensors every 30 seconds. The compiled target was 85\degc. Later builds selected 80\degc{} using \id{O_CPU_TARGET_C=80}. Overrides ranged from 40 to 90\degc. Lower device limits could reduce both target and pause thresholds.
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\foreach \v in {0,2,4,6,8} {
+ \draw[rulec] (9,4+\v*4.15)--(156,4+\v*4.15);
+ \node[anchor=east,text=ash] at (8,4+\v*4.15) {\v};
+}
+\foreach \v/\t in {80/8,81/7,82/6,83/5,84/4,85/4,86/3,87/2,88/1,89/1,90/0} {
+ \pgfmathsetmacro{\x}{16+13.3*(\v-80)}
+ \ifnum\v=85\def\cc{orange}\else\def\cc{sea}\fi
+ \fill[\cc] (\x-4,4) rectangle (\x+4,4+\t*4.15);
+ \node[text=ash] at (\x,-.3) {\v};
+ \node[text=\cc,font=\sffamily\bfseries\small] at (\x,7+\t*4.15) {\t};
+}
+\node[anchor=west,font=\labeltype,text=ash] at (9,46) {ADMISSION LIMIT WHILE HEATING};
+\node[anchor=east,font=\labeltype,text=ash] at (156,46) {SENSOR TEMPERATURE (°C)};
+\end{tikzpicture}
+\end{center}
+\smallcap{Illustration from the policy for one sensor, an 80\degc{} target and a 90\degc{} pause. At 85\degc{}, half the temperature margin remains, so the limit is four workers. This is a calculation, separate from the recorded temperature samples.}
+Between the thresholds, multiply eight by the fraction of margin remaining, round down and keep at least one slot. At 90\degc{} pause new work. After a pause, wait until 85\degc{} or below to resume. Once cool enough, at or below 77\degc{} here, restore capacity one slot per sample. This delay prevents repeated stops and starts near a threshold.
+
+\sub{Handle missing readings and short spikes}
+Without any successful sensor reading, the runtime kept the operating system's CPU budget. Losing telemetry it had already used limited new admissions to one at most. A hotter sensor could still force a pause.
+\insight{A target is a feedback setting}{A five-minute observation with the 80\degc{} setting recorded 90\degc{} and rising throttle counters during overlapping work. The wider build log recorded samples up to 96\degc. Hardware and kernel protections remained responsible for thermal safety.}
+\evidence{Archived \id{crates/ostadix-api/src/cpu_policy.rs}, \id{validation/build-thermal-observation-target80.json} and the temperature summary in \id{artifacts.json}.}
+
+
+\heading{04\quad SCHEDULING}{workers}{Keep useful work moving}{The archived scheduler treated a batch, a race and a compiler process differently. Each has a different answer to the question of when the next worker may start.}
+
+\sub{Refill a free slot while a slow task continues}
+For \id{All} and \id{Batch}, completion returned a worker slot immediately. In the example, B finishes before A. C can use B's slot without waiting for A. The queue keeps the original indices so output order stays stable. \id{Batch} represents individual failures as values. A failed member fails the \id{All} group.
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\node[anchor=west,text=ash] at (0,21) {Slot 1};
+\node[anchor=west,text=ash] at (0,9) {Slot 2};
+\fill[sea] (23,16) rectangle (140,26);
+\node[text=white,font=\sffamily\bfseries] at (81.5,21) {A};
+\foreach \left/\right/\job/\cc in {23/54/B/night,55/93/C/sea,94/120/D/night} {
+\fill[\cc] (\left,4) rectangle (\right,14);
+\node[text=white,font=\sffamily\bfseries] at ({(\left+\right)/2},9) {\job};}
+\draw[-{Latex[length=2mm]},ash] (23,0)--(157,0);
+\node[anchor=east,text=ash,fill=white,inner sep=1pt] at (157,6) {Time};
+\end{tikzpicture}
+\end{center}
+For \id{Any} and \id{Race}, earlier contenders could block waiting for a later one. A bounded-launch test timed out. Starting every threadable contender before collecting results let the later winner run. Effects from already-running losers could still occur.
+
+\sub{Keep cancellation live during a cooling pause}
+A process-local control object carried the deadline and cancellation token. Dispatchers checked it before launch, during cooling and while waiting for results, normally polling within 25 ms. A single snapshot of worker capacity and cooling state prevented the executor from reporting a false dependency stall as the temperature fell. In two forced-pause tests, the measured cancellation delays were 10.9 and 14.4 ms.
+
+\sub{Pace an entire compiler process tree}
+From the extracted November sources, use a new private output directory. This smoke test also ran successfully on 15 December.
+\begin{shell}
+bin=$(mktemp -d "$BUILD_ROOT/supervisor.XXXXXXXX")
+rustc --edition=2021 -O -C target-cpu=native \
+  scripts/native_build.rs -o "$bin/native-build"
+O_CPU_TARGET_C=80 "$bin/native-build" -- printf 'worker ready\n'
+\end{shell}
+With four slots available out of eight, the supervisor schedules roughly 125 ms running and 125 ms cooling per 250 ms interval. It uses a private delegated cgroup freezer where available, otherwise Linux process descriptors and signals. The November fix waits for stable, stopped thread lists and rechecks descendants to catch a concurrent fork.
+\evidence{Archived \id{eval.rs}, \id{scheduler.rs}, \id{executor/} and \id{scripts/native_build.rs}. November checks passed 80 runtime tests, 14 supervisor tests and six CLI checks. Six freezer-specific tests were skipped in that restricted run.}
+
+\heading{05\quad ALGORITHMS}{solver}{Stop rescanning unchanged edges}{The largest timing difference came from changing the work the solver performs. Both algorithms ran in the same debug executable under the stock Ubuntu kernel.}
+\sub{Why the reverse chain was expensive}
+Imagine a chain in which A starts with a known type. The information flows left to right. Edges were inserted in the opposite order, so a full scan visits the far end before it reaches A. One scan advances the information by just one edge.
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\draw[orange,thick,-{Latex[length=2.3mm]}] (148,34)--(12,34);
+\node[fill=white,font=\labeltype,text=orange] at (80,34) {SCAN ORDER};
+\foreach \a/\b/\lbl in {10/45/4,45/80/3,80/115/2,115/150/1} {
+\draw[sea,line width=1pt,-{Latex[length=2.3mm]}] (\a+6,15)--(\b-6,15);
+\node[text=ash,font=\sffamily\small] at ({(\a+\b)/2},21) {edge \lbl};}
+\foreach \i/\lab in {10/A,45/B,80/C,115/D,150/E} {
+ \filldraw[draw=sea,fill=mist] (\i,15) circle (5.5);
+ \node[text=sea,font=\sffamily\bfseries] at (\i,15) {\lab};}
+\fill[sea] (10,15) circle (5.5);
+\node[text=white,font=\sffamily\bfseries] at (10,15) {A};
+\node[font=\labeltype,text=sea] at (80,2) {FACTS TRAVEL FROM A TO E};
+\end{tikzpicture}
+\end{center}
+
+\sub{How the indexed solver changed each pass}
+\begin{enumerate}
+\item Sort the edge IDs once. Build an index linking each node to the edges that use its ports. Start each phase with all edges pending.
+\item When a fact changes, look up the affected edges. Later edges can still run in this pass. Already visited edges wait for the next pass.
+\item Keep the same type-and-value phase, fidelity phase, pass limit and deterministic order. Compare the complete solved graphs and the errors on incomplete runs.
+\end{enumerate}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrr@{}}
+\toprule\thd{Reverse chain with 2,000 edges} & \thd{Full scan} & \thd{Indexed}\\\midrule
+Visits across the two phases & 8,004,000 & 11,998\\
+First observation, 20 October & 9,615.327 ms & 38.345 ms\\
+Three-run median, 22 October & 10,980.489 ms & 25.896 ms\\\bottomrule
+\end{tabularx}}
+On this input the visit counts follow $2N(N+1)$ and $6N-2$. The second comparison gives a ratio of about 424 to 1. Each paired run produced equal solved graphs. Another 192 cases compared intermediate results and failures under different pass budgets.
+\insight{Where to expect smaller gains}{A chain visited in dependency order may propagate almost everything on the first pass. Dense graphs with many simultaneous changes can keep most edges active. The indexed path ran first in these trials.}
+\evidence{\id{audits/graph-propagation-performance/} contains the solver patch, raw benchmark, validation log and \id{postboot-20261022/graph-*.log}. These historical records are local to the original workspace.}
+
+\heading{05\quad ALGORITHMS}{compiler}{Reuse work in the compiler}{Other changes removed repeated searches in the request scheduler, the native verifier and the assembly emitter. Each has a different correctness check.}
+
+\sub{Index requests and their consumers}
+The scheduler walked nested source requests iteratively and borrowed their values while building a fingerprint map. It recorded direct consumers so a completion could activate just the requests waiting on it. Failed dependencies stayed blocked. Autonomous dispatch still waited for a wave to finish.
+A test processed 10,000 requests with 8 KiB inputs in 85.231 ms. Its in-memory callback returned 42. There was no paired baseline or external build in this measurement.
+
+\sub{Answer dominance queries with intervals}
+Block A dominates B if every path from entry to B passes through A. Number blocks on entry to the dominator tree and record each subtree's end. One interval check then replaces a walk up B's parent chain.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrr@{}}
+\toprule\thd{One debug run, 32,768 queries} & \thd{Walk parents} & \thd{Cached intervals}\\\midrule
+Query time, excluding tree construction & 1,691.361 ms & 0.964 ms\\\bottomrule
+\end{tabularx}}
+The test compared both answers on a linear control-flow graph. Other tests covered siblings, unreachable blocks and a deliberately invalid definition in a 16,384-block function. These timings isolate repeated queries.
+
+\sub{Make assembly emission reuse verified facts}
+The emitter indexed basic blocks by ID, examined only the initial sequence of phi instructions and reused layout information for alignment. For global data it sorted borrowed relocation entries once and advanced a cursor as it emitted bytes. It skipped exception-personality scans when there were no declarations. Tests compared exact assembly for equivalent inputs on x86-64, AArch64 and RV64.
+
+\sub{Replay the three manual tests}
+In the November source root, use the debug profile. Check each filter runs one test.
+\begin{shell}
+unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS O_BENCH_REQUESTS
+CARGO_TARGET_DIR=$(mktemp -d "$BUILD_ROOT/bench.XXXXXXXX")
+export CARGO_TARGET_DIR
+for item in benchmark_reverse_chain_solver benchmark_request_batch \
+            native_dominance_query_benchmark; do
+  cargo test --locked -p ostadix-api --lib "$item" -- \
+    --ignored --nocapture --test-threads=1
+done
+\end{shell}
+\smallcap{A separate November regression checked that generated runtime projects included the exact CPU policy source. The native host compiler also emitted a generic freestanding x86-64 O-core kernel that passed a QEMU smoke test. Neither result establishes Linux or external-language runtime lowering through O-core.}
+\evidence{Historical \id{performance.patch}, \id{validation/native_dominance_query_benchmark.log}, \id{validation/benchmark_request_batch.log}, \id{ocore-kernel/receipt.json} and \id{delivery-v2/aot-source-regression.log}.}
+
+
+\heading{06\quad MEASUREMENT}{measure}{Did native compilation help?}{Gzip and Python JSON took slightly less time. Python arithmetic took longer. The timing ranges overlapped for all three pairs.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule\thd{Time per workload} & \thd{Stock median} & \thd{Native median} & \thd{Time change}\\\midrule
+Gzip, 16 MiB corpus & 424.045 ms & 416.686 ms & $-1.74\%$\\
+Python, arithmetic & 320.774 ms & 329.917 ms & $+2.85\%$\\
+Python, JSON round trips & 130.310 ms & 127.825 ms & $-1.91\%$\\\bottomrule
+\end{tabularx}}
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=.85mm,font=\sffamily\small]
+\foreach \tick in {-4,-2,0,2,4,6,8,10} {
+  \pgfmathsetmacro{\pos}{72+8.4*\tick}
+  \draw[rulec,thin] (\pos,4)--(\pos,48);
+  \node[text=ash,font=\sffamily\footnotesize] at (\pos,0) {\tick\%};
+}
+\draw[ash,dashed] (72,4)--(72,48);
+\foreach \y/\name in {41/Gzip,26/Arithmetic,11/JSON} {
+ \node[anchor=west,inner sep=0pt,text=ink] at (1,\y) {\name};}
+\foreach \y/\lo/\md/\hi/\cc in {
+ 44/-1.499/0/.672/ash,38/-1.979/-1.735/1.268/sea,
+ 29/-2.907/0/9.821/ash,23/-.461/2.85/7.451/sea,
+ 14/-.759/0/2.209/ash,8/-2.228/-1.907/.685/sea} {
+ \draw[\cc,line width=1.2pt] (72+8.4*\lo,\y)--(72+8.4*\hi,\y);
+ \foreach \xx in {\lo,\hi} {\draw[\cc,thick] (72+8.4*\xx,\y-1.25)--++(0,2.5);}
+ \fill[\cc] (72+8.4*\md,\y) circle (1.24);}
+\node[anchor=west,font=\labeltype,text=ash,inner sep=0] at (1,54) {TIME RELATIVE TO EACH STOCK MEDIAN};
+\fill[ash] (115,54) circle (1.15);
+\node[font=\labeltype,text=ash,anchor=west] at (117,54) {STOCK};
+\fill[sea] (139,54) circle (1.15);
+\node[font=\labeltype,text=sea,anchor=west] at (141,54) {NATIVE};
+\end{tikzpicture}
+\end{center}
+\smallcap{Each line runs from the minimum to the maximum of five measured trials. Dots show medians. Values left of zero mean less time. These are observed ranges.}
+
+\sub{How the comparisons ran}
+On 22 October, both variants ran on CPU 4 under \id{7.0.0-38-generic}, on battery with the performance profile. Both variants got a warmup, then five measured pairs in alternating order. Gzip 1.14 used level 6 and a fixed corpus, with matching output hashes. Python 3.14.4 timed eight million arithmetic iterations or repeated round trips of 2,000 JSON records, excluding interpreter startup.
+
+The 41 retained trials, including checks and warmups, peaked at a sampled 76\degc. A separate CPU 0 graph attempt stopped at 85\degc{} without a result. Its stale 48\degc{} summary omitted the interrupted trial. The audit retained the original failure.
+
+\sub{How to measure the kernel itself}
+Boot a matched generic and native pair built from the same source revision. Keep binaries, input hashes, firmware, power source, core affinity and starting temperatures fixed. Alternate boot order and repeat runs on each core type. Record medians, spread, output equality and throttle counters. Measure energy per completed task separately before making a battery claim.
+\insight{Separate the causes}{Repeat with native targeting alone, smaller CPU limits alone and both together. This distinguishes compiler effects from CPU-mask changes. The existing results leave the kernel's speed and battery effects open.}
+\evidence{Local \id{postboot-20261022/} directory under the graph audit. See \id{run.py}, \id{workload.py}, \id{results.json}, \id{summary.json} and \id{attempt-1-stopped/results.json}.}
+
+\heading{07\quad RECOVERY}{save}{Preserve the work before a reflash}{The project, the Linux packages and the working installation are three separate things to recover. A fresh clone omits the local build files and untracked work.}
+
+\sub{Keep private copies on a different physical drive}
+\begin{enumerate}
+\item \textbf{Protect the installation.} Make a restorable system backup including the EFI partition and user data. Keep a bootable recovery option. Verify the backup by restoring a sample to a separate location.
+\item \textbf{Keep the kernel set together.} Save the image, headers and ZFS packages listed on page 16, the resolved \id{build/.config}, manifests, scripts, patches, source inputs, public certificate and test records. Keep any private signing material protected separately. Avoid publishing a raw build tree.
+\item \textbf{Preserve the development history.} Save the working tree, its Git metadata, local branches, stashes, untracked sources and audits. Include the November ZIP with its checksum and the separate Ubuntu build receipts. The ZIP excludes the earlier Linux and Ubuntu package trees.
+\end{enumerate}
+
+\sub{Verify the archived source before opening it}
+Start at the original checkout. The command checks the trusted digest on page 16 before extraction. Repeat on the external copy. Keep the archive and its machine-specific records private.
+\begin{shell}
+set -eu
+: "${BUILD_ROOT:?Choose a private scratch directory}"
+d=target/native-host/continuation-20261102/delivery-v2
+name=OSTADIX_CPU_Native_Complete_2026-11-02
+digest=4af7c8b91daba1bb6d6001fc73ed05d842549dc8d8da6001c744a1945530d299
+printf '%s  %s\n' "$digest" "$d/$name.zip" | sha256sum -c -
+dest=$(mktemp -d "$BUILD_ROOT/replay.XXXXXXXX")
+unzip -q "$d/$name.zip" -d "$dest"
+cd "$dest/$name"
+\end{shell}
+This is the historical source root for the Rust and scheduler exercises. It includes local changes beyond the base commit.
+
+\sub{Test the replacement on external media}
+The 15 November Workstation safe-console image uses Alpine Linux \id{6.18.35-0-lts}, a read-only root and a temporary writable layer in RAM. Its recorded boot test used QEMU. The default \id{nomodeset} entry bypasses normal graphics modesetting. Test the native-graphics entry separately on the laptop.
+
+Confirm the display, keyboard after a warm restart, touchpad, pen, Wi-Fi, audio, suspend and resume. Check that files survive a restart on the intended installation. The documented live image has no persistent installer. Keep a known-good generic kernel available for recovery.
+\evidence{The local Workstation release notes dated 15 November 2026, the matching boot manifest and \href{https://github.com/lostadi/OSTADIX/blob/56606ca347644413b8c5b891ba9da60ec1cc8f0a/docs/OSTADIX_BOOT.md}{OSTADIX boot guide}. See the Linux \href{https://docs.kernel.org/admin-guide/kernel-parameters.html}{kernel parameters reference} for \id{nomodeset}.}
+
+\heading{08\quad REFERENCE}{ledger}{Build identities and source records}{Use the full hashes to check recovered files. A matching digest identifies the original bytes. A new build with updated sources or signing keys should have its own record.}
+
+\sub{Kernel and source fingerprints}
+\smallcap{SHA-256 unless marked otherwise. Package names refer to the 64-bit \id{7.0.14-38-ostadix-native} build.}
+\begin{shell}
+Linux image package
+8c4213561991765fe56217972f0861153a6f1830ba2261f4102520b106b83628
+Linux headers package
+fd776beea34719b6c8680c9106d4b0dd7f0d4261f5f6d71c5532fa8574ae4274
+Matching ZFS modules package
+69ec00b9bcaf61fa1dc2ce047f42c790eccd4bdd44968e0f616b1818b1a68a3b
+Installed boot image (vmlinuz)
+fdf63c3b1ab5185517da26230bdd67c435475d8c3812acc73bde24336031ed52
+Resolved Linux configuration
+2223f9930f2ca9f8f98b865d5e992f743510f4467a06202ea3b99f6620e2325a
+November source and tools ZIP
+4af7c8b91daba1bb6d6001fc73ed05d842549dc8d8da6001c744a1945530d299
+Live and linked Linux kernel (GNU build ID)
+e4870fcecf43e291edf3596d7bf72e030c967ac3
+\end{shell}
+
+\sub{Where to find the local records}
+These private records are relative to \id{target/native-host/}. The guide builds without them.\par
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{39mm}Y@{}}
+\toprule\thd{Question} & \thd{Record or directory}\\\midrule
+What was built? & \id{artifacts.json}, \id{source-files.json}, \id{kernel/manifest.json} and \id{kernel/config-diff.json}\\
+What was installed? & \id{kernel/install-20261022/} and \id{package-cohort.json}\\
+What changed in O? & \id{performance.patch}, \id{source-snapshot/} and \id{continuation-20261102/delivery-v2/}\\
+What was tested? & \id{validation/}, \id{kernel/boot-test/}, \id{packages/receipts/} and \id{toolchain-packages/receipts/}\\\bottomrule
+\end{tabularx}}
+The October patch was based on \id{e4727e456bc2}. The project comparison used \id{56606ca34764}. See also \id{audits/graph-propagation-performance/} at the original project root.
+
+\sub{Rebuild this guide}
+Use XeLaTeX with TeX Live, LaTeX Extra, PGF, TeX Gyre Pagella, Lato and DejaVu Sans Mono. Run twice in the directory containing the source for bookmarks and the cover.
+\begin{shell}
+xelatex -no-shell-escape -halt-on-error core-ultra-5-226v-guide.tex
+xelatex -no-shell-escape -halt-on-error core-ultra-5-226v-guide.tex
+\end{shell}
+\evidence{The OSTADIX claim checker reported \id{cited} for matched excerpts and \id{statement_verified=false}. The checks document observations and source records. They supply no formal proof of a performance gain.}
+\end{document}
