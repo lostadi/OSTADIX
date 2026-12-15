@@ -1,0 +1,270 @@
+{
+ "what": "the mutant matrix as observed by the --calibrate run, beside the declaration in tests/fixtures/ocore_native_mir_route/mutants.json; that run never writes the declaration",
+ "instances_run": 2002,
+ "kill_kinds": {
+  "MB aarch64": {
+   "signal": 2,
+   "timeout": 5,
+   "trap": 2,
+   "value": 6
+  },
+  "MB riscv64": {
+   "signal": 2,
+   "timeout": 5,
+   "trap": 2,
+   "value": 6
+  },
+  "MB x86_64": {
+   "signal": 2,
+   "timeout": 5,
+   "trap": 2,
+   "value": 6
+  },
+  "MC aarch64": {
+   "value": 325
+  },
+  "MC riscv64": {
+   "value": 325
+  },
+  "MC x86_64": {
+   "value": 325
+  },
+  "ME aarch64": {
+   "timeout": 1,
+   "trap": 5,
+   "value": 18
+  },
+  "ME riscv64": {
+   "timeout": 1,
+   "trap": 5,
+   "value": 19
+  },
+  "ME x86_64": {
+   "timeout": 1,
+   "trap": 5,
+   "value": 18
+  },
+  "MI aarch64": {
+   "trap": 1,
+   "value": 16
+  },
+  "MI riscv64": {
+   "trap": 1,
+   "value": 16
+  },
+  "MI x86_64": {
+   "trap": 1,
+   "value": 16
+  },
+  "MN aarch64": {
+   "value": 1
+  },
+  "MN riscv64": {
+   "value": 1
+  },
+  "MN x86_64": {
+   "value": 1
+  },
+  "MO aarch64": {
+   "signal": 1
+  },
+  "MO riscv64": {
+   "signal": 1
+  },
+  "MO x86_64": {
+   "signal": 1
+  },
+  "MP aarch64": {
+   "value": 13
+  },
+  "MP riscv64": {
+   "value": 13
+  },
+  "MP x86_64": {
+   "value": 13
+  },
+  "MR aarch64": {
+   "value": 1
+  },
+  "MR riscv64": {
+   "value": 2
+  },
+  "MR x86_64": {
+   "value": 1
+  },
+  "MS aarch64": {
+   "value": 17
+  },
+  "MS riscv64": {
+   "value": 17
+  },
+  "MS x86_64": {
+   "value": 17
+  },
+  "MW aarch64": {
+   "value": 3
+  },
+  "MW riscv64": {
+   "value": 4
+  },
+  "MW x86_64": {
+   "value": 3
+  },
+  "MX aarch64": {
+   "value": 46
+  },
+  "MX riscv64": {
+   "value": 47
+  },
+  "MX x86_64": {
+   "value": 46
+  },
+  "MZ aarch64": {},
+  "MZ riscv64": {},
+  "MZ x86_64": {
+   "trap": 17
+  }
+ },
+ "declared": {
+  "MB aarch64": "killed-by-execution",
+  "MB riscv64": "killed-by-execution",
+  "MB x86_64": "killed-by-execution",
+  "MC aarch64": "killed-by-execution",
+  "MC riscv64": "killed-by-execution",
+  "MC x86_64": "killed-by-execution",
+  "ME aarch64": "killed-by-execution",
+  "ME riscv64": "killed-by-execution",
+  "ME x86_64": "killed-by-execution",
+  "MI aarch64": "killed-by-execution",
+  "MI riscv64": "killed-by-execution",
+  "MI x86_64": "killed-by-execution",
+  "MN aarch64": "killed-by-execution",
+  "MN riscv64": "killed-by-execution",
+  "MN x86_64": "killed-by-execution",
+  "MO aarch64": "killed-by-execution",
+  "MO riscv64": "killed-by-execution",
+  "MO x86_64": "killed-by-execution",
+  "MP aarch64": "killed-by-execution",
+  "MP riscv64": "killed-by-execution",
+  "MP x86_64": "killed-by-execution",
+  "MR aarch64": "killed-by-execution",
+  "MR riscv64": "killed-by-execution",
+  "MR x86_64": "killed-by-execution",
+  "MS aarch64": "killed-by-execution",
+  "MS riscv64": "killed-by-execution",
+  "MS x86_64": "killed-by-execution",
+  "MW aarch64": "killed-by-execution",
+  "MW riscv64": "killed-by-execution",
+  "MW x86_64": "killed-by-execution",
+  "MX aarch64": "killed-by-execution",
+  "MX riscv64": "killed-by-execution",
+  "MX x86_64": "killed-by-execution",
+  "MZ aarch64": "killed-by-scan-only",
+  "MZ riscv64": "killed-by-scan-only",
+  "MZ x86_64": "killed-by-execution"
+ },
+ "observed": {
+  "MB aarch64": "killed-by-execution",
+  "MB riscv64": "killed-by-execution",
+  "MB x86_64": "killed-by-execution",
+  "MC aarch64": "killed-by-execution",
+  "MC riscv64": "killed-by-execution",
+  "MC x86_64": "killed-by-execution",
+  "ME aarch64": "killed-by-execution",
+  "ME riscv64": "killed-by-execution",
+  "ME x86_64": "killed-by-execution",
+  "MI aarch64": "killed-by-execution",
+  "MI riscv64": "killed-by-execution",
+  "MI x86_64": "killed-by-execution",
+  "MN aarch64": "killed-by-execution",
+  "MN riscv64": "killed-by-execution",
+  "MN x86_64": "killed-by-execution",
+  "MO aarch64": "killed-by-execution",
+  "MO riscv64": "killed-by-execution",
+  "MO x86_64": "killed-by-execution",
+  "MP aarch64": "killed-by-execution",
+  "MP riscv64": "killed-by-execution",
+  "MP x86_64": "killed-by-execution",
+  "MR aarch64": "killed-by-execution",
+  "MR riscv64": "killed-by-execution",
+  "MR x86_64": "killed-by-execution",
+  "MS aarch64": "killed-by-execution",
+  "MS riscv64": "killed-by-execution",
+  "MS x86_64": "killed-by-execution",
+  "MW aarch64": "killed-by-execution",
+  "MW riscv64": "killed-by-execution",
+  "MW x86_64": "killed-by-execution",
+  "MX aarch64": "killed-by-execution",
+  "MX riscv64": "killed-by-execution",
+  "MX x86_64": "killed-by-execution",
+  "MZ aarch64": "killed-by-scan-only",
+  "MZ riscv64": "killed-by-scan-only",
+  "MZ x86_64": "killed-by-execution"
+ },
+ "differences": [],
+ "excluded_sites": [
+  {
+   "module": "8-control-calls/traps",
+   "mutant_lane": "MB aarch64",
+   "named_in_declaration": true,
+   "reason": "Branch(c,X,X): equivalent mutant",
+   "site": "MB:native_ir::same_target:b0"
+  },
+  {
+   "module": "8-control-calls/traps",
+   "mutant_lane": "MB riscv64",
+   "named_in_declaration": true,
+   "reason": "Branch(c,X,X): equivalent mutant",
+   "site": "MB:native_ir::same_target:b0"
+  },
+  {
+   "module": "8-control-calls/traps",
+   "mutant_lane": "MB x86_64",
+   "named_in_declaration": true,
+   "reason": "Branch(c,X,X): equivalent mutant",
+   "site": "MB:native_ir::same_target:b0"
+  },
+  {
+   "module": "8-control-calls/switches",
+   "mutant_lane": "MC aarch64",
+   "named_in_declaration": true,
+   "reason": "fewer than two distinct test destinations",
+   "site": "MC:native_ir::switch_default_only:b0"
+  },
+  {
+   "module": "8-control-calls/switches",
+   "mutant_lane": "MC riscv64",
+   "named_in_declaration": true,
+   "reason": "fewer than two distinct test destinations",
+   "site": "MC:native_ir::switch_default_only:b0"
+  },
+  {
+   "module": "8-control-calls/switches",
+   "mutant_lane": "MC x86_64",
+   "named_in_declaration": true,
+   "reason": "fewer than two distinct test destinations",
+   "site": "MC:native_ir::switch_default_only:b0"
+  },
+  {
+   "module": "8-control-calls/calls",
+   "mutant_lane": "ME aarch64",
+   "named_in_declaration": false,
+   "reason": "the masked value has no use",
+   "site": "native_ir_local::f4 sink"
+  },
+  {
+   "module": "8-control-calls/calls",
+   "mutant_lane": "ME riscv64",
+   "named_in_declaration": false,
+   "reason": "the masked value has no use",
+   "site": "native_ir_local::f4 sink"
+  },
+  {
+   "module": "8-control-calls/calls",
+   "mutant_lane": "ME x86_64",
+   "named_in_declaration": false,
+   "reason": "the masked value has no use",
+   "site": "native_ir_local::f4 sink"
+  }
+ ]
+}

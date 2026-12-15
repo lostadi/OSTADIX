@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import importlib.util
 import re
 import subprocess
@@ -281,6 +282,76 @@ class ContractSurfacesTests(unittest.TestCase):
         aggregate = contracts.workflow_job_body(workflow, "required-ci")
         self.assertIn("OCORE_LIFECYCLE: ${{ needs.ocore-lifecycle.result }}", aggregate)
         self.assertRegex(aggregate, r"for name in .*\bOCORE_LIFECYCLE\b.*; do")
+
+    def test_native_mir_route_regression_is_a_required_lane_that_never_claims_evidence(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        job = contracts.workflow_job_body(workflow, "ocore-native-mir-route")
+        self.assertIn("probe-runtimes --suite ocore-native-mir-route", job)
+        # The unit-test step names every test class of the route module but
+        # the one that asserts the results of the pinned tools. A class the
+        # step left out would never run in this job, and nothing would say so.
+        module = ast.parse(
+            (ROOT / "tests/test_ocore_native_mir_route.py").read_text(encoding="utf-8")
+        )
+        classes = {
+            node.name
+            for node in module.body
+            if isinstance(node, ast.ClassDef)
+            and any(
+                isinstance(item, ast.FunctionDef) and item.name.startswith("test")
+                for item in node.body
+            )
+        }
+        named = re.findall(r'"\$route\.(\w+)"', job)
+        self.assertIn("route=tests.test_ocore_native_mir_route\n", job)
+        self.assertEqual(len(named), len(set(named)))
+        self.assertIn("EndToEndRouteCheckTests", classes)
+        self.assertEqual(set(named), classes - {"EndToEndRouteCheckTests"})
+        self.assertNotIn("tests.test_ocore_native_mir_route ", job)
+        self.assertIn("tests.test_ocore_native_mir_reference", job)
+        self.assertIn("tests.test_ocore_native_interpret_vectors_cli", job)
+        for variable in (
+            "OCORE_TEST_OCOREC",
+            "OCORE_TEST_INTERPRETER",
+            "OCORE_TEST_CLANG",
+            "OCORE_TEST_LD_LLD",
+            "OCORE_TEST_QEMU_AARCH64",
+            "OCORE_TEST_QEMU_RISCV64",
+            "OCORE_TEST_LLVM_LIBRARY",
+        ):
+            self.assertIn(variable + "=", job)
+            self.assertRegex(job, r"export [A-Z0-9_ ]*\b%s\b" % variable)
+        self.assertEqual(job.count("scripts/check_ocore_native_mir_route.py"), 1)
+        self.assertIn("for mode in clean self-test corrupt-reference; do", job)
+        # The runner's tools are not the pinned ones: the run is declared
+        # unpinned, passes only with exit 30, and may name no other pin file.
+        self.assertIn("--unpinned-tools", job)
+        self.assertIn('[[ "$code" == 30 ]] || status=1', job)
+        # The passing exit is not 0, so the step must not stop at the first
+        # mode: the runner's shell starts with errexit on.
+        step = job[job.index("for mode in clean self-test corrupt-reference; do") - 400 :]
+        self.assertIn("          set +e\n          set -uo pipefail\n", step)
+        self.assertIn('code="${PIPESTATUS[0]}"', job)
+        self.assertIn('exit "$status"', job)
+        self.assertNotIn("--pins", job)
+        # Every lane runs: an unmet lane is never allowed, and no subset.
+        self.assertNotIn("--allow-unmet", job)
+        self.assertNotIn("--only", job)
+        self.assertIn("--qemu-aarch64", job)
+        self.assertIn("--qemu-riscv64", job)
+        self.assertIn("if: always()", job)
+        self.assertIn("target/ocore-native-mir-route-reports/", job)
+        self.assertIn("target/ocore-native-mir-route-logs/", job)
+        required = contracts.load_toml(ROOT / "ci/required-jobs.toml")
+        self.assertIn("ocore-native-mir-route", required["required_jobs"])
+        self.assertIn(
+            "ocore-native-mir-route", contracts.workflow_job_needs(workflow, "required-ci")
+        )
+        aggregate = contracts.workflow_job_body(workflow, "required-ci")
+        self.assertIn(
+            "OCORE_NATIVE_MIR_ROUTE: ${{ needs.ocore-native-mir-route.result }}", aggregate
+        )
+        self.assertRegex(aggregate, r"for name in .*\bOCORE_NATIVE_MIR_ROUTE\b.*; do")
 
     def test_required_aggregate_needs_are_parsed_as_an_exact_block_list(self) -> None:
         workflow = """\

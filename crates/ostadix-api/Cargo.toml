@@ -48,3 +48,9 @@ libc = "0.2"
 [dev-dependencies]
 proptest = "1"
 tempfile = "3"
+
+# A test oracle driver; never installed. `test = true` runs its unit tests
+# with the crate's ordinary `cargo test`.
+[[example]]
+name = "ocore_native_interpret_vectors"
+test = true

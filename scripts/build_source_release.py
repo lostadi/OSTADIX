@@ -66,6 +66,7 @@ OSTADIX_API_AOT_SOURCE = f"{OSTADIX_API_SOURCE_ROOT}/api/aot_source.rs"
 OSTADIX_API_ALLOWED_PREFIXES = (
     f"{OSTADIX_API_SOURCE_ROOT}/",
     f"{OSTADIX_API_ROOT}/backends/",
+    f"{OSTADIX_API_ROOT}/examples/",
     f"{OSTADIX_API_ROOT}/test-assets/",
     f"{OSTADIX_API_ROOT}/tests/",
 )

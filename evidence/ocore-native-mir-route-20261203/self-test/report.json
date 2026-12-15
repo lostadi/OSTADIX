@@ -1,0 +1,632 @@
+{
+ "attestation_failures": [],
+ "bypass_controls": [
+  {
+   "control": "positive",
+   "exit": 0,
+   "expected_reason": null,
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST OK [{\"step\": 1, \"ok\": true}, {\"step\": 2, \"ok\": true}, {\"step\": 6, \"ok\": true, \"proved_divisions\": 8}, {\"step\": \"6b\", \"ok\": true, \"rules\": [\"abi.return_extension\", \"div.zero_trap\", \"entry.mask\", \"poison.undef.zero\", \"sign.view\", \"width.mask\"]}, {\"step\": 3, \"ok\": true}, {\"step\": 4, \"ok\": true}, {\"step\": 5, \"ok\": true}, {\"step\": 7, \"ok\": true}, {\"step\": 8, \"ok\": true}]",
+   "reason": null,
+   "result": "OK"
+  },
+  {
+   "control": "B1",
+   "exit": 31,
+   "expected_reason": "route-not-mir",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL route-not-mir route is 'native-emitter'",
+   "reason": "route-not-mir",
+   "result": "FAIL"
+  },
+  {
+   "control": "B2-missing",
+   "exit": 31,
+   "expected_reason": "receipt-missing",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL receipt-missing",
+   "reason": "receipt-missing",
+   "result": "FAIL"
+  },
+  {
+   "control": "B2-stale",
+   "exit": 31,
+   "expected_reason": "input-sha256-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL input-sha256-mismatch receipt input is not this module",
+   "reason": "input-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B3",
+   "exit": 31,
+   "expected_reason": "input-sha256-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL input-sha256-mismatch receipt input is not this module",
+   "reason": "input-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B4",
+   "exit": 31,
+   "expected_reason": "artifact-sha256-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL artifact-sha256-mismatch object bytes differ from the receipt",
+   "reason": "artifact-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B4-rebound",
+   "exit": 31,
+   "expected_reason": "reassembly-object-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL reassembly-object-mismatch own re-assembly is not byte-identical to the object",
+   "reason": "reassembly-object-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B5",
+   "exit": 31,
+   "expected_reason": "assembly-sha256-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL assembly-sha256-mismatch kept assembly differs from the receipt",
+   "reason": "assembly-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B5-rebound",
+   "exit": 31,
+   "expected_reason": "replay-assembly-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL replay-assembly-mismatch plain-door assembly differs from the kept assembly",
+   "reason": "replay-assembly-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B6",
+   "exit": 31,
+   "expected_reason": "compiler-sha256-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL compiler-sha256-mismatch receipt compiler d52941a829344f17 is not the ocorec this harness runs",
+   "reason": "compiler-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B7",
+   "exit": 31,
+   "expected_reason": "not-admitted",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL not-admitted refusals ['memory']",
+   "reason": "not-admitted",
+   "result": "FAIL"
+  },
+  {
+   "control": "B8",
+   "exit": 31,
+   "expected_reason": "guard-scan-rejected",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "ATTEST FAIL guard-scan-rejected body 0 block 2 instruction 0 (Div): predecessor 0 does not end in a conditional branch",
+   "reason": "guard-scan-rejected",
+   "result": "FAIL"
+  },
+  {
+   "control": "B9-positive",
+   "exit": 0,
+   "expected_reason": null,
+   "lane": "x86_64",
+   "ok": true,
+   "output": "BIND OK {\"base\": \"202490\", \"executable_sha256\": \"6552e4107d849b8bf9f5a0b340abaff49c978a692b27ad8c4fa0652f897c450c\", \"functions\": 16, \"object_sha256\": \"9aab34816343a93f218e293f99e9294c39c260f9be6cf05d199b3a137260ba08\", \"relocations_applied\": 0, \"text_bytes\": 3131}",
+   "reason": null,
+   "result": "OK"
+  },
+  {
+   "control": "B9-substituted",
+   "exit": 31,
+   "expected_reason": "symbol-moved",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "BIND FAIL symbol-moved b_u_div_w7",
+   "reason": "symbol-moved",
+   "result": "FAIL"
+  },
+  {
+   "control": "B9-flipped",
+   "exit": 31,
+   "expected_reason": "text-bytes-differ",
+   "lane": "x86_64",
+   "ok": true,
+   "output": "BIND FAIL text-bytes-differ first difference at object .text offset 0x8",
+   "reason": "text-bytes-differ",
+   "result": "FAIL"
+  },
+  {
+   "control": "B10-positive",
+   "exit": null,
+   "expected_reason": null,
+   "lane": "x86_64",
+   "ok": true,
+   "reason": null,
+   "result": "challenge 32/32, mismatches 0"
+  },
+  {
+   "control": "B10-replay",
+   "exit": null,
+   "expected_reason": "challenge-mismatch",
+   "lane": "x86_64",
+   "ok": true,
+   "reason": "challenge-mismatch",
+   "result": "bound, declared mismatches 0, challenge mismatches 21/32"
+  },
+  {
+   "control": "positive",
+   "exit": 0,
+   "expected_reason": null,
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST OK [{\"step\": 1, \"ok\": true}, {\"step\": 2, \"ok\": true}, {\"step\": 6, \"ok\": true, \"proved_divisions\": 8}, {\"step\": \"6b\", \"ok\": true, \"rules\": [\"abi.return_extension\", \"div.zero_trap\", \"entry.mask\", \"poison.undef.zero\", \"sign.view\", \"width.mask\"]}, {\"step\": 3, \"ok\": true}, {\"step\": 4, \"ok\": true}, {\"step\": 5, \"ok\": true}, {\"step\": 7, \"ok\": true}, {\"step\": 8, \"ok\": true}]",
+   "reason": null,
+   "result": "OK"
+  },
+  {
+   "control": "B1",
+   "exit": 31,
+   "expected_reason": "route-not-mir",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL route-not-mir route is 'native-emitter'",
+   "reason": "route-not-mir",
+   "result": "FAIL"
+  },
+  {
+   "control": "B2-missing",
+   "exit": 31,
+   "expected_reason": "receipt-missing",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL receipt-missing",
+   "reason": "receipt-missing",
+   "result": "FAIL"
+  },
+  {
+   "control": "B2-stale",
+   "exit": 31,
+   "expected_reason": "input-sha256-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL input-sha256-mismatch receipt input is not this module",
+   "reason": "input-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B3",
+   "exit": 31,
+   "expected_reason": "input-sha256-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL input-sha256-mismatch receipt input is not this module",
+   "reason": "input-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B4",
+   "exit": 31,
+   "expected_reason": "artifact-sha256-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL artifact-sha256-mismatch object bytes differ from the receipt",
+   "reason": "artifact-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B4-rebound",
+   "exit": 31,
+   "expected_reason": "reassembly-object-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL reassembly-object-mismatch own re-assembly is not byte-identical to the object",
+   "reason": "reassembly-object-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B5",
+   "exit": 31,
+   "expected_reason": "assembly-sha256-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL assembly-sha256-mismatch kept assembly differs from the receipt",
+   "reason": "assembly-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B5-rebound",
+   "exit": 31,
+   "expected_reason": "replay-assembly-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL replay-assembly-mismatch plain-door assembly differs from the kept assembly",
+   "reason": "replay-assembly-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B6",
+   "exit": 31,
+   "expected_reason": "compiler-sha256-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL compiler-sha256-mismatch receipt compiler d52941a829344f17 is not the ocorec this harness runs",
+   "reason": "compiler-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B7",
+   "exit": 31,
+   "expected_reason": "not-admitted",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL not-admitted refusals ['memory']",
+   "reason": "not-admitted",
+   "result": "FAIL"
+  },
+  {
+   "control": "B8",
+   "exit": 31,
+   "expected_reason": "guard-scan-rejected",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "ATTEST FAIL guard-scan-rejected body 0 block 2 instruction 0 (Div): predecessor 0 does not end in a conditional branch",
+   "reason": "guard-scan-rejected",
+   "result": "FAIL"
+  },
+  {
+   "control": "B9-positive",
+   "exit": 0,
+   "expected_reason": null,
+   "lane": "aarch64",
+   "ok": true,
+   "output": "BIND OK {\"base\": \"211290\", \"executable_sha256\": \"e62086ac236a824c20a5241977a528d6cab570a939c4d723e2b50e9210bdc2bf\", \"functions\": 16, \"object_sha256\": \"0bafe6aae451c293a614e4aa3351a29abab2ec29226f281af10ece1b608dd4b6\", \"relocations_applied\": 0, \"text_bytes\": 5180}",
+   "reason": null,
+   "result": "OK"
+  },
+  {
+   "control": "B9-substituted",
+   "exit": 31,
+   "expected_reason": "symbol-moved",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "BIND FAIL symbol-moved b_u_div_w7",
+   "reason": "symbol-moved",
+   "result": "FAIL"
+  },
+  {
+   "control": "B9-flipped",
+   "exit": 31,
+   "expected_reason": "text-bytes-differ",
+   "lane": "aarch64",
+   "ok": true,
+   "output": "BIND FAIL text-bytes-differ first difference at object .text offset 0x8",
+   "reason": "text-bytes-differ",
+   "result": "FAIL"
+  },
+  {
+   "control": "B10-positive",
+   "exit": null,
+   "expected_reason": null,
+   "lane": "aarch64",
+   "ok": true,
+   "reason": null,
+   "result": "challenge 32/32, mismatches 0"
+  },
+  {
+   "control": "B10-replay",
+   "exit": null,
+   "expected_reason": "challenge-mismatch",
+   "lane": "aarch64",
+   "ok": true,
+   "reason": "challenge-mismatch",
+   "result": "bound, declared mismatches 0, challenge mismatches 20/32"
+  },
+  {
+   "control": "positive",
+   "exit": 0,
+   "expected_reason": null,
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST OK [{\"step\": 1, \"ok\": true}, {\"step\": 2, \"ok\": true}, {\"step\": 6, \"ok\": true, \"proved_divisions\": 8}, {\"step\": \"6b\", \"ok\": true, \"rules\": [\"abi.return_extension\", \"div.zero_trap\", \"entry.mask\", \"poison.undef.zero\", \"sign.view\", \"width.mask\"]}, {\"step\": 3, \"ok\": true}, {\"step\": 4, \"ok\": true}, {\"step\": 5, \"ok\": true}, {\"step\": 7, \"ok\": true}, {\"step\": 8, \"ok\": true}]",
+   "reason": null,
+   "result": "OK"
+  },
+  {
+   "control": "B1",
+   "exit": 31,
+   "expected_reason": "route-not-mir",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL route-not-mir route is 'native-emitter'",
+   "reason": "route-not-mir",
+   "result": "FAIL"
+  },
+  {
+   "control": "B2-missing",
+   "exit": 31,
+   "expected_reason": "receipt-missing",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL receipt-missing",
+   "reason": "receipt-missing",
+   "result": "FAIL"
+  },
+  {
+   "control": "B2-stale",
+   "exit": 31,
+   "expected_reason": "input-sha256-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL input-sha256-mismatch receipt input is not this module",
+   "reason": "input-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B3",
+   "exit": 31,
+   "expected_reason": "input-sha256-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL input-sha256-mismatch receipt input is not this module",
+   "reason": "input-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B4",
+   "exit": 31,
+   "expected_reason": "artifact-sha256-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL artifact-sha256-mismatch object bytes differ from the receipt",
+   "reason": "artifact-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B4-rebound",
+   "exit": 31,
+   "expected_reason": "reassembly-object-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL reassembly-object-mismatch own re-assembly is not byte-identical to the object",
+   "reason": "reassembly-object-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B5",
+   "exit": 31,
+   "expected_reason": "assembly-sha256-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL assembly-sha256-mismatch kept assembly differs from the receipt",
+   "reason": "assembly-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B5-rebound",
+   "exit": 31,
+   "expected_reason": "replay-assembly-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL replay-assembly-mismatch plain-door assembly differs from the kept assembly",
+   "reason": "replay-assembly-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B6",
+   "exit": 31,
+   "expected_reason": "compiler-sha256-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL compiler-sha256-mismatch receipt compiler d52941a829344f17 is not the ocorec this harness runs",
+   "reason": "compiler-sha256-mismatch",
+   "result": "FAIL"
+  },
+  {
+   "control": "B7",
+   "exit": 31,
+   "expected_reason": "not-admitted",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL not-admitted refusals ['memory']",
+   "reason": "not-admitted",
+   "result": "FAIL"
+  },
+  {
+   "control": "B8",
+   "exit": 31,
+   "expected_reason": "guard-scan-rejected",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "ATTEST FAIL guard-scan-rejected body 0 block 2 instruction 0 (Div): predecessor 0 does not end in a conditional branch",
+   "reason": "guard-scan-rejected",
+   "result": "FAIL"
+  },
+  {
+   "control": "B9-positive",
+   "exit": 0,
+   "expected_reason": null,
+   "lane": "riscv64",
+   "ok": true,
+   "output": "BIND OK {\"base\": \"11e60\", \"executable_sha256\": \"d619743b95b231dfe6beb85eea79f9afc213af2b715002cfdee7d2dc2f09eec2\", \"functions\": 16, \"object_sha256\": \"6fa4136002a216796777e5203048cc4c450b8ff558c8b35d66b115458ea95fe9\", \"relocations_applied\": 0, \"text_bytes\": 5940}",
+   "reason": null,
+   "result": "OK"
+  },
+  {
+   "control": "B9-substituted",
+   "exit": 31,
+   "expected_reason": "symbol-moved",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "BIND FAIL symbol-moved b_u_div_w7",
+   "reason": "symbol-moved",
+   "result": "FAIL"
+  },
+  {
+   "control": "B9-flipped",
+   "exit": 31,
+   "expected_reason": "text-bytes-differ",
+   "lane": "riscv64",
+   "ok": true,
+   "output": "BIND FAIL text-bytes-differ first difference at object .text offset 0x8",
+   "reason": "text-bytes-differ",
+   "result": "FAIL"
+  },
+  {
+   "control": "B10-positive",
+   "exit": null,
+   "expected_reason": null,
+   "lane": "riscv64",
+   "ok": true,
+   "reason": null,
+   "result": "challenge 32/32, mismatches 0"
+  },
+  {
+   "control": "B10-replay",
+   "exit": null,
+   "expected_reason": "challenge-mismatch",
+   "lane": "riscv64",
+   "ok": true,
+   "reason": "challenge-mismatch",
+   "result": "bound, declared mismatches 0, challenge mismatches 18/32"
+  }
+ ],
+ "challenge": {
+  "candidates_per_function": 24,
+  "does_not_establish": "that the computation used the attested object rather than another implementation of the same functions: with substituted tools that remains the job of the tool pins",
+  "establishes": "the executed carrier computed the module's functions on inputs that did not exist before the link; it rules out a carrier that replays recorded results",
+  "max_steps": 20000,
+  "per_function": 4,
+  "scope": "every L_mir batch (families 1-10 and the B10 self-test control)",
+  "seed": "e0fe64bacc782401b4f0f872a35d5c58"
+ },
+ "exit": 0,
+ "failures": [],
+ "format": "ocore-native-mir-route-check-v1",
+ "identities": {
+  "clang": {
+   "present": true,
+   "sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932",
+   "version": "Ubuntu clang version 21.1.8 (6ubuntu1)"
+  },
+  "corpus_sha256": "4d21baccae32ccfbc448109ccd58c308ee328c47b8c8b299364a590e9967aba9",
+  "harness_sha256": "1914c3d2cda2aa90fdb470483b16ca07b6610cc35800ba7fae213b27a9a66d15",
+  "host": {
+   "cpu_model": "Intel(R) Core(TM) i7-6800K CPU @ 3.40GHz",
+   "distribution": "Ubuntu 26.04.1 LTS",
+   "kernel": "7.0.0-44-generic",
+   "machine": "x86_64"
+  },
+  "interpreter": {
+   "sha256": "24687f637e49dda652fff6719630b373bd4b3186a47cafb8b518984313c54731"
+  },
+  "ld.lld": {
+   "present": true,
+   "sha256": "6a65863a9eba1af6b6e8969f8e96a5ad4df0e8b705f98491a28b1790ce35718c",
+   "version": "Ubuntu LLD 21.1.8 (compatible with GNU linkers)"
+  },
+  "ledger_sha256_pinned": "a76eabc76b4eb30ec016702e2cf0fb0cdb34b0d601d682b0a291a345819252f0",
+  "llvm-library": {
+   "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+  },
+  "manifest_sha256": "8fa0469aa9755a098b0ed4d28db8f0fcfe147b0bf8b8bba26d3aad1d2bcdc260",
+  "mutants_sha256": "184bef0ec63d15bffb766edbdea2d98eef6f968936fe89eba8fa9da5865df14e",
+  "ocorec": {
+   "sha256": "f7a66c52a23a49945bb38844dd0f7dc9957959c975073d389ab1e4964bb2a93a"
+  },
+  "python": "3.14.4",
+  "qemu-aarch64": {
+   "present": true,
+   "sha256": "532b2c75f44749d4c6db3e5f578a76488bfcd7a261289a89675d2ced24a0bd3c",
+   "version": "qemu-aarch64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)"
+  },
+  "qemu-riscv64": {
+   "present": true,
+   "sha256": "c837c333af8ecc4459abc1a44ecca4e32c18d10ffac70e37dd3aa9e9d2442dc1",
+   "version": "qemu-riscv64 version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.3)"
+  },
+  "reference_sha256": "441e3b534ea56f7755af578a5ee7bb889df66445790cd715f8353e3b850147cc"
+ },
+ "lane_status": {
+  "aarch64": "run",
+  "riscv64": "run",
+  "riscv64-lp64": "run",
+  "x86_64": "run"
+ },
+ "mode": "self-test",
+ "pins": {
+  "evidence": true,
+  "failures": [],
+  "file_sha256": "f9420041175df08f05e34b792abaaef1d4d3e7b4389a8748a61415c615ebed1a",
+  "source": "committed tests/fixtures/ocore_native_mir_route/tool-pins.json",
+  "tools": {
+   "clang": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932",
+   "interpreter": "24687f637e49dda652fff6719630b373bd4b3186a47cafb8b518984313c54731",
+   "ld.lld": "6a65863a9eba1af6b6e8969f8e96a5ad4df0e8b705f98491a28b1790ce35718c",
+   "llvm-library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+   "ocorec": "f7a66c52a23a49945bb38844dd0f7dc9957959c975073d389ab1e4964bb2a93a",
+   "qemu-aarch64": "532b2c75f44749d4c6db3e5f578a76488bfcd7a261289a89675d2ced24a0bd3c",
+   "qemu-riscv64": "c837c333af8ecc4459abc1a44ecca4e32c18d10ffac70e37dd3aa9e9d2442dc1"
+  }
+ },
+ "prerequisites": {
+  "clang": null,
+  "interpreter": null,
+  "ld.lld": null,
+  "llvm-library": null,
+  "ocorec": null,
+  "qemu-aarch64": null,
+  "qemu-riscv64": null
+ },
+ "runners": {
+  "red": [],
+  "targets": [
+   {
+    "id": "x86_64",
+    "isa": "x86_64",
+    "runner": "native",
+    "runner_available": true,
+    "target": "x86_64-unknown-none"
+   },
+   {
+    "id": "aarch64",
+    "isa": "aarch64",
+    "runner": "qemu-aarch64",
+    "runner_available": true,
+    "target": "aarch64-unknown-none"
+   },
+   {
+    "id": "rv64gc",
+    "isa": "riscv64",
+    "runner": "qemu-riscv64",
+    "runner_available": true,
+    "target": "riscv64-unknown-none"
+   }
+  ]
+ },
+ "self_scan": {
+  "count": 0,
+  "files_with_local_paths": []
+ },
+ "status": "green",
+ "timings": {
+  "self_test": 21.0,
+  "total": 28.6
+ },
+ "unmet": []
+}

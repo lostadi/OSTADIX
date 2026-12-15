@@ -3,8 +3,9 @@
 //! This evaluator shares the verified schema, not machine-code lowering. Values
 //! are exact-width bit vectors, including integers wider than a host register.
 //! Undef and explicit poison refine to zero; poison flags do not become traps
-//! or assumptions. Division by zero and signed division overflow refine to
-//! zero. Legal shifts retain their count; an overshift refines to a count ANDed
+//! or assumptions. Division and remainder by zero trap at every width; signed
+//! MIN / -1 does not trap: the quotient wraps to MIN and the remainder is 0.
+//! Legal shifts retain their count; an overshift refines to a count ANDed
 //! with width - 1. All phi inputs are read before any phi destination changes.
 //!
 //! Memory, external/indirect calls, globals, and noninteger executable values
