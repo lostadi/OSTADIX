@@ -105,6 +105,10 @@ sends a session outcome it stored before the bound existed if that outcome
 nests past it; a status request that would carry one is answered with
 <code>response-unframeable</code>. A backend checkpoint carried in a migration is
 subject to the same bound.</li>
+<li>The O-core bootstrap kernel size check no longer keeps a 512 KiB growth
+reserve (or the tighter 448 KiB Mode 26/31 exception). The linker still
+refuses any kernel image that would grow past the real 4 MiB bootstrap
+mapping ceiling at <code>0x00400000</code>, where the legacy PVH page allocator starts.</li>
 <li>Foreign value splices now use the receiving backend&#39;s declared data renderer.
 Ordinary holes inside guest strings, comments, unsupported nested syntax or
 adjacent identifiers are rejected before evaluation. SQL templates use

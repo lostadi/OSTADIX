@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
@@ -280,6 +281,100 @@ class KernelBuildProfileTests(unittest.TestCase):
                 if mode in (0, 13):
                     common_sources.append([p for p in sources if p != oracle])
         self.assertEqual(common_sources[0], common_sources[1])
+
+
+BOOT_ASM = ROOT / "ocore" / "kernel" / "boot.S"
+KERNEL_LINKER_SCRIPT = ROOT / "ocore" / "kernel" / "linker.ld"
+BOOTSTRAP_MAPPING_CEILING = 0x00400000
+KERNEL_END_ASSERT = re.compile(
+    r"ASSERT\(\s*__kernel_end\s*<=\s*ocore_kernel_end_limit\s*,\s*"
+    r'"(?P<message>[^"]*)"\s*\)'
+)
+KERNEL_END_MESSAGE = "O-core bootstrap kernel exceeds the 4 MiB bootstrap mapping ceiling"
+
+
+def _end_limit_assignments() -> list[tuple[int, int, str]]:
+    """Return (conditional depth, line number, value text) per limit assignment."""
+    depth = 0
+    found = []
+    for number, line in enumerate(BOOT_ASM.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.strip()
+        if re.match(r"#\s*(if|ifdef|ifndef)\b", stripped):
+            depth += 1
+        elif re.match(r"#\s*endif\b", stripped):
+            depth -= 1
+        match = re.match(r"\.set\s+ocore_kernel_end_limit\s*,\s*(\S+)", stripped)
+        if match:
+            found.append((depth, number, match.group(1)))
+    return found
+
+
+def _linkers() -> list[str]:
+    names = []
+    for candidate in (os.environ.get("OCORE_LLD"), "ld.lld", "rust-lld", "ld"):
+        if not candidate:
+            continue
+        resolved = shutil.which(candidate)
+        if resolved and resolved not in names:
+            names.append(resolved)
+    return names
+
+
+class KernelEndLimitContractTests(unittest.TestCase):
+    """The kernel image limit is the real 4 MiB bootstrap mapping ceiling.
+
+    The bootstrap maps 0..4 MiB and the legacy PVH page allocator starts at
+    0x00400000, so no probe mode may carry a tighter or looser private limit.
+    """
+
+    def test_boot_asm_sets_one_unconditional_ceiling_limit(self) -> None:
+        assignments = _end_limit_assignments()
+        self.assertEqual(len(assignments), 1, assignments)
+        depth, _line, value = assignments[0]
+        self.assertEqual(depth, 0, "the limit must not depend on any preprocessor condition")
+        self.assertEqual(int(value, 0), BOOTSTRAP_MAPPING_CEILING)
+        self.assertRegex(BOOT_ASM.read_text(encoding="utf-8"), r"(?m)^\.globl\s+ocore_kernel_end_limit\s*$")
+
+    def test_linker_script_keeps_kernel_end_assertion_with_ceiling_message(self) -> None:
+        matches = list(KERNEL_END_ASSERT.finditer(KERNEL_LINKER_SCRIPT.read_text(encoding="utf-8")))
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].group("message"), KERNEL_END_MESSAGE)
+
+    def test_linker_accepts_kernel_end_up_to_ceiling_and_rejects_past_it(self) -> None:
+        linkers = _linkers()
+        if not linkers:
+            self.skipTest("no ELF linker is available")
+        assertion = KERNEL_END_ASSERT.search(KERNEL_LINKER_SCRIPT.read_text(encoding="utf-8")).group(0)
+        assignments = _end_limit_assignments()
+        self.assertEqual(len(assignments), 1, assignments)
+        value = assignments[0][2]
+        accepted = (0x00380000, 0x00390000, 0x0038F000, 0x003FFFF0, BOOTSTRAP_MAPPING_CEILING)
+        rejected = (BOOTSTRAP_MAPPING_CEILING + 1, BOOTSTRAP_MAPPING_CEILING + 0x1000)
+        for linker in linkers:
+            for kernel_end in accepted + rejected:
+                with self.subTest(linker=Path(linker).name, kernel_end=hex(kernel_end)):
+                    with tempfile.TemporaryDirectory(prefix="ocore-end-limit-") as temporary:
+                        directory = Path(temporary)
+                        (directory / "empty.bin").write_bytes(b"")
+                        script = directory / "limit.ld"
+                        script.write_text(
+                            f"ocore_kernel_end_limit = {value};\n"
+                            f"__kernel_end = {kernel_end:#x};\n{assertion}\n",
+                            encoding="utf-8",
+                        )
+                        result = subprocess.run(
+                            [linker, "-m", "elf_x86_64", "-T", str(script), "-b", "binary",
+                             "empty.bin", "-o", "out.elf"],
+                            cwd=directory,
+                            text=True,
+                            capture_output=True,
+                            check=False,
+                        )
+                        if kernel_end in accepted:
+                            self.assertEqual(result.returncode, 0, result.stderr)
+                        else:
+                            self.assertNotEqual(result.returncode, 0)
+                            self.assertIn(KERNEL_END_MESSAGE, result.stderr)
 
 
 if __name__ == "__main__":

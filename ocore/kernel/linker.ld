@@ -99,10 +99,11 @@ SECTIONS
     __user_stack_top = .;
   } :user_stack
 
-  /* boot.S supplies the probe-specific hard growth reserve. Historical modes
-   * retain 512 KiB; Mode 26 explicitly retains 448 KiB for its larger OVFS. */
+  /* boot.S supplies the 4 MiB bootstrap mapping ceiling. The bootstrap maps
+   * 0..4 MiB with 4 KiB kernel leaf tables; the legacy PVH page allocator
+   * starts at 0x00400000 and the kernel image must not overlap it. */
   ASSERT(__kernel_end <= ocore_kernel_end_limit,
-         "O-core bootstrap kernel exceeds its probe headroom limit")
+         "O-core bootstrap kernel exceeds the 4 MiB bootstrap mapping ceiling")
   ASSERT(__user_payload_end <= 0x0100fffe,
          "O-core user payload overlaps the syscall-return edge probe")
 

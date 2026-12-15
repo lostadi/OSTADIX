@@ -1,7 +1,7 @@
 module runtime::image_vfs_storage;
 
-// Historical probes retain two 64 KiB image slots and their original kernel
-// growth reserve. Mode 26 selects the larger implementation at build time.
+// Historical probes retain two 64 KiB image slots. Mode 26 selects the larger
+// implementation at build time.
 pub const IMAGE_BYTE_CAPACITY: usize = 65536;
 const STORAGE_BYTE_CAPACITY: usize = 131072;
 

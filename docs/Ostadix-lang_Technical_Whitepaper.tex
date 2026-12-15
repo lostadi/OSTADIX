@@ -4114,7 +4114,7 @@ Linux portable aggregate: linked kernels exceeded probe headroom; linked
 personality files exhausted the bounded OVFS image; and rebuilt payloads no
 longer matched the previously admitted identities. These are failures at
 three different layers: linked reachability, file representation, and content
-identity. The repair retains the existing kernel and OVFS limits.
+identity. The repair retained the kernel and OVFS limits then in force.
 
 \paragraph{Reachability and kernel headroom.}
 For the affected probe modes, the compiler places emitted functions in
@@ -4122,9 +4122,11 @@ individually collectable ELF sections and the linker uses
 \texttt{--gc-sections}. Reachable code and explicitly retained user sections
 remain in the image. Unreachable helpers from the shared runtime no longer
 consume each probe's reserved area. The linker assertions continue to enforce
-the original memory boundary, including mode 18's \texttt{0x380000}
-headroom limit. This is reachability-based removal; it preserves execution
-semantics and the existing kernel-size constraint.
+the bootstrap mapping ceiling. The earlier \texttt{0x380000} probe headroom
+was a 512 KiB growth reserve below that 4 MiB identity map; the reserved
+margin has been removed, and the linker assertion now enforces the real
+ceiling at \texttt{0x400000}. Reachability-based removal still preserves
+execution semantics while keeping the kernel image out of the allocator range.
 \src{src/bin/ocorec.rs}
 \src{crates/ostadix-api/src/ocore/codegen.rs}
 \src{ocore/kernel/build.sh}
