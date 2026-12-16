@@ -56,6 +56,47 @@ compiler commands, resolved targets, instruction mnemonics and nanoseconds.
 The CPU test checks available temperature samples before and after each
 trial. The KVM loop samples package temperature. Both abort at 95 °C.
 
+## Record a host baseline and compare after a reflash
+
+Use a trusted source tree and an executable filesystem. A physical host
+run needs no QEMU or KVM. The recorded host build used GCC 15.2.0
+(Ubuntu 15.2.0-16ubuntu1) and static libc. The runner needs Python 3.11+,
+Linux procfs, util-linux taskset, CPU temperature readings and access to
+CPUs 0 and 4. Use the same laptop on both installations and check its PMU
+maps. The retained December host run is in [host.json](results/host.json).
+
+```bash
+gcc -static -O2 -Wall -Wextra -Werror -std=c11 -march=x86-64 \
+  -mtune=generic -DHOST_PROBE -o "$out/host-probe" guest.c
+cp host.py kernel.py context226.py compare.py "$out/"
+(
+  cd "$out"
+  sha256sum host-probe > host-probe.sha256
+  digest=$(cut -d' ' -f1 host-probe.sha256)
+  python3 -B host.py --binary ./host-probe --sha256 "$digest" --output before.json
+)
+```
+
+Copy the whole output directory to separate storage and keep the original
+digest. In that saved directory on the next OS, use the very same binary.
+The script checks the digest, CPU affinity, thread ID, pipe and memory
+values. It runs three launches per core with five measured batches after
+one warmup in each launch. It stops at a sampled 95 °C.
+
+```bash
+sha256sum -c host-probe.sha256
+digest=$(cut -d' ' -f1 host-probe.sha256)
+python3 -B host.py --binary ./host-probe --sha256 "$digest" --output after.json
+python3 -B compare.py before.json after.json
+```
+
+The comparison checks both summaries against the raw batches and requires
+matching binaries, CPU model and PMU maps. It warns about power and
+throttle differences. Read the change as 100 times the ratio of after
+to before times minus 100. Negative values mean less elapsed time.
+The summary alone cannot separate an OS change from changes to drivers,
+power, cooling or load. Keep this comparison separate from KVM results.
+
 ## Boot the two kernels under KVM
 
 Use a compatible host with access to `/dev/kvm`, host CPUs 4 and 5,
@@ -88,7 +129,11 @@ alternating boot pairs and `status` set to `complete`. Each boot retains
 The saved `kernel-a.json` used the earlier runner below. This optional
 command requires the named revision in your Git history. The runner for
 `kernel-b.json` added host telemetry, status and partial results on
-failure. Both used identical guest binaries and ramdisks. Run A lacks
+failure. Both used identical guest binaries and ramdisks. Run B used
+revision `75d0af54b787136a995dd8d136e4182eb7de85e7`. Both revisions include the
+original guest source. The later host build option changed its source
+digest. A smoke run confirmed that the default guest binary and ramdisk
+still matched both series byte for byte under the same toolchain. Run A lacks
 a status field. Check its eight complete pairs and summary.
 
 ```bash

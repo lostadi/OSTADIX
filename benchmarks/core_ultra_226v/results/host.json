@@ -1,0 +1,550 @@
+{
+  "schema": "ostadix.226v.host/v1",
+  "status": "complete",
+  "stage": "done",
+  "counts": {
+    "gettid": 200000,
+    "affinity": 100000,
+    "pipe": 30000,
+    "map16": 512
+  },
+  "warmup_batches": 1,
+  "trials": [
+    {
+      "round": 1,
+      "cpu": 0,
+      "temperatures_c": [
+        83.0,
+        83.0,
+        83.0,
+        83.0,
+        83.0,
+        83.0
+      ],
+      "exit": 0,
+      "wall_s": 0.21603055800005677,
+      "batches_ns": [
+        {
+          "gettid": 11498001,
+          "affinity": 8928368,
+          "pipe": 7327590,
+          "map16": 8546811
+        },
+        {
+          "gettid": 11520778,
+          "affinity": 9835546,
+          "pipe": 7277790,
+          "map16": 8430613
+        },
+        {
+          "gettid": 11506188,
+          "affinity": 9858592,
+          "pipe": 7497726,
+          "map16": 7820904
+        },
+        {
+          "gettid": 11603361,
+          "affinity": 9679570,
+          "pipe": 7249653,
+          "map16": 7545223
+        },
+        {
+          "gettid": 11402657,
+          "affinity": 8816677,
+          "pipe": 6600158,
+          "map16": 6636712
+        },
+        {
+          "gettid": 10702372,
+          "affinity": 9239053,
+          "pipe": 7491261,
+          "map16": 7363713
+        }
+      ],
+      "ns_per_op": {
+        "gettid": 57.53094,
+        "affinity": 96.7957,
+        "pipe": 242.593,
+        "map16": 14736.763671875
+      }
+    },
+    {
+      "round": 1,
+      "cpu": 4,
+      "temperatures_c": [
+        83.0,
+        84.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0
+      ],
+      "exit": 0,
+      "wall_s": 0.31079838899995593,
+      "batches_ns": [
+        {
+          "gettid": 18735260,
+          "affinity": 13725504,
+          "pipe": 9734072,
+          "map16": 9251549
+        },
+        {
+          "gettid": 18716910,
+          "affinity": 13705055,
+          "pipe": 9711510,
+          "map16": 9101592
+        },
+        {
+          "gettid": 18942213,
+          "affinity": 13697491,
+          "pipe": 9756830,
+          "map16": 9127398
+        },
+        {
+          "gettid": 18737552,
+          "affinity": 13721985,
+          "pipe": 9967477,
+          "map16": 8988061
+        },
+        {
+          "gettid": 18732869,
+          "affinity": 13707309,
+          "pipe": 9960923,
+          "map16": 8917744
+        },
+        {
+          "gettid": 18717103,
+          "affinity": 13708485,
+          "pipe": 9948426,
+          "map16": 8955495
+        }
+      ],
+      "ns_per_op": {
+        "gettid": 93.664345,
+        "affinity": 137.07309,
+        "pipe": 331.6142,
+        "map16": 17554.806640625
+      }
+    },
+    {
+      "round": 2,
+      "cpu": 4,
+      "temperatures_c": [
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0
+      ],
+      "exit": 0,
+      "wall_s": 0.311078888999873,
+      "batches_ns": [
+        {
+          "gettid": 18829813,
+          "affinity": 13826734,
+          "pipe": 9825901,
+          "map16": 8901274
+        },
+        {
+          "gettid": 18793110,
+          "affinity": 14010692,
+          "pipe": 9933954,
+          "map16": 9021501
+        },
+        {
+          "gettid": 18800406,
+          "affinity": 13704429,
+          "pipe": 9905181,
+          "map16": 9005324
+        },
+        {
+          "gettid": 18764287,
+          "affinity": 13709800,
+          "pipe": 9971815,
+          "map16": 9214400
+        },
+        {
+          "gettid": 18718587,
+          "affinity": 13693693,
+          "pipe": 9929761,
+          "map16": 9157454
+        },
+        {
+          "gettid": 18737823,
+          "affinity": 13695673,
+          "pipe": 9945552,
+          "map16": 9166755
+        }
+      ],
+      "ns_per_op": {
+        "gettid": 93.821435,
+        "affinity": 137.04429,
+        "pipe": 331.1318,
+        "map16": 17885.65234375
+      }
+    },
+    {
+      "round": 2,
+      "cpu": 0,
+      "temperatures_c": [
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0
+      ],
+      "exit": 0,
+      "wall_s": 0.2115962899997612,
+      "batches_ns": [
+        {
+          "gettid": 11161633,
+          "affinity": 9643551,
+          "pipe": 7269647,
+          "map16": 8473002
+        },
+        {
+          "gettid": 11526338,
+          "affinity": 9690508,
+          "pipe": 7264106,
+          "map16": 8012841
+        },
+        {
+          "gettid": 11615679,
+          "affinity": 9643707,
+          "pipe": 7331831,
+          "map16": 7701114
+        },
+        {
+          "gettid": 10623671,
+          "affinity": 8761961,
+          "pipe": 6693019,
+          "map16": 6934820
+        },
+        {
+          "gettid": 10671697,
+          "affinity": 8836016,
+          "pipe": 6562717,
+          "map16": 7373291
+        },
+        {
+          "gettid": 10877170,
+          "affinity": 8985822,
+          "pipe": 6709877,
+          "map16": 7104761
+        }
+      ],
+      "ns_per_op": {
+        "gettid": 54.38585,
+        "affinity": 89.85822,
+        "pipe": 223.66256666666666,
+        "map16": 14400.958984375
+      }
+    },
+    {
+      "round": 3,
+      "cpu": 0,
+      "temperatures_c": [
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0,
+        85.0
+      ],
+      "exit": 0,
+      "wall_s": 0.20533083300006183,
+      "batches_ns": [
+        {
+          "gettid": 10691647,
+          "affinity": 8767286,
+          "pipe": 6698649,
+          "map16": 7573143
+        },
+        {
+          "gettid": 10491639,
+          "affinity": 8979854,
+          "pipe": 6925536,
+          "map16": 7564261
+        },
+        {
+          "gettid": 10605238,
+          "affinity": 8736069,
+          "pipe": 6814412,
+          "map16": 7342173
+        },
+        {
+          "gettid": 10573921,
+          "affinity": 8726802,
+          "pipe": 6703642,
+          "map16": 7291756
+        },
+        {
+          "gettid": 10898335,
+          "affinity": 9115267,
+          "pipe": 6836197,
+          "map16": 7292242
+        },
+        {
+          "gettid": 10476326,
+          "affinity": 8751682,
+          "pipe": 7617650,
+          "map16": 7769763
+        }
+      ],
+      "ns_per_op": {
+        "gettid": 52.869605,
+        "affinity": 87.51682,
+        "pipe": 227.87323333333333,
+        "map16": 14340.181640625
+      }
+    },
+    {
+      "round": 3,
+      "cpu": 4,
+      "temperatures_c": [
+        85.0,
+        85.0,
+        84.0,
+        84.0,
+        85.0,
+        84.0,
+        84.0,
+        84.0
+      ],
+      "exit": 0,
+      "wall_s": 0.30995857300013085,
+      "batches_ns": [
+        {
+          "gettid": 18763611,
+          "affinity": 13709481,
+          "pipe": 9699350,
+          "map16": 9063816
+        },
+        {
+          "gettid": 18748536,
+          "affinity": 13689877,
+          "pipe": 9686425,
+          "map16": 9015193
+        },
+        {
+          "gettid": 18711133,
+          "affinity": 13689841,
+          "pipe": 9826144,
+          "map16": 9059607
+        },
+        {
+          "gettid": 18705219,
+          "affinity": 13704569,
+          "pipe": 9726444,
+          "map16": 9200546
+        },
+        {
+          "gettid": 18705719,
+          "affinity": 13669490,
+          "pipe": 9742331,
+          "map16": 8999514
+        },
+        {
+          "gettid": 18720528,
+          "affinity": 13683785,
+          "pipe": 9691465,
+          "map16": 9185855
+        }
+      ],
+      "ns_per_op": {
+        "gettid": 93.555665,
+        "affinity": 136.89841,
+        "pipe": 324.2148,
+        "map16": 17694.544921875
+      }
+    }
+  ],
+  "stop_c": 95,
+  "command": [
+    "taskset",
+    "-c",
+    "CPU",
+    "host-probe",
+    "CPU"
+  ],
+  "suggested_build": [
+    "gcc",
+    "-static",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-std=c11",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-DHOST_PROBE",
+    "-o",
+    "host-probe",
+    "guest.c"
+  ],
+  "sha256": {
+    "host.py": "72c530681282bede0ce6baf51c08a0208d4738f5bccf1cc8f01fb494e7c5d77e",
+    "kernel.py": "310ad153a2e328394d432e0d1eff576d55844b1e3ec5ce89a407a668ae8fdfb4",
+    "context226.py": "b7c818aaf7be6ef0fa97ee91f77d1348e41e029bb25b538ecd9e1ce8e73f57ca",
+    "binary": "adb8d9d0ffb6a60321865434861dc688d91c3c2e0d015170ae641644eb3a6198"
+  },
+  "before": {
+    "utc": "2026-12-16T15:03:51Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.10791015625,
+      2.330078125,
+      2.53173828125
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  },
+  "pmu_cpus": {
+    "cpu_core": "0-3",
+    "cpu_atom": "4-7"
+  },
+  "summary": {
+    "0": {
+      "gettid": 54.38585,
+      "affinity": 89.85822,
+      "pipe": 227.87323333333333,
+      "map16": 14400.958984375
+    },
+    "4": {
+      "gettid": 93.664345,
+      "affinity": 137.04429,
+      "pipe": 331.1318,
+      "map16": 17694.544921875
+    }
+  },
+  "after": {
+    "utc": "2026-12-16T15:03:53Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.1796875,
+      2.34130859375,
+      2.53466796875
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  },
+  "peak_c": 85.0
+}

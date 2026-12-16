@@ -1,7 +1,7 @@
 % !TeX program = xelatex
 % Standalone. Compile twice with XeLaTeX. No shell escape, external images or local evidence files.
 % Requirements: TeX Live 2025 (XeTeX, LaTeX extra, PGF, TeX Gyre), Lato and DejaVu Sans Mono fonts.
-% Reproducible time metadata: SOURCE_DATE_EPOCH=1797292800 FORCE_SOURCE_DATE=1
+% Reproducible time metadata: SOURCE_DATE_EPOCH=1797422400 FORCE_SOURCE_DATE=1
 \documentclass[11pt,a4paper]{article}
 \usepackage[a4paper,left=22mm,right=22mm,top=23mm,bottom=22mm,headheight=22pt,headsep=18pt,footskip=30pt]{geometry}
 \usepackage{fontspec}
@@ -58,7 +58,7 @@
 \newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcommand{\tabstyle}{\sffamily\fontsize{10.3}{13.3}\selectfont\color{ink}\arrayrulecolor{rulec}}
 \newcommand{\thd}[1]{\textbf{\color{sea}#1}}
-\newcommand{\tocrow}[3]{\hyperlink{#1.1}{\textbf{#2}} & #3\\[2.6pt]}
+\newcommand{\tocrow}[3]{\hyperlink{#1.1}{\textbf{#2}} & #3\\[1.2pt]}
 \newcommand{\degc}{\,°C}
 \begin{document}
 \color{ink}
@@ -70,11 +70,11 @@
  \fill[night] (0,0) rectangle (210,297);
  \fill[aqua] (22,267) rectangle (29,274);
  \node[anchor=west,font=\display\fontsize{14}{16}\selectfont,text=white] at (32,270.5) {OSTADIX};
- \node[anchor=east,font=\labeltype,text=aqua] at (189,270.5) {ENGINEERING GUIDE\quad / \quad 01};
+ \node[anchor=east,font=\labeltype,text=aqua] at (189,270.5) {ENGINEERING GUIDE\quad / \quad 02};
  \draw[white!28!night,line width=.5pt] (22,260)--(188,260);
  \node[anchor=north west,inner sep=0pt,text=white,align=left,font=\display\fontsize{37}{41}\selectfont] at (22,244) {Tuning Linux\\and OSTADIX};
  \node[anchor=north west,inner sep=0pt,text=aqua,font=\sffamily\fontsize{21}{26}\selectfont] at (22,209) {for the Intel Core Ultra 5 226V};
- \node[anchor=north west,inner sep=0pt,text=white!87!night,text width=151mm,align=left,font=\sffamily\fontsize{13}{18}\selectfont] at (22,187) {How an eight-core laptop shaped the kernel build, the handling of parallel work, and the tests used to measure the results.};
+ \node[anchor=north west,inner sep=0pt,text=white!87!night,text width=151mm,align=left,font=\sffamily\fontsize{13}{18}\selectfont] at (22,187) {How the kernel and runtime were tuned, which changes saved time, and how to repeat the tests before and after a reflash.};
  \foreach \n in {0,...,7} {
    \pgfmathsetmacro{\xx}{31+20.95*\n}
    \ifnum\n<4\def\cc{aqua}\else\def\cc{warm}\fi
@@ -92,7 +92,7 @@
  \node[text=white!80!night,font=\labeltype] at (104.3,64.5) {8 CPU BITS IN ONE 64-BIT WORD};
  \draw[white!28!night] (22,39)--(188,39);
  \node[anchor=west,text=white,font=\sffamily\bfseries\small,inner sep=0pt] at (22,29) {HP OmniBook X Flip 14\quad / \quad x86-64};
- \node[anchor=east,text=white,font=\sffamily\small,inner sep=0pt] at (188,29) {15 December 2026};
+ \node[anchor=east,text=white,font=\sffamily\small,inner sep=0pt] at (188,29) {16 December 2026};
  \node[anchor=west,text=aqua,font=\ttfamily\small,inner sep=0pt] at (22,20.8) {7.0.14-38-ostadix-native};
  \end{scope}
 \end{tikzpicture}
@@ -100,7 +100,7 @@
 \end{titlepage}
 \setcounter{page}{2}
 \heading{01\quad ORIENTATION}{map}{What changed on this laptop?}{The system ran Ubuntu 26.04.1 LTS with a custom Linux kernel. A separate set of experiments changed the programs running above it.}
-The most concrete kernel change fits in eight bytes. Linux can track the eight logical CPUs in one machine word. The biggest measured time saving came from a different change. The OSTADIX graph solver stopped checking thousands of constraints whose inputs had stayed the same.
+Linux could track all eight CPUs in a single word. Across 16 pairs of guest boots, the custom kernel took less time to read the CPU mask each time. In a separate debug test, the indexed graph solver saved over ten seconds on a reverse chain.
 
 \sub{Choose the part you want to reproduce}
 {\tabstyle\begin{tabularx}{\linewidth}{@{}P{40mm}Y@{}}
@@ -111,8 +111,11 @@ The most concrete kernel change fits in eight bytes. Linux can track the eight l
 \tocrow{tools}{08--09\enspace User space}{Build the Rust and C17 tools and audit the 32 Ubuntu source packages.}
 \tocrow{heat}{10--11\enspace Scheduling}{Follow the temperature feedback, worker queues and cancellation paths.}
 \tocrow{solver}{12--13\enspace Algorithms}{Reproduce the solver and compiler experiments from the archived source.}
-\tocrow{measure}{14\enspace Measurements}{Read the timing ranges and design a separate kernel comparison.}
-\tocrow{save}{15--16\enspace Recovery}{Preserve the work before a reflash and locate the original evidence.}
+\tocrow{measure}{14\enspace October results}{Read the original timing ranges for gzip and Python.}
+\tocrow{lab}{15--17\enspace Kernel tests}{Check the saved data and compare the two kernel images under KVM.}
+\tocrow{target}{18--20\enspace Workloads}{Test native flags, applications, the graph solver and thermal controls.}
+\tocrow{bare}{21\enspace Host baseline}{Run the same static program on both installations.}
+\tocrow{save}{22--23\enspace Recovery}{Preserve the work before a reflash and locate the original evidence.}
 \bottomrule
 \end{tabularx}}
 
@@ -123,9 +126,9 @@ The most concrete kernel change fits in eight bytes. Linux can track the eight l
 
 \textbf{2 November.} A new supervisor checked that every worker thread had actually stopped during cooling. An archive preserved the historical OSTADIX sources and tests.
 
-\textbf{15 December.} The running kernel's GNU build ID matched the retained Linux binary. The inspected project revision, \id{56606ca3}, still used full graph scans and an eight-worker cap. Use the archived code for the experiments on pages 10--13.
+\textbf{15 December.} The running kernel's GNU build ID matched the retained Linux binary. Revision \id{56606ca3} still used full graph scans and an eight-worker cap. The new tests on 16 December used the archived builds.
 \insight{How to use the commands}{Use a dedicated Bash session with \id{set -euo pipefail}. Start at the project root unless specified. Set \id{BUILD_ROOT} to a new private scratch directory outside the checkout. The historical archive and build records under \id{target/} are separate from a fresh clone.}
-\evidence{The build inventory, installation receipt and source snapshots are indexed on page 16. Dates refer to the recorded work. The diagrams describe software behavior and CPU numbering.}
+\evidence{Page 23 indexes the original records. The December benchmark suite and its results are in \id{benchmarks/core_ultra_226v/}.}
 
 \heading{02\quad LINUX}{codegen}{How the compiler targeted the CPU}{One kernel option selected the processor detected by the build machine. The change is visible in both the saved commands and the compiled scheduler.}
 Ubuntu targeted generic x86-64 processors. Setting \id{CONFIG_X86_NATIVE_CPU=y} changed the x86 makefile's choices for C and Rust. The kernel still applies its own calling convention and register restrictions.
@@ -301,7 +304,7 @@ On 15 December, \id{uname -r} returned \id{7.0.14-38-ostadix-native}. The runnin
 \sub{Rust workspace and MCP server}
 The October build used Rust 1.97.1 with \id{target-cpu=native}, optimization level 3 and one code generation unit. The 16 workspace tools used fat link-time optimization (LTO) across crates. The separately locked MCP server used thin LTO.
 
-Use the November source root (page 15), pinned toolchain and a private \id{BUILD_ROOT}.
+Use the November source root (page 22), pinned toolchain and a private \id{BUILD_ROOT}.
 \begin{shell}
 CARGO_TARGET_DIR=$(mktemp -d "$BUILD_ROOT/native-rust.XXXXXXXX")
 export CARGO_TARGET_DIR
@@ -432,7 +435,7 @@ O_CPU_TARGET_C=80 "$bin/native-build" -- printf 'worker ready\n'
 With four slots available out of eight, the supervisor schedules roughly 125 ms running and 125 ms cooling per 250 ms interval. It uses a private delegated cgroup freezer where available, otherwise Linux process descriptors and signals. The November fix waits for stable, stopped thread lists and rechecks descendants to catch a concurrent fork.
 \evidence{Archived \id{eval.rs}, \id{scheduler.rs}, \id{executor/} and \id{scripts/native_build.rs}. November checks passed 80 runtime tests, 14 supervisor tests and six CLI checks. Six freezer-specific tests were skipped in that restricted run.}
 
-\heading{05\quad ALGORITHMS}{solver}{Stop rescanning unchanged edges}{The largest timing difference came from changing the work the solver performs. Both algorithms ran in the same debug executable under the stock Ubuntu kernel.}
+\heading{05\quad ALGORITHMS}{solver}{Stop rescanning unchanged edges}{In the October comparison, both algorithms ran in the same debug executable under the stock Ubuntu kernel. Page 20 repeats this experiment on the custom kernel.}
 \sub{Why the reverse chain was expensive}
 Imagine a chain in which A starts with a known type. The information flows left to right. Edges were inserted in the opposite order, so a full scan visits the far end before it reaches A. One scan advances the information by just one edge.
 \begin{center}
@@ -501,7 +504,7 @@ done
 \evidence{Historical \id{performance.patch}, \id{validation/native_dominance_query_benchmark.log}, \id{validation/benchmark_request_batch.log}, \id{ocore-kernel/receipt.json} and \id{delivery-v2/aot-source-regression.log}.}
 
 
-\heading{06\quad MEASUREMENT}{measure}{Did native compilation help?}{Gzip and Python JSON took slightly less time. Python arithmetic took longer. The timing ranges overlapped for all three pairs.}
+\heading{06\quad MEASUREMENT}{measure}{What the October tests showed}{Gzip and Python JSON took slightly less time. Python arithmetic took longer. The timing ranges overlapped for all three pairs.}
 {\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
 \toprule\thd{Time per workload} & \thd{Stock median} & \thd{Native median} & \thd{Time change}\\\midrule
 Gzip, 16 MiB corpus & 424.045 ms & 416.686 ms & $-1.74\%$\\
@@ -540,22 +543,263 @@ On 22 October, both variants ran on CPU 4 under \id{7.0.0-38-generic}, on batter
 
 The 41 retained trials, including checks and warmups, peaked at a sampled 76\degc. A separate CPU 0 graph attempt stopped at 85\degc{} without a result. Its stale 48\degc{} summary omitted the interrupted trial. The audit retained the original failure.
 
-\sub{How to measure the kernel itself}
-Boot a matched generic and native pair built from the same source revision. Keep binaries, input hashes, firmware, power source, core affinity and starting temperatures fixed. Alternate boot order and repeat runs on each core type. Record medians, spread, output equality and throttle counters. Measure energy per completed task separately before making a battery claim.
-\insight{Separate the causes}{Repeat with native targeting alone, smaller CPU limits alone and both together. This distinguishes compiler effects from CPU-mask changes. The existing results leave the kernel's speed and battery effects open.}
+\sub{What December added}
+The October trials compared programs on a single running kernel. In December, two sets of eight boot pairs compared matched Linux images under KVM. The next pages show how to check the raw times, repeat each test and preserve a baseline from the physical laptop.
+\insight{Separate the causes}{To isolate one kernel choice, compare four otherwise matched builds with native targeting off and on, each with the original and reduced CPU limit. Measure energy per completed task separately before making a battery claim.}
 \evidence{Local \id{postboot-20261022/} directory under the graph audit. See \id{run.py}, \id{workload.py}, \id{results.json}, \id{summary.json} and \id{attempt-1-stopped/results.json}.}
 
-\heading{07\quad RECOVERY}{save}{Preserve the work before a reflash}{The project, the Linux packages and the working installation are three separate things to recover. A fresh clone omits the local build files and untracked work.}
+\heading{07\quad TESTS AND BENCHMARKS}{lab}{Start with a result you can check}{The 16 December tests asked three separate questions. Does the kernel image change the cost of a system call? Do native compiler flags help a program? Does the archived OSTADIX code still give the right answers?}
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{32mm}YP{26mm}@{}}
+\toprule\thd{Test} & \thd{What you need} & \thd{Read next}\\\midrule
+Check the data & Python 3.11 or newer and the benchmark directory & This page\\
+Boot both images & KVM, GCC, static libc and the custom boot image & \hyperlink{guest.1}{Pages 16--17}\\
+Try compiler flags & Linux x86-64, GCC, libc headers and GNU binutils & \hyperlink{target.1}{Page 18}\\
+Replay old builds & The archived programs, inputs and package files & \hyperlink{rerun.1}{Pages 19--20}\\
+Record a baseline & A static test program copied to both installations & \hyperlink{bare.1}{Page 21}\\\bottomrule
+\end{tabularx}}
+
+\sub{1\quad Verify the published results offline}
+Open a fresh Bash session at the project root. The 19 tests include checks of trial counts and timing summaries from the published data. They also exercise failure cases, including a wrong image digest, a missing guest batch, a corrupt checksum and a Rust test filter that ran nothing.
+\begin{shell}
+set -euo pipefail
+umask 077
+root=$PWD
+cd benchmarks/core_ultra_226v
+out=$(mktemp -d /tmp/226v.XXXXXXXX)
+printf 'Keep the results from %s\n' "$out"
+python3 -B -m unittest -v
+\end{shell}
+Continue from this directory on pages 16--21. Each output file needs a new name. Save a copy outside the laptop before a reflash.
+
+\sub{2\quad Check the run conditions}
+\begin{shell}
+uname -r
+taskset -pc "$$"
+cat /sys/bus/event_source/devices/{cpu_core,cpu_atom}/cpus
+cat /sys/devices/system/cpu/cpu{0,4}/cpufreq/scaling_governor
+\end{shell}
+The December host ran the custom kernel on AC. It reported CPUs 0--3 and 4--7 in that order, \id{intel_pstate}, the \id{powersave} governor and a \id{performance} energy preference. Keep power and cooling comparable. Let other work finish when possible.
+\insight{Read the paired percentages}{For each measured pair, calculate \id{100 * (new / baseline - 1)}. Take the median of those changes. Negative means less time. Independent medians in the tables describe typical times and can give a different ratio.}
+\evidence{See the \href{https://github.com/lostadi/OSTADIX/tree/master/benchmarks/core_ultra_226v}{benchmark directory} for the runners, their README and the raw \id{results/} files. The checks run with the Python standard library. The timing trials also require the tools or archived inputs listed above.}
+
+\heading{07\quad TESTS AND BENCHMARKS}{guest}{Boot the same test twice}{Each pair starts one Ubuntu guest and one OSTADIX-tuned Linux guest. The laptop keeps running its own kernel. Neither guest has a disk or network connection.}
+
+\sub{1\quad Get the matching reference}
+Both builds trace to Ubuntu \id{7.0.0-38.38}, based on Linux 7.0.14. The reference script downloads a dated Ubuntu package index, checks its signature and hashes, then extracts the kernel from the signed-image package. The custom image must come from the original installation or its verified backup.
+\begin{shell}
+bash fetch-ubuntu-generic.sh "$out/reference"
+generic="$out/reference/vmlinuz-7.0.0-38-generic"
+custom=/boot/vmlinuz-7.0.14-38-ostadix-native
+sha256sum "$generic" "$custom"
+\end{shell}
+The generic image digest is below. Compare the custom digest with page 23. The runner checks both before launch. A different image needs a separately identified experiment.
+\begin{shell}
+9f55ef7253055a9cf68f8a04323c93dead2fca617386d842fbde9ca7b178b27e
+\end{shell}
+
+\sub{2\quad Try one pair, then run two series}
+Use a compatible CPU, access to \id{/dev/kvm}, QEMU for x86-64, \id{taskset}, a readable package temperature sensor and host CPUs 4 and 5. Keep the two series separate.
+\begin{shell}
+python3 -B kernel.py --generic "$generic" --custom "$custom" \
+  --smoke --output "$out/check.json"
+for series in a b; do
+  python3 -B kernel.py --generic "$generic" --custom "$custom" \
+    --output "$out/kernel-$series.json"
+done
+\end{shell}
+GCC builds one static x86-64 program at \id{-O2} for both guests in a series. QEMU 10.2.1 ran it as PID 1 with two virtual CPUs, 512 MiB of RAM and the host CPU model. The program verified both CPUs were available and pinned itself to guest CPU 0. QEMU threads shared host CPUs 4 and 5.
+
+\sub{3\quad Decide which trials count}
+Each series alternates which image boots first across eight pairs. Check the release, counts, six rows and completion marker. Exclude the smoke run and batch zero of each measured boot. Take the median of the five remaining batches, then divide by operations per batch. This gives one time per operation per boot.
+\insight{Stop on a failed check}{Keep the incomplete record and investigate the failing variant. The current runner stops at a sampled package temperature of 95\degc. Boot time and the time spent compiling the test are outside the measurements.}
+\evidence{The \href{https://snapshot.ubuntu.com/ubuntu/20261020T160000Z/dists/resolute-updates/InRelease}{20 October Ubuntu snapshot}, \id{fetch-ubuntu-generic.sh}, \id{kernel.py} and \id{guest.c}. See the README for download tools and revision IDs. No package installation is required to extract the image.}
+
+\heading{07\quad TESTS AND BENCHMARKS}{kvm}{Reading CPU affinity took less time}{The custom guest returned the permitted CPU set in less time in every pair. The median paired reduction was 19.48\%. The other operations showed smaller differences.}
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule\thd{One checked operation} & \thd{Generic} & \thd{Custom} & \thd{Change} & \thd{Faster pairs}\\\midrule
+Read CPU affinity & 267.46 ns & 212.65 ns & $-19.48\%$ & 16/16\\
+Map and touch 16 pages & 19.676 µs & 18.703 µs & $-4.78\%$ & 16/16\\
+Pipe write and read & 475.63 ns & 455.05 ns & $-2.27\%$ & 13/16\\
+Read thread ID & 141.48 ns & 136.98 ns & $-0.75\%$ & 13/16\\\bottomrule
+\end{tabularx}}
+
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\node[anchor=west,font=\labeltype,text=ash] at (0,55) {PAIRED CHANGE IN ELAPSED TIME};
+\fill[sea] (110,55) circle (1.1);
+\node[anchor=west,font=\labeltype,text=sea] at (112,55) {SERIES A};
+\fill[orange] (138,55) circle (1.1);
+\node[anchor=west,font=\labeltype,text=orange] at (140,55) {SERIES B};
+\foreach \tick in {-20,-15,-10,-5,0,5} {
+ \draw[rulec,thin] (140+4.3*\tick,4)--(140+4.3*\tick,50);
+ \node[text=ash,font=\sffamily\footnotesize] at (140+4.3*\tick,0) {\tick\%};}
+\draw[ash,dashed] (140,4)--(140,50);
+\foreach \y/\name in {44/Affinity,33/Map 16 pages,22/Pipe,11/Thread ID} {
+ \node[anchor=west,text=ink] at (0,\y) {\name};}
+\newcommand{\pairdots}[3]{\foreach \z [count=\i] in {#3} {
+  \fill[#2,opacity=.78] (140+4.3*\z,#1+.32*\i) circle (.89);}}
+\pairdots{44}{sea}{-19.27,-17.19,-18.93,-20.94,-21.98,-22.00,-16.70,-18.89}
+\pairdots{40.8}{orange}{-15.51,-19.49,-20.97,-21.19,-16.96,-19.53,-20.30,-19.48}
+\pairdots{33}{sea}{-8.52,-5.25,-4.88,-6.79,-4.13,-4.67,-5.30,-4.58}
+\pairdots{29.8}{orange}{-2.84,-10.02,-7.26,-10.88,-1.77,-4.31,-.27,-2.16}
+\pairdots{22}{sea}{-1.71,-2.15,-2.49,-3.95,-5.82,-5.51,2.25,-1.74}
+\pairdots{18.8}{orange}{1.75,-1.48,-5.28,-4.83,.81,-1.88,-4.49,-2.40}
+\pairdots{11}{sea}{-.73,-.99,-.64,-3.29,-3.38,-3.36,2.37,-.58}
+\pairdots{7.8}{orange}{2.28,-.77,-3.26,-3.71,2.31,-.67,-2.55,-.37}
+\end{tikzpicture}
+\end{center}
+\smallcap{One dot per boot pair. Left of zero favors the custom kernel. Dots overlap where results agree. Series A and B used identical test binaries and initial RAM disks. The highest package sample was 89\degc.}
+
+\sub{What each batch checked}
+\begin{itemize}
+\item \textbf{Affinity.} Read the CPU mask 100,000 times and compare every result with the singleton set containing guest CPU 0.
+\item \textbf{Mapping.} Create 512 anonymous mappings. Write to each of 16 pages, verify the bytes, then unmap. One operation covers that full cycle.
+\item \textbf{Pipe.} Write a four-byte counter and read it back in the same thread 30,000 times. This checks data transfer without a second worker.
+\item \textbf{Thread ID.} Issue 200,000 direct \id{gettid} system calls and require PID 1's thread ID each time. All rows include loop and validation costs.
+\end{itemize}
+
+\insight{What the comparison can tell you}{The affinity result fits the smaller-mask explanation on page 4. Both images also differ in compiler targeting and configuration. The experiment compares complete kernels under KVM. It cannot assign a percentage to a single option or predict laptop battery life.}
+\evidence{The \id{results/kernel-a.json} and \id{kernel-b.json} records contain 32 measured boots. Median affinity changes were $-19.10\%$ and $-19.51\%$ respectively. Host core throttle counters were unchanged at the run boundaries.}
+
+\heading{07\quad TESTS AND BENCHMARKS}{target}{When native flags paid off}{On the physical laptop, GCC produced a much quicker scalar mask loop for both core types. A second workload gave nearly identical instructions for the two builds.}
+
+\sub{Run the same source with two targets}
+The runner builds two versions of \id{cpu.c}. Use an executable temporary directory. The short run checks the program and input before the full run.
+\begin{shell}
+python3 -B cpu.py --cpus 0,4 --smoke --output "$out/cpu-check.json"
+python3 -B cpu.py --cpus 0,4 --output "$out/cpu.json"
+\end{shell}
+GCC 15.2.0 used \id{-O2} for both builds. The baseline used \id{-march=x86-64} and \id{-mtune=generic}. For \id{-march=native}, GCC resolved both target and tuning to \id{arrowlake-s}. The test pinned one process at a time to CPU 0 or 4, checked its location before and after timing, and timed only the loop.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule\thd{One timed loop} & \thd{Generic} & \thd{Native} & \thd{Change} & \thd{Faster pairs}\\\midrule
+Masks, CPU 0 (P) & 26.807 ms & 11.433 ms & $-57.63\%$ & 12/12\\
+Masks, CPU 4 (E) & 38.706 ms & 13.425 ms & $-65.30\%$ & 12/12\\
+FNV-1a, CPU 0 (P) & 16.473 ms & 16.794 ms & $+1.97\%$ & 4/12\\
+FNV-1a, CPU 4 (E) & 24.128 ms & 24.140 ms & $+0.01\%$ & 5/12\\\bottomrule
+\end{tabularx}}
+
+\sub{Trace the difference back to the instructions}
+The mask loop combines ready and busy bits, forces a fallback bit, counts available bits and finds the lowest set bit. Each trial evaluates 16,777,216 masks with tree vectorization disabled. The generic build called \id{__popcountdi2}. The native build used \id{popcnt}, \id{andn} and \id{shlx} directly.
+
+The hash loop processed 16 MiB by repeating the same 64 KiB input. Both builds showed the same sequence of instruction mnemonics, including a multiply that depends on the previous hash value. Neither core showed a consistent timing benefit here.
+
+\sub{Check the answers before comparing time}
+Python independently scanned the masks and computed the hash. Each C trial had to match the last pass and the accumulated 64-bit checksum. All 112 trials passed, including two warmup pairs per case. Twelve measured pairs per case alternated which executable started first.
+\insight{Keep the scope narrow}{These are user-space loops under one running kernel. The scalar mask test models a useful operation. It does not execute the Linux scheduler. The hash test shows why one favorable loop cannot stand in for an entire application.}
+\evidence{\id{results/cpu.json} contains compiler commands, assembly mnemonics, input and binary digests, the 112 raw times and the expected outputs. The maximum observed before or after a trial was 87\degc.}
+
+\heading{07\quad TESTS AND BENCHMARKS}{rerun}{Replay gzip and Python}{Native gzip and the native Python JSON workload again had lower median times. Arithmetic took longer in seven of eight pairs. This time both variants ran under the custom kernel.}
+
+\sub{Use the original inputs}
+The private November test binary and the staged Ubuntu payloads are required. An ordinary checkout can check the recorded data on page 15. The ZIP alone lacks the complete package trees. Run from the benchmark directory using the original paths or a verified backup.
+\begin{shell}
+base="$root/target/native-host"
+b="$root/target/debug/deps/ostadix_api-2fbed48cb2e30732"
+python3 -B replay.py --base "$base" --tests "$b" \
+  --output "$out/replay.json"
+\end{shell}
+The script checks seven hashes before launching anything. They cover the test binary, two gzip builds, two Python interpreters, a 16 MiB corpus and the Python worker. The input corpus comes from October. Regenerating it from a different checkout would change the test.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule\thd{CPU 4 on AC} & \thd{Stock} & \thd{Native} & \thd{Change} & \thd{Faster pairs}\\\midrule
+Gzip level 6 & 404.039 ms & 401.600 ms & $-0.63\%$ & 8/8\\
+Python arithmetic & 310.140 ms & 318.026 ms & $+3.03\%$ & 1/8\\
+Python JSON & 128.923 ms & 124.525 ms & $-3.33\%$ & 8/8\\\bottomrule
+\end{tabularx}}
+\smallcap{Each row uses two warmup pairs and eight measured pairs. The December percentages are medians of paired changes. Page 14 uses the ratio of October's separate medians.}
+
+\sub{What had to match}
+\begin{itemize}
+\item \textbf{Gzip.} Run \id{gzip -n -6 -c} on the saved corpus. Require 3,122,949 output bytes and the expected SHA-256. Elapsed time includes launching the process through \id{taskset} and writing its output.
+\item \textbf{Arithmetic.} Sum the squares modulo 97 over four passes of two million integers. Require the result \id{384000564}.
+\item \textbf{JSON.} Encode 2,000 records, then decode and encode them 40 times. Require the expected digest. Both Python tests use the worker's own clock after imports.
+\end{itemize}
+
+\insight{Compare the packages within one session}{Native Python uses its own home and library search path. Preserve the extracted runtime and its libraries. The seven hashes leave some dependencies unchecked. Power, workload order and system conditions also changed since October, so the dates cannot isolate a kernel effect.}
+\evidence{\id{replay.py} lists the input hashes and expected outputs. In \id{results/replay.json}, the 60 application trials include warmups. The same run also recorded the 13 checks and trials described on page 20.}
+
+\heading{07\quad TESTS AND BENCHMARKS}{runtime}{Check the OSTADIX algorithms}{On the reverse chain, the indexed solver took about 25 milliseconds where a full scan took more than ten seconds. Both algorithms produced the same graph in the November debug executable.}
+
+\sub{Look for the work that disappeared}
+Four checks passed before timing. They covered solver results and budget errors, growth in visits, an independent dominance oracle and duplicate requests with distinct payloads. Each Rust benchmark then had to run exactly one passing test.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrr@{}}
+\toprule\thd{Three runs each on CPU 4} & \thd{Earlier method} & \thd{Optimized} & \thd{Ratio}\\\midrule
+Reverse chain, 2,000 edges & 10,572.117 ms & 24.974 ms & $423.3\times$\\
+Dominance, 32,768 queries & 2,055.636 ms & 0.728 ms & $2{,}824.3\times$\\\bottomrule
+\end{tabularx}}
+
+The ratios divide the two unrounded medians. Each run used the same fixed order. The chain again took 8,004,000 visits with full scans and 11,998 with indexing. The dominance test queried one linear graph and excluded the cost of constructing the index.
+
+A third test processed 10,000 prebuilt requests in a median 68.890 ms. Each had a distinct ID and an 8 KiB payload. The callback returned 42 with disk caching disabled. This single timing has no comparison variant.
+
+\sub{Exercise the governor and worker lifecycle}
+The README gives the exact filters and both executable hashes. The standard runs passed 80 runtime tests and 14 supervisor tests. They exercised sensor loss, worker limits, cancellation, recovery from cooling and process cleanup. The scheduler timing skipped by the standard filter ran separately in the replay.
+
+Six additional tests need a delegated cgroup v2 freezer. In a systemd user session, run the verified supervisor test binary in a temporary service of its own.
+\begin{shell}
+t="$base/continuation-20261102"
+systemd-run --user --quiet --pipe --wait --collect \
+  --property=Delegate=yes --property=RuntimeMaxSec=60s \
+  "$t/native-build-tests" --ignored --test-threads=1 \
+  supervisor::tests::freezer_
+\end{shell}
+All six passed, including nested groups, worker migration and cleanup after a failed discovery. Count the four pre-timing checks separately because one overlaps the runtime selection.
+
+\insight{Keep the heat record with the time}{The replay sampled up to 94\degc{} during the graph workload. The runner waited for a reading of 89\degc{} or lower before launch. It rejects trials at 95\degc{} or on a throttle count change. No counter change was observed. Background work and short temperature spikes remain sources of uncertainty.}
+\evidence{\id{results/replay.json} and the three \id{*-tests.log} files. The November executable differs from the October build even though the filenames match. These debug microbenchmarks cover specific workloads.}
+
+\heading{07\quad TESTS AND BENCHMARKS}{bare}{Take a baseline before reflashing}{These measurements came directly from the running custom kernel. Keep the same static binary to repeat the four operations on the next installation.}
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule\thd{Host CPU} & \thd{Affinity} & \thd{Map 16 pages} & \thd{Pipe} & \thd{Thread ID}\\\midrule
+0\enspace Performance & 89.86 ns & 14.401 µs & 227.87 ns & 54.39 ns\\
+4\enspace Efficiency & 137.04 ns & 17.695 µs & 331.13 ns & 93.66 ns\\\bottomrule
+\end{tabularx}}
+
+All six launches checked the pinned CPU and thread ID. We reversed core order in round two. Each entry is the median of three launches, each using five batches after one warmup. The highest sample was 85\degc.
+
+\sub{Build once and preserve the executable}
+Use the saved \id{host-probe} and checksum if available. To create a new baseline, continue from page 15 before changing the OS.
+\begin{shell}
+gcc -static -O2 -Wall -Wextra -Werror -std=c11 -march=x86-64 \
+  -mtune=generic -DHOST_PROBE -o "$out/host-probe" guest.c
+cp host.py kernel.py context226.py compare.py "$out/"
+cd "$out"
+sha256sum host-probe > host-probe.sha256
+digest=$(cut -d' ' -f1 host-probe.sha256)
+python3 -B host.py --binary ./host-probe --sha256 "$digest" \
+  --output before.json
+\end{shell}
+Copy this directory to external storage. The runner needs Linux x86-64, Python 3.11+, \id{taskset}, procfs, temperature sensors and an executable filesystem.
+
+\sub{Repeat on the same physical cores}
+Confirm the CPU numbering, AC power and energy preference match. From the copied directory, run the following once the system has settled.
+\begin{shell}
+sha256sum -c host-probe.sha256
+digest=$(cut -d' ' -f1 host-probe.sha256)
+python3 -B host.py --binary ./host-probe --sha256 "$digest" \
+  --output after.json
+python3 -B compare.py before.json after.json
+\end{shell}
+Compare each CPU and operation in \id{summary} using $100(t_{\rm after}/t_{\rm before}-1)$. Values are in nanoseconds. Repeat across boots to check small differences.
+\insight{What is still open}{Only the custom kernel ran on the laptop during this test. A different installation can also change power policy, services and drivers. Keep host timings separate from the virtual machines on page 17.}
+\evidence{\id{results/host.json} records the executable hash, six launches and thermal samples. The \id{HOST_PROBE} build shares the checked operations in \id{guest.c} and runs as an ordinary user process.}
+
+\heading{08\quad RECOVERY}{save}{Preserve the work before a reflash}{The project, the Linux packages and the working installation are three separate things to recover. A fresh clone omits the local build files and untracked work.}
 
 \sub{Keep private copies on a different physical drive}
 \begin{enumerate}
 \item \textbf{Protect the installation.} Make a restorable system backup including the EFI partition and user data. Keep a bootable recovery option. Verify the backup by restoring a sample to a separate location.
-\item \textbf{Keep the kernel set together.} Save the image, headers and ZFS packages listed on page 16, the resolved \id{build/.config}, manifests, scripts, patches, source inputs, public certificate and test records. Keep any private signing material protected separately. Avoid publishing a raw build tree.
+\item \textbf{Keep the kernel set together.} Save the image, headers and ZFS packages listed on page 23, the resolved \id{build/.config}, manifests, scripts, patches, source inputs, public certificate and test records. Keep any private signing material protected separately. Avoid publishing a raw build tree.
 \item \textbf{Preserve the development history.} Save the working tree, its Git metadata, local branches, stashes, untracked sources and audits. Include the November ZIP with its checksum and the separate Ubuntu build receipts. The ZIP excludes the earlier Linux and Ubuntu package trees.
 \end{enumerate}
 
 \sub{Verify the archived source before opening it}
-Start at the original checkout. The command checks the trusted digest on page 16 before extraction. Repeat on the external copy. Keep the archive and its machine-specific records private.
+Start at the original checkout. The command checks the trusted digest on page 23 before extraction. Repeat on the external copy. Keep the archive and its machine-specific records private.
 \begin{shell}
 set -eu
 : "${BUILD_ROOT:?Choose a private scratch directory}"
@@ -575,7 +819,7 @@ The 15 November Workstation safe-console image uses Alpine Linux \id{6.18.35-0-l
 Confirm the display, keyboard after a warm restart, touchpad, pen, Wi-Fi, audio, suspend and resume. Check that files survive a restart on the intended installation. The documented live image has no persistent installer. Keep a known-good generic kernel available for recovery.
 \evidence{The local Workstation release notes dated 15 November 2026, the matching boot manifest and \href{https://github.com/lostadi/OSTADIX/blob/56606ca347644413b8c5b891ba9da60ec1cc8f0a/docs/OSTADIX_BOOT.md}{OSTADIX boot guide}. See the Linux \href{https://docs.kernel.org/admin-guide/kernel-parameters.html}{kernel parameters reference} for \id{nomodeset}.}
 
-\heading{08\quad REFERENCE}{ledger}{Build identities and source records}{Use the full hashes to check recovered files. A matching digest identifies the original bytes. A new build with updated sources or signing keys should have its own record.}
+\heading{09\quad REFERENCE}{ledger}{Build identities and source records}{Use the full hashes to check recovered files. A matching digest identifies the original bytes. A new build with updated sources or signing keys should have its own record.}
 
 \sub{Kernel and source fingerprints}
 \smallcap{SHA-256 unless marked otherwise. Package names refer to the 64-bit \id{7.0.14-38-ostadix-native} build.}

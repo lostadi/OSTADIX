@@ -131,3 +131,30 @@ class Receipts(unittest.TestCase):
         for old, new in [('1 passed', '0 passed'), ('69ms', '0ms'), ('8192', '10'), (name, 'other')]:
             with self.subTest(old=old), self.assertRaises(RuntimeError):
                 replay.parse_rust(good.replace(old, new), name, 'scheduler')
+
+    def test_host(self):
+        import compare
+        r = read('host')
+        rows, warnings = compare.compare(r, read('host'))
+        self.assertEqual(len(rows), 8)
+        self.assertTrue(all(row[-1] == 0 for row in rows))
+        self.assertEqual(warnings, [])
+        self.assertEqual(r['peak_c'], 85)
+        self.assertEqual(round(r['summary']['0']['affinity'], 2), 89.86)
+        self.assertEqual(round(r['summary']['4']['affinity'], 2), 137.04)
+        changed = read('host')
+        for t in changed['trials']:
+            if t['cpu'] == 4:
+                for batch in t['batches_ns']:
+                    batch['pipe'] *= 2
+                t['ns_per_op']['pipe'] *= 2
+        changed['summary']['4']['pipe'] *= 2
+        rows, _ = compare.compare(r, changed)
+        self.assertEqual([x[-1] for x in rows if x[:2] == ('4', 'pipe')], [100])
+
+    def test_invalid_comparisons(self):
+        import compare
+        for key, value in [('status', 'incomplete'), ('pmu_cpus', {}),
+                           ('sha256', {'binary': '0'*64}), ('summary', {})]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                compare.compare(read('host'), {**read('host'), key: value})
