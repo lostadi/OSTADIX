@@ -186,16 +186,37 @@ class MeasurementTests(unittest.TestCase):
                 (supplies / name).mkdir(parents=True)
                 for key, value in attrs.items():
                     (supplies / name / key).write_text(value)
-            self.assertEqual(recipe.snapshot(), {"BAT0": 12000000})
+            self.assertEqual(recipe.snapshot(), ({"BAT0": 12000000}, None))
+            (supplies / "BAT0/energy_now").unlink()
+            (supplies / "BAT0/power_now").write_text("9000000")
+            self.assertEqual(recipe.snapshot(), ({"BAT0": None}, 9.0))
             (supplies / "AC/online").write_text("1")
             with self.assertRaisesRegex(RuntimeError, "External power"):
                 recipe.snapshot()
 
 
-    def simulate(self, samples, seconds=5):
-        with patch.object(recipe, "snapshot", side_effect=samples), patch.object(recipe, "time") as clock:
-            clock.clock_gettime.side_effect = (10, 16, 21)
+    def simulate(self, samples, seconds=5, powers=None, timestamps=(10, 16, 21)):
+        readings = list(zip(samples, powers or [None] * len(samples)))
+        with patch.object(recipe, "snapshot", side_effect=readings), patch.object(recipe, "time") as clock:
+            clock.clock_gettime.side_effect = timestamps
             return recipe.measure(seconds)
+
+    def test_stalled_or_missing_counter_uses_time_weighted_power_estimate(self):
+        for energy in (None, 49950000):
+            result = self.simulate([{"BAT0": energy}] * 3, seconds=8,
+                                   powers=[6, 10, 14], timestamps=(0, 5, 8))
+            self.assertIn("9.500 W estimated from power_now", result)
+            self.assertNotIn("Wh used", result)
+
+    def test_no_power_estimate_across_suspend_or_missing_samples(self):
+        for powers, times in (([6, 10], (0, 65)), ([None, 10], (0, 5)), ([6, None], (0, 5))):
+            with self.assertRaises(RuntimeError):
+                self.simulate([{"BAT0": 10}] * 2, powers=powers, timestamps=times)
+
+    def test_power_cannot_hide_invalid_counters(self):
+        for other in ({"BAT0": None}, {"BAT0": 101}, {"BAT1": 95}):
+            with self.assertRaises(RuntimeError):
+                self.simulate([{"BAT0": 100}, other], powers=[6, 10])
 
     def test_average_uses_all_packs_and_actual_elapsed_seconds(self):
         result = self.simulate([{"BAT0": 120000, "BAT1": 50000}, {"BAT0": 100000, "BAT1": 40000}])

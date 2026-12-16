@@ -4,7 +4,9 @@
 #   OSTADIX_BATTERY_MODE=measure OSTADIX_SECONDS=600 O scripts/ostadix_battery.O
 # Compare repeated unplugged runs at fixed brightness, workload and power
 # profile, alternating matching stock and native kernels. Longer intervals
-# help with coarse energy counters. A single reading cannot establish savings.
+# help with coarse energy counters. When counters are missing or stationary,
+# the tool can estimate average watts from power_now samples instead. A single
+# reading cannot establish savings.
 #
 # Native x86-64 Linux kernel, as an ordinary user on the intended hardware:
 #   export OSTADIX_KERNEL_SRC=/absolute/path/to/trusted/linux-source
@@ -94,32 +96,53 @@ def snapshot():
     if not packs:
         raise RuntimeError('No system battery found')
     values = {}
+    watts = []
     for pack in packs:
         energy = read(pack / 'energy_now')
-        if read(pack / 'status') != 'Discharging' or not energy.isdecimal():
-            raise RuntimeError('Need discharging batteries with energy_now: ' + pack.name)
-        values[pack.name] = int(energy)
-    return values
+        power = read(pack / 'power_now')
+        if read(pack / 'status') != 'Discharging':
+            raise RuntimeError('Battery is not discharging: ' + pack.name)
+        values[pack.name] = int(energy) if energy.isdecimal() else None
+        if power.isdecimal():
+            watts.append(int(power) / 1e6)
+    total = sum(watts) if len(watts) == len(packs) else None
+    if total is None and None in values.values():
+        raise RuntimeError('Need one common reading across all batteries (energy_now or power_now)')
+    return values, total
 
 
 def measure(seconds):
     if seconds < 1:
         raise ValueError('OSTADIX_SECONDS must be positive')
-    first = snapshot()
+    first, power = snapshot()
     # The battery continues draining during suspend.
     start = time.clock_gettime(time.CLOCK_BOOTTIME)
     previous = first
+    integral = 0.0
+    sampled = power is not None
     elapsed = 0
     while elapsed < seconds:
         time.sleep(min(5, seconds - elapsed))
-        current = snapshot()
-        if current.keys() != first.keys() or any(current[k] > previous[k] for k in first):
+        current, new_power = snapshot()
+        now = time.clock_gettime(time.CLOCK_BOOTTIME) - start
+        if current.keys() != first.keys() or any(
+                current[k] != previous[k] and (None in (current[k], previous[k])
+                                                or current[k] > previous[k]) for k in first):
             raise RuntimeError('Battery changed or energy increased during measurement')
+        # Never interpolate missing samples or long gaps such as suspend.
+        gap = now - elapsed
+        sampled = sampled and new_power is not None and gap <= 10
+        if sampled:
+            integral += (power + new_power) * gap / 2
+        power = new_power
         previous = current
-        elapsed = time.clock_gettime(time.CLOCK_BOOTTIME) - start
+        elapsed = now
+    if any(first[k] == current[k] for k in first):
+        if sampled and integral > 0:
+            return (f'{elapsed:.1f} s discharge, {integral / elapsed:.3f} W estimated from power_now '
+                    '(energy counter missing or unchanged)')
+        raise RuntimeError('No reliable energy drop or power samples. Try a longer interval.')
     used = (sum(first.values()) - sum(current.values())) / 1e6
-    if not used:
-        raise RuntimeError('No measurable energy drop. Try a longer interval.')
     return f'{elapsed:.1f} s discharge, {used:.6f} Wh used, {3600 * used / elapsed:.3f} W average'
 
 
