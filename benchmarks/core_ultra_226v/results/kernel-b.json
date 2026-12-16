@@ -1,0 +1,1060 @@
+{
+  "host": "7.0.14-38-ostadix-native",
+  "machine": "x86_64",
+  "model": "Intel(R) Core(TM) Ultra 5 226V",
+  "images": {
+    "generic": [
+      "7.0.0-38-generic",
+      "9f55ef7253055a9cf68f8a04323c93dead2fca617386d842fbde9ca7b178b27e"
+    ],
+    "custom": [
+      "7.0.14-38-ostadix-native",
+      "fdf63c3b1ab5185517da26230bdd67c435475d8c3812acc73bde24336031ed52"
+    ]
+  },
+  "counts": {
+    "gettid": 200000,
+    "affinity": 100000,
+    "pipe": 30000,
+    "map16": 512
+  },
+  "warmup_batches": 1,
+  "smoke": false,
+  "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "qemu": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)",
+  "flags": [
+    "-static",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-std=c11",
+    "-march=x86-64",
+    "-mtune=generic"
+  ],
+  "command": [
+    "taskset",
+    "-c",
+    "4,5",
+    "qemu-system-x86_64",
+    "-no-user-config",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "stdio",
+    "-nic",
+    "none",
+    "-no-reboot",
+    "-machine",
+    "q35,accel=kvm",
+    "-cpu",
+    "host",
+    "-smp",
+    "2",
+    "-m",
+    "512"
+  ],
+  "append": "console=ttyS0 quiet loglevel=3 rdinit=/init panic=-1",
+  "sha256": {
+    "init": "5a6a533e28f561c7af8cdc6e4736ee1b846e2ebf40937f3202cd10dae0fcc246",
+    "rd.gz": "09ba12fd22adc796ddc633d96fbfb463fe81a917601e3294b3c6a8f33bde0485",
+    "guest.c": "9cc72d66d5be307f99b5f640f1809826ce5b534f4ad16b571d9e3c0adadf4f93",
+    "context226.py": "b7c818aaf7be6ef0fa97ee91f77d1348e41e029bb25b538ecd9e1ce8e73f57ca",
+    "kernel.py": "310ad153a2e328394d432e0d1eff576d55844b1e3ec5ce89a407a668ae8fdfb4"
+  },
+  "before": {
+    "utc": "2026-12-16T14:59:14Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.64697265625,
+      2.5712890625,
+      2.65234375
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  },
+  "pairs": [
+    {
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 27490810,
+            "affinity": 26134674,
+            "pipe": 14068275,
+            "map16": 9669597
+          },
+          {
+            "gettid": 27559781,
+            "affinity": 26207776,
+            "pipe": 13967479,
+            "map16": 9815524
+          },
+          {
+            "gettid": 27548251,
+            "affinity": 26046240,
+            "pipe": 13833090,
+            "map16": 9687326
+          },
+          {
+            "gettid": 27488257,
+            "affinity": 26764840,
+            "pipe": 13809131,
+            "map16": 9835443
+          },
+          {
+            "gettid": 27575686,
+            "affinity": 26087662,
+            "pipe": 13903958,
+            "map16": 9829950
+          },
+          {
+            "gettid": 27487371,
+            "affinity": 26096598,
+            "pipe": 13829031,
+            "map16": 9717372
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 137.741255,
+          "affinity": 260.96598,
+          "pipe": 461.103,
+          "map16": 19170.9453125
+        }
+      },
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 28208168,
+            "affinity": 21925159,
+            "pipe": 13979916,
+            "map16": 9722059
+          },
+          {
+            "gettid": 28159586,
+            "affinity": 22297408,
+            "pipe": 14075020,
+            "map16": 9626456
+          },
+          {
+            "gettid": 28216042,
+            "affinity": 22050068,
+            "pipe": 14133244,
+            "map16": 9537190
+          },
+          {
+            "gettid": 28186097,
+            "affinity": 22133086,
+            "pipe": 14019284,
+            "map16": 9438436
+          },
+          {
+            "gettid": 28175891,
+            "affinity": 21940737,
+            "pipe": 13964182,
+            "map16": 9536864
+          },
+          {
+            "gettid": 28164669,
+            "affinity": 21915998,
+            "pipe": 14086252,
+            "map16": 9591060
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 140.879455,
+          "affinity": 220.50068,
+          "pipe": 469.1673333333333,
+          "map16": 18627.32421875
+        }
+      }
+    },
+    {
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 29846078,
+            "affinity": 21779644,
+            "pipe": 14033506,
+            "map16": 9765481
+          },
+          {
+            "gettid": 28127038,
+            "affinity": 21862739,
+            "pipe": 14064204,
+            "map16": 9645097
+          },
+          {
+            "gettid": 28095108,
+            "affinity": 21904871,
+            "pipe": 14240772,
+            "map16": 9534105
+          },
+          {
+            "gettid": 28179039,
+            "affinity": 21793743,
+            "pipe": 14164752,
+            "map16": 9772539
+          },
+          {
+            "gettid": 28289904,
+            "affinity": 21806055,
+            "pipe": 14071198,
+            "map16": 9651016
+          },
+          {
+            "gettid": 28199892,
+            "affinity": 21747800,
+            "pipe": 13905774,
+            "map16": 9533901
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 140.895195,
+          "affinity": 218.06055,
+          "pipe": 469.03993333333335,
+          "map16": 18838.080078125
+        }
+      },
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 28302941,
+            "affinity": 27017798,
+            "pipe": 14404980,
+            "map16": 10635397
+          },
+          {
+            "gettid": 28397521,
+            "affinity": 27067509,
+            "pipe": 14308832,
+            "map16": 10617577
+          },
+          {
+            "gettid": 28550607,
+            "affinity": 27197954,
+            "pipe": 14372759,
+            "map16": 10729935
+          },
+          {
+            "gettid": 28410353,
+            "affinity": 27031081,
+            "pipe": 14282595,
+            "map16": 10718950
+          },
+          {
+            "gettid": 28350865,
+            "affinity": 27083584,
+            "pipe": 14267385,
+            "map16": 10483635
+          },
+          {
+            "gettid": 28362420,
+            "affinity": 27375331,
+            "pipe": 14245500,
+            "map16": 10889795
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 141.987605,
+          "affinity": 270.83584,
+          "pipe": 476.0865,
+          "map16": 20935.44921875
+        }
+      }
+    },
+    {
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 28331994,
+            "affinity": 26698730,
+            "pipe": 14225562,
+            "map16": 10391365
+          },
+          {
+            "gettid": 28268772,
+            "affinity": 26848936,
+            "pipe": 14395418,
+            "map16": 10494265
+          },
+          {
+            "gettid": 28383453,
+            "affinity": 26866521,
+            "pipe": 14287204,
+            "map16": 10300784
+          },
+          {
+            "gettid": 28376817,
+            "affinity": 26794135,
+            "pipe": 14353772,
+            "map16": 10366047
+          },
+          {
+            "gettid": 28319691,
+            "affinity": 27031244,
+            "pipe": 14269323,
+            "map16": 10297561
+          },
+          {
+            "gettid": 28321806,
+            "affinity": 26858116,
+            "pipe": 14399994,
+            "map16": 10206760
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 141.60903,
+          "affinity": 268.58116,
+          "pipe": 478.4590666666667,
+          "map16": 20118.71875
+        }
+      },
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 27339950,
+            "affinity": 21209036,
+            "pipe": 13476539,
+            "map16": 9893483
+          },
+          {
+            "gettid": 27383986,
+            "affinity": 21212378,
+            "pipe": 13668563,
+            "map16": 9553116
+          },
+          {
+            "gettid": 27401079,
+            "affinity": 21253498,
+            "pipe": 13540229,
+            "map16": 9741332
+          },
+          {
+            "gettid": 27397626,
+            "affinity": 21256541,
+            "pipe": 13592970,
+            "map16": 9685510
+          },
+          {
+            "gettid": 27365584,
+            "affinity": 21197773,
+            "pipe": 13725550,
+            "map16": 9455463
+          },
+          {
+            "gettid": 27423110,
+            "affinity": 21224956,
+            "pipe": 13595405,
+            "map16": 9512691
+          }
+        ],
+        "peak_sample_c": 89.0,
+        "ns_per_op": {
+          "gettid": 136.98813,
+          "affinity": 212.24956,
+          "pipe": 453.18016666666665,
+          "map16": 18658.4296875
+        }
+      }
+    },
+    {
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 27342262,
+            "affinity": 21159156,
+            "pipe": 13553403,
+            "map16": 9204795
+          },
+          {
+            "gettid": 27375211,
+            "affinity": 21249164,
+            "pipe": 13659887,
+            "map16": 9273061
+          },
+          {
+            "gettid": 27363648,
+            "affinity": 21312660,
+            "pipe": 13578641,
+            "map16": 9494010
+          },
+          {
+            "gettid": 27313521,
+            "affinity": 21190188,
+            "pipe": 13584744,
+            "map16": 9481188
+          },
+          {
+            "gettid": 27328419,
+            "affinity": 21125626,
+            "pipe": 13631245,
+            "map16": 9196860
+          },
+          {
+            "gettid": 27333193,
+            "affinity": 21148985,
+            "pipe": 13806368,
+            "map16": 9223128
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 136.665965,
+          "affinity": 211.90188,
+          "pipe": 454.37483333333336,
+          "map16": 18111.447265625
+        }
+      },
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 28414657,
+            "affinity": 26811624,
+            "pipe": 14358821,
+            "map16": 10283814
+          },
+          {
+            "gettid": 28387641,
+            "affinity": 26868493,
+            "pipe": 14396745,
+            "map16": 10405586
+          },
+          {
+            "gettid": 28394521,
+            "affinity": 26929180,
+            "pipe": 14262652,
+            "map16": 10372318
+          },
+          {
+            "gettid": 28508380,
+            "affinity": 26871906,
+            "pipe": 14322888,
+            "map16": 10443419
+          },
+          {
+            "gettid": 28374746,
+            "affinity": 26888611,
+            "pipe": 14269596,
+            "map16": 10490879
+          },
+          {
+            "gettid": 28387617,
+            "affinity": 26925940,
+            "pipe": 14338876,
+            "map16": 10228851
+          }
+        ],
+        "peak_sample_c": 89.0,
+        "ns_per_op": {
+          "gettid": 141.938205,
+          "affinity": 268.88611,
+          "pipe": 477.4296,
+          "map16": 20323.41015625
+        }
+      }
+    },
+    {
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 27467051,
+            "affinity": 26433532,
+            "pipe": 13934997,
+            "map16": 10129779
+          },
+          {
+            "gettid": 27514308,
+            "affinity": 26285265,
+            "pipe": 13906292,
+            "map16": 9935659
+          },
+          {
+            "gettid": 27514827,
+            "affinity": 26617172,
+            "pipe": 13885634,
+            "map16": 10055173
+          },
+          {
+            "gettid": 27508039,
+            "affinity": 26308728,
+            "pipe": 13866753,
+            "map16": 9952500
+          },
+          {
+            "gettid": 27516249,
+            "affinity": 26276413,
+            "pipe": 13947335,
+            "map16": 10309784
+          },
+          {
+            "gettid": 27495429,
+            "affinity": 26311944,
+            "pipe": 13952223,
+            "map16": 10042750
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 137.57154,
+          "affinity": 263.08728,
+          "pipe": 463.5430666666667,
+          "map16": 19614.74609375
+        }
+      },
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 28193664,
+            "affinity": 21816948,
+            "pipe": 13807574,
+            "map16": 9767958
+          },
+          {
+            "gettid": 28110195,
+            "affinity": 21893867,
+            "pipe": 14175605,
+            "map16": 9864725
+          },
+          {
+            "gettid": 28190393,
+            "affinity": 21716466,
+            "pipe": 14100760,
+            "map16": 9754350
+          },
+          {
+            "gettid": 28178278,
+            "affinity": 21847328,
+            "pipe": 14019411,
+            "map16": 9710275
+          },
+          {
+            "gettid": 28148732,
+            "affinity": 21846667,
+            "pipe": 14007248,
+            "map16": 10025864
+          },
+          {
+            "gettid": 28138416,
+            "affinity": 21806584,
+            "pipe": 13958388,
+            "map16": 10000911
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 140.74366,
+          "affinity": 218.46667,
+          "pipe": 467.3137,
+          "map16": 19267.041015625
+        }
+      }
+    },
+    {
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 27331037,
+            "affinity": 21187262,
+            "pipe": 13679857,
+            "map16": 9457721
+          },
+          {
+            "gettid": 27359079,
+            "affinity": 21140916,
+            "pipe": 13663920,
+            "map16": 9510812
+          },
+          {
+            "gettid": 27309197,
+            "affinity": 21149190,
+            "pipe": 13732739,
+            "map16": 9548982
+          },
+          {
+            "gettid": 27332599,
+            "affinity": 21123880,
+            "pipe": 13653279,
+            "map16": 9571743
+          },
+          {
+            "gettid": 27297940,
+            "affinity": 21183824,
+            "pipe": 14028785,
+            "map16": 9655091
+          },
+          {
+            "gettid": 27317268,
+            "affinity": 21216434,
+            "pipe": 13532996,
+            "map16": 10277371
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 136.58634,
+          "affinity": 211.4919,
+          "pipe": 455.464,
+          "map16": 18694.810546875
+        }
+      },
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 27464341,
+            "affinity": 26167532,
+            "pipe": 13902716,
+            "map16": 10236274
+          },
+          {
+            "gettid": 27453637,
+            "affinity": 26192541,
+            "pipe": 14175940,
+            "map16": 9940840
+          },
+          {
+            "gettid": 27501588,
+            "affinity": 26293066,
+            "pipe": 13933365,
+            "map16": 9858765
+          },
+          {
+            "gettid": 27495444,
+            "affinity": 26262289,
+            "pipe": 13833074,
+            "map16": 10027015
+          },
+          {
+            "gettid": 27507611,
+            "affinity": 26283497,
+            "pipe": 13896783,
+            "map16": 10028385
+          },
+          {
+            "gettid": 27548305,
+            "affinity": 26592499,
+            "pipe": 13926053,
+            "map16": 10002516
+          }
+        ],
+        "peak_sample_c": 87.0,
+        "ns_per_op": {
+          "gettid": 137.50794,
+          "affinity": 262.83497,
+          "pipe": 464.2017666666667,
+          "map16": 19536.1640625
+        }
+      }
+    },
+    {
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 28355845,
+            "affinity": 26686499,
+            "pipe": 14295496,
+            "map16": 9964731
+          },
+          {
+            "gettid": 28235372,
+            "affinity": 26730027,
+            "pipe": 14233545,
+            "map16": 9869054
+          },
+          {
+            "gettid": 28355189,
+            "affinity": 26849283,
+            "pipe": 14327034,
+            "map16": 9899572
+          },
+          {
+            "gettid": 28324429,
+            "affinity": 26666990,
+            "pipe": 14226812,
+            "map16": 9980755
+          },
+          {
+            "gettid": 28285016,
+            "affinity": 26768525,
+            "pipe": 14261787,
+            "map16": 10096595
+          },
+          {
+            "gettid": 28271964,
+            "affinity": 26677857,
+            "pipe": 14318171,
+            "map16": 9936809
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 141.42508,
+          "affinity": 267.30027,
+          "pipe": 475.3929,
+          "map16": 19407.830078125
+        }
+      },
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 27329230,
+            "affinity": 21115205,
+            "pipe": 13404069,
+            "map16": 9471250
+          },
+          {
+            "gettid": 27563925,
+            "affinity": 21325326,
+            "pipe": 13860539,
+            "map16": 9910112
+          },
+          {
+            "gettid": 27737257,
+            "affinity": 21303992,
+            "pipe": 13865286,
+            "map16": 9992729
+          },
+          {
+            "gettid": 27496654,
+            "affinity": 21295761,
+            "pipe": 13621974,
+            "map16": 9527940
+          },
+          {
+            "gettid": 27300165,
+            "affinity": 21400227,
+            "pipe": 13392807,
+            "map16": 9539244
+          },
+          {
+            "gettid": 27609690,
+            "affinity": 21130645,
+            "pipe": 13575052,
+            "map16": 10132573
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 137.819625,
+          "affinity": 213.03992,
+          "pipe": 454.0658,
+          "map16": 19355.6875
+        }
+      }
+    },
+    {
+      "custom": {
+        "release": "7.0.14-38-ostadix-native",
+        "batches_ns": [
+          {
+            "gettid": 28172462,
+            "affinity": 21825999,
+            "pipe": 13885349,
+            "map16": 9952448
+          },
+          {
+            "gettid": 28212218,
+            "affinity": 21803018,
+            "pipe": 14188712,
+            "map16": 9993897
+          },
+          {
+            "gettid": 28231406,
+            "affinity": 21829306,
+            "pipe": 14080645,
+            "map16": 10109824
+          },
+          {
+            "gettid": 28236298,
+            "affinity": 21894253,
+            "pipe": 13965781,
+            "map16": 10015505
+          },
+          {
+            "gettid": 28160089,
+            "affinity": 21854081,
+            "pipe": 14096297,
+            "map16": 10148409
+          },
+          {
+            "gettid": 28200365,
+            "affinity": 21779912,
+            "pipe": 14066921,
+            "map16": 10222826
+          }
+        ],
+        "peak_sample_c": 88.0,
+        "ns_per_op": {
+          "gettid": 141.06109,
+          "affinity": 218.29306,
+          "pipe": 469.3548333333333,
+          "map16": 19745.75
+        }
+      },
+      "generic": {
+        "release": "7.0.0-38-generic",
+        "batches_ns": [
+          {
+            "gettid": 28424056,
+            "affinity": 26963315,
+            "pipe": 14446589,
+            "map16": 10841762
+          },
+          {
+            "gettid": 28317018,
+            "affinity": 27108200,
+            "pipe": 14520371,
+            "map16": 10798206
+          },
+          {
+            "gettid": 28404604,
+            "affinity": 27110894,
+            "pipe": 14399807,
+            "map16": 10333059
+          },
+          {
+            "gettid": 28257039,
+            "affinity": 27202244,
+            "pipe": 14468567,
+            "map16": 10214845
+          },
+          {
+            "gettid": 28339548,
+            "affinity": 27154060,
+            "pipe": 14426610,
+            "map16": 10296488
+          },
+          {
+            "gettid": 28297031,
+            "affinity": 27039812,
+            "pipe": 14377597,
+            "map16": 10496463
+          }
+        ],
+        "peak_sample_c": 89.0,
+        "ns_per_op": {
+          "gettid": 141.58509,
+          "affinity": 271.10894,
+          "pipe": 480.887,
+          "map16": 20181.755859375
+        }
+      }
+    }
+  ],
+  "pmu_cpus": {
+    "cpu_core": "0-3",
+    "cpu_atom": "4-7"
+  },
+  "status": "complete",
+  "stage": "done",
+  "summary": {
+    "gettid": {
+      "generic_ns": 141.505085,
+      "custom_ns": 139.2816425,
+      "paired_pct": [
+        2.2783297567602556,
+        -0.7693699742312043,
+        -3.2631393633583805,
+        -3.714461515136114,
+        2.3057966785862805,
+        -0.6702158435360039,
+        -2.5493745522364275,
+        -0.3700954669732526
+      ],
+      "median_pct": -0.7197929088836041,
+      "faster_pairs": 6
+    },
+    "affinity": {
+      "generic_ns": 267.940715,
+      "custom_ns": 215.550235,
+      "paired_pct": [
+        -15.505967482811368,
+        -19.486080571906584,
+        -20.973771950348276,
+        -21.192701251842273,
+        -16.960382881300852,
+        -19.534337458976637,
+        -20.299399622753846,
+        -19.481423224184347
+      ],
+      "median_pct": -19.51020901544161,
+      "faster_pairs": 8
+    },
+    "pipe": {
+      "generic_ns": 475.73969999999997,
+      "custom_ns": 461.38885,
+      "paired_pct": [
+        1.748922330440994,
+        -1.4801021803110714,
+        -5.283398677365092,
+        -4.828935337621843,
+        0.8134375432358176,
+        -1.8823208557370852,
+        -4.486204989599118,
+        -2.398103227300108
+      ],
+      "median_pct": -2.1402120415185966,
+      "faster_pairs": 6
+    },
+    "map16": {
+      "generic_ns": 19866.732421875,
+      "custom_ns": 18766.4453125,
+      "paired_pct": [
+        -2.8356509545491404,
+        -10.018266714556933,
+        -7.25836014035437,
+        -10.88381759566448,
+        -1.772671827935579,
+        -4.306646447753748,
+        -0.26866773830512836,
+        -2.1603960647084253
+      ],
+      "median_pct": -3.571148701151444,
+      "faster_pairs": 8
+    }
+  },
+  "after": {
+    "utc": "2026-12-16T14:59:31Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.94677734375,
+      2.64208984375,
+      2.67431640625
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  }
+}

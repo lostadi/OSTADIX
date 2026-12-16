@@ -38,3 +38,24 @@ class KernelTests(unittest.TestCase):
                                     {'custom': record(500), 'generic': record(400)}])
         self.assertEqual(summary['affinity']['median_pct'], -12.5)
         self.assertEqual(summary['gettid']['faster_pairs'], 1)
+
+    def test_retain_partial_pair_without_private_error_text(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        import json
+        import contextlib
+        import io
+        first = {'ns_per_op': {}, 'peak_sample_c': 65}
+        with tempfile.TemporaryDirectory() as tmp:
+            args = SimpleNamespace(generic='', custom='', smoke=True, output=Path(tmp) / 'results.json')
+            with patch.object(kernel, 'boot', side_effect=[first, RuntimeError('private')]), \
+                 patch.object(kernel, 'snapshot', return_value={}), \
+                 contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+                kernel.run_pairs(args, None, {'pairs': []})
+            text = args.output.read_text()
+            report = json.loads(text)
+            self.assertNotIn('private', text)
+            self.assertEqual(report['status'], 'incomplete')
+            self.assertEqual(report['stage'], {'pair': 1, 'variant': 'custom'})
+            self.assertEqual(report['pairs'], [{'generic': first}])
+            self.assertNotIn('summary', report)

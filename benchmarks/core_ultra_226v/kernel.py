@@ -12,7 +12,7 @@ import subprocess as sp
 import tempfile
 import time
 
-from context226 import snapshot
+from context226 import read, snapshot
 
 ROOT = Path(__file__).resolve().parent
 IMAGES = {
@@ -142,16 +142,31 @@ def main():
                       flags=FLAGS, command=COMMAND, append=APPEND,
                       sha256={p.name: sha(p) for p in (binary, ramdisk, ROOT / 'guest.c', ROOT / 'context226.py', Path(__file__))},
                       before=snapshot(), pairs=pairs)
-        for i in range(1 if args.smoke else 8):
-            pair = {}
-            for key in list(IMAGES)[::1 if i % 2 == 0 else -1]:
-                result = boot(getattr(args, key), ramdisk, IMAGES[key][0])
-                print(i+1, key, result['ns_per_op'], result['peak_sample_c'], flush=True)
-                pair[key] = result
-            pairs.append(pair)
-        report.update(summary=summarize(pairs), after=snapshot())
+        run_pairs(args, ramdisk, report)
         print(json.dumps(report['summary'], indent=2))
-        with args.output.open('x') as out:
+
+
+def run_pairs(args, ramdisk, report):
+    pairs = report['pairs']
+    report['pmu_cpus'] = {key: read(Path('/sys/bus/event_source/devices') / key / 'cpus')
+                          for key in ('cpu_core', 'cpu_atom')}
+    report['status'] = 'incomplete'
+    with args.output.open('x') as out:
+        try:
+            for i in range(1 if args.smoke else 8):
+                pair = {}
+                pairs.append(pair)
+                for key in list(IMAGES)[::1 if i % 2 == 0 else -1]:
+                    report['stage'] = dict(pair=i+1, variant=key)
+                    result = boot(getattr(args, key), ramdisk, IMAGES[key][0])
+                    pair[key] = result
+                    print(i+1, key, result['ns_per_op'], result['peak_sample_c'], flush=True)
+            report.update(summary=summarize(pairs), status='complete', stage='done')
+        except BaseException as exc:
+            report['error'] = type(exc).__name__
+            raise
+        finally:
+            report['after'] = snapshot()
             json.dump(report, out, indent=2)
             out.write('\n')
 

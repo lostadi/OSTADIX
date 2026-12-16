@@ -1,0 +1,10 @@
+
+running 6 tests
+test supervisor::tests::freezer_covers_nested_membership_and_removes_empty_descendants ... ok
+test supervisor::tests::freezer_discovery_error_still_thaws_and_reaps_owned_workers ... ok
+test supervisor::tests::freezer_drop_reaps_frozen_orphans ... ok
+test supervisor::tests::freezer_migrated_worker_uses_only_owned_pidfd_fallback ... ok
+test supervisor::tests::freezer_pauses_new_session_cpu_without_sigcont ... ok
+test supervisor::tests::freezer_stale_path_cannot_remove_a_replacement_group ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 14 filtered out; finished in 2.14s

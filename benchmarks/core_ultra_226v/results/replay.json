@@ -1,0 +1,1044 @@
+{
+  "schema": "ostadix.226v.replay/v1",
+  "status": "complete",
+  "cpu": 4,
+  "kernel": "7.0.14-38-ostadix-native",
+  "isa": "x86_64",
+  "runner_python": "3.14.4",
+  "before": {
+    "utc": "2026-12-16T14:57:55Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.45263671875,
+      2.486328125,
+      2.6337890625
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  },
+  "expected": {
+    "gzip": "ca74f9cd29aca6d2c1442c80634f910c516eebbe008b9687548d4a69edbab386",
+    "numeric": "384000564",
+    "json": "62ed554c28f7a046cc74f6c167611cbb49e08519f251fe697bafc5d7d7999207"
+  },
+  "max_start_c": 89,
+  "stop_c": 95,
+  "sha256": {
+    "runner": "ae88b012126366d2c6d83037e7cc848d078aadba65ebc3377738057ac874e9a7",
+    "context": "b7c818aaf7be6ef0fa97ee91f77d1348e41e029bb25b538ecd9e1ce8e73f57ca",
+    "tests": "8351414af109d706cde510c998f231a8eb72131879a5cf83344e10605196b060",
+    "gzip_stock": "2ba6fd35db5f0b5561e56b97124a08b067464b795e8e08278367f23dc539d549",
+    "gzip_native": "ac85f57b53fa6a870097b2e989222ef185550c367908dff6822ac65c8b57788d",
+    "python_stock": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "python_native": "b678cd08d9f1c1632f3e13ed3acc8d07b543aef7465ad0c0b431d5fbd4e487ea",
+    "corpus": "01864a18fe1281c95030a1c998dc6433fc49fc5755b5c9188f4f5fb1e543fb5e",
+    "worker": "31342f9e383e9485f7d0e8b9665322d96fe74d47a73493c31dc094d433ed2db8"
+  },
+  "trials": [
+    {
+      "label": "hgraph::solve::incremental_tests::incremental_passes_match_full_scan_facts_and_budget_diagnostics",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.13246448500012775,
+      "throttle_changed": false,
+      "seconds": {}
+    },
+    {
+      "label": "hgraph::solve::incremental_tests::reverse_chain_propagation_visits_grow_linearly",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.16427665099990918,
+      "throttle_changed": false,
+      "seconds": {}
+    },
+    {
+      "label": "ocore::native_verify::tests::dominance_matches_independent_node_removal_oracle",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.008241883000209782,
+      "throttle_changed": false,
+      "seconds": {}
+    },
+    {
+      "label": "scheduler::tests::execute_batch_deduplicates_shared_sources_and_keeps_first_payload",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.005060382000010577,
+      "throttle_changed": false,
+      "seconds": {}
+    },
+    {
+      "label": "hgraph::solve::incremental_tests::benchmark_reverse_chain_solver",
+      "peak_c": 94.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 10.582074357000238,
+      "throttle_changed": false,
+      "seconds": {
+        "incremental": 0.024974234,
+        "full_scan": 10.537943786
+      }
+    },
+    {
+      "label": "hgraph::solve::incremental_tests::benchmark_reverse_chain_solver",
+      "peak_c": 93.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 10.615669887999957,
+      "throttle_changed": false,
+      "seconds": {
+        "incremental": 0.024435131,
+        "full_scan": 10.572116585
+      }
+    },
+    {
+      "label": "hgraph::solve::incremental_tests::benchmark_reverse_chain_solver",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 10.62423195800011,
+      "throttle_changed": false,
+      "seconds": {
+        "incremental": 0.025464894999999998,
+        "full_scan": 10.579499034
+      }
+    },
+    {
+      "label": "ocore::native_verify::tests::native_dominance_query_benchmark",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 2.086516350000238,
+      "throttle_changed": false,
+      "seconds": {
+        "cached": 0.0007275259999999999,
+        "parent_walk": 2.055635698
+      }
+    },
+    {
+      "label": "ocore::native_verify::tests::native_dominance_query_benchmark",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 2.0860452090000763,
+      "throttle_changed": false,
+      "seconds": {
+        "cached": 0.0007278499999999999,
+        "parent_walk": 2.055426267
+      }
+    },
+    {
+      "label": "ocore::native_verify::tests::native_dominance_query_benchmark",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 2.208113957000023,
+      "throttle_changed": false,
+      "seconds": {
+        "cached": 0.000737004,
+        "parent_walk": 2.177245727
+      }
+    },
+    {
+      "label": "scheduler::tests::benchmark_request_batch",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.2562969499999781,
+      "throttle_changed": false,
+      "seconds": {
+        "batch": 0.069149485
+      }
+    },
+    {
+      "label": "scheduler::tests::benchmark_request_batch",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.2525770099996407,
+      "throttle_changed": false,
+      "seconds": {
+        "batch": 0.06889044
+      }
+    },
+    {
+      "label": "scheduler::tests::benchmark_request_batch",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.25210938100008207,
+      "throttle_changed": false,
+      "seconds": {
+        "batch": 0.068619222
+      }
+    },
+    {
+      "label": "gzip/-2/stock",
+      "peak_c": 85.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4041021489997547,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -2,
+      "elapsed_s": 0.4041021489997547
+    },
+    {
+      "label": "gzip/-2/native",
+      "peak_c": 85.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40026146999980483,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -2,
+      "elapsed_s": 0.40026146999980483
+    },
+    {
+      "label": "gzip/-1/native",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40063154800009215,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -1,
+      "elapsed_s": 0.40063154800009215
+    },
+    {
+      "label": "gzip/-1/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4037940289999824,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -1,
+      "elapsed_s": 0.4037940289999824
+    },
+    {
+      "label": "gzip/0/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4043916449995777,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 0,
+      "elapsed_s": 0.4043916449995777
+    },
+    {
+      "label": "gzip/0/native",
+      "peak_c": 83.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4015335550002419,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 0,
+      "elapsed_s": 0.4015335550002419
+    },
+    {
+      "label": "gzip/1/native",
+      "peak_c": 83.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4021639339998728,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 1,
+      "elapsed_s": 0.4021639339998728
+    },
+    {
+      "label": "gzip/1/stock",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40399045100002695,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 1,
+      "elapsed_s": 0.40399045100002695
+    },
+    {
+      "label": "gzip/2/stock",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4040871940001125,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 2,
+      "elapsed_s": 0.4040871940001125
+    },
+    {
+      "label": "gzip/2/native",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.401344022000103,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 2,
+      "elapsed_s": 0.401344022000103
+    },
+    {
+      "label": "gzip/3/native",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40294967799991355,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 3,
+      "elapsed_s": 0.40294967799991355
+    },
+    {
+      "label": "gzip/3/stock",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40359305399988443,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 3,
+      "elapsed_s": 0.40359305399988443
+    },
+    {
+      "label": "gzip/4/stock",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4038458649997665,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 4,
+      "elapsed_s": 0.4038458649997665
+    },
+    {
+      "label": "gzip/4/native",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40113431099962327,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 4,
+      "elapsed_s": 0.40113431099962327
+    },
+    {
+      "label": "gzip/5/native",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4023152830000072,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 5,
+      "elapsed_s": 0.4023152830000072
+    },
+    {
+      "label": "gzip/5/stock",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40466500900038227,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 5,
+      "elapsed_s": 0.40466500900038227
+    },
+    {
+      "label": "gzip/6/stock",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4028754549999576,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 6,
+      "elapsed_s": 0.4028754549999576
+    },
+    {
+      "label": "gzip/6/native",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.4012571130001561,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 6,
+      "elapsed_s": 0.4012571130001561
+    },
+    {
+      "label": "gzip/7/native",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40166691899958096,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 7,
+      "elapsed_s": 0.40166691899958096
+    },
+    {
+      "label": "gzip/7/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.40524948800020866,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 7,
+      "elapsed_s": 0.40524948800020866
+    },
+    {
+      "label": "numeric/-2/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3392635440000049,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -2,
+      "elapsed_s": 0.3095491700000821
+    },
+    {
+      "label": "numeric/-2/native",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3673119680001946,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -2,
+      "elapsed_s": 0.3254227530001117
+    },
+    {
+      "label": "numeric/-1/native",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3455309219998526,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -1,
+      "elapsed_s": 0.3185428330002651
+    },
+    {
+      "label": "numeric/-1/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34232330100030595,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -1,
+      "elapsed_s": 0.3127649400003065
+    },
+    {
+      "label": "numeric/0/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34945028699985414,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 0,
+      "elapsed_s": 0.3199019160001626
+    },
+    {
+      "label": "numeric/0/native",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3444046539998453,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 0,
+      "elapsed_s": 0.3172335950002889
+    },
+    {
+      "label": "numeric/1/native",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3510542140002144,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 1,
+      "elapsed_s": 0.32264479500008747
+    },
+    {
+      "label": "numeric/1/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34094820900008926,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 1,
+      "elapsed_s": 0.31184103899977345
+    },
+    {
+      "label": "numeric/2/stock",
+      "peak_c": 88.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.33752427599984003,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 2,
+      "elapsed_s": 0.3085488499996245
+    },
+    {
+      "label": "numeric/2/native",
+      "peak_c": 82.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34589404600001217,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 2,
+      "elapsed_s": 0.31849200700025904
+    },
+    {
+      "label": "numeric/3/native",
+      "peak_c": 82.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34830667500000345,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 3,
+      "elapsed_s": 0.32152403500003857
+    },
+    {
+      "label": "numeric/3/stock",
+      "peak_c": 83.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3392175839999254,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 3,
+      "elapsed_s": 0.30994930599990766
+    },
+    {
+      "label": "numeric/4/stock",
+      "peak_c": 83.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.33748558300021614,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 4,
+      "elapsed_s": 0.30836746300019513
+    },
+    {
+      "label": "numeric/4/native",
+      "peak_c": 83.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34616590899986477,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 4,
+      "elapsed_s": 0.31952714799990645
+    },
+    {
+      "label": "numeric/5/native",
+      "peak_c": 83.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3438685250002891,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 5,
+      "elapsed_s": 0.3167226779996781
+    },
+    {
+      "label": "numeric/5/stock",
+      "peak_c": 82.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3377829490000295,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 5,
+      "elapsed_s": 0.30796945399970355
+    },
+    {
+      "label": "numeric/6/stock",
+      "peak_c": 82.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.3401717310002823,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 6,
+      "elapsed_s": 0.31095607199995356
+    },
+    {
+      "label": "numeric/6/native",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34340107400021225,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 6,
+      "elapsed_s": 0.317091426999923
+    },
+    {
+      "label": "numeric/7/native",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.34622703100012586,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 7,
+      "elapsed_s": 0.31755922100001044
+    },
+    {
+      "label": "numeric/7/stock",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.33944756000028065,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 7,
+      "elapsed_s": 0.31033036599956176
+    },
+    {
+      "label": "json/-2/stock",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15694449700004043,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -2,
+      "elapsed_s": 0.1260419019999972
+    },
+    {
+      "label": "json/-2/native",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.1516902600001231,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -2,
+      "elapsed_s": 0.12470408299986957
+    },
+    {
+      "label": "json/-1/native",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15238562200011074,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -1,
+      "elapsed_s": 0.12497574200006056
+    },
+    {
+      "label": "json/-1/stock",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15927576799958842,
+      "throttle_changed": false,
+      "warmup": true,
+      "pair": -1,
+      "elapsed_s": 0.12845855299974573
+    },
+    {
+      "label": "json/0/stock",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15916861799996695,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 0,
+      "elapsed_s": 0.1281473310000365
+    },
+    {
+      "label": "json/0/native",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15150699800005896,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 0,
+      "elapsed_s": 0.1247508569999809
+    },
+    {
+      "label": "json/1/native",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.1527596020000601,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 1,
+      "elapsed_s": 0.1252462000002197
+    },
+    {
+      "label": "json/1/stock",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15924838399996588,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 1,
+      "elapsed_s": 0.12891062900007455
+    },
+    {
+      "label": "json/2/stock",
+      "peak_c": 89.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.16197327400004724,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 2,
+      "elapsed_s": 0.1291009070000655
+    },
+    {
+      "label": "json/2/native",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15089644699992277,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 2,
+      "elapsed_s": 0.12336424399973112
+    },
+    {
+      "label": "json/3/native",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15186310299986872,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 3,
+      "elapsed_s": 0.12499018500011516
+    },
+    {
+      "label": "json/3/stock",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15904618899958223,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 3,
+      "elapsed_s": 0.1280382009999812
+    },
+    {
+      "label": "json/4/stock",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.1587080290000813,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 4,
+      "elapsed_s": 0.12893607200021506
+    },
+    {
+      "label": "json/4/native",
+      "peak_c": 86.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15316334799990727,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 4,
+      "elapsed_s": 0.12413217499988605
+    },
+    {
+      "label": "json/5/native",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15167316999986724,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 5,
+      "elapsed_s": 0.12514154000018607
+    },
+    {
+      "label": "json/5/stock",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15880502399977559,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 5,
+      "elapsed_s": 0.12902678999989803
+    },
+    {
+      "label": "json/6/stock",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.1598076770001171,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 6,
+      "elapsed_s": 0.13007440899991707
+    },
+    {
+      "label": "json/6/native",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15158054699986678,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 6,
+      "elapsed_s": 0.12429991400040308
+    },
+    {
+      "label": "json/7/native",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.15268153900024117,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 7,
+      "elapsed_s": 0.12402456000017992
+    },
+    {
+      "label": "json/7/stock",
+      "peak_c": 87.0,
+      "valid": true,
+      "exit": 0,
+      "wall_s": 0.1588410770000337,
+      "throttle_changed": false,
+      "warmup": false,
+      "pair": 7,
+      "elapsed_s": 0.12872714700006327
+    }
+  ],
+  "summary": {
+    "graph": {
+      "incremental": {
+        "min_s": 0.024435131,
+        "median_s": 0.024974234,
+        "max_s": 0.025464894999999998
+      },
+      "full_scan": {
+        "min_s": 10.537943786,
+        "median_s": 10.572116585,
+        "max_s": 10.579499034
+      }
+    },
+    "dominance": {
+      "cached": {
+        "min_s": 0.0007275259999999999,
+        "median_s": 0.0007278499999999999,
+        "max_s": 0.000737004
+      },
+      "parent_walk": {
+        "min_s": 2.055426267,
+        "median_s": 2.055635698,
+        "max_s": 2.177245727
+      }
+    },
+    "scheduler": {
+      "batch": {
+        "min_s": 0.068619222,
+        "median_s": 0.06889044,
+        "max_s": 0.069149485
+      }
+    },
+    "gzip": {
+      "stock": {
+        "min_s": 0.4028754549999576,
+        "median_s": 0.4040388225000697,
+        "max_s": 0.40524948800020866
+      },
+      "native": {
+        "min_s": 0.40113431099962327,
+        "median_s": 0.40160023699991143,
+        "max_s": 0.40294967799991355
+      },
+      "median_paired_change_pct": -0.6260462222008489,
+      "change_percent": -0.6035522737812826,
+      "native_faster_pairs": 8
+    },
+    "numeric": {
+      "stock": {
+        "min_s": 0.30796945399970355,
+        "median_s": 0.3101398359997347,
+        "max_s": 0.3199019160001626
+      },
+      "native": {
+        "min_s": 0.3167226779996781,
+        "median_s": 0.31802561400013474,
+        "max_s": 0.32264479500008747
+      },
+      "median_paired_change_pct": 3.032396460449127,
+      "change_percent": 2.542652405480328,
+      "native_faster_pairs": 1
+    },
+    "json": {
+      "stock": {
+        "min_s": 0.1280382009999812,
+        "median_s": 0.1289233505001448,
+        "max_s": 0.13007440899991707
+      },
+      "native": {
+        "min_s": 0.12336424399973112,
+        "median_s": 0.12452538550019199,
+        "max_s": 0.1252462000002197
+      },
+      "median_paired_change_pct": -3.332169771655391,
+      "change_percent": -3.411302128661231,
+      "native_faster_pairs": 8
+    }
+  },
+  "stage": "done",
+  "checks_passed": 4,
+  "after": {
+    "utc": "2026-12-16T14:59:01Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.83203125,
+      2.6015625,
+      2.6640625
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  },
+  "peak_c": 94.0
+}

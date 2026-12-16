@@ -1,0 +1,24 @@
+
+running 20 tests
+test cpu_policy::tests::cached_sample_avoids_repeated_sensor_reads ... ok
+test cpu_policy::tests::cool_cpu_uses_all_cores_and_hot_cpu_backs_off_then_recovers ... ok
+test cpu_policy::tests::device_limits_override_target_and_unrelated_sensors_are_excluded ... ok
+test cpu_policy::tests::losing_one_previously_readable_sensor_keeps_a_conservative_budget ... ok
+test cpu_policy::tests::sensor_loss_restricts_new_work_and_unsupported_hosts_keep_full_budget ... ok
+test supervisor::tests::cleanup_refuses_a_renamed_and_replaced_directory ... ok
+test supervisor::tests::discovery_does_not_walk_a_changed_parent_identity ... ok
+test supervisor::tests::discovery_errors_do_not_strand_known_stopped_descendants ... ok
+test supervisor::tests::freezer_covers_nested_membership_and_removes_empty_descendants ... ignored, requires an unprivileged delegated cgroup v2 freezer
+test supervisor::tests::freezer_discovery_error_still_thaws_and_reaps_owned_workers ... ignored, requires an unprivileged delegated cgroup v2 freezer
+test supervisor::tests::freezer_drop_reaps_frozen_orphans ... ignored, requires an unprivileged delegated cgroup v2 freezer
+test supervisor::tests::freezer_migrated_worker_uses_only_owned_pidfd_fallback ... ignored, requires an unprivileged delegated cgroup v2 freezer
+test supervisor::tests::freezer_pauses_new_session_cpu_without_sigcont ... ignored, requires an unprivileged delegated cgroup v2 freezer
+test supervisor::tests::freezer_stale_path_cannot_remove_a_replacement_group ... ignored, requires an unprivileged delegated cgroup v2 freezer
+test supervisor::tests::guard_reaps_stopped_orphans_after_the_command_exits ... ok
+test supervisor::tests::mount_path_decodes_octal_bytes_without_overflow ... ok
+test supervisor::tests::new_session_descendant_cpu_is_paused_and_resumed ... ok
+test supervisor::tests::pause_confirms_every_thread_of_a_new_session_worker ... ok
+test supervisor::tests::pidfd_registration_rejects_a_changed_process_identity ... ok
+test supervisor::tests::unacknowledged_stop_has_a_bounded_wait ... ok
+
+test result: ok. 14 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 2.42s
