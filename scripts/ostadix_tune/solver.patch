@@ -1,0 +1,491 @@
+--- a/crates/ostadix-api/src/hgraph/solve.rs
++++ b/crates/ostadix-api/src/hgraph/solve.rs
+@@ -1,5 +1,5 @@
+ use std::{
+-    collections::{BTreeMap, BTreeSet, VecDeque},
++    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+     fmt,
+ };
+
+@@ -132,6 +132,8 @@
+ /// checked write-once materialized value. A preflight rejects malformed shapes
+ /// and multiple `DataFlow` producers for one destination before any facts
+ /// mutate; any existing materialized value must equal the incoming value.
++/// Subsequent passes revisit only constraints incident to changed nodes,
++/// preserving stable edge order and the type/value-before-fidelity phases.
+ ///
+ /// The derived budget bounds every descending domain/representation bit,
+ /// write-once value, and ascending fidelity transition. The hard ceiling places
+@@ -159,12 +161,38 @@
+     derived_pass_bound: usize,
+     applied_pass_limit: usize,
+ ) -> Result<(), SolveError> {
++    solve_types_incremental(graph, derived_pass_bound, applied_pass_limit).map(|_| ())
++}
++
++fn solve_types_incremental(
++    graph: &mut HGraph,
++    derived_pass_bound: usize,
++    applied_pass_limit: usize,
++) -> Result<SolveTrace, SolveError> {
+     validate_fidelity_assessments(graph)?;
+     validate_dataflow_constraints(graph)?;
+     hydrate_fidelity_assessments(graph);
++
++    // Constraint topology does not change during solving. Snapshot it once:
++    // repeated passes must not sort edge IDs or clone every hyperedge again.
++    // Derive incidence from the actual ports rather than trusting the public
++    // HNode::incident cache, so manually constructed graphs remain supported.
++    let edges = graph
++        .edge_ids()
++        .into_iter()
++        .map(|id| (id, graph.edges[&id].clone()))
++        .collect::<Vec<_>>();
++    let mut incident = HashMap::<NodeId, Vec<usize>>::new();
++    for (index, (_, edge)) in edges.iter().enumerate() {
++        for port in &edge.ports {
++            incident.entry(port.node).or_default().push(index);
++        }
++    }
++
+     let mut trace = SolveTrace::default();
+     let mut completed_passes = 0;
+     for phase in [SolvePhase::TypeAndValue, SolvePhase::Fidelity] {
++        let mut pending = (0..edges.len()).collect::<BTreeSet<_>>();
+         loop {
+             if completed_passes == applied_pass_limit {
+                 return Err(budget_exhausted(
+@@ -177,19 +205,37 @@
+             completed_passes += 1;
+
+             let mut changed = false;
+-            for eid in graph.edge_ids() {
+-                trace.begin_edge(eid);
++            let mut next_pass = BTreeSet::new();
++            while let Some(index) = pending.pop_first() {
++                // Diagnostics use the map key, even for manually supplied edges
++                // whose public id field differs from that key.
++                let (id, edge) = &edges[index];
++                trace.begin_edge(*id);
+                 let updates_before = trace.slot_updates;
+-                let edge_changed = propagate(graph, eid, phase, &mut trace)?;
++                let edge_changed = propagate(graph, edge, phase, &mut trace)?;
+                 debug_assert_eq!(edge_changed, trace.slot_updates != updates_before);
+                 changed |= edge_changed;
++                // Preserve the original deterministic pass order. Later
++                // constraints can see this update immediately; constraints
++                // already visited become dirty for the next pass. Untouched
++                // components need no further propagation.
++                for node in &trace.changed_nodes {
++                    for &affected in &incident[node] {
++                        if affected > index {
++                            pending.insert(affected);
++                        } else {
++                            next_pass.insert(affected);
++                        }
++                    }
++                }
+             }
+             if !changed {
+                 break;
+             }
++            pending = next_pass;
+         }
+     }
+-    Ok(())
++    Ok(trace)
+ }
+
+ fn validate_fidelity_assessments(graph: &HGraph) -> Result<(), SolveError> {
+@@ -454,12 +500,20 @@
+     recent_changed_edges: VecDeque<EdgeId>,
+     current_edge: Option<EdgeId>,
+     current_edge_had_change: bool,
++    changed_nodes: Vec<NodeId>,
++    #[cfg(test)]
++    propagated_edges: usize,
+ }
+
+ impl SolveTrace {
+     fn begin_edge(&mut self, edge: EdgeId) {
+         self.current_edge = Some(edge);
+         self.current_edge_had_change = false;
++        self.changed_nodes.clear();
++        #[cfg(test)]
++        {
++            self.propagated_edges += 1;
++        }
+     }
+
+     fn record(
+@@ -473,6 +527,7 @@
+             .current_edge
+             .expect("solver slot update must occur while propagating an edge");
+         self.slot_updates = self.slot_updates.saturating_add(1);
++        self.changed_nodes.push(node);
+         if !self.current_edge_had_change {
+             if self.recent_changed_edges.len() == RECENT_CHANGED_EDGE_LIMIT {
+                 self.recent_changed_edges.pop_front();
+@@ -660,18 +715,14 @@
+
+ fn propagate(
+     graph: &mut HGraph,
+-    eid: EdgeId,
++    edge: &HEdge,
+     phase: SolvePhase,
+     trace: &mut SolveTrace,
+ ) -> Result<bool, SolveError> {
+-    let Some(edge) = graph.edge(eid).cloned() else {
+-        return Ok(false);
+-    };
+-
+     if phase == SolvePhase::Fidelity {
+         return match &edge.kind {
+             OpKind::BackendCrossing { from_lang, to_lang } => {
+-                let fidelity = input_value_nodes(graph, &edge)
++                let fidelity = input_value_nodes(graph, edge)
+                     .next()
+                     .map(|node| {
+                         let crossing = fidelity_assessment_for(node, from_lang, to_lang);
+@@ -683,9 +734,9 @@
+                             .then(crossing)
+                     })
+                     .unwrap_or(FidelityAssessmentV2::Unsupported);
+-                Ok(apply_fidelity_to_outputs(graph, &edge, fidelity, trace))
++                Ok(apply_fidelity_to_outputs(graph, edge, fidelity, trace))
+             }
+-            OpKind::DataFlow => Ok(propagate_dataflow_fidelity(graph, &edge, trace)),
++            OpKind::DataFlow => Ok(propagate_dataflow_fidelity(graph, edge, trace)),
+             _ => Ok(false),
+         };
+     }
+@@ -699,29 +750,29 @@
+                 .fold(DomainFlags::NUMERIC, |acc, n| {
+                     acc & n.domain & DomainFlags::NUMERIC
+                 });
+-            apply_domain_to_all(graph, &edge, intersection, trace)
++            apply_domain_to_all(graph, edge, intersection, trace)
+         }
+         OpKind::Bitwise => apply_domain_to_all(
+             graph,
+-            &edge,
++            edge,
+             DomainFlags::INTEGER | DomainFlags::BITFIELD,
+             trace,
+         ),
+         OpKind::Ordered => {
+             let mut changed = apply_domain_to_inputs(
+                 graph,
+-                &edge,
++                edge,
+                 DomainFlags::NUMERIC | DomainFlags::BOOL,
+                 trace,
+             );
+-            changed |= apply_domain_to_outputs(graph, &edge, DomainFlags::BOOL, trace);
+-            changed |= apply_rep_to_outputs(graph, &edge, RepFlags::BOOL, trace);
++            changed |= apply_domain_to_outputs(graph, edge, DomainFlags::BOOL, trace);
++            changed |= apply_rep_to_outputs(graph, edge, RepFlags::BOOL, trace);
+             changed
+         }
+         OpKind::Bounded { value } => {
+-            let mut changed = apply_domain_to_outputs(graph, &edge, DomainFlags::INTEGER, trace);
+-            changed |= apply_rep_to_outputs(graph, &edge, min_rep_for_bigint(value), trace);
+-            changed |= materialize_bounded_outputs(graph, &edge, value, trace)?;
++            let mut changed = apply_domain_to_outputs(graph, edge, DomainFlags::INTEGER, trace);
++            changed |= apply_rep_to_outputs(graph, edge, min_rep_for_bigint(value), trace);
++            changed |= materialize_bounded_outputs(graph, edge, value, trace)?;
+             changed
+         }
+         OpKind::AbiFixed { dom, rep } => {
+@@ -735,11 +786,11 @@
+             changed
+         }
+         OpKind::FieldAccess { .. } => {
+-            apply_domain_to_inputs(graph, &edge, DomainFlags::STRUCT, trace)
++            apply_domain_to_inputs(graph, edge, DomainFlags::STRUCT, trace)
+         }
+-        OpKind::Dereferenceable => apply_domain_to_all(graph, &edge, DomainFlags::POINTER, trace),
++        OpKind::Dereferenceable => apply_domain_to_all(graph, edge, DomainFlags::POINTER, trace),
+         OpKind::BackendCrossing { .. } => false,
+-        OpKind::DataFlow => propagate_dataflow_type_value(graph, &edge, trace)?,
++        OpKind::DataFlow => propagate_dataflow_type_value(graph, edge, trace)?,
+         OpKind::StructuralBarrier
+         | OpKind::Sequence
+         | OpKind::ActorSerial { .. }
+@@ -771,21 +822,23 @@
+     edge: &HEdge,
+     trace: &mut SolveTrace,
+ ) -> Result<bool, SolveError> {
+-    let Some(input) = input_value_nodes(graph, edge).next().cloned() else {
++    let Some(input) = input_value_nodes(graph, edge).next() else {
+         return Ok(false);
+     };
++    // Only these facts cross a DataFlow edge. Cloning the whole node also
++    // copies its incident and consumer lists, making wide fan-out quadratic.
++    let (domain, rep, value) = (input.domain, input.rep, input.value.clone());
+     let mut changed = false;
+     for nid in edge
+         .ports
+         .iter()
+         .filter(|p| matches!(p.role, PortRole::Output | PortRole::InOut))
+         .map(|p| p.node)
+-        .collect::<Vec<_>>()
+     {
+         if let Some(output) = value_node_mut(graph, nid) {
+-            changed |= update_slot(&mut output.domain, input.domain, trace, nid);
+-            changed |= update_slot(&mut output.rep, input.rep, trace, nid);
+-            changed |= write_value_once(output, edge.id, nid, input.value.clone(), trace)?;
++            changed |= update_slot(&mut output.domain, domain, trace, nid);
++            changed |= update_slot(&mut output.rep, rep, trace, nid);
++            changed |= write_value_once(output, edge.id, nid, value.clone(), trace)?;
+         }
+     }
+     Ok(changed)
+@@ -808,7 +861,6 @@
+         .iter()
+         .filter(|port| matches!(port.role, PortRole::Output | PortRole::InOut))
+         .map(|port| port.node)
+-        .collect::<Vec<_>>()
+     {
+         if let Some(output) = value_node_mut(graph, nid) {
+             changed |= apply_fidelity_to_node(output, incoming.clone(), trace, nid);
+@@ -853,7 +905,6 @@
+         .iter()
+         .filter(|p| matches!(p.role, PortRole::Output | PortRole::InOut))
+         .map(|p| p.node)
+-        .collect::<Vec<_>>()
+     {
+         if let Some(node) = value_node_mut(graph, nid) {
+             let new_value = OValue::big_int(value.clone());
+@@ -1199,13 +1250,7 @@
+     keep: impl Fn(PortRole) -> bool,
+ ) -> bool {
+     let mut changed = false;
+-    for nid in edge
+-        .ports
+-        .iter()
+-        .filter(|p| keep(p.role))
+-        .map(|p| p.node)
+-        .collect::<Vec<_>>()
+-    {
++    for nid in edge.ports.iter().filter(|p| keep(p.role)).map(|p| p.node) {
+         if let Some(node) = value_node_mut(graph, nid) {
+             changed |= update_slot(&mut node.domain, mask, trace, nid);
+         }
+@@ -1225,7 +1270,6 @@
+         .iter()
+         .filter(|p| matches!(p.role, PortRole::Output | PortRole::InOut))
+         .map(|p| p.node)
+-        .collect::<Vec<_>>()
+     {
+         if let Some(node) = value_node_mut(graph, nid) {
+             changed |= update_slot(&mut node.rep, mask, trace, nid);
+@@ -1246,7 +1290,6 @@
+         .iter()
+         .filter(|p| matches!(p.role, PortRole::Output | PortRole::InOut))
+         .map(|p| p.node)
+-        .collect::<Vec<_>>()
+     {
+         if let Some(node) = value_node_mut(graph, nid) {
+             changed |= apply_fidelity_to_node(node, fidelity.clone(), trace, nid);
+@@ -1296,3 +1339,200 @@
+         .node_mut(id)
+         .filter(|node| matches!(&node.kind, HNodeKind::Value))
+ }
++
++#[cfg(test)]
++mod incremental_tests {
++    use super::*;
++    use crate::hgraph::graph::Port;
++
++    // Keep the original full-pass algorithm as an independent scheduling
++    // oracle. Both solvers use the same transfer functions, so differences
++    // expose missed invalidations, order changes, or budget-accounting drift.
++    fn solve_full_passes(graph: &mut HGraph, limit: usize) -> Result<SolveTrace, SolveError> {
++        let derived = derived_iteration_budget(graph);
++        validate_fidelity_assessments(graph)?;
++        validate_dataflow_constraints(graph)?;
++        hydrate_fidelity_assessments(graph);
++        let mut trace = SolveTrace::default();
++        let mut passes = 0;
++        for phase in [SolvePhase::TypeAndValue, SolvePhase::Fidelity] {
++            loop {
++                if passes == limit {
++                    return Err(budget_exhausted(&trace, passes, derived, limit));
++                }
++                passes += 1;
++                let mut changed = false;
++                for id in graph.edge_ids() {
++                    let edge = graph.edge(id).unwrap().clone();
++                    trace.begin_edge(id);
++                    changed |= propagate(graph, &edge, phase, &mut trace)?;
++                }
++                if !changed {
++                    break;
++                }
++            }
++        }
++        Ok(trace)
++    }
++
++    fn reverse_chain(length: usize) -> HGraph {
++        let mut graph = HGraph::default();
++        let source = graph.add_node(HNode {
++            domain: DomainFlags::INTEGER,
++            rep: RepFlags::I64,
++            fidelity: Some(Fidelity::Lossless),
++            ..HNode::fresh()
++        });
++        let mut nodes = vec![source];
++        nodes.extend((0..length).map(|_| graph.add_node(HNode::fresh())));
++        for pair in nodes.windows(2).rev() {
++            graph.add_edge(HEdge::constraint(
++                OpKind::DataFlow,
++                vec![
++                    Port {
++                        node: pair[0],
++                        role: PortRole::Input,
++                    },
++                    Port {
++                        node: pair[1],
++                        role: PortRole::Output,
++                    },
++                ],
++            ));
++        }
++        graph
++    }
++
++    fn mixed_constraints(rotation: usize) -> HGraph {
++        let mut graph = reverse_chain(12);
++        let numeric = (0..4)
++            .map(|_| graph.add_node(HNode::fresh()))
++            .collect::<Vec<_>>();
++        let crossing = graph.add_node(HNode::fresh());
++        let mut edges = numeric
++            .windows(2)
++            .map(|pair| {
++                HEdge::constraint(
++                    OpKind::Additive,
++                    pair.iter()
++                        .map(|node| Port {
++                            node: *node,
++                            role: PortRole::InOut,
++                        })
++                        .collect(),
++                )
++            })
++            .collect::<Vec<_>>();
++        edges.push(HEdge::constraint(
++            OpKind::AbiFixed {
++                dom: DomainFlags::INTEGER,
++                rep: RepFlags::I64,
++            },
++            vec![Port {
++                node: numeric[3],
++                role: PortRole::Output,
++            }],
++        ));
++        edges.push(HEdge::constraint(
++            OpKind::Bounded {
++                value: BigInt::from(7),
++            },
++            vec![Port {
++                node: numeric[0],
++                role: PortRole::Output,
++            }],
++        ));
++        edges.push(HEdge::constraint(
++            OpKind::BackendCrossing {
++                from_lang: "O".into(),
++                to_lang: "javascript".into(),
++            },
++            vec![
++                Port {
++                    node: numeric[0],
++                    role: PortRole::Input,
++                },
++                Port {
++                    node: crossing,
++                    role: PortRole::Output,
++                },
++            ],
++        ));
++        edges.rotate_left(rotation % 6);
++        for edge in edges {
++            graph.add_edge(edge);
++        }
++        // Public callers can build graphs without maintaining node caches.
++        // Solver invalidation must follow ports, including InOuts.
++        for node in graph.nodes.values_mut() {
++            node.incident.clear();
++        }
++        graph
++    }
++
++    #[test]
++    fn incremental_passes_match_full_scan_facts_and_budget_diagnostics() {
++        for rotation in 0..6 {
++            for budget in 0..32 {
++                let mut incremental = mixed_constraints(rotation);
++                let mut reference = mixed_constraints(rotation);
++                let derived = derived_iteration_budget(&incremental);
++                let actual = solve_types_incremental(&mut incremental, derived, budget);
++                let expected = solve_full_passes(&mut reference, budget);
++                assert_eq!(
++                    incremental, reference,
++                    "rotation={rotation}, budget={budget}"
++                );
++                match (actual, expected) {
++                    (Ok(actual), Ok(expected)) => {
++                        assert_eq!(actual.slot_updates, expected.slot_updates);
++                        assert_eq!(actual.last_change, expected.last_change);
++                        assert_eq!(actual.recent_changed_edges, expected.recent_changed_edges);
++                    }
++                    (Err(actual), Err(expected)) => assert_eq!(actual, expected),
++                    _ => {
++                        panic!("solver completion differed at rotation={rotation}, budget={budget}")
++                    }
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn reverse_chain_propagation_visits_grow_linearly() {
++        let length = 256;
++        let mut incremental = reverse_chain(length);
++        let mut reference = reverse_chain(length);
++        let derived = derived_iteration_budget(&incremental);
++        let actual = solve_types_incremental(&mut incremental, derived, derived).unwrap();
++        let expected = solve_full_passes(&mut reference, derived).unwrap();
++        assert_eq!(incremental, reference);
++        assert!(
++            actual.propagated_edges < 10 * length,
++            "{} visits",
++            actual.propagated_edges
++        );
++        assert!(expected.propagated_edges > length * length);
++        eprintln!(
++            "reversed chain: {length} edges, incremental {} visits, full scan {} visits",
++            actual.propagated_edges, expected.propagated_edges
++        );
++    }
++
++    #[test]
++    #[ignore = "manual performance comparison against the full-pass scheduling oracle"]
++    fn benchmark_reverse_chain_solver() {
++        let length = 2_000;
++        let mut incremental = reverse_chain(length);
++        let mut reference = reverse_chain(length);
++        let derived = derived_iteration_budget(&incremental);
++        let started = std::time::Instant::now();
++        let actual = solve_types_incremental(&mut incremental, derived, derived).unwrap();
++        let incremental_elapsed = started.elapsed();
++        let started = std::time::Instant::now();
++        let expected = solve_full_passes(&mut reference, derived).unwrap();
++        let reference_elapsed = started.elapsed();
++        assert_eq!(incremental, reference);
++        eprintln!("reversed chain: {length} edges; incremental {incremental_elapsed:?}, {} visits; full scan {reference_elapsed:?}, {} visits", actual.propagated_edges, expected.propagated_edges);
++    }
++}

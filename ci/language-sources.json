@@ -1354,6 +1354,26 @@
       ]
     },
     {
+      "id": "native-host-tuning",
+      "category": "platform-demo",
+      "reason": "Compare local C targets and optionally build and verify an isolated, CPU-native OSTADIX toolchain or prepare the Linux kernel.",
+      "coverage": [
+        {
+          "path": "tests/test_ostadix_tune.py",
+          "kind": "contract",
+          "conditions": "Topology, compiler and kernel guards use simulated inputs. The local benchmark smoke requires O, its Python backend and a native GCC or Clang."
+        },
+        {
+          "path": "tests/test_ostadix_tune_build.py",
+          "kind": "contract",
+          "conditions": "Uses Git and tar with temporary committed inputs and simulated Cargo results. Native validation requires the pinned Rust toolchain."
+        }
+      ],
+      "sources": [
+        "scripts/ostadix_tune.O"
+      ]
+    },
+    {
       "id": "mcp-host-rebuild",
       "category": "platform-demo",
       "reason": "Host maintenance entry point: starts scripts/ostadix_rebuild.py for a deployed MCP state directory, which rebuilds and switches that machine's MCP, mesh node and shell commands.",

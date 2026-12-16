@@ -1,0 +1,379 @@
+#!/usr/bin/env O
+# Run once per machine with its own OSTADIX Python backend.
+#   O scripts/ostadix_tune.O backends
+#   OSTADIX_TUNE=all O scripts/ostadix_tune.O backends
+# Modes: audit, bench (default), build, all (bench + build), kernel-prepare, kernel-build.
+# The first two modes need only this file and the O Python backend (plus cc for bench).
+# For builds run from a trusted, updated Git checkout. See scripts/ostadix_tune/README.md.
+# The benchmark wrapper applies to new C builds. It never changes global compiler flags.
+# Rust builds compile a private copy of HEAD. Nothing installs or changes boot settings.
+O^(
+python^(
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import runpy
+import shutil
+import subprocess
+import tempfile
+import time
+
+SYS = Path('/sys')
+CPU = SYS / 'devices/system/cpu'
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ''
+
+
+def cpulist(text, maximum=None):
+    """Parse Linux cpulists, retaining noncontiguous IDs."""
+    ids = set()
+    for item in text.split(','):
+        if not re.fullmatch(r'[0-9]+(?:-[0-9]+)?', item):
+            raise ValueError('Invalid CPU list')
+        a, b = int(item.split('-')[0]), int(item.split('-')[-1])
+        if b < a:
+            raise ValueError('Reversed CPU range')
+        if maximum is not None and b > maximum:
+            raise ValueError('Requested CPUs are outside the current affinity mask')
+        ids.update(range(a, b + 1))
+    return ids
+
+
+def topology():
+    allowed = sorted(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else []
+    pmus = {}
+    for kind in ('cpu_core', 'cpu_atom'):
+        mask = read(SYS / 'bus/event_source/devices' / kind / 'cpus')
+        if mask:
+            pmus[kind] = cpulist(mask)
+    groups = {}
+    for cpu in allowed:
+        path = CPU / ('cpu' + str(cpu))
+        name = next((key for key, mask in pmus.items() if cpu in mask), None)
+        if not name:
+            capacity = read(path / 'cpu_capacity')
+            name = 'capacity ' + capacity if capacity else 'allowed'
+        groups.setdefault(name, []).append(cpu)
+    selected = [group[0] for group in groups.values()] or [None]
+    if os.environ.get('OSTADIX_TUNE_CPUS'):
+        requested = cpulist(os.environ['OSTADIX_TUNE_CPUS'], max(allowed, default=-1))
+        if not requested.issubset(allowed):
+            raise ValueError('Requested CPUs are outside the current affinity mask')
+        selected = sorted(requested)
+    info = read(Path('/proc/cpuinfo')).splitlines()
+    model = next((line.split(':', 1)[1].strip() for line in info
+                  if line.split(':')[0].strip() in ('model name', 'Hardware', 'uarch') and ':' in line), '')
+    if not model and platform.system() == 'Darwin':
+        result = subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True)
+        model = result.stdout.strip() if not result.returncode else ''
+    return dict(os=platform.system(), kernel=platform.release(), machine=platform.machine(),
+                architecture=architecture(platform.machine()),
+                model=model or platform.processor() or platform.machine(),
+                possible=read(CPU / 'possible'), online=read(CPU / 'online'),
+                logical=os.cpu_count(), allowed=allowed, groups=groups, selected=selected)
+
+
+def thermal_check():
+    values = []
+    for folder in (SYS / 'class/hwmon').glob('hwmon*'):
+        if read(folder / 'name') in ('coretemp', 'k10temp', 'zenpower'):
+            values.extend(read(p) for p in folder.glob('temp*_input'))
+    for folder in (SYS / 'class/thermal').glob('thermal_zone*'):
+        if read(folder / 'type').lower() in ('x86_pkg_temp', 'cpu-thermal', 'cpu_thermal'):
+            values.append(read(folder / 'temp'))
+    peak = max((int(v)/1000 for v in values if v.isdecimal()), default=None)
+    if peak is not None and peak >= 95:
+        raise RuntimeError('CPU sample reached 95 C. Let this machine cool before retrying.')
+    return peak
+
+
+def project():
+    here = Path(os.environ.get('OSTADIX_TUNE_ROOT', os.getcwd())).expanduser().resolve()
+    if not (here / 'scripts/ostadix_tune/build.py').is_file():
+        raise RuntimeError('Run at the updated checkout root or set OSTADIX_TUNE_ROOT')
+    return here
+
+
+# Both targets compile the exact same program. The compiler barrier keeps all passes live.
+TUNE_CPU_C = r'''
+#define _GNU_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#ifdef __linux__
+#include <errno.h>
+#include <sched.h>
+static int location(int cpu, int pin) {
+    if (cpu < 0) return -1;
+#if defined(CPU_ALLOC) && defined(CPU_ALLOC_SIZE) && defined(CPU_COUNT_S)
+    for (size_t n = CPU_SETSIZE; n && n <= SIZE_MAX/2; n *= 2) {
+        if (n <= (size_t)cpu) continue;
+        size_t len = CPU_ALLOC_SIZE(n);
+        cpu_set_t *set = CPU_ALLOC(n);
+        if (!set) exit(3);
+        int ok = sched_getaffinity(0, len, set), err = errno;
+        if (ok == 0) {
+            if (pin) {
+                if (!CPU_ISSET_S(cpu, len, set)) exit(4);
+                CPU_ZERO_S(len, set);
+                CPU_SET_S(cpu, len, set);
+                if (sched_setaffinity(0, len, set) || sched_getaffinity(0, len, set)) exit(4);
+            }
+            if (!CPU_ISSET_S(cpu, len, set) || CPU_COUNT_S(len, set) != 1) exit(4);
+            CPU_FREE(set);
+            return sched_getcpu();
+        }
+        CPU_FREE(set);
+        if (err != EINVAL) exit(3);
+    }
+    exit(3);
+#else
+    cpu_set_t set;
+    if (cpu >= CPU_SETSIZE || sched_getaffinity(0, sizeof set, &set) ||
+        !CPU_ISSET(cpu, &set)) exit(4);
+    if (pin) {
+        CPU_ZERO(&set);
+        CPU_SET(cpu, &set);
+        if (sched_setaffinity(0, sizeof set, &set) ||
+            sched_getaffinity(0, sizeof set, &set)) exit(4);
+    }
+    if (CPU_COUNT(&set) != 1 || !CPU_ISSET(cpu, &set)) exit(4);
+    return sched_getcpu();
+#endif
+}
+#else
+static int location(int cpu, int pin) { (void)cpu; (void)pin; return -1; }
+#endif
+static uint64_t now(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_MONOTONIC, &t)) exit(5);
+    return (uint64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+static uint64_t load64(const unsigned char *p) {
+    uint64_t x;
+    memcpy(&x, p, sizeof x);
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    x = __builtin_bswap64(x);
+#endif
+    return x;
+}
+int main(int argc, char **argv) {
+    unsigned char data[65536];
+    if (argc != 4 || fread(data, 1, sizeof data, stdin) != sizeof data) return 2;
+    int cpu = atoi(argv[1]), passes = atoi(argv[3]), mask = !strcmp(argv[2], "masks");
+    if (passes <= 0 || (!mask && strcmp(argv[2], "fnv1a"))) return 2;
+    uint64_t total = 0, x = 0;
+    int first = location(cpu, 1);
+    uint64_t start = now();
+    for (int r = 0; r < passes; r++) {
+        __asm__ __volatile__("" ::: "memory");
+        if (mask) {
+            x = 0;
+            for (unsigned i = 0; i < sizeof data; i += 16) {
+                uint64_t pool = (load64(data+i) & ~load64(data+i+8)) | (UINT64_C(1) << (i/16%64));
+                x += 64 * __builtin_popcountll(pool) + __builtin_ctzll(pool);
+            }
+        } else {
+            x = UINT64_C(14695981039346656037);
+            for (unsigned i = 0; i < sizeof data; i++)
+                x = (x ^ data[i]) * UINT64_C(1099511628211);
+        }
+        total += x;
+    }
+    unsigned long long elapsed = now() - start;
+    printf("%d %d %llu %016llx %016llx\n", first, location(cpu, 0), elapsed,
+           (unsigned long long)x, (unsigned long long)total);
+}
+'''
+
+
+def architecture(name):
+    isa = name.lower().split('-')[0]
+    if isa in ('aarch64', 'arm64', 'arm64e'):
+        return 'aarch64'
+    if isa in ('x86_64', 'amd64'):
+        return 'x86_64'
+    if re.fullmatch('i[3-6]86', isa):
+        return 'x86'
+    if isa.startswith('armv'):
+        return 'arm'
+    return isa.replace('powerpc', 'ppc')
+
+
+def benchmark(out, report, cores):
+    import hashlib
+    import statistics
+    import struct
+    out = Path(out).resolve()
+    info = report['benchmark'] = dict(status='incomplete', builds={}, trials=[], summary=[])
+    path = shutil.which(os.environ.get('CC', 'cc'))
+    if not path:
+        raise RuntimeError('CC must name one installed GCC or Clang executable')
+    cc = os.path.abspath(path)
+    allowed = os.sched_getaffinity(0) if hasattr(os, 'sched_getaffinity') else set()
+    if not cores or any(c is not None and c not in allowed for c in cores):
+        raise ValueError('Expected available CPUs or an explicit unpinned run')
+    data = hashlib.shake_256(b'OSTADIX / 226V / v1').digest(65536)
+    passes = {'masks': 2048, 'fnv1a': 128}
+    bits, masks, h = 2**64-1, 0, 0xcbf29ce484222325
+    for i, (ready, busy) in enumerate(struct.iter_unpack('<QQ', data)):
+        pool = (ready & ~busy) | (1 << (i % 64))
+        masks += 64 * bin(pool).count('1') + next(j for j in range(64) if pool >> j & 1)
+    for byte in data:
+        h = ((h ^ byte) * 0x100000001b3) & bits
+    expected = {k: [f'{x:016x}', f'{x * passes[k] & bits:016x}'] for k, x in [('masks', masks), ('fnv1a', h)]}
+    src = out / 'cpu.c'
+    src.write_bytes(TUNE_CPU_C.encode())
+
+    def invoke(argv, payload=b''):
+        return subprocess.run(argv, input=payload, cwd=out, capture_output=True, timeout=60,
+                              env=dict(os.environ, LC_ALL='C'))
+
+    version = invoke([cc, '--version'])
+    if version.returncode or not version.stdout:
+        raise RuntimeError('CC --version failed')
+    triple = invoke([cc, '-dumpmachine'])
+    machine = triple.stdout.decode().strip()
+    if triple.returncode or architecture(machine) != architecture(platform.machine()):
+        raise RuntimeError('CC target ' + machine + ' does not match this machine')
+    info.update(cc=cc, compiler_target=machine, compiler=version.stdout.decode(errors='replace').splitlines()[0], passes=passes,
+                input_sha256=hashlib.sha256(data).hexdigest(), source_sha256=hashlib.sha256(src.read_bytes()).hexdigest(),
+                clock='CLOCK_MONOTONIC', expected=expected, warmup_pairs=1, measured_pairs=8)
+    options = ['-march=native', '-mcpu=native']
+    if platform.machine().lower().startswith(('arm', 'aarch64', 'ppc', 'powerpc')):
+        options.reverse()
+    for name, candidates in [('default', ['']), ('native', options)]:
+        exe = out / ('cpu-' + name)
+        for target in candidates:
+            flags = ['-std=c11', '-O2', '-fno-tree-vectorize', '-Werror'] + ([target] if target else [])
+            built = invoke([cc, *flags, 'cpu.c', '-o', exe])
+            if not built.returncode:
+                break
+        else:
+            raise RuntimeError('Cannot build ' + name + ' scalar probe: ' + built.stderr.decode(errors='replace')[-500:])
+        trace = invoke([cc, *flags, '-###', '-c', 'cpu.c']).stderr.decode(errors='replace').replace('"', '')
+        targets = re.findall(r'-(?:m(?:arch|cpu|tune)=|(?:target|tune)-cpu )[\w.+-]+', trace)
+        targets = sorted({flag for flag in targets if not flag.endswith('=native')})
+        info['builds'][name] = dict(flags=flags, resolved=targets, sha256=hashlib.sha256(exe.read_bytes()).hexdigest())
+    lines = [f'C scalar probes at -O2, default vs {target}. Negative time changes favor native.']
+    for cpu in cores:
+        pin = -1 if cpu is None else cpu
+        for work, count in passes.items():
+            pairs = []
+            for n in range(9):
+                pair = {}
+                for variant in (('default', 'native') if n % 2 else ('native', 'default')):
+                    row = dict(cpu=cpu, workload=work, pair=n, warmup=n == 0, variant=variant, before_C=thermal_check())
+                    info['trials'].append(row)
+                    p = invoke([out / ('cpu-' + variant), str(pin), work, str(count)], data)
+                    row.update(exit=p.returncode, after_C=thermal_check())
+                    if p.returncode:
+                        raise RuntimeError(f'{variant} probe failed on CPU {cpu}, exit {p.returncode}')
+                    first, last, ns, value, checksum = p.stdout.decode().split()
+                    row.update(first=int(first), last=int(last), ns=int(ns), value=value, checksum=checksum)
+                    if (int(first), int(last)) != (pin, pin) or int(ns) <= 0 or [value, checksum] != expected[work]:
+                        raise RuntimeError(f'{variant} {work} affinity, timing or checksum mismatch')
+                    pair[variant] = int(ns)
+                if n:
+                    pairs.append(pair)
+            changes = [100 * (p['native'] / p['default'] - 1) for p in pairs]
+            delta = statistics.median(changes)
+            wins = sum(x < 0 for x in changes)
+            info['summary'].append(dict(cpu=cpu, workload=work, median_paired_change_pct=delta, native_wins=wins,
+                                        median_ns={k: statistics.median(p[k] for p in pairs) for k in pair}))
+            core = 'unpinned' if cpu is None else f'CPU {cpu}'
+            lines.append(f'{core} {work} elapsed {delta:+.2f}% ({wins}/8 native wins)')
+    # A command-scoped compiler wrapper avoids global shell or package changes.
+    import shlex
+    wrapper = out / 'cc-native'
+    wrapper.write_text('#!/bin/sh\nexec ' + shlex.quote(cc) + ' ' + target + ' "$@"\n')
+    wrapper.chmod(0o700)
+    check = invoke([wrapper, '--version'])
+    if check.returncode or check.stdout != version.stdout:
+        raise RuntimeError('Could not run generated cc-native wrapper')
+    lines.append(f'Local C compiler wrapper: {wrapper}')
+    info['status'] = 'ok'
+    return lines
+
+
+def kernel_mode(root, mode, out, report):
+    # Keep Kbuild host-only. A restricted CPU set can hide the machine's topology.
+    host = report['host']
+    if host['os'] != 'Linux' or host['machine'] != 'x86_64':
+        raise RuntimeError('The kernel recipe requires Linux x86-64. Use bench or build here.')
+    if set(host['allowed']) != cpulist(host['online']):
+        raise RuntimeError('Run kernel preparation with access to all online CPUs')
+    if not os.environ.get('OSTADIX_KERNEL_SRC') or not os.environ.get('OSTADIX_BUILD_ROOT'):
+        raise ValueError('Set OSTADIX_KERNEL_SRC and OSTADIX_BUILD_ROOT for kernel work')
+    runner = shutil.which('O')
+    if not runner:
+        raise RuntimeError('Put the O command on PATH')
+    command = [runner, '--json', 'scripts/ostadix_battery.O', 'backends']
+    env = dict(os.environ, OSTADIX_BATTERY_MODE=mode.split('-')[-1])
+    result = subprocess.run(command, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True, errors='replace')
+    (out / 'kernel.log').write_text(result.stdout + '\n' + result.stderr)
+    if result.returncode:
+        raise RuntimeError(f'Kernel recipe failed. See {out / "kernel.log"}')
+    message = json.loads(result.stdout)
+    if not message.get('ok') or message['value']['t'] != 'text':
+        raise RuntimeError('Unexpected kernel result. See kernel.log')
+    text = message['value']['v']['utf8']
+    expected = 'Configuration only.' if mode == 'kernel-prepare' else 'Built image and in-tree modules.'
+    if expected not in text or 'Nothing installed.' not in text:
+        raise RuntimeError('Kernel recipe did not complete the requested step')
+    report['kernel_result'] = text
+    return text.strip().splitlines()
+
+
+def main():
+    mode = os.environ.get('OSTADIX_TUNE', 'bench')
+    if mode not in ('audit', 'bench', 'build', 'all', 'kernel-prepare', 'kernel-build'):
+        raise ValueError('Choose audit, bench, build, all, kernel-prepare or kernel-build')
+    host = topology()
+    lines = [f"{host['os']} {host['kernel']} / {host['machine']} / {host['model']}"]
+    if mode in ('audit', 'bench', 'all'):
+        lines.append('C probe CPUs: ' + ', '.join('unpinned' if c is None else str(c) for c in host['selected']))
+    if mode == 'audit':
+        if host['os'] == 'Linux' and host['machine'] == 'x86_64' and host['possible']:
+            slots = max(2, max(cpulist(host['possible'])) + 1)
+            host['kernel_cpu_slots'] = slots if slots <= 512 else 'outside the inline-mask recipe'
+        return '\n'.join(lines + [json.dumps(host, indent=2)]) + '\n'
+    base = Path(os.environ.get('OSTADIX_TUNE_DIR', '~/.local/state/ostadix/tune')).expanduser().resolve()
+    base.mkdir(mode=0o700, parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix=time.strftime('%Y%m%d-%H%M%S-'), dir=base))
+    report = dict(schema='ostadix.tune/v1', started_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), status='incomplete', mode=mode,
+                  host=host, python=platform.python_version())
+    try:
+        if mode in ('bench', 'all'):
+            lines += benchmark(out, report, host['selected'])
+        if mode in ('build', 'all'):
+            root = project()
+            helper = runpy.run_path(str(root / 'scripts/ostadix_tune/build.py'))
+            lines += helper['run'](root, out, report, thermal_check)
+        if mode.startswith('kernel-'):
+            lines += kernel_mode(project(), mode, out, report)
+        report['status'] = 'complete'
+    except Exception as exc:
+        report['error'] = str(exc)
+        raise RuntimeError(f'{exc} (partial report in {out})') from exc
+    finally:
+        report['finished_utc'] = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+        (out / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
+    return '\n'.join(lines + [f"Report: {out / 'report.json'}"]) + '\n'
+
+
+__oval_result__ = main()
+)_python
+)_O
