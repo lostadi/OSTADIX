@@ -1,0 +1,2690 @@
+{
+  "status": "ok",
+  "schema": 1,
+  "smoke": false,
+  "cpus": [
+    0,
+    4
+  ],
+  "loops": {
+    "masks": 4096,
+    "fnv1a": 256
+  },
+  "pairs": 12,
+  "warmups": 2,
+  "clock": "CLOCK_MONOTONIC_RAW",
+  "input_sha256": "415a14156dae52effb331f235f74f0188beb8b21078cdab0db0f01d3c558b6d0",
+  "expected": {
+    "masks": {
+      "value": "00000000004321eb",
+      "checksum": "00000004321eb000"
+    },
+    "fnv1a": {
+      "value": "eb7e888b6190f2e7",
+      "checksum": "7e888b6190f2e700"
+    }
+  },
+  "semantic_sha256": "05a5119cd0bb7f44d92fdad8a02c326047223a6a409e0bf32a671a0c734fc02e",
+  "c_sha256": "4a71caf738a554a279b5dc5c97a0121cc8fb223e2c858fcff60a8ae50ff5c94b",
+  "context_sha256": "b7c818aaf7be6ef0fa97ee91f77d1348e41e029bb25b538ecd9e1ce8e73f57ca",
+  "runner_sha256": "7a2b4fce8252c438af163b944ede98d4b884acd3f37c909347eb9c7473820d1c",
+  "machine": "x86_64",
+  "kernel": "7.0.14-38-ostadix-native",
+  "cpu_model": "Intel(R) Core(TM) Ultra 5 226V",
+  "pmu_cpus": {
+    "cpu_core": "0-3",
+    "cpu_atom": "4-7"
+  },
+  "governor": {
+    "0": "powersave",
+    "4": "powersave"
+  },
+  "ac_online": [
+    "1"
+  ],
+  "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+  "objdump": "GNU objdump (GNU Binutils for Ubuntu) 2.46",
+  "python": "3.14.4",
+  "builds": {
+    "generic": {
+      "command": [
+        "gcc",
+        "-std=c11",
+        "-O2",
+        "-march=x86-64",
+        "-mtune=generic",
+        "cpu.c",
+        "-o",
+        "generic"
+      ],
+      "query": [
+        "gcc",
+        "-std=c11",
+        "-O2",
+        "-march=x86-64",
+        "-mtune=generic",
+        "-Q",
+        "--help=target"
+      ],
+      "resolved": {
+        "march": "x86-64",
+        "mtune": "generic"
+      },
+      "binary_sha256": "389a748d0064b3545d3e8ecd37f395e2f2341b82733cea97cf310a48077802fc",
+      "assembly": {
+        "masks": {
+          "command": [
+            "objdump",
+            "-d",
+            "--no-show-raw-insn",
+            "--disassemble=masks",
+            "generic"
+          ],
+          "mnemonics": [
+            "endbr64",
+            "push",
+            "xor",
+            "push",
+            "mov",
+            "push",
+            "push",
+            "xor",
+            "push",
+            "nop",
+            "data16",
+            "mov",
+            "mov",
+            "mov",
+            "add",
+            "shl",
+            "add",
+            "not",
+            "and",
+            "or",
+            "mov",
+            "tzcnt",
+            "call",
+            "shl",
+            "add",
+            "cltq",
+            "add",
+            "cmp",
+            "jne",
+            "pop",
+            "mov",
+            "pop",
+            "pop",
+            "pop",
+            "pop",
+            "ret"
+          ],
+          "popcount_helper": true
+        },
+        "fnv1a": {
+          "command": [
+            "objdump",
+            "-d",
+            "--no-show-raw-insn",
+            "--disassemble=fnv1a",
+            "generic"
+          ],
+          "mnemonics": [
+            "endbr64",
+            "lea",
+            "movabs",
+            "movabs",
+            "nop",
+            "movzbl",
+            "add",
+            "xor",
+            "imul",
+            "cmp",
+            "jne",
+            "ret"
+          ],
+          "popcount_helper": false
+        }
+      }
+    },
+    "native": {
+      "command": [
+        "gcc",
+        "-std=c11",
+        "-O2",
+        "-march=native",
+        "cpu.c",
+        "-o",
+        "native"
+      ],
+      "query": [
+        "gcc",
+        "-std=c11",
+        "-O2",
+        "-march=native",
+        "-Q",
+        "--help=target"
+      ],
+      "resolved": {
+        "march": "arrowlake-s",
+        "mtune": "arrowlake-s"
+      },
+      "binary_sha256": "61f2a734a85aa5641bdf7d5fe9183080d09480dcf792876799f23088fa450684",
+      "assembly": {
+        "masks": {
+          "command": [
+            "objdump",
+            "-d",
+            "--no-show-raw-insn",
+            "--disassemble=masks",
+            "native"
+          ],
+          "mnemonics": [
+            "endbr64",
+            "xor",
+            "xor",
+            "mov",
+            "nopw",
+            "data16",
+            "data16",
+            "data16",
+            "data16",
+            "mov",
+            "shlx",
+            "andn",
+            "or",
+            "popcnt",
+            "tzcnt",
+            "shl",
+            "add",
+            "add",
+            "add",
+            "add",
+            "cmp",
+            "jne",
+            "mov",
+            "ret"
+          ],
+          "popcount_helper": false
+        },
+        "fnv1a": {
+          "command": [
+            "objdump",
+            "-d",
+            "--no-show-raw-insn",
+            "--disassemble=fnv1a",
+            "native"
+          ],
+          "mnemonics": [
+            "endbr64",
+            "lea",
+            "movabs",
+            "movabs",
+            "nop",
+            "movzbl",
+            "add",
+            "xor",
+            "imul",
+            "cmp",
+            "jne",
+            "ret"
+          ],
+          "popcount_helper": false
+        }
+      }
+    }
+  },
+  "trials": [
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26234270,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11133042,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11157259,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26278192,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 25919954,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11369532,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11510764,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26479706,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 27619566,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11286342,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11446959,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26772057,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26642944,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11523913,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11358187,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26841023,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26915771,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11818760,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 12093158,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 28503045,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 28276303,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11798201,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11418713,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 27577190,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26560296,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11235460,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 11122487,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 26641046,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16490643,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16584086,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16544576,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16152319,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16439799,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16327943,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16638199,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16400503,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16413348,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16459374,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 17428292,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16693030,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 17742893,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 18811347,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 17891763,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16839847,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 18061489,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16568761,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16485693,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16505394,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16539934,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16950522,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16386401,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16390016,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 16422884,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 17346891,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "native",
+      "command": [
+        "./native",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 17412685,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "0",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 0,
+      "cpu_after": 0,
+      "ns": 15880479,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38633043,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13394130,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13377718,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38707079,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38745688,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13407833,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13429777,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38707897,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38708832,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13437617,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13446068,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38710944,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38672590,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13466767,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13393775,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38704931,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38668187,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13438587,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13409208,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38704996,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38725182,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13416267,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13437728,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38664849,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38675433,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13419584,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 13412547,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "masks",
+        "4096"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 38716561,
+      "checksum": "00000004321eb000",
+      "value": "00000000004321eb",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24156805,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24140870,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24153854,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "warmup",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24134153,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24128643,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 1,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24125486,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24157838,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 2,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24122784,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24125719,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 3,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24138754,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 85.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 85.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24149684,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 4,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24111631,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24138679,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 5,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24142578,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24141807,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 6,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24126425,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24173805,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 7,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24125134,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24147317,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 8,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24152695,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24122274,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 9,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24124656,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24130637,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 10,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24149660,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24107387,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 11,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24181322,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "native",
+      "command": [
+        "./native",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24109987,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "phase": "measured",
+      "pair": 12,
+      "variant": "generic",
+      "command": [
+        "./generic",
+        "4",
+        "fnv1a",
+        "256"
+      ],
+      "before_C": 87.0,
+      "cpu_before": 4,
+      "cpu_after": 4,
+      "ns": 24143701,
+      "checksum": "7e888b6190f2e700",
+      "value": "eb7e888b6190f2e7",
+      "after_C": 87.0
+    }
+  ],
+  "summary": [
+    {
+      "cpu": 0,
+      "workload": "masks",
+      "generic": {
+        "median_ns": 26806540.0,
+        "mad_ns": 286539.0,
+        "min_ns": 25919954,
+        "max_ns": 28503045
+      },
+      "native": {
+        "median_ns": 11432836.0,
+        "mad_ns": 118785.5,
+        "min_ns": 11122487,
+        "max_ns": 12093158
+      },
+      "pairs": 12,
+      "median_paired_change_pct": -57.62793961078223,
+      "native_wins": 12
+    },
+    {
+      "cpu": 0,
+      "workload": "fnv1a",
+      "generic": {
+        "median_ns": 16472596.5,
+        "mad_ns": 77337.0,
+        "min_ns": 15880479,
+        "max_ns": 18061489
+      },
+      "native": {
+        "median_ns": 16794360.5,
+        "mad_ns": 437188.5,
+        "min_ns": 16327943,
+        "max_ns": 18811347
+      },
+      "pairs": 12,
+      "median_paired_change_pct": 1.9658627517011196,
+      "native_wins": 4
+    },
+    {
+      "cpu": 4,
+      "workload": "masks",
+      "generic": {
+        "median_ns": 38706446.5,
+        "mad_ns": 14425.0,
+        "min_ns": 38664849,
+        "max_ns": 38745688
+      },
+      "native": {
+        "median_ns": 13424680.5,
+        "mad_ns": 13477.0,
+        "min_ns": 13393775,
+        "max_ns": 13466767
+      },
+      "pairs": 12,
+      "median_paired_change_pct": -65.30342975772211,
+      "native_wins": 12
+    },
+    {
+      "cpu": 4,
+      "workload": "fnv1a",
+      "generic": {
+        "median_ns": 24127534.0,
+        "mad_ns": 13524.0,
+        "min_ns": 24107387,
+        "max_ns": 24173805
+      },
+      "native": {
+        "median_ns": 24140280.5,
+        "mad_ns": 12219.0,
+        "min_ns": 24109987,
+        "max_ns": 24181322
+      },
+      "pairs": 12,
+      "median_paired_change_pct": 0.013013595199318218,
+      "native_wins": 5
+    }
+  ],
+  "before": {
+    "utc": "2026-12-16T14:57:35Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.54541015625,
+      2.50390625,
+      2.6435546875
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  },
+  "after": {
+    "utc": "2026-12-16T14:57:38Z",
+    "kernel": "7.0.14-38-ostadix-native",
+    "machine": "x86_64",
+    "python": "3.14.4",
+    "model": "Intel(R) Core(TM) Ultra 5 226V",
+    "loadavg": [
+      2.58203125,
+      2.51220703125,
+      2.6455078125
+    ],
+    "ac_online": [
+      "1"
+    ],
+    "policies": {
+      "cpu0": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu1": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu2": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu3": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu4": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu5": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu6": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      },
+      "cpu7": {
+        "scaling_driver": "intel_pstate",
+        "scaling_governor": "powersave",
+        "energy_performance_preference": "performance"
+      }
+    },
+    "core_throttles": {
+      "cpu0": 57,
+      "cpu1": 0,
+      "cpu2": 44,
+      "cpu3": 0,
+      "cpu4": 0,
+      "cpu5": 0,
+      "cpu6": 0,
+      "cpu7": 0
+    }
+  }
+}
