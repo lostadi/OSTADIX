@@ -1,0 +1,311 @@
+#!/usr/bin/env O
+# Run locally on the target with OSTADIX and its Python 3 backend.
+#   O scripts/ostadix_battery.O
+#   OSTADIX_BATTERY_MODE=measure OSTADIX_SECONDS=600 O scripts/ostadix_battery.O
+# Compare repeated unplugged runs at fixed brightness, workload and power
+# profile, alternating matching stock and native kernels. Longer intervals
+# help with coarse energy counters. A single reading cannot establish savings.
+#
+# Native x86-64 Linux kernel, as an ordinary user on the intended hardware:
+#   export OSTADIX_KERNEL_SRC=/absolute/path/to/trusted/linux-source
+#   export OSTADIX_KERNEL_SEED=/boot/config-$(uname -r)   # default
+#   export OSTADIX_BUILD_ROOT=/absolute/path/to/private/build-volume
+#   OSTADIX_BATTERY_MODE=prepare O scripts/ostadix_battery.O
+#   OSTADIX_BATTERY_MODE=build OSTADIX_KERNEL_JOBS=4 O scripts/ostadix_battery.O
+# Use an authenticated, clean full source tree matching the seed, including
+# distribution patches and certificates. Kbuild runs code from this tree.
+# Install its build dependencies first (make, compiler, flex, bison, OpenSSL,
+# ELF, pahole, Zstd and matching Rust/bindgen tools if enabled). Set RUSTC,
+# HOSTRUSTC, BINDGEN, RUST_LIB_SRC and LIBCLANG_PATH as needed. Each run gets
+# a fresh directory. Budget more than the original 23 GiB for a full build.
+# Start on a generic kernel with all CPUs/nodes exposed. Check firmware limits
+# and future hotplug needs before choosing these machine-specific ceilings.
+# Set OSTADIX_KERNEL_SUFFIX=-ostadix-test1 for a distinct local release.
+# Build stops at bzImage + in-tree modules. Keep a bootable stock fallback.
+# Packaging, external modules, signing, initramfs and boot testing are separate.
+# See docs/research/core-ultra-5-226v-guide.pdf, pages 3-7 and 14.
+
+O^(
+python^(
+import hashlib
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess
+import tempfile
+import time
+
+SYS = Path('/sys')
+SYSTEM = SYS / 'devices/system'
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ''
+
+
+def highest_id(text):
+    if not re.fullmatch(r'[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*', text):
+        raise ValueError('Missing or invalid possible ID list: ' + repr(text))
+    last = -1
+    for item in text.split(','):
+        bounds = item.split('-')
+        start, end = int(bounds[0]), int(bounds[-1])
+        if start <= last or start > end:
+            raise ValueError('Invalid possible ID range: ' + item)
+        last = end
+    return last
+
+
+def settings(cpus, nodes, numa, suffix):
+    count = max(2, highest_id(cpus) + 1)
+    if count > 512:
+        raise ValueError('More than 512 CPU slots require a different CPU mask policy')
+    if not re.fullmatch(r'-[A-Za-z0-9_.-]{1,31}', suffix):
+        raise ValueError('Choose a short local kernel suffix beginning with a dash')
+    result = dict(X86_NATIVE_CPU='y', MAXSMP='n', CPUMASK_OFFSTACK='n',
+                  NR_CPUS=str(count), DEBUG_INFO_COMPRESSED_NONE='n',
+                  DEBUG_INFO_COMPRESSED_ZLIB='n', DEBUG_INFO_COMPRESSED_ZSTD='y',
+                  LOCALVERSION='"' + suffix + '"')
+    if numa:
+        shift = max(1, highest_id(nodes).bit_length())
+        if shift > 10:
+            raise ValueError('NUMA node ID exceeds the x86 NODES_SHIFT range')
+        result['NODES_SHIFT'] = str(shift)
+    return result
+
+
+def batteries():
+    return sorted(p for p in (SYS / 'class/power_supply').glob('*')
+                  if read(p / 'type') == 'Battery' and read(p / 'scope') != 'Device'
+                  and read(p / 'present') != '0')
+
+
+def snapshot():
+    for supply in (SYS / 'class/power_supply').glob('*'):
+        online = read(supply / 'online')
+        if (online.isdecimal() and int(online) > 0 and read(supply / 'scope') != 'Device'
+                and read(supply / 'type') != 'Battery'):
+            raise RuntimeError('External power detected. Unplug before measuring.')
+    packs = batteries()
+    if not packs:
+        raise RuntimeError('No system battery found')
+    values = {}
+    for pack in packs:
+        energy = read(pack / 'energy_now')
+        if read(pack / 'status') != 'Discharging' or not energy.isdecimal():
+            raise RuntimeError('Need discharging batteries with energy_now: ' + pack.name)
+        values[pack.name] = int(energy)
+    return values
+
+
+def measure(seconds):
+    if seconds < 1:
+        raise ValueError('OSTADIX_SECONDS must be positive')
+    first = snapshot()
+    # The battery continues draining during suspend.
+    start = time.clock_gettime(time.CLOCK_BOOTTIME)
+    previous = first
+    elapsed = 0
+    while elapsed < seconds:
+        time.sleep(min(5, seconds - elapsed))
+        current = snapshot()
+        if current.keys() != first.keys() or any(current[k] > previous[k] for k in first):
+            raise RuntimeError('Battery changed or energy increased during measurement')
+        previous = current
+        elapsed = time.clock_gettime(time.CLOCK_BOOTTIME) - start
+    used = (sum(first.values()) - sum(current.values())) / 1e6
+    if not used:
+        raise RuntimeError('No measurable energy drop. Try a longer interval.')
+    return f'{elapsed:.1f} s discharge, {used:.6f} Wh used, {3600 * used / elapsed:.3f} W average'
+
+
+def config(text):
+    data = {}
+    for line in text.splitlines():
+        if line.startswith('CONFIG_') and '=' in line:
+            key, value = line[7:].split('=', 1)
+            data[key] = value
+        elif line.startswith('# CONFIG_') and line.endswith(' is not set'):
+            data[line[9:].split()[0]] = 'n'
+    return data
+
+
+def validate(before, after, wanted):
+    # Derived options changed by this recipe on Linux 7.0.14.
+    derived = {'NR_CPUS_RANGE_BEGIN', 'NR_CPUS_RANGE_END', 'NR_CPUS_DEFAULT',
+               'ARCH_SUPPORTS_KMAP_LOCAL_FORCE_MAP', 'CC_VERSION_TEXT'}
+    expected = {**before, **wanted}
+    changed = sorted(key for key in (expected.keys() | after.keys()) - derived
+                     if expected.get(key, 'n') != after.get(key, 'n'))
+    if changed:
+        raise RuntimeError('Unexpected Kconfig result. Review seed vs .config: ' +
+                           ', '.join(changed[:20]))
+
+
+def audit(cpus, nodes):
+    path = Path('/boot') / ('config-' + platform.release())
+    active = config(read(path))
+    lines = [f'Possible CPUs: {cpus or "unknown"}   NUMA nodes: {nodes or "unknown"}']
+    policies = list((SYSTEM / 'cpu/cpufreq').glob('policy*'))
+    for key in ('scaling_driver', 'scaling_governor', 'energy_performance_preference'):
+        values = sorted({read(p / key) for p in policies} - {''})
+        if values:
+            lines.append(key + ': ' + ', '.join(values))
+    packs = batteries()
+    if not packs:
+        lines.append('No system battery detected')
+    for pack in packs:
+        detail = [pack.name, read(pack / 'status')]
+        for key, scale, unit in [('capacity', 1, '%'), ('energy_now', 1e6, ' Wh'),
+                                 ('power_now', 1e6, ' W instantaneous')]:
+            value = read(pack / key)
+            if value.isdecimal():
+                detail.append(f'{int(value) / scale:g}{unit}')
+        lines.append('  '.join(detail))
+    if platform.machine() == 'x86_64':
+        try:
+            plan = settings(cpus, nodes, active.get('NUMA', 'y') == 'y', '-ostadix-native')
+            lines.append('Running config -> proposed (confirm topology and matching seed)')
+            for key, value in plan.items():
+                if key != 'LOCALVERSION':
+                    old = active.get(key, 'unset' if active else 'unknown')
+                    lines.append(f'  CONFIG_{key}: {old} -> {value}')
+        except ValueError as error:
+            lines.append('Cannot size kernel: ' + str(error))
+    else:
+        lines.append('Native kernel recipe requires x86-64')
+    lines.append('Read only. Use OSTADIX_BATTERY_MODE=measure for a 10-minute discharge test.')
+    if platform.machine() == 'x86_64':
+        lines.append('For prepare or build, set OSTADIX_KERNEL_SRC and OSTADIX_BUILD_ROOT.')
+        lines.append('Default seed: ' + str(path) + ' (override with OSTADIX_KERNEL_SEED)')
+    return lines
+
+
+def input_path(name):
+    path = Path(os.environ.get(name, ''))
+    if not path.is_absolute():
+        raise ValueError('Set ' + name + ' to an absolute path')
+    return path.resolve(strict=True)
+
+
+def check_source(src, text, seed):
+    if seed.get('X86_64') != 'y' or seed.get('SMP') != 'y':
+        raise RuntimeError('Need an x86-64 SMP seed')
+    version = re.search(r'^# Linux/x86(?:_64)? (\S+) Kernel Configuration', text, re.M)
+    parts = dict(re.findall(r'^(VERSION|PATCHLEVEL|SUBLEVEL|EXTRAVERSION)\s*=[ \t]*(\S*)',
+                            (src / 'Makefile').read_text(), re.M))
+    release = '.'.join(parts[k] for k in ('VERSION', 'PATCHLEVEL', 'SUBLEVEL'))
+    release += parts.get('EXTRAVERSION', '')
+    if not version or version[1] != release:
+        raise RuntimeError('Seed does not match Linux/x86 ' + release)
+    signature = seed.get('VERSION_SIGNATURE', '').strip('"')
+    if signature.startswith('Ubuntu '):
+        changelog = src / 'debian.master/changelog'
+        if not changelog.exists():
+            changelog = src / 'debian/changelog'
+        package = re.match(r'\S+ \(([^)]+)\)', read(changelog))
+        if not package or not signature.startswith('Ubuntu ' + package[1] + '-'):
+            raise RuntimeError('Ubuntu seed and source package revisions do not match')
+    return release
+
+
+def kernel(mode, cpus, nodes):
+    if os.geteuid() == 0:
+        raise RuntimeError('Run Kbuild as an ordinary user')
+    src = input_path('OSTADIX_KERNEL_SRC')
+    seed = (input_path('OSTADIX_KERNEL_SEED') if 'OSTADIX_KERNEL_SEED' in os.environ
+            else Path('/boot') / ('config-' + platform.release()))
+    root = input_path('OSTADIX_BUILD_ROOT')
+    if src == root or src in root.parents or any(
+            not re.fullmatch(r'[/A-Za-z0-9_.+-]+', str(p)) for p in (src, root)):
+        raise ValueError('Use simple paths with build root outside the Linux source')
+    if os.environ.get('CROSS_COMPILE'):
+        raise RuntimeError('Use a native toolchain on the target')
+    raw = seed.read_bytes()
+    text = raw.decode()
+    before = config(text)
+    release = check_source(src, text, before)
+    suffix = os.environ.get('OSTADIX_KERNEL_SUFFIX', '-ostadix-native')
+    wanted = settings(cpus, nodes, before.get('NUMA') == 'y', suffix)
+    jobs = int(os.environ.get('OSTADIX_KERNEL_JOBS', '2'))
+    if jobs < 1:
+        raise ValueError('OSTADIX_KERNEL_JOBS must be positive')
+    out = Path(tempfile.mkdtemp(prefix='ostadix-native-', dir=root))
+    cfg = out / '.config'
+    cfg.write_bytes(raw)
+    edit = [str(src / 'scripts/config'), '--file', str(cfg)]
+    for key, value in wanted.items():
+        if value in ('y', 'n'):
+            edit.extend(['-e' if value == 'y' else '-d', key])
+        elif key == 'LOCALVERSION':
+            edit.extend(['--set-str', key, suffix])
+        else:
+            edit.extend(['--set-val', key, value])
+    make = ['make', '-C', str(src), 'O=' + str(out), 'ARCH=x86']
+    # Do not inherit a parent make's sub_make_done, output paths or target flags.
+    keep = ('PATH', 'HOME', 'LANG', 'TMPDIR', 'RUST_LIB_SRC', 'LIBCLANG_PATH',
+            'RUSTUP_HOME', 'RUSTUP_TOOLCHAIN', 'CARGO_HOME', 'LD_LIBRARY_PATH',
+            'PKG_CONFIG_PATH', 'LLVM', 'CC', 'LD', 'HOSTCC', 'HOSTCXX',
+            'RUSTC', 'HOSTRUSTC', 'BINDGEN', 'HOSTCFLAGS', 'HOSTLDFLAGS')
+    env = {k: os.environ[k] for k in keep if os.environ.get(k)}
+    for tool in ('RUSTC', 'HOSTRUSTC', 'BINDGEN', 'HOSTCFLAGS', 'HOSTLDFLAGS'):
+        if env.get(tool):
+            make.append(tool + '=' + env[tool])
+    log = out / 'build.log'
+    try:
+        with log.open('w') as stream:
+            def run(command):
+                print(command, file=stream, flush=True)
+                subprocess.run(command, check=True, env=env, stdin=subprocess.DEVNULL,
+                               stdout=stream, stderr=subprocess.STDOUT)
+
+            run(edit)
+            run(make + ['olddefconfig'])
+            after = config(cfg.read_text())
+            validate(before, after, wanted)
+            digest = hashlib.sha256(cfg.read_bytes()).hexdigest()
+            lines = [f'Linux {release} output: {out}', 'Seed SHA256 ' + hashlib.sha256(raw).hexdigest(),
+                     'Config SHA256 ' + digest,
+                     f'Preserved {list(after.values()).count("m")} module selections',
+                     ' '.join(f'{k}={v}' for k, v in wanted.items())]
+            if mode == 'build':
+                run(make + [f'-j{jobs}', 'bzImage', 'modules'])
+                image = out / 'arch/x86/boot/bzImage'
+                if not image.stat().st_size or hashlib.sha256(cfg.read_bytes()).hexdigest() != digest:
+                    raise RuntimeError('Image missing or configuration changed during build')
+                lines.append('Built image and in-tree modules. Image: ' + str(image))
+            else:
+                lines.append('Configuration only. Review .config and build.log before build.')
+            lines.append('Nothing installed. Keep the generic kernel available.')
+            return lines
+    except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
+        raise RuntimeError(f'{error}. See {log}') from error
+
+
+def main():
+    mode = os.environ.get('OSTADIX_BATTERY_MODE', 'audit')
+    if mode not in ('audit', 'prepare', 'build', 'measure'):
+        raise ValueError('Expected audit, prepare, build or measure')
+    if platform.system() != 'Linux':
+        raise RuntimeError('Linux required')
+    lines = [f'Linux {platform.release()}  {platform.machine()}']
+    cpus = read(SYSTEM / 'cpu/possible')
+    nodes = read(SYSTEM / 'node/possible')
+    if mode == 'audit':
+        lines.extend(audit(cpus, nodes))
+    elif mode == 'measure':
+        lines.append(measure(int(os.environ.get('OSTADIX_SECONDS', '600'))))
+    else:
+        if platform.machine() != 'x86_64':
+            raise RuntimeError('Native kernel recipe requires x86-64')
+        lines.extend(kernel(mode, cpus, nodes))
+    return '\n'.join(lines) + '\n'
+
+
+__oval_result__ = main()
+)_python
+)_O

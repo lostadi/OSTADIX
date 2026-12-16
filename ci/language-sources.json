@@ -1339,6 +1339,21 @@
       ]
     },
     {
+      "id": "native-linux-battery",
+      "category": "platform-demo",
+      "reason": "Read Linux power and topology data, measure discharge or prepare and build a machine-specific x86-64 kernel in a fresh output directory.",
+      "coverage": [
+        {
+          "path": "tests/test_ostadix_battery.py",
+          "kind": "contract",
+          "conditions": "Offline tests use simulated power supplies and Kbuild. Physical discharge tests need a system battery. Kernel builds require trusted matching Linux source, config and build tools."
+        }
+      ],
+      "sources": [
+        "scripts/ostadix_battery.O"
+      ]
+    },
+    {
       "id": "mcp-host-rebuild",
       "category": "platform-demo",
       "reason": "Host maintenance entry point: starts scripts/ostadix_rebuild.py for a deployed MCP state directory, which rebuilds and switches that machine's MCP, mesh node and shell commands.",
