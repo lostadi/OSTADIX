@@ -55,7 +55,7 @@ and callback support are separate properties.
 | Python `[n]` | Selected Python 3 shim with indexed environments | Python plain-data profile; rich carrier has its own codec | Framed `O.eval` requests | Bounded `ostadix.python-graph/v1`, exact implementation | No |
 | SQLite `[n]` | SQLite CLI with persistent connection state | SQL scalar projection and result lifting | No evaluator-callback bridge | Bounded `ostadix.sqlite-cli-main/v1`, exact implementation | No |
 | Bash/shell | Plain Bash is fresh; Bash `[n]` has live sessions; shell/sh is always fresh | One literal word or native quoted parameter expansion | No in-block evaluator-callback bridge | Catalog `Stateless` is not a portable snapshot of numbered Bash | No |
-| JavaScript | Fresh Node per step, even with a persistent proxy | JavaScript Number/stdout profile can lose distinctions | Unix `O.native_*` owner-operation bridge; no general `O.eval`; unavailable on non-Unix | `Stateless`; no persistent Node globals | No |
+| JavaScript | Fresh Node per step, even with a persistent proxy | JavaScript Number/stdout profile can lose distinctions; on Unix a one-line expression that prints nothing returns its value through a second, typed channel | Unix `O.native_*` owner-operation bridge; no general `O.eval`; unavailable on non-Unix | `Stateless`; no persistent Node globals | No |
 | Unprofiled executable tag | Adapter-specific, where installed | Ordinary holes refused; explicit code remains code | Adapter-specific; not inferred from a tag | Inspect its declared profile and actual export result | No general claim |
 
 The catalog's state-support class does not replace the actual numbered-session

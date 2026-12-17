@@ -3875,6 +3875,43 @@ Python values are converted recursively into OValue, including booleans,
 integers, floats, strings, lists, maps, bytes, HTML, store paths, expressions,
 and image blobs.
 
+### JavaScript result rules
+
+Each JavaScript block runs in a fresh Node.js process. In the native Rust
+runtime on Unix it chooses its result in this order; elsewhere a block returns
+only what it prints.
+
+1. Captured stdout, whenever the block prints anything. Numbers and JSON on
+   stdout become values; any other output is text.
+2. When it prints nothing and it is a one-line expression, the value of that
+   expression. A promise or any other thenable is awaited. Strings stay
+   text, BigInt keeps every digit, and an Error gives its `name: message`
+   line. Arrays and plain objects become lists and maps when JSON holds every
+   element and property exactly, with no getter, symbol key, `toJSON` or
+   non-enumerable object property; otherwise, as for any other object, the
+   result is the `util.inspect` text, with the run's temporary directory
+   taken out of any stack it shows.
+3. Otherwise an empty string.
+
+```O
+javascript^( console.log("hi") )_javascript
+javascript^( 6 * 7 )_javascript
+javascript^( [1, 2, 3].map(n => n * n) )_javascript
+```
+
+A one-line expression is a block whose trimmed text is a single line with no
+semicolon outside its string literals except one at the end, that does not
+start with a comment or a statement keyword such as `const`, `if`, `await` or
+`import`, and that does not go to the native-handle bridge. A block goes to
+the bridge when one of its bindings is a native handle, when it mentions
+`O.native_` outside its string literals, or when it mentions `O.native_`
+anywhere and a list or map binding holds a handle; text in a spliced value
+alone never sends a block there. Node then compiles a one-line expression as
+an expression before any of it runs.
+A line that does not compile as one expression has run nothing, so it runs
+once the ordinary way; Node is launched twice for it, and a `NODE_OPTIONS`
+preload runs in both launches. Every other block returns only what it prints.
+
 ### `O^(...)_O` sequencing
 
 The `O` backend is the structural document host. It evaluates children from

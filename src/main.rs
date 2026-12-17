@@ -780,7 +780,14 @@ fn run_repl(
                         let t0 = Instant::now();
                         match evaluator.eval_document_with_scope(nodes, &mut scope) {
                             Ok(value) => {
-                                print_result(&value);
+                                // A closed stdout ends the session the way
+                                // Ctrl+D does, so history is still saved.
+                                if let Err(error) = print_repl_result(&value) {
+                                    if error.kind() != io::ErrorKind::BrokenPipe {
+                                        eprintln!("error: failed to write the result: {error}");
+                                    }
+                                    break;
+                                }
                                 if color {
                                     let elapsed = t0.elapsed();
                                     if elapsed.as_millis() < 1000 {
@@ -921,9 +928,34 @@ fn print_repl_help(color: bool) {
 fn print_result(value: &OValue) {
     let color = io::stdout().is_terminal();
     let bytes = o_lang::intent::render_ordinary_value_stdout_with_color(value, color);
-    io::stdout()
+    let mut stdout = io::stdout().lock();
+    stdout
         .write_all(&bytes)
         .expect("failed to write evaluator result");
+    // stdout is line buffered and text has no final newline, so without this
+    // the result would reach a terminal after the elapsed time on stderr. The
+    // bytes are unchanged, and a failure here is ignored like the flush at exit.
+    let _ = stdout.flush();
+}
+
+/// Print one REPL result on a line of its own. Text and HTML render without a
+/// final newline so script output stays byte-exact; in the REPL that left the
+/// result in stdout's buffer until a later result printed a newline, so it
+/// appeared late and joined to the next one. On a terminal an empty result
+/// prints a dim `""` instead of nothing; elsewhere it prints an empty line, as
+/// a text result of one newline also does, so piped output has no escape codes.
+fn print_repl_result(value: &OValue) -> io::Result<()> {
+    let color = io::stdout().is_terminal();
+    let mut bytes = o_lang::intent::render_ordinary_value_stdout_with_color(value, color);
+    if bytes.is_empty() && color {
+        bytes = b"\x1b[2m\"\"\x1b[0m".to_vec();
+    }
+    if !bytes.ends_with(b"\n") {
+        bytes.push(b'\n');
+    }
+    let mut stdout = io::stdout().lock();
+    stdout.write_all(&bytes)?;
+    stdout.flush()
 }
 
 // ─── Shared backend list ──────────────────────────────────────────────────────

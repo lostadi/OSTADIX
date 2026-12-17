@@ -13,7 +13,11 @@ state across O invocations:
 “Warm” means repeated operations inside one O evaluator and its persistent
 native `O --o-backend javascript` proxy for environment 0. JavaScript is marked
 `NativeRust` in the compiled backend catalog: the proxy creates a temporary
-`.js` file and launches a fresh Node.js process for each operation. The bundled
+file and launches a fresh Node.js process for each operation. On Unix, a
+block that qualifies as a one-line expression (see the JavaScript result
+rules in the reference) is written as a `.cjs` program that first signals on
+an inherited descriptor; results recorded before that rule measured a plain
+`.js` file for every case. The bundled
 [`javascript_shim.py`](../../backends/javascript_shim.py) is a compatibility /
 archive implementation and is not the hot path measured here. This benchmark
 therefore exposes per-operation Node launch cost; it does not claim that a

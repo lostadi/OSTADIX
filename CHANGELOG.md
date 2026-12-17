@@ -9,6 +9,19 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- `O --repl` prints each text or HTML result on its own line as soon as it is
+  evaluated. Those results render without a final newline so that script
+  output stays byte-exact, and the REPL left them in stdout's buffer until a
+  later result printed a newline. A JavaScript or HTML result therefore
+  appeared one or more entries late, joined to the front of a later result,
+  and looked as if no value had come back. An empty result now prints a dim
+  `""` on a terminal and an empty line elsewhere, instead of nothing. A closed
+  stdout ends the session and saves its history instead of panicking. A
+  script run also flushes its result before printing the elapsed time, with
+  unchanged bytes.
+- A JavaScript block that mentions `O.native_` only inside a string, for
+  example in a spliced value, no longer goes to the native-handle bridge
+  unless one of its bindings holds a native handle.
 - The MCP updater no longer leaves a candidate checkout behind for every
   update that is stopped from outside. Its cleanup only ran when the build
   itself failed, so a systemd stop, a timeout or a reboot during a build left
@@ -99,6 +112,25 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Changed
 
+- On Unix, a JavaScript block that is a one-line expression evaluates to that
+  expression's value when it prints nothing, as a final bare Python
+  expression does. `javascript^( 6 * 7 )_javascript` used to return the empty
+  string and now returns `42`. A one-line expression is trimmed text on a
+  single line with no semicolon outside its strings except one at the end,
+  no leading comment or statement keyword, and not a block for the
+  native-handle bridge, which is one that calls `O.native_` or has a native
+  handle as a binding. A promise or other thenable is awaited, strings stay
+  text, BigInt keeps every digit, and an Error gives its `name: message` line.
+  Arrays and plain objects such as `{ a: 1 }` become lists and maps when JSON
+  holds every element and property exactly, with no getter, symbol key or
+  `toJSON`; any other value, a function included, comes back as text, with
+  the run's temporary directory taken out of any stack it shows. Anything
+  printed on stdout is still the result, and other blocks still return only
+  what they print. The program sends a started signal on an inherited
+  descriptor before any of the block runs. When Node cannot compile the line
+  as one expression, no signal was sent, and the block runs once the
+  ordinary way in a second Node launch. A value too large for one wire frame
+  is now an error rather than an empty result.
 - O source may nest typed expressions and calls at most 128 levels deep. A
   deeper source is refused with a parse error. Sources nested more deeply
   than that used to parse when the stack happened to be large enough.

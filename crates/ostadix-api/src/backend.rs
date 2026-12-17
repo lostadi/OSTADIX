@@ -180,8 +180,7 @@ pub fn run_backend(lang: &str) -> Result<()> {
                 bindings,
                 plain_next,
             } => {
-                let result = if lang == "javascript" && (code.contains("O.native_")
-                    || bindings.values().any(|value| matches!(value, OValue::Native { .. }))) {
+                let result = if lang == "javascript" && javascript_uses_native_bridge(&code, &bindings) {
                     run_javascript_native_bridge(&backend.tools, &code, &bindings, &mut reader, &mut stdout.lock())
                 } else {
                     if heartbeat.is_none() {
@@ -1262,12 +1261,9 @@ impl RustBackend {
             }
             "shell" => run_shell(&self.tools, "sh", &["-c", code], Some(scalar_env(bindings))),
             "voice" => run_voice(&self.tools, code),
-            "javascript" => run_script(
+            "javascript" => run_javascript(
                 &self.tools,
                 &self.child_pid,
-                "javascript",
-                "node",
-                "js",
                 &javascript_preamble(&bindings)?,
                 code,
             ),
@@ -2164,6 +2160,20 @@ fn run_script(
     source_file.write_all(preamble.as_bytes())?;
     source_file.write_all(code.as_bytes())?;
     drop(source_file);
+    let output = run_script_file(tools, child_pid, lang, program, &source, |_| {})?;
+    output_to_value(lang, output)
+}
+
+/// Launch one prepared script file and collect its output, publishing the
+/// owned engine PID while it runs.
+fn run_script_file(
+    tools: &BackendToolchain,
+    child_pid: &std::sync::atomic::AtomicU32,
+    lang: &str,
+    program: &str,
+    source: &Path,
+    configure: impl FnOnce(&mut Command),
+) -> Result<Output> {
     let mut command = tools.command(program)?;
     crate::process::lifecycle_trace(
         "backend.script_tool_verified",
@@ -2171,11 +2181,13 @@ fn run_script(
     );
     // These are Command::output's defaults. Keep the stream semantics while
     // exposing the owned engine PID before waiting for its output.
-    let child = command
-        .arg(&source)
+    command
+        .arg(source)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    configure(&mut command);
+    let child = command
         .spawn()
         .with_context(|| format!("failed to launch admitted `{program}` executable"))?;
     let pid = child.id();
@@ -2196,7 +2208,348 @@ fn run_script(
             output.stderr.len()
         ),
     );
-    output_to_value(lang, output)
+    Ok(output)
+}
+
+/// A JavaScript block written as one expression on one line, such as
+/// `x % 2 ? "right" : "left"`, evaluates to that expression's value when it
+/// prints nothing, the way a trailing Python expression does. Output on stdout
+/// keeps its existing meaning, and every other block runs exactly as before.
+fn run_javascript(
+    tools: &BackendToolchain,
+    child_pid: &std::sync::atomic::AtomicU32,
+    preamble: &str,
+    code: &str,
+) -> Result<OValue> {
+    if let Some(value) = try_javascript_expression(tools, child_pid, preamble, code)? {
+        return Ok(value);
+    }
+    run_script(tools, child_pid, "javascript", "node", "js", preamble, code)
+}
+
+#[cfg(unix)]
+fn try_javascript_expression(
+    tools: &BackendToolchain,
+    child_pid: &std::sync::atomic::AtomicU32,
+    preamble: &str,
+    code: &str,
+) -> Result<Option<OValue>> {
+    match javascript_expression_candidate(code) {
+        Some(expression) => run_javascript_expression(tools, child_pid, preamble, expression),
+        None => Ok(None),
+    }
+}
+
+/// The started signal needs an inherited descriptor, so elsewhere every block
+/// keeps the stdout contract.
+#[cfg(not(unix))]
+fn try_javascript_expression(
+    _tools: &BackendToolchain,
+    _child_pid: &std::sync::atomic::AtomicU32,
+    _preamble: &str,
+    _code: &str,
+) -> Result<Option<OValue>> {
+    Ok(None)
+}
+
+/// Whether a JavaScript block goes to the native-handle bridge. Every
+/// `O.native_` function takes a handle, and a usable handle arrives only
+/// through a binding, at top level or inside a list or map; a spliced one is
+/// an opaque literal that the bridge refuses. A top-level handle always
+/// selects the bridge, as before. A mention of `O.native_` selects it when the
+/// string scan finds it outside string literals, so a spliced value that only
+/// mentions it does not; or when a binding carries a handle anywhere, because
+/// a quote in a comment, a regular expression or a template can hide a real
+/// call from the scan.
+fn javascript_uses_native_bridge(code: &str, bindings: &HashMap<String, OValue>) -> bool {
+    bindings
+        .values()
+        .any(|value| matches!(value, OValue::Native { .. }))
+        || (code.contains("O.native_")
+            && (javascript_outside_strings(code).contains("O.native_")
+                || bindings.values().any(carries_native_handle)))
+}
+
+fn carries_native_handle(value: &OValue) -> bool {
+    match value {
+        OValue::Native { .. } => true,
+        OValue::List { v } => v.iter().any(carries_native_handle),
+        OValue::Map { v } => v.values().any(carries_native_handle),
+        _ => false,
+    }
+}
+
+/// `code` with the contents of its string and template literals removed, so a
+/// search for `;` or `O.native_` sees the block's own code and never a spliced
+/// value, which always arrives as a quoted literal. This is a scan, not a
+/// parse: a quote inside a regular expression or a comment can hide code from
+/// it. For the expression check that only lets more blocks try a compile that
+/// Node still decides; for the bridge see `javascript_uses_native_bridge`.
+fn javascript_outside_strings(code: &str) -> String {
+    let mut outside = String::with_capacity(code.len());
+    let mut chars = code.chars();
+    while let Some(ch) = chars.next() {
+        outside.push(ch);
+        if !matches!(ch, '"' | '\'' | '`') {
+            continue;
+        }
+        while let Some(inner) = chars.next() {
+            if inner == '\\' {
+                chars.next();
+            } else if inner == ch {
+                outside.push(ch);
+                break;
+            }
+        }
+    }
+    outside
+}
+
+/// The text of a block that may be one JavaScript expression: after trimming,
+/// a single line with no semicolon outside its string literals except one at
+/// the end, not starting with a comment or a statement keyword. Anything else
+/// that is not an expression fails when Node compiles the program, before any
+/// of it runs. Refusing a candidate only means the block runs the ordinary way.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn javascript_expression_candidate(code: &str) -> Option<&str> {
+    const STATEMENT_KEYWORDS: &[&str] = &[
+        "async function",
+        "await",
+        "break",
+        "class",
+        "const",
+        "continue",
+        "debugger",
+        "do",
+        "export",
+        "for",
+        "function",
+        "if",
+        "import",
+        "let",
+        "return",
+        "switch",
+        "throw",
+        "try",
+        "var",
+        "while",
+        "with",
+    ];
+    let body = code.trim();
+    let body = body.strip_suffix(';').map_or(body, str::trim_end);
+    if body.is_empty()
+        || body.contains(['\n', '\r', '\u{2028}', '\u{2029}'])
+        || javascript_outside_strings(body).contains(';')
+        || body.starts_with("//")
+        || body.starts_with("/*")
+        || body.starts_with("#!")
+    {
+        return None;
+    }
+    let starts_statement = STATEMENT_KEYWORDS.iter().any(|keyword| {
+        body.strip_prefix(keyword).is_some_and(|rest| {
+            !rest.starts_with(|ch: char| ch == '_' || ch == '$' || ch.is_alphanumeric())
+        })
+    });
+    (!starts_statement).then_some(body)
+}
+
+/// Settles the expression's value and writes one JSON record for
+/// `javascript_expression_value`. A promise or any other thenable is awaited,
+/// reading its `then` once. `undefined` writes nothing, so the block keeps its
+/// empty result. BigInt keeps every digit, and an Error comes back as its
+/// `name: message` line without a stack, which would name this run's temporary
+/// directory. Arrays and plain objects become structured values only when
+/// JSON holds every element and property exactly; anything that JSON would
+/// drop or change, such as a Map, a Date, `undefined`, NaN, -0, a getter, a
+/// symbol key or a value from `toJSON`, makes the whole value come back as its
+/// `util.inspect` text instead, with this run's temporary directory taken out
+/// of any stack it shows.
+#[cfg_attr(not(unix), allow(dead_code))]
+const JAVASCRIPT_EXPRESSION_REPORT: &str = r#"((value, load, target) => {
+  const fs = load("fs");
+  const path = load("path");
+  const util = load("util");
+  const LOSSY = {};
+  const wellFormed = (text) => text.replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "\ufffd");
+  const plain = (object) => {
+    if (util.types.isProxy(object)) return false;
+    const prototype = Object.getPrototypeOf(object);
+    return Array.isArray(object) ? prototype === Array.prototype : prototype === Object.prototype || prototype === null;
+  };
+  // JSON writes an array's elements and an object's enumerable string keys,
+  // so a symbol key or a hidden property would be dropped.
+  const whole = (object) =>
+    Object.getOwnPropertySymbols(object).length === 0 &&
+    (Array.isArray(object) || Object.getOwnPropertyNames(object).length === Object.keys(object).length);
+  // Reads each property's descriptor rather than the property, so no getter
+  // or trap runs twice. An accessor, or a value that toJSON replaced, is not
+  // data that JSON holds.
+  function exact(key, converted) {
+    const own = Object.getOwnPropertyDescriptor(this, key);
+    if (own === undefined || !("value" in own) || own.value !== converted || wellFormed(key) !== key) throw LOSSY;
+    switch (typeof converted) {
+      case "undefined": case "function": case "symbol": case "bigint": throw LOSSY;
+      case "number": if (!Number.isFinite(converted) || Object.is(converted, -0)) throw LOSSY; break;
+      case "string": if (wellFormed(converted) !== converted) throw LOSSY; break;
+      case "object": if (converted !== null && !(plain(converted) && whole(converted))) throw LOSSY; break;
+      default: break;
+    }
+    return converted;
+  }
+  const directory = path.dirname(target);
+  let real = directory;
+  try {
+    real = fs.realpathSync(directory);
+  } catch (error) {}
+  // A stack in inspected text names this run's temporary directory.
+  const local = (text) => [real, directory].reduce((shown, place) => shown.split(place + path.sep).join(""), text);
+  const encode = (settled) => {
+    switch (typeof settled) {
+      case "string": return { t: "text", v: wellFormed(settled) };
+      case "number": return { t: "number", v: Object.is(settled, -0) ? "-0" : String(settled) };
+      case "bigint": return { t: "number", v: settled.toString() };
+      case "boolean": return { t: "bool", v: settled };
+      case "symbol": case "function": return { t: "text", v: wellFormed(String(settled)) };
+      default: break;
+    }
+    if (settled === null) return { t: "null" };
+    if (settled instanceof Error) return { t: "text", v: wellFormed(String(settled)) };
+    if (plain(settled)) {
+      try {
+        const json = JSON.stringify(settled, exact);
+        if (typeof json === "string") return { t: "json", v: json };
+      } catch (error) {}
+    }
+    return { t: "text", v: wellFormed(local(util.inspect(settled))) };
+  };
+  const record = (settled) => {
+    if (settled !== undefined) fs.writeFileSync(target, JSON.stringify(encode(settled)));
+  };
+  let then;
+  try {
+    if (value !== null && (typeof value === "object" || typeof value === "function")) then = value.then;
+  } catch (error) {
+    then = undefined;
+  }
+  if (typeof then === "function") new Promise((resolve, reject) => then.call(value, resolve, reject)).then(record);
+  else record(value);
+})"#;
+
+/// Run a candidate as a CommonJS program. Before any of the block's code it
+/// writes one byte to fd 3 and closes it; the other end is a socket only this
+/// process reads, so once the byte is sent the block cannot take it back. Its
+/// last statement records the expression's value. When Node exits without
+/// sending the byte, the program failed before it began: the candidate was
+/// not one expression and none of it ran, so this returns None and the
+/// caller runs the block the ordinary way. Anything short of a clean "never
+/// started" counts as started, so no part of a block runs twice.
+#[cfg(unix)]
+fn run_javascript_expression(
+    tools: &BackendToolchain,
+    child_pid: &std::sync::atomic::AtomicU32,
+    preamble: &str,
+    expression: &str,
+) -> Result<Option<OValue>> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::net::UnixStream;
+    use std::os::unix::process::CommandExt;
+    crate::process::lifecycle_trace(
+        "backend.script_prepare_started",
+        "language=javascript command=node expression=true",
+    );
+    let temp = TempDir::new("o-backend-script")?;
+    // .cjs keeps Node from rerunning a failed CommonJS compile as an ES module.
+    let source = temp.path().join("main.cjs");
+    let result = temp.path().join("value.json");
+    let Some(result_path) = result.to_str() else {
+        return Ok(None);
+    };
+    let program = format!(
+        "const __o_expression_load__ = require;\n\
+         __o_expression_load__(\"fs\").writeSync(3, \"s\");\n\
+         __o_expression_load__(\"fs\").closeSync(3);\n\
+         {preamble}\
+         const __o_expression_value__ = (\n{expression}\n);\n\
+         {JAVASCRIPT_EXPRESSION_REPORT}(__o_expression_value__, __o_expression_load__, {result_path});\n",
+        result_path = serde_json::to_string(result_path)?,
+    );
+    fs::write(&source, program)?;
+    let (signal, child_signal) = UnixStream::pair()?;
+    let child_fd = child_signal.as_raw_fd();
+    let output = run_script_file(tools, child_pid, "javascript", "node", &source, |command| {
+        // SAFETY: dup2/fcntl are async-signal-safe; no allocation or locks in
+        // the child hook. FD3 is reserved only in this one Node process.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::dup2(child_fd, 3) < 0 || libc::fcntl(3, libc::F_SETFD, 0) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+    })?;
+    // Node has exited. With the parent's copy closed as well, a byte that was
+    // never sent reads as end of file; a descriptor still held elsewhere reads
+    // as would-block and counts as started.
+    drop(child_signal);
+    signal.set_nonblocking(true)?;
+    let mut byte = [0_u8; 1];
+    if matches!((&signal).read(&mut byte), Ok(0)) {
+        crate::process::lifecycle_trace(
+            "backend.script_expression_declined",
+            format!("language=javascript status={}", output.status),
+        );
+        return Ok(None);
+    }
+    if !output.stdout.is_empty() || !output.status.success() {
+        return output_to_value("javascript", output).map(Some);
+    }
+    match fs::read_to_string(&result) {
+        Ok(record) => javascript_expression_value(&record).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            Ok(Some(stdout_to_ovalue(String::new())))
+        }
+        Err(error) => Err(error).context("failed to read the JavaScript expression value"),
+    }
+}
+
+/// Decode the record written by `JAVASCRIPT_EXPRESSION_REPORT`. Numbers lift
+/// exactly as printing them would; strings stay text instead of being read as
+/// numbers or JSON.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn javascript_expression_value(record: &str) -> Result<OValue> {
+    let record: Value =
+        serde_json::from_str(record).context("JavaScript expression value is not JSON")?;
+    let text = || {
+        record
+            .get("v")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .context("JavaScript expression value has no text")
+    };
+    Ok(match record.get("t").and_then(Value::as_str) {
+        Some("text") => OValue::str_(text()?),
+        Some("number") => stdout_to_ovalue(text()?),
+        Some("bool") => OValue::bool_(
+            record
+                .get("v")
+                .and_then(Value::as_bool)
+                .context("JavaScript expression boolean has no value")?,
+        ),
+        Some("null") => OValue::Null,
+        Some("json") => {
+            let json = text()?;
+            match serde_json::from_str::<Value>(&json)
+                .ok()
+                .and_then(|value| json_value_to_ovalue(value).ok())
+            {
+                Some(value) => value,
+                None => OValue::str_(json),
+            }
+        }
+        other => bail!("unknown JavaScript expression value kind {other:?}"),
+    })
 }
 
 // A dedicated inherited socket carries callbacks; ordinary stdout/stderr keep
@@ -3333,6 +3686,42 @@ impl Drop for TempDir {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn javascript_expression_candidates_are_one_semicolon_free_line() {
+        use super::javascript_expression_candidate as candidate;
+        for (code, expected) in [
+            (" 6 * 7 ", Some("6 * 7")),
+            ("6 * 7;", Some("6 * 7")),
+            ("\n6 * 7\n", Some("6 * 7")),
+            (
+                "encodeURIComponent(\"a;b\")",
+                Some("encodeURIComponent(\"a;b\")"),
+            ),
+            ("`a;${1}`.length", Some("`a;${1}`.length")),
+            ("'it\\'s;'.length", Some("'it\\'s;'.length")),
+            ("documentTitle", Some("documentTitle")),
+            ("a; b", None),
+            ("6 *\n7", None),
+            ("const x = 1", None),
+            ("await fetch(url)", None),
+            ("import(\"fs\")", None),
+            ("// comment", None),
+            ("", None),
+            (";", None),
+        ] {
+            assert_eq!(candidate(code), expected, "{code:?}");
+        }
+    }
+
+    #[test]
+    fn javascript_outside_strings_drops_only_literal_contents() {
+        use super::javascript_outside_strings as outside;
+        assert_eq!(outside("f(\"O.native_x;\") + g"), "f(\"\") + g");
+        assert_eq!(outside("O.native_call(h, 'a\\'b')"), "O.native_call(h, '')");
+        assert_eq!(outside("`x${y}`;"), "``;");
+        assert_eq!(outside("\"unterminated"), "\"");
+    }
 
     // the /proc scan that stands in for missing children files finds the
     // same child as the children files do.

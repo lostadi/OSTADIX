@@ -3509,6 +3509,39 @@ python^( __oval_result__ = 99 )_python
 <p>Python values are converted recursively into OValue, including booleans,
 integers, floats, strings, lists, maps, bytes, HTML, store paths, expressions,
 and image blobs.</p>
+<h3>JavaScript result rules</h3>
+<p>Each JavaScript block runs in a fresh Node.js process. In the native Rust
+runtime on Unix it chooses its result in this order; elsewhere a block returns
+only what it prints.</p>
+<ol>
+<li>Captured stdout, whenever the block prints anything. Numbers and JSON on
+stdout become values; any other output is text.</li>
+<li>When it prints nothing and it is a one-line expression, the value of that
+expression. A promise or any other thenable is awaited. Strings stay
+text, BigInt keeps every digit, and an Error gives its <code>name: message</code>
+line. Arrays and plain objects become lists and maps when JSON holds every
+element and property exactly, with no getter, symbol key, <code>toJSON</code> or
+non-enumerable object property; otherwise, as for any other object, the
+result is the <code>util.inspect</code> text, with the run&#39;s temporary directory
+taken out of any stack it shows.</li>
+<li>Otherwise an empty string.</li>
+</ol>
+<pre><code class="language-O">javascript^( console.log(&quot;hi&quot;) )_javascript
+javascript^( 6 * 7 )_javascript
+javascript^( [1, 2, 3].map(n =&gt; n * n) )_javascript
+</code></pre>
+<p>A one-line expression is a block whose trimmed text is a single line with no
+semicolon outside its string literals except one at the end, that does not
+start with a comment or a statement keyword such as <code>const</code>, <code>if</code>, <code>await</code> or
+<code>import</code>, and that does not go to the native-handle bridge. A block goes to
+the bridge when one of its bindings is a native handle, when it mentions
+<code>O.native_</code> outside its string literals, or when it mentions <code>O.native_</code>
+anywhere and a list or map binding holds a handle; text in a spliced value
+alone never sends a block there. Node then compiles a one-line expression as
+an expression before any of it runs.
+A line that does not compile as one expression has run nothing, so it runs
+once the ordinary way; Node is launched twice for it, and a <code>NODE_OPTIONS</code>
+preload runs in both launches. Every other block returns only what it prints.</p>
 <h3><code>O^(...)_O</code> sequencing</h3>
 <p>The <code>O</code> backend is the structural document host. It evaluates children from
 left to right and returns the last non-null value:</p>
