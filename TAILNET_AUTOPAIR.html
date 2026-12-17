@@ -1,9 +1,14 @@
-<h1>Tailnet auto-pairing (schematic)</h1>
-<p>Status: design proposal, not implemented. Written 2026-12-17 and revised the
-same day after two rounds of independent review against the code at
-<code>e6bfcc5</code>.
+<h1>olink DRMN: tailnet auto-pairing (schematic)</h1>
+<p>Status: design proposal, not implemented. Written 2026-12-17, revised the same
+day after two rounds of independent review against the code at <code>e6bfcc5</code>, then
+extended to admit more than one kind of credential (&quot;More than one way in&quot;) and
+revised again after a review of that extension.
 Builds on <a href="docs/ZERO_CONFIG_LAN.md">docs/ZERO_CONFIG_LAN.md</a>, which describes
 passcode pairing, discovery, the resolver pipeline, and storage.</p>
+<p>olink DRMN (<code>olink-drmn</code> where an identifier is needed) is the subsystem this
+document describes; DRMN is the four letters of &quot;doorman&quot; (see &quot;More than one
+way in&quot;). It is separate from o-link, the tool that writes a whole codebase out
+as one script and loads it back, because its function differs.</p>
 <h2>Goal</h2>
 <p>Pairing should happen the way an address arrives from DHCP. A node starts and
 pairs with its owner&#39;s other nodes in the background, with no passcode, no
@@ -21,6 +26,8 @@ and a local policy check. It then runs a certificate exchange that produces the
 same result passcode pairing produces today. Everything after pairing stays as
 it is, including mutual TLS 1.3, the pinned identities, and the resolver
 pipeline.</p>
+<p>Tailnet attestation is the main credential but not the only one. &quot;More than one
+way in&quot; lists the others and the bar every one of them has to clear.</p>
 <h2>What stays the same</h2>
 <ul>
 <li>The ordinary-use rule in ZERO_CONFIG_LAN.md still holds. Transport
@@ -35,10 +42,10 @@ traffic uses TLS 1.3 mutual X.509. The record pins the peer&#39;s node ID, serve
 CA, server name, and receipt public key. These four are &quot;the pins&quot; below.</li>
 <li>Conflicting pins for a known node fail closed. The bounded exceptions are
 under &quot;Identity changes&quot;.</li>
-<li>Passcode pairing remains the path for peers outside the tailnet, peers owned
-by someone else, and hosts where tailscaled is not reachable. The auto-pair
-worker never connects to the passcode port 7340, so it cannot consume a
-passcode offer.</li>
+<li>Passcode pairing remains the fallback whenever no other credential applies,
+for example for a peer owned by someone else that holds no key this node
+accepts. The auto-pair worker never connects to the passcode port 7340, so it
+cannot consume a passcode offer.</li>
 <li>Pairing still does not authorize placement. The Hosted V2 authorizer boundary
 in ZERO_CONFIG_LAN.md is unchanged. That also means a paired peer can submit
 work that this node runs, so every trust rule below decides who can run code
@@ -76,7 +83,7 @@ derived from both node IDs (see &quot;Open questions&quot;), but this design acc
 by their <code>notBefore</code> date until they expire (397 days at most), which keeps
 existing passcode pairs working without a re-pair. This node sets <code>notBefore</code>
 when it issues a leaf, so the rule depends on this node&#39;s clock. Every leaf
-issued after the epoch, by either pairing path, is recorded, so it works only
+issued after the epoch, by any pairing path, is recorded, so it works only
 while its record is active.</p>
 <p>Two compatibility effects follow. A node that relied on the shared LAN-open key
 without running <code>--lan-open</code> must run with <code>--lan-open</code> or re-pair. And
@@ -153,10 +160,13 @@ allow_user_ids = []             # example: [123456789012345]
 trust_capability = false        # see below
 require_tailnet_lock = false    # see below
 replace = &quot;same-tailnet-node&quot;   # or &quot;never&quot;; see &quot;Identity changes&quot;
-blocked_nodes = []              # tailnet stable node IDs; managed by `o node autopair block`
+blocked_nodes = []              # see below; managed by `o node autopair block`
 suspended_retention_days = 30
+disabled_credentials = []       # example: [&quot;owner-keys&quot;]; see &quot;More than one way in&quot;
+owner_key_urls = []             # example: [&quot;https://keys.example.com/owner.keys&quot;]
+ticket_renewal = true           # false keeps the 397-day backstop; see below
 </code></pre>
-<p>The whole rule, written out:</p>
+<p>The whole tailnet rule, written out:</p>
 <pre><code class="language-text">trusted(peer) =
       exact_address(peer) and attested(peer) and not_shared(peer)
   and peer.stable_node_id not in blocked_nodes
@@ -185,11 +195,326 @@ coordination server from changing the owner, tags, sharing, or capabilities
 it reports for a node whose key is already signed. Pre-signed auth keys
 (<code>tailscale lock sign &lt;auth-key&gt;</code>) also let a device join without a signing
 node taking part at join time.</li>
+<li><code>blocked_nodes</code> takes tailnet stable node IDs, Ostadix node IDs, and key
+fingerprints (<code>SHA256:...</code>). A blocked stable node ID or node ID ends any
+exchange with that peer, whichever credential would otherwise admit it: the
+listener gate closes a blocked stable node ID&#39;s connection without a
+response, and a side that reads a blocked node ID in a hello aborts with
+<code>policy</code>. A blocked key fingerprint only stops counting as a credential.
+Proofs made with that key are ignored, and the sweep drops the key from every
+record and suspends any record left with no credential. It never ends an
+exchange or forgets a record: a signer sends proofs for all its usable keys
+without knowing which one is blocked, and a thief would simply leave the
+blocked one out.</li>
+<li><code>ticket</code> is on only while <code>ticket_renewal</code> is true and <code>ticket</code> is not in
+<code>disabled_credentials</code>. Either switch turns it off, which keeps the 397-day
+certificate expiry as a backstop (see &quot;Retries, renewal, and known peers&quot;).</li>
 </ul>
 <p>With no file present, the defaults apply and auto-pairing is on. On an install
 that already holds paired peers when this ships, the first <code>o node start</code> that
 runs the worker prints a one-line notice saying auto-pairing is on and how to
 turn it off.</p>
+<h2>More than one way in</h2>
+<p>olink DRMN behaves like a friendly doorman. Tailnet attestation is the license,
+an SSH key the peer already holds is the passport, an existing pairing record
+is the ticket, and the passcode is the doorman calling upstairs. It tries every
+valid credential it can find, so a pairing happens whenever any one of them
+holds, and it never lowers the bar to get there.</p>
+<h3>The bar</h3>
+<p>Every credential has to prove, for its own direction, that the peer may run
+code on this node. There are two ways to prove that:</p>
+<ul>
+<li><strong>Ownership.</strong> An authority the owner already relies on says the machine is
+the owner&#39;s: tailnet same-owner attestation under the policy above, the
+passcode, or an opt-in list of the owner&#39;s keys.</li>
+<li><strong>Existing power.</strong> The peer can already run code here, so admitting it
+grants nothing new: an <code>authorized_keys</code> entry that sshd honors as a plain
+login to the account the node runs as (see &quot;Entries sshd honors&quot;), or an
+active pinned record whose receipt key the peer proves it holds, which is the
+<code>ticket</code>. A ticket only renews or repairs that record: it extends an existing
+grant and never widens it.</li>
+</ul>
+<p>Anything that proves neither is refused, however convenient: a host key in
+<code>known_hosts</code> (it shows the peer was seen before, not that it may run code
+here), sharing a LAN or a Wi-Fi network, UDP discovery, a matching hostname,
+and an introduction from another peer (see &quot;Open questions&quot;).</p>
+<h3>Credentials</h3>
+<table>
+<thead>
+<tr>
+<th>Credential</th>
+<th>Proves</th>
+<th>How it is checked</th>
+<th>Stops counting when</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>tailnet</code> (license)</td>
+<td>ownership</td>
+<td><code>whois</code> plus the policy above</td>
+<td>the owner, tags, or sharing change, or the node leaves the tailnet</td>
+</tr>
+<tr>
+<td><code>ssh-key</code> (passport)</td>
+<td>existing power</td>
+<td>an SSHSIG proof whose key appears in an <code>authorized_keys</code> entry that sshd honors for the account the node runs as</td>
+<td>the entry is removed, sshd stops honoring it, or its fingerprint is blocked; the sweep notices within 10 minutes</td>
+</tr>
+<tr>
+<td><code>ticket</code></td>
+<td>existing power</td>
+<td>both sides&#39; transcript signatures verify against the receipt keys pinned in an active record, and the peer&#39;s client-issuer CA is unchanged</td>
+<td>it never creates or widens a record, so it lasts only as long as the record it renews; <code>ticket_renewal = false</code> or <code>disabled_credentials</code> turns it off</td>
+</tr>
+<tr>
+<td><code>owner-keys</code> (opt-in)</td>
+<td>ownership</td>
+<td>the same SSHSIG proof, against a cached copy of the lists in <code>owner_key_urls</code></td>
+<td>the key leaves the list, seen at the next hourly refresh, or its fingerprint is blocked</td>
+</tr>
+<tr>
+<td><code>passcode</code> (calling upstairs)</td>
+<td>ownership</td>
+<td>SPAKE2, unchanged</td>
+<td>the record is forgotten, as today</td>
+</tr>
+</tbody></table>
+<ul>
+<li><strong><code>ssh-key</code>.</strong> The peer signs the 32 raw bytes of SHA-256(transcript) with an
+SSH private key in SSHSIG format (<code>ssh-keygen -Y sign</code>), under the namespace
+of its role: <code>ostadix-pairing-responder-v1@leeostadi.com</code> for the responder
+and <code>ostadix-pairing-initiator-v1@leeostadi.com</code> for the initiator. The
+verifier builds an allowed-signers list from the entries that qualify under
+&quot;Entries sshd honors&quot; and checks the proof the way <code>ssh-keygen -Y verify</code>
+does. The signer offers one proof for each usable key it holds, at most four:
+unencrypted key files of the account, or keys in the account&#39;s own agent. A
+forwarded agent that the node can recognize never signs (see &quot;Trust
+assumptions&quot; for one it cannot). <code>serve-stdio</code>, and any node process that was
+started with <code>SSH_CONNECTION</code> set, ignore <code>SSH_AUTH_SOCK</code>. Any other node
+process looks up the process listening behind the agent socket, through
+<code>SO_PEERCRED</code> on Linux or <code>LOCAL_PEERPID</code> on macOS, and refuses the agent if
+that process is a known forwarder: sshd, <code>sshd-session</code>, dropbear, or
+tailscaled, since Tailscale SSH can forward agents too. This is a list of
+processes to refuse, not a list of approved agents. A listener counts as
+exited, and so as no forwarder, only when its PID is nonzero and
+<code>kill(pid, 0)</code> fails with <code>ESRCH</code>. That is the case for <code>eval $(ssh-agent)</code>,
+which listens before it forks, after which the parent that listened exits. A
+listener the node cannot identify counts as a forwarder: PID 0, which the
+kernel reports when the listener is outside the node&#39;s PID namespace
+(pid_namespaces(7)), as for an agent socket mounted into a container from a
+host reached with <code>ssh -A</code>; a process that exists (<code>EPERM</code>) but whose name
+cannot be read; and a process hidden by the <code>hidepid</code> option of <code>/proc</code>. This
+also refuses a host&#39;s own agent mounted into a container, a convenience cost
+that fails safe. The check also catches a forwarded agent reached through a
+fixed symlink, as tmux setups often arrange, or imported into a service. A
+key that needs a touch to sign, such as a security key, cannot sign
+unattended and is skipped.</li>
+<li><strong><code>ticket</code>.</strong> It renews a record before expiry, or repairs a record one side
+lost, passcode records included. The side that still holds an active record
+admits the peer by ticket when the peer proves the pinned receipt key and
+presents the client-issuer CA that issued the client certificate stored in
+the record; a side without a record has to admit the peer by another
+credential. A ticket never changes pins, never creates or widens a record,
+and a suspended record is not a ticket. It is on only while <code>ticket_renewal</code>
+is true and <code>ticket</code> is not in <code>disabled_credentials</code>, and
+<code>revoke-credential ticket</code> suspends nothing, since no record lists <code>ticket</code>
+among its credentials.</li>
+<li><strong><code>owner-keys</code>.</strong> Off by default. <code>owner_key_urls</code> names HTTPS lists of public
+keys in <code>authorized_keys</code> format, for example a code host&#39;s public key list
+for the owner&#39;s account. Entries that carry options are ignored. The lists
+are cached under the state directory and refreshed every hour. A failed fetch
+keeps the cached copy for up to 7 days without suspending anything; after
+that the source is unavailable. Removing a key from a list therefore takes
+effect at the next hourly refresh, or up to 7 days later while fetches keep
+failing. The risk is real: whoever can add a key to that account can make a
+node trusted, and a key registered for pushing code now also opens nodes.</li>
+<li><strong><code>passcode</code>.</strong> Unchanged.</li>
+</ul>
+<p>The rule under &quot;Options&quot; is the <code>tailnet</code> credential. A peer is admitted when
+any enabled credential admits it, and <code>disabled_credentials</code> switches types
+off.</p>
+<h3>Entries sshd honors</h3>
+<p>An <code>authorized_keys</code> entry counts for <code>ssh-key</code> only when sshd would accept it
+as a plain login to the account the node runs as, because only then does
+admission grant nothing new. All of these must hold:</p>
+<ul>
+<li>This machine&#39;s own sshd is listening where remote key holders can reach it.
+The node first reads where sshd listens, from the configuration and the
+service definition (next item). If sshd listens only on loopback, remote key
+holders have no power, so no entry counts and no key exchange is attempted.
+Otherwise the node checks that the listener is this machine&#39;s sshd with one
+key exchange, the way <code>ssh-keyscan</code> does it: a single connection to the
+configured port, 22 by default, asking with <code>-t</code> for one host key type that
+a configured <code>HostKey</code> provides and the server&#39;s <code>HostKeyAlgorithms</code> allows,
+ed25519 first, so the exchange does not fail over a type the server will not
+offer. It connects on loopback when sshd listens on a wildcard address,
+otherwise on a listed address that is neither loopback nor a tailnet
+address. The host key the server presents must match the public half of a
+<code>HostKey</code> the sshd configuration names, by default
+<code>/etc/ssh/ssh_host_*_key.pub</code>, which anyone can read. Only root can read the
+private halves, so a server without root cannot present those keys. A check
+of the greeting would not be enough: Gitea or Forgejo on port 22 sends
+<code>SSH-2.0-</code> as well, and while requiring <code>SSH-2.0-OpenSSH_</code> stops Dropbear,
+which sends <code>SSH-2.0-dropbear_</code>, an OpenSSH that is not this machine&#39;s sshd,
+such as one in a container, still passes it. None of them holds this
+machine&#39;s host keys. Any other key, no key exchange, or no address the node
+may probe makes <code>ssh-key</code> unavailable. The node does not look for an sshd
+process, since under systemd socket activation, or launchd on macOS, none
+runs until a connection arrives, and it never probes a tailnet address,
+where Tailscale SSH may answer instead and ignores <code>authorized_keys</code>.</li>
+<li>The node knows how sshd is started. <code>-f</code> names another configuration file
+in place of <code>/etc/ssh/sshd_config</code>, and <code>-o</code> and <code>-p</code> override settings in
+it, so the node reads them, and the listening addresses, from the service
+definition: on Linux the systemd unit for sshd (<code>ssh.service</code> or
+<code>sshd.service</code>), with its <code>ExecStart</code> and any <code>EnvironmentFile</code> such as
+<code>/etc/default/ssh</code> that sets <code>SSHD_OPTS</code>, and under socket activation the
+socket unit&#39;s listen addresses; on macOS the launchd plist, whose <code>Sockets</code>
+entry decides where sshd listens, since launchd owns the listening socket.
+On Linux it cross-checks the running sshd&#39;s process title. sshd rewrites its
+title, so the node recognizes two shapes: the listener title of current
+releases, such as
+<code>sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups</code>, and the plain
+argument list that older releases leave in place. A title that shows no
+options means no <code>-f</code>, <code>-o</code>, or <code>-p</code>. Only those three
+are compared, most simply by building the expected title from the unit&#39;s
+<code>ExecStart</code> and comparing the strings. A title of any other shape counts as
+unreadable and only skips the cross-check. If neither the service definition
+nor a title can be read, or they disagree, <code>ssh-key</code> is unavailable. macOS
+has no such title, so there a plist that cannot be read makes <code>ssh-key</code>
+unavailable.</li>
+<li>The file, <code>~/.ssh</code>, and the home directory pass StrictModes-style checks:
+each is owned by the account, and none is writable by group or others. A
+symlinked file is checked at the path it resolves to.</li>
+<li>The sshd configuration, <code>/etc/ssh/sshd_config</code> or the file <code>-f</code> names, plus
+every file it pulls in with <code>Include</code> and any <code>-o</code> overrides, names the file
+in <code>AuthorizedKeysFile</code>, whose default is <code>.ssh/authorized_keys</code> and
+<code>.ssh/authorized_keys2</code>. With <code>none</code>, or with only root-managed paths, the
+account&#39;s own files do not count.</li>
+<li>No section or <code>Match</code> block that can apply to the account sets
+<code>PubkeyAuthentication no</code>, an <code>AuthenticationMethods</code> list under which
+<code>publickey</code> alone is not enough, <code>ForceCommand</code>, or <code>ChrootDirectory</code>;
+excludes the account through <code>AllowUsers</code>, <code>AllowGroups</code>, <code>DenyUsers</code>, or
+<code>DenyGroups</code>; or, when the account is root, sets <code>PermitRootLogin no</code> or
+<code>forced-commands-only</code>.</li>
+<li>Under the settings that can apply to the account, the key is not listed in
+<code>RevokedKeys</code> (checked the way sshd checks it: as a KRL, or else as a plain
+list of keys), <code>PubkeyAcceptedAlgorithms</code> allows its type, and an RSA key has
+at least <code>RequiredRSASize</code> bits, 1024 by default. If the <code>RevokedKeys</code> file
+cannot be read, <code>ssh-key</code> is unavailable: sshd refuses every key login when
+it cannot read that file, and the node cannot check the key against it
+either.</li>
+<li>The entry itself carries no options: <code>command=</code>, <code>from=</code>, <code>restrict</code>,
+<code>principals=</code>, <code>cert-authority</code>, or any other option disqualifies it.</li>
+</ul>
+<p>The node reads the configuration files itself, since <code>sshd -T</code>, which prints
+the effective settings, does not work unprivileged. If any part of the
+configuration cannot be read, <code>ssh-key</code> is unavailable on that node. Keys sshd
+accepts some other way, such as an <code>AuthorizedKeysCommand</code> or SSH
+certificates, do not count in v1. The sweep re-checks all of this, so removing
+an entry, or a change that makes sshd refuse it, ends that access within 10
+minutes.</p>
+<p>The key exchange runs only when something needs its answer: when an <code>ssh-key</code>
+proof arrives, or when the sweep re-checks a record that lists <code>ssh-key</code>. A
+result less than 10 minutes old is reused, and nothing is probed while
+<code>ssh-key</code> is off. OpenSSH&#39;s <code>PerSourcePenalties</code>, on by default, charges a
+source 1 second for each connection that never tries to authenticate, and once
+the charges reach 15 seconds sshd refuses that source for up to 10 minutes,
+loopback included.</p>
+<h3>Each direction on its own</h3>
+<p>Each side admits the other by its own credential, and the two can differ: the
+responder can admit the initiator by <code>ssh-key</code> while the initiator admits the
+responder by <code>tailnet</code>. Pairing stays reciprocal. An exchange commits only when
+both sides have admitted each other; one-way pairing is an open question.</p>
+<h3>Not holding anything up</h3>
+<p>All enabled credentials for a peer are checked concurrently, each with a
+3-second deadline, and the first one that admits the peer wins. Signing a proof
+has the same deadline, and a side signs only when the other side&#39;s
+<code>credentials</code> hint asks for <code>ssh-key</code> or <code>owner-keys</code>. Any device that passes
+the listener gate can ask, though. Asking makes the node sign, which may raise
+an agent&#39;s approval prompt, and the proofs show that device the node&#39;s public
+keys (see &quot;Trust assumptions&quot;). A source that is unavailable is skipped, never
+waited on: no tailscaled, no usable key, an sshd that cannot be confirmed or
+whose configuration cannot be read in full, or an owner key list that cannot
+be fetched and has no usable cache. No source can delay a pairing by more than
+its deadline. Results are cached per peer and re-checked by the sweep, and the
+passcode path never waits on any of it.</p>
+<h3>Recording which door was used</h3>
+<p><code>trust_source</code> names the credential that admitted the peer when the record was
+created or last re-admitted: <code>passcode</code>, <code>tailnet</code>, <code>ssh-key</code>, or <code>owner-keys</code>.
+<code>ticket</code> never creates a record, so a renewal or a repair keeps the existing
+<code>trust_source</code>. The sidecar&#39;s <code>credentials</code> list holds every credential that
+admitted the peer by the time the record committed, starting with the one
+<code>trust_source</code> names, each with its detail: the tailnet fields already in the
+sidecar, or the key fingerprint (<code>SHA256:...</code>) for <code>ssh-key</code> and <code>owner-keys</code>,
+plus the list URL for <code>owner-keys</code>. Status and <code>o node list</code> show it.</p>
+<p><code>o node autopair revoke-credential TYPE</code> is the switch for a door that turns
+out to be weak. It adds TYPE to <code>disabled_credentials</code>, moves every record that
+still holds another credential over to that one, and suspends every record
+whose only admitting credential is TYPE. Removing TYPE from
+<code>disabled_credentials</code> turns the type back on; a suspended record comes back
+when a later exchange admits the peer again.</p>
+<h3>Transport beyond the tailnet</h3>
+<p>The <code>ssh-key</code> credential brings its own channel. When a peer known to run
+Ostadix cannot be reached on a tailnet pairing port, the initiator may open an
+SSH session and run the same frames over the session&#39;s stdin and stdout, with
+<code>o node autopair serve-stdio</code> as the far-side command. No new ports are opened.</p>
+<pre><code class="language-bash">ssh -F none -i KEY -o IdentitiesOnly=yes -o PreferredAuthentications=publickey \
+    -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -a -o ForwardAgent=no -o ClearAllForwardings=yes \
+    -o ConnectTimeout=3 HOST o node autopair serve-stdio
+</code></pre>
+<ul>
+<li><strong>Who is dialed.</strong> Only a peer already known to run Ostadix: one that sent a
+LAN discovery hint, or one this node holds a record for. HOST is the address
+that hint or record gives, and it is dialed only when <code>known_hosts</code> already
+has an entry for it, so the node never trusts a new host key on its own.
+Entries are often written under host names, so a lookup by bare address can
+miss; the transport then skips that peer, which fails safe. Hosts from the
+account&#39;s SSH config are not candidates, and neither is a tailnet device
+whose port 7341 is silent. <code>-F none</code> reads no SSH config, so no <code>ProxyJump</code>,
+<code>ProxyCommand</code>, or <code>HostName</code> mapping applies, the remote account has the
+local account&#39;s name, and the port is 22.</li>
+<li><strong>One key per attempt.</strong> KEY is a path inside the node&#39;s state directory,
+where no <code>-cert.pub</code> file sits: ssh also loads <code>KEY-cert.pub</code>, even under
+<code>-F none</code>, and would offer that certificate as a second key. The path is a
+symlink to an unencrypted key file of the account, or a copy of the public
+half of a key the account&#39;s own agent holds. With <code>IdentitiesOnly</code> and a
+single <code>-i</code>, each attempt offers exactly that one key. The node reuses the
+key that last worked with a host and otherwise moves to the account&#39;s next
+usable key after each failed attempt. With no usable key, the transport is
+skipped.</li>
+<li><strong>At most one attempt per host per hour.</strong> Neither an address nor a node ID
+is dialed again within an hour of the last attempt that used it, and a
+failure gets no fast retry: the next attempt waits the full hour.</li>
+<li><strong>No forwarded agent.</strong> <code>-a</code>, <code>ForwardAgent=no</code>, and
+<code>ClearAllForwardings=yes</code> forward nothing to the far side. Whenever the node
+may not use the agent (see <code>ssh-key</code> under &quot;Credentials&quot;), its <code>ssh</code> child
+runs without <code>SSH_AUTH_SOCK</code>, so a forwarded agent never authenticates the
+session either.</li>
+<li><strong>A banner first.</strong> <code>serve-stdio</code> begins by writing one fixed line,
+<code>ostadix.tailnet-pairing/v1 serve-stdio</code> and a newline, and only then the
+frames. The initiator discards at most 64 KiB of output before that line,
+such as text a shell startup file prints, and accepts only a line that
+matches it exactly, newline included. If no such line arrives within the
+10-second read timeout, the attempt fails with a message that says so, for
+example when <code>o</code> is not on the far side&#39;s PATH.</li>
+</ul>
+<p>sshd has already authenticated the initiator&#39;s key, but the frames still carry
+the SSHSIG proofs, so admission works the same on every transport. Over SSH the
+<code>tailnet</code> credential applies only when both of these hold: the initiator dialed
+a literal tailnet address, with <code>-F none</code> so that nothing could redirect the
+connection, and called <code>whois</code> on that address; and the far side&#39;s client
+address in <code>SSH_CONNECTION</code> passes rule 1 when the far side calls <code>whois</code> on
+it. Tailscale SSH sets <code>SSH_CONNECTION</code> to the tailnet source address too, so
+this holds whichever SSH server answers. When either condition fails, the
+transcript&#39;s tailnet fields are empty strings, and each side has to admit the
+other by <code>ssh-key</code>, <code>owner-keys</code>, or <code>ticket</code>.</p>
+<p><code>serve-stdio</code> takes the same per-peer locks as the node&#39;s listener, which are
+therefore file locks under the state directory. It takes both once
+<code>client-hello</code> names the peer, stable node ID first: under the stable node ID
+when the <code>tailnet</code> credential applies, then under the Ostadix node ID. After it
+commits it sends <code>SIGHUP</code> to the running node, if the node recorded that it
+handles it (see &quot;Commands&quot;), so the node reloads its records and allowlist.</p>
 <h2>Lifecycle</h2>
 <table>
 <thead>
@@ -200,11 +525,11 @@ turn it off.</p>
 </thead>
 <tbody><tr>
 <td>discover</td>
-<td>follow the tailnet peer list for online peers that pass policy</td>
+<td>follow the tailnet peer list, LAN discovery hints, and existing records for peers some enabled credential could admit</td>
 </tr>
 <tr>
 <td>offer</td>
-<td>the peer&#39;s tailnet pairing listener answers with <code>server-hello</code>: its node ID, receipt key, and stable node ID</td>
+<td>the peer&#39;s tailnet pairing listener, or <code>serve-stdio</code> over SSH, answers with <code>server-hello</code>: its node ID, receipt key, and stable node ID</td>
 </tr>
 <tr>
 <td>request</td>
@@ -212,40 +537,49 @@ turn it off.</p>
 </tr>
 <tr>
 <td>acknowledge</td>
-<td>each side verifies the other&#39;s transcript signature, then issues the other&#39;s client certificate</td>
+<td>each side verifies the other&#39;s transcript signature and admits it by a credential, then issues the other&#39;s client certificate</td>
 </tr>
 <tr>
 <td>lease renewal</td>
-<td>a <code>renew</code> exchange reissues client certificates before expiry while attestation still passes</td>
+<td>a <code>renew</code> exchange, admitted by <code>ticket</code> while <code>ticket</code> is on, reissues client certificates before expiry</td>
 </tr>
 <tr>
 <td>release</td>
-<td>a peer that leaves the tailnet or stops passing policy is suspended</td>
+<td>a peer none of whose credentials still counts is suspended</td>
 </tr>
 </tbody></table>
 <h3>Background worker</h3>
 <p><code>o node start</code> runs an auto-pair worker inside the detached node whenever
 <code>enabled</code> is true.</p>
 <ul>
-<li>If tailscaled is not reachable, the worker waits and probes every 30 seconds,
-so a tailscaled that starts later turns auto-pairing on without a restart.
-<code>o node autopair status</code> says it is waiting.</li>
+<li>If tailscaled is not reachable, the worker carries on with the other
+credentials and probes for tailscaled every 30 seconds, so a tailscaled that
+starts later brings the tailnet credential in without a restart.
+<code>o node autopair status</code> says which sources are unavailable.</li>
 <li>The worker reads the peer list, then follows tailnet changes through
 tailscaled&#39;s notification stream. Where that stream is unavailable it polls
 every 30 seconds. That 30 seconds is the discovery interval used below.</li>
-<li><strong>Who starts.</strong> A node starts an exchange with an online, policy-passing peer
-when it has no usable record for that peer&#39;s stable node ID, or when renewal
-is due. When both sides could start, the side with the lower stable node ID
-starts at once and the other waits a 60-second grace period first. A
-reinstalled node, which has lost its records, therefore always starts within
-that grace period, even when its peer still holds an active record.</li>
-<li><strong>One exchange per peer.</strong> Each node holds one lock per peer stable node ID,
-shared by both roles. If a node is initiating toward a peer and an inbound
-exchange from that same peer arrives, the exchange started by the lower
-stable node ID continues. The lower side refuses the inbound attempt with
-<code>busy</code>; the higher side abandons its own outbound attempt and serves the
-inbound one. The losing attempt is refused before any bundle is exchanged,
-so it leaves nothing behind.</li>
+<li><strong>Who starts.</strong> A node starts an exchange with an online peer that some
+enabled credential could admit when it has no usable record for that peer,
+or when renewal is due. When both sides could start, the side with the lower
+stable node ID starts at once and the other waits a 60-second grace period
+first. A reinstalled node, which has lost its records, therefore always
+starts within that grace period, even when its peer still holds an active
+record. For a peer reached only over SSH, the Ostadix node IDs stand in for
+the stable node IDs here and below.</li>
+<li><strong>One exchange per peer.</strong> Each node holds one lock per peer, shared by both
+roles, the listener, and <code>serve-stdio</code>. It is keyed by the peer&#39;s stable node
+ID and by its Ostadix node ID, always taken in that order: the listener takes
+the stable node ID before <code>server-hello</code> and the node ID once <code>client-hello</code>
+arrives, and <code>serve-stdio</code> takes both when <code>client-hello</code> arrives, the node
+ID alone for a peer off the tailnet. Taking a lock never waits: a lock
+another exchange holds means <code>busy</code>, apart from the hand-over that follows.
+If a node is initiating toward a peer and an inbound exchange from that same
+peer arrives, the exchange started by the lower stable node ID continues.
+The lower side refuses the inbound attempt with <code>busy</code>; the higher side
+abandons its own outbound attempt and serves the inbound one. The losing
+attempt is refused before any certificate is issued, so it leaves nothing
+behind.</li>
 <li><strong>Keys ready in advance.</strong> Each node keeps one per-peer client key
 generated in the background, so no exchange waits on RSA-3072 key generation
 inside a 10-second read timeout.</li>
@@ -254,8 +588,12 @@ inside a 10-second read timeout.</li>
 its addresses, online state, owner, tags, or stable node ID. A peer with no
 listener on the tailnet pairing port is remembered as <code>no listener</code> and
 retried at the cap or when its entry changes, so a device that does not run
-Ostadix costs one connection attempt every 10 minutes.</li>
-<li>The worker only dials addresses that satisfy rule 1, and only on port 7341.</li>
+Ostadix costs one connection attempt every 10 minutes. SSH attempts follow
+the slower limit under &quot;Transport beyond the tailnet&quot;.</li>
+<li>On the tailnet the worker dials only addresses that satisfy rule 1, and only
+on port 7341. It falls back to the SSH transport under &quot;Transport beyond the
+tailnet&quot; only for a peer already known to run Ostadix, which a tailnet
+device whose port 7341 is silent is not.</li>
 </ul>
 <h3>Tailnet pairing listener</h3>
 <ul>
@@ -267,17 +605,19 @@ specific address on 7340 would make that wildcard bind fail with &quot;address i
 use&quot;.</li>
 <li>The listener rebinds when the node&#39;s tailnet addresses change.</li>
 <li>Before reading any frame, it calls <code>whois</code> on the remote address and applies
-policy, including <code>blocked_nodes</code>. A connection that fails is closed without a
-protocol response.</li>
-<li>It rate-limits each remote node and takes the per-peer lock before sending
-<code>server-hello</code>.</li>
+rules 1 and 2 and <code>blocked_nodes</code>. A connection that fails is closed without
+a protocol response. Rules 3 to 5 and every other credential are evaluated
+once the initiator&#39;s bundle arrives.</li>
+<li>It rate-limits each remote node and takes the per-peer lock, under the
+peer&#39;s stable node ID, before sending <code>server-hello</code>.</li>
 </ul>
 <h2>Protocol: <code>ostadix.tailnet-pairing/v1</code></h2>
 <p>Suite: <code>tailnet-whois+sha256+ed25519</code>.</p>
-<p>The channel is a TCP connection between two tailnet addresses. WireGuard
-already authenticates and encrypts it to the two node keys, so no
-passcode-derived key is needed. The protocol binds the exchange to both
-attested tailnet identities and to both Ostadix identities.</p>
+<p>The channel is a TCP connection between two tailnet addresses, or an SSH
+session (see &quot;Transport beyond the tailnet&quot;). WireGuard or SSH already
+authenticates and encrypts it, so no passcode-derived key is needed. The
+protocol binds the exchange to both Ostadix identities and, on the tailnet, to
+both attested tailnet identities.</p>
 <p><strong>Framing</strong> follows passcode pairing: a 4-byte big-endian length, then one
 JSON object of at most <code>MAX_LAN_PAIRING_FRAME_BYTES</code> (512 KiB), tagged by a
 <code>message</code> field with kebab-case names, the way <code>PairingFrameV1</code> is tagged.
@@ -286,7 +626,8 @@ today, so they need to become generic over the frame type. Each read times out
 after 10 seconds. The whole exchange has a 60-second deadline, which is new
 code: <code>DEFAULT_LAN_PAIRING_TIMEOUT</code> is declared in <code>pairing.rs</code> but not used,
 and passcode pairing sets only per-read and per-write timeouts. Nonces are 32
-random bytes, hex-encoded.</p>
+random bytes, hex-encoded. Over SSH, the banner line <code>serve-stdio</code> writes comes
+before the first frame.</p>
 <p>Either side may send <code>{&quot;message&quot;: &quot;abort&quot;, &quot;reason&quot;: &quot;...&quot;}</code> and close at any
 point before it commits. Reason codes: <code>busy</code>, <code>policy</code>, <code>attestation</code>,
 <code>stable-id-mismatch</code>, <code>own-identity</code>, <code>conflict</code>, <code>old-node-listed</code>,
@@ -296,8 +637,9 @@ point before it commits. Reason codes: <code>busy</code>, <code>policy</code>, <
 <p>The values below are placeholders that show shape only.</p>
 <ol>
 <li><p><strong><code>server-hello</code></strong>, responder to initiator, sent as soon as the connection
-passes <code>whois</code> and policy. It tells the initiator who answered before any
-bundle is exchanged.</p>
+passes the listener gate, or right after the banner line <code>serve-stdio</code>
+writes first. It tells the initiator who answered before any bundle is
+exchanged.</p>
 <pre><code class="language-json">{
   &quot;message&quot;: &quot;server-hello&quot;,
   &quot;schema&quot;: &quot;ostadix.tailnet-pairing/v1&quot;,
@@ -307,20 +649,27 @@ bundle is exchanged.</p>
   &quot;responder_receipt_public_key&quot;: &quot;&lt;as in PairingPublicIdentityV1&gt;&quot;,
   &quot;responder_tailnet_node&quot;: &quot;&lt;responder stable node ID&gt;&quot;,
   &quot;initiator_tailnet_node&quot;: &quot;&lt;stable node ID the responder&#39;s whois returned&gt;&quot;,
-  &quot;record&quot;: &quot;none&quot;
+  &quot;record&quot;: &quot;none&quot;,
+  &quot;credentials&quot;: [&quot;tailnet&quot;, &quot;ssh-key&quot;]
 }
 </code></pre>
-<p><code>record</code> is <code>tailnet</code> when the responder holds a tailnet record for the
-initiator&#39;s stable node ID, otherwise <code>none</code>. The initiator checks that
-<code>initiator_tailnet_node</code> is its own stable node ID, that
-<code>responder_tailnet_node</code> matches its own <code>whois</code> of the address it dialed,
-and that the responder&#39;s node ID and receipt key are not its own. It then
-chooses <code>pair</code> or <code>renew</code> under &quot;Retries, renewal, and known peers&quot;.</p>
+<p><code>record</code> covers tailnet records only: it is <code>tailnet</code> when the responder
+holds a tailnet record for the initiator&#39;s stable node ID, otherwise <code>none</code>,
+and it is always <code>none</code> over SSH. <code>credentials</code>, here and in <code>client-hello</code>,
+lists the credentials by which the sender could admit the other side, so it
+tells the other side which proofs to send. It is a hint, not part of the
+transcript; admission rests only on what verifies. Whenever the tailnet
+fields are set, the initiator checks that <code>initiator_tailnet_node</code> is its
+own stable node ID and that <code>responder_tailnet_node</code> matches its own <code>whois</code>
+of the address it dialed. On every transport it checks that the responder&#39;s
+node ID and receipt key are not its own. It then chooses <code>pair</code> or <code>renew</code>
+under &quot;Retries, renewal, and known peers&quot;.</p>
 </li>
 <li><p><strong><code>client-hello</code></strong>, initiator to responder.</p>
 <pre><code class="language-json">{
   &quot;message&quot;: &quot;client-hello&quot;,
   &quot;mode&quot;: &quot;pair&quot;,
+  &quot;credentials&quot;: [&quot;tailnet&quot;, &quot;ssh-key&quot;],
   &quot;initiator_nonce&quot;: &quot;&lt;64 hex digits&gt;&quot;,
   &quot;initiator_tailnet_node&quot;: &quot;&lt;initiator stable node ID&gt;&quot;,
   &quot;responder_tailnet_node&quot;: &quot;&lt;responder stable node ID as the initiator&#39;s whois returned&gt;&quot;,
@@ -330,30 +679,37 @@ chooses <code>pair</code> or <code>renew</code> under &quot;Retries, renewal, an
               &quot;node_receipt_public_key&quot;: &quot;...&quot; }
 }
 </code></pre>
-<p><code>mode</code> is <code>pair</code> or <code>renew</code>. The responder checks that
-<code>initiator_tailnet_node</code> matches its <code>whois</code> result, that
-<code>responder_tailnet_node</code> is its own, that the bundle passes
-<code>PairingPublicIdentityV1::validate</code>, and that the bundle&#39;s node ID, receipt
-key, server CA, and client-issuer CA each differ from its own. It then
-applies &quot;Identity changes&quot; and &quot;Retries, renewal, and known peers&quot;.</p>
+<p><code>mode</code> is <code>pair</code> or <code>renew</code>. Whenever the tailnet fields are set, the
+responder checks that <code>initiator_tailnet_node</code> matches its <code>whois</code> result
+and that <code>responder_tailnet_node</code> is its own. On every transport it checks
+that the bundle passes <code>PairingPublicIdentityV1::validate</code>, and that the
+bundle&#39;s node ID, receipt key, server CA, and client-issuer CA each differ
+from its own. It then
+applies &quot;Identity changes&quot; and &quot;Retries, renewal, and known peers&quot;. If no
+enabled credential can still admit the initiator, judging by the gate and
+the bundle, the responder aborts with <code>policy</code>.</p>
 </li>
 <li><p><strong><code>server-bundle</code></strong>, responder to initiator: the responder&#39;s bundle and its
 signature over the transcript.</p>
-<pre><code class="language-json">{ &quot;message&quot;: &quot;server-bundle&quot;, &quot;bundle&quot;: { &quot;...&quot;: &quot;...&quot; }, &quot;signature&quot;: &quot;&lt;hex&gt;&quot; }
+<pre><code class="language-json">{ &quot;message&quot;: &quot;server-bundle&quot;, &quot;bundle&quot;: { &quot;...&quot;: &quot;...&quot; }, &quot;signature&quot;: &quot;&lt;hex&gt;&quot;,
+  &quot;credential_proofs&quot;: [ { &quot;...&quot;: &quot;...&quot; } ] }
 </code></pre>
 <p>The initiator validates the bundle, checks that its node ID and receipt key
 equal those in <code>server-hello</code> and differ from its own, applies the same
-record rules, and verifies the signature with the bundle&#39;s receipt key. Only
-then does it issue a client certificate for the responder&#39;s CSR.</p>
+record rules, verifies the signature with the bundle&#39;s receipt key, and
+admits the responder by at least one credential. Only then does it issue a
+client certificate for the responder&#39;s CSR.</p>
 </li>
 <li><p><strong><code>client-finish</code></strong>, initiator to responder: the initiator&#39;s signature and
 the certificate it issued.</p>
-<pre><code class="language-json">{ &quot;message&quot;: &quot;client-finish&quot;, &quot;signature&quot;: &quot;&lt;hex&gt;&quot;, &quot;issued_certificate_pem&quot;: &quot;...&quot; }
+<pre><code class="language-json">{ &quot;message&quot;: &quot;client-finish&quot;, &quot;signature&quot;: &quot;&lt;hex&gt;&quot;, &quot;issued_certificate_pem&quot;: &quot;...&quot;,
+  &quot;credential_proofs&quot;: [ { &quot;...&quot;: &quot;...&quot; } ] }
 </code></pre>
-<p>The responder verifies the signature and checks that the certificate chains
-to the initiator&#39;s client-issuer CA and carries the public key of its own
-CSR. It then issues the initiator&#39;s certificate, commits (stores the record,
-the sidecar, and the issued leaf&#39;s hash), and only then sends:</p>
+<p>The responder verifies the signature, admits the initiator by at least one
+credential, and checks that the certificate chains to the initiator&#39;s
+client-issuer CA and carries the public key of its own CSR. It then issues
+the initiator&#39;s certificate, commits (stores the record, the sidecar, and
+the issued leaf&#39;s hash), and only then sends:</p>
 </li>
 <li><p><strong><code>server-finish</code></strong>, responder to initiator.</p>
 <pre><code class="language-json">{ &quot;message&quot;: &quot;server-finish&quot;, &quot;issued_certificate_pem&quot;: &quot;...&quot; }
@@ -361,6 +717,18 @@ the sidecar, and the issued leaf&#39;s hash), and only then sends:</p>
 <p>The initiator checks the certificate the same way and commits.</p>
 </li>
 </ol>
+<p><code>credential_proofs</code> is optional in <code>server-bundle</code> and <code>client-finish</code>, and a
+side sends it only when the other side&#39;s <code>credentials</code> hint names <code>ssh-key</code> or
+<code>owner-keys</code>. Each item carries one SSHSIG proof over the transcript, made
+under the sender&#39;s role namespace:</p>
+<pre><code class="language-json">{ &quot;credential&quot;: &quot;ssh-key&quot;,
+  &quot;public_key&quot;: &quot;&lt;OpenSSH public key line&gt;&quot;,
+  &quot;signature&quot;: &quot;&lt;armored SSHSIG&gt;&quot; }
+</code></pre>
+<p><code>credential</code> is <code>ssh-key</code> or <code>owner-keys</code>. <code>tailnet</code> needs no proof item,
+because <code>whois</code> is the proof, and <code>ticket</code> uses the receipt-key signatures the
+frames already carry. Proofs sit outside the transcript, so stripping them can
+only cause a refusal.</p>
 <h3>Transcript and signatures</h3>
 <p>The transcript is the <code>serde_json</code> encoding of one struct with its fields in
 this order, the same way <code>canonical_transcript</code> builds the passcode transcript:</p>
@@ -371,8 +739,8 @@ initiator_bundle, responder_bundle
 <p>Each side signs <code>signing_preimage(label, SHA-256(transcript))</code> with the
 receipt key it is asking the peer to pin. <code>signing_preimage</code> is defined in
 <code>crates/ostadix-api/src/canonical_cbor.rs</code> and is what
-<code>hosted_remote/v2/crypto.rs</code> uses for journal signatures. The labels differ by role and follow the repository&#39;s NUL-terminated
-style:</p>
+<code>hosted_remote/v2/crypto.rs</code> uses for journal signatures. The labels differ by
+role and follow the repository&#39;s NUL-terminated style:</p>
 <ul>
 <li>responder: <code>OSTADIX/TAILNET-PAIRING/RESPONDER/V1\0</code></li>
 <li>initiator: <code>OSTADIX/TAILNET-PAIRING/INITIATOR/V1\0</code></li>
@@ -387,7 +755,8 @@ a test can confirm that both sides hold certificates from the same exchange.</p>
 <h3>Commit rules</h3>
 <ul>
 <li>No certificate is issued before the issuing side has verified the other
-side&#39;s signature and finished its record checks.</li>
+side&#39;s receipt-key signature, admitted the other side by at least one
+credential, and finished its record checks.</li>
 <li>The responder commits after verifying <code>client-finish</code>, before sending
 <code>server-finish</code>. The initiator commits after receiving <code>server-finish</code>.</li>
 <li>A leaf enters the allowlist only when its record commits. A certificate
@@ -409,29 +778,45 @@ replace mode and compares no pins; it is the same call passcode <code>--replace<
 uses to change them. The caller must therefore confirm that all four pins are
 equal before calling it, except in the cases under &quot;Identity changes&quot;.</p>
 <ul>
-<li><strong>Tailnet record, same pins</strong> (a retry after a half-finished exchange, or a
-renewal): the exchange proceeds and commits through
-<code>replace_paired_lan_peer</code>.</li>
+<li><strong>Same pins on an active record</strong> (a retry after a half-finished exchange, a
+renewal, or a repair after one side lost its copy): the side that holds the
+record admits the peer by <code>ticket</code>, provided the peer&#39;s client-issuer CA is
+the one that issued the client certificate stored in the record, and the
+exchange commits through <code>replace_paired_lan_peer</code>. A side that holds no
+record has to admit the peer by another credential.</li>
 <li><strong>Renewal.</strong> Client certificates are valid for 397 days. Within 30 days of
-expiry, the worker runs a <code>renew</code> exchange. <code>renew</code> requires the pins on both
-sides to equal the recorded pins, and it uses fresh per-peer client keys and
-CSRs. The allowlist keeps the previous leaf, meaning the leaf the peer last
-presented before the renewal, until the peer first presents the new one or
-until the previous one expires.</li>
+expiry, the worker runs a <code>renew</code> exchange for every kind of record, passcode
+records included. <code>renew</code> requires the pins on both sides to equal the
+recorded pins and each side&#39;s client-issuer CA to be unchanged; both sides
+admit each other by <code>ticket</code>; it uses fresh per-peer client keys and CSRs;
+and <code>trust_source</code> stays as it was. The allowlist keeps the previous leaf,
+meaning the leaf the peer last presented before the renewal, until the peer
+first presents the new one or until the previous one expires. With <code>ticket</code>
+off (see &quot;Credentials&quot;), every exchange, renewals included, needs each side
+to admit the other by another credential, as before this extension, so a
+record that nothing else admits ends when its certificates expire, after 397
+days at most. A peer whose renewal is due but that nothing else admits is
+remembered as <code>needs-passcode</code> rather than retried every 10 minutes for the
+last 30 days. Status shows it until the record or the peer&#39;s entry changes,
+and the pair renews by pairing again with the passcode.</li>
 <li><strong>Retries of a pending pairing</strong> may reuse the same per-peer client key,
 which avoids generating a new RSA-3072 key on every attempt.</li>
-<li><strong>Passcode record, same pins</strong> (a passcode-paired peer that is also on the
-tailnet): nothing is issued and nothing is downgraded. Whichever side finds
-the record sends <code>abort</code> with reason <code>known-passcode</code>. Both sides show the
-peer as <code>known-passcode</code> and do not try again until that record changes. The
-record keeps <code>trust_source = passcode</code> and the passcode rules.</li>
+<li><strong>Both sides already hold a passcode record with the same pins</strong> and no
+renewal is due: there is nothing to do. Whichever side finds the record sends
+<code>abort</code> with reason <code>known-passcode</code>, both sides remember the peer as
+<code>known-passcode</code>, and neither tries again until that record changes or
+renewal falls due. No new pairing is ever made over an existing passcode
+record, and the record keeps <code>trust_source = passcode</code>.</li>
 <li><strong>Conflicts</strong> abort with reason <code>conflict</code>. The worker records the conflict
 for that peer and does not retry until the peer&#39;s entry or the record
 changes, so a conflict never loops.</li>
-<li>Passcode records are never renewed or modified by this protocol. A passcode
-pair that lost state on one side is repaired with passcode pairing, using
-<code>--replace</code> on both sides as ZERO_CONFIG_LAN.md describes. To move a passcode
-pair to tailnet trust instead, forget it on both sides with
+<li><strong>A passcode pair that lost its copy on one side</strong> is repaired automatically
+when <code>ticket</code> is on and that side can admit the peer by some credential. The
+side that kept its copy admits by <code>ticket</code> and keeps
+<code>trust_source = passcode</code>; the other side records the credential it used.
+Otherwise the pair is repaired with passcode pairing, using <code>--replace</code> on
+both sides as ZERO_CONFIG_LAN.md describes. To move a passcode pair to
+another credential instead, forget it on both sides with
 <code>o node autopair forget</code>.</li>
 </ul>
 <h2>The peer record</h2>
@@ -458,6 +843,10 @@ returns. Such a pair needs one passcode re-pair after rolling forward.</p>
 <pre><code class="language-json">{
   &quot;schema&quot;: &quot;ostadix.lan-peer-trust/v1&quot;,
   &quot;trust_source&quot;: &quot;tailnet&quot;,
+  &quot;credentials&quot;: [
+    { &quot;type&quot;: &quot;tailnet&quot; },
+    { &quot;type&quot;: &quot;ssh-key&quot;, &quot;fingerprint&quot;: &quot;SHA256:&lt;43 base64 characters&gt;&quot; }
+  ],
   &quot;state&quot;: &quot;active&quot;,
   &quot;state_reason&quot;: null,
   &quot;exchange_id&quot;: &quot;&lt;64 hex digits&gt;&quot;,
@@ -470,10 +859,16 @@ returns. Such a pair needs one passcode re-pair after rolling forward.</p>
 }
 </code></pre>
 <ul>
-<li><code>trust_source</code> is <code>passcode</code> or <code>tailnet</code>. It records how the pairing was
-authenticated. <code>security_mode</code> in <code>peer.json</code> keeps describing the transport.
-Tailnet records use <code>paired-public-key</code>, the same value passcode records use,
-because the transport result is identical.</li>
+<li><code>trust_source</code> is <code>passcode</code>, <code>tailnet</code>, <code>ssh-key</code>, or <code>owner-keys</code>: the
+credential that admitted the peer when the record was created or last
+re-admitted (see &quot;Recording which door was used&quot;). <code>credentials</code> lists every
+credential that admitted the peer, starting with the one <code>trust_source</code>
+names. A <code>tailnet</code> entry takes its detail from the <code>tailnet_*</code> fields, which
+are present only when such an entry is; an <code>ssh-key</code> entry carries the key
+fingerprint, and an <code>owner-keys</code> entry the fingerprint and the list URL.
+<code>security_mode</code> in <code>peer.json</code> keeps describing the transport. Every
+auto-paired record uses <code>paired-public-key</code>, the same value passcode records
+use, because the transport result is identical.</li>
 <li><code>state</code> is <code>active</code>, <code>suspended</code>, or <code>unattested</code>, with a reason.</li>
 <li><code>issued_leaf_sha256</code> holds the current leaf and, during a renewal, the
 previous one.</li>
@@ -489,28 +884,42 @@ binary rewrote.</li>
 <code>$XDG_STATE_HOME/ostadix/autopair/events.jsonl</code>, otherwise
 <code>~/.local/state/ostadix/autopair/events.jsonl</code>. The worker also writes its
 current view to <code>status.json</code> in the same directory.</p>
-<p><code>o node list</code> shows each peer&#39;s node ID, trust source, and state, plus the
-tailnet machine name and stable node ID for tailnet records.</p>
+<p><code>o node list</code> shows each peer&#39;s node ID, trust source, credentials, and state,
+plus the tailnet machine name and stable node ID when a <code>tailnet</code> credential is
+recorded.</p>
 <h2>Staying correct over time</h2>
 <ul>
-<li><strong>Tailnet records are usable only over the tailnet.</strong> For them the resolver
-offers only the peer&#39;s own tailnet addresses and ignores UDP discovery
-results. An inbound connection presenting a tailnet record&#39;s leaf must come
-from one of that peer&#39;s own tailnet addresses, or it is refused. Every use of
-a tailnet record therefore passes through <code>whois</code>.</li>
-<li><strong>Every inbound connection</strong> presenting a tailnet record&#39;s leaf must <code>whois</code>
-to the recorded stable node ID, and the peer must still pass policy. A
-definite mismatch (a different node, owner, tags, or sharing) is refused and
-suspends the record. A <code>whois</code> error or timeout is refused without
-suspending.</li>
-<li><strong>tailscaled unreachable.</strong> Tailnet records become <code>unattested</code>: refused
-inbound and skipped outbound, but not suspended. They return to <code>active</code> when
-attestation works again. Since these records only use tailnet paths, nothing
-that worked is lost.</li>
+<li><strong>Records that rely on <code>tailnet</code> alone are usable only over the tailnet.</strong>
+For them the resolver offers only the peer&#39;s own tailnet addresses and
+ignores UDP discovery results. An inbound connection presenting such a
+record&#39;s leaf must come from one of that peer&#39;s own tailnet addresses, or it
+is refused, so every use of such a record passes through <code>whois</code>. Records
+that also hold <code>ssh-key</code>, <code>owner-keys</code>, or <code>passcode</code> are usable on any path
+the resolver finds, since mutual TLS pins the identity.</li>
+<li><strong>Every inbound connection</strong> presenting the leaf of a record that relies on
+<code>tailnet</code> alone must <code>whois</code> to the recorded stable node ID, and the peer
+must still pass policy. A definite mismatch (a different node, owner, tags,
+or sharing) is refused and suspends the record. A <code>whois</code> error or timeout is
+refused without suspending.</li>
+<li><strong>tailscaled unreachable.</strong> Records that rely on <code>tailnet</code> alone become
+<code>unattested</code>: refused inbound and skipped outbound, but not suspended. They
+return to <code>active</code> when attestation works again. Since these records only use
+tailnet paths, nothing that worked is lost.</li>
 <li><strong>A sweep</strong> runs every 10 minutes and whenever a peer&#39;s entry changes. It
-suspends records whose tailnet node is gone, changed owner, became tagged or
-shared, no longer passes policy, or is blocked. It reactivates them when
-attestation passes again. A record whose tailnet node has been absent for
+re-checks each record&#39;s recorded credentials locally: <code>tailnet</code> through
+<code>whois</code> and the policy, <code>ssh-key</code> against the entries sshd honors (see
+&quot;Entries sshd honors&quot;), <code>owner-keys</code> against the cached lists, and
+<code>passcode</code>, which holds while the record exists. Keys whose fingerprints are
+in <code>blocked_nodes</code> are dropped from every record. If the credential
+<code>trust_source</code> names no longer counts but another recorded one does, the
+record stays active, <code>trust_source</code> switches to that one, and the event is
+logged. If none counts, the record becomes <code>unattested</code> while any recorded
+credential&#39;s source is only unavailable, since that credential could count
+again once the source can be read, and it is suspended only when every
+recorded credential is definitively gone: removed, refused, blocked, or
+switched off. A suspended record returns to
+active when a later exchange admits the peer by any credential: the doorman
+checks again. A record whose tailnet node has been absent for
 <code>suspended_retention_days</code> is deleted, which also cleans up after ephemeral
 nodes.</li>
 <li><strong>Records that are not active are skipped everywhere a stored peer is
@@ -538,7 +947,8 @@ replacement is refused and reported.</li>
 <p>The new record is written first and the old directory is removed after it. A
 sweep that finds two records bound to one stable node ID keeps the one with
 the later <code>committed_at</code> and removes the other, which covers a crash in
-between.
+between. That sweep looks only at records bound to a tailnet stable node ID;
+records that are not are never merged, even when they list the same key.
 Every automatic replacement is logged with the old and new pins and shown in
 <code>o node autopair status</code>.</p>
 <p><strong>Same Ostadix node ID, different tailnet stable node ID:</strong></p>
@@ -569,6 +979,16 @@ Every automatic replacement is logged with the old and new pins and shown in
 <p>An equal-pins move requires the exchange to prove possession of the
 already-pinned receipt key, which the transcript signature does, and the new
 node to pass policy.</p>
+<p><strong>Records not bound to a tailnet stable node ID</strong>, such as those admitted by
+<code>ssh-key</code> or <code>owner-keys</code> off the tailnet, are keyed by Ostadix node ID only.
+A node ID with no record makes a new record, even when its key already
+admitted another one, so two machines that share a key keep separate records.
+The same node ID with different pins is a conflict, handled like the last row
+of the table: abort with <code>conflict</code>, and the existing record is suspended as
+<code>node-id-claimed</code> until a person runs <code>forget</code> or <code>block</code>. With equal pins the
+exchange is a <code>ticket</code>, whatever key comes with it. These records are never
+replaced automatically, so a machine reinstalled off the tailnet pairs as a
+new node, and its old record stays until <code>o node autopair forget</code> removes it.</p>
 <p><strong>Everything else:</strong> a new stable node ID with a node ID that has no record is
 a new node and pairs as new. A record whose tailnet node has disappeared stays
 suspended until retention deletes it or <code>o node autopair forget</code> removes it.
@@ -603,11 +1023,29 @@ running node, which reloads <code>autopair.toml</code>.</li>
 <li><code>status</code> reads <code>status.json</code> and the event log.</li>
 <li><code>forget NODE_ID</code> deletes the record and its allowlist entries. If the peer
 still passes policy, the worker pairs it again from scratch.</li>
-<li><code>block NODE_ID</code> forgets the record and adds the peer&#39;s stable node ID to
-<code>blocked_nodes</code>. <code>unblock NODE_ID</code> removes it.</li>
+<li><code>block ID</code> adds ID to <code>blocked_nodes</code>, with the effect described under
+&quot;Options&quot;. ID is an Ostadix node ID, a tailnet stable node ID, or a key
+fingerprint (<code>SHA256:...</code>). A node ID or stable node ID also forgets the
+record it names, and blocking the node ID of a record bound to a tailnet node
+adds that stable node ID too. A key fingerprint forgets nothing; the next
+sweep drops the key from every record. <code>unblock ID</code> removes the entry.</li>
+<li><code>revoke-credential TYPE</code> turns one credential type off and suspends the
+records that only it admitted (see &quot;Recording which door was used&quot;).</li>
+<li><code>serve-stdio</code> is the responder over an SSH session&#39;s stdin and stdout. The
+initiator starts it on the far side; it is not meant to be typed.</li>
 </ul>
 <p>The node handles only <code>SIGINT</code> and <code>SIGTERM</code> today, so <code>SIGHUP</code> and <code>SIGUSR1</code>
-are new. Where signals are unavailable, changes apply at <code>o node restart</code>.</p>
+are new, and their default action ends the process. A node that handles them
+records so at start in a small file of its own beside the pid file, holding
+its PID and launch token. The pid file itself cannot carry that record:
+<code>read_detached_pid</code> (<code>o-node.rs</code>, near line 1950) refuses a third line, so an
+older binary after a rollback could no longer stop, restart, start, or report
+status. <code>on</code>, <code>off</code>, <code>now</code>, and <code>serve-stdio</code> send a signal only when that
+file&#39;s PID and launch token both match the live pid file and the identity
+check <code>o node stop</code> already makes passes. Otherwise the commands say that the
+change applies after <code>o node restart</code>, and <code>serve-stdio</code> writes the same to
+the event log, where status shows it. Where signals are unavailable, changes
+also apply at <code>o node restart</code>.</p>
 <pre><code class="language-bash">o node start                    # unchanged; also runs the auto-pair worker
 o node list                     # adds trust source, state, tailnet name, and stable node ID
 o node autopair status          # tailscaled reachability, policy in force, per-peer state, event log
@@ -615,8 +1053,10 @@ o node autopair off             # stop auto-pairing on this node; existing recor
 o node autopair on
 o node autopair now             # run one discovery pass now
 o node autopair forget NODE_ID  # remove the record; re-pairs if the peer still passes policy
-o node autopair block NODE_ID   # remove the record and never auto-pair that tailnet node again
-o node autopair unblock NODE_ID
+o node autopair block ID        # refuse a node ID or stable node ID, or stop counting a key
+o node autopair unblock ID
+o node autopair revoke-credential TYPE  # stop accepting one credential type; suspend records only it admitted
+o node autopair serve-stdio     # far-side responder for the SSH transport; started by the initiator
 </code></pre>
 <p>Example with two nodes owned by the same tailnet user:</p>
 <pre><code class="language-bash"># on node A and on node B
@@ -636,12 +1076,23 @@ peer            node id          trust     state
 node-b          &lt;node ID&gt;        tailnet   active
 node-c          -                -         no listener, next try in 10m
 node-d          -                -         refused: policy (different owner)
+node-e          &lt;node ID&gt;        ssh-key   active (SHA256:&lt;fingerprint&gt;)
 </code></pre>
 <h2>Failure behavior</h2>
 <p>Auto-pairing fails closed and never blocks the passcode path.</p>
 <ul>
-<li><strong>tailscaled absent or unreachable:</strong> the worker waits and probes every 30
-seconds, tailnet records are <code>unattested</code>, and status says why.</li>
+<li><strong>tailscaled absent or unreachable:</strong> the worker probes every 30 seconds and
+carries on with the other credentials; records that rely on <code>tailnet</code> alone
+are <code>unattested</code>, and status says why.</li>
+<li><strong>Any other unavailable credential source:</strong> skipped within its 3-second
+deadline; status names the source, such as an sshd configuration, service
+definition, or <code>RevokedKeys</code> file that cannot be read, a port where no
+server presents this machine&#39;s host key, or an sshd that listens only on
+tailnet addresses.</li>
+<li><strong>SSH transport:</strong> a host not known to run Ostadix, or whose key is not
+already in <code>known_hosts</code>, is never dialed. A failed attempt, authentication
+included, waits the full hour before that host is tried again, and a far side
+that never prints the <code>serve-stdio</code> banner is reported as such.</li>
 <li><strong><code>whois</code> error or timeout:</strong> the connection is refused, nothing is
 suspended, and the worker retries with backoff.</li>
 <li><strong>Policy mismatch:</strong> no pairing; the reason is recorded for that peer.</li>
@@ -663,7 +1114,43 @@ trusted peer can run work on the node. The policy decides who can do that.</li>
 <li><strong>Who can make a node trusted:</strong> anyone who can add a device under the
 owner&#39;s login, which includes whoever controls that login&#39;s identity
 provider; with <code>allow_tags</code>, anyone who can apply those tags; with
-<code>trust_capability</code>, anyone who can edit the tailnet policy file.</li>
+<code>trust_capability</code>, anyone who can edit the tailnet policy file; through
+<code>ssh-key</code>, anyone who can add a key to the <code>authorized_keys</code> of the account
+the node runs as in a way sshd honors, which already means a shell there;
+with <code>owner_key_urls</code>, anyone who controls the code host accounts those lists
+belong to.</li>
+<li><strong>The account&#39;s SSH keys</strong> sign <code>ssh-key</code> proofs, so whoever can read them
+can present this node&#39;s credential to any peer that accepts those keys, just
+as they could already log in to those peers. A forwarded agent that the node
+can recognize never signs, so a person who logs in here with agent
+forwarding does not lend the node their keys. The node cannot see past a
+relay that re-exports a forwarded agent under a socket of its own; VS Code
+Dev Containers, for example, forward the local agent automatically. Such an
+agent can sign, so this guarantee covers only forwarders the node can see. A
+node that runs inside a container is safer started without <code>SSH_AUTH_SOCK</code>
+in its environment.</li>
+<li><strong>Every tailnet device that is not blocked</strong> reaches the frame parser and
+receives <code>server-hello</code>, with this node&#39;s Ostadix node ID, receipt public
+key, stable node ID, and credential hint, because the listener checks only
+rules 1 and 2 and <code>blocked_nodes</code> before the first frame. It can also ask for
+key proofs, which makes the node sign, possibly raising an agent&#39;s approval
+prompt, and shows it the node&#39;s public keys.</li>
+<li><strong>Blocking goes by identifier.</strong> Ostadix node IDs are chosen by the nodes
+themselves, so a blocked machine that reinstalls comes back under a new node
+ID. A blocked stable node ID lasts until the device joins the tailnet again
+as a new node, and a blocked key fingerprint only stops that key from
+counting. To keep a machine out for good, remove what admits it: its
+<code>authorized_keys</code> entry, its key in an owner list, or its place in the
+owner&#39;s tailnet.</li>
+<li><strong>Firewalls cannot be seen without root.</strong> The node cannot tell whether a
+host firewall keeps remote key holders away from sshd, so where one does,
+<code>ssh-key</code> counts an entry whose holder could not actually log in. List
+<code>ssh-key</code> in <code>disabled_credentials</code> on such a machine.</li>
+<li><strong>Expiry no longer ends a pairing on its own.</strong> While <code>ticket</code> is on, every
+active record renews by <code>ticket</code> as long as both sides keep it, so a pairing
+its owner has forgotten about lasts until <code>forget</code>, <code>block</code>,
+<code>revoke-credential</code>, or a suspension ends it. Turning <code>ticket</code> off, for
+example with <code>ticket_renewal = false</code>, keeps the 397-day backstop.</li>
 <li><strong>Any process on a trusted tailnet node</strong> can run this protocol and present
 any Ostadix identity, not only the Ostadix node on that machine. Turning
 auto-pairing off on that machine does not change this. The protection has to
@@ -674,40 +1161,71 @@ only while the real node is running.</li>
 </ul>
 <h2>Mapping onto the code</h2>
 <ul>
-<li><code>crates/ostadix-api/src/hosted_remote/pairing.rs</code>: <code>accept_pairing_once</code> and
+<li><p><code>crates/ostadix-api/src/hosted_remote/pairing.rs</code>: <code>accept_pairing_once</code> and
 <code>join_pairing_once</code> combine SPAKE2 authentication with the bundle, CSR, and
 certificate exchange. Factor the exchange out, so passcode SPAKE2 and tailnet
 attestation become two authenticators in front of one exchange. Reuse
 <code>PairingPublicIdentityV1</code>, the framing (with <code>write_frame</code> and <code>read_frame</code>
-made generic over the frame type), and the transcript approach.</li>
-<li>New <code>crates/ostadix-api/src/hosted_remote/tailnet.rs</code>, registered in
-<code>hosted_remote/mod.rs</code>: the tailscaled client (status, <code>whois</code>, notification
-stream), policy evaluation, the attestation type, the frames, the transcript,
-the role labels, and <code>DEFAULT_TAILNET_PAIRING_PORT = 7341</code>. It uses the local
-API socket where one exists and the <code>tailscale</code> CLI otherwise.</li>
-<li><code>crates/ostadix-api/src/hosted_remote/lan.rs</code>: the <code>trust.json</code> sidecar,
+made generic over the frame type), and the transcript approach.</p>
+</li>
+<li><p>New workspace crate <code>crates/olink-drmn</code>, kept in this repository as its own
+crate and built into <code>o-node</code> behind a cargo feature of the same name. It
+depends on <code>ostadix-api</code> and holds the rest of olink DRMN:</p>
+<ul>
+<li>the tailscaled client (status, <code>whois</code>, notification stream), using the
+local API socket where one exists and the <code>tailscale</code> CLI otherwise;
+policy evaluation; and the attestation type;</li>
+<li>the credentials: concurrent evaluation with deadlines, the
+<code>authorized_keys</code>, sshd configuration, and service definition checks, the
+host key probe, SSHSIG signing and verification through <code>ssh-keygen -Y</code> or
+a Rust SSHSIG implementation, and the owner key cache;</li>
+<li>the frames, the transcript, the role labels, and
+<code>DEFAULT_TAILNET_PAIRING_PORT = 7341</code>;</li>
+<li>the worker and its listener;</li>
+<li>the SSH transport: the initiator&#39;s <code>ssh</code> child and <code>serve-stdio</code>.</li>
+</ul>
+<p><code>ostadix-api</code> makes public what the crate needs: <code>signing_preimage</code>
+(crate-internal today, <code>canonical_cbor.rs</code> near line 457), the generic frame
+read and write from <code>pairing.rs</code>, and a store call that writes a record
+together with its sidecar. Certificate signing reaches the crate as a
+callback, the way <code>accept_pairing_once</code> already takes <code>SignPeerCsr</code>.</p>
+</li>
+<li><p><code>crates/ostadix-api/src/hosted_remote/lan.rs</code>: the <code>trust.json</code> sidecar,
 written by <code>write_paired_peer_directory</code> into the staged directory so that
 <code>install_paired_replacement</code> swaps it with the record; the tailnet peer list
 as a discovery source for tailnet records only; same-pins updates through
 <code>replace_paired_lan_peer</code> after the caller has compared the pins; and
-skipping records that are not active.</li>
-<li><code>crates/ostadix-api/src/hosted_remote/tls.rs</code>: in
+skipping records that are not active.</p>
+</li>
+<li><p><code>crates/ostadix-api/src/hosted_remote/tls.rs</code>: in
 <code>build_server_config_for_alpns</code>, wrap the existing <code>WebPkiClientVerifier</code>
-with the allowlist check.</li>
-<li><code>crates/ostadix-api/src/hosted_remote/node.rs</code>: on the accept path, the
-per-connection <code>whois</code> check for tailnet records.</li>
-<li><code>src/bin/o-node.rs</code>: the worker, the listener, the <code>SIGHUP</code> and <code>SIGUSR1</code>
-handling, the <code>autopair</code> subcommands, the allowlist epoch, and passcode
-pairing writing the sidecar from <code>verify_and_store_pairing</code>.</li>
-<li><code>src/bin/octl.rs</code>: skip records that are not active, require <code>--node</code> when
+with the allowlist check.</p>
+</li>
+<li><p><code>crates/ostadix-api/src/hosted_remote/node.rs</code>: on the accept path, the
+per-connection check for records that rely on <code>tailnet</code> alone. It reaches
+<code>whois</code> through a trait that <code>olink-drmn</code> implements, so <code>ostadix-api</code> never
+depends on the new crate. The sidecar format (in <code>lan.rs</code>), the allowlist
+(in <code>tls.rs</code>), and this check stay in <code>ostadix-api</code>.</p>
+</li>
+<li><p><code>src/bin/o-node.rs</code>: starting the <code>olink-drmn</code> worker when the feature is
+built in, the <code>autopair</code> subcommands (which call into the crate, and without
+the feature say that it is not built in), the <code>SIGHUP</code> and <code>SIGUSR1</code> handling
+and the file beside the pid file that records it, the allowlist epoch, and
+passcode pairing writing the sidecar from <code>verify_and_store_pairing</code>.</p>
+</li>
+<li><p><code>src/bin/octl.rs</code>: skip records that are not active, require <code>--node</code> when
 the choice is ambiguous and nothing is preferred, and add the new <code>node list</code>
-columns.</li>
-<li><code>crates/ostadix-api/src/hosted_remote/project_mesh.rs</code>: skip records that are
-not active.</li>
-<li><code>src/bin/o-cli/native_dispatch.rs</code> and <code>src/bin/o-cli.rs</code>: route <code>autopair</code>
-to <code>o-node</code>.</li>
-<li><code>src/command_catalog.rs</code>: list <code>node autopair</code> with the other <code>o-node</code> node
-lifecycle and saved-state commands.</li>
+columns.</p>
+</li>
+<li><p><code>crates/ostadix-api/src/hosted_remote/project_mesh.rs</code>: skip records that are
+not active.</p>
+</li>
+<li><p><code>src/bin/o-cli/native_dispatch.rs</code> and <code>src/bin/o-cli.rs</code>: route <code>autopair</code>
+to <code>o-node</code>.</p>
+</li>
+<li><p><code>src/command_catalog.rs</code>: list <code>node autopair</code> with the other <code>o-node</code> node
+lifecycle and saved-state commands.</p>
+</li>
 </ul>
 <h2>Documents this changes</h2>
 <p>Once implemented, these statements in docs/ZERO_CONFIG_LAN.md stop being true.
@@ -718,25 +1236,29 @@ Line numbers are at <code>e6bfcc5</code>. Update them in the same change.</p>
 candidates.</li>
 <li>Lines 130 to 133: the pinned identity coordinates &quot;are immutable&quot;, and
 conflicting material &quot;fails closed instead of silently replacing the pair&quot;.
-Tailnet records can now be replaced or moved under the bounded rules in
-&quot;Identity changes&quot;.</li>
+Auto-paired records bound to a tailnet stable node ID can now be replaced or
+moved under the bounded rules in &quot;Identity changes&quot;.</li>
 <li>Lines 135 to 137: renewal, or recovery when state persisted on one machine,
 &quot;requires a fresh offer with explicit replacement enabled on both sides&quot;.
-Tailnet records now renew and recover automatically.</li>
+While <code>ticket</code> is on, every record, passcode records included, now renews by
+<code>ticket</code>, and a copy one side lost is repaired automatically whenever that
+side can admit the peer by some credential.</li>
 <li>Lines 149 to 157: the resolver pipeline uses UDP discovery and the
 remembered last endpoint, and selects &quot;the requested, remembered, or
-deterministic&quot; node. For tailnet records it now uses only the peer&#39;s tailnet
-addresses, it skips records that are not active, and it never picks a
-deterministic first node.</li>
+deterministic&quot; node. For records that rely on <code>tailnet</code> alone it now uses
+only the peer&#39;s tailnet addresses, it skips records that are not active, and
+it never picks a deterministic first node.</li>
 <li>Lines 196 to 199: spoofed advertisements &quot;cannot replace the stored identity
-pins&quot;. Tailnet records can now be replaced automatically under the bounded
-rules in &quot;Identity changes&quot;.</li>
+pins&quot;. Auto-paired records bound to a tailnet stable node ID can now be
+replaced automatically under the bounded rules in &quot;Identity changes&quot;.</li>
 <li>Lines 211 to 215: &quot;There is no leaf allowlist, unpair operation, or
 revocation mechanism&quot;. The allowlist, <code>forget</code>, <code>block</code>, and suspension now
 exist, with the pre-epoch exception.</li>
 <li>Lines 220 to 222: pairing &quot;does not create a persistent background
 connection, replicated membership service&quot;. The auto-pair worker now runs in
-the background, although it still opens connections only to pair.</li>
+the background, although it still opens connections only to pair. Those
+include SSH sessions to peers already known to run Ostadix, at most one
+attempt per host per hour.</li>
 <li>Lines 296 to 297: &quot;<code>o node pair</code> is intentionally foreground and temporary&quot;.
 Pairing now also happens in the background.</li>
 </ul>
@@ -756,6 +1278,16 @@ old device is removed from the tailnet.</li>
 <li>A tailscaled started after <code>o node start</code> turns auto-pairing on without a
 restart.</li>
 <li>Passcode pairs made before the upgrade keep working.</li>
+<li>Two nodes on one LAN and off the tailnet, each holding the other&#39;s key in an
+<code>authorized_keys</code> entry its sshd honors, find each other through LAN
+discovery hints and pair over the SSH transport, admitted by <code>ssh-key</code> both
+ways.</li>
+<li>A pairing in which one side admits by <code>ssh-key</code> and the other by <code>tailnet</code>
+commits, and each record names the credential its own side used.</li>
+<li>With <code>ticket</code> on, a passcode record renews by <code>ticket</code> without the passcode;
+the pins and <code>trust_source = passcode</code> stay.</li>
+<li>When the credential a record names stops counting, the sweep moves the record
+to another recorded credential that still counts and logs the change.</li>
 </ul>
 <p>Negative controls, each retaining its exact refusal reason:</p>
 <ul>
@@ -786,13 +1318,66 @@ pins: <code>conflict</code>, and the existing record is suspended as <code>node-
 record with its <code>trust.json</code>.</li>
 <li>A node removed from the tailnet: suspended, refused inbound, and skipped by
 the resolver and the mesh scheduler.</li>
-<li>A tailnet record used over the LAN: refused.</li>
+<li>A record that relies on <code>tailnet</code> alone, used over the LAN: refused.</li>
 <li>A certificate from an aborted exchange: refused.</li>
 <li>A certificate of a suspended or forgotten peer: refused by the allowlist.</li>
 <li>The shared LAN-open leaf without <code>--lan-open</code>: refused.</li>
 <li>A passcode offer left open while the worker runs: never consumed.</li>
 <li>A command that has to pick a node without <code>--node</code>, with two usable peers
 and no preference: stops and lists the candidates.</li>
+<li>An <code>authorized_keys</code> entry with any option: not an <code>ssh-key</code> credential.</li>
+<li>An <code>authorized_keys</code> entry sshd would refuse: sshd listening only on
+loopback, decided without a key exchange; a group-writable <code>~/.ssh</code>; a file <code>AuthorizedKeysFile</code> does not
+name; a <code>Match</code> block that gives the account <code>ForceCommand</code>; a key listed in
+<code>RevokedKeys</code>, of a type <code>PubkeyAcceptedAlgorithms</code> excludes, or an RSA key
+below <code>RequiredRSASize</code>. None of these is an <code>ssh-key</code> credential.</li>
+<li><code>ssh-key</code> unavailable: an sshd configuration, service definition, or
+<code>RevokedKeys</code> file that cannot be read; a service definition that disagrees
+with the running sshd&#39;s process title; a server on the port whose host key
+matches no configured <code>HostKey</code>, such as Gitea or Forgejo, Dropbear, or
+OpenSSH in a container; sshd listening only on tailnet addresses, which the
+node never probes; no key exchange at all. A process title of an
+unrecognized shape only skips the cross-check.</li>
+<li>The host key probe: only when an <code>ssh-key</code> proof arrives or the sweep
+re-checks a record that lists <code>ssh-key</code>, at most once in 10 minutes, and
+never while <code>ssh-key</code> is off, so <code>PerSourcePenalties</code> never refuses the node.</li>
+<li>A forwarded agent, in <code>serve-stdio</code>, in a node started inside an SSH
+session, or reached through a fixed symlink or a service&#39;s imported
+environment, from sshd, <code>sshd-session</code>, dropbear, or tailscaled: never signs
+a proof and never authenticates an SSH attempt. Neither does an agent whose
+listener the node cannot identify: one reported as PID 0 from outside the
+node&#39;s PID namespace, such as an agent socket mounted into a container, one
+whose process exists but whose name cannot be read, or one hidden by
+<code>hidepid</code>. An agent started with <code>eval $(ssh-agent)</code>, whose listening process
+has exited (<code>ESRCH</code>), is used.</li>
+<li>An SSH session through <code>ProxyJump</code>, <code>ProxyCommand</code>, or a <code>HostName</code> mapping:
+never yields the <code>tailnet</code> credential.</li>
+<li>No SSH attempt to a host not known to run Ostadix; exactly one key offer per
+attempt; at most one attempt per host per hour, the first retry included.</li>
+<li>Two machines that share one key: separate records, and neither replaces the
+other.</li>
+<li>A <code>ticket</code> from a peer whose client-issuer CA differs from the recorded one:
+refused.</li>
+<li>With <code>ticket</code> off through either switch, a record that nothing else admits:
+not renewed, and the peer is marked <code>needs-passcode</code> instead of being
+retried.</li>
+<li>A blocked stable node ID: closed at the listener gate. A blocked node ID:
+<code>policy</code>, even when another credential would admit the peer. A blocked key
+fingerprint: its proofs are ignored, the exchange goes on, and the sweep
+suspends a record that has no other credential.</li>
+<li><code>on</code>, <code>off</code>, <code>now</code>, or <code>serve-stdio</code> against a node that did not record that
+it handles signals, or whose record does not match the live pid file and the
+identity check: no signal is sent, and a restart message is shown or logged
+instead. After a rollback, the older binary still reads the pid file.</li>
+<li>More than 64 KiB of output before the banner, or a line that only resembles
+it: the SSH attempt fails and says why.</li>
+<li>A host key in <code>known_hosts</code> and no other credential: refused.</li>
+<li>An SSHSIG proof made under the other role&#39;s namespace: refused.</li>
+<li>An <code>owner-keys</code> proof while <code>owner-keys</code> is disabled: refused.</li>
+<li>A suspended record offered as a <code>ticket</code>: refused.</li>
+<li>An unavailable credential source: never delays a pairing beyond 3 seconds.</li>
+<li><code>revoke-credential TYPE</code>: suspends exactly the records whose only credential
+is TYPE, and none for <code>ticket</code>.</li>
 </ul>
 <h2>Open questions</h2>
 <ul>
@@ -818,4 +1403,21 @@ look at how the issuer checks it. Rotating the pairing CA is the blunter
 alternative.</li>
 <li>Headscale and other compatible control servers should work unchanged, since
 attestation is read from the local client. This needs one test.</li>
+<li>Introductions: a peer that can already run code here could vouch for another
+node. That adds nothing only if work it places can already rewrite this
+node&#39;s trust store, so it depends on whether placed work is sandboxed.</li>
+<li>One-way pairing: a credential that holds in one direction only could pair in
+that direction alone. Pairing is reciprocal today.</li>
+<li>Tailscale SSH policy could count as existing power, if tailscaled can answer
+whether a peer may open a non-check SSH session as this account.</li>
+<li>Renewing by <code>ticket</code> needs a transport. A pair that meets only on a LAN, with
+no tailnet and no SSH, could renew over its existing mutual-TLS service
+connection.</li>
+<li>The SSH transport reads no SSH config, so it reaches only an account with
+the local account&#39;s name, on port 22. A LAN discovery hint or a record could
+carry an account name and port later.</li>
+<li>Agents that confirm each use, such as keys added with <code>ssh-add -c</code> and some
+desktop agents, still ask for approval when a peer asks for a key proof. The
+agent protocol does not say which keys will ask, so the node cannot skip
+them.</li>
 </ul>
