@@ -1,0 +1,821 @@
+<h1>Tailnet auto-pairing (schematic)</h1>
+<p>Status: design proposal, not implemented. Written 2026-12-17 and revised the
+same day after two rounds of independent review against the code at
+<code>e6bfcc5</code>.
+Builds on <a href="docs/ZERO_CONFIG_LAN.md">docs/ZERO_CONFIG_LAN.md</a>, which describes
+passcode pairing, discovery, the resolver pipeline, and storage.</p>
+<h2>Goal</h2>
+<p>Pairing should happen the way an address arrives from DHCP. A node starts and
+pairs with its owner&#39;s other nodes in the background, with no passcode, no
+command, and no transport coordinates typed by anyone. It keeps up as machines
+join, leave, and get reinstalled.</p>
+<h2>The idea</h2>
+<p>Passcode pairing proves one thing: the same person is at both machines,
+carrying a ten-digit secret between them. On a Tailscale network (a tailnet)
+that proof already exists in another form. WireGuard authenticates every packet
+to a node key, and the tailnet&#39;s coordination server binds each node key to an
+owner, which is either a user or a set of tags. tailscaled lets local processes
+ask who is on the other end of a tailnet connection (<code>whois</code>).</p>
+<p>Auto-pairing replaces the human-carried passcode with that attested identity
+and a local policy check. It then runs a certificate exchange that produces the
+same result passcode pairing produces today. Everything after pairing stays as
+it is, including mutual TLS 1.3, the pinned identities, and the resolver
+pipeline.</p>
+<h2>What stays the same</h2>
+<ul>
+<li>The ordinary-use rule in ZERO_CONFIG_LAN.md still holds. Transport
+coordinates, certificates, keys, and leases are internal protocol state,
+never ordinary user input.</li>
+<li>The pairing result does not change. Each side sends the public identity
+bundle passcode pairing already uses (<code>PairingPublicIdentityV1</code> in
+<code>pairing.rs</code>: node ID, server name, service port, V2 support, server CA,
+client-issuer CA, a CSR for a fresh per-peer client key, and receipt public
+key). Each destination issues the other a client certificate, and later
+traffic uses TLS 1.3 mutual X.509. The record pins the peer&#39;s node ID, server
+CA, server name, and receipt public key. These four are &quot;the pins&quot; below.</li>
+<li>Conflicting pins for a known node fail closed. The bounded exceptions are
+under &quot;Identity changes&quot;.</li>
+<li>Passcode pairing remains the path for peers outside the tailnet, peers owned
+by someone else, and hosts where tailscaled is not reachable. The auto-pair
+worker never connects to the passcode port 7340, so it cannot consume a
+passcode offer.</li>
+<li>Pairing still does not authorize placement. The Hosted V2 authorizer boundary
+in ZERO_CONFIG_LAN.md is unchanged. That also means a paired peer can submit
+work that this node runs, so every trust rule below decides who can run code
+on the node.</li>
+</ul>
+<h2>Prerequisite: a leaf allowlist</h2>
+<p>Today the server trusts the whole client-CA bundle. <code>o-node.rs</code> builds
+<code>client-ca-bundle.pem</code> from the pairing CA and the legacy LAN-open CA
+(<code>refresh_client_ca_bundle</code>), and the verifier in <code>tls.rs</code> accepts any leaf
+that chains to either one. That includes the shared client key that older
+<code>--lan-open</code> peers may still hold. Nothing a node does to one peer record can
+stop that peer&#39;s certificate from working, so suspension and revocation would
+only be advisory.</p>
+<p>Auto-pairing therefore ships only together with a leaf allowlist. The server
+keeps the existing chain check, then accepts the presented leaf only when its
+SHA-256 (the value <code>peer_principal_sha256</code> in <code>tls.rs</code> already computes) is one
+of these:</p>
+<ul>
+<li>the leaf this node issued to the peer of an active record, recorded when the
+record is committed (see &quot;The peer record&quot;);</li>
+<li>the shared LAN-open client leaf, the one the LAN-open bootstrap hands out,
+only while the node runs with <code>--lan-open</code>;</li>
+<li>a pairing-CA leaf issued before the allowlist epoch, until it expires.</li>
+</ul>
+<p>The allowlist epoch is created, and stored next to the pairing CA, the first
+time an allowlist-capable binary loads the node material.
+<code>ensure_lan_open_material</code> in <code>o-node.rs</code> does that for both <code>o node start</code> and
+<code>o node pair</code>, so the epoch exists before any <code>trust.json</code> can be written, even
+when an upgraded <code>o node pair</code> runs before the node restarts. If the epoch file
+is missing while any <code>trust.json</code> exists, the node refuses to create a new
+epoch and reports the error, because a fresh epoch would turn every later
+leaf, forgotten ones included, into a pre-epoch leaf.</p>
+<p>Leaves issued before the epoch were never hashed. They do carry a subject
+derived from both node IDs (see &quot;Open questions&quot;), but this design accepts them
+by their <code>notBefore</code> date until they expire (397 days at most), which keeps
+existing passcode pairs working without a re-pair. This node sets <code>notBefore</code>
+when it issues a leaf, so the rule depends on this node&#39;s clock. Every leaf
+issued after the epoch, by either pairing path, is recorded, so it works only
+while its record is active.</p>
+<p>Two compatibility effects follow. A node that relied on the shared LAN-open key
+without running <code>--lan-open</code> must run with <code>--lan-open</code> or re-pair. And
+forgetting a passcode record paired before the epoch does not revoke its leaf
+until that leaf expires, which matches today&#39;s behavior.</p>
+<h2>Trust source</h2>
+<p>A tailnet attestation is what tailscaled reports for a connection&#39;s remote
+address:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>stable node ID</td>
+<td>the tailnet&#39;s durable identifier for the machine</td>
+</tr>
+<tr>
+<td>node key</td>
+<td>the WireGuard public key the packets were authenticated to</td>
+</tr>
+<tr>
+<td>addresses</td>
+<td>the node&#39;s own tailnet addresses</td>
+</tr>
+<tr>
+<td>owner</td>
+<td>the numeric user ID and login of the owning user; a tagged node is owned by its tags instead</td>
+</tr>
+<tr>
+<td>sharer</td>
+<td>set when the node is shared in from another tailnet</td>
+</tr>
+<tr>
+<td>sharee flag</td>
+<td>set in <code>tailscale status --json</code> for a device of another tailnet that can reach this node because this node is shared out</td>
+</tr>
+<tr>
+<td>capabilities</td>
+<td>application capabilities the peer holds toward this node under tailnet policy</td>
+</tr>
+</tbody></table>
+<p>Exact field names depend on the installed Tailscale version, and the
+<code>tailscale status --json</code> format is documented as subject to change. Read the
+names from that version&#39;s <code>tailscale whois --json</code> and
+<code>tailscale status --json</code> output rather than copying them from this document.</p>
+<h3>Default policy</h3>
+<p>With no configuration, a peer is trusted when all of these hold:</p>
+<ol>
+<li><strong>Exact address.</strong> The connection&#39;s remote address is one of the addresses
+<code>whois</code> reports as the peer node&#39;s own. A range test against
+<code>100.64.0.0/10</code> and <code>fd7a:115c:a1e0::/48</code> is only a cheap first filter.
+Those ranges also contain Tailscale service addresses (<code>100.100.100.100</code>,
+<code>fd7a:115c:a1e0::53</code>), the 4via6 subnet-routing range
+(<code>fd7a:115c:a1e0:b1a::/64</code>), and addresses that other software and some
+internet providers use inside <code>100.64.0.0/10</code>.</li>
+<li><strong>Attested.</strong> <code>whois</code> succeeds for that address.</li>
+<li><strong>Same owner.</strong> The peer is owned by the same user as the local node,
+compared by the tailnet&#39;s numeric user ID, never by login name.</li>
+<li><strong>Untagged.</strong> The peer is not a tagged node. A tagged local node has no
+owning user, so under the default policy it trusts no peer.</li>
+<li><strong>Not shared.</strong> <code>whois</code> reports no sharer for the peer, and
+<code>tailscale status --json</code> does not mark it as a sharee node.</li>
+</ol>
+<h3>Options</h3>
+<p>Policy lives in <code>$XDG_CONFIG_HOME/ostadix/autopair.toml</code>, otherwise
+<code>~/.config/ostadix/autopair.toml</code>. Every key is optional. The values below are
+the defaults, except where a comment says &quot;example&quot;.</p>
+<pre><code class="language-toml">enabled = true                  # auto-pairing on; `o node autopair off` writes false
+allow_tags = []                 # example: [&quot;tag:example&quot;]
+allow_user_ids = []             # example: [123456789012345]
+trust_capability = false        # see below
+require_tailnet_lock = false    # see below
+replace = &quot;same-tailnet-node&quot;   # or &quot;never&quot;; see &quot;Identity changes&quot;
+blocked_nodes = []              # tailnet stable node IDs; managed by `o node autopair block`
+suspended_retention_days = 30
+</code></pre>
+<p>The whole rule, written out:</p>
+<pre><code class="language-text">trusted(peer) =
+      exact_address(peer) and attested(peer) and not_shared(peer)
+  and peer.stable_node_id not in blocked_nodes
+  and ( same_owner(peer)                                   # rules 3 and 4
+        or (peer is untagged and peer.user_id in allow_user_ids)
+        or (peer is tagged and peer.tags intersect allow_tags)
+        or (trust_capability and peer holds &quot;leeostadi.com/cap/ostadix-node&quot;) )
+  and (not require_tailnet_lock or tailnet lock is enabled locally)
+</code></pre>
+<p>Here <code>same_owner(peer)</code> means the local node and the peer are both untagged and
+have the same numeric user ID.</p>
+<ul>
+<li><code>allow_user_ids</code> takes numeric IDs because login names are display data.
+<code>o node autopair status</code> prints the local owner&#39;s ID and each peer&#39;s ID.</li>
+<li><code>trust_capability</code> is off by default. When on, a tailnet grant carrying the
+application capability <code>leeostadi.com/cap/ostadix-node</code> admits the peer in
+place of rules 3 and 4; rules 1, 2, and 5 still apply. Turning it on hands
+the decision of who can run code on this node to the tailnet policy file and
+everyone who can edit it, since policy can grant the capability to any node,
+tagged or owned by any user. Grants are one-way: <code>whois</code> shows what the peer
+holds toward this node, so mutual pairing needs the grant in both directions.</li>
+<li><code>require_tailnet_lock</code> makes auto-pairing run only while the local client
+reports Tailnet Lock enabled. Tailnet Lock means the coordination server
+cannot introduce an unsigned node key. It does not stop a compromised
+coordination server from changing the owner, tags, sharing, or capabilities
+it reports for a node whose key is already signed. Pre-signed auth keys
+(<code>tailscale lock sign &lt;auth-key&gt;</code>) also let a device join without a signing
+node taking part at join time.</li>
+</ul>
+<p>With no file present, the defaults apply and auto-pairing is on. On an install
+that already holds paired peers when this ships, the first <code>o node start</code> that
+runs the worker prints a one-line notice saying auto-pairing is on and how to
+turn it off.</p>
+<h2>Lifecycle</h2>
+<table>
+<thead>
+<tr>
+<th>DHCP</th>
+<th>Auto-pairing</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>discover</td>
+<td>follow the tailnet peer list for online peers that pass policy</td>
+</tr>
+<tr>
+<td>offer</td>
+<td>the peer&#39;s tailnet pairing listener answers with <code>server-hello</code>: its node ID, receipt key, and stable node ID</td>
+</tr>
+<tr>
+<td>request</td>
+<td>the initiator sends its identity bundle</td>
+</tr>
+<tr>
+<td>acknowledge</td>
+<td>each side verifies the other&#39;s transcript signature, then issues the other&#39;s client certificate</td>
+</tr>
+<tr>
+<td>lease renewal</td>
+<td>a <code>renew</code> exchange reissues client certificates before expiry while attestation still passes</td>
+</tr>
+<tr>
+<td>release</td>
+<td>a peer that leaves the tailnet or stops passing policy is suspended</td>
+</tr>
+</tbody></table>
+<h3>Background worker</h3>
+<p><code>o node start</code> runs an auto-pair worker inside the detached node whenever
+<code>enabled</code> is true.</p>
+<ul>
+<li>If tailscaled is not reachable, the worker waits and probes every 30 seconds,
+so a tailscaled that starts later turns auto-pairing on without a restart.
+<code>o node autopair status</code> says it is waiting.</li>
+<li>The worker reads the peer list, then follows tailnet changes through
+tailscaled&#39;s notification stream. Where that stream is unavailable it polls
+every 30 seconds. That 30 seconds is the discovery interval used below.</li>
+<li><strong>Who starts.</strong> A node starts an exchange with an online, policy-passing peer
+when it has no usable record for that peer&#39;s stable node ID, or when renewal
+is due. When both sides could start, the side with the lower stable node ID
+starts at once and the other waits a 60-second grace period first. A
+reinstalled node, which has lost its records, therefore always starts within
+that grace period, even when its peer still holds an active record.</li>
+<li><strong>One exchange per peer.</strong> Each node holds one lock per peer stable node ID,
+shared by both roles. If a node is initiating toward a peer and an inbound
+exchange from that same peer arrives, the exchange started by the lower
+stable node ID continues. The lower side refuses the inbound attempt with
+<code>busy</code>; the higher side abandons its own outbound attempt and serves the
+inbound one. The losing attempt is refused before any bundle is exchanged,
+so it leaves nothing behind.</li>
+<li><strong>Keys ready in advance.</strong> Each node keeps one per-peer client key
+generated in the background, so no exchange waits on RSA-3072 key generation
+inside a 10-second read timeout.</li>
+<li><strong>Backoff.</strong> Failures back off per peer, exponentially with jitter, capped at
+10 minutes. A peer&#39;s backoff resets only when that peer&#39;s own entry changes:
+its addresses, online state, owner, tags, or stable node ID. A peer with no
+listener on the tailnet pairing port is remembered as <code>no listener</code> and
+retried at the cap or when its entry changes, so a device that does not run
+Ostadix costs one connection attempt every 10 minutes.</li>
+<li>The worker only dials addresses that satisfy rule 1, and only on port 7341.</li>
+</ul>
+<h3>Tailnet pairing listener</h3>
+<ul>
+<li>One fixed port, 7341, bound only on the node&#39;s own tailnet addresses (IPv4
+and IPv6). It never binds the wildcard address and never falls back to 7340.
+The node service, bootstrap, and discovery ports are 7337 to 7339, and
+<code>o node pair</code> binds <code>0.0.0.0:7340</code> by default. On Linux, a listener holding a
+specific address on 7340 would make that wildcard bind fail with &quot;address in
+use&quot;.</li>
+<li>The listener rebinds when the node&#39;s tailnet addresses change.</li>
+<li>Before reading any frame, it calls <code>whois</code> on the remote address and applies
+policy, including <code>blocked_nodes</code>. A connection that fails is closed without a
+protocol response.</li>
+<li>It rate-limits each remote node and takes the per-peer lock before sending
+<code>server-hello</code>.</li>
+</ul>
+<h2>Protocol: <code>ostadix.tailnet-pairing/v1</code></h2>
+<p>Suite: <code>tailnet-whois+sha256+ed25519</code>.</p>
+<p>The channel is a TCP connection between two tailnet addresses. WireGuard
+already authenticates and encrypts it to the two node keys, so no
+passcode-derived key is needed. The protocol binds the exchange to both
+attested tailnet identities and to both Ostadix identities.</p>
+<p><strong>Framing</strong> follows passcode pairing: a 4-byte big-endian length, then one
+JSON object of at most <code>MAX_LAN_PAIRING_FRAME_BYTES</code> (512 KiB), tagged by a
+<code>message</code> field with kebab-case names, the way <code>PairingFrameV1</code> is tagged.
+<code>write_frame</code> and <code>read_frame</code> in <code>pairing.rs</code> accept only <code>PairingFrameV1</code>
+today, so they need to become generic over the frame type. Each read times out
+after 10 seconds. The whole exchange has a 60-second deadline, which is new
+code: <code>DEFAULT_LAN_PAIRING_TIMEOUT</code> is declared in <code>pairing.rs</code> but not used,
+and passcode pairing sets only per-read and per-write timeouts. Nonces are 32
+random bytes, hex-encoded.</p>
+<p>Either side may send <code>{&quot;message&quot;: &quot;abort&quot;, &quot;reason&quot;: &quot;...&quot;}</code> and close at any
+point before it commits. Reason codes: <code>busy</code>, <code>policy</code>, <code>attestation</code>,
+<code>stable-id-mismatch</code>, <code>own-identity</code>, <code>conflict</code>, <code>old-node-listed</code>,
+<code>known-passcode</code>, <code>bad-bundle</code>, <code>bad-signature</code>, <code>bad-certificate</code>,
+<code>timeout</code>. They appear in <code>o node autopair status</code>.</p>
+<h3>Frames</h3>
+<p>The values below are placeholders that show shape only.</p>
+<ol>
+<li><p><strong><code>server-hello</code></strong>, responder to initiator, sent as soon as the connection
+passes <code>whois</code> and policy. It tells the initiator who answered before any
+bundle is exchanged.</p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;server-hello&quot;,
+  &quot;schema&quot;: &quot;ostadix.tailnet-pairing/v1&quot;,
+  &quot;suite&quot;: &quot;tailnet-whois+sha256+ed25519&quot;,
+  &quot;responder_nonce&quot;: &quot;&lt;64 hex digits&gt;&quot;,
+  &quot;responder_node_id&quot;: &quot;&lt;responder Ostadix node ID&gt;&quot;,
+  &quot;responder_receipt_public_key&quot;: &quot;&lt;as in PairingPublicIdentityV1&gt;&quot;,
+  &quot;responder_tailnet_node&quot;: &quot;&lt;responder stable node ID&gt;&quot;,
+  &quot;initiator_tailnet_node&quot;: &quot;&lt;stable node ID the responder&#39;s whois returned&gt;&quot;,
+  &quot;record&quot;: &quot;none&quot;
+}
+</code></pre>
+<p><code>record</code> is <code>tailnet</code> when the responder holds a tailnet record for the
+initiator&#39;s stable node ID, otherwise <code>none</code>. The initiator checks that
+<code>initiator_tailnet_node</code> is its own stable node ID, that
+<code>responder_tailnet_node</code> matches its own <code>whois</code> of the address it dialed,
+and that the responder&#39;s node ID and receipt key are not its own. It then
+chooses <code>pair</code> or <code>renew</code> under &quot;Retries, renewal, and known peers&quot;.</p>
+</li>
+<li><p><strong><code>client-hello</code></strong>, initiator to responder.</p>
+<pre><code class="language-json">{
+  &quot;message&quot;: &quot;client-hello&quot;,
+  &quot;mode&quot;: &quot;pair&quot;,
+  &quot;initiator_nonce&quot;: &quot;&lt;64 hex digits&gt;&quot;,
+  &quot;initiator_tailnet_node&quot;: &quot;&lt;initiator stable node ID&gt;&quot;,
+  &quot;responder_tailnet_node&quot;: &quot;&lt;responder stable node ID as the initiator&#39;s whois returned&gt;&quot;,
+  &quot;bundle&quot;: { &quot;node_id&quot;: &quot;...&quot;, &quot;server_name&quot;: &quot;...&quot;, &quot;service_port&quot;: 7337,
+              &quot;supports_v2&quot;: true, &quot;server_ca_pem&quot;: &quot;...&quot;,
+              &quot;client_issuer_ca_pem&quot;: &quot;...&quot;, &quot;client_csr_pem&quot;: &quot;...&quot;,
+              &quot;node_receipt_public_key&quot;: &quot;...&quot; }
+}
+</code></pre>
+<p><code>mode</code> is <code>pair</code> or <code>renew</code>. The responder checks that
+<code>initiator_tailnet_node</code> matches its <code>whois</code> result, that
+<code>responder_tailnet_node</code> is its own, that the bundle passes
+<code>PairingPublicIdentityV1::validate</code>, and that the bundle&#39;s node ID, receipt
+key, server CA, and client-issuer CA each differ from its own. It then
+applies &quot;Identity changes&quot; and &quot;Retries, renewal, and known peers&quot;.</p>
+</li>
+<li><p><strong><code>server-bundle</code></strong>, responder to initiator: the responder&#39;s bundle and its
+signature over the transcript.</p>
+<pre><code class="language-json">{ &quot;message&quot;: &quot;server-bundle&quot;, &quot;bundle&quot;: { &quot;...&quot;: &quot;...&quot; }, &quot;signature&quot;: &quot;&lt;hex&gt;&quot; }
+</code></pre>
+<p>The initiator validates the bundle, checks that its node ID and receipt key
+equal those in <code>server-hello</code> and differ from its own, applies the same
+record rules, and verifies the signature with the bundle&#39;s receipt key. Only
+then does it issue a client certificate for the responder&#39;s CSR.</p>
+</li>
+<li><p><strong><code>client-finish</code></strong>, initiator to responder: the initiator&#39;s signature and
+the certificate it issued.</p>
+<pre><code class="language-json">{ &quot;message&quot;: &quot;client-finish&quot;, &quot;signature&quot;: &quot;&lt;hex&gt;&quot;, &quot;issued_certificate_pem&quot;: &quot;...&quot; }
+</code></pre>
+<p>The responder verifies the signature and checks that the certificate chains
+to the initiator&#39;s client-issuer CA and carries the public key of its own
+CSR. It then issues the initiator&#39;s certificate, commits (stores the record,
+the sidecar, and the issued leaf&#39;s hash), and only then sends:</p>
+</li>
+<li><p><strong><code>server-finish</code></strong>, responder to initiator.</p>
+<pre><code class="language-json">{ &quot;message&quot;: &quot;server-finish&quot;, &quot;issued_certificate_pem&quot;: &quot;...&quot; }
+</code></pre>
+<p>The initiator checks the certificate the same way and commits.</p>
+</li>
+</ol>
+<h3>Transcript and signatures</h3>
+<p>The transcript is the <code>serde_json</code> encoding of one struct with its fields in
+this order, the same way <code>canonical_transcript</code> builds the passcode transcript:</p>
+<pre><code class="language-text">schema, suite, mode, responder_nonce, initiator_nonce,
+initiator_tailnet_node, responder_tailnet_node,
+initiator_bundle, responder_bundle
+</code></pre>
+<p>Each side signs <code>signing_preimage(label, SHA-256(transcript))</code> with the
+receipt key it is asking the peer to pin. <code>signing_preimage</code> is defined in
+<code>crates/ostadix-api/src/canonical_cbor.rs</code> and is what
+<code>hosted_remote/v2/crypto.rs</code> uses for journal signatures. The labels differ by role and follow the repository&#39;s NUL-terminated
+style:</p>
+<ul>
+<li>responder: <code>OSTADIX/TAILNET-PAIRING/RESPONDER/V1\0</code></li>
+<li>initiator: <code>OSTADIX/TAILNET-PAIRING/INITIATOR/V1\0</code></li>
+</ul>
+<p>Separate role labels, together with the rule that the two bundles differ in
+node ID, receipt key, and both CAs, stop either side from passing the other&#39;s
+signature off as its own. The receipt key is the V2 journal key, which now
+signs in two protocols. The distinct domain labels keep a pairing signature
+from ever verifying as a journal entry, and the reverse.</p>
+<p>The exchange ID is the hex SHA-256 of the transcript. Both records store it, so
+a test can confirm that both sides hold certificates from the same exchange.</p>
+<h3>Commit rules</h3>
+<ul>
+<li>No certificate is issued before the issuing side has verified the other
+side&#39;s signature and finished its record checks.</li>
+<li>The responder commits after verifying <code>client-finish</code>, before sending
+<code>server-finish</code>. The initiator commits after receiving <code>server-finish</code>.</li>
+<li>A leaf enters the allowlist only when its record commits. A certificate
+issued in an exchange that later aborts was never recorded, and since it was
+issued after the allowlist epoch, it is refused.</li>
+<li>If <code>server-finish</code> is lost, the responder holds a record the initiator lacks.
+The initiator, lacking a record, starts again. The responder treats that as
+a retry with the same pins (next section) and replaces its record, which also
+drops the unused leaf from its allowlist.</li>
+</ul>
+<p>Private keys never cross the connection, exactly as in passcode pairing.</p>
+<h2>Retries, renewal, and known peers</h2>
+<p>A conflict means an existing record for the same Ostadix node ID or the same
+tailnet stable node ID whose pins differ from the presented bundle. Equal pins
+are not a conflict. The ordinary store path refuses any change to a record&#39;s
+address, certificate, or key, so the same-pins cases below go through
+<code>replace_paired_lan_peer</code>. That function runs <code>write_paired_lan_peer</code> in
+replace mode and compares no pins; it is the same call passcode <code>--replace</code>
+uses to change them. The caller must therefore confirm that all four pins are
+equal before calling it, except in the cases under &quot;Identity changes&quot;.</p>
+<ul>
+<li><strong>Tailnet record, same pins</strong> (a retry after a half-finished exchange, or a
+renewal): the exchange proceeds and commits through
+<code>replace_paired_lan_peer</code>.</li>
+<li><strong>Renewal.</strong> Client certificates are valid for 397 days. Within 30 days of
+expiry, the worker runs a <code>renew</code> exchange. <code>renew</code> requires the pins on both
+sides to equal the recorded pins, and it uses fresh per-peer client keys and
+CSRs. The allowlist keeps the previous leaf, meaning the leaf the peer last
+presented before the renewal, until the peer first presents the new one or
+until the previous one expires.</li>
+<li><strong>Retries of a pending pairing</strong> may reuse the same per-peer client key,
+which avoids generating a new RSA-3072 key on every attempt.</li>
+<li><strong>Passcode record, same pins</strong> (a passcode-paired peer that is also on the
+tailnet): nothing is issued and nothing is downgraded. Whichever side finds
+the record sends <code>abort</code> with reason <code>known-passcode</code>. Both sides show the
+peer as <code>known-passcode</code> and do not try again until that record changes. The
+record keeps <code>trust_source = passcode</code> and the passcode rules.</li>
+<li><strong>Conflicts</strong> abort with reason <code>conflict</code>. The worker records the conflict
+for that peer and does not retry until the peer&#39;s entry or the record
+changes, so a conflict never loops.</li>
+<li>Passcode records are never renewed or modified by this protocol. A passcode
+pair that lost state on one side is repaired with passcode pairing, using
+<code>--replace</code> on both sides as ZERO_CONFIG_LAN.md describes. To move a passcode
+pair to tailnet trust instead, forget it on both sides with
+<code>o node autopair forget</code>.</li>
+</ul>
+<h2>The peer record</h2>
+<p>Today each paired peer is a directory under <code>$XDG_CONFIG_HOME/ostadix/peers</code>,
+otherwise <code>~/.config/ostadix/peers</code>, holding <code>peer.json</code> (<code>StoredLanPeerV1</code>),
+<code>ca.pem</code>, <code>client-cert.pem</code> (the certificate issued to this node),
+<code>client-key.pem</code>, and <code>node-signing-public.v2</code>. The leaf this node issued to
+the peer is not stored.</p>
+<p><code>peer.json</code> cannot gain fields. <code>StoredLanPeerV1</code> rejects unknown fields, and
+<code>list_stored_lan_peers</code> fails the whole listing when one record does not load,
+so a new field would break every older reader after a rollback. The new state
+goes in a sidecar file, <code>trust.json</code>, in the same directory. Older readers open
+only the files they name, so they ignore it.</p>
+<p>Replacing a record must not lose the sidecar. <code>install_paired_replacement</code>
+moves the old peer directory aside, swaps in a staged directory, and deletes
+the old one, and <code>write_paired_peer_directory</code>, which fills the staged
+directory, writes only the five record files today. <code>trust.json</code> is therefore
+written into the staged directory too, so it is swapped in together with
+<code>peer.json</code> and no crash can leave a record without it. An older binary that
+runs <code>--replace</code> after a rollback still writes only the five files. That record
+then reads as a passcode record, and because its new leaf was issued after the
+epoch but never recorded, the allowlist refuses the leaf once the newer binary
+returns. Such a pair needs one passcode re-pair after rolling forward.</p>
+<pre><code class="language-json">{
+  &quot;schema&quot;: &quot;ostadix.lan-peer-trust/v1&quot;,
+  &quot;trust_source&quot;: &quot;tailnet&quot;,
+  &quot;state&quot;: &quot;active&quot;,
+  &quot;state_reason&quot;: null,
+  &quot;exchange_id&quot;: &quot;&lt;64 hex digits&gt;&quot;,
+  &quot;issued_leaf_sha256&quot;: [&quot;&lt;64 hex digits&gt;&quot;],
+  &quot;tailnet_stable_node_id&quot;: &quot;&lt;stable node ID&gt;&quot;,
+  &quot;tailnet_user_id&quot;: 123456789012345,
+  &quot;tailnet_node_name&quot;: &quot;&lt;tailnet machine name&gt;&quot;,
+  &quot;committed_at&quot;: &quot;2026-01-01T00:00:00Z&quot;,
+  &quot;attested_at&quot;: &quot;2026-01-01T00:00:00Z&quot;
+}
+</code></pre>
+<ul>
+<li><code>trust_source</code> is <code>passcode</code> or <code>tailnet</code>. It records how the pairing was
+authenticated. <code>security_mode</code> in <code>peer.json</code> keeps describing the transport.
+Tailnet records use <code>paired-public-key</code>, the same value passcode records use,
+because the transport result is identical.</li>
+<li><code>state</code> is <code>active</code>, <code>suspended</code>, or <code>unattested</code>, with a reason.</li>
+<li><code>issued_leaf_sha256</code> holds the current leaf and, during a renewal, the
+previous one.</li>
+<li><code>committed_at</code> is set once, when the record commits, and never changes.
+<code>attested_at</code> is the time of the last successful attestation and is
+refreshed by the sweep.</li>
+<li>Passcode pairing writes the sidecar too, from the time this ships, so its
+leaves are allowlisted exactly. A record without a sidecar is a passcode
+record from before the epoch, a legacy LAN-open record, or a record an older
+binary rewrote.</li>
+</ul>
+<p>Events such as replacements, moves, suspensions, and conflicts are appended to
+<code>$XDG_STATE_HOME/ostadix/autopair/events.jsonl</code>, otherwise
+<code>~/.local/state/ostadix/autopair/events.jsonl</code>. The worker also writes its
+current view to <code>status.json</code> in the same directory.</p>
+<p><code>o node list</code> shows each peer&#39;s node ID, trust source, and state, plus the
+tailnet machine name and stable node ID for tailnet records.</p>
+<h2>Staying correct over time</h2>
+<ul>
+<li><strong>Tailnet records are usable only over the tailnet.</strong> For them the resolver
+offers only the peer&#39;s own tailnet addresses and ignores UDP discovery
+results. An inbound connection presenting a tailnet record&#39;s leaf must come
+from one of that peer&#39;s own tailnet addresses, or it is refused. Every use of
+a tailnet record therefore passes through <code>whois</code>.</li>
+<li><strong>Every inbound connection</strong> presenting a tailnet record&#39;s leaf must <code>whois</code>
+to the recorded stable node ID, and the peer must still pass policy. A
+definite mismatch (a different node, owner, tags, or sharing) is refused and
+suspends the record. A <code>whois</code> error or timeout is refused without
+suspending.</li>
+<li><strong>tailscaled unreachable.</strong> Tailnet records become <code>unattested</code>: refused
+inbound and skipped outbound, but not suspended. They return to <code>active</code> when
+attestation works again. Since these records only use tailnet paths, nothing
+that worked is lost.</li>
+<li><strong>A sweep</strong> runs every 10 minutes and whenever a peer&#39;s entry changes. It
+suspends records whose tailnet node is gone, changed owner, became tagged or
+shared, no longer passes policy, or is blocked. It reactivates them when
+attestation passes again. A record whose tailnet node has been absent for
+<code>suspended_retention_days</code> is deleted, which also cleans up after ephemeral
+nodes.</li>
+<li><strong>Records that are not active are skipped everywhere a stored peer is
+chosen:</strong> the <code>octl</code> resolver (<code>choose_stored_peer</code> and its callers) and the
+project mesh scheduler (where <code>project_mesh.rs</code> lists stored peers). The leaf
+allowlist refuses their certificates inbound.</li>
+</ul>
+<h2>Identity changes</h2>
+<p>The store keeps one directory per Ostadix node ID, and each tailnet record is
+bound to one tailnet stable node ID. An exchange can disagree with the store in
+two ways.</p>
+<p><strong>Same tailnet stable node ID, different pins</strong> (a reinstalled machine, which
+usually also has a new node ID). When the existing record for that stable node
+ID came from <code>tailnet</code>, the new identity replaces it automatically if all of
+these hold:</p>
+<ul>
+<li><code>replace</code> is not <code>&quot;never&quot;</code>;</li>
+<li>the exchange verified, so the new identity proved its receipt key;</li>
+<li>the old identity no longer answers. Before replacing, the node connects to
+the peer&#39;s tailnet address on the recorded service port. If the server there
+presents a certificate that verifies against the old pinned server CA and
+server name, the old identity is still alive on that machine, so the
+replacement is refused and reported.</li>
+</ul>
+<p>The new record is written first and the old directory is removed after it. A
+sweep that finds two records bound to one stable node ID keeps the one with
+the later <code>committed_at</code> and removes the other, which covers a crash in
+between.
+Every automatic replacement is logged with the old and new pins and shown in
+<code>o node autopair status</code>.</p>
+<p><strong>Same Ostadix node ID, different tailnet stable node ID:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Pins compared with the record</th>
+<th>Old tailnet node</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>equal</td>
+<td>still in the peer list</td>
+<td>refused with <code>old-node-listed</code>; the record stays as it is, and status says the old device has to be removed from the tailnet first</td>
+</tr>
+<tr>
+<td>equal</td>
+<td>no longer listed</td>
+<td>the record moves to the new stable node ID (a re-registered machine that kept its Ostadix state)</td>
+</tr>
+<tr>
+<td>different</td>
+<td>either</td>
+<td>abort with <code>conflict</code>; the existing record is suspended with reason <code>node-id-claimed</code>, and status names both tailnet nodes until a person runs <code>forget</code> or <code>block</code></td>
+</tr>
+</tbody></table>
+<p>An equal-pins move requires the exchange to prove possession of the
+already-pinned receipt key, which the transcript signature does, and the new
+node to pass policy.</p>
+<p><strong>Everything else:</strong> a new stable node ID with a node ID that has no record is
+a new node and pairs as new. A record whose tailnet node has disappeared stays
+suspended until retention deletes it or <code>o node autopair forget</code> removes it.
+Any other conflict, such as a passcode record with different pins, fails closed
+as it does today, and passcode pairing with <code>--replace</code> on both sides remains
+the override.</p>
+<p>Ostadix node IDs are chosen by the nodes themselves
+(<code>ostadix-&lt;host&gt;-&lt;random&gt;</code>), so a trusted peer could claim another node&#39;s ID
+first. The table turns that into a reported conflict rather than a silent
+swap. A trusted peer can use the same rule to suspend another node&#39;s record,
+which is a denial of service by a node that could already run code here; the
+alternative, routing work to whichever identity paired first, is worse. Two
+more rules keep a claimed ID from redirecting work:</p>
+<ul>
+<li>Auto-pairing never writes the preferred node. Passcode pairing calls
+<code>remember_preferred_pair</code> today; background pairings must not, or every one
+of them would move the preference.</li>
+<li>With more than one usable paired peer and no saved preference, any command
+that has to pick a node without <code>--node</code> stops and lists the candidates,
+instead of taking the first node ID in sort order as <code>choose_stored_peer</code>
+does today.</li>
+</ul>
+<h2>Commands</h2>
+<p><code>o node autopair</code> is handled by <code>o-node</code>. It is added to the <code>o-node</code> list in
+<code>src/bin/o-cli/native_dispatch.rs</code> (otherwise it would fall through to <code>octl</code>)
+and to the help text in <code>src/bin/o-cli.rs</code>. The detached node has no control
+socket, so the subcommands reach it through files and signals:</p>
+<ul>
+<li><code>on</code> and <code>off</code> write <code>enabled</code> in <code>autopair.toml</code>, then send <code>SIGHUP</code> to the
+running node, which reloads <code>autopair.toml</code>.</li>
+<li><code>now</code> sends <code>SIGUSR1</code>, which runs one discovery pass.</li>
+<li><code>status</code> reads <code>status.json</code> and the event log.</li>
+<li><code>forget NODE_ID</code> deletes the record and its allowlist entries. If the peer
+still passes policy, the worker pairs it again from scratch.</li>
+<li><code>block NODE_ID</code> forgets the record and adds the peer&#39;s stable node ID to
+<code>blocked_nodes</code>. <code>unblock NODE_ID</code> removes it.</li>
+</ul>
+<p>The node handles only <code>SIGINT</code> and <code>SIGTERM</code> today, so <code>SIGHUP</code> and <code>SIGUSR1</code>
+are new. Where signals are unavailable, changes apply at <code>o node restart</code>.</p>
+<pre><code class="language-bash">o node start                    # unchanged; also runs the auto-pair worker
+o node list                     # adds trust source, state, tailnet name, and stable node ID
+o node autopair status          # tailscaled reachability, policy in force, per-peer state, event log
+o node autopair off             # stop auto-pairing on this node; existing records stay
+o node autopair on
+o node autopair now             # run one discovery pass now
+o node autopair forget NODE_ID  # remove the record; re-pairs if the peer still passes policy
+o node autopair block NODE_ID   # remove the record and never auto-pair that tailnet node again
+o node autopair unblock NODE_ID
+</code></pre>
+<p>Example with two nodes owned by the same tailnet user:</p>
+<pre><code class="language-bash"># on node A and on node B
+o node start
+
+# on either node, within 90 seconds
+o node list
+o node run --node NODE_ID examples/hello.O
+</code></pre>
+<p>Example <code>o node autopair status</code> output, showing shape only:</p>
+<pre><code class="language-text">tailscaled      reachable
+policy          default (same owner, untagged, not shared)
+tailnet lock    not required
+local owner     user 123456789012345
+
+peer            node id          trust     state
+node-b          &lt;node ID&gt;        tailnet   active
+node-c          -                -         no listener, next try in 10m
+node-d          -                -         refused: policy (different owner)
+</code></pre>
+<h2>Failure behavior</h2>
+<p>Auto-pairing fails closed and never blocks the passcode path.</p>
+<ul>
+<li><strong>tailscaled absent or unreachable:</strong> the worker waits and probes every 30
+seconds, tailnet records are <code>unattested</code>, and status says why.</li>
+<li><strong><code>whois</code> error or timeout:</strong> the connection is refused, nothing is
+suspended, and the worker retries with backoff.</li>
+<li><strong>Policy mismatch:</strong> no pairing; the reason is recorded for that peer.</li>
+<li><strong>Remote address that is not the peer&#39;s own tailnet address:</strong> refused
+before any frame is read.</li>
+<li><strong>Port 7341 unavailable:</strong> status reports it, and passcode pairing is
+unaffected.</li>
+<li><strong>Userspace-networking tailscaled:</strong> the node sees connections from a local
+proxy instead of the peer&#39;s tailnet address. This is unsupported in v1 and
+reported as such.</li>
+</ul>
+<h2>Trust assumptions</h2>
+<ul>
+<li><strong>The coordination server</strong> is trusted to bind node keys to owners, tags,
+sharing, and capabilities. <code>require_tailnet_lock</code> removes its ability to add
+an unsigned node key, and nothing more.</li>
+<li><strong>Trusted means able to run code.</strong> Pairing does not restrict placement, so a
+trusted peer can run work on the node. The policy decides who can do that.</li>
+<li><strong>Who can make a node trusted:</strong> anyone who can add a device under the
+owner&#39;s login, which includes whoever controls that login&#39;s identity
+provider; with <code>allow_tags</code>, anyone who can apply those tags; with
+<code>trust_capability</code>, anyone who can edit the tailnet policy file.</li>
+<li><strong>Any process on a trusted tailnet node</strong> can run this protocol and present
+any Ostadix identity, not only the Ostadix node on that machine. Turning
+auto-pairing off on that machine does not change this. The protection has to
+be set on the other nodes: tag or block the machine (tagged nodes are not
+trusted by default), and set <code>replace = &quot;never&quot;</code> where automatic replacement
+is unwanted. The liveness check under &quot;Identity changes&quot; stops a replacement
+only while the real node is running.</li>
+</ul>
+<h2>Mapping onto the code</h2>
+<ul>
+<li><code>crates/ostadix-api/src/hosted_remote/pairing.rs</code>: <code>accept_pairing_once</code> and
+<code>join_pairing_once</code> combine SPAKE2 authentication with the bundle, CSR, and
+certificate exchange. Factor the exchange out, so passcode SPAKE2 and tailnet
+attestation become two authenticators in front of one exchange. Reuse
+<code>PairingPublicIdentityV1</code>, the framing (with <code>write_frame</code> and <code>read_frame</code>
+made generic over the frame type), and the transcript approach.</li>
+<li>New <code>crates/ostadix-api/src/hosted_remote/tailnet.rs</code>, registered in
+<code>hosted_remote/mod.rs</code>: the tailscaled client (status, <code>whois</code>, notification
+stream), policy evaluation, the attestation type, the frames, the transcript,
+the role labels, and <code>DEFAULT_TAILNET_PAIRING_PORT = 7341</code>. It uses the local
+API socket where one exists and the <code>tailscale</code> CLI otherwise.</li>
+<li><code>crates/ostadix-api/src/hosted_remote/lan.rs</code>: the <code>trust.json</code> sidecar,
+written by <code>write_paired_peer_directory</code> into the staged directory so that
+<code>install_paired_replacement</code> swaps it with the record; the tailnet peer list
+as a discovery source for tailnet records only; same-pins updates through
+<code>replace_paired_lan_peer</code> after the caller has compared the pins; and
+skipping records that are not active.</li>
+<li><code>crates/ostadix-api/src/hosted_remote/tls.rs</code>: in
+<code>build_server_config_for_alpns</code>, wrap the existing <code>WebPkiClientVerifier</code>
+with the allowlist check.</li>
+<li><code>crates/ostadix-api/src/hosted_remote/node.rs</code>: on the accept path, the
+per-connection <code>whois</code> check for tailnet records.</li>
+<li><code>src/bin/o-node.rs</code>: the worker, the listener, the <code>SIGHUP</code> and <code>SIGUSR1</code>
+handling, the <code>autopair</code> subcommands, the allowlist epoch, and passcode
+pairing writing the sidecar from <code>verify_and_store_pairing</code>.</li>
+<li><code>src/bin/octl.rs</code>: skip records that are not active, require <code>--node</code> when
+the choice is ambiguous and nothing is preferred, and add the new <code>node list</code>
+columns.</li>
+<li><code>crates/ostadix-api/src/hosted_remote/project_mesh.rs</code>: skip records that are
+not active.</li>
+<li><code>src/bin/o-cli/native_dispatch.rs</code> and <code>src/bin/o-cli.rs</code>: route <code>autopair</code>
+to <code>o-node</code>.</li>
+<li><code>src/command_catalog.rs</code>: list <code>node autopair</code> with the other <code>o-node</code> node
+lifecycle and saved-state commands.</li>
+</ul>
+<h2>Documents this changes</h2>
+<p>Once implemented, these statements in docs/ZERO_CONFIG_LAN.md stop being true.
+Line numbers are at <code>e6bfcc5</code>. Update them in the same change.</p>
+<ul>
+<li>Lines 95 to 97: with several paired nodes and no preference, Ostadix
+&quot;chooses a stable, deterministic first node&quot;. It now stops and lists the
+candidates.</li>
+<li>Lines 130 to 133: the pinned identity coordinates &quot;are immutable&quot;, and
+conflicting material &quot;fails closed instead of silently replacing the pair&quot;.
+Tailnet records can now be replaced or moved under the bounded rules in
+&quot;Identity changes&quot;.</li>
+<li>Lines 135 to 137: renewal, or recovery when state persisted on one machine,
+&quot;requires a fresh offer with explicit replacement enabled on both sides&quot;.
+Tailnet records now renew and recover automatically.</li>
+<li>Lines 149 to 157: the resolver pipeline uses UDP discovery and the
+remembered last endpoint, and selects &quot;the requested, remembered, or
+deterministic&quot; node. For tailnet records it now uses only the peer&#39;s tailnet
+addresses, it skips records that are not active, and it never picks a
+deterministic first node.</li>
+<li>Lines 196 to 199: spoofed advertisements &quot;cannot replace the stored identity
+pins&quot;. Tailnet records can now be replaced automatically under the bounded
+rules in &quot;Identity changes&quot;.</li>
+<li>Lines 211 to 215: &quot;There is no leaf allowlist, unpair operation, or
+revocation mechanism&quot;. The allowlist, <code>forget</code>, <code>block</code>, and suspension now
+exist, with the pre-epoch exception.</li>
+<li>Lines 220 to 222: pairing &quot;does not create a persistent background
+connection, replicated membership service&quot;. The auto-pair worker now runs in
+the background, although it still opens connections only to pair.</li>
+<li>Lines 296 to 297: &quot;<code>o node pair</code> is intentionally foreground and temporary&quot;.
+Pairing now also happens in the background.</li>
+</ul>
+<h2>Acceptance</h2>
+<p>Positive:</p>
+<ul>
+<li>Two nodes with the same owner, each started with <code>o node start</code> and nothing
+else, list each other as paired with trust source <code>tailnet</code> within 90 seconds
+(one discovery interval plus the grace period), and both records carry the
+same exchange ID.</li>
+<li>Renewal keeps all four pins and swaps the leaves. The previous leaf is
+refused once the peer has presented the new one.</li>
+<li>A reinstalled node with the same tailnet stable node ID replaces its old
+record automatically, and the replacement appears in the event log.</li>
+<li>A re-registered node that kept its Ostadix state moves its record once the
+old device is removed from the tailnet.</li>
+<li>A tailscaled started after <code>o node start</code> turns auto-pairing on without a
+restart.</li>
+<li>Passcode pairs made before the upgrade keep working.</li>
+</ul>
+<p>Negative controls, each retaining its exact refusal reason:</p>
+<ul>
+<li>A peer with a different owner, including one that shares only a login name.</li>
+<li>A node shared in from another tailnet; a sharee node.</li>
+<li>A tagged peer not in <code>allow_tags</code>; any peer of a tagged local node under the
+default policy.</li>
+<li>A peer holding the capability while <code>trust_capability</code> is off; a capability
+granted in one direction only.</li>
+<li><code>whois</code> unavailable: refused, not suspended.</li>
+<li>A remote address that is not the peer&#39;s own tailnet address: a subnet-routed
+address including 4via6, a Tailscale service address, a LAN address.</li>
+<li>A claimed stable node ID that disagrees with <code>whois</code>.</li>
+<li>A replayed <code>server-hello</code> or <code>client-hello</code> on a new connection; a responder
+or initiator that returns the other side&#39;s own signature; a bundle equal to
+the receiver&#39;s own.</li>
+<li>Simultaneous initiation from both sides: exactly one exchange completes, and
+both records carry its exchange ID.</li>
+<li>A passcode-paired peer with the same pins: <code>known-passcode</code>, nothing issued,
+no retry loop.</li>
+<li>A passcode-paired record with different pins: fails closed, no retry loop.</li>
+<li>A second tailnet node presenting an existing Ostadix node ID with equal pins
+while the old device is still listed: <code>old-node-listed</code>, record unchanged.</li>
+<li>A second tailnet node presenting an existing Ostadix node ID with different
+pins: <code>conflict</code>, and the existing record is suspended as <code>node-id-claimed</code>.</li>
+<li>A reinstall replacement while the old identity still answers: refused.</li>
+<li>A same-pins retry, a renewal, and an automatic replacement each leave the
+record with its <code>trust.json</code>.</li>
+<li>A node removed from the tailnet: suspended, refused inbound, and skipped by
+the resolver and the mesh scheduler.</li>
+<li>A tailnet record used over the LAN: refused.</li>
+<li>A certificate from an aborted exchange: refused.</li>
+<li>A certificate of a suspended or forgotten peer: refused by the allowlist.</li>
+<li>The shared LAN-open leaf without <code>--lan-open</code>: refused.</li>
+<li>A passcode offer left open while the worker runs: never consumed.</li>
+<li>A command that has to pick a node without <code>--node</code>, with two usable peers
+and no preference: stops and lists the candidates.</li>
+</ul>
+<h2>Open questions</h2>
+<ul>
+<li>Tailscale&#39;s phone and tablet clients appear not to expose tailscaled&#39;s local
+API to other apps (only a forum thread says so). Nodes on those devices keep
+passcode pairing.</li>
+<li>Userspace-networking tailscaled could be supported later. It needs <code>whois</code>
+called with the full address and port, a listener on localhost, and outbound
+connections through tailscaled&#39;s SOCKS5 or HTTP proxy.</li>
+<li>Should installs that already hold paired peers get auto-pairing on with a
+notice, as written here, or stay off until <code>o node autopair on</code>?</li>
+<li>Should <code>require_tailnet_lock</code> default on when the tailnet already uses
+Tailnet Lock?</li>
+<li>The capability name <code>leeostadi.com/cap/ostadix-node</code> should be settled before
+v1, since it ends up in users&#39; policy files.</li>
+<li>Leaves issued before the allowlist epoch can be matched to records after
+all. Passcode pairing sets the CSR subject to <code>CN=ostadix-pair-</code> plus the hex
+of the first 12 bytes of a SHA-256 digest of the two node IDs (<code>o-node.rs</code>,
+near line 1120), and the issued leaf copies it. Accepting a pre-epoch leaf
+only while the record its subject names is active would let <code>forget</code> revoke
+those pairs too. The subject comes from the requester&#39;s CSR, so this needs a
+look at how the issuer checks it. Rotating the pairing CA is the blunter
+alternative.</li>
+<li>Headscale and other compatible control servers should work unchanged, since
+attestation is read from the local client. This needs one test.</li>
+</ul>

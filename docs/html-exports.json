@@ -16,6 +16,7 @@
     "README.md",
     "SECURITY.md",
     "SPEC.md",
+    "TAILNET_AUTOPAIR.md",
     "apps/android-terminal/README.md",
     "audits/HISTORICAL_LAYOUT.md",
     "benchmarks/cpu_runtime/README.md",
