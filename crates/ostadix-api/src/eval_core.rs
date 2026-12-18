@@ -11,9 +11,9 @@ use std::time::Instant;
 
 use anyhow::{bail, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use num_traits::ToPrimitive;
+use num_traits::{FromPrimitive, ToPrimitive};
 
-use crate::backend_catalog::{BackendInterface, SpliceRenderer};
+use crate::backend_catalog::{BackendInterface, IntegerExactness, SpliceRenderer};
 use crate::capability::BackendSandboxPolicy;
 use crate::evidence::AdmittedExecution;
 use crate::execution_contract::Policy;
@@ -54,6 +54,258 @@ pub struct SourceRenderingObservationV1 {
     pub rendered_fragment_sha256: String,
     /// Absent if preparation failed before the receiver buffer was complete.
     pub final_body_sha256: Option<String>,
+    /// Integers in this literal that its receiver cannot hold exactly. This
+    /// is diagnostic state for the caller and is never serialized, so the
+    /// versioned record is unchanged.
+    #[serde(skip)]
+    pub numeric_hazards: NumericCrossingHazards,
+}
+
+/// One integer in a rendered value that its receiver cannot hold exactly.
+///
+/// This is a known-value observation at the moment of rendering: the catalog
+/// states which integers the receiver preserves, and the literal carries this
+/// one. It is not a claim about what the guest computed afterwards.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NumericCrossingHazard {
+    /// Position inside the rendered value: `$`, `$[1]`, `$.key`.
+    pub path: String,
+    /// The integer as O holds it.
+    pub integer: String,
+    /// The receiver's exact interval, as the catalog declares it.
+    pub exact_range: String,
+    /// What a binary64 receiver holds instead, when the catalog interval is
+    /// binary64's own and the result is finite.
+    pub binary64_value: Option<String>,
+}
+
+/// The hazards of one rendering. `first` is bounded so an array of a million
+/// large integers yields one notice; `total` still counts them all.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NumericCrossingHazards {
+    pub first: Vec<NumericCrossingHazard>,
+    pub total: usize,
+}
+
+impl NumericCrossingHazards {
+    pub const KEPT: usize = 4;
+
+    pub fn is_empty(&self) -> bool {
+        self.total == 0
+    }
+}
+
+/// Find the integers a value hole turns into numeric literals that the
+/// receiver's declared integer capability does not cover.
+///
+/// Only two renderers are considered, because only for them is the literal
+/// position established: the JavaScript renderer writes bare decimal
+/// literals at every depth of a list, map, object, sequence or set, and the
+/// SQL renderer writes one for a top-level number. Every other renderer
+/// reports nothing here, which is silence about the question and not a
+/// finding of exactness.
+pub fn numeric_crossing_hazards(
+    language: &str,
+    renderer: SpliceRenderer,
+    value: &OValue,
+) -> NumericCrossingHazards {
+    let mut found = NumericCrossingHazards::default();
+    let recursive = match renderer {
+        SpliceRenderer::JavaScript => true,
+        SpliceRenderer::Sql => false,
+        _ => return found,
+    };
+    let exactness = crate::backend_catalog::BackendRegistry::global()
+        .value_capabilities_for(language)
+        .integer_exactness;
+    // Almost every value crosses exactly. Decide that without building a
+    // path, sorting a map or allocating, and walk in detail only otherwise.
+    if !any_integer_may_be_excluded(value, &exactness, recursive) {
+        return found;
+    }
+    let mut path = String::from("$");
+    collect_numeric_hazards(value, &exactness, recursive, &mut path, &mut found);
+    found
+}
+
+/// Whether the renderer would write any integer that might fall outside the
+/// receiver's interval. It may say yes for an integer on the edge that the
+/// exact check then clears; it never says no for one that is excluded.
+fn any_integer_may_be_excluded(
+    value: &OValue,
+    exactness: &IntegerExactness,
+    recursive: bool,
+) -> bool {
+    match value {
+        OValue::Number {
+            v: ONumber::Int { v },
+        } => integer_may_be_excluded(v, exactness),
+        OValue::List { v } if recursive => v
+            .iter()
+            .any(|item| any_integer_may_be_excluded(item, exactness, true)),
+        OValue::Seq { items, .. } | OValue::Set { items, .. } if recursive => items
+            .iter()
+            .any(|item| any_integer_may_be_excluded(item, exactness, true)),
+        OValue::Map { v } if recursive => v
+            .values()
+            .any(|item| any_integer_may_be_excluded(item, exactness, true)),
+        OValue::Object { fields } if recursive => fields
+            .iter()
+            .any(|(_, item)| any_integer_may_be_excluded(item, exactness, true)),
+        _ => false,
+    }
+}
+
+/// An integer of at most `bits` magnitude bits is below 2^bits in absolute
+/// value, so it lies inside both the ±2^bits interval and the two's-complement
+/// interval of that width. Only a wider integer needs the exact comparison.
+fn integer_may_be_excluded(integer: &num_bigint::BigInt, exactness: &IntegerExactness) -> bool {
+    match exactness {
+        IntegerExactness::Unknown | IntegerExactness::Arbitrary => false,
+        IntegerExactness::ExactMagnitudeBits(bits) | IntegerExactness::TwosComplementBits(bits) => {
+            integer.bits() > u64::from(*bits)
+        }
+        IntegerExactness::ExactRange { .. } => exactness.excludes(integer) == Some(true),
+    }
+}
+
+fn collect_numeric_hazards(
+    value: &OValue,
+    exactness: &IntegerExactness,
+    recursive: bool,
+    path: &mut String,
+    found: &mut NumericCrossingHazards,
+) {
+    match value {
+        OValue::Number {
+            v: ONumber::Int { v },
+        } => {
+            if let Some(hazard) = integer_hazard(v, exactness, path) {
+                found.total += 1;
+                if found.first.len() < NumericCrossingHazards::KEPT {
+                    found.first.push(hazard);
+                }
+            }
+        }
+        OValue::List { v } if recursive => {
+            for (index, item) in v.iter().enumerate() {
+                descend_numeric_hazards(item, &format!("[{index}]"), exactness, path, found);
+            }
+        }
+        OValue::Seq { items, .. } | OValue::Set { items, .. } if recursive => {
+            for (index, item) in items.iter().enumerate() {
+                descend_numeric_hazards(item, &format!("[{index}]"), exactness, path, found);
+            }
+        }
+        OValue::Map { v } if recursive => {
+            for (key, item) in sorted_map_entries(v) {
+                descend_numeric_hazards(item, &format!(".{key}"), exactness, path, found);
+            }
+        }
+        OValue::Object { fields } if recursive => {
+            for (key, item) in fields.iter() {
+                descend_numeric_hazards(item, &format!(".{key}"), exactness, path, found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Visit one member of a container the renderer walks. Only the recursive
+/// renderer reaches this, so the walk below it stays recursive.
+fn descend_numeric_hazards(
+    child: &OValue,
+    step: &str,
+    exactness: &IntegerExactness,
+    path: &mut String,
+    found: &mut NumericCrossingHazards,
+) {
+    let parent = path.len();
+    path.push_str(step);
+    collect_numeric_hazards(child, exactness, true, path, found);
+    path.truncate(parent);
+}
+
+fn integer_hazard(
+    integer: &num_bigint::BigInt,
+    exactness: &IntegerExactness,
+    path: &str,
+) -> Option<NumericCrossingHazard> {
+    if exactness.excludes(integer) != Some(true) {
+        return None;
+    }
+    let (exact_range, binary64_value) = match exactness {
+        // An interval of exactly ±2^53 is binary64's own. Such a receiver
+        // reads a decimal literal to the nearest representable value, so the
+        // result is known here. An integer beyond the interval that binary64
+        // still represents exactly loses nothing at this boundary.
+        IntegerExactness::ExactMagnitudeBits(53) => {
+            let nearest = integer.to_f64().filter(|nearest| nearest.is_finite());
+            let held = nearest.and_then(num_bigint::BigInt::from_f64);
+            if held.as_ref() == Some(integer) {
+                return None;
+            }
+            (
+                "[-2^53, 2^53]".to_owned(),
+                held.map(|held| held.to_string()),
+            )
+        }
+        IntegerExactness::ExactMagnitudeBits(bits) => (format!("[-2^{bits}, 2^{bits}]"), None),
+        IntegerExactness::TwosComplementBits(bits) => (format!("[-2^{bits}, 2^{bits} - 1]"), None),
+        IntegerExactness::ExactRange { min, max } => (format!("[{min}, {max}]"), None),
+        IntegerExactness::Unknown | IntegerExactness::Arbitrary => return None,
+    };
+    Some(NumericCrossingHazard {
+        path: path.to_owned(),
+        integer: integer.to_string(),
+        exact_range,
+        binary64_value,
+    })
+}
+
+/// Render one stderr notice per rendering that carried a hazard. `subject`
+/// names the spliced value of a plan node (`$name`) when the caller can.
+pub fn lossy_crossing_notices(
+    trace: &ExecutionTrace,
+    subject: impl Fn(usize) -> Option<String>,
+) -> Vec<String> {
+    let mut notices: Vec<String> = trace
+        .source_renderings
+        .iter()
+        .filter(|rendering| !rendering.numeric_hazards.is_empty())
+        .map(|rendering| {
+            let hazards = &rendering.numeric_hazards;
+            let name = subject(rendering.child_plan_node)
+                .unwrap_or_else(|| "the spliced value".to_owned());
+            let mut notice = format!(
+                "warning: lossy crossing into {} at P{}",
+                rendering.language, rendering.receiver_plan_node
+            );
+            for hazard in &hazards.first {
+                notice.push_str(&format!(
+                    "\n  {name}{} holds {}, outside the receiver's exact integer range {}",
+                    &hazard.path[1..],
+                    hazard.integer,
+                    hazard.exact_range
+                ));
+                if let Some(held) = &hazard.binary64_value {
+                    notice.push_str(&format!("; a binary64 receiver holds {held}"));
+                }
+            }
+            if hazards.total > hazards.first.len() {
+                notice.push_str(&format!(
+                    "\n  and {} more in the same value",
+                    hazards.total - hazards.first.len()
+                ));
+            }
+            notice
+        })
+        .collect();
+    // A value written into several holes of one block renders once per hole
+    // and would repeat the same notice. The reader needs it once.
+    let mut seen = std::collections::HashSet::new();
+    notices.retain(|notice| seen.insert(notice.clone()));
+    notices
 }
 
 pub(crate) fn observe_source_rendering(
@@ -86,6 +338,12 @@ pub(crate) fn observe_source_rendering(
         value_sha256: crate::backend_morphism::observed_value_sha256(value),
         rendered_fragment_sha256: hex::encode(Sha256::digest(fragment.as_bytes())),
         final_body_sha256: None,
+        // Explicit code is source, not a literal, so it has no numeric position.
+        numeric_hazards: if explicit_code {
+            NumericCrossingHazards::default()
+        } else {
+            numeric_crossing_hazards(language, renderer, value)
+        },
     }
 }
 
@@ -2091,5 +2349,235 @@ mod tests {
         let canonical = ExecutionTrace::new();
         let compatibility: crate::eval::ExecutionTrace = canonical;
         let _: ExecutionTrace = compatibility;
+    }
+
+    #[test]
+    fn numeric_hazards_report_only_integers_the_receiver_cannot_hold() {
+        use super::numeric_crossing_hazards;
+        use crate::{backend_catalog::SpliceRenderer, value::OValue};
+        const WITNESS: i64 = 9_007_199_254_740_993;
+        let js = |value: &OValue| {
+            numeric_crossing_hazards("javascript", SpliceRenderer::JavaScript, value)
+        };
+
+        // Inside the exact interval, and on its edge.
+        assert!(js(&OValue::int(42)).is_empty());
+        assert!(js(&OValue::int(9_007_199_254_740_992)).is_empty());
+        assert!(js(&OValue::int(-9_007_199_254_740_992)).is_empty());
+        // Beyond the interval yet exactly representable: nothing is lost.
+        assert!(js(&OValue::big_int(1_u128 << 60)).is_empty());
+        // Text and floats are not integer literals.
+        assert!(js(&OValue::str_("9007199254740993")).is_empty());
+        assert!(js(&OValue::float(1e300)).is_empty());
+
+        // The recorded precision witness, with what the receiver ends up holding.
+        let found = js(&OValue::int(WITNESS));
+        assert_eq!(found.total, 1);
+        assert_eq!(found.first[0].path, "$");
+        assert_eq!(found.first[0].integer, "9007199254740993");
+        assert_eq!(found.first[0].exact_range, "[-2^53, 2^53]");
+        assert_eq!(
+            found.first[0].binary64_value.as_deref(),
+            Some("9007199254740992")
+        );
+
+        // Every position the renderer writes as a literal, in a stable order.
+        let nested = OValue::list(vec![
+            OValue::int(1),
+            OValue::int(WITNESS),
+            OValue::map(std::collections::HashMap::from([
+                ("b".to_owned(), OValue::int(-WITNESS)),
+                ("a".to_owned(), OValue::str_("text")),
+            ])),
+        ]);
+        let found = js(&nested);
+        assert_eq!(
+            found
+                .first
+                .iter()
+                .map(|hazard| hazard.path.as_str())
+                .collect::<Vec<_>>(),
+            ["$[1]", "$[2].b"]
+        );
+        assert_eq!(
+            found.first[1].binary64_value.as_deref(),
+            Some("-9007199254740992")
+        );
+
+        // Too large for binary64 at all: a hazard with no finite counterpart.
+        let enormous = OValue::big_int(num_bigint::BigInt::from(1_u8) << 2000_usize);
+        let found = js(&enormous);
+        assert_eq!(found.total, 1);
+        assert_eq!(found.first[0].binary64_value, None);
+
+        // The kept list is bounded; the count is not.
+        let many = OValue::list((0..7).map(|_| OValue::int(WITNESS)).collect());
+        let found = js(&many);
+        assert_eq!(found.total, 7);
+        assert_eq!(found.first.len(), super::NumericCrossingHazards::KEPT);
+    }
+
+    #[test]
+    fn numeric_hazards_follow_each_renderer_literal_positions() {
+        use super::numeric_crossing_hazards;
+        use crate::{backend_catalog::SpliceRenderer, value::OValue};
+        let beyond_i64 = || OValue::big_int(9_223_372_036_854_775_808_u128);
+        let sql = |value: &OValue| numeric_crossing_hazards("sql", SpliceRenderer::Sql, value);
+
+        assert!(sql(&OValue::int(i64::MAX)).is_empty());
+        assert!(sql(&OValue::int(i64::MIN)).is_empty());
+        let found = sql(&beyond_i64());
+        assert_eq!(found.total, 1);
+        assert_eq!(found.first[0].exact_range, "[-2^63, 2^63 - 1]");
+        assert_eq!(found.first[0].binary64_value, None);
+        // The SQL renderer quotes a container as text, so nothing inside it
+        // is a numeric literal.
+        assert!(sql(&OValue::list(vec![beyond_i64()])).is_empty());
+
+        // Renderers whose literal positions are not established stay silent.
+        for (language, renderer) in [
+            ("python", SpliceRenderer::Python),
+            ("bash", SpliceRenderer::Shell),
+            ("nix", SpliceRenderer::Nix),
+            ("matlab", SpliceRenderer::Default),
+        ] {
+            assert!(
+                numeric_crossing_hazards(language, renderer, &beyond_i64()).is_empty(),
+                "{language}"
+            );
+        }
+    }
+
+    #[test]
+    fn lossy_crossing_notices_name_the_value_and_what_the_receiver_holds() {
+        use super::{lossy_crossing_notices, observe_source_rendering};
+        use crate::{backend_catalog::SpliceRenderer, ir::PlanNodeId, value::OValue};
+        let observe = |child: usize, value: &OValue, explicit_code: bool| {
+            observe_source_rendering(
+                PlanNodeId(7),
+                PlanNodeId(child),
+                "javascript",
+                SpliceRenderer::JavaScript,
+                value,
+                explicit_code,
+                "",
+            )
+        };
+        let mut trace = ExecutionTrace::new();
+        trace
+            .source_renderings
+            .push(observe(9, &OValue::int(42), false));
+        trace
+            .source_renderings
+            .push(observe(10, &OValue::int(9_007_199_254_740_993), false));
+        trace.source_renderings.push(observe(
+            11,
+            &OValue::list(vec![OValue::int(9_007_199_254_740_995)]),
+            false,
+        ));
+        // Explicit code is source text, never a numeric literal position.
+        trace
+            .source_renderings
+            .push(observe(12, &OValue::str_("9007199254740993"), true));
+
+        let notices =
+            lossy_crossing_notices(&trace, |node| (node == 10).then(|| "$big".to_owned()));
+        assert_eq!(
+            notices,
+            [
+                "warning: lossy crossing into javascript at P7\n  $big holds 9007199254740993, \
+                 outside the receiver's exact integer range [-2^53, 2^53]; a binary64 receiver \
+                 holds 9007199254740992",
+                "warning: lossy crossing into javascript at P7\n  the spliced value[0] holds \
+                 9007199254740995, outside the receiver's exact integer range [-2^53, 2^53]; a \
+                 binary64 receiver holds 9007199254740996",
+            ]
+        );
+
+        // The hazards are diagnostic state only: the versioned record that
+        // enters execution evidence does not carry them.
+        let record = serde_json::to_value(&trace.source_renderings[1]).unwrap();
+        assert!(record.get("numeric_hazards").is_none());
+        assert_eq!(record["schema"], "ostadix.source-render-observation/v1");
+    }
+
+    #[test]
+    fn the_quick_scan_never_clears_an_integer_the_exact_check_excludes() {
+        use super::{integer_may_be_excluded, IntegerExactness};
+        use num_bigint::BigInt;
+        let two = |bits: usize| BigInt::from(1_u8) << bits;
+        let mut edges = vec![BigInt::from(0_u8)];
+        for bits in [8_usize, 53, 63, 64] {
+            for offset in -2_i8..=2 {
+                edges.push(two(bits) + BigInt::from(offset));
+                edges.push(-two(bits) + BigInt::from(offset));
+            }
+        }
+        for exactness in [
+            IntegerExactness::Unknown,
+            IntegerExactness::Arbitrary,
+            IntegerExactness::ExactMagnitudeBits(8),
+            IntegerExactness::ExactMagnitudeBits(53),
+            IntegerExactness::TwosComplementBits(8),
+            IntegerExactness::TwosComplementBits(63),
+            IntegerExactness::ExactRange {
+                min: BigInt::from(-5_i8),
+                max: BigInt::from(300_u16),
+            },
+        ] {
+            let mut excluded = 0;
+            for integer in &edges {
+                if exactness.excludes(integer) == Some(true) {
+                    excluded += 1;
+                    assert!(
+                        integer_may_be_excluded(integer, &exactness),
+                        "{exactness:?} {integer}"
+                    );
+                }
+            }
+            // The edge set really reaches outside every bounded interval.
+            let bounded = !matches!(
+                exactness,
+                IntegerExactness::Unknown | IntegerExactness::Arbitrary
+            );
+            assert_eq!(excluded > 0, bounded, "{exactness:?}");
+        }
+        // Ordinary integers are cleared without the exact comparison.
+        assert!(!integer_may_be_excluded(
+            &BigInt::from(1_000_000_u32),
+            &IntegerExactness::ExactMagnitudeBits(53)
+        ));
+        assert!(!integer_may_be_excluded(
+            &BigInt::from(i64::MIN + 1),
+            &IntegerExactness::TwosComplementBits(63)
+        ));
+    }
+
+    #[test]
+    fn one_value_in_two_holes_of_a_block_yields_one_notice() {
+        use super::{lossy_crossing_notices, observe_source_rendering};
+        use crate::{backend_catalog::SpliceRenderer, ir::PlanNodeId, value::OValue};
+        let witness = OValue::int(9_007_199_254_740_993);
+        let observe = |receiver: usize, child: usize| {
+            observe_source_rendering(
+                PlanNodeId(receiver),
+                PlanNodeId(child),
+                "javascript",
+                SpliceRenderer::JavaScript,
+                &witness,
+                false,
+                "",
+            )
+        };
+        let mut trace = ExecutionTrace::new();
+        // Two holes of block P7 and one hole of block P8, all naming `$big`.
+        trace.source_renderings.push(observe(7, 3));
+        trace.source_renderings.push(observe(7, 4));
+        trace.source_renderings.push(observe(8, 5));
+
+        let notices = lossy_crossing_notices(&trace, |_| Some("$big".to_owned()));
+        assert_eq!(notices.len(), 2, "{notices:?}");
+        assert!(notices[0].starts_with("warning: lossy crossing into javascript at P7\n"));
+        assert!(notices[1].starts_with("warning: lossy crossing into javascript at P8\n"));
     }
 }

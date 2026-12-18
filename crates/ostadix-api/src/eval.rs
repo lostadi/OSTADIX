@@ -44,8 +44,9 @@ use crate::eval_core::{
     GraphEvaluationHost,
 };
 pub use crate::eval_core::{
-    render_fidelity, render_splice_fidelity, BatchMemberFailure, BatchMemberFailures,
-    ExecutionTrace, RenderFidelity, SourceRenderingObservationV1, TraceEvent,
+    lossy_crossing_notices, render_fidelity, render_splice_fidelity, BatchMemberFailure,
+    BatchMemberFailures, ExecutionTrace, NumericCrossingHazard, NumericCrossingHazards,
+    RenderFidelity, SourceRenderingObservationV1, TraceEvent,
 };
 pub use crate::execution_contract::Policy;
 use crate::execution_contract::{

@@ -26,6 +26,21 @@ Package SemVer is only one of the independent coordinates documented in
   its owner still checks the handle before use. Both copies of
   `o_shim_common.py` follow the same rule. A program that printed tagged JSON
   on purpose to return a typed value now gets a map.
+- A value hole that writes an integer its receiver cannot hold exactly is no
+  longer silent. `javascript^( const x = $big; ... )_javascript` with
+  `big = 9007199254740993` ran with exit status 0 and an empty stderr while
+  the block computed on 9007199254740992; the runtime already knew the
+  receiver's exact integer interval from the backend catalog. `O` now writes
+  a notice on stderr that names the value, its position and, for a binary64
+  receiver, the number it holds instead. The value, the exit status and the
+  JSON envelope are unchanged, and the recorded fidelity witnesses still
+  complete. One value written into several holes of a block is reported
+  once. The notice covers the two renderers whose literal positions are
+  established: JavaScript, at every depth of a list, map, object, sequence
+  or set, and SQL for a top-level number. An integer beyond ±2^53 that
+  binary64 represents exactly, such as 2^60, is not reported. Silence from
+  any other renderer is not a finding of exactness.
+  `O_CROSSING_WARNINGS=off` silences the notice.
 - `O --repl` prints each text or HTML result on its own line as soon as it is
   evaluated. Those results render without a final newline so that script
   output stays byte-exact, and the REPL left them in stdout's buffer until a

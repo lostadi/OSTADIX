@@ -1008,28 +1008,7 @@ fn integer_range_exceeds_capability(
     maximum: &BigInt,
     exactness: &IntegerExactness,
 ) -> Option<bool> {
-    match exactness {
-        IntegerExactness::Unknown => None,
-        IntegerExactness::Arbitrary => Some(false),
-        IntegerExactness::ExactMagnitudeBits(bits) => {
-            let upper = BigInt::from(1_u8) << usize::from(*bits);
-            let lower = -&upper;
-            Some(minimum < &lower || maximum > &upper)
-        }
-        IntegerExactness::TwosComplementBits(bits) => {
-            let magnitude = BigInt::from(1_u8) << usize::from(*bits);
-            let lower = -&magnitude;
-            let upper = &magnitude - 1_u8;
-            Some(minimum < &lower || maximum > &upper)
-        }
-        IntegerExactness::ExactRange { min, max } => {
-            if min > max {
-                None
-            } else {
-                Some(minimum < min || maximum > max)
-            }
-        }
-    }
+    exactness.excludes_range(minimum, maximum)
 }
 
 pub(super) fn fidelity_for_abstract(

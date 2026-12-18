@@ -259,6 +259,39 @@ impl IntegerExactness {
             Self::Arbitrary => "arbitrary",
         }
     }
+
+    /// Whether some integer in `minimum..=maximum` falls outside the interval
+    /// this capability preserves exactly. `None` means the catalog makes no
+    /// sound statement, which includes a declared range with inverted bounds.
+    pub(crate) fn excludes_range(&self, minimum: &BigInt, maximum: &BigInt) -> Option<bool> {
+        match self {
+            Self::Unknown => None,
+            Self::Arbitrary => Some(false),
+            Self::ExactMagnitudeBits(bits) => {
+                let upper = BigInt::from(1_u8) << usize::from(*bits);
+                let lower = -&upper;
+                Some(minimum < &lower || maximum > &upper)
+            }
+            Self::TwosComplementBits(bits) => {
+                let magnitude = BigInt::from(1_u8) << usize::from(*bits);
+                let lower = -&magnitude;
+                let upper = &magnitude - 1_u8;
+                Some(minimum < &lower || maximum > &upper)
+            }
+            Self::ExactRange { min, max } => {
+                if min > max {
+                    None
+                } else {
+                    Some(minimum < min || maximum > max)
+                }
+            }
+        }
+    }
+
+    /// Whether one known integer falls outside the exact interval.
+    pub(crate) fn excludes(&self, integer: &BigInt) -> Option<bool> {
+        self.excludes_range(integer, integer)
+    }
 }
 
 /// Whether a backend preserves O's distinct numeric kinds rather than

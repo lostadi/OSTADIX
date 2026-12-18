@@ -10,6 +10,8 @@ This page separates the hosted language, its runtime boundary, and the native-sy
 
 The [numeric witnesses](../benchmarks/fidelity/README.md) demonstrate the distinction. Python `1.0` can return through JavaScript stdout as integer `1`, changing type dispatch while equality survives. Integer `9007199254740993` can return as `9007199254740992`, changing parity. Both ordinary-scalar and tagged-OValue CBOR controls remain exact. Those are dated, concrete cases, not an accuracy survey of all backends.
 
+The witnesses complete on purpose, and they are no longer silent. When a JavaScript or SQL value hole writes an integer its receiver cannot hold exactly, `O` says so on stderr: it names the value, its position and, for a binary64 receiver, the number held instead. The value, the exit status and the JSON envelope do not change, and `O_CROSSING_WARNINGS=off` silences the notice. It covers those two renderers' literal positions only. Silence from any other renderer is not a finding of exactness, and the float-to-integer witness is a lifting loss that this notice does not see.
+
 Output lifting never takes a type from the output. A JSON object printed by a hosted block, a SQL result row and a Nix attribute set each become a map even when their members spell a wire tag such as `{"t":"html","v":"..."}`; the `"t"` discriminant is read only from the framed adapter protocol. A native capsule that a block received and hands back unaltered is the one object that keeps its variant, and its owner still checks the handle before use.
 
 Sources: [parser](../crates/ostadix-api/src/parser.rs), [OValue](../crates/ostadix-api/src/value.rs), [wire framing](../crates/ostadix-api/src/wire.rs), [witness implementation](../tests/fidelity_evaluation.rs).
