@@ -3893,6 +3893,13 @@ only what it prints.
    taken out of any stack it shows.
 3. Otherwise an empty string.
 
+Printed JSON is data. An object becomes a map whatever its members are named,
+so `{"t":"html","v":"<b>x</b>"}` is a two-key map and an HTML block escapes
+its text. The `"t"` discriminant of the wire schema is never read from a
+block's output. The same holds for SQL result rows, for `nix eval` results
+and for the stdout of every other hosted block. A native capsule that a block
+received and hands back unaltered is the one object that keeps its variant.
+
 ```O
 javascript^( console.log("hi") )_javascript
 javascript^( 6 * 7 )_javascript

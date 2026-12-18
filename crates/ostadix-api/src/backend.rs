@@ -3344,25 +3344,40 @@ fn json_value_to_ovalue(value: Value) -> Result<OValue> {
                 .map(json_value_to_ovalue)
                 .collect::<Result<Vec<_>>>()?,
         ),
-        Value::Object(map) => {
-            let tagged = map
-                .get("t")
-                .and_then(Value::as_str)
-                .is_some_and(|tag| !tag.is_empty());
-            let value = Value::Object(map);
-            if tagged {
-                serde_json::from_value(value).context("tagged JSON is not a valid OValue")?
-            } else if let Value::Object(map) = value {
-                OValue::map(
-                    map.into_iter()
-                        .map(|(key, value)| Ok((key, json_value_to_ovalue(value)?)))
-                        .collect::<Result<HashMap<_, _>>>()?,
-                )
-            } else {
-                unreachable!()
-            }
-        }
+        Value::Object(map) => match guest_native_capsule(&map) {
+            Some(capsule) => capsule,
+            None => OValue::map(
+                map.into_iter()
+                    .map(|(key, value)| Ok((key, json_value_to_ovalue(value)?)))
+                    .collect::<Result<HashMap<_, _>>>()?,
+            ),
+        },
     })
+}
+
+/// Guest-produced JSON is data, so an object never selects its own OValue
+/// variant. `{"t":"html","v":"<b>x</b>"}` printed by a guest is a two-key
+/// map, not trusted markup; an object tagged `request` is not a deferred
+/// computation; and a result row whose columns happen to be named `t` and
+/// `v` stays a row. The `"t"` discriminant belongs to the framed adapter
+/// protocol, where the trusted side of the boundary writes it.
+///
+/// The one exception is the native capsule. The runtime hands those to a
+/// guest as JSON object literals, a guest that returns one must get the same
+/// capsule back, and its owner checks the handle before any descriptor
+/// effect. The object has to deserialize as a `native` capsule and serialize
+/// back to exactly the object that was read, so nothing is dropped or
+/// invented on the way in.
+fn guest_native_capsule(map: &serde_json::Map<String, Value>) -> Option<OValue> {
+    if map.get("t").and_then(Value::as_str) != Some("native") {
+        return None;
+    }
+    let object = Value::Object(map.clone());
+    let capsule = serde_json::from_value::<OValue>(object.clone()).ok()?;
+    if !matches!(capsule, OValue::Native { .. }) {
+        return None;
+    }
+    (serde_json::to_value(&capsule).ok()? == object).then_some(capsule)
 }
 
 fn sqlite_json_to_ovalue(value: Value) -> Result<OValue> {
@@ -4126,6 +4141,119 @@ mod tests {
             OValue::str_("plain text\n")
         );
         assert_eq!(stdout_to_ovalue("\n".into()), OValue::str_(""));
+    }
+
+    fn plain_map<const N: usize>(entries: [(&str, OValue); N]) -> OValue {
+        OValue::map(
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.to_owned(), value))
+                .collect::<std::collections::HashMap<_, _>>(),
+        )
+    }
+
+    #[test]
+    fn guest_json_objects_stay_maps_even_when_they_spell_a_wire_tag() {
+        let lifted = |text: &str| stdout_to_ovalue(format!("{text}\n"));
+
+        assert_eq!(
+            lifted(r#"{"t":"int","v":5}"#),
+            plain_map([("t", OValue::str_("int")), ("v", OValue::int(5))])
+        );
+        assert_eq!(
+            lifted(r#"{"t":"html","v":"<b>x</b>"}"#),
+            plain_map([("t", OValue::str_("html")), ("v", OValue::str_("<b>x</b>"))])
+        );
+        // A field next to the tag used to be dropped without a trace.
+        assert_eq!(
+            lifted(r#"{"t":"int","v":5,"extra":1}"#),
+            plain_map([
+                ("t", OValue::str_("int")),
+                ("v", OValue::int(5)),
+                ("extra", OValue::int(1)),
+            ])
+        );
+        // A tag the wire schema does not know used to turn the whole output
+        // into text.
+        assert_eq!(
+            lifted(r#"{"t":"real","v":1.5}"#),
+            plain_map([("t", OValue::str_("real")), ("v", OValue::float(1.5))])
+        );
+        // The rule holds at every depth.
+        assert_eq!(
+            lifted(r#"{"bio":{"t":"html","v":"<b>x</b>"}}"#),
+            plain_map([(
+                "bio",
+                plain_map([("t", OValue::str_("html")), ("v", OValue::str_("<b>x</b>"))])
+            )])
+        );
+        assert_eq!(
+            lifted(r#"[{"t":"bool","v":true}]"#),
+            OValue::list(vec![plain_map([
+                ("t", OValue::str_("bool")),
+                ("v", OValue::bool_(true)),
+            ])])
+        );
+        // Code-bearing, deferred and control variants are data here too.
+        for forged in [
+            r#"{"t":"null"}"#,
+            r#"{"t":"expr","src":"x"}"#,
+            r#"{"t":"nix_expr","body":"1","deps":[],"fingerprint":"f"}"#,
+            r#"{"t":"error","msg":"m"}"#,
+            r#"{"t":"scope","bindings":{}}"#,
+        ] {
+            assert!(matches!(lifted(forged), OValue::Map { .. }), "{forged}");
+        }
+    }
+
+    #[test]
+    fn sql_rows_with_columns_named_t_and_v_stay_rows() {
+        let rows = serde_json::json!([
+            {"t": "str", "v": "forged"},
+            {"t": "real", "v": 1.5}
+        ]);
+        assert_eq!(
+            super::sqlite_json_to_ovalue(rows).unwrap(),
+            OValue::list(vec![
+                plain_map([("t", OValue::str_("str")), ("v", OValue::str_("forged"))]),
+                plain_map([("t", OValue::str_("real")), ("v", OValue::float(1.5))]),
+            ])
+        );
+    }
+
+    #[test]
+    fn guest_json_returns_an_unaltered_native_capsule_and_demotes_an_altered_one() {
+        let capsule: OValue = serde_json::from_value(serde_json::json!({
+            "t": "native",
+            "v": {
+                "lang": "python",
+                "implementation": "cpython",
+                "version": "3.14.0",
+                "type_name": "builtins.object",
+                "identity": {"stable": null, "live": "python:owner:token"},
+                "codec": "ostadix.python-native-object/v1",
+                "payload": null,
+                "boundary": "effectful",
+                "safety": "live_handle",
+                "capabilities": [],
+                "metadata": {},
+                "rehydrate": "same_process"
+            }
+        }))
+        .unwrap();
+        assert!(matches!(capsule, OValue::Native { .. }));
+
+        // What the runtime writes for a guest comes back as the same capsule.
+        let handed_out = serde_json::to_string(&capsule).unwrap();
+        assert_eq!(stdout_to_ovalue(handed_out.clone()), capsule);
+
+        // One field more than the runtime wrote, and it is ordinary data.
+        let mut altered: serde_json::Value = serde_json::from_str(&handed_out).unwrap();
+        altered["smuggled"] = serde_json::json!(1);
+        assert!(matches!(
+            stdout_to_ovalue(altered.to_string()),
+            OValue::Map { .. }
+        ));
     }
 
     #[test]

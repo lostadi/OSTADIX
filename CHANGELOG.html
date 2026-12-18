@@ -6,6 +6,23 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>A JSON object that a hosted block prints is now always data. The lifting of
+guest stdout read any object with a string member <code>&quot;t&quot;</code> as a tagged OValue,
+so the output chose its own type. A JavaScript block that printed
+<code>{&quot;t&quot;:&quot;html&quot;,&quot;v&quot;:&quot;&lt;b&gt;x&lt;/b&gt;&quot;}</code>, for example by passing fetched JSON through,
+returned trusted HTML, and <code>html^(&lt;p&gt;$x&lt;/p&gt;)_html</code> embedded the markup
+unescaped where a plain string is escaped. <code>{&quot;t&quot;:&quot;int&quot;,&quot;v&quot;:5,&quot;extra&quot;:1}</code>
+returned the integer 5 and dropped <code>extra</code>. A SQL result with columns named
+<code>t</code> and <code>v</code> collapsed each row to one value, or failed with
+<code>unknown variant</code> when <code>t</code> held any other text. The same rule read
+<code>nix eval --json</code> results and the output of every stdout shim. Such an
+object is now a map at every depth, as the JavaScript result rules already
+said. The <code>&quot;t&quot;</code> discriminant is read only from the framed adapter protocol.
+A native capsule that a block received and hands back unaltered keeps its
+variant: it must match the capsule the runtime wrote member for member, and
+its owner still checks the handle before use. Both copies of
+<code>o_shim_common.py</code> follow the same rule. A program that printed tagged JSON
+on purpose to return a typed value now gets a map.</li>
 <li><code>O --repl</code> prints each text or HTML result on its own line as soon as it is
 evaluated. Those results render without a final newline so that script
 output stays byte-exact, and the REPL left them in stdout&#39;s buffer until a

@@ -9,6 +9,23 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- A JSON object that a hosted block prints is now always data. The lifting of
+  guest stdout read any object with a string member `"t"` as a tagged OValue,
+  so the output chose its own type. A JavaScript block that printed
+  `{"t":"html","v":"<b>x</b>"}`, for example by passing fetched JSON through,
+  returned trusted HTML, and `html^(<p>$x</p>)_html` embedded the markup
+  unescaped where a plain string is escaped. `{"t":"int","v":5,"extra":1}`
+  returned the integer 5 and dropped `extra`. A SQL result with columns named
+  `t` and `v` collapsed each row to one value, or failed with
+  `unknown variant` when `t` held any other text. The same rule read
+  `nix eval --json` results and the output of every stdout shim. Such an
+  object is now a map at every depth, as the JavaScript result rules already
+  said. The `"t"` discriminant is read only from the framed adapter protocol.
+  A native capsule that a block received and hands back unaltered keeps its
+  variant: it must match the capsule the runtime wrote member for member, and
+  its owner still checks the handle before use. Both copies of
+  `o_shim_common.py` follow the same rule. A program that printed tagged JSON
+  on purpose to return a typed value now gets a map.
 - `O --repl` prints each text or HTML result on its own line as soon as it is
   evaluated. Those results render without a final newline so that script
   output stays byte-exact, and the REPL left them in stdout's buffer until a

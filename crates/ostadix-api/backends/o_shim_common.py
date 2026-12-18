@@ -758,6 +758,22 @@ def float_to_oval(value):
     }
 
 
+def is_native_capsule_json(value):
+    """Say whether a JSON object a guest printed may pass as a wire value.
+
+    Guest JSON is data, so an object never selects its own OValue variant:
+    {"t": "html", "v": "<b>x</b>"} is a two-key map, not trusted markup. The
+    "t" discriminant belongs to the framed adapter protocol. The one exception
+    is the native capsule, which the runtime hands to guests itself and whose
+    owner checks the handle before any descriptor effect.
+    """
+    return (
+        value.get("t") == "native"
+        and set(value) == {"t", "v"}
+        and isinstance(value["v"], dict)
+    )
+
+
 def json_value_to_oval(value):
     if value is None:
         return {"t": "null"}
@@ -772,7 +788,7 @@ def json_value_to_oval(value):
     if isinstance(value, list):
         return {"t": "list", "v": [json_value_to_oval(item) for item in value]}
     if isinstance(value, dict):
-        if isinstance(value.get("t"), str):
+        if is_native_capsule_json(value):
             return value
         return {
             "t": "map",

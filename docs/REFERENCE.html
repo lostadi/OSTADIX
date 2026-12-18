@@ -3526,6 +3526,12 @@ result is the <code>util.inspect</code> text, with the run&#39;s temporary direc
 taken out of any stack it shows.</li>
 <li>Otherwise an empty string.</li>
 </ol>
+<p>Printed JSON is data. An object becomes a map whatever its members are named,
+so <code>{&quot;t&quot;:&quot;html&quot;,&quot;v&quot;:&quot;&lt;b&gt;x&lt;/b&gt;&quot;}</code> is a two-key map and an HTML block escapes
+its text. The <code>&quot;t&quot;</code> discriminant of the wire schema is never read from a
+block&#39;s output. The same holds for SQL result rows, for <code>nix eval</code> results
+and for the stdout of every other hosted block. A native capsule that a block
+received and hands back unaltered is the one object that keeps its variant.</p>
 <pre><code class="language-O">javascript^( console.log(&quot;hi&quot;) )_javascript
 javascript^( 6 * 7 )_javascript
 javascript^( [1, 2, 3].map(n =&gt; n * n) )_javascript

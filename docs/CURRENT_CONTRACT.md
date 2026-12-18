@@ -10,6 +10,8 @@ This page separates the hosted language, its runtime boundary, and the native-sy
 
 The [numeric witnesses](../benchmarks/fidelity/README.md) demonstrate the distinction. Python `1.0` can return through JavaScript stdout as integer `1`, changing type dispatch while equality survives. Integer `9007199254740993` can return as `9007199254740992`, changing parity. Both ordinary-scalar and tagged-OValue CBOR controls remain exact. Those are dated, concrete cases, not an accuracy survey of all backends.
 
+Output lifting never takes a type from the output. A JSON object printed by a hosted block, a SQL result row and a Nix attribute set each become a map even when their members spell a wire tag such as `{"t":"html","v":"..."}`; the `"t"` discriminant is read only from the framed adapter protocol. A native capsule that a block received and hands back unaltered is the one object that keeps its variant, and its owner still checks the handle before use.
+
 Sources: [parser](../crates/ostadix-api/src/parser.rs), [OValue](../crates/ostadix-api/src/value.rs), [wire framing](../crates/ostadix-api/src/wire.rs), [witness implementation](../tests/fidelity_evaluation.rs).
 
 ## Foreign source is another boundary
