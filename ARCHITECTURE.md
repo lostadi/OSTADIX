@@ -320,6 +320,8 @@ compiler-verified O-scope `Load` operations, while
 `markdown`, `text`, and `latex` inline renderers with source-closed bodies.
 `autonomous-ephemeral-shim/v1` prepares only direct source-opted-in hosted group
 members and carries a coordinator-resolved live sandbox policy.
+`ocore-native-i64/v1` prepares admitted `ocore_i64` scalar native leaves
+(docs/OCORE.md).
 `coordinator/v1` retains everything else, so a graph wave does not by itself
 prove that every member ran on a worker thread. The backend
 binding distinguishes hashed files, missing paths, non-regular paths, and
@@ -628,8 +630,10 @@ selected failure. The one earlier visibility class is explicitly revocable:
 verified-pure admitted-infallible worker outputs may provisionally feed other
 safe workers as described below. Deterministic settlement order does not stand
 in for effect ordering.
-Parallel worker dispatch remains limited to compiler-verified O-scope loads and
-source-proven-preparable trees of the four trusted inline renderers. The
+Parallel worker dispatch remains limited to compiler-verified O-scope loads,
+source-proven-preparable trees of the four trusted inline renderers, admitted
+`ocore_i64` scalar native leaves, and the explicitly autonomous ephemeral
+shims described above. The
 coordinator freezes their materialized inputs into owned `PreparedTask`
 envelopes and, only when the admitted graph contains `LocalWorker` operations,
 submits them to a fixed-size local pool created once for that graph execution
