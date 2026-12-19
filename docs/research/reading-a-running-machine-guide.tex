@@ -1,0 +1,747 @@
+% !TeX program = xelatex
+% Standalone. Compile with Tectonic, or twice with XeLaTeX. No shell escape, external images or local evidence files.
+% Fonts: TeX Gyre Pagella, Lato and DejaVu Sans Mono. Installed families are used when present.
+% Otherwise the same faces load by file name from the TeX tree or the Tectonic bundle.
+\documentclass[11pt,a4paper]{article}
+\usepackage[a4paper,left=22mm,right=22mm,top=23mm,bottom=22mm,headheight=22pt,headsep=18pt,footskip=30pt]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{TeX Gyre Pagella}
+ {\setmainfont{TeX Gyre Pagella}[Ligatures=TeX]}
+ {\setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Ligatures=TeX]}
+\IfFontExistsTF{Lato Heavy}
+ {\setsansfont{Lato}[BoldFont=Lato Bold,Ligatures=TeX]\newfontfamily\display{Lato Heavy}}
+ {\setsansfont{Lato}[Extension=.ttf,UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Italic,BoldItalicFont=*-BoldItalic,Ligatures=TeX]\newfontfamily\display{Lato-Heavy.ttf}}
+\IfFontExistsTF{DejaVu Sans Mono}
+ {\setmonofont{DejaVu Sans Mono}[Scale=0.82,Ligatures=NoCommon]}
+ {\setmonofont{DejaVuSansMono}[Extension=.ttf,UprightFont=*,BoldFont=*-Bold,ItalicFont=*-Oblique,BoldItalicFont=*-BoldOblique,Scale=0.82,Ligatures=NoCommon]}
+\usepackage[table]{xcolor}
+\usepackage{array,tabularx,booktabs,fancyhdr,enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc}
+\usepackage{tcolorbox,fvextra,xurl,hyperref}
+\definecolor{ink}{HTML}{142C3A}
+\definecolor{night}{HTML}{102939}
+\definecolor{sea}{HTML}{006A67}
+\definecolor{aqua}{HTML}{63E1C3}
+\definecolor{orange}{HTML}{B64B24}
+\definecolor{warm}{HTML}{FFBA86}
+\definecolor{mist}{HTML}{EDF5F4}
+\definecolor{ash}{HTML}{465E69}
+\definecolor{rulec}{HTML}{C1D4D6}
+\definecolor{paper}{HTML}{F3F6F7}
+\hypersetup{pdftitle={Reading a running machine: a field method, worked on one laptop},
+ pdfsubject={Kernel identity, configuration, user space, power, interrupts and one reversible change},
+ pdfauthor={OSTADIX},colorlinks=true,linkcolor=sea,urlcolor=sea,bookmarksnumbered=false}
+\pagestyle{fancy}\fancyhf{}
+\newcommand{\labeltype}{\sffamily\bfseries\fontsize{8.5}{11}\selectfont}
+\fancyhead[L]{\labeltype\color{sea}OSTADIX\quad\textcolor{rulec}{/}\quad\textcolor{ash}{ENGINEERING GUIDE}}
+\fancyhead[R]{\labeltype\color{ash}HP OMNIBOOK X FLIP 14}
+\fancyfoot[L]{\labeltype\color{ash}READING A RUNNING MACHINE\quad\textcolor{rulec}{/}\quad DECEMBER 2026}
+\fancyfoot[R]{\sffamily\bfseries\color{sea}\ifnum\value{page}<10 0\fi\thepage}
+\renewcommand{\headrulewidth}{0.45pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulec}\leaders\hrule height \headrulewidth\hfill}}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5.8pt}
+\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.23}
+\setlist[enumerate]{leftmargin=18pt,itemsep=4pt,topsep=3pt,parsep=0pt,label=\textcolor{sea}{\sffamily\bfseries\arabic*.}}
+\setlist[itemize]{leftmargin=14pt,itemsep=3pt,topsep=4pt,parsep=0pt,label=\textcolor{sea}{\small\textbullet}}
+\setlength{\emergencystretch}{1.5em}
+\raggedbottom
+\newcommand{\id}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\heading}[4]{\clearpage\pdfbookmark[1]{#3}{#2}%
+ {\labeltype\color{orange}#1\par}\vspace{0.5mm}%
+ {\display\fontsize{25}{28}\selectfont\color{ink}\raggedright #3\par}\vspace{1.2mm}%
+ {\sffamily\fontsize{12.5}{16.3}\selectfont\color{ash}\raggedright #4\par}\vspace{2mm}}
+\newcommand{\sub}[1]{\par\vspace{2.2mm}{\display\fontsize{14.4}{17}\selectfont\color{sea}\raggedright #1\par}\nopagebreak}
+\newcommand{\smallcap}[1]{{\sffamily\fontsize{9.3}{12}\selectfont\color{ash}\raggedright #1\par}}
+\newcommand{\evidence}[1]{\par\vfill\vspace{4pt}{\color{rulec}\hrule height .6pt}\vspace{4pt}%
+ {\setlength{\parskip}{0pt}\sffamily\fontsize{9}{11.6}\selectfont\color{ash}\raggedright\textbf{\textcolor{sea}{RECORDS}}\enspace #1\par}}
+\newcommand{\insight}[2]{\begin{tcolorbox}[colback=mist,colframe=sea,boxrule=0pt,leftrule=2pt,arc=0pt,before skip=7pt,after skip=5pt,top=5pt,bottom=5pt,left=8pt,right=8pt]%
+ \sffamily\fontsize{10.7}{14.2}\selectfont\color{ink}\raggedright \textbf{\textcolor{sea}{#1}}\enspace #2\end{tcolorbox}}
+\newenvironment{shell}{\VerbatimEnvironment\begin{tcolorbox}[colback=paper,colframe=rulec,boxrule=.35pt,arc=1.5pt,before skip=5pt,after skip=6pt,top=5pt,bottom=5pt,left=7pt,right=7pt]
+ \begin{Verbatim}[fontsize=\small,formatcom=\color{ink},breaklines=false]}{\end{Verbatim}\end{tcolorbox}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\tabstyle}{\sffamily\fontsize{10.3}{13.3}\selectfont\color{ink}\arrayrulecolor{rulec}}
+\newcommand{\thd}[1]{\textbf{\color{sea}#1}}
+\newcommand{\tocrow}[3]{\hyperlink{#1.1}{\textbf{#2}} & #3\\[1.2pt]}
+\begin{document}
+\color{ink}
+\begin{titlepage}
+\thispagestyle{empty}
+\pdfbookmark[0]{Reading a running machine}{cover}
+\begin{tikzpicture}[remember picture,overlay,x=1mm,y=1mm]
+ \begin{scope}[shift={(current page.south west)}]
+ \fill[night] (0,0) rectangle (210,297);
+ \fill[aqua] (22,267) rectangle (29,274);
+ \node[anchor=west,font=\display\fontsize{14}{16}\selectfont,text=white] at (32,270.5) {OSTADIX};
+ \node[anchor=east,font=\labeltype,text=aqua] at (189,270.5) {ENGINEERING GUIDE\quad / \quad 03};
+ \draw[white!28!night,line width=.5pt] (22,260)--(188,260);
+ \node[anchor=north west,inner sep=0pt,text=white,align=left,font=\display\fontsize{37}{41}\selectfont] at (22,244) {Reading a\\running machine};
+ \node[anchor=north west,inner sep=0pt,text=aqua,font=\sffamily\fontsize{21}{26}\selectfont] at (22,209) {A field method, worked on one laptop};
+ \node[anchor=north west,inner sep=0pt,text=white!87!night,text width=151mm,align=left,font=\sffamily\fontsize{13}{18}\selectfont] at (22,187) {How one remote session turned questions about a kernel, a battery and a touchscreen into numbers, where its first answers were wrong, and what OSTADIX Linux should work out for itself.};
+ \foreach \n/\lab in {1/ASK,2/READ TWICE,3/PREDICT,4/CHANGE} {
+   \pgfmathsetmacro{\xx}{22+42.333*(\n-1)}
+   \ifnum\n<4\def\cc{aqua}\else\def\cc{warm}\fi
+   \fill[\cc!12!night] (\xx,111) rectangle (\xx+39,133);
+   \draw[\cc,line width=.7pt] (\xx,111) rectangle (\xx+39,133);
+   \node[anchor=west,inner sep=0pt,font=\display\fontsize{18}{20}\selectfont,text=\cc] at (\xx+4.5,126) {0\n};
+   \node[anchor=west,inner sep=0pt,font=\labeltype,text=white] at (\xx+4.5,117) {\lab};
+ }
+ \node[anchor=west,text=aqua,font=\labeltype,inner sep=0pt] at (22,144) {THE LOOP};
+ \node[anchor=east,text=warm,font=\labeltype,inner sep=0pt] at (188,144) {READ-ONLY UNTIL STEP 04};
+ \foreach \i in {0,...,67} {
+   \fill[warm] (22+2.4412*\i,80) rectangle ++(1.9,7);
+ }
+ \node[anchor=west,text=white!80!night,font=\labeltype,inner sep=0pt] at (22,93.5) {629 REPORTS A SECOND};
+ \node[anchor=east,text=white!80!night,font=\labeltype,inner sep=0pt] at (188,93.5) {42,779 INTERRUPTS A SECOND};
+ \node[text=warm,font=\labeltype] at (105,73.5) {ONE TOUCHSCREEN REPORT\quad / \quad 68 INTERRUPTS ON THE I2C BUS};
+ \draw[white!28!night] (22,39)--(188,39);
+ \node[anchor=west,text=white,font=\sffamily\bfseries\small,inner sep=0pt] at (22,29) {HP OmniBook X Flip 14\quad / \quad x86-64};
+ \node[anchor=east,text=white,font=\sffamily\small,inner sep=0pt] at (188,29) {18 December 2026};
+ \node[anchor=west,text=aqua,font=\ttfamily\small,inner sep=0pt] at (22,20.8) {7.0.14-38-ostadix-native};
+ \end{scope}
+\end{tikzpicture}
+\null
+\end{titlepage}
+\setcounter{page}{2}
+\heading{01\quad ORIENTATION}{map}{What this guide teaches}{On 18 December 2026 one remote session read this laptop's kernel, user space, power use and interrupts, then switched off a touchscreen that was saturating an I2C bus. This guide shows how each step was done.}
+Almost every finding came from files the kernel already publishes to an ordinary account. None needed a profiler or a vendor tool. Root was needed twice: once to read the processor's energy counter and once to make a change.
+
+\sub{The loop, in the order it runs}
+\begin{enumerate}
+\item \textbf{Turn the question into a count.} ``Is it wasting power?'' becomes ``how many microwatt-hours left the battery between two times?''
+\item \textbf{Find the file that holds the count.} Most live under \id{/proc} and \id{/sys}.
+\item \textbf{Read it twice and subtract.} Nearly every kernel counter is a running total since boot.
+\item \textbf{Build the smallest model that explains the number.} Make it predict a second number that you have not looked at yet.
+\item \textbf{Check the prediction.} A miss means the model is wrong. A hit earns one more test.
+\item \textbf{Only then change something.} Keep a way back and measure again afterwards.
+\end{enumerate}
+
+\sub{Choose the part you want}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{40mm}Y@{}}
+\toprule
+\tocrow{errors}{03\enspace Corrections}{Three answers given on the call that the files contradicted.}
+\tocrow{reach}{04--05\enspace Access}{Reach the laptop through the mesh and collect evidence in one pass.}
+\tocrow{ident}{06--08\enspace Kernel}{Identify the build, compare configurations and count what it kept.}
+\tocrow{inventory}{09--11\enspace User space}{Inventory, boot time and one processor that never rested.}
+\tocrow{meter}{12--15\enspace Power}{Battery arithmetic, sleep, a counter that wraps and one load weighed.}
+\tocrow{count}{16--17\enspace Interrupts}{Rates by subtraction, and one model that explains three numbers.}
+\tocrow{layers}{18--19\enspace The change}{Where to cut a device off, what was installed and how to undo it.}
+\tocrow{bar}{20\enspace OSTADIX Linux}{The minimum an operating system can work out for itself.}
+\tocrow{open}{21\enspace Reference}{What is still inferred, with a test for each, and where the records are.}
+\bottomrule
+\end{tabularx}}
+\insight{The rule underneath}{A sentence belongs in a report when a file, a counter or a line of source stands behind it. Page 3 shows three sentences that did not meet that rule.}
+\evidence{The raw captures are kept privately. Page 21 lists them. The kernel build itself is documented in Guide 02, \id{docs/research/core-ultra-5-226v-guide.tex}.}
+
+\heading{01\quad ORIENTATION}{errors}{Three first answers that were wrong}{Each was said aloud on the call before it had been checked. All three failed the same way, and one habit catches all three.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{43mm}YY@{}}
+\toprule\thd{First answer} & \thd{What the files say} & \thd{What went wrong}\\\midrule
+Twenty-one options differ from stock. Rust and the BPF security module were removed. & Fourteen symbols differ and eight were set by hand. \id{CONFIG_RUST=y} and \id{CONFIG_BPF_LSM=y} are both present. & The baseline was \id{config-7.0.0-44-generic}, the only stock file left in \id{/boot}. It is six Ubuntu revisions newer than the build's base.\\
+One virtual machine has averaged a fifth of a core since boot. & It used 2 h 40 min of processor time in the 2 h 35 min the laptop was awake. One core, without pause. & Processor time was divided by uptime. Uptime included 8.1 hours asleep.\\
+The touchscreen reports in bursts, about 130 a second on average. & 628 reports a second across all awake time, against 629 in a three-second window. It never paused. & The same division by uptime.\\\bottomrule
+\end{tabularx}}
+
+\sub{The habit that catches them}
+A rate has a numerator, a denominator and a window. Write all three down before saying the number. For the second and third rows the denominator had to be awake time. The kernel log records both ends of every suspend, so awake time is a subtraction.
+\begin{shell}
+asleep=$(journalctl -k -b -o short-unix -g 'PM: suspend (entry|exit)' |
+  awk '/entry/ {e=$1} /exit/ {s+=$1-e} END {printf "%d", s}')
+up=$(awk '{printf "%d", $1}' /proc/uptime)
+echo "awake $((up - asleep)) s of $up s"
+\end{shell}
+At 17:45 this printed \id{awake 11207 s of 40384 s}. \id{ps} makes the same mistake by design: it showed 24.9 percent for the busy process, because it divides by wall time since the process started.
+
+For the first row, a difference means something only when the two files differ by the change under study. Page 7 repeats that comparison against three baselines.
+\insight{Why these are in the guide}{The corrections came from the same method as the findings. The first answers skipped step three of the loop. Reading twice and writing down the window would have prevented all of them.}
+\evidence{The first answers are in the call transcript. Corrections: \id{recheck.txt} sections B, H and K, \id{recheck2.txt} sections E and F, and \id{recheck3.txt} section B.}
+
+\heading{02\quad ACCESS}{reach}{Reach the machine without changing it}{The session never ran on the laptop. Every command travelled from a chat, through one server and over one SSH hop.}
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\foreach \x in {0,43,86} {\filldraw[draw=sea,fill=mist,line width=.5pt] (\x,0) rectangle ++(36,17);}
+\fill[sea] (129,0) rectangle ++(36,17);
+\node[text=sea,font=\sffamily\bfseries\small] at (18,11.3) {Chat session};
+\node[text=ash,font=\sffamily\footnotesize] at (18,5.3) {asks, reads, decides};
+\node[text=sea,font=\sffamily\bfseries\small] at (61,11.3) {OSTADIX MCP};
+\node[text=ash,font=\sffamily\footnotesize] at (61,5.3) {MCP host, O program};
+\node[text=sea,font=\sffamily\bfseries\small] at (104,11.3) {SSH hop};
+\node[text=ash,font=\sffamily\footnotesize] at (104,5.3) {Tailscale, batch mode};
+\node[text=white,font=\sffamily\bfseries\small] at (147,11.3) {The laptop};
+\node[text=white,font=\sffamily\footnotesize] at (147,5.3) {ordinary user, no root};
+\foreach \x in {36,79,122} {\draw[ash,-{Latex[length=2mm]},line width=.6pt] (\x+.8,8.5)--(\x+6.2,8.5);}
+\end{tikzpicture}
+\end{center}
+The MCP's \id{o_eval} tool runs an O program. A \id{bash} block inside it is an ordinary shell on the machine that hosts the MCP. From there one \id{ssh} command in batch mode reaches the laptop. Batch mode fails at once where an interactive client would wait for a password that nobody is there to type.
+
+The laptop's Tailscale SSH runs in check mode. The first connection returned a login address that had to be approved in a browser. That approval expires, so a session that works now can fail tomorrow with no change on either machine.
+
+\sub{Find out what the account may see}
+\begin{shell}
+id -nG                        # groups; adm may read the journal
+sudo -n true; echo "sudo: $?" # 1 means sudo would ask for a password
+cat /proc/sys/kernel/dmesg_restrict /proc/sys/kernel/perf_event_paranoid
+\end{shell}
+On this laptop the groups included \id{adm} and \id{sudo}, the sudo test printed 1, and the two settings read 1 and 4. With \id{dmesg_restrict} at 1 the \id{dmesg} command is refused. \id{journalctl -k} returns the same kernel log to a member of \id{adm}.
+
+That account can read every file this guide uses except three: the processor's energy counter, the ACPI tables and the raw input event stream. The first was read once as root, for page 15. The other two appear on page 21 as things the session could not check.
+\insight{Read-only by construction}{Without root a wrong command cannot alter the machine. Do the whole investigation that way. Ask for root when you can name the one write you need.}
+\evidence{Groups, the sudo test and both settings: \id{recheck.txt} section A. The Tailscale approval is in the call transcript.}
+
+\heading{02\quad ACCESS}{batch}{Send one script and keep what comes back}{Forty separate commands cost forty round trips and leave nothing to reread. One labelled script costs a single trip and leaves a record.}
+\sub{The shape of every capture}
+\begin{shell}
+ssh -o BatchMode=yes -o ConnectTimeout=10 laptop bash -s \
+  < collect.sh > recheck.txt 2>&1
+\end{shell}
+The script starts the same way each time.
+\begin{shell}
+exec 2>&1                 # errors go into the same record as output
+export LC_ALL=C           # stable number and date formats
+sec() { printf '\n##### %s\n' "$*"; }
+sec "A identity"; uname -srvm; cat /proc/version_signature
+sec "G power";    cat /sys/class/power_supply/BAT0/energy_full
+\end{shell}
+Four captures were made this way on 18 December. The largest holds 73,731 bytes and ran in 23 seconds. Every number in this guide can be found again by searching those files for a section letter.
+
+\sub{Two traps that cost time}
+\textbf{Dollar signs.} O reads \id{$name} inside any block as one of its own variables. A script full of shell variables is therefore compressed, base64-encoded and sent as plain letters. Its SHA-256 is checked on arrival before anything runs.
+
+\textbf{Standard input.} The script reaches \id{bash -s} on standard input. Any command inside it that also reads standard input swallows the rest of the script. The second capture ended early for that reason: \id{multipass exec} consumed the two sections that followed it, with no error. The cure is one redirection.
+\begin{shell}
+multipass exec "$vm" -- df -h / </dev/null
+\end{shell}
+\sub{Write each section to survive the others}
+Give every section a heading before its first command, so a failure still shows where it happened. Put a time limit on anything that can hang. Clean up scratch files at the end and say so in the first comment.
+\insight{Dry-run first}{Run the script on any Linux machine before sending it. Missing files produce harmless errors. Mistakes in quoting and arithmetic show up at once, where they cost nothing.}
+\evidence{The scripts are \id{collect.sh} to \id{collect4.sh}, kept beside their outputs. The SHA-256 of the first begins \id{09565d23}.}
+
+\heading{03\quad KERNEL}{ident}{Identify the kernel that is running}{A release string names a build. Five more reads tie that name to a source revision, a configuration and the limits the kernel chose at boot.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{41mm}P{43mm}Y@{}}
+\toprule\thd{Question} & \thd{Read} & \thd{Answer on 18 December}\\\midrule
+Which build is running? & \id{uname -r} & \id{7.0.14-38-ostadix-native}\\
+Which source is it from? & \id{/proc/version_signature} & Ubuntu \id{7.0.0-38.38-generic}, Linux 7.0.14\\
+When was it compiled? & \id{uname -v} & 20 October 2026 at 17:17:58\\
+With which options? & \id{/boot/config-} and the release & 11,161 symbols. SHA-256 begins \id{2223f993}\\
+What did it allocate at boot? & kernel log & \id{NR_CPUS:8} \id{nr_cpumask_bits:8} \id{nr_cpu_ids:8} \id{nr_node_ids:1}\\
+Which processors exist? & \id{cpu/possible} in sysfs & \id{0-7}. Performance cores 0 to 3, efficiency cores 4 to 7, one memory node\\\bottomrule
+\end{tabularx}}
+\begin{shell}
+r=$(uname -r)
+cat /proc/version_signature
+sha256sum "/boot/config-$r"
+journalctl -k -b -o cat | grep -m1 setup_percpu
+cat /sys/devices/system/cpu/possible /sys/devices/system/node/possible
+grep -c '=y$' "/boot/config-$r"; grep -c '=m$' "/boot/config-$r"
+\end{shell}
+The configuration digest equals the one printed on page 23 of Guide 02. The file in \id{/boot} is therefore the configuration that was built in October. \id{/proc/config.gz} does not exist here because \id{CONFIG_IKCONFIG} is off, so the copy in \id{/boot} is the only one.
+
+Of the 11,161 symbols, 3,345 are built in, 6,709 are modules, 236 carry a number or a string and 871 are explicitly off.
+
+\sub{Why the boot line matters}
+A configuration file records what was requested. The \id{setup_percpu} line is the kernel reporting what it did: an eight-bit processor mask and a single memory node. When the file and the log agree, you are reading the right file. When they disagree, some other kernel booted.
+
+\sub{Why a mask size is worth checking}
+Guide 02 page 4 works through the arithmetic. With a limit of 8,192 processors each fixed mask is 1,024 bytes. With a limit of 8 it is one machine word, and the compiler can search it with a single instruction.
+\insight{Three names for one thing}{The release string, the version signature and the configuration digest must all point at the same build. Check all three whenever a result depends on which kernel ran.}
+\evidence{\id{recheck.txt} sections A and B. The digest is the fifth entry in the ledger on page 23 of Guide 02.}
+
+\heading{03\quad KERNEL}{diff}{Compare against the right baseline}{A difference carries meaning only when the two files differ by the change you care about. This page corrects the first row on page 3.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{58mm}rY@{}}
+\toprule\thd{Baseline} & \thd{Symbols} & \thd{What the difference contains}\\\midrule
+\id{/boot/config-7.0.0-44-generic} & 24 & The build's changes, plus ten that Ubuntu made between revisions 38 and 44\\
+\id{kernel/generic-native.config} & 9 & Less than the whole change. This seed already carried native targeting, Zstd debug data and the local name\\
+\id{kernel/config-diff.json} & 14 & Ubuntu revision 38 to the installed file. The whole change and nothing else\\\bottomrule
+\end{tabularx}}
+
+\sub{The fourteen, sorted by cause}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{34mm}Y@{}}
+\toprule\thd{Cause} & \thd{Symbols}\\\midrule
+Set by hand, 8 & \id{X86_NATIVE_CPU} on. \id{MAXSMP} and \id{CPUMASK_OFFSTACK} off. \id{NR_CPUS} from 8192 to 8. \id{NODES_SHIFT} from 10 to 1. Debug data from uncompressed to Zstd, which is two symbols. \id{LOCALVERSION}\\
+Followed from those, 5 & \id{NR_CPUS_DEFAULT}, \id{NR_CPUS_RANGE_BEGIN} and \id{NR_CPUS_RANGE_END}, plus two \id{KMAP_LOCAL} symbols that Kconfig added by itself\\
+Incidental, 1 & \id{CC_VERSION_TEXT}, the name string of the compiler\\\bottomrule
+\end{tabularx}}
+
+Fourteen of 11,161 is 0.13 percent. The eight hand-set symbols are the ones in the \id{scripts/config} command on page 5 of Guide 02.
+\begin{shell}
+norm() { grep -E '^(CONFIG_|# CONFIG_)' "$1" |
+  sed -E 's/^# (CONFIG_[A-Za-z0-9_]+) is not set$/\1=n/' | sort; }
+diff <(norm "$base") <(norm "/boot/config-$(uname -r)") | grep '^[<>]'
+\end{shell}
+The \id{sed} line rewrites each ``is not set'' comment as \id{=n}. Without it an option that was switched off looks like a line that vanished, and the count of changes doubles.
+
+\sub{How the wrong reading arose}
+The comparison against revision 44 lists \id{RUSTC_HAS_APXF} and \id{LSM}. The first records a compiler capability that the newer Ubuntu tree probes for. The second is the default order of security modules, to which Ubuntu later added \id{bpf}. Neither is the switch for Rust or for the BPF security module. Both switches are on.
+\begin{shell}
+grep -E '^CONFIG_(RUST|BPF_LSM)=' "/boot/config-$(uname -r)"
+\end{shell}
+\insight{Read the whole symbol}{A match on a prefix is a guess. Search for the exact symbol with its value before saying that a feature is present or gone.}
+\evidence{\id{recheck.txt} section B holds all three comparisons in full. The build's record is \id{target/native-host/kernel/config-diff.json}. See \href{https://docs.kernel.org/kbuild/kconfig.html}{Kconfig make targets}.}
+
+\heading{03\quad KERNEL}{kept}{What the build kept, and what that costs}{Everything Ubuntu shipped is still here. Keeping it costs disk space and build time. It costs nothing while the machine runs.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{52mm}P{43mm}Y@{}}
+\toprule\thd{Item} & \thd{Count} & \thd{Where to read it}\\\midrule
+Module files on disk & 6,903 in 742 MB & \id{find} under \id{/lib/modules}\\
+Modules loaded & 247 in 25.3 MiB & \id{/proc/modules}\\
+Entries built into the image & 306 & \id{modules.builtin}\\
+Processor flaws mitigated & 4 of 19 listed & \id{cpu/vulnerabilities} in sysfs\\
+Kernel share of boot & 0.58 s of 32.08 s & \id{systemd-analyze time}\\\bottomrule
+\end{tabularx}}
+\begin{shell}
+r=$(uname -r)
+find "/lib/modules/$r" -name '*.ko*' | wc -l
+wc -l < /proc/modules
+awk '{s+=$2} END {printf "%.1f MiB\n", s/1048576}' /proc/modules
+grep -r . /sys/devices/system/cpu/vulnerabilities/
+\end{shell}
+The generic tree beside it holds 6,904 files in 173 MB. Its modules are compressed with Zstd and the custom tree stores them plain: \id{i2c-hid-acpi.ko} is 13,385 bytes here and 3,565 bytes there. The size gap is packaging.
+
+\sub{Why unused modules are free at run time}
+A module is a file until something asks for it. When a device appears, udev matches its identifier against the module aliases and loads one file. The other 6,656 are never read into memory.
+
+\sub{The cut this build did not make}
+\id{make localmodconfig} reads a list of loaded modules and switches off every module that is missing from it. On this laptop that would keep about 247 of the 6,709 module selections. Expect a much shorter build and a much smaller \id{/lib/modules}. Do not expect a faster system. A device plugged in later may then have no driver, so capture the list with everything you own attached.
+\begin{shell}
+lsmod > /tmp/laptop.lsmod
+make LSMOD=/tmp/laptop.lsmod localmodconfig
+\end{shell}
+\insight{The mitigations stayed on}{The kernel command line has no \id{mitigations=} entry and \id{CONFIG_CPU_MITIGATIONS=y}. The four in force cover Spectre v1, Spectre v2, speculative store bypass and VMSCAPE. The other fifteen entries read ``Not affected''.}
+\evidence{\id{recheck.txt} sections C, D and E. Guide 02 pages 6 and 7 record the module audit. See the \href{https://docs.kernel.org/admin-guide/hw-vuln/index.html}{hardware vulnerabilities guide} and \href{https://docs.kernel.org/kbuild/kconfig.html}{localmodconfig}.}
+
+\heading{04\quad USER SPACE}{inventory}{Count what is installed and what is running}{The kernel is one program. User space on this laptop is 3,199 packages, 63 snaps and 366 processes, and most of the machine's behaviour is decided there.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{52mm}Y@{}}
+\toprule\thd{Measure} & \thd{Value at 17:07 on 18 December}\\\midrule
+Debian packages & 3,199, of which 158 were installed by request\\
+Snaps & 63\\
+Services & 46 running, 78 enabled, 1 failed\\
+Processes & 366, holding 858 threads\\
+Root filesystem & 442 GB used of 469 GB. 3.1 GB free\\
+Largest tree found & 123 GB in one Rust \id{target} directory\\\bottomrule
+\end{tabularx}}
+\begin{shell}
+dpkg-query -f '${binary:Package}\n' -W | wc -l
+apt-mark showmanual | wc -l
+snap list | tail -n +2 | wc -l
+systemctl list-units --type=service --state=running --no-legend | wc -l
+systemctl list-units --state=failed --no-legend
+ps -e --no-headers | wc -l; ps -eL --no-headers | wc -l
+ps -eo rss=,comm= --sort=-rss | head -5
+df -h /
+\end{shell}
+\sub{Who holds the memory}
+Two QEMU processes hold 1,024 and 883 MiB. They are the two Multipass guests. \id{multipassd} holds 444 MiB, \id{gnome-shell} 185 and a Git server 125. The running services include a media server, a Git server, a database, a mail agent, three backup daemons, printing and the guest manager. One unit had failed: the gateway service of one snap.
+
+\sub{Counting is the first pass}
+None of these numbers is a verdict. A count tells you where to look next. Here it pointed at two things: a filesystem with under one percent free, and two guests large enough to matter. Page 11 follows the second.
+\insight{The disk is nearly full}{3.1 GB is free on a 469 GB root filesystem. Package upgrades, builds and guest disk images fail in confusing ways at zero. The build tree under \id{target/} is 123 GB. Page 22 of Guide 02 says which parts of it to keep.}
+\evidence{\id{recheck.txt} section F. Disk figures: \id{recheck3.txt} section E.}
+
+\heading{04\quad USER SPACE}{boot}{Where the boot time goes}{The kernel took 0.58 seconds. Firmware and the boot loader took 8.6. User space took 20.8, and one wait accounts for a third of it.}
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\fill[ash] (0,10) rectangle (31.96,20);
+\fill[rulec] (31.96,10) rectangle (43.23,20);
+\fill[orange] (43.23,10) rectangle (46.14,20);
+\fill[sea!55] (46.14,10) rectangle (56.33,20);
+\fill[sea] (56.33,10) rectangle (160.4,20);
+\node[text=white,font=\sffamily\bfseries\small] at (15.98,15) {Firmware 6.39 s};
+\node[text=ink,font=\sffamily\footnotesize] at (37.6,15) {2.26};
+\node[text=white,font=\sffamily\footnotesize] at (51.2,15) {2.04};
+\node[text=white,font=\sffamily\bfseries\small] at (136.6,15) {User space 20.81 s};
+\draw[orange,line width=.6pt] (44.69,20)--(44.69,25);
+\node[anchor=south,text=orange,font=\labeltype,inner sep=1pt] at (44.69,25) {KERNEL 0.58 s};
+\node[anchor=north,text=ash,font=\sffamily\footnotesize] at (37.6,9.3) {loader};
+\node[anchor=north,text=ash,font=\sffamily\footnotesize] at (51.2,9.3) {initrd};
+\draw[white,line width=.9pt] (112.89,10)--(112.89,20);
+\draw[sea,line width=.6pt] (112.89,10)--(112.89,5.5);
+\node[anchor=north,text=sea,font=\labeltype,inner sep=1pt] at (112.89,5.5) {DESKTOP TARGET REACHED};
+\end{tikzpicture}
+\end{center}
+\smallcap{One millimetre is 0.2 seconds. The whole bar is 32.08 seconds. The desktop target was reached 11.3 seconds into user space. Jobs that nothing waits for filled the remainder.}
+
+\sub{Two commands that answer different questions}
+\id{systemd-analyze blame} lists units by how long each took to start. \id{critical-chain} lists the units that a target actually waited for. The slowest unit on this boot delayed nothing.
+\begin{shell}
+systemd-analyze time
+systemd-analyze blame | head
+systemd-analyze critical-chain graphical.target
+\end{shell}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrl@{}}
+\toprule\thd{Unit} & \thd{Start time} & \thd{Did the desktop wait for it?}\\\midrule
+\id{apt-daily.service} & 2 min 19.4 s & No\\
+A security scanner & 17.4 s & No\\
+\id{NetworkManager-wait-online.service} & 7.2 s & Yes\\
+A database server & 2.9 s & No\\\bottomrule
+\end{tabularx}}
+
+The chain reads from the bottom up. \id{NetworkManager-wait-online} started at 4.05 seconds and held for 7.18. \id{network-online.target} could not be reached until it finished. \id{cups-browsed.service} is ordered after that target, and the multi-user and graphical targets follow \id{cups-browsed}. A printer discovery service made the desktop wait for the network.
+\insight{What a faster kernel cannot do}{The kernel is 1.8 percent of this boot. Without the network wait the same chain would reach the desktop about 4 seconds into user space, down from 11.3. That figure is read off the chain. It has not been tested.}
+\evidence{\id{recheck.txt} section E. See \href{https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html}{systemd-analyze(1)}.}
+
+\heading{04\quad USER SPACE}{busy}{Find the busy core}{One processor ran at 100 percent for the whole time the laptop was awake. Four reads lead from that fact to a full disk inside a virtual machine.}
+\begin{enumerate}
+\item \textbf{Which processor?} Two readings of \id{/proc/stat} five seconds apart. CPU 2 was 100 percent busy and all of it was guest time. The other seven were under 1 percent. Half an hour later the scheduler had moved the same load to CPU 3.
+\item \textbf{Which thread?} \id{ps} sorted by processor use named a QEMU process with 2 h 39 min 47 s of processor time.
+\item \textbf{Which guest?} Its command line names a Multipass instance with one virtual processor and 1,024 MB.
+\item \textbf{What is it doing?} Inside the guest, \id{rsyslogd} used 91.8 percent and \id{systemd-journald} 7.9. The guest's 3.8 GB root filesystem had nothing free. \id{/var/log/syslog} was 100 MB. The journal gained 767 lines in ten seconds, and they were \id{rsyslogd} reporting that it could not write.
+\end{enumerate}
+A full disk made the logger fail. The failure was logged. Logging the failure failed.
+\begin{shell}
+grep '^cpu' /proc/stat > a; sleep 5; grep '^cpu' /proc/stat > b
+paste -d' ' a b | awk '{t=0; for (i=13; i<=20; i++) t+=$i-$(i-11);
+  idle=($16-$5)+($17-$6);
+  printf "%-5s %5.1f%% busy  %5.1f%% guest\n", $1,
+    100*(t-idle)/t, 100*($21-$10)/t}'
+ps -eLo pid,pcpu,time,psr,comm --sort=-pcpu | head -4
+tr '\0' ' ' < /proc/$pid/cmdline | grep -o 'instances/[^/]*'   # pid from ps
+multipass exec "$vm" -- df -h / </dev/null
+\end{shell}
+\sub{Read the fields in the right order}
+Each line of \id{/proc/stat} holds ten running totals: user, nice, system, idle, iowait, irq, softirq, steal, guest and guest-nice. Guest time is already counted inside user time. A first version of this calculation added all ten columns and reported CPU 2 as 50 percent user and 50 percent guest. The total has to stop at steal.
+
+\sub{What it costs}
+One performance core at full load for as long as the lid is open. Page 15 lists it first among the loads that keep the laptop above 10 watts awake.
+\insight{Not changed}{The session left the guest alone. Freeing space inside it, or deleting the instance, is the owner's decision. Until one of those happens the core stays busy.}
+\evidence{\id{recheck2.txt} section F and \id{recheck3.txt} sections B and C. Field order: the \href{https://docs.kernel.org/filesystems/proc.html}{procfs reference}.}
+
+\heading{05\quad POWER}{meter}{Read the battery as an energy meter}{The battery reports energy in microwatt-hours and power in microwatts. Five files and one history log answer most questions about consumption.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{43mm}rY@{}}
+\toprule\thd{File in \id{BAT0}} & \thd{Value} & \thd{Meaning}\\\midrule
+\id{energy_full_design} & 59,160,000 & 59.16 Wh when new\\
+\id{energy_full} & 47,460,000 & 47.46 Wh today, which is 80.2 percent of design\\
+\id{cycle_count} & 253 & Full charge cycles so far\\
+\id{energy_now} & 47,460,000 & Full, on the charger\\
+\id{power_now} & 0 & Nothing to measure while on mains power\\\bottomrule
+\end{tabularx}}
+
+The laptop sat on its charger for the whole session, so the live power reading was zero all day. UPower had been keeping a log. Each line of its history files holds a Unix time, a value and a state.
+\begin{shell}
+f=$(ls -t /var/lib/upower/history-rate-*.dat | head -1)
+awk '$3=="discharging" && $2>0 {print $2}' "$f" | sort -n > /tmp/w
+awk '{v[NR]=$1; s+=$1} END {
+  m = NR%2 ? v[(NR+1)/2] : (v[NR/2]+v[NR/2+1])/2;
+  printf "n=%d mean=%.2f median=%.2f min=%.2f max=%.2f\n",
+    NR, s/NR, m, v[1], v[NR]}' /tmp/w
+\end{shell}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrrrr@{}}
+\toprule\thd{Discharging, 15 to 18 December} & \thd{Mean} & \thd{Median} & \thd{Lowest tenth} & \thd{Min} & \thd{Max}\\\midrule
+524 samples & 10.74 W & 10.31 W & 8.59 W & 7.71 W & 14.28 W\\\bottomrule
+\end{tabularx}}
+
+At the mean, a full 47.46 Wh lasts 4.4 hours. The floor is the more useful number. In three days the laptop never drew less than 7.7 W while awake. Something was always working.
+
+\sub{Why the units matter}
+A watt-hour is energy. A watt is energy per unit time. The battery holds the first and a workload spends the second. Percent is the gauge's own estimate of the ratio \id{energy_now} to \id{energy_full}, rounded to a whole point, and it is the least precise of the three.
+\insight{Compare energy over the same interval}{A single read of \id{power_now} is one sample of a noisy signal. To compare two configurations, read \id{energy_now} at the start and end of the same idle interval and divide by the time. Page 15 gives the command.}
+\evidence{\id{recheck.txt} sections G and K. Units: the \href{https://docs.kernel.org/power/power_supply_class.html}{power supply class}.}
+
+\heading{05\quad POWER}{asleep}{Asleep: a tenth of the battery a day}{The kernel log marks the start and end of every suspend. The battery history gives the charge at both ends. Dividing one by the other prices a closed lid.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrrr@{}}
+\toprule\thd{Suspended, Eastern time} & \thd{Hours} & \thd{Charge} & \thd{Per hour} & \thd{Average}\\\midrule
+15 December, 05:10 to 19:39 & 14.49 & 67 to 60\% & 0.48\% & 0.23 W\\
+15 December 21:17 to 16 December 09:39 & 12.36 & 49 to 44\% & 0.40\% & 0.19 W\\
+18 December, 06:48 to 14:54 & 8.11 & 85 to 82\% & 0.37\% & 0.18 W\\\midrule
+All three & 34.96 & 15 points & 0.43\% & 0.20 W\\\bottomrule
+\end{tabularx}}
+
+That is about 10 points a day. From full, the battery would last between nine and ten days with the lid closed. The gauge reports whole points, so each row can be off by a point at either end.
+\begin{shell}
+journalctl -k -b -o short-iso -g 'PM: suspend (entry|exit)'
+c=$(ls -t /var/lib/upower/history-charge-*.dat | head -1)
+awk 'NR>1 && $1-t>3600 {printf "%.1f h  %s%% to %s%%\n", ($1-t)/3600, v, $2}
+     {t=$1; v=$2}' "$c"
+cat /sys/power/mem_sleep
+\end{shell}
+The first command lists suspends for the current boot. Add \id{-b -2} for an earlier one. The second finds every gap longer than an hour in the charge log. A gap is either a suspend or a shutdown, and only the first command can say which.
+
+\sub{What kind of sleep this is}
+\id{/sys/power/mem_sleep} prints \id{[s2idle]} and nothing else. The firmware offers no deeper suspend state. The kernel log says so twice: ``ACPI: PM: (supports S0 S4 S5)'' and ``Low-power S0 idle used by default for system suspend''.
+
+In suspend-to-idle the kernel freezes user space, suspends each device and parks every processor in its deepest idle state. Nothing else is switched off by the kernel. The processor and chipset then drop into their own lowest-power state if every device lets them. Whether they got there is a separate question, and page 14 answers it.
+\insight{The owner's estimate was close}{The owner had said the laptop sits closed for days and is still near 80 percent. Two days from full at these rates leaves 79 percent.}
+\evidence{Suspend times: \id{recheck2.txt} section E. Charge samples: \id{recheck.txt} section K. See \href{https://docs.kernel.org/admin-guide/pm/sleep-states.html}{system sleep states}.}
+
+\heading{05\quad POWER}{counters}{Two counters that disagreed}{After the 8.1-hour suspend, one file said the hardware slept for 56 minutes. Another said 8.1 hours. Both were reading the same hardware counter.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrr@{}}
+\toprule\thd{Source} & \thd{Microseconds} & \thd{As time}\\\midrule
+\id{/sys/power/suspend_stats/last_hw_sleep} & 3,390,570,588 & 56 min 31 s\\
+\id{low_power_idle_system_residency_us} & 29,159,382,944 & 8 h 5 min 59 s\\
+Kernel log, suspend entry to exit & & 8 h 6 min 18 s\\\bottomrule
+\end{tabularx}}
+
+\sub{Find the integer both came from}
+The chipset counts ticks while the platform sits in its lowest-power state. Suppose it counted $N = 239{,}019{,}462$ ticks during this suspend.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yr@{}}
+\toprule\thd{Calculation} & \thd{Result}\\\midrule
+$N \times 122$, the driver's step in microseconds & 29,160,374,364\\
+That product kept to 32 bits, after six wraps of $2^{32}$ & 3,390,570,588\\
+$N \times 10^{6} \div 8{,}197$, a tick rate in hertz, rounded down & 29,159,382,944\\\bottomrule
+\end{tabularx}}
+
+Rows two and three equal the two files, digit for digit. One integer produces both.
+
+\sub{Where the 32 bits come from}
+The driver converts ticks to microseconds, subtracts the reading it took on the way into suspend and casts the difference to a 32-bit number before reporting it.
+\begin{shell}
+drivers/platform/x86/intel/pmc/core.c, line 1975:
+    pm_report_hw_sleep_time((u32)(s0ix_counter - pmcdev->s0ix_counter));
+\end{shell}
+$2^{32}$ microseconds is 71.6 minutes. Any suspend that spends longer than that in the hardware state wraps around. This one wrapped six times. The kernel's own documentation warns that the value fails after \id{max_hw_sleep}, which reads 145 hours on this laptop. The real limit is 71 minutes.
+
+The second file scales the same count by a tick rate that the firmware declares. 8,197 Hz reproduces it exactly. The firmware table itself is readable only by root, so that rate is inferred from the fit.
+
+\sub{What it means for the laptop}
+The platform spent 29,159 of 29,178 seconds in its deepest state. That is 99.9 percent. The sleep on this machine is as good as the hardware allows, and \id{last_hw_sleep} cannot be trusted on this kernel for any suspend longer than 71 minutes.
+\insight{When two instruments disagree}{Do not average them, and do not pick the one that suits you. Look for a single quantity that produces both readings. A fit to the last digit is hard to get by accident.}
+\evidence{Both files: \id{recheck.txt} section G. Source lines: \id{recheck2.txt} section C, from the Linux 7.0.0 tree under \id{target/native-host/kernel/}. The cast was proposed in review in \href{https://lkml.iu.edu/hypermail/linux/kernel/2304.0/03709.html}{April 2023}.}
+
+\heading{05\quad POWER}{awake}{Awake: three suspects, one weighed}{With the lid open the laptop drew 10.7 W on average. Three loads were found that should not be there. One was measured: the touchscreen's bus cost 1.7 W.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{43mm}YP{35mm}@{}}
+\toprule\thd{Suspect} & \thd{Evidence} & \thd{State at 17:34}\\\midrule
+A guest with a pinned processor & One performance core at 100 percent whenever awake. Page 11 & Running. Not weighed\\
+The performance profile & \id{powerprofilesctl get} prints \id{performance}. The daemon's saved state is dated 6 November & Unchanged. Not weighed\\
+The touchscreen's bus & 42,779 interrupts a second on CPU 1. Page 16 & Unbound. 1.7 W\\\bottomrule
+\end{tabularx}}
+
+\sub{Weigh a suspect with the processor's own meter}
+On mains power the battery reports zero, so the measurement used RAPL, a running energy total that the processor keeps. It covers the processor package only, and reading it needs root.
+\begin{shell}
+z=/sys/class/powercap/intel-rapl:0            # the package-0 domain
+a=$(sudo cat $z/energy_uj); sleep 8; b=$(sudo cat $z/energy_uj)
+awk -v x=$((b-a)) 'BEGIN {printf "%.2f W\n", x/8e6}'
+\end{shell}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrrrrr@{}}
+\toprule\thd{Eight-second window, 16:55} & \thd{Unbound} & \thd{Bound} & \thd{Unbound} & \thd{Bound} & \thd{Unbound}\\\midrule
+Package power & 12.95 W & 14.67 W & 12.97 W & 14.80 W & 13.11 W\\
+Bus interrupts a second & 0 & 42,890 & 0 & 42,791 & 0\\\bottomrule
+\end{tabularx}}
+
+The means are 13.01 W unbound and 14.74 W bound, so the panel's bus cost 1.7 W. Alternating the two states matters more than the length of each window. A drift in background load would show as a trend across the three unbound readings, and they span 0.16 W.
+
+Thirteen watts with the panel off is still high for a laptop doing nothing. The pinned guest and the performance profile were both active throughout.
+
+\sub{Why interrupts cost power}
+An idle processor saves energy by sleeping, and deeper sleep takes longer to enter and leave. The deepest state here, \id{C3_ACPI}, pays for itself only when the processor then stays idle for 3,144 microseconds. A processor interrupted every 23 microseconds never qualifies. The thresholds are in \id{cpuidle/state*/residency} under each processor in sysfs.
+\sub{The two that remain}
+\id{energy_performance_preference} is the hint that the profile sets. \id{performance} tells the processor to favour speed at any energy cost. \id{balance_power} is the usual setting on battery. To weigh the profile or the guest, alternate in the same way on battery. Read \id{energy_now} at both ends of each window and divide the drop by the time. Five minutes is a twelfth of an hour, so microwatt-hours times twelve, over a million, is watts.
+\evidence{The five windows: \id{touch-watts.txt}, copied from the call's job log. Policy and idle states: \id{recheck.txt} section G and \id{recheck3.txt} section D. See \href{https://docs.kernel.org/admin-guide/pm/intel_pstate.html}{intel\_pstate} and \href{https://docs.kernel.org/admin-guide/pm/cpuidle.html}{CPU idle time management}.}
+
+\heading{06\quad INTERRUPTS}{count}{Count interrupts by subtraction}{\id{/proc/interrupts} is a table of running totals, one row for each source and one column for each processor. Read it twice and the difference is a rate.}
+\begin{shell}
+cat /proc/interrupts > a; sleep 10; cat /proc/interrupts > b
+awk -v n="$(nproc)" '
+  NR==FNR {s=0; for (i=2; i<=n+1; i++) s+=$i; a[$1]=s; next}
+  FNR>1   {s=0; for (i=2; i<=n+1; i++) s+=$i; d=(s-a[$1])/10;
+           if (d>=1) printf "%9.0f /s  %s %s %s\n", d, $1, $(NF-1), $NF}
+' a b | sort -rn | head
+\end{shell}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}Yrr@{}}
+\toprule\thd{Per second} & \thd{Panel bound} & \thd{Panel unbound}\\\midrule
+All sources & 50,306 & 6,601\\
+Line 20, \id{i2c_designware.2}, the bus controller & 42,779 & 0\\
+Line 108, \id{ELAN2514:00}, the panel's request line & 629 & row removed\\
+\id{LOC}, each processor's own timer & 6,418 & 5,794\\
+\id{CAL}, one processor calling another & 1,259 & 597\\
+\id{TLB}, page-table invalidations & 175 & 157\\\midrule
+Processor package power & 14.74 W & 13.01 W\\\bottomrule
+\end{tabularx}}
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\foreach \x in {0,44,88,132} {\filldraw[draw=sea,fill=mist,line width=.5pt] (\x,0) rectangle ++(33,16);}
+\node[text=sea,font=\sffamily\bfseries\small] at (16.5,10.6) {Touch panel};
+\node[text=ash,font=\sffamily\footnotesize] at (16.5,4.9) {pulls its line low};
+\node[text=sea,font=\sffamily\bfseries\small] at (60.5,10.6) {Line 108};
+\node[text=ash,font=\sffamily\footnotesize] at (60.5,4.9) {wakes a kernel thread};
+\node[text=sea,font=\sffamily\bfseries\small] at (104.5,10.6) {i2c-hid};
+\node[text=ash,font=\sffamily\footnotesize] at (104.5,4.9) {reads one report};
+\node[text=sea,font=\sffamily\bfseries\small] at (148.5,10.6) {Line 20};
+\node[text=ash,font=\sffamily\footnotesize] at (148.5,4.9) {fires for each byte};
+\foreach \x in {33,77,121} {\draw[ash,-{Latex[length=2mm]},line width=.6pt] (\x+1.2,8)--(\x+9.8,8);}
+\end{tikzpicture}
+\end{center}
+\smallcap{Rates were read at about 16:40 with the panel bound and at 17:07 with it unbound. Package power is the mean of the alternating windows on page 15.}
+\sub{Read the row names}
+\id{IR-IO-APIC 20-fasteoi} is a level-triggered line routed through the I/O APIC. Level-triggered means the line stays asserted until the device is satisfied, and the handler runs again for as long as it does. \id{LOC}, \id{CAL} and \id{TLB} are traffic between processors that no device caused.
+
+\sub{Follow a row to its device}
+\begin{shell}
+readlink -f /sys/bus/i2c/devices/i2c-ELAN2514:00
+ls /sys/bus/i2c/drivers/i2c_hid_acpi/
+cat /proc/irq/20/effective_affinity_list
+\end{shell}
+The panel controller \id{ELAN2514:00} sits on \id{i2c_designware.2} at PCI address 00:19.0. The touchpad \id{ELAN012A:00} is on a different controller, \id{i2c_designware.3}. That separation is why switching one off could not disturb the other. Line 20 was served by CPU 1 alone, a performance core.
+\evidence{Before: \id{userspace.txt}, \id{kernel.txt} and \id{irq.txt}, captured during the call. After: \id{recheck.txt} section H.}
+
+\heading{06\quad INTERRUPTS}{model}{One length explains three numbers}{The bus raised 68 interrupts for every report. The panel delivered 629 reports a second. The load average sat near 2 on an idle machine. One model accounts for all three.}
+\sub{The model}
+When the panel pulls its line low, the kernel reads a fixed number of bytes from it. Call that number $L$. It is the largest input report the device declares, \id{wMaxInputLength}, and it is read in full every time. The bus controller is programmed to interrupt as soon as one byte is waiting. A read of $L$ bytes therefore costs about $L$ interrupts, plus one or two for the start and the stop.
+
+\sub{Test it where the length is known}
+The touchpad logged ``incomplete report (31/511)'' during this boot. The first number is its $L$. Its report descriptor agrees: 224 bits of report, one identifier byte and two length bytes make 31. Its bus counted 109,952 interrupts for 3,382 reports. That is 32.5 each, against a prediction of 32 to 33.
+
+\sub{Apply it to the panel}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{50mm}Yr@{}}
+\toprule\thd{Quantity} & \thd{What the model says} & \thd{Measured}\\\midrule
+Bus interrupts per report & $L + 1.5$, so $L$ is 66 or 67 & 67.96\\
+Reports a second if the line never releases & $400{,}000 \div 9(L+1)$, which is 654 for $L = 67$ & 629\\
+Load from one thread waiting on the bus & $629 \times 1.53$ ms, which is 0.96 & 2 fell to 1.1\\\bottomrule
+\end{tabularx}}
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\node[anchor=west,inner sep=0,font=\labeltype,text=ink] at (0,13) {ONE READ CYCLE\quad / \quad 1.59 ms AT 629 A SECOND};
+\node[anchor=east,inner sep=0,font=\labeltype,text=orange] at (160.3,13) {0.06 ms EVERYTHING ELSE};
+\fill[sea] (0,2) rectangle (154.3,9);
+\fill[orange] (154.3,2) rectangle (160.3,9);
+\node[text=white,font=\sffamily\bfseries\small] at (77,5.5) {68 bytes on the wire: 612 clock periods at 400 kHz, or 1.53 ms};
+\end{tikzpicture}
+\end{center}
+Each byte on I2C takes nine clock periods: eight bits and an acknowledgement. A 67-byte read with its address byte is 612 periods. 629 of them fill 96 percent of every second. The panel was not sending bursts of touches. Its request line stayed asserted, and the kernel read as fast as the wire allows for every second the laptop was awake.
+
+The load average counts tasks that are running and tasks in uninterruptible sleep. The thread that fetches reports waits for the bus in that kind of sleep. On the call the load read about 2. After the unbind it read 1.1, which is the one busy guest processor from page 11.
+\insight{Measured and inferred}{Measured: both ratios, both rates, the touchpad's length and the source lines. Inferred: the panel's length, the 400 kHz clock and the cause of the load figure. The panel is unbound, so its descriptor could not be read.}
+\evidence{\id{recheck2.txt} sections A, B and D and \id{recheck3.txt} section A. Source: \id{i2c-designware-common.c} line 367, \id{i2c-hid-core.c} lines 147, 526 and 552 to 566, \id{kernel/sched/loadavg.c} line 18. Protocol: \href{https://docs.kernel.org/hid/hid-over-i2c.html}{HID over I2C}.}
+
+\heading{07\quad THE CHANGE}{layers}{Three ways to silence a device}{A touch passes through six stages between the chip and the desktop. Where you cut decides whether the chip keeps costing anything.}
+\begin{center}
+\begin{tikzpicture}[x=1mm,y=1mm,font=\sffamily\small]
+\foreach \i in {0,...,5} {\filldraw[draw=sea,fill=mist,line width=.5pt] (28.2*\i,0) rectangle ++(25,15);}
+\foreach \i in {0,...,4} {\draw[ash,-{Latex[length=1.5mm]},line width=.5pt] (28.2*\i+25.3,7.5)--(28.2*\i+27.9,7.5);}
+\node[text=sea,font=\sffamily\bfseries\footnotesize] at (12.5,10) {Panel chip};
+\node[text=ash,font=\sffamily\scriptsize] at (12.5,4.8) {ELAN2514};
+\node[text=sea,font=\sffamily\bfseries\footnotesize] at (40.7,10) {I2C controller};
+\node[text=ash,font=\sffamily\scriptsize] at (40.7,4.8) {i2c\_designware.2};
+\node[text=sea,font=\sffamily\bfseries\footnotesize] at (68.9,10) {i2c-hid};
+\node[text=ash,font=\sffamily\scriptsize] at (68.9,4.8) {fetches reports};
+\node[text=sea,font=\sffamily\bfseries\footnotesize] at (97.1,10) {hid-multitouch};
+\node[text=ash,font=\sffamily\scriptsize] at (97.1,4.8) {decodes contacts};
+\node[text=sea,font=\sffamily\bfseries\footnotesize] at (125.3,10) {Input core};
+\node[text=ash,font=\sffamily\scriptsize] at (125.3,4.8) {event node};
+\node[text=sea,font=\sffamily\bfseries\footnotesize] at (153.5,10) {Desktop};
+\node[text=ash,font=\sffamily\scriptsize] at (153.5,4.8) {libinput};
+\fill[sea] (0,-9) rectangle (137.8,-4);
+\node[anchor=west,inner sep=0,text=white,font=\labeltype] at (2,-6.5) {GRAB\quad / \quad EVERYTHING UP TO THE EVENT NODE KEEPS RUNNING};
+\fill[sea!40] (0,-16) rectangle (109.6,-11);
+\node[anchor=west,inner sep=0,text=ink,font=\labeltype] at (2,-13.5) {INHIBIT\quad / \quad DEPENDS ON THE DRIVER, NOT TESTED HERE};
+\draw[rulec,line width=.5pt] (0,-23) rectangle (166,-18);
+\node[anchor=west,inner sep=0,text=orange,font=\labeltype] at (2,-20.5) {UNBIND\quad / \quad NOTHING IS READ AND NOTHING INTERRUPTS};
+\end{tikzpicture}
+\end{center}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{37mm}YY@{}}
+\toprule\thd{Cut} & \thd{What stops} & \thd{Evidence on this laptop}\\\midrule
+Grab the event node & Other programs stop receiving events. The chip, the bus and every driver carry on & The original Right Ctrl toggle did this. No bus count was taken while it was active\\
+Inhibit the input device & The input core discards events. The rest depends on the driver & None\\
+Unbind the driver & The request line is released, the bus goes idle and the device nodes disappear & 42,779 a second fell to 0 and package power fell by 1.7 W. The controller reported itself runtime-suspended\\\bottomrule
+\end{tabularx}}
+
+The grab solved stray clicks, which was its purpose. It could never reduce interrupts, because a grab acts above the driver that does the reading.
+\begin{shell}
+d=/sys/bus/i2c/drivers/i2c_hid_acpi
+echo i2c-ELAN2514:00 | sudo tee $d/unbind     # off
+echo i2c-ELAN2514:00 | sudo tee $d/bind       # on again
+grep -E '^ *(20|108):' /proc/interrupts       # line 108 exists only while bound
+\end{shell}
+\sub{What binding is}
+Every device on a bus has a name, and every driver keeps a directory of the devices it currently serves. Writing a device name to \id{unbind} calls the driver's remove function. A hot-unplug takes the same path. Writing it to \id{bind} runs the probe again. The pen, the touchscreen and the on-screen keyboard node all belong to this one chip, so all of them go together.
+\insight{Why this was safe to try}{Nothing is written to firmware or to disk. A reboot restores the default binding. The touchpad is on a different controller and was never involved.}
+\evidence{Counts before and after: page 16. Device paths and the runtime state: \id{recheck.txt} section H. See \href{https://docs.kernel.org/driver-api/driver-model/binding.html}{driver binding}.}
+
+\heading{07\quad THE CHANGE}{installed}{What was installed, and how to undo it}{Six files changed on 18 December. One has its original beside it. The key controls now print at the start of every terminal.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{58mm}rY@{}}
+\toprule\thd{Keys} & \thd{Within} & \thd{Effect}\\\midrule
+Copilot, 4 presses & 1.25 s & Lock or unlock the keyboard\\
+Right Ctrl, 5 taps & 2 s & Touchscreen off or on\\
+Shift held, Copilot 5 presses & 2 s & Touchscreen off or on\\
+Ctrl and Shift held, Copilot 5 presses & 2 s & Backlight off, or back to its previous level\\\bottomrule
+\end{tabularx}}
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{78mm}Y@{}}
+\toprule\thd{File} & \thd{State at 17:34}\\\midrule
+\id{/usr/local/sbin/copilot-tablet-keyboard.py} & 513 lines. SHA-256 begins \id{2d037ef4}. Running since 16:58\\
+The same name ending \id{.bak-20261218} & The original of 2 October, 396 lines. Begins \id{59b72b34}\\
+\id{touchscreen-off.service} & A new systemd unit, enabled. At boot it waits up to 20 seconds for the panel, then unbinds it. The touchscreen therefore starts off after every reboot\\
+\id{/etc/key-controls.txt} & New. The key controls in six lines\\
+\id{/etc/bash.bashrc} and \id{/etc/zsh/zshrc} & Two lines added to each. They print the text file in every interactive terminal, for every account. No backup was taken\\
+\id{/etc/fish/conf.d/key-controls.fish} & New. The same for fish\\\bottomrule
+\end{tabularx}}
+
+\sub{How Shift is told apart from the key itself}
+The Copilot key is three keys. It sends Left Shift, Left Meta and F23 within a few milliseconds. The script counts Shift as yours only if it is the right-hand Shift, or if it went down more than 80 milliseconds before F23.
+
+\sub{Undo}
+\begin{shell}
+sudo systemctl disable --now touchscreen-off.service
+p=/usr/local/sbin/copilot-tablet-keyboard.py
+sudo cp -p "$p.bak-20261218" "$p"
+sudo systemctl restart copilot-tablet-keyboard.service
+echo i2c-ELAN2514:00 | sudo tee /sys/bus/i2c/drivers/i2c_hid_acpi/bind
+sudo sed -i '/key-controls/d' /etc/bash.bashrc /etc/zsh/zshrc
+sudo rm /etc/key-controls.txt /etc/fish/conf.d/key-controls.fish
+\end{shell}
+\insight{About root}{The change needed root. Let \id{sudo} prompt on a terminal you are sitting at. A password given to a remote session stays in its transcript and in every command line that carried it.}
+\evidence{\id{recheck.txt} section I: unit files, service journal, digests and the difference between the two scripts. Other files: \id{recheck4.txt} section B. Three file names on this page are shortened from the ones on the machine.}
+
+\heading{08\quad OSTADIX LINUX}{bar}{The bar this laptop sets}{The question was the minimum that OSTADIX Linux should do without being told. The hand-built kernel is a short list, and every item on it can be read from the running machine.}
+\sub{What was done by hand, and where a system can read it}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{35mm}P{50mm}Y@{}}
+\toprule\thd{Decision} & \thd{Value on this laptop} & \thd{Input available at boot}\\\midrule
+Compiler target & \id{X86_NATIVE_CPU=y} & The compiler's own probe, run on the target\\
+Processor limit & \id{NR_CPUS=8}, \id{MAXSMP} off & \id{cpu/possible} reads \id{0-7}\\
+Memory-node limit & \id{NODES_SHIFT=1} & \id{node/possible} reads \id{0}\\
+Driver set & All 6,709 modules kept & \id{/proc/modules} lists the 247 in use\\
+Debug data and name & Zstd, a local suffix & Policy. No hardware input\\\bottomrule
+\end{tabularx}}
+
+That is the whole bar: three reads, a compiler probe and a rebuild. Guide 02 page 17 measured what it buys inside a guest. Reading a processor mask took 19.5 percent less time. Three other system calls improved by under 5 percent.
+
+\sub{What this session adds}
+Nothing that cost this laptop energy on 18 December was in the kernel image. A system that optimizes itself also has to watch the machine run. Each row below is one subtraction. The thresholds are starting points proposed here. None has been tuned.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{45mm}P{52mm}Y@{}}
+\toprule\thd{Signal} & \thd{A threshold to start from} & \thd{Seen on this laptop}\\\midrule
+One interrupt line dominating & Over 10,000 a second from one source & 42,779 from an untouched panel, costing 1.7 W\\
+A core busy with nobody present & 100 percent for minutes on an idle session & A guest logger in a failure loop\\
+A benchmark power profile left on & \id{performance} while on battery & Since at least 6 November\\
+A filesystem close to full & Under 2 percent free & 0.7 percent on the host, zero in the guest\\
+Sleep that was never verified & Hardware residency under 90 percent & 99.9 percent, once read correctly\\\bottomrule
+\end{tabularx}}
+\sub{Why the runtime rows matter more}
+A kernel option is decided once and stays right. A cracked panel, a full guest disk and a profile left over from a benchmark all arrived after the build. No compile step can anticipate them. They are visible only as rates, which means only to something that reads twice.
+\insight{Report first, act with consent}{Detecting each row is cheap and safe. Acting is different: unbinding a device or stopping a guest can destroy work in progress. A loud report with a reversible action attached fits the rest of OSTADIX.}
+\evidence{Guide 02 pages 3 to 5 and 17. The second table is a proposal from this session.}
+
+\heading{09\quad REFERENCE}{open}{Open questions and records}{Six things this session inferred or left alone. Each has a test.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{47mm}Y@{}}
+\toprule\thd{Still open} & \thd{Test}\\\midrule
+The panel's read length, predicted 66 or 67 & Bind the panel. Decode its report descriptor under \id{/sys/bus/hid/devices/}. Add 3 to the largest input report\\
+Why the request line stayed asserted & Phantom contacts from the cracked glass, or interrupts with no data. The kernel carries a quirk for every ELAN device for the second, and its one-time warning is in this boot's log. Ten seconds of \id{sudo evtest} on the bound panel, hands off, separates them\\
+The bus clock, assumed 400 kHz & Decompile the DSDT as root and read the \id{I2cSerialBusV2} entry for \id{ELAN2514}\\
+Watts for the guest and the profile & The battery method on page 15\\
+Whether an inhibit quiets the bus & Write 1 to the input device's \id{inhibited} file and repeat page 16\\
+The 32-bit cast in newer kernels & Read a current \id{core.c}. This guide read Ubuntu's 7.0.0-38.38 tree only\\\bottomrule
+\end{tabularx}}
+
+\sub{Where the records are}
+The captures are kept privately, with their scripts beside them.
+
+{\tabstyle\begin{tabularx}{\linewidth}{@{}P{50mm}Y@{}}
+\toprule\thd{File} & \thd{Contents}\\\midrule
+\id{recheck.txt} & 17:07. Identity, configuration, modules, boot, user space, power, interrupts, the scripts, battery history\\
+\id{recheck2.txt} & 17:14. Kernel source excerpts, suspend records for three boots, the guest\\
+\id{recheck3.txt} & 17:17. Bus thresholds, the ELAN quirk, power policy, disk\\
+\id{recheck4.txt} & 17:34. State after the call, files changed that day, the Guide 02 ledger\\
+\id{touch-watts.txt} & 16:55. The five power windows\\
+\id{snippets.txt} & 17:45. This guide's command blocks, run as printed\\
+\id{kernel.txt}, \id{irq.txt}, \id{userspace.txt} & 16:40. Captures made during the call, before the change\\\bottomrule
+\end{tabularx}}
+
+These files name hosts, accounts and guests, so they are not published. Those names are removed from this copy of the guide.
+
+\sub{Rebuild this guide}
+\begin{shell}
+tectonic reading-a-running-machine-guide.tex    # needs no installed fonts
+# or, twice, with TeX Live:
+xelatex -no-shell-escape -halt-on-error reading-a-running-machine-guide.tex
+\end{shell}
+\evidence{Every number here was read from one of the files above. Statements marked inferred, predicted or estimated are not measurements. The one change made has two measured effects: pages 15 and 16.}
+\end{document}
