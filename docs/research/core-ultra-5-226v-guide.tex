@@ -1,14 +1,20 @@
 % !TeX program = xelatex
-% Standalone. Compile twice with XeLaTeX. No shell escape, external images or local evidence files.
+% Standalone. Compile twice with XeLaTeX, or once with Tectonic. No shell escape, external images or local evidence files.
 % Requirements: TeX Live 2025 (XeTeX, LaTeX extra, PGF, TeX Gyre), Lato and DejaVu Sans Mono fonts.
+% Installed families are used when present. Otherwise the same faces load by file name.
 % Reproducible time metadata: SOURCE_DATE_EPOCH=1797422400 FORCE_SOURCE_DATE=1
 \documentclass[11pt,a4paper]{article}
 \usepackage[a4paper,left=22mm,right=22mm,top=23mm,bottom=22mm,headheight=22pt,headsep=18pt,footskip=30pt]{geometry}
 \usepackage{fontspec}
-\setmainfont{TeX Gyre Pagella}[Ligatures=TeX]
-\setsansfont{Lato}[BoldFont=Lato Bold,Ligatures=TeX]
-\newfontfamily\display{Lato Heavy}
-\setmonofont{DejaVu Sans Mono}[Scale=0.82,Ligatures=NoCommon]
+\IfFontExistsTF{TeX Gyre Pagella}
+ {\setmainfont{TeX Gyre Pagella}[Ligatures=TeX]}
+ {\setmainfont{texgyrepagella}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Ligatures=TeX]}
+\IfFontExistsTF{Lato Heavy}
+ {\setsansfont{Lato}[BoldFont=Lato Bold,Ligatures=TeX]\newfontfamily\display{Lato Heavy}}
+ {\setsansfont{Lato}[Extension=.ttf,UprightFont=*-Regular,BoldFont=*-Bold,ItalicFont=*-Italic,BoldItalicFont=*-BoldItalic,Ligatures=TeX]\newfontfamily\display{Lato-Heavy.ttf}}
+\IfFontExistsTF{DejaVu Sans Mono}
+ {\setmonofont{DejaVu Sans Mono}[Scale=0.82,Ligatures=NoCommon]}
+ {\setmonofont{DejaVuSansMono}[Extension=.ttf,UprightFont=*,BoldFont=*-Bold,ItalicFont=*-Oblique,BoldItalicFont=*-BoldOblique,Scale=0.82,Ligatures=NoCommon]}
 \usepackage[table]{xcolor}
 \usepackage{array,tabularx,booktabs,fancyhdr,enumitem}
 \usepackage{tikz}
@@ -92,7 +98,7 @@
  \node[text=white!80!night,font=\labeltype] at (104.3,64.5) {8 CPU BITS IN ONE 64-BIT WORD};
  \draw[white!28!night] (22,39)--(188,39);
  \node[anchor=west,text=white,font=\sffamily\bfseries\small,inner sep=0pt] at (22,29) {HP OmniBook X Flip 14\quad / \quad x86-64};
- \node[anchor=east,text=white,font=\sffamily\small,inner sep=0pt] at (188,29) {16 December 2026};
+ \node[anchor=east,text=white,font=\sffamily\small,inner sep=0pt] at (188,29) {16 December 2026, revised 18 December};
  \node[anchor=west,text=aqua,font=\ttfamily\small,inner sep=0pt] at (22,20.8) {7.0.14-38-ostadix-native};
  \end{scope}
 \end{tikzpicture}
@@ -184,9 +190,9 @@ The BMI2 instruction \id{shlx} accepts the shift count directly from a general-p
 \sub{Calculate the storage}
 For a fixed Linux \id{cpumask_t} on this x86-64 build, round the configured CPU limit up to a whole number of 64-bit words. Each word takes eight bytes.
 \begin{center}
-{\display\fontsize{15}{19}\selectfont\color{sea}8,192 bits → 1,024 bytes\quad\textcolor{ash}{/}\quad 8 bits → 8 bytes}
+{\display\fontsize{15}{19}\selectfont\color{sea}8,192 bits fill 128 words\quad\textcolor{ash}{/}\quad 8 bits fit in 1 word}
 \end{center}
-This is a 128-fold reduction for a fixed mask. Linux can already allocate some variable masks according to the range of possible CPU IDs. The 128-fold figure applies only to the fixed type. It says nothing about total kernel memory or overall speed.
+A word is eight bytes, so a fixed mask shrinks from 1,024 bytes to 8. The eight bits stay packed side by side in the lowest byte of that word, and the other 56 bits of the word are unused. No bit is widened into a byte of its own. This is a 128-fold reduction for a fixed mask. Linux can already allocate some variable masks according to the range of possible CPU IDs. The 128-fold figure applies only to the fixed type. It says nothing about total kernel memory or overall speed.
 
 \sub{Why the smaller limit changes the code}
 With \id{NR_CPUS} at or below the machine word size, the kernel can select constant-size bitmap operations. The compiler can then use a single-word search for a candidate CPU. Disabling \id{MAXSMP} also allowed inline variable masks here. The resulting configuration limits Linux to eight logical processors and up to two NUMA memory nodes. This laptop exposed one node.
@@ -280,7 +286,7 @@ The ZFS build used Ubuntu \id{zfs-linux} version \id{2.4.1-1ubuntu5.1} with the 
 Module inventory & 6,901 in-tree files plus SPL and ZFS gave 6,903 modules. One configuration selection can produce several files.\\
 Versions and signatures & 608,996 symbol CRC checks. The audit verified 6,829 signatures and recorded 74 staging exceptions under Ubuntu policy.\\
 Isolated boot & KVM with the host CPU model, eight virtual CPUs, 1 GiB RAM, no host disks and no network. The guest loaded \id{dummy}, \id{nls_utf8}, \id{qt2025}, SPL and ZFS with signature enforcement, then cycled CPU 7 offline and online.\\
-Installation & A dependency simulation preceded the image, headers and matching ZFS install. The stock boot entries were kept. The separate \id{linux-libc-dev} package stayed out of the install.\\\bottomrule
+Installation & A dependency simulation preceded the image, headers and matching ZFS install. The stock boot entries were kept at install time. The separate \id{linux-libc-dev} package stayed out of the install.\\\bottomrule
 \end{tabularx}}
 
 \sub{7\quad Check what actually booted}
@@ -579,7 +585,7 @@ taskset -pc "$$"
 cat /sys/bus/event_source/devices/{cpu_core,cpu_atom}/cpus
 cat /sys/devices/system/cpu/cpu{0,4}/cpufreq/scaling_governor
 \end{shell}
-The December host ran the custom kernel on AC. It reported CPUs 0--3 and 4--7 in that order, \id{intel_pstate}, the \id{powersave} governor and a \id{performance} energy preference. Keep power and cooling comparable. Let other work finish when possible.
+The December host ran the custom kernel on AC. It reported CPUs 0--3 and 4--7 in that order, \id{intel_pstate}, the \id{powersave} governor and a \id{performance} energy preference. Keep power and cooling comparable. Let other work finish when possible. The power profile persists across reboots. On 18 December it still read \id{performance}, so return it to \id{balanced} once a run is finished.
 \insight{Read the paired percentages}{For each measured pair, calculate \id{100 * (new / baseline - 1)}. Take the median of those changes. Negative means less time. Independent medians in the tables describe typical times and can give a different ratio.}
 \evidence{See the \href{https://github.com/lostadi/OSTADIX/tree/master/benchmarks/core_ultra_226v}{benchmark directory} for the runners, their README and the raw \id{results/} files. The checks run with the Python standard library. The timing trials also require the tools or archived inputs listed above.}
 
@@ -852,10 +858,43 @@ What was tested? & \id{validation/}, \id{kernel/boot-test/}, \id{packages/receip
 The October patch was based on \id{e4727e456bc2}. The project comparison used \id{56606ca34764}. See also \id{audits/graph-propagation-performance/} at the original project root.
 
 \sub{Rebuild this guide}
-Use XeLaTeX with TeX Live, LaTeX Extra, PGF, TeX Gyre Pagella, Lato and DejaVu Sans Mono. Run twice in the directory containing the source for bookmarks and the cover.
+Use XeLaTeX with TeX Live, LaTeX Extra, PGF, TeX Gyre Pagella, Lato and DejaVu Sans Mono. Run twice in the directory containing the source for bookmarks and the cover. Tectonic also builds it, in one command and with no installed fonts.
 \begin{shell}
 xelatex -no-shell-escape -halt-on-error core-ultra-5-226v-guide.tex
 xelatex -no-shell-escape -halt-on-error core-ultra-5-226v-guide.tex
+tectonic core-ultra-5-226v-guide.tex    # the alternative
 \end{shell}
 \evidence{The OSTADIX claim checker reported \id{cited} for matched excerpts and \id{statement_verified=false}. The checks document observations and source records. They supply no formal proof of a performance gain.}
+\heading{09\quad REFERENCE}{recheck}{Checked again on 18 December}{Two days after this guide was built, a remote session compared its checkable statements with the laptop. Thirteen held and one had changed. Five passages were edited.}
+{\tabstyle\begin{tabularx}{\linewidth}{@{}YrP{52mm}@{}}
+\toprule\thd{Statement} & \thd{Page} & \thd{Result on 18 December}\\\midrule
+Ubuntu 26.04.1 LTS, release \id{7.0.14-38-ostadix-native} & 2, 7 & Same\\
+GCC 15.2 reports \id{arrowlake-s}. Rust 1.97.1 reports \id{lunarlake} & 3 & Same\\
+Both mask symbols are 8 bytes. Core lists are \id{0-3} and \id{4-7} & 4 & Same\\
+Eight-CPU ceiling, \id{MAXSMP} off, 6,709 module selections & 6 & Same\\
+Rust, mitigations, P-state, hardware feedback, DWARF 5, BTF and Zstd debug data kept & 6 & All set in the installed configuration\\
+\id{-march=native}, \id{-Ctarget-cpu=native} and the \id{shlx} operands & 6 & Same\\
+6,903 modules & 7 & 6,903 files on disk\\
+The running build ID equals the retained \id{vmlinux} & 7, 23 & Same\\
+Firmware Secure Boot disabled & 7 & Same\\
+\id{/boot/vmlinuz} points to a newer generic package & 7 & \id{7.0.0-44-generic}\\
+The stock boot entries were kept & 7 & Changed. One stock kernel remains\\
+\id{powersave} governor with a \id{performance} preference & 15 & Same\\
+19 offline tests & 15 & 19 passed\\
+Six SHA-256 digests in the ledger & 23 & All six match\\\bottomrule
+\end{tabularx}}
+
+\sub{What was edited}
+\begin{enumerate}
+\item \textbf{Page 4.} The line that read ``8 bits to 8 bytes'' now counts words. The old wording could be taken to mean that each bit grows into a byte. The bits stay packed in one word.
+\item \textbf{Page 7.} The installation row now says the stock boot entries were kept at install time. Ubuntu updates have since removed the older stock kernels, and \id{7.0.0-44-generic} is the only one left.
+\item \textbf{Page 15.} The run conditions note that the power profile persists.
+\item \textbf{Page 23.} The rebuild section names Tectonic.
+\item \textbf{Preamble.} Fonts fall back to file names, so the guide builds where Lato is not installed.
+\end{enumerate}
+
+\sub{What was not rechecked}
+No benchmark was run again. The timings on pages 13 to 21, the package audit on page 9 and the thermal records on pages 10 and 11 stand as written. The 19 offline tests confirm that the published result files are intact. They do not repeat a measurement.
+
+\evidence{The 18 December capture is \id{recheck4.txt} and its script is \id{collect4.sh}, kept privately with that session's other records. Guide 03, \id{reading-a-running-machine-guide.tex}, describes how the session worked and what else it found on this laptop.}
 \end{document}
