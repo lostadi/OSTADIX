@@ -3052,7 +3052,18 @@ fn run_common_lisp(tools: &BackendToolchain, code: &str) -> Result<OValue> {
                 .context("failed to launch admitted clisp executable")?,
         );
     }
-    bail!("admitted Common Lisp runtime alternative contains neither `sbcl` nor `clisp`")
+    if tools.contains("ecl") {
+        let mut command = tools.command("ecl")?;
+        return output_to_value(
+            "Common Lisp",
+            command
+                .arg("--shell")
+                .arg(&source)
+                .output()
+                .context("failed to launch admitted ecl executable")?,
+        );
+    }
+    bail!("admitted Common Lisp runtime alternative contains no supported executable")
 }
 
 fn run_csharp(tools: &BackendToolchain, code: &str) -> Result<OValue> {

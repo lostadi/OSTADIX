@@ -7,6 +7,7 @@ import io
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import unittest
@@ -50,6 +51,24 @@ class ComponentTests(unittest.TestCase):
                     self.assertIn("--locked", command)
                     self.assertIn("--target-dir", command)
         self.assertFalse(next(item for item in plan if item.name == "mobile-console").missing)
+
+    def test_host_cargo_preserves_setup_toolchain(self):
+        selected = self.home / "selected"
+        discovered = self.home / "jdk/bin"
+        for directory in (selected, discovered):
+            directory.mkdir(parents=True)
+            for tool in ("cargo", "rustc"):
+                binary = directory / tool
+                binary.write_text("#!/bin/sh\nexit 0\n")
+                binary.chmod(0o755)
+        env = {"HOME": str(self.home), "JAVA_HOME": str(discovered.parent), "PATH": str(selected)}
+        with patch.dict(os.environ, env):
+            plan = components.plan(ROOT, system="Linux", machine="aarch64", environ=env)
+        paths = {item.name: item.env["PATH"] for item in plan}
+        for tool in ("cargo", "rustc"):
+            for name in ("jni-runtime", "mobile-console", "wasi-artifact"):
+                self.assertEqual(shutil.which(tool, path=paths[name]), str(selected / tool))
+            self.assertEqual(shutil.which(tool, path=paths["android-terminal"]), str(discovered / tool))
 
     def test_opt_out_removes_build_commands(self):
         plan = self.plan(which=lambda name: f"/fake/{name}", apps=False, jni=False, native=False)

@@ -26,6 +26,34 @@ Inspect selection without building or changing the machine:
 ./setup.sh --runtime-only --dry-run --no-env
 ```
 
+## Build on a RISC-V Linux board
+
+On a 64-bit Linux board with the RV64GC instruction set and glibc, run
+`./install runtime --verify` from the checkout. Check that `rustc -vV`
+reports `host: riscv64gc-unknown-linux-gnu`. Linux reports the same
+architecture as `riscv64` in `uname -m`.
+
+Before launching the smoke test, the verifier checks the RISC-V executables
+for little-endian ELF64 headers and the LP64D calling convention, which
+passes double-precision arguments in floating-point registers. Header checks
+alone cannot establish CPU feature or shared library compatibility. The
+native smoke test exercises the actual host. The release workflow below
+still targets its two ARM64 runners.
+
+On Debian and Ubuntu riscv64, setup uses the distro's `nix-bin` when Nix is
+selected and missing. It prefers SBCL, then CLISP, then ECL for Common Lisp.
+Some repositories offer `mono-devel` without a native `mono-runtime`.
+Setup reports C# as unavailable there unless the host provides a .NET SDK
+or Mono. Other hosted runtimes and the JNI build stay enabled. Run
+`./install full --dry-run --no-env` to inspect the selected packages.
+`./install runtime --check` checks the smaller native profile without
+requiring Racket or a Rust WASI target.
+
+For a mesh upgrade, rebuild the runtime and MCP server together. The ECL
+alternative changes the Catalog V6 identities of both Lisp backends.
+Regenerate affected profiles and warrants as described in
+[Versioning](VERSIONING.md).
+
 ## Install a prebuilt bundle
 
 The `Native runtime bundles` workflow builds on native Linux AArch64 and Apple

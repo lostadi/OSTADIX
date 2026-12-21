@@ -29,7 +29,7 @@ authorized, that an information projection is fresh, or that a World is live.
 | Admission | `oexec.admission/v6` | `crates/ostadix-api/src/evidence/fact.rs` `ADMISSION_SCHEMA_V6` | Current process-local admitted-execution contract accepted by coordinator/evaluator. |
 | Schedule explanation | `oexec.schedule-explanation/v2`; `oexec.admission-why/v2` | `SCHEDULE_EXPLANATION_SCHEMA_V2`; `SCHEDULE_WHY_SCHEMA_V2` | Current whole-admission and focused typed V6 inspection projections. V1 forms are archival. |
 | Placement admission | `ostadix/placement-admission/v2` | `crates/ostadix-api/src/evidence/admit.rs` `PLACEMENT_ADMISSION_DIGEST_DOMAIN_V2` | Current process-portable V6/Graph V2 semantic coordinate consumed by freshly prepared placement V2 authority. |
-| Backend catalog | `ostadix.backend-catalog/v6` | `crates/ostadix-api/src/backend_catalog.inc.rs` `current_schema` | Canonical backend specification and implementation-identity projection. V6 retains frozen V5 fields and adds two ordered `wasm-tools` WebAssembly runtime alternatives. |
+| Backend catalog | `ostadix.backend-catalog/v6` | `crates/ostadix-api/src/backend_catalog.inc.rs` `current_schema` | Canonical backend specification and implementation-identity projection. V6 retains frozen V5 fields and adds two ordered `wasm-tools` WebAssembly alternatives and an ECL alternative after SBCL and CLISP. |
 | Backend morphism | `ostadix.backend-morphism/v1` | `crates/ostadix-api/src/backend_morphism.rs` `BACKEND_MORPHISM_SCHEMA_V1` | Experimental shadow-only crossing kernel. Catalog V5 introduced the profile assignment and Catalog V6 retains it, but does not enforce its assessment through evidence, admission, placement, or dispatch. |
 | Hosted transport | `ostadix.hosted-transport/v1`, `ostadix.hosted-transport/v2` | `crates/ostadix-api/src/hosted_remote/protocol.rs` `HOSTED_PROTOCOL_V1`; `crates/ostadix-api/src/hosted_remote/v2/protocol.rs` `HOSTED_PROTOCOL_V2`; `crates/ostadix-api/src/hosted_remote/v2/store.rs` `HOSTED_STATE_AUTHORITY_SCHEMA_V1` = `ostadix.hosted-state-authority/v1` | Frozen single-operation V1 and opt-in durable-session V2 wire contracts. Package 0.3 and later roots bind their durable state to current Graph V2/V6/placement V2 and reject older journals without migration. |
 | Pure execution records | `ostadix.oir-execution-capsule/v1`, `ostadix.oir-execution-candidate/v1` | `crates/ostadix-api/src/execution_fabric/protocol.rs` `EXECUTION_CAPSULE_SCHEMA_V1`, `EXECUTION_CANDIDATE_SCHEMA_V1` | Frozen M2 authority-free capsule and provisional-candidate records. M3 nests their exact canonical bytes and does not add node, transport, placement, TLS, or HGraph fields. |
@@ -351,6 +351,11 @@ these exported coordinates:
 Execution Intent V1 continues to bind the solved graph V1 identity and the
 process's current backend-catalog projection. The V6 catalog rollover therefore
 changes that catalog binding without changing the graph algorithm or schema.
+The ECL addition retains the V6 schema and existing Lisp alternative indices.
+It changes the whole-catalog digest and the `lisp` and `common_lisp` specification
+digests. Rebuild the runtime and MCP server together. Regenerate profiles
+advertising the old Lisp specifications and any warrants or other placement
+evidence bound to the changed digests before using them with the new build.
 Archival V5 and V4 whole/per-specification helpers remain available for inspection but
 never authorize a current Catalog V6-backed placement V2.
 

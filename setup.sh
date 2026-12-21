@@ -96,7 +96,7 @@ Options:
   -f, --full                  Explicit complete profile (normal setup auto-selects host-supported components)
   -y, --yes                   Non-interactive for the profiles explicitly selected
   -v, --verify                Verify the hosted Rust, C17, AOT, and Python forms
-  --with-nix                  Install/verify Nix using the official installer when absent
+  --with-nix                  Install/verify Nix (distro nix-bin on Debian-family riscv64)
   --no-nix                    Exclude Nix even when --full is selected
   --repair-nix-profiles       Archive recognized stale Nix profiles/backups before installation
   --with-ocore                Install Clang, LLD, ELF tools, and x86/AArch64 QEMU
@@ -342,6 +342,7 @@ echo "Host: $(uname -a)"
 echo
 
 # --- OS / Distro Detection ---
+HOST_ARCH="$(uname -m)"
 OS_TYPE="$(uname -s | tr '[:upper:]' '[:lower:]')"
 DISTRO_ID=""
 DISTRO_LIKE=""
@@ -392,13 +393,18 @@ fi
 
 # Test harnesses may inspect another host's dependency plan, but never let a
 # stale environment variable redirect a real package-manager invocation.
-if [[ -n "${OSTADIX_SETUP_PLATFORM:-}" || -n "${OSTADIX_SETUP_DISTRO:-}" ]]; then
+if [[ -n "${OSTADIX_SETUP_PLATFORM:-}" || -n "${OSTADIX_SETUP_DISTRO:-}" || -n "${OSTADIX_SETUP_ARCH:-}" ]]; then
   if ! $DRY_RUN || [[ "${OSTADIX_SETUP_TEST_OVERRIDES:-}" != "1" ]]; then
-    echo "Error: OSTADIX_SETUP_PLATFORM/DISTRO are test-only and require --dry-run plus OSTADIX_SETUP_TEST_OVERRIDES=1." >&2
+    echo "Error: OSTADIX_SETUP_PLATFORM/DISTRO/ARCH are test-only and require --dry-run plus OSTADIX_SETUP_TEST_OVERRIDES=1." >&2
     exit 2
   fi
   PLATFORM="${OSTADIX_SETUP_PLATFORM:-$PLATFORM}"
   DISTRO="${OSTADIX_SETUP_DISTRO:-$DISTRO}"
+  HOST_ARCH="${OSTADIX_SETUP_ARCH:-$HOST_ARCH}"
+fi
+RISCV_DEBIAN=false
+if [[ "$PLATFORM:$DISTRO:$HOST_ARCH" == linux:debian:riscv64 ]]; then
+  RISCV_DEBIAN=true
 fi
 
 # Normal setup builds the complete hosted codebase. Dependency profiles are
@@ -407,7 +413,7 @@ fi
 if ! $MINIMAL && ! $RUNTIME_ONLY; then
   if ! $SKIP_NIX && [[ "$PLATFORM" == "macos" || "$PLATFORM" == "linux" ]]; then
     WITH_NIX=true
-    if [[ "$PLATFORM" == "linux" && "${EUID:-$(id -u)}" -eq 0 && ! -d /run/systemd/system ]] && \
+    if ! $RISCV_DEBIAN && [[ "$PLATFORM" == "linux" && "${EUID:-$(id -u)}" -eq 0 && ! -d /run/systemd/system ]] && \
         ! command -v nix >/dev/null 2>&1 && [[ ! -x /nix/var/nix/profiles/default/bin/nix ]] && ! $NIX_EXPLICIT && ! $FULL; then
       WITH_NIX=false
       echo "  [skip] automatic Nix installation: root without systemd cannot use the supported official single-user installer"
@@ -462,6 +468,12 @@ echo "Detected: Platform=$PLATFORM Distro=$DISTRO (ID=$DISTRO_ID)"
 echo
 
 has_cmd() { command -v "$1" &>/dev/null; }
+
+# mono-devel can be Architecture: all even where no native mono-runtime exists.
+apt_has_candidate() {
+  has_cmd apt-cache && LC_ALL=C apt-cache policy "$1" 2>/dev/null |
+    awk '$1 == "Candidate:" && NF >= 2 && $2 != "(none)" {found=1} END {exit !found}'
+}
 
 print_command() {
   printf '[DRY]'
@@ -645,8 +657,26 @@ install_system_deps() {
           if $WITH_OCORE_MEDIA; then
             append_unique debian_packages grub-efi-amd64-bin mtools ovmf xorriso
           fi
+          run_privileged apt-get update -qq
           if $WITH_HOSTED_RUNTIMES; then
-            append_unique debian_packages nodejs ruby racket ghc ocaml sbcl mono-devel octave wabt default-jdk-headless python3-matplotlib
+            append_unique debian_packages nodejs ruby racket ghc ocaml
+            if $RISCV_DEBIAN; then
+              if apt_has_candidate sbcl; then
+                append_unique debian_packages sbcl
+              elif apt_has_candidate clisp; then
+                append_unique debian_packages clisp
+              else
+                append_unique debian_packages ecl
+              fi
+              if apt_has_candidate mono-runtime && apt_has_candidate mono-devel; then
+                append_unique debian_packages mono-devel
+              else
+                echo "  [skip] Mono packages unavailable on riscv64. C# requires an installed .NET SDK or Mono."
+              fi
+            else
+              append_unique debian_packages sbcl mono-devel
+            fi
+            append_unique debian_packages octave wabt default-jdk-headless python3-matplotlib
           fi
           if $WITH_GUEST_TOOLS; then
             append_unique debian_packages qemu-system-x86 qemu-system-arm qemu-efi-aarch64 qemu-utils gzip xz-utils zstd xorriso cpio squashfs-tools
@@ -657,7 +687,9 @@ install_system_deps() {
           if $WITH_UBUNTU_VM; then
             append_unique debian_packages snapd
           fi
-          run_privileged apt-get update -qq
+          if $RISCV_DEBIAN && $WITH_NIX && ! find_tool_path nix >/dev/null; then
+            append_unique debian_packages nix-bin
+          fi
           # NodeSource bundles npm; distro Node.js uses a separate package.
           if $WITH_HOSTED_RUNTIMES; then
             local nodejs_candidate=""
@@ -672,7 +704,9 @@ install_system_deps() {
               *) append_unique debian_packages npm ;;
             esac
           fi
-          run_privileged apt-get install -y -qq --no-install-recommends "${debian_packages[@]}"
+          local apt_options=(-y -qq)
+          if $RISCV_DEBIAN; then apt_options+=(--no-remove); fi
+          run_privileged apt-get install "${apt_options[@]}" --no-install-recommends "${debian_packages[@]}"
           if $WITH_HOSTED_RUNTIMES; then
             run_cmd /usr/bin/node --version
             run_cmd env PATH=/usr/bin:/bin /usr/bin/npm --version
@@ -890,8 +924,36 @@ install_system_deps() {
   esac
 }
 
+# Distro Rust can predate the lockfile format and the workspace MSRV.
+# Ask the selected tools directly and keep read-only probes offline.
+rust_tool_sufficient() {
+  local tool="$1" minimum version
+  minimum="$(awk -F'"' '/^rust-version[[:space:]]*=/ {print $2; exit}' "$PROJECT_ROOT/Cargo.toml")" || return 1
+  version="$("$tool" --version 2>/dev/null)" || return 1
+  printf '%s\n' "$version" | awk -v name="$tool" -v minimum="$minimum" '
+    NR == 1 && $1 == name && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$/ {
+      if (split(minimum, need, "[.]") < 2) exit 1
+      split($2, got, "[.]")
+      for (i=1; i<=3; i++) {
+        if (got[i]+0 != need[i]+0) exit (got[i]+0 < need[i]+0)
+      }
+      exit 0
+    }
+    {exit 1}'
+}
+
+rust_available() {
+  has_cmd cargo || return 1
+  if has_cmd rustup; then return 0; fi
+  # Only the small profiles work without rustup. Do not dispatch tools
+  # during a dry run, even when the caller already has distro Rust.
+  if ! $MINIMAL && ! $RUNTIME_ONLY; then return 1; fi
+  if $DRY_RUN; then return 0; fi
+  rust_tool_sufficient cargo && rust_tool_sufficient rustc
+}
+
 install_rust() {
-  if has_cmd cargo && { $MINIMAL || $RUNTIME_ONLY || has_cmd rustup; }; then
+  if rust_available; then
     echo "Rust/Cargo already present."
   elif $DRY_RUN; then
     echo "[DRY] download the official rustup installer over TLS"
@@ -1007,6 +1069,14 @@ install_nix() {
   nix_command="$(find_tool_path nix 2>/dev/null || true)"
   if [[ -n "$nix_command" ]]; then
     echo "Nix already present: $nix_command"
+  elif $RISCV_DEBIAN; then
+    if $DRY_RUN && ! $SKIP_SYSTEM_PACKAGES; then
+      print_command nix --version
+      print_command nix --extra-experimental-features nix-command eval --raw --expr 'toString (1 + 1)'
+      return
+    fi
+    echo "Error: riscv64 requires distro nix-bin. Install it or select --no-nix." >&2
+    return 1
   elif $DRY_RUN; then
     echo "[DRY] download https://nixos.org/nix/install to a temporary file over TLS"
     if [[ "$PLATFORM" == "macos" || ( "$PLATFORM" == "linux" && -d /run/systemd/system ) ]]; then
@@ -1411,6 +1481,7 @@ load_managed_environment() {
     # shellcheck disable=SC1090
     source "$ENV_FILE"
     set -u
+    export PATH="$CARGO_BIN_DIR:$PATH"
     hash -r 2>/dev/null || true
   fi
 }
@@ -1439,8 +1510,15 @@ check_c_header() {
 check_capabilities() {
   CHECK_FAILURES=0
   echo ">>> Checking selected capabilities..."
-  check_any_tool "Rust compiler" rustc
-  check_any_tool "Cargo" cargo
+  local rust_tool
+  for rust_tool in rustc cargo; do
+    if rust_tool_sufficient "$rust_tool"; then
+      printf '  [ok] %-28s %s\n' "$rust_tool" "$(command -v "$rust_tool")"
+    else
+      echo "  [missing] $rust_tool is missing, broken or older than Cargo.toml rust-version. Use the toolchain in rust-toolchain.toml." >&2
+      ((CHECK_FAILURES+=1))
+    fi
+  done
   check_any_tool "C compiler" cc clang gcc
   check_any_tool "Make" make gmake
   check_python_runtime
@@ -1448,8 +1526,8 @@ check_capabilities() {
   check_any_tool "curl" curl
   check_any_tool "SQLite CLI" sqlite3
 
-  if ! $MINIMAL; then
-    check_any_tool "Racket backend" racket
+  if ! $MINIMAL && ! $RUNTIME_ONLY; then
+    if $FULL && ! $WITH_HOSTED_RUNTIMES; then check_any_tool "Racket backend" racket; fi
     if has_cmd rustup && rustup target list --installed | grep -Fxq wasm32-wasip1; then
       echo "  [ok] Rust WASI target             wasm32-wasip1"
     else
@@ -1578,9 +1656,12 @@ check_capabilities() {
     check_any_tool "Racket" racket
     check_any_tool "Haskell" runghc ghc
     check_any_tool "OCaml" ocaml ocamlopt ocamlc
-    check_any_tool "Common Lisp" sbcl clisp
+    check_any_tool "Common Lisp" sbcl clisp ecl
     if [[ -n "$(find_tool_path dotnet 2>/dev/null || true)" ]]; then
       check_any_tool "C# runtime" dotnet
+    elif $RISCV_DEBIAN && ! find_tool_path mcs >/dev/null && ! find_tool_path mono >/dev/null &&
+        { ! apt_has_candidate mono-runtime || ! apt_has_candidate mono-devel; }; then
+      echo "  [skip] C# unavailable (no riscv64 Mono packages or installed .NET SDK)"
     else
       check_any_tool "C# compiler" mcs
       check_any_tool "Mono runtime" mono
@@ -1957,9 +2038,15 @@ if [[ -n "${CARGO_BUILD_TARGET:-}" ]]; then
   unset CARGO_BUILD_TARGET
 fi
 preflight_setup
-preflight_nix_profiles
+# The distro Nix package does not run the upstream shell-profile installer.
+if ! $RISCV_DEBIAN; then preflight_nix_profiles; fi
+
+# Non-interactive shells may put distro Cargo before the pinned rustup tools.
+export PATH="$CARGO_BIN_DIR:$PATH"
+hash -r 2>/dev/null || true
 
 if $CHECK_ONLY; then
+  export RUSTUP_AUTO_INSTALL=0
   install_editor_support
   setup_host_components
   check_capabilities
@@ -1979,9 +2066,6 @@ install_rust
 install_hosted_runtime_extras
 install_session_tools
 if ! $SKIP_SYSTEM_PACKAGES; then install_ubuntu_vm_tools; fi
-
-export PATH="$CARGO_BIN_DIR:$PATH"
-hash -r 2>/dev/null || true
 
 install_editor_support
 

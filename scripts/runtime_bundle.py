@@ -57,6 +57,7 @@ HEX = re.compile(r"[0-9a-f]{64}\Z")
 TARGETS = {
     "x86_64-unknown-linux-gnu": {"system": "linux", "architecture": "x86_64"},
     "aarch64-unknown-linux-gnu": {"system": "linux", "architecture": "aarch64"},
+    "riscv64gc-unknown-linux-gnu": {"system": "linux", "architecture": "riscv64"},
     "x86_64-apple-darwin": {"system": "macos", "architecture": "x86_64"},
     "aarch64-apple-darwin": {"system": "macos", "architecture": "aarch64"},
 }
@@ -105,8 +106,10 @@ def output(command, *, cwd=None):
 
 def host_platform():
     system = {"Linux": "linux", "Darwin": "macos"}.get(platform.system())
-    machine = {"arm64": "aarch64", "aarch64": "aarch64", "x86_64": "x86_64", "AMD64": "x86_64"}.get(platform.machine())
-    require(system and machine, "Native bundles currently support Linux/macOS on x86_64 and AArch64.")
+    machine = platform.machine()
+    machine = {"arm64": "aarch64", "AMD64": "x86_64"}.get(machine, machine)
+    require({"system": system, "architecture": machine} in TARGETS.values(),
+            "Native bundles support Linux on x86_64, AArch64 and riscv64, and macOS on x86_64 and AArch64.")
     return {"system": system, "architecture": machine, "release": platform.release(),
             "libc": list(platform.libc_ver()) if system == "linux" else None}
 
@@ -114,15 +117,25 @@ def host_platform():
 def native_platform(path):
     """Read ELF/Mach-O target identities without executing an unverified file."""
     with Path(path).open("rb") as stream:
-        data = stream.read(32)
+        data = stream.read(64)
     if data.startswith(b"\x7fELF"):
         require(len(data) >= 20 and data[4] == 2 and data[5] in (1, 2), "Unsupported ELF format.")
         machine = struct.unpack(("<" if data[5] == 1 else ">") + "H", data[18:20])[0]
-        architecture = {62: "x86_64", 183: "aarch64"}.get(machine)
+        if machine == 243:  # EM_RISCV also covers RV32 and other calling conventions.
+            require(len(data) == 64 and data[5:7] == b"\x01\x01" and data[7] in (0, 3),
+                    "Expected a little-endian Linux RISC-V ELF64 header.")
+            kind, _, version = struct.unpack_from("<HHI", data, 16)
+            flags, size = struct.unpack_from("<IH", data, 48)
+            require(kind in (2, 3) and version == 1 and size == 64,
+                    "Expected an executable or PIE with a valid RISC-V ELF64 header.")
+            # Linux riscv64gc uses LP64D. Allow the RVC bit with the double
+            # float ABI, excluding RVE, TSO and unknown ISA requirements.
+            require(flags in (0x4, 0x5), "Expected the RISC-V LP64D ABI with optional RVC.")
+        architecture = {62: "x86_64", 183: "aarch64", 243: "riscv64"}.get(machine)
         require(architecture, "Unsupported ELF machine.")
         return {"system": "linux", "architecture": architecture}
     if data[:4] in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"):
-        require(len(data) == 32, "Truncated Mach-O header.")
+        require(len(data) >= 32, "Truncated Mach-O header.")
         cpu = struct.unpack(("<" if data[:4] == b"\xcf\xfa\xed\xfe" else ">") + "I", data[4:8])[0]
         architecture = {0x01000007: "x86_64", 0x0100000C: "aarch64"}.get(cpu)
         require(architecture, "Unsupported Mach-O CPU.")
@@ -134,6 +147,7 @@ def check_host(expected):
     actual = host_platform()
     require(all(expected.get(k) == actual[k] for k in ("system", "architecture")),
             "Bundle target does not match this host; no binary was executed.")
+    return actual
 
 
 def checked_run(command, root, env, *, timeout=30):
@@ -226,6 +240,9 @@ def smoke(root, binaries, mcp=None):
     checks = []
     for name in native_install.RUNTIME_TOOLS:
         check_host(native_platform(binaries / name))
+    if mcp:
+        mcp = Path(mcp).resolve()
+        check_host(native_platform(mcp))
     with tempfile.TemporaryDirectory(prefix="ostadix-runtime-smoke-") as temporary:
         program = Path(temporary) / "program.O"
         program.write_text(SMOKE_SOURCE)
@@ -237,8 +254,6 @@ def smoke(root, binaries, mcp=None):
             [binaries / "olangc", program, "--target", "ir", "--shim-dir", root / "backends"], root, env)})
     checks.append({"name": "ocore-command", **checked_run([binaries / "ocorec", "--help"], root, env)})
     if mcp:
-        mcp = Path(mcp).resolve()
-        check_host(native_platform(mcp))
         with tempfile.TemporaryFile() as errors:
             process = subprocess.Popen([str(mcp), "--transport", "stdio"], cwd=root, env=env, stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
@@ -318,8 +333,8 @@ def build(repo, destination):
     rustc = output(["rustc", "-vV"], cwd=repo)
     target = next((line[6:] for line in rustc.splitlines() if line.startswith("host: ")), "")
     require(target in TARGETS, "The toolchain host is not a supported native bundle target.")
-    host = host_platform()
-    require(target.startswith(host["architecture"] + "-"), "Toolchain host architecture differs from the running machine.")
+    # uname reports riscv64 while rustc names the target riscv64gc.
+    host = check_host(TARGETS[target])
     build_dir = repo / "target/native-runtime-bundle"
     commands = [["cargo", "build", "--release", "--locked", "--package", "o-lang", "--target", target,
                  "--target-dir", str(build_dir / "root"), *[arg for name in native_install.RUNTIME_TOOLS for arg in ("--bin", name)]],

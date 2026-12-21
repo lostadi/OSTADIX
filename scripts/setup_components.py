@@ -74,7 +74,11 @@ def plan(root: Path, *, system: str | None = None, machine: str | None = None,
                       Path("/opt/homebrew/opt/openjdk/bin"), Path("/usr/local/opt/openjdk/bin"),
                       Path("/opt/homebrew/opt/llvm/bin"), Path("/usr/local/opt/llvm/bin"),
                       Path("/opt/homebrew/opt/lld/bin"), Path("/usr/local/opt/lld/bin")))
-    tool_path = os.pathsep.join([str(path) for path in tool_dirs if path.is_dir()] + [env.get("PATH", os.defpath)])
+    discovered = [str(path) for path in tool_dirs if path.is_dir()]
+    inherited = env.get("PATH", os.defpath)
+    tool_path = os.pathsep.join([*discovered, inherited])
+    # Keep setup.sh's cargo and rustc ahead of Homebrew for host builds.
+    host_rust_env = {"PATH": os.pathsep.join(filter(None, [inherited, *discovered]))}
 
     def resolve(tool):
         for directory in tool_dirs:
@@ -109,7 +113,8 @@ def plan(root: Path, *, system: str | None = None, machine: str | None = None,
     if jni:
         missing = [] if system in {"Linux", "Darwin", "FreeBSD", "OpenBSD", "NetBSD", "DragonFly"} else ["Unix host implementation (use WSL on Windows)"]
         add("jni-runtime", ("cargo",), [["cargo", "build", "--release", "--locked", "--manifest-path", str(root / "apps/android-terminal/runtime/Cargo.toml"), "--target-dir", str(root / "apps/android-terminal/runtime/target")]],
-            missing, "Host JNI shared library; Android APK requires its separate admitted ARM64/Termux closure", artifact="apps/android-terminal/runtime/target/release/libostadix_runtime.{so,dylib}")
+            missing, "Host JNI shared library; Android APK requires its separate admitted ARM64/Termux closure",
+            extra_env=host_rust_env, artifact="apps/android-terminal/runtime/target/release/libostadix_runtime.{so,dylib}")
     else:
         add("jni-runtime", missing=("disabled by --minimal/--no-jni",))
 
@@ -126,7 +131,7 @@ def plan(root: Path, *, system: str | None = None, machine: str | None = None,
         add("ocore-kernel", missing=("disabled by --minimal/--no-ocore",))
     if native:
         wasi = add("wasi-artifact", ("rustc", "cargo"), [[str(root / "target/release/olangc"), str(root / "examples/hello.O"), "--target", "wasm", "-o", str(root / "target/setup-components/hello.wasm")]],
-                   note="WASI compile artifact; foreign backend execution requires explicit runtimes/providers, and is not claimed as browser execution", artifact="target/setup-components/hello.wasm")
+                   extra_env=host_rust_env, note="WASI compile artifact; foreign backend execution requires explicit runtimes/providers, and is not claimed as browser execution", artifact="target/setup-components/hello.wasm")
         # Detect the standard library without executing rustup in read-only modes.
         rustup_home = Path(env.get("RUSTUP_HOME", str(home / ".rustup")))
         toolchain_file = root / "rust-toolchain.toml"
@@ -152,7 +157,8 @@ def plan(root: Path, *, system: str | None = None, machine: str | None = None,
     mobile = root / "apps/mobile-console"
     add("mobile-console", ("cargo",), [["cargo", "build", "--release", "--locked", "--manifest-path", str(mobile / "Cargo.toml"), "--target-dir", str(mobile / "target")]],
         () if system == "Linux" else ("Linux/Android USB configfs implementation",),
-        "Builds CLI only; never starts a root daemon or reconfigures USB", artifact="apps/mobile-console/target/release/mobile-console")
+        "Builds CLI only; never starts a root daemon or reconfigures USB",
+        extra_env=host_rust_env, artifact="apps/mobile-console/target/release/mobile-console")
     browser = root / "apps/browser-chat-pdf"
     add("browser-chat-pdf", ("node", "npm", "bash"), [["npm", "ci", "--ignore-scripts"], ["npm", "run", "build:mobile"], ["node", "scripts/validate.mjs", "--root", str(browser)]],
         () if (browser / "package-lock.json").is_file() else ("package-lock.json",),

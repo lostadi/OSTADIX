@@ -26,7 +26,8 @@ SPEC.loader.exec_module(bundle)
 def header(system, architecture):
     if system == "linux":
         data = bytearray(64); data[:7] = b"\x7fELF\x02\x01\x01"
-        struct.pack_into("<H", data, 18, {"x86_64": 62, "aarch64": 183}[architecture])
+        struct.pack_into("<HHI", data, 16, 3, {"x86_64": 62, "aarch64": 183, "riscv64": 243}[architecture], 1)
+        struct.pack_into("<IH", data, 48, 5 if architecture == "riscv64" else 0, 64)
     else:
         data = bytearray(32); data[:4] = b"\xcf\xfa\xed\xfe"
         struct.pack_into("<I", data, 4, {"x86_64": 0x01000007, "aarch64": 0x0100000C}[architecture])
@@ -37,7 +38,7 @@ class RuntimeBundleTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="runtime bundle fixture ")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.build = self.root / "build"; (self.build / "bin").mkdir(parents=True)
         self.host = bundle.host_platform(); self.commit = "a" * 40
         self.source_members = {"source/Cargo.toml": b"fixture", "source/backends/python_shim.py": b"fixture",
@@ -61,7 +62,10 @@ class RuntimeBundleTests(unittest.TestCase):
         for i in range(2):
             log = self.build / f"build-{i}.log"; log.write_text("synthetic fixture, no build ran\n")
             commands.append({"argv": ["cargo", "build"], "exitCode": 0, "log": {"path": log.name, **bundle.record(log)}})
-        target = self.host["architecture"] + ("-apple-darwin" if self.host["system"] == "macos" else "-unknown-linux-gnu")
+        arch = self.host["architecture"]
+        if arch == "riscv64":
+            arch = "riscv64gc"
+        target = arch + ("-apple-darwin" if self.host["system"] == "macos" else "-unknown-linux-gnu")
         self.manifest = {"schema": bundle.BUILD_SCHEMA, "profile": "runtime-only", "source": {"commit": self.commit, "dirty": False},
                          "targetTriple": target, "host": self.host, "commands": commands, "artifacts": artifacts,
                          "sourceArchive": bundle.record(self.build / "SOURCE.zip"), "smoke": bundle.record(self.build / "SMOKE.json")}
@@ -219,6 +223,66 @@ class RuntimeBundleTests(unittest.TestCase):
                 self.assertEqual(bundle.native_platform(p), {"system": system, "architecture": architecture})
         p.write_text("#!/bin/sh\n")
         with self.assertRaises(bundle.BundleError): bundle.native_platform(p)
+
+    def test_riscv64_linux_host_triple_and_smoke(self):
+        target = "riscv64gc-unknown-linux-gnu"
+        with patch.object(bundle.platform, "machine", return_value="riscv64"), \
+             patch.object(bundle.platform, "system", return_value="Linux"):
+            host = bundle.host_platform()
+            self.assertEqual(host["architecture"], "riscv64")
+            bundle.check_host(bundle.TARGETS[target])
+            with self.assertRaisesRegex(bundle.BundleError, "does not match"):
+                bundle.check_host(bundle.TARGETS["aarch64-unknown-linux-gnu"])
+            for name in bundle.native_install.RUNTIME_TOOLS:
+                (self.build / "bin" / name).write_bytes(header("linux", "riscv64"))
+            with patch.object(bundle, "checked_run", return_value={"stdout": "2\n", "stderr": "", "exitCode": 0}) as run:
+                mcp = self.build / "bin" / "ostadix-mcp"
+                mcp.write_bytes(header("linux", "aarch64"))
+                with self.assertRaisesRegex(bundle.BundleError, "does not match"):
+                    bundle.smoke(self.root, self.build / "bin", mcp)
+                run.assert_not_called()
+                self.assertEqual(bundle.smoke(self.root, self.build / "bin")["host"], host)
+                self.assertEqual(run.call_count, 3)
+        for system, arch in [("Darwin", "riscv64"), ("Linux", "riscv32")]:
+            with self.subTest(system=system, arch=arch), patch.object(bundle.platform, "machine", return_value=arch), \
+                 patch.object(bundle.platform, "system", return_value=system), self.assertRaises(bundle.BundleError):
+                bundle.host_platform()
+
+    def test_riscv64_elf_checks_lp64d_before_execution(self):
+        p = self.root / "rv64"
+        valid = header("linux", "riscv64")
+        for kind, flags in [(2, 4), (3, 5)]:
+            data = bytearray(valid)
+            struct.pack_into("<H", data, 16, kind)
+            struct.pack_into("<I", data, 48, flags)
+            p.write_bytes(data)
+            self.assertEqual(bundle.native_platform(p), {"system": "linux", "architecture": "riscv64"})
+        # ELF32, big-endian, stale versions, foreign OS, relocatable, wrong
+        # header size, non-LP64D, RVE, TSO and reserved extension bits.
+        for offset, value in [(4, 1), (5, 2), (6, 0), (7, 9), (16, 1), (20, 0), (52, 32),
+                              (48, 0), (48, 2), (48, 6), (48, 12), (48, 20), (51, 128)]:
+            data = bytearray(valid)
+            data[offset] = value
+            p.write_bytes(data)
+            with self.subTest(offset=offset, value=value), self.assertRaises(bundle.BundleError):
+                bundle.native_platform(p)
+        p.write_bytes(valid[:63])
+        with self.assertRaises(bundle.BundleError):
+            bundle.native_platform(p)
+
+    def test_riscv64_build_maps_rust_triple_before_invoking_cargo(self):
+        target = "riscv64gc-unknown-linux-gnu"
+        # Stop at the first Cargo invocation. No fixture is compiled or run.
+        with patch.object(bundle.source_release, "assert_clean_worktree"), \
+             patch.object(bundle.source_release, "resolve_commit", return_value=self.commit), \
+             patch.object(bundle, "output", return_value="host: " + target), \
+             patch.object(bundle, "host_platform", return_value={"system": "linux", "architecture": "riscv64"}), \
+             patch.object(bundle.subprocess, "run", side_effect=RuntimeError("reached cargo")) as run:
+            with self.assertRaisesRegex(RuntimeError, "reached cargo"):
+                bundle.build(self.root, self.root / "target-check")
+            command = run.call_args.args[0]
+            self.assertEqual(command[:2], ["cargo", "build"])
+            self.assertEqual(command[command.index("--target") + 1], target)
 
     def test_native_smoke_output_is_bounded_while_the_process_is_running(self):
         with self.assertRaisesRegex(bundle.BundleError, "output budget"):

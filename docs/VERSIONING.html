@@ -106,7 +106,7 @@ authorized, that an information projection is fresh, or that a World is live.</p
 <td>Backend catalog</td>
 <td><code>ostadix.backend-catalog/v6</code></td>
 <td><code>crates/ostadix-api/src/backend_catalog.inc.rs</code> <code>current_schema</code></td>
-<td>Canonical backend specification and implementation-identity projection. V6 retains frozen V5 fields and adds two ordered <code>wasm-tools</code> WebAssembly runtime alternatives.</td>
+<td>Canonical backend specification and implementation-identity projection. V6 retains frozen V5 fields and adds two ordered <code>wasm-tools</code> WebAssembly alternatives and an ECL alternative after SBCL and CLISP.</td>
 </tr>
 <tr>
 <td>Backend morphism</td>
@@ -696,6 +696,11 @@ these exported coordinates:</p>
 <p>Execution Intent V1 continues to bind the solved graph V1 identity and the
 process&#39;s current backend-catalog projection. The V6 catalog rollover therefore
 changes that catalog binding without changing the graph algorithm or schema.
+The ECL addition retains the V6 schema and existing Lisp alternative indices.
+It changes the whole-catalog digest and the <code>lisp</code> and <code>common_lisp</code> specification
+digests. Rebuild the runtime and MCP server together. Regenerate profiles
+advertising the old Lisp specifications and any warrants or other placement
+evidence bound to the changed digests before using them with the new build.
 Archival V5 and V4 whole/per-specification helpers remain available for inspection but
 never authorize a current Catalog V6-backed placement V2.</p>
 <h2>Package 0.3 source breaks</h2>

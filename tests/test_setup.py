@@ -9,6 +9,7 @@ import platform
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -111,7 +112,7 @@ class SetupScriptTests(unittest.TestCase):
             for check in (False, True):
                 with self.subTest(check=check):
                     result = subprocess.run([str(BASH), "-c", script], cwd=root, env={
-                        "PATH": SYSTEM_PATH, "CHECK_ONLY": str(check).lower(), "MARKER": str(marker),
+                        "PATH": SYSTEM_PATH, "RISCV_DEBIAN": "false", "CHECK_ONLY": str(check).lower(), "MARKER": str(marker),
                     }, text=True, capture_output=True, timeout=10)
                     self.assertEqual(result.returncode, 19, self.combined_output(result))
                     self.assertFalse(marker.exists())
@@ -347,6 +348,7 @@ class SetupScriptTests(unittest.TestCase):
             "OSTADIX_SHELL_RC": str(home / "shellrc"),
             "OSTADIX_SETUP_PLATFORM": platform,
             "OSTADIX_SETUP_DISTRO": distro,
+            "OSTADIX_SETUP_ARCH": "x86_64",
             "OSTADIX_SETUP_TEST_OVERRIDES": "1",
         }
         if extra_env:
@@ -491,6 +493,76 @@ class SetupScriptTests(unittest.TestCase):
         )
         stub.chmod(0o755)
         return {"PATH": f"{directory}:{SYSTEM_PATH}"}
+
+    def test_debian_riscv64_provider_plans(self) -> None:
+        # Both boards advertise mono-devel even when mono-runtime has no build.
+        for candidates, lisp, mono in (
+            ("ecl mono-devel", "ecl", False),
+            ("ecl clisp mono-devel", "clisp", False),
+            ("sbcl ecl clisp mono-devel mono-runtime", "sbcl", True),
+        ):
+            with self.subTest(candidates=candidates), tempfile.TemporaryDirectory() as directory:
+                home = Path(directory)
+                stub = home / "apt-cache"
+                stub.write_text(
+                    "#!/bin/sh\n"
+                    '[ "$1" = policy ] || exit 99\n'
+                    'case " $CANDIDATES " in *" $2 "*) version=1 ;; *) version="(none)" ;; esac\n'
+                    'echo "  Candidate: $version"\n'
+                )
+                stub.chmod(0o755)
+                result = self.run_setup(
+                    "--full", "--dry-run", "--no-env", "--no-editor-support", home=home,
+                    extra_env={"PATH": f"{home}:{SYSTEM_PATH}", "OSTADIX_SETUP_ARCH": "riscv64",
+                               "CANDIDATES": candidates},
+                )
+                output = self.combined_output(result)
+                self.assertEqual(result.returncode, 0, output)
+                packages = self.dry_run_packages(output, "apt-get install")
+                self.assertEqual(set(packages) & {"sbcl", "clisp", "ecl"}, {lisp})
+                self.assertEqual("mono-devel" in packages, mono)
+                self.assertEqual("[skip] Mono packages" in output, not mono)
+                self.assertIn("--no-remove", output)
+                self.assertNotIn("nixos.org/nix/install", output)
+                self.assertTrue("nix-bin" in packages or "/nix --version" in output, output)
+                self.assertIn("jni=true", output)
+                self.assertIn("default-jdk-headless", packages)
+
+    def test_runtime_check_uses_pinned_cargo_without_racket_or_wasi(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            tools = home / "cargo/bin"
+            tools.mkdir(parents=True)
+            (tools / "python3").symlink_to(sys.executable)
+            for name in ("cargo", "rustc", "cc", "make", "curl", "git", "sqlite3", "rustup"):
+                stub = tools / name
+                stub.write_text(f"#!/bin/sh\necho '{name} 1.97.1'\n")
+                stub.chmod(0o755)
+            result = self.run_setup(
+                "runtime", "--check", home=home, platform="", distro="",
+                extra_env={"OSTADIX_SETUP_ARCH": ""},
+            )
+            output = self.combined_output(result)
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn(str(tools / "cargo"), output)
+            self.assertNotIn("Racket backend", output)
+            self.assertNotIn("Rust WASI target", output)
+            for version in ("1.75.0", "1.93.0", "broken", "1.93.1.2"):
+                with self.subTest(version=version):
+                    (tools / "cargo").write_text(f"#!/bin/sh\necho 'cargo {version}'\n")
+                    result = self.run_setup("runtime", "--check", home=home, platform="", distro="",
+                                            extra_env={"OSTADIX_SETUP_ARCH": ""})
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("cargo is missing, broken or older", result.stderr)
+
+    def test_architecture_override_cannot_redirect_package_installation(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            result = self.run_setup(
+                "--check", home=Path(directory), platform="", distro="",
+                extra_env={"OSTADIX_SETUP_ARCH": "riscv64"},
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("test-only and require --dry-run", result.stderr)
 
     def test_debian_composed_native_kernel_guest_plan(self) -> None:
         # The plan must not depend on where this host's own Node.js comes from.
@@ -683,6 +755,7 @@ class SetupScriptTests(unittest.TestCase):
                 home.mkdir()
                 tools = root / "tools"
                 tools.mkdir()
+                (tools / "python3").symlink_to(sys.executable)
                 # The check must not depend on Rust being installed in a system
                 # directory or the isolated HOME. Reject any build dispatch.
                 for name in ("rustc", "cargo"):
@@ -697,7 +770,7 @@ class SetupScriptTests(unittest.TestCase):
                                "PATH": f"{tools}:{SYSTEM_PATH}"}
                 if option == "--check":
                     # OS simulation is intentionally allowed only in dry-run.
-                    environment.update(OSTADIX_SETUP_PLATFORM="", OSTADIX_SETUP_DISTRO="")
+                    environment.update(OSTADIX_SETUP_PLATFORM="", OSTADIX_SETUP_DISTRO="", OSTADIX_SETUP_ARCH="")
                 result = self.run_setup("--minimal", "--no-env", option, home=home,
                                         extra_env=environment)
                 self.assertEqual(result.returncode, 0, self.combined_output(result))
@@ -1298,6 +1371,7 @@ class SetupScriptTests(unittest.TestCase):
                                                       for name, body in bodies.items()))
             environment = {
                 "HOME": str(home), "PATH": SYSTEM_PATH, "PROJECT_ROOT": str(project),
+                "PYTHONDONTWRITEBYTECODE": "1",
                 "CARGO_BIN_DIR": str(home / "cargo-bin"), "LOCAL_BIN_DIR": str(prefix / "bin"),
                 "LOCAL_BIN_LABEL": str(prefix / "bin"), "INSTALL_PREFIX": str(prefix), "RUNTIME_ONLY": "true",
                 "DRY_RUN": "false", "INSTALL_NOTEBOOK": "false", "BUILD_WORKSPACE_TOOLS": "false",
@@ -1307,13 +1381,19 @@ class SetupScriptTests(unittest.TestCase):
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
             self.assertEqual(result.returncode, 0, self.combined_output(result))
             expected = {"O", "o-cli", "olangc", "ocorec", "o", "ostadix-evaluator", "ostadix-install.json"}
-            self.assertEqual({path.name for path in (prefix / "bin").iterdir()}, expected)
-            self.assertEqual({path.name for path in (home / "cargo-bin").iterdir()}, expected)
-            self.assertEqual((prefix / "bin/O").read_bytes(), (release / "O").read_bytes())
-            self.assertEqual((home / "cargo-bin/o-cli").read_bytes(), (release / "o-cli").read_bytes())
+            for directory in (prefix / "bin", home / "cargo-bin"):
+                self.assert_runtime_install(directory, release, expected)
             self.assertEqual(sorted(path.name for path in home.iterdir()), ["cargo-bin"])
             self.assertIn("--prefix does not move this step", result.stdout)
             self.assertFalse((home / ".local").exists())
+
+    def assert_runtime_install(self, directory: Path, release: Path, expected: set[str]) -> None:
+        # The raw evaluator has a dedicated alias on case-insensitive volumes.
+        shared = (directory / "o").samefile(directory / "O")
+        self.assertEqual({path.name for path in directory.iterdir()}, expected - {"O"} if shared else expected)
+        self.assertEqual((directory / "ostadix-evaluator").read_bytes(), (release / "O").read_bytes())
+        self.assertEqual((directory / "O").read_bytes(), (release / ("o-cli" if shared else "O")).read_bytes())
+        self.assertEqual((directory / "o").read_bytes(), (release / "o-cli").read_bytes())
 
     def test_real_prefix_install_writes_the_prefix_and_the_cargo_bin_copy_under_an_isolated_home(self) -> None:
         # Run the real installer, not --dry-run and not extracted functions, in a
@@ -1324,8 +1404,10 @@ class SetupScriptTests(unittest.TestCase):
             root = Path(temp_dir).resolve()
             tools, log = root / "stub bin", root / "stub.log"
             tools.mkdir()
+            (tools / "python3").symlink_to(sys.executable)
             cargo = (
                 "#!/bin/sh\n"
+                '[ "$1" != --version ] || { echo "cargo 1.97.1"; exit 0; }\n'
                 'echo "cargo $*" >> "$STUB_LOG"\n'
                 'echo "child PREFIX=${PREFIX-unset}" >> "$STUB_LOG"\n'
                 'if [ "$1" = build ]; then\n'
@@ -1339,7 +1421,7 @@ class SetupScriptTests(unittest.TestCase):
                 "fi\n"
             )
             rustup = '#!/bin/sh\n[ "$1 $2" = "target list" ] && echo wasm32-wasip1\nexit 0\n'
-            for name, body in (("cargo", cargo), ("rustup", rustup), ("rustc", "#!/bin/sh\nexit 0\n"),
+            for name, body in (("cargo", cargo), ("rustup", rustup), ("rustc", "#!/bin/sh\necho rustc 1.97.1\n"),
                                ("make", "#!/bin/sh\nexit 0\n"), ("sqlite3", "#!/bin/sh\nexit 0\n"),
                                ("racket", "#!/bin/sh\nexit 0\n")):
                 (tools / name).write_text(body, encoding="utf-8")
@@ -1369,11 +1451,8 @@ class SetupScriptTests(unittest.TestCase):
                     release = project / "target/release"
                     cargo_bin = home / ".cargo/bin"
                     local_bin = prefix / "bin" if label == "prefix" else home / ".local/bin"
-                    self.assertEqual({path.name for path in local_bin.iterdir()}, expected)
-                    self.assertEqual({path.name for path in cargo_bin.iterdir()}, expected)
                     for directory in (local_bin, cargo_bin):
-                        self.assertEqual((directory / "O").read_bytes(), (release / "O").read_bytes())
-                        self.assertEqual((directory / "o").read_bytes(), (release / "o-cli").read_bytes())
+                        self.assert_runtime_install(directory, release, expected)
                     if label == "prefix":
                         self.assertIn(f">>> Installing native commands in {prefix}/bin...", result.stdout)
                         self.assertIn("--prefix does not move this step", result.stdout)
@@ -1695,7 +1774,7 @@ class BMDevEnvironmentTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="BM development environment ")
         self.addCleanup(self.temporary.cleanup)
-        self.home = Path(self.temporary.name) / "home with spaces"
+        self.home = Path(self.temporary.name).resolve() / "home with spaces"
         self.root = self.home / "BM source"
         (self.root / "scripts").mkdir(parents=True)
         (self.root / "backends").mkdir()
@@ -1803,7 +1882,7 @@ printf '%s\\n' "$LD_LIBRARY_PATH"
         result = subprocess.run([str(BASH), "-c", """
 set -euo pipefail
 source "$1"
-chmod a-x -- "$2/clang"
+chmod a-x "$2/clang"
 source "$1"
 exec python3 -c "$3"
 """, "BM SDK refresh", str(self.script), str(sdk), probe],

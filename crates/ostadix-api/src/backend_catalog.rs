@@ -738,7 +738,7 @@ macro_rules! backend_catalog {
 // olangc so emitted runtime projects compile from the identical catalog.
 include!("backend_catalog.inc.rs");
 
-// Catalog V3 through V5 published the original two WebAssembly alternatives.
+// Catalog V3 through V5 published two WebAssembly and two Common Lisp alternatives.
 // The current declarative catalog may grow, but those archival identities must
 // continue hashing the exact runtime requirement they originally named.
 const ARCHIVAL_WEBASSEMBLY_ALTERNATIVES_V5: &[&[&str]] =
@@ -749,14 +749,20 @@ const ARCHIVAL_WEBASSEMBLY_REQUIREMENT_V5: RuntimeRequirementSpec = RuntimeRequi
     precision: RuntimeRequirementPrecision::ConservativeAllSources,
     alternatives: ARCHIVAL_WEBASSEMBLY_ALTERNATIVES_V5,
 };
+const ARCHIVAL_COMMON_LISP_REQUIREMENT_V5: RuntimeRequirementSpec = RuntimeRequirementSpec {
+    key: "common_lisp",
+    builtin: false,
+    precision: RuntimeRequirementPrecision::Exact,
+    alternatives: &[&["sbcl"], &["clisp"]],
+};
 
 fn archival_runtime_requirement_v5(
     requirement: &'static RuntimeRequirementSpec,
 ) -> &'static RuntimeRequirementSpec {
-    if requirement.key == "webassembly" {
-        &ARCHIVAL_WEBASSEMBLY_REQUIREMENT_V5
-    } else {
-        requirement
+    match requirement.key {
+        "webassembly" => &ARCHIVAL_WEBASSEMBLY_REQUIREMENT_V5,
+        "common_lisp" => &ARCHIVAL_COMMON_LISP_REQUIREMENT_V5,
+        _ => requirement,
     }
 }
 
@@ -1462,10 +1468,10 @@ mod tests {
         "c5fd5baf4b282230f7be9be65af0728f2dfa722b85876865b8e7608a995df1bf";
     const CATALOG_V5_SOURCE_BYTES: usize = 15_630;
     const CATALOG_V6_WHOLE_SHA256: &str =
-        "19c7011c4e725fb770d988e1d30758113843595ae9f094e5a436cedabbfccd68";
+        "78375803078ed21ced70e744170937377a7133e8090c446b657a69aa511a9b7d";
     const CATALOG_V6_SOURCE_SHA256: &str =
-        "e288f1c50d40eab48efde995d70b84cd928c71c6889a92cca5932058cd8237c5";
-    const CATALOG_V6_SOURCE_BYTES: usize = 16_418;
+        "f4632964f7a0cfdcac92cae3002e3118f03e833b1ae4e5b6e9b5c63718106c6b";
+    const CATALOG_V6_SOURCE_BYTES: usize = 16_427;
 
     const CATALOG_V3_SPEC_GOLDENS: &[(&str, &str)] = &[
         (
@@ -1943,11 +1949,11 @@ mod tests {
         ),
         (
             "lisp",
-            "14a79151290b298446fc713ae885aa3e5228f56990d419eaade86e61725b853e",
+            "348b61e38760d329abdf89e010098778e14e3033a2f7b311888ed8f6ff853d8d",
         ),
         (
             "common_lisp",
-            "f0c0730bcf54edda1c09ada7abae9fc38cae0afee8ad5f62dea1a5b77cc8a77d",
+            "77f6bdf80d885cb6c294c492b3c2cf6390d779916fc339789bc51d737346982f",
         ),
         (
             "ruby",
@@ -2641,6 +2647,8 @@ mod tests {
 
         assert_eq!(rendered("java"), "javac+java");
         assert_eq!(rendered("haskell"), "runghc|ghc");
+        assert_eq!(rendered("lisp"), "sbcl|clisp|ecl");
+        assert_eq!(rendered("common_lisp"), "sbcl|clisp|ecl");
         assert_eq!(rendered("csharp"), "dotnet|mcs+mono");
         assert_eq!(
             rendered("webassembly"),
@@ -2654,7 +2662,7 @@ mod tests {
     }
 
     #[test]
-    fn catalog_v6_expands_only_webassembly_runtime_alternatives_and_preserves_indices() {
+    fn catalog_v6_expands_webassembly_and_common_lisp_alternatives_and_preserves_indices() {
         let registry = BackendRegistry::global();
         for current in registry.runtime_requirement_specs() {
             let archival = archival_runtime_requirement_v5(current);
@@ -2671,6 +2679,10 @@ mod tests {
                         &["wasm-tools", "wasmer"][..]
                     ]
                 );
+            } else if current.key == "common_lisp" {
+                assert_eq!(archival.alternatives, &[&["sbcl"][..], &["clisp"][..]]);
+                assert_eq!(&current.alternatives[..2], archival.alternatives);
+                assert_eq!(&current.alternatives[2..], &[&["ecl"][..]]);
             } else {
                 assert_eq!(current, archival);
             }

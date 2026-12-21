@@ -120,7 +120,7 @@ runtime_requirement_catalog! {
         key: "common_lisp",
         builtin: false,
         precision: Exact,
-        alternatives: [["sbcl"], ["clisp"]],
+        alternatives: [["sbcl"], ["clisp"], ["ecl"]],
     },
     {
         key: "csharp",

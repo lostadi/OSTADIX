@@ -127,6 +127,41 @@ printf '%s' unsafe-backend-ran
 }
 
 #[test]
+fn admitted_ecl_runs_both_common_lisp_tags_without_sbcl_or_clisp() {
+    let temp = tempfile::tempdir().unwrap();
+    // Restrict PATH to the fixture so system Lisp installations cannot mask a
+    // missing ECL alternative. Require the same script interface as real ECL.
+    write_executable(
+        &temp.path().join("ecl"),
+        r#"#!/bin/sh
+[ "$#" = 2 ] && [ "$1" = --shell ] || exit 11
+IFS= read -r source < "$2" || [ -n "$source" ] || exit 12
+[ "$source" = '(print (+ 40 2))' ] || exit 13
+printf '\n42 '
+"#,
+    );
+    let program = temp.path().join("answer.O");
+    for tag in ["lisp", "common_lisp"] {
+        fs::write(&program, format!("{tag}^((print (+ 40 2)))_{tag}\n")).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_O"))
+            .arg(&program)
+            .arg(backends_dir())
+            .env("PATH", temp.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{tag}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "[number] 42"
+        );
+    }
+}
+
+#[test]
 fn admitted_shebang_launcher_remains_executable() {
     let real_bash = which::which("bash").expect("Bash is required for the shebang gate");
     let temp = tempfile::tempdir().unwrap();
