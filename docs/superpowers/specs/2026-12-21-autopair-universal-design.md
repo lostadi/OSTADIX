@@ -155,7 +155,8 @@ wake lock of its own.
 ### One-time setup per device
 
 - Linux and macOS: none beyond the installed Tailscale.
-- Phone: log the Termux daemon in once. The builder starts
+- Phone, and any Termux node: log the Termux daemon in once, after the
+  Phase 0 loopback audit. The builder starts
   `tailscale --socket=... up --hostname=pixel-10-pro-ostadix` and hands Lee
   the login URL; that click is the only human step. After that, the Termux:Boot
   script brings it up on every boot as it already does.
@@ -190,6 +191,62 @@ work.
 - Commits: author `lostadi`, no co-author trailer (Lee's standing rule). Pushed
   to `lostadi/OSTADIX` as a branch, never to `master`, at the end of each
   phase.
+
+## Decisions after the builder review (2026-12-21)
+
+All of these are the designer's calls, made under Lee's delegation, except
+where marked.
+
+1. **Several stable IDs per node, in one exchange.** Each side's hello carries
+   the list of every tailnet stable node ID its node holds (for the phone, the
+   app's and the Termux daemon's), inside the signed transcript. The
+   receiver binds each listed ID that it can attest through any of its
+   sources, at pairing time or later in the sweep. `old-node-listed` still
+   applies to a stable ID that the presenting node did **not** list. That
+   keeps the protection against copied node state. v1 is not shipped, so
+   this is the v1 wire format.
+2. **Mixed versions.** Machines on older binaries keep their passcode pairs.
+   Port 7341 being silent counts as "peer not upgraded": logged once per peer
+   per day, never retried faster than the discovery interval, and never an
+   error. `ticket` renewal runs only when both sides advertise it. Any
+   Android or Termux node (a51 may be one) uses the same setup as the phone:
+   "Phone" in the setup section means "any Termux node".
+3. **Acceptance pair without touching real pairs.** Acceptance runs against a
+   second, throwaway `o-node` instance on the phone with its own state root
+   and ports. Its node ID is new, so it auto-pairs from scratch with
+   debianmacmini. No existing passcode record is forgotten. The test instance
+   and its records are removed after each run.
+4. **`ssh-key` on Termux nodes: they sign but do not accept.** Termux host keys
+   are owned by the same user as `o-node`, so matching a host key proves
+   nothing there. Termux nodes produce `ssh-key` proofs and run
+   `serve-stdio`, but never admit a peer by `ssh-key`. A root-backed variant
+   using SukiSU is a possible later addition, not in this project.
+   Termux nodes are fully covered by `tailnet`, so no capability is lost.
+5. **SOCKS5 carries pairing and the 7341 listener only.** Service traffic
+   (`octl`, placement, project mesh) keeps its current dial path. Because the
+   phone's record binds both stable IDs (decision 1), service traffic is
+   admitted whichever interface it leaves by. The `ostadix-api` connect paths
+   are not touched.
+6. **Loopback exposure.** In userspace mode, tailscaled forwards inbound
+   tailnet connections to the phone's loopback services. Phase 0 lists every
+   listening socket on the phone as root. If any service gives
+   unauthenticated code execution, the login stops and the finding goes to
+   Lee before the daemon joins the tailnet.
+7. **No stopping to ask which node.** The base design's rule that a command
+   without `--node` stops and lists the candidates is dropped. With no saved
+   preference, the command picks the reachable active peer with the lowest
+   recent round-trip time, prints which one it picked and why, and goes on.
+   Ties break by node ID. This follows "nothing may stop execution". The
+   lines in ZERO_CONFIG_LAN.md stay true.
+8. **Companion owner check.** At setup, the companion's own logged-in user ID
+   is pinned in `autopair.toml` (`companion_user_id`). A peer then confirms
+   that it attests the app's address to the same user ID. Without both, the
+   companion backend stays off.
+9. **Tailscale key expiry (Lee's to decide).** By default the new
+   `pixel-10-pro-ostadix` node must log in again when its key expires, which
+   breaks "no human step after setup". Lee can turn key expiry off for that
+   node in the admin console. Until then, the worker warns 14 days before
+   expiry, and expiry never blocks anything else: the app route keeps working.
 
 ## Left to the builder
 
