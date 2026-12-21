@@ -11,6 +11,7 @@ pub mod kinds;
 pub mod schedule;
 pub mod semantics;
 pub mod solve;
+pub mod weight_windows;
 
 pub use graph::{
     ActorId, EdgeId, ExecInfo, HEdge, HGraph, HNode, HNodeKind, NodeId, Port, PortRole,
