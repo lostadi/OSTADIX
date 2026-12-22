@@ -11,6 +11,7 @@ pub mod codegen;
 pub mod codegen_aarch64;
 pub mod codegen_riscv64;
 pub mod driver;
+mod finite_lower;
 pub mod hir;
 pub mod lexer;
 pub mod mir;

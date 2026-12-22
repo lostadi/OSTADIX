@@ -1,9 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
-use o_lang::ocore::{
-    compile_mir_file, compile_with_object_sections, CompileOptions, EmitKind, Target,
-};
+use o_lang::ocore::{CompileOptions, EmitKind, Target};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -116,6 +114,11 @@ struct Cli {
     /// its output does not establish assembler, provider or native admission.
     #[arg(long, value_enum, default_value_t = Emit::Obj)]
     emit: Emit,
+
+    /// Disable automatic finite byte tables for .oc and O-core MIR. Use for
+    /// reference builds or code that forbids input-dependent table accesses.
+    #[arg(long, conflicts_with = "list_targets")]
+    no_finite: bool,
 
     /// Compilation target.
     #[arg(long, default_value = "x86_64-unknown-none")]
@@ -296,6 +299,10 @@ fn configured_arguments(cli: &Cli) -> Result<(), &'static str> {
 
 fn main() {
     let cli = Cli::parse();
+    if cli.no_finite && !matches!(cli.input_kind, InputKind::Ocore | InputKind::OcoreMir) {
+        eprintln!("ocorec: --no-finite applies only to .oc and O-core MIR");
+        std::process::exit(2);
+    }
     if let Err(error) = native_route_arguments(&cli) {
         eprintln!("ocorec: {error}");
         std::process::exit(2);
@@ -638,12 +645,18 @@ fn main() {
     } else {
         None
     };
+    let planner: Option<o_lang::ocore::driver::BytePlanner> = if cli.no_finite {
+        None
+    } else {
+        Some(o_lang::hgraph::finite::plan_byte)
+    };
     let compiled = if cli.input_kind == InputKind::OcoreMir {
-        compile_mir_file(
+        o_lang::ocore::driver::compile_mir_file_with_byte_planner(
             &cli.inputs[0],
             &options,
             cli.function_sections,
             cli.data_sections,
+            planner,
         )
     } else if let Some(native_input) = native_input {
         if cli.inputs.len() != 1 {
@@ -693,11 +706,12 @@ fn main() {
             }
         }
     } else {
-        compile_with_object_sections(
+        o_lang::ocore::driver::compile_with_byte_planner(
             &cli.inputs,
             &options,
             cli.function_sections,
             cli.data_sections,
+            planner,
         )
     };
     match compiled {

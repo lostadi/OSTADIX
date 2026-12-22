@@ -346,6 +346,7 @@ pub const RUNTIME_WORLD_VALUE_CODEC_RS: &str = include_str!("../world/value_code
 pub const RUNTIME_HGRAPH_MOD_RS: &str = include_str!("../hgraph/mod.rs");
 pub const RUNTIME_HGRAPH_GRAPH_RS: &str = include_str!("../hgraph/graph.rs");
 pub const RUNTIME_HGRAPH_KINDS_RS: &str = include_str!("../hgraph/kinds.rs");
+pub const RUNTIME_HGRAPH_FINITE_RS: &str = include_str!("../hgraph/finite.rs");
 pub const RUNTIME_HGRAPH_FROM_OIR_RS: &str = include_str!("../hgraph/from_oir.rs");
 pub const RUNTIME_HGRAPH_SCHEDULE_RS: &str = include_str!("../hgraph/schedule.rs");
 pub const RUNTIME_HGRAPH_SEMANTICS_RS: &str = include_str!("../hgraph/semantics.rs");

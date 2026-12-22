@@ -11,6 +11,7 @@ use super::native_abi::MachineAbi;
 use super::{codegen, codegen_aarch64, codegen_riscv64};
 use super::{mir, parser, typeck, Diagnostic, Span};
 
+pub use super::finite_lower::BytePlanner;
 pub use super::Target;
 
 pub mod configured_assembly;
@@ -362,6 +363,25 @@ pub fn compile_with_object_sections(
     function_sections: bool,
     data_sections: bool,
 ) -> Result<CompileOutput, Diagnostic> {
+    compile_with_byte_planner(
+        inputs,
+        options,
+        function_sections,
+        data_sections,
+        Some(super::finite_lower::direct),
+    )
+}
+
+/// Compile with a finite-domain planner at the composition boundary.
+/// Every proposed byte is checked against the verified MIR evaluator.
+/// None selects reference emission for comparison or constrained targets.
+pub fn compile_with_byte_planner(
+    inputs: &[PathBuf],
+    options: &CompileOptions,
+    function_sections: bool,
+    data_sections: bool,
+    planner: Option<BytePlanner>,
+) -> Result<CompileOutput, Diagnostic> {
     if inputs.is_empty() {
         return Err(driver_error("at least one .oc input is required"));
     }
@@ -405,7 +425,14 @@ pub fn compile_with_object_sections(
     }
 
     let mir = mir::lower(&hir)?;
-    emit_from_mir(&hir, &mir, options, function_sections, data_sections)
+    emit_from_mir(
+        &hir,
+        &mir,
+        options,
+        function_sections,
+        data_sections,
+        planner,
+    )
 }
 
 /// Compile one serialized O-core MIR document (`ocore-mir-v1`).
@@ -418,6 +445,25 @@ pub fn compile_mir_file(
     options: &CompileOptions,
     function_sections: bool,
     data_sections: bool,
+) -> Result<CompileOutput, Diagnostic> {
+    compile_mir_file_with_byte_planner(
+        input,
+        options,
+        function_sections,
+        data_sections,
+        Some(super::finite_lower::direct),
+    )
+}
+
+/// Compile with a finite-domain planner at the composition boundary.
+/// Every proposed byte is checked against the verified MIR evaluator.
+/// None selects reference emission for comparison or constrained targets.
+pub fn compile_mir_file_with_byte_planner(
+    input: &Path,
+    options: &CompileOptions,
+    function_sections: bool,
+    data_sections: bool,
+    planner: Option<BytePlanner>,
 ) -> Result<CompileOutput, Diagnostic> {
     if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object) {
         return Err(driver_error(
@@ -440,7 +486,14 @@ pub fn compile_mir_file(
         span: Span::default(),
         message,
     })?;
-    emit_from_mir(&hir, &mir, options, function_sections, data_sections)
+    emit_from_mir(
+        &hir,
+        &mir,
+        options,
+        function_sections,
+        data_sections,
+        planner,
+    )
 }
 
 /// Shared tail for every producer of O-core MIR: textual MIR, the serialized
@@ -451,6 +504,7 @@ fn emit_from_mir(
     options: &CompileOptions,
     function_sections: bool,
     data_sections: bool,
+    planner: Option<BytePlanner>,
 ) -> Result<CompileOutput, Diagnostic> {
     if options.emit == EmitKind::Mir {
         write_text(&options.output, &mir.to_text(hir))?;
@@ -472,7 +526,14 @@ fn emit_from_mir(
         });
     }
 
-    let assembly = mir_assembly(hir, mir, options.target, function_sections, data_sections)?;
+    let assembly = planned_assembly(
+        hir,
+        mir,
+        options.target,
+        function_sections,
+        data_sections,
+        planner,
+    )?;
     if options.emit == EmitKind::Assembly {
         write_text(&options.output, &assembly)?;
         return Ok(CompileOutput {
@@ -482,6 +543,28 @@ fn emit_from_mir(
     }
 
     emit_object(options, &assembly, None, false)
+}
+
+fn planned_assembly(
+    hir: &HirProgram,
+    mir: &mir::MirProgram,
+    target: Target,
+    function_sections: bool,
+    data_sections: bool,
+    planner: Option<BytePlanner>,
+) -> Result<String, Diagnostic> {
+    // Retain original diagnostics even for malformed serialized inputs.
+    // If the replacement cannot be verified or emitted, use that same output.
+    let emit = |h: &HirProgram, m: &mir::MirProgram| {
+        mir_assembly(h, m, target, function_sections, data_sections)
+    };
+    let original = emit(hir, mir)?;
+    if let Some((h, m)) = planner.and_then(|plan| super::finite_lower::lower(hir, mir, plan)) {
+        if let Ok(replacement) = emit(&h, &m) {
+            return Ok(replacement);
+        }
+    }
+    Ok(original)
 }
 
 /// One target's assembly for verified O-core MIR. Every MIR producer reaches

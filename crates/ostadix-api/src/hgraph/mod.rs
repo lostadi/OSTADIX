@@ -5,6 +5,7 @@
 //! relations are hyperedges. Persistent backend state is modeled explicitly as
 //! an actor-state resource, not by a hidden actor scheduler.
 
+pub mod finite;
 pub mod from_oir;
 pub mod graph;
 pub mod kinds;
