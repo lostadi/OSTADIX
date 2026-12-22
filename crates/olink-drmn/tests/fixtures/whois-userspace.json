@@ -1,0 +1,60 @@
+{
+  "Node": {
+    "ID": 288637442294849,
+    "StableID": "nGnDPw1jF311CNTRL",
+    "Name": "debianmacmini.example-tailnet.ts.net.",
+    "User": 2951375797450503,
+    "Key": "nodekey:cc79cfc3df4a59b2cb3a9a03473bd9f77efdca2a7b35c6851a79f99ebf8c6d96",
+    "DiscoKey": "discokey:83f684070db9429e5201b390a27afa9fdca431bb875ff3832642ef3084b51fc7",
+    "Addresses": [
+      "100.110.106.67/32",
+      "fd7a:115c:a1e0::d637:6a43/128"
+    ],
+    "AllowedIPs": [
+      "100.110.106.67/32",
+      "fd7a:115c:a1e0::d637:6a43/128"
+    ],
+    "Endpoints": [
+      "203.0.113.24:10559",
+      "203.0.113.24:1364",
+      "10.42.0.1:41641",
+      "172.17.0.1:41641",
+      "172.18.0.1:41641",
+      "172.19.0.1:41641",
+      "172.20.0.1:41641",
+      "192.0.2.43:41641"
+    ],
+    "HomeDERP": 27,
+    "Hostinfo": {
+      "OS": "linux",
+      "Hostname": "debianmacmini",
+      "Services": [
+        {
+          "Proto": "peerapi4",
+          "Port": 44095
+        },
+        {
+          "Proto": "peerapi6",
+          "Port": 47360
+        }
+      ],
+      "sshHostKeys": [
+        "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDfVT4Z3QzJ9Iwn1tatuVsYyNV0C6wYw4bq8G/jZxolnKsUsz9btRnKKLpoZQ9vzv57adWT2+7BxyoNNXmesdAP0/i2ELDdUdGwX0H/rj5yOgvxu9dkaCNTtGTylQEGHpvG6YGH8NeM0r9xghTATLerT1kemD4uUoZF7IqyjFTXBpBdDkLDnv9Rck8PhBu43AhX5ObPve9L8ywsegoSmCMUwCHoFowOFfhr/3ZxSmUav/I2xGkUtmozuSSTTidwkh5NC4ksUrFR6kDZc6WrVBB6Go0o6hXrOSofb7Z3/a5+OzlxOaQ86zIywQ3+AkvfnMUPXw3WYDtsEHce7xSTsHFbwgsWqQtQMaYJidP5TYDub/YJBlcE0Q+4nV5j8E8EwktLHUv8kYQWZ4Dk+AJhJjVGlY0L5Bddkevn6z2t4cY0DHbnoPDALuCWtD0MZeUuoEvlVsimB5hbPrJsuHmTm9SROGYK75/JoTD1vmpNu89rF2ZHyL8/qx34SCmK87BNqG0=",
+        "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBHcHNtlKo2pZxW3CRp55KuJUUl+/EuvT6DBUeknOEQSHFXD0Y6LbQ88QCY+YL7GrvgUwOVjQEOTEMBPszsHspVY=",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMb+iuf0MKKc2cHx8+Hse6E4Dv4HfJf4oS1hgt7uvnLq"
+      ]
+    },
+    "Created": "2025-12-07T04:17:20.38688708Z",
+    "Cap": 152,
+    "Online": true,
+    "ComputedName": "debianmacmini",
+    "ComputedNameWithHost": "debianmacmini"
+  },
+  "UserProfile": {
+    "ID": 2951375797450503,
+    "LoginName": "lostadi@github",
+    "DisplayName": "Example Owner",
+    "ProfilePicURL": ""
+  },
+  "CapMap": null
+}

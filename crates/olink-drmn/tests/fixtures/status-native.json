@@ -1,0 +1,177 @@
+{
+  "Version": "1.106.6-1-t30c547a20-g232ccd588",
+  "TUN": true,
+  "BackendState": "Running",
+  "HaveNodeKey": true,
+  "AuthURL": "",
+  "TailscaleIPs": [
+    "100.110.106.67",
+    "fd7a:115c:a1e0::d637:6a43"
+  ],
+  "Self": {
+    "ID": "nGnDPw1jF311CNTRL",
+    "NodeID": 288637442294849,
+    "PublicKey": "nodekey:cc79cfc3df4a59b2cb3a9a03473bd9f77efdca2a7b35c6851a79f99ebf8c6d96",
+    "HostName": "debianmacmini",
+    "DNSName": "debianmacmini.example-tailnet.ts.net.",
+    "OS": "linux",
+    "UserID": 2951375797450503,
+    "TailscaleIPs": [
+      "100.110.106.67",
+      "fd7a:115c:a1e0::d637:6a43"
+    ],
+    "AllowedIPs": [
+      "100.110.106.67/32",
+      "fd7a:115c:a1e0::d637:6a43/128"
+    ],
+    "Addrs": [
+      "203.0.113.24:10559",
+      "203.0.113.24:1364",
+      "10.42.0.1:41641",
+      "172.17.0.1:41641",
+      "172.18.0.1:41641",
+      "172.19.0.1:41641",
+      "172.20.0.1:41641",
+      "192.0.2.43:41641"
+    ],
+    "CurAddr": "",
+    "Relay": "iad",
+    "PeerRelay": "",
+    "RxBytes": 0,
+    "TxBytes": 0,
+    "Created": "2025-12-07T04:17:20.38688708Z",
+    "LastWrite": "0001-01-01T00:00:00Z",
+    "LastSeen": "0001-01-01T00:00:00Z",
+    "LastHandshake": "0001-01-01T00:00:00Z",
+    "Online": true,
+    "ExitNode": false,
+    "ExitNodeOption": false,
+    "Active": false,
+    "PeerAPIURL": [
+      "http://100.110.106.67:44095",
+      "http://[fd7a:115c:a1e0::d637:6a43]:47360"
+    ],
+    "TaildropTarget": 0,
+    "NoFileSharingReason": "",
+    "InNetworkMap": true,
+    "InMagicSock": false,
+    "InEngine": false
+  },
+  "MagicDNSSuffix": "example-tailnet.ts.net",
+  "CurrentTailnet": {
+    "Name": "lostadi.github",
+    "StableID": "T5ufhUsZRk11CNTRL",
+    "MagicDNSSuffix": "example-tailnet.ts.net",
+    "MagicDNSEnabled": true
+  },
+  "ExtraRecords": [
+    {
+      "Name": "o-man-lee.example-tailnet.ts.net.",
+      "Value": "100.65.146.146"
+    },
+    {
+      "Name": "o-man-lee.example-tailnet.ts.net.",
+      "Value": "fd7a:115c:a1e0::392e:9293"
+    }
+  ],
+  "Peer": {
+    "nodekey:8da21c173165ccb114a884da1d15aefd63a766b1caf95377dd7a7cab5b96f52d": {
+      "ID": "n4xFceWiz311CNTRL",
+      "NodeID": 383561537316633,
+      "PublicKey": "nodekey:8da21c173165ccb114a884da1d15aefd63a766b1caf95377dd7a7cab5b96f52d",
+      "HostName": "pixel-10-pro-ostadix",
+      "DNSName": "pixel-10-pro-ostadix.example-tailnet.ts.net.",
+      "OS": "android",
+      "UserID": 2951375797450503,
+      "TailscaleIPs": [
+        "100.77.175.101",
+        "fd7a:115c:a1e0::a92e:af66"
+      ],
+      "AllowedIPs": [
+        "100.77.175.101/32",
+        "fd7a:115c:a1e0::a92e:af66/128"
+      ],
+      "Addrs": null,
+      "CurAddr": "192.0.2.137:57667",
+      "Relay": "ord",
+      "PeerRelay": "",
+      "RxBytes": 1236,
+      "TxBytes": 1324,
+      "Created": "2026-12-22T04:42:10.650665044Z",
+      "LastWrite": "2026-12-22T02:26:59.324095928-05:00",
+      "LastSeen": "0001-01-01T00:00:00Z",
+      "LastHandshake": "2026-12-22T02:25:13.877835184-05:00",
+      "Online": true,
+      "ExitNode": false,
+      "ExitNodeOption": false,
+      "Protocol": "wg-v1",
+      "LastProtocol": "wg-v1",
+      "Active": true,
+      "PeerAPIURL": [
+        "http://100.77.175.101:1",
+        "http://[fd7a:115c:a1e0::a92e:af66]:1"
+      ],
+      "TaildropTarget": 1,
+      "NoFileSharingReason": "",
+      "InNetworkMap": true,
+      "InMagicSock": true,
+      "InEngine": true,
+      "KeyExpiry": "2027-06-20T07:24:50Z"
+    },
+    "nodekey:ced482192477ac4b01f2d0d26d49cfcabd6087aae770aaf4f26518ab6843f0e4": {
+      "ID": "nPCX5oro8C21CNTRL",
+      "NodeID": 8853592370495468,
+      "PublicKey": "nodekey:ced482192477ac4b01f2d0d26d49cfcabd6087aae770aaf4f26518ab6843f0e4",
+      "HostName": "Pixel 10 Pro",
+      "DNSName": "pixel-10-pro.example-tailnet.ts.net.",
+      "OS": "android",
+      "UserID": 2951375797450503,
+      "TailscaleIPs": [
+        "100.112.11.91",
+        "fd7a:115c:a1e0::3c3a:b5d"
+      ],
+      "AllowedIPs": [
+        "100.112.11.91/32",
+        "fd7a:115c:a1e0::3c3a:b5d/128"
+      ],
+      "Addrs": null,
+      "CurAddr": "",
+      "Relay": "iad",
+      "PeerRelay": "",
+      "RxBytes": 0,
+      "TxBytes": 0,
+      "Created": "2026-07-23T10:31:21.848927724Z",
+      "LastWrite": "0001-01-01T00:00:00Z",
+      "LastSeen": "0001-01-01T00:00:00Z",
+      "LastHandshake": "0001-01-01T00:00:00Z",
+      "Online": true,
+      "ExitNode": false,
+      "ExitNodeOption": false,
+      "LastProtocol": "wg-v1-ts-pqh-v1",
+      "Active": false,
+      "PeerAPIURL": [
+        "http://100.112.11.91:1",
+        "http://[fd7a:115c:a1e0::3c3a:b5d]:1"
+      ],
+      "TaildropTarget": 1,
+      "NoFileSharingReason": "",
+      "InNetworkMap": true,
+      "InMagicSock": true,
+      "InEngine": false,
+      "KeyExpiry": "2027-01-19T10:31:21Z"
+    }
+  },
+  "User": {
+    "2951375797450503": {
+      "ID": 2951375797450503,
+      "LoginName": "lostadi@github",
+      "DisplayName": "Example Owner",
+      "ProfilePicURL": ""
+    },
+    "5560955463376468": {
+      "ID": 5560955463376468,
+      "LoginName": "tagged-devices",
+      "DisplayName": "Tagged Devices"
+    }
+  }
+}

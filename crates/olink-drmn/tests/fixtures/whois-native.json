@@ -1,0 +1,52 @@
+{
+  "Node": {
+    "ID": 8853592370495468,
+    "StableID": "nPCX5oro8C21CNTRL",
+    "Name": "pixel-10-pro.example-tailnet.ts.net.",
+    "User": 2951375797450503,
+    "Key": "nodekey:ced482192477ac4b01f2d0d26d49cfcabd6087aae770aaf4f26518ab6843f0e4",
+    "KeyExpiry": "2027-01-19T10:31:21Z",
+    "DiscoKey": "discokey:1a2ef9f3daa7bcfd573c56b023aa21750f3dace8512ccdc5e7aa211b7cd87eff",
+    "Addresses": [
+      "100.112.11.91/32",
+      "fd7a:115c:a1e0::3c3a:b5d/128"
+    ],
+    "AllowedIPs": [
+      "100.112.11.91/32",
+      "fd7a:115c:a1e0::3c3a:b5d/128"
+    ],
+    "Endpoints": [
+      "203.0.113.24:55397",
+      "203.0.113.24:41848",
+      "192.0.2.137:41848",
+      "[2001:db8::1]:41848"
+    ],
+    "HomeDERP": 27,
+    "Hostinfo": {
+      "OS": "android",
+      "Hostname": "Pixel 10 Pro",
+      "Services": [
+        {
+          "Proto": "peerapi4",
+          "Port": 1
+        },
+        {
+          "Proto": "peerapi6",
+          "Port": 1
+        }
+      ]
+    },
+    "Created": "2026-07-23T10:31:21.848927724Z",
+    "Cap": 152,
+    "Online": true,
+    "ComputedName": "pixel-10-pro",
+    "ComputedNameWithHost": "pixel-10-pro"
+  },
+  "UserProfile": {
+    "ID": 2951375797450503,
+    "LoginName": "lostadi@github",
+    "DisplayName": "Example Owner",
+    "ProfilePicURL": ""
+  },
+  "CapMap": null
+}
