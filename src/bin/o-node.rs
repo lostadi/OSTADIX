@@ -48,15 +48,16 @@ use o_lang::hosted_remote::v2::{
 use o_lang::hosted_remote::{
     accept_mutual_tls, accept_pairing_once, build_client_config, build_server_config,
     connect_mutual_tls, default_ca_path, default_node_cert_path, default_node_key_path,
-    discover_lan_nodes, generate_pairing_passcode, hosted_config_dir, join_pairing_once,
-    lan_open_config_dir, lan_open_v2_state_dir, lan_peers_config_dir, load_stored_lan_peer,
-    read_fabric_node_signing_key_v1, read_fabric_public_key_v1, replace_paired_lan_peer,
-    serve_node_with_execution_fabric_v1_and_listener_ready, serve_node_with_listener_ready,
-    spawn_lan_bootstrap_server, spawn_lan_discovery_responder, store_paired_lan_peer,
-    ClientTlsIdentity, FabricAttemptProviderConfigV1, FabricAttemptProviderV1, HostedNodeRuntime,
-    HostedNodeServerConfig, HostedNodeWithFabricServerConfigV1, LanBootstrapBundleV1,
-    LanNodeAdvertisementV1, NodeDoctorCheckV1, PairingLocalIdentityV1, PairingPublicIdentityV1,
-    PairingResultV1, ServerTlsIdentity, StoredLanPeerPathsV1, DEFAULT_LAN_BOOTSTRAP_PORT,
+    discover_lan_nodes, ensure_allowlist_epoch, generate_pairing_passcode, hosted_config_dir,
+    join_pairing_once, lan_open_config_dir, lan_open_v2_state_dir, lan_peers_config_dir,
+    load_stored_lan_peer, read_fabric_node_signing_key_v1, read_fabric_public_key_v1,
+    replace_paired_lan_peer, serve_node_with_execution_fabric_v1_and_listener_ready,
+    serve_node_with_listener_ready, spawn_lan_bootstrap_server, spawn_lan_discovery_responder,
+    store_paired_lan_peer, ClientTlsIdentity, FabricAttemptProviderConfigV1,
+    FabricAttemptProviderV1, HostedNodeRuntime, HostedNodeServerConfig,
+    HostedNodeWithFabricServerConfigV1, LanBootstrapBundleV1, LanNodeAdvertisementV1,
+    NodeDoctorCheckV1, PairingLocalIdentityV1, PairingPublicIdentityV1, PairingResultV1,
+    ServerTlsIdentity, StoredLanPeerPathsV1, ALLOWLIST_EPOCH_FILE, DEFAULT_LAN_BOOTSTRAP_PORT,
     DEFAULT_LAN_DISCOVERY_PORT, DEFAULT_LAN_NODE_PORT, DEFAULT_LAN_PAIRING_PORT,
     DEFAULT_MAX_CONNECTIONS, DEFAULT_NODE_BIND, DEFAULT_NODE_ID, LAN_BOOTSTRAP_SCHEMA_V1,
     LAN_SECURITY_MODE,
@@ -441,6 +442,7 @@ struct LanOpenNodeMaterial {
     pairing_ca: PathBuf,
     pairing_ca_key: PathBuf,
     client_ca_bundle: PathBuf,
+    allowlist_epoch: PathBuf,
 }
 
 struct LanServicesAfterBind {
@@ -573,6 +575,10 @@ fn ensure_lan_open_material_with_pki_key_algorithm(
     let (pairing_ca, pairing_ca_key) = ensure_pairing_ca(&pki_dir, pki_key_algorithm)?;
     let client_ca_bundle = pki_dir.join("client-ca-bundle.pem");
     refresh_client_ca_bundle(&pairing_ca, &pki_dir.join("ca.pem"), &client_ca_bundle)?;
+    // The epoch separates leaves issued before the allowlist existed (admitted
+    // until they expire) from later ones, which a peer record must hold.
+    ensure_allowlist_epoch(&pki_dir, &lan_peers_config_dir())?;
+    let allowlist_epoch = pki_dir.join(ALLOWLIST_EPOCH_FILE);
 
     let state_dir = lan_open_v2_state_dir();
     let node_signing_key = state_dir.join("node-signing-key.v2");
@@ -618,6 +624,7 @@ fn ensure_lan_open_material_with_pki_key_algorithm(
         pairing_ca,
         pairing_ca_key,
         client_ca_bundle,
+        allowlist_epoch,
     })
 }
 

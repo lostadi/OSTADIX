@@ -271,7 +271,7 @@ impl StoredLanPeerPathsV1 {
         Ok(Self::for_directory(root.join(node_id)))
     }
 
-    fn for_directory(directory: PathBuf) -> Self {
+    pub(super) fn for_directory(directory: PathBuf) -> Self {
         Self {
             metadata: directory.join("peer.json"),
             ca: directory.join("ca.pem"),

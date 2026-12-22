@@ -13,6 +13,7 @@
 
 mod client;
 pub mod fabric;
+mod allowlist;
 mod lan;
 pub mod mesh;
 mod node;
@@ -24,6 +25,7 @@ mod tls;
 mod trust;
 pub mod v2;
 
+pub use allowlist::*;
 pub use client::*;
 pub use fabric::*;
 pub use lan::*;
