@@ -25,12 +25,15 @@ import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
 import queue
 import re
 import shutil
+import stat
+import tempfile
 import subprocess
 import sys
 import threading
@@ -43,6 +46,9 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, build_opener
 
 SERVER = Path("mcp/ostadix_lang_mcp_server/target/release/ostadix-mcp")
 RECEIPT = ".ostadix-mcp-release.json"
+SOURCE = "SOURCE-MANIFEST.json"
+INSTALL = "ostadix-install.json"
+BIN_DIRS = (SERVER.parent, Path("target/release"))
 REJECTED = "rejected-commits"
 SCHEMA = "ostadix.mcp-http-release/v1"
 DEFAULT_HEALTH_URL = "http://127.0.0.1:8787/healthz"
@@ -219,8 +225,89 @@ def release_source(receipt: dict) -> str:
     return receipt.get("source_commit", receipt["commit"])
 
 
+def sha256(path: Path) -> str:
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise UpdateError(f"expected a regular release file: {path}")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def source_manifest(root: Path, commit: str) -> dict:
+    # The Git tree binds tracked contents, modes and names. This is a managed
+    # checkout identity, not a claim to have built a source-release archive.
+    if (git(root, "rev-parse", "HEAD") != commit
+            or git(root, "status", "--porcelain=v1", "--untracked-files=normal")):
+        raise UpdateError(f"release source differs from {commit}: {root}")
+    return {"schema": "ostadix.mcp-http-source/v1", "source_commit": commit,
+            "git_tree": git(root, "rev-parse", "HEAD^{tree}")}
+
+
+def installation_manifest(root: Path, commit: str) -> dict:
+    binaries = {}
+    for directory in BIN_DIRS:
+        folder = root / directory
+        if folder.resolve(strict=True) != folder:
+            raise UpdateError(f"release directory is a symlink: {folder}")
+        for path in sorted(folder.iterdir()):
+            if path.name == INSTALL:
+                continue
+            if not os.access(path, os.X_OK):
+                raise UpdateError(f"unexpected entry in release binary directory: {path}")
+            binaries[path.relative_to(root).as_posix()] = sha256(path)
+    if SERVER.as_posix() not in binaries or "target/release/O" not in binaries:
+        raise UpdateError(f"incomplete release executables: {root}")
+    return {"schema": 1, "profile": "mcp-http", "repo_root": str(root),
+            "backends_dir": str(root / "backends"), "source_commit": commit,
+            "source_manifest_sha256": sha256(root / SOURCE), "executables_sha256": binaries}
+
+
+def freeze_release(root: Path) -> None:
+    # Guard against accidental writes. The account owner can of course undo
+    # chmod; validation must still check content. Never chmod another inode
+    # through a symlink or a hard link into the build cache.
+    for folder, directories, files in os.walk(root, topdown=False, onerror=raise_walk_error):
+        for name in directories + files:
+            path = Path(folder) / name
+            info = path.lstat()
+            if not stat.S_ISDIR(info.st_mode) and not (stat.S_ISREG(info.st_mode) and info.st_nlink == 1):
+                raise UpdateError(f"cannot seal linked or special release entry: {path}")
+            path.chmod(stat.S_IMODE(info.st_mode) & ~0o222)
+    root.chmod(stat.S_IMODE(root.stat().st_mode) & ~0o222)
+    # Refresh the worktree index after all ctime changes. Read-only clients
+    # can then check the tracked tree without repeatedly rehashing the checkout.
+    git(root, "update-index", "--refresh")
+
+
+def raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def remove_release(repository: Path, root: Path) -> subprocess.CompletedProcess[str]:
+    # Only a registered worktree is eligible for thawing. Unlinking needs
+    # writable directories, never writable files or symlink targets.
+    managed = git(repository, "worktree", "list", "--porcelain", "-z").split("\0")
+    if not root.is_symlink() and f"worktree {root}" in managed:
+        for folder, _, _ in os.walk(root, followlinks=False, onerror=raise_walk_error):
+            path = Path(folder)
+            path.chmod(stat.S_IMODE(path.stat().st_mode) | 0o700)
+    return command(["git", "-C", str(repository), "worktree", "remove", "--force", str(root)], check=False)
+
+
+def release_metadata(path: Path) -> dict:
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > 2 * 1024 * 1024:
+        raise UpdateError(f"invalid release metadata: {path}")
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise UpdateError(f"invalid release metadata: {path}")
+    return value
+
+
 def validate_release(release: Path) -> dict:
-    receipt = json.loads((release / RECEIPT).read_text(encoding="utf-8"))
+    receipt = release_metadata(release / RECEIPT)
     # Receipts written before profiles existed describe sealed releases. The
     # "commit" field always equals the release directory name, so updaters and
     # service launchers that predate profiles still accept a "-fast" release;
@@ -233,6 +320,22 @@ def validate_release(release: Path) -> dict:
         raise UpdateError(f"release is not verified: {release}")
     if not (release / SERVER).is_file() or not os.access(release / SERVER, os.X_OK):
         raise UpdateError(f"release executable is missing: {release / SERVER}")
+    # Historical receipts remain usable for rollback without being treated
+    # as hash-bound releases. Reject partial or inconsistent new metadata.
+    if "installation_sha256" in receipt or (release / SOURCE).exists() or any(
+            (release / folder / INSTALL).exists() for folder in BIN_DIRS):
+        required = [release, release / RECEIPT, release / SOURCE]
+        for directory in BIN_DIRS:
+            folder = release / directory
+            if folder.resolve(strict=True) != folder:
+                raise UpdateError(f"release directory is a symlink: {folder}")
+            required.extend([folder, *folder.iterdir()])
+        if (any(path.lstat().st_mode & 0o222 for path in required)
+                or release_metadata(release / SOURCE) != source_manifest(release, source)
+                or any(sha256(release / folder / INSTALL) != receipt.get("installation_sha256")
+                       for folder in BIN_DIRS)
+                or release_metadata(release / SERVER.parent / INSTALL) != installation_manifest(release, source)):
+            raise UpdateError(f"release manifest verification failed: {release}")
     return receipt
 
 
@@ -477,7 +580,7 @@ def build_candidate(state: Path, repository: Path, commit: str, profile: str = "
             # that was never selectable; replace it with a fresh build.
             if release in {release_at(state, "current"), release_at(state, "previous")}:
                 raise
-            command(["git", "-C", str(repository), "worktree", "remove", "--force", str(release)], check=False)
+            remove_release(repository, release)
             if release.exists():
                 raise UpdateError(f"unverified release is not a managed worktree: {release}")
     logs: dict[str, str] = {}
@@ -502,25 +605,35 @@ def build_candidate(state: Path, repository: Path, commit: str, profile: str = "
         else:
             # The original layout builds every release from its own checkout.
             # A sealed profile keeps the caller's environment unchanged.
-            log = run_installer(state, staging, name, "build", ["--build-runtime"],
-                                installer_environment("fast" if profile == "fast" else None), logs)
+            environment = installer_environment("fast" if profile == "fast" else None)
+            # Keep Cargo intermediates and hard links outside the frozen tree.
+            with tempfile.TemporaryDirectory(dir=state, prefix="build-") as cache:
+                if not environment.get("OSTADIX_MCP_BUILD_CACHE"):
+                    environment["OSTADIX_MCP_BUILD_CACHE"] = cache
+                log = run_installer(state, staging, name, "build", ["--build-runtime"], environment, logs)
             check_installed_tree(staging, commit, log)
         git(repository, "worktree", "move", str(staging), str(release))
         owned_path = release
+        write_json(release / SOURCE, source_manifest(release, commit))
+        installation = installation_manifest(release, commit)
+        for folder in BIN_DIRS:
+            write_json(release / folder / INSTALL, installation)
+        installation_hash = sha256(release / SERVER.parent / INSTALL)
         log = run_installer(state, release, name, "relocated-verify", ["--verify-only"],
                             installer_environment(None), logs)
         check_installed_tree(release, commit, log)
         receipt = {"schema": SCHEMA, "commit": name, "source_commit": commit, "profile": profile,
-                   "incremental": build_checkout is not None,
+                   "incremental": build_checkout is not None, "installation_sha256": installation_hash,
                    "built_at": datetime.now(timezone.utc).isoformat(),
                    "http_smoke_passed": True, "verified_root": str(release), "logs": logs}
         write_json(release / RECEIPT, receipt)
+        freeze_release(release)
+        validate_release(release)
         return release
     except BaseException:
         # Only the worktree created by this invocation is removed. Other releases
         # and the developer's checkout are never reset, cleaned, or overwritten.
-        cleanup = command(["git", "-C", str(repository), "worktree", "remove", "--force", str(owned_path)],
-                          check=False)
+        cleanup = remove_release(repository, owned_path)
         if cleanup.returncode:
             print(f"failed candidate cleanup: {cleanup.stderr.strip()}", file=sys.stderr)
         raise
@@ -573,7 +686,7 @@ def prune_releases(state: Path, repository: Path, keep: int) -> list[str]:
     for entry in entries:
         if entry in kept:
             continue
-        result = command(["git", "-C", str(repository), "worktree", "remove", "--force", str(entry)], check=False)
+        result = remove_release(repository, entry)
         if result.returncode:
             print(f"left release that is not a managed worktree: {entry}", file=sys.stderr)
         else:

@@ -147,3 +147,7 @@ big_iron_to_my_texas_red*
 
 # Local Jules journals
 .Jules/
+
+# Generated at the root of a managed MCP release.
+/.ostadix-mcp-release.json
+/SOURCE-MANIFEST.json

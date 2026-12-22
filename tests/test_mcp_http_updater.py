@@ -215,6 +215,10 @@ class UpdaterTests(unittest.TestCase):
         (self.repo / "backends").mkdir()
         (self.repo / "backends/.keep").write_text("")
         (self.repo / "README").write_text("tracked source\n")
+        (self.repo / ".gitignore").write_text(
+            "target/\n/.ostadix-mcp-release.json\n/SOURCE-MANIFEST.json\n"
+            "/verification-roots.json\n/installer-ran\n"
+        )
         (self.repo / "behavior").write_text("success")
         (scripts / "setup_ostadix_mcp_http.sh").write_text(
             '#!/bin/sh\nexec python3 "$(dirname "$0")/fixture_installer.py" "$@"\n'
@@ -324,6 +328,58 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(Path(roots[0]).parent, self.state / "staging")
         self.assertEqual(roots[1], str(self.state / "releases" / self.first))
         self.assertEqual(len(roots), 2)
+
+    def test_release_binds_relocated_paths_source_and_binaries_and_is_read_only(self) -> None:
+        self.initial_update()
+        release = (self.state / "current").resolve()
+        receipt = updater.validate_release(release)
+        source = json.loads((release / updater.SOURCE).read_text())
+        self.assertEqual(source["source_commit"], self.first)
+        self.assertEqual(source["git_tree"], self.git("rev-parse", "HEAD^{tree}"))
+        for folder in updater.BIN_DIRS:
+            metadata = release / folder / updater.INSTALL
+            self.assertEqual(updater.sha256(metadata), receipt["installation_sha256"])
+            installation = json.loads(metadata.read_text())
+            self.assertEqual(installation["repo_root"], str(release))
+            self.assertEqual(installation["backends_dir"], str(release / "backends"))
+            self.assertEqual(installation["source_manifest_sha256"], updater.sha256(release / updater.SOURCE))
+            for executable in (updater.SERVER, Path("target/release/O")):
+                self.assertEqual(installation["executables_sha256"][str(executable)], updater.sha256(release / executable))
+        self.assertTrue(all(path.stat().st_mode & 0o222 == 0 for path in [release, *release.rglob("*")]))
+        for path in (release / updater.SERVER, release / "target/release/O",
+                     release / updater.SERVER.parent / updater.INSTALL, release / updater.SOURCE, release / "README"):
+            with self.subTest(path=path):
+                old = path.read_bytes()
+                mode = path.stat().st_mode
+                path.chmod(mode | 0o200)
+                path.write_bytes(old + b" ")
+                path.chmod(mode)
+                with self.assertRaises(updater.UpdateError):
+                    updater.validate_release(release)
+                path.chmod(mode | 0o200)
+                path.write_bytes(old)
+                path.chmod(mode)
+                updater.validate_release(release)
+
+    def test_unexpected_untracked_source_prevents_activation(self) -> None:
+        self.initial_update()
+        release = (self.state / "current").resolve()
+        backends = release / "backends"
+        mode = backends.stat().st_mode
+        backends.chmod(mode | 0o200)
+        (backends / "stray.py").write_text("# untracked")
+        backends.chmod(mode)
+        with self.assertRaises(updater.UpdateError):
+            updater.validate_release(release)
+
+    def test_freeze_does_not_chmod_an_external_link_target(self) -> None:
+        self.state.mkdir()
+        outside = self.repo / "README"
+        before = outside.stat().st_mode
+        (self.state / "linked").symlink_to(outside)
+        with self.assertRaises(updater.UpdateError):
+            updater.freeze_release(self.state)
+        self.assertEqual(outside.stat().st_mode, before)
 
     def test_check_fetches_without_build_or_selection(self) -> None:
         out, _ = self.invoke("check", "--repo", str(self.repo), "--branch", "main")
@@ -623,6 +679,7 @@ class UpdaterTests(unittest.TestCase):
         self.next_commit()
         self.invoke("update")
         first = self.state / "releases" / self.first
+        (first / updater.RECEIPT).chmod(0o600)
         (first / updater.RECEIPT).write_text("{}")
         _, err = self.invoke("update", "--commit", self.first, "--allow-rewind", success=False)
         self.assertIn("release is not verified", err)
@@ -651,7 +708,15 @@ class UpdaterTests(unittest.TestCase):
         self.initial_update()
         release = self.state / "releases" / self.first
         receipt = json.loads((release / updater.RECEIPT).read_text())
-        for key in ("profile", "incremental", "source_commit"):
+        # Model a legacy, pre-manifest release instead of silently dropping
+        # fields on a frozen release with live installation metadata.
+        release.chmod(0o700)
+        (release / updater.RECEIPT).chmod(0o600)
+        (release / updater.SOURCE).unlink()
+        for folder in updater.BIN_DIRS:
+            (release / folder).chmod(0o700)
+            (release / folder / updater.INSTALL).unlink()
+        for key in ("profile", "incremental", "source_commit", "installation_sha256"):
             receipt.pop(key)
         (release / updater.RECEIPT).write_text(json.dumps(receipt))
         self.assertEqual(updater.validate_release(release)["commit"], self.first)

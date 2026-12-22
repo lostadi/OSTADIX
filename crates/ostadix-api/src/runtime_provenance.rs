@@ -293,7 +293,17 @@ fn git(root: &Path, arguments: &[&str]) -> Option<String> {
         .arg(root)
         .args(arguments)
         .env("GIT_OPTIONAL_LOCKS", "0");
-    let result = bounded_output(&mut command, Duration::from_secs(1), 512 * 1024).ok()?;
+    // A cold status scan of a managed checkout can exceed the deadline
+    // for a single ref lookup. Keep both bounded and report incomplete
+    // evidence on timeout rather than assuming the tree is clean.
+    let seconds = if arguments.first() == Some(&"status")
+        && root.join(".ostadix-mcp-release.json").is_file()
+    {
+        10
+    } else {
+        1
+    };
+    let result = bounded_output(&mut command, Duration::from_secs(seconds), 512 * 1024).ok()?;
     (result.status.success()
         && !result.timed_out
         && result.stdout.complete
@@ -380,34 +390,7 @@ fn declared_manifest(path: &Path) -> Value {
     report.as_object_mut().unwrap().remove("contentsReturned");
     report["rawContentsReturned"] = false.into();
     report["claimsVerifiedByThisReport"] = false.into();
-    if report["status"] != "hashed" {
-        return report;
-    }
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC);
-    }
-    let Some(bytes) = options.open(path).ok().and_then(|file| {
-        let meta = file.metadata().ok()?;
-        if !meta.is_file() || meta.len() > MAX_CONFIG_BYTES {
-            return None;
-        }
-        let mut bytes = Vec::new();
-        file.take(MAX_CONFIG_BYTES + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        (bytes.len() as u64 <= MAX_CONFIG_BYTES).then_some(bytes)
-    }) else {
-        return report;
-    };
-    if report["sha256"] != hash(&bytes) {
-        report["status"] = "changed_while_reading".into();
-        return report;
-    }
-    let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
+    let Some(value) = read_manifest(path, &mut report) else {
         return report;
     };
     let commit = value["source_commit"]
@@ -423,7 +406,7 @@ fn declared_manifest(path: &Path) -> Value {
     let profile = value["profile"].as_str().filter(|value| {
         matches!(
             *value,
-            "runtime-only" | "minimal" | "full" | "front-door-only"
+            "runtime-only" | "minimal" | "full" | "front-door-only" | "mcp-http"
         )
     });
     report["declaredSourceCommit"] = commit.into();
@@ -431,6 +414,165 @@ fn declared_manifest(path: &Path) -> Value {
     report["declaredProfile"] = profile.into();
     report["note"]="Declared manifest fields are identified by this file hash. This diagnostic does not re-verify its complete source inventory or archive.".into();
     report
+}
+
+fn read_manifest(path: &Path, report: &mut Value) -> Option<Value> {
+    if report["status"] != "hashed" {
+        return None;
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_CLOEXEC);
+    }
+    let bytes = options.open(path).ok().and_then(|file| {
+        let meta = file.metadata().ok()?;
+        if !meta.is_file() || meta.len() > MAX_CONFIG_BYTES {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX_CONFIG_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        (bytes.len() as u64 <= MAX_CONFIG_BYTES).then_some(bytes)
+    })?;
+    if report["sha256"] != hash(&bytes) {
+        report["status"] = "changed_while_reading".into();
+        return None;
+    }
+    serde_json::from_slice(&bytes).ok()
+}
+
+const MCP_BIN: &str = "mcp/ostadix_lang_mcp_server/target/release";
+const RUNTIME_BIN: &str = "target/release";
+
+fn read_only(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|meta| !meta.is_symlink() && meta.permissions().readonly())
+}
+
+// Read only the two known release directories. Never open paths supplied by a
+// manifest. A check against a co-located receipt is an integrity check, not
+// independent authentication of the publisher or the smoke test.
+fn installed_hashes_match(root: &Path, manifest: &Value, report: &Value) -> bool {
+    let Some(hashes) = manifest["executables_sha256"].as_object() else {
+        return false;
+    };
+    let matches = |identity: &Value| {
+        let path = Path::new(identity["canonicalPath"].as_str()?);
+        let relative = path.strip_prefix(root).ok()?.to_str()?;
+        Some(identity["status"] == "hashed" && hashes.get(relative)? == &identity["sha256"])
+    };
+    if matches(&report["binary"]) != Some(true)
+        || !report["tools"].as_array().is_some_and(|tools| {
+            tools
+                .iter()
+                .all(|tool| matches(&tool["binary"]) == Some(true))
+        })
+        || !hashes.contains_key("mcp/ostadix_lang_mcp_server/target/release/ostadix-mcp")
+        || !hashes.contains_key("target/release/O")
+    {
+        return false;
+    }
+    let mut bytes = 0_u64;
+    let mut count = 0;
+    for bin in [MCP_BIN, RUNTIME_BIN] {
+        let folder = root.join(bin);
+        if !read_only(&folder) || folder.canonicalize().as_ref().ok() != Some(&folder) {
+            return false;
+        }
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            return false;
+        };
+        for entry in entries {
+            let Ok(entry) = entry else { return false };
+            if entry.file_name() == "ostadix-install.json" {
+                continue;
+            }
+            let path = entry.path();
+            let Ok(meta) = path.symlink_metadata() else {
+                return false;
+            };
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if meta.permissions().mode() & 0o111 == 0 {
+                    return false;
+                }
+            }
+            let Some(relative) = path.strip_prefix(root).ok().and_then(Path::to_str) else {
+                return false;
+            };
+            let Some(digest) = hashes.get(relative).and_then(Value::as_str) else {
+                return false;
+            };
+            bytes = bytes.saturating_add(meta.len());
+            if !meta.is_file()
+                || !meta.permissions().readonly()
+                || bytes > MAX_BINARY_BYTES
+                || file_identity(&path)["sha256"] != digest
+            {
+                return false;
+            }
+            count += 1;
+        }
+    }
+    count == hashes.len()
+}
+
+fn check_release(root: &Path, report: &mut Value) {
+    let receipt_path = root.join(".ostadix-mcp-release.json");
+    if !receipt_path.exists() {
+        return;
+    }
+    let mut receipt_identity = config_metadata(&receipt_path);
+    let receipt = read_manifest(&receipt_path, &mut receipt_identity).unwrap_or_default();
+    let source_path = root.join("SOURCE-MANIFEST.json");
+    let source = &mut report["runtimeSource"];
+    let manifest = read_manifest(&source_path, &mut source["sourceManifest"]).unwrap_or_default();
+    let source_ok = manifest["schema"] == "ostadix.mcp-http-source/v1"
+        && source["commit"].is_string()
+        && source["dirty"] == false
+        && source["commit"] == manifest["source_commit"]
+        && git(root, &["rev-parse", "HEAD^{tree}"])
+            .is_some_and(|tree| manifest["git_tree"] == tree)
+        && read_only(root)
+        && read_only(&source_path);
+    source["sourceManifest"]["claimsVerifiedByThisReport"] = source_ok.into();
+    source["sourceManifest"]["note"] =
+        "Checks managed Git commit, tree and clean checkout. No archive or publisher attestation."
+            .into();
+    let install_path = root.join(MCP_BIN).join("ostadix-install.json");
+    let runtime_path = root.join(RUNTIME_BIN).join("ostadix-install.json");
+    let install =
+        read_manifest(&install_path, &mut report["installationManifest"]).unwrap_or_default();
+    let metadata_ok = source_ok
+        && report["buildCommitMatchesRuntimeSource"] == true
+        && report["buildSource"]["dirty"] == false
+        && receipt["schema"] == "ostadix.mcp-http-release/v1"
+        && receipt["source_commit"] == manifest["source_commit"]
+        && receipt["verified_root"] == json!(root)
+        && receipt["installation_sha256"].is_string()
+        && receipt["installation_sha256"] == report["installationManifest"]["sha256"]
+        && receipt["installation_sha256"] == config_metadata(&runtime_path)["sha256"]
+        && install["schema"] == 1
+        && install["profile"] == "mcp-http"
+        && install["repo_root"] == json!(root)
+        && install["backends_dir"] == json!(root.join("backends"))
+        && install["backends_dir"] == report["backendRoot"]
+        && report["backendRootExists"] == true
+        && install["source_commit"] == manifest["source_commit"]
+        && install["source_manifest_sha256"] == report["runtimeSource"]["sourceManifest"]["sha256"]
+        && [&receipt_path, &install_path, &runtime_path]
+            .into_iter()
+            .all(|p| read_only(p));
+    let verified = metadata_ok && installed_hashes_match(root, &install, report);
+    report["installationManifest"]["claimsVerifiedByThisReport"] = verified.into();
+    report["installationManifest"]["note"] = "Checks local receipt, source, installation paths, listed executable hashes and selected binaries. No publisher or runtime qualification.".into();
+    report["releaseVerification"] = json!({"sourceVerified":source_ok, "metadataVerified":metadata_ok,
+        "verified":verified,"receiptSha256":receipt_identity["sha256"]});
 }
 
 pub fn client_configuration(root: Option<&Path>, home: Option<&Path>) -> Value {
@@ -472,7 +614,7 @@ pub fn collect(
         .zip(source["commit"].as_str())
         .map(|(a, b)| a == b);
     let executable = std::env::current_exe().ok();
-    json!({"schema":SCHEMA,"binary":current_binary(),"buildSource":build,"runtimeSource":source,
+    let mut report = json!({"schema":SCHEMA,"binary":current_binary(),"buildSource":build,"runtimeSource":source,
         "buildCommitMatchesRuntimeSource":same_commit,
         "backendRoot":backends,"backendRootExists":backends.map(Path::is_dir),
         "tools":tools.iter().map(|(name,path)|json!({"name":name,"binary":file_identity(&executable_path(path))})).collect::<Vec<_>>(),
@@ -483,7 +625,11 @@ pub fn collect(
         "clientConfiguration":client_configuration(root,home),
         "executionCheck":{"status":"not_requested","executed":false,"requested":false},
         "limits":{"binaryHashBytes":MAX_BINARY_BYTES,"configurationHashBytes":MAX_CONFIG_BYTES,
-            "gitCommandTimeoutMs":1000,"qualification":"Identity and a fixed Python smoke are separate from native admission, every-runtime health, and cross-architecture qualification."}})
+            "gitCommandTimeoutMs":1000,"managedStatusTimeoutMs":10000,"qualification":"Identity and a fixed Python smoke are separate from native admission, every-runtime health, and cross-architecture qualification."}});
+    if let Some(path) = root.and_then(|path| path.canonicalize().ok()) {
+        check_release(&path, &mut report);
+    }
+    report
 }
 
 /// The only execution accepted by this helper is a fixed Python 1+1 program.
@@ -575,6 +721,10 @@ pub fn summary(report: &Value) -> String {
         report["buildCommitMatchesRuntimeSource"], report["backendRoot"]
     )
     .unwrap();
+    if let Some(check) = report.get("releaseVerification") {
+        writeln!(text,"managed-release source-verified={} metadata-verified={} verified={} receipt-sha256={} (local integrity only)",
+            check["sourceVerified"],check["metadataVerified"],check["verified"],check["receiptSha256"]).unwrap();
+    }
     if let Some(files) = report["clientConfiguration"]["files"].as_array() {
         for file in files.iter().filter(|file| file["exists"] == true) {
             writeln!(
@@ -890,6 +1040,102 @@ mod tests {
         );
         fs::remove_dir_all(root).unwrap();
         fs::remove_dir_all(foreign).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn managed_release_verifies_runtime_and_rejects_executable_drift() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = directory("managed").canonicalize().unwrap();
+        fs::write(
+            root.join(".gitignore"),
+            "target/\n/SOURCE-MANIFEST.json\n/.ostadix-mcp-release.json\n",
+        )
+        .unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["add", ".gitignore"],
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "fixture",
+            ],
+        ] {
+            assert!(git(&root, args).is_some());
+        }
+        let commit = git(&root, &["rev-parse", "HEAD"]).unwrap();
+        let source = root.join("SOURCE-MANIFEST.json");
+        let receipt = root.join(".ostadix-mcp-release.json");
+        let install = root.join(MCP_BIN).join("ostadix-install.json");
+        let server = root.join(MCP_BIN).join("ostadix-mcp");
+        let evaluator = root.join(RUNTIME_BIN).join("O");
+        let backends = root.join("backends");
+        fs::create_dir(&backends).unwrap();
+        let chmod = |path: &Path, mode| {
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap()
+        };
+        let write = |path: &Path, data: Value| {
+            fs::write(path, data.to_string()).unwrap();
+            chmod(path, 0o444);
+        };
+        write(
+            &source,
+            json!({"schema":"ostadix.mcp-http-source/v1","source_commit":commit,
+              "git_tree":git(&root,&["rev-parse","HEAD^{tree}"]).unwrap()}),
+        );
+        for bin in [&server, &evaluator] {
+            let dir = bin.parent().unwrap();
+            fs::create_dir_all(dir).unwrap();
+            fs::write(bin, "test binary").unwrap();
+            chmod(bin, 0o555);
+            write(
+                &dir.join("ostadix-install.json"),
+                json!({
+                    "schema":1,"profile":"mcp-http","repo_root":root,"backends_dir":backends,
+                    "source_commit":commit,"source_manifest_sha256":file_identity(&source)["sha256"],
+                    "executables_sha256":{
+                        "target/release/O":hash(b"test binary"),
+                        "mcp/ostadix_lang_mcp_server/target/release/ostadix-mcp":hash(b"test binary")
+                    }
+                }),
+            );
+            chmod(dir, 0o555);
+        }
+        write(
+            &receipt,
+            json!({"schema":"ostadix.mcp-http-release/v1","source_commit":commit,"verified_root":root,
+            "installation_sha256":file_identity(&install)["sha256"]}),
+        );
+        chmod(&root, 0o555);
+        let mut report = json!({"runtimeSource":source_identity(&root),"installationManifest":declared_manifest(&install),
+            "binary":file_identity(&server),"tools":[{"binary":file_identity(&evaluator)}],
+            "backendRoot":backends,"backendRootExists":true,"buildSource":{"dirty":false},"buildCommitMatchesRuntimeSource":true});
+        check_release(&root, &mut report);
+        assert_eq!(report["releaseVerification"]["verified"], true, "{report}");
+        assert_eq!(
+            report["installationManifest"]["claimsVerifiedByThisReport"],
+            true
+        );
+        chmod(&evaluator, 0o755);
+        fs::write(&evaluator, "different bytes").unwrap();
+        chmod(&evaluator, 0o555);
+        check_release(&root, &mut report);
+        assert_eq!(report["releaseVerification"]["verified"], false);
+        assert_eq!(
+            report["installationManifest"]["claimsVerifiedByThisReport"],
+            false
+        );
+        chmod(&root, 0o755);
+        for bin in [server, evaluator] {
+            chmod(bin.parent().unwrap(), 0o755);
+        }
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
