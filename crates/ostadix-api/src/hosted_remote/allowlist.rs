@@ -145,10 +145,63 @@ fn read_epoch_file(path: &Path) -> Result<SystemTime> {
         .with_context(|| format!("invalid allowlist epoch `{}`", path.display()))
 }
 
-/// Write the epoch line to a fsynced temporary file in `pki_dir`, then
-/// hard-link it into place. `hard_link` fails when the target exists, so the
-/// first writer wins and a reader never sees a partial file.
-fn install_epoch_file(pki_dir: &Path, path: &Path, epoch: SystemTime) -> Result<()> {
+/// How the epoch file reached its final name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EpochInstall {
+    /// `renameat2(RENAME_NOREPLACE)`: atomic, first writer wins.
+    NoReplace,
+    /// `hard_link`: atomic, first writer wins.
+    HardLink,
+    /// Check, then `rename`: atomic for readers, but a racing writer can
+    /// replace the file with an equally complete one.
+    Rename,
+    /// Another writer's complete file was already in place.
+    Lost,
+}
+
+/// `renameat2(tmp, path, RENAME_NOREPLACE)`. `Ok(Some(true))` installed,
+/// `Ok(Some(false))` the target exists, `Ok(None)` unsupported here.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<Option<bool>> {
+    use std::os::unix::ffi::OsStrExt;
+    let cstr = |path: &Path| {
+        std::ffi::CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| std::io::Error::from(ErrorKind::InvalidInput))
+    };
+    let (from, to) = (cstr(from)?, cstr(to)?);
+    // SAFETY: both pointers are valid NUL-terminated strings for the call.
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if result == 0 {
+        return Ok(Some(true));
+    }
+    let error = std::io::Error::last_os_error();
+    match error.raw_os_error() {
+        Some(libc::EEXIST) => Ok(Some(false)),
+        Some(libc::ENOSYS) | Some(libc::EINVAL) | Some(libc::EPERM) => Ok(None),
+        _ => Err(error),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn rename_noreplace(_from: &Path, _to: &Path) -> std::io::Result<Option<bool>> {
+    Ok(None)
+}
+
+/// Write the epoch line to a fsynced temporary file in `pki_dir`, then move it
+/// into place without replacing an existing file, so the first writer wins and
+/// a reader never sees a partial file. Order: `renameat2(RENAME_NOREPLACE)`
+/// (one syscall, available on Linux and Android), then `hard_link` (portable,
+/// but Android app sandboxes forbid it), then check-then-rename.
+fn install_epoch_file(pki_dir: &Path, path: &Path, epoch: SystemTime) -> Result<EpochInstall> {
     use std::io::Write;
     let mut random = [0_u8; 8];
     getrandom::fill(&mut random).context("failed to obtain entropy for the allowlist epoch")?;
@@ -171,25 +224,30 @@ fn install_epoch_file(pki_dir: &Path, path: &Path, epoch: SystemTime) -> Result<
         file.sync_all()?;
         Ok(())
     })();
-    let linked = written.and_then(|()| match fs::hard_link(&temporary, path) {
-        Ok(()) => Ok(()),
-        // A concurrent process installed it first; its file is complete.
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
-        // Some platforms (Android app sandboxes) forbid hard links. Fall back
-        // to an atomic rename, skipped when another writer got there first;
-        // the rename never exposes a partial file.
-        Err(_) => {
-            if fs::symlink_metadata(path).is_ok() {
-                Ok(())
-            } else {
-                fs::rename(&temporary, path).with_context(|| {
-                    format!("failed to install allowlist epoch `{}`", path.display())
-                })
-            }
+    let install = |temporary: &Path| -> Result<EpochInstall> {
+        let context = || format!("failed to install allowlist epoch `{}`", path.display());
+        match rename_noreplace(temporary, path) {
+            Ok(Some(true)) => return Ok(EpochInstall::NoReplace),
+            Ok(Some(false)) => return Ok(EpochInstall::Lost),
+            Ok(None) => {}
+            Err(error) => return Err(error).with_context(context),
         }
-    });
+        match fs::hard_link(temporary, path) {
+            Ok(()) => return Ok(EpochInstall::HardLink),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                return Ok(EpochInstall::Lost)
+            }
+            Err(_) => {}
+        }
+        if fs::symlink_metadata(path).is_ok() {
+            return Ok(EpochInstall::Lost);
+        }
+        fs::rename(temporary, path).with_context(context)?;
+        Ok(EpochInstall::Rename)
+    };
+    let installed = written.and_then(|()| install(&temporary));
     let _ = fs::remove_file(&temporary);
-    linked
+    installed
 }
 
 /// Create the epoch file when absent, or return the stored time.
@@ -199,6 +257,13 @@ fn install_epoch_file(pki_dir: &Path, path: &Path, epoch: SystemTime) -> Result<
 /// empty or unparseable file is the same case when sidecars exist, and is
 /// recreated when none do (a crash before the first record was written).
 pub fn ensure_allowlist_epoch(pki_dir: &Path, peers_root: &Path) -> Result<SystemTime> {
+    ensure_allowlist_epoch_inner(pki_dir, peers_root).map(|(epoch, _)| epoch)
+}
+
+fn ensure_allowlist_epoch_inner(
+    pki_dir: &Path,
+    peers_root: &Path,
+) -> Result<(SystemTime, Option<EpochInstall>)> {
     let path = pki_dir.join(ALLOWLIST_EPOCH_FILE);
     let present = match fs::symlink_metadata(&path) {
         Ok(_) => true,
@@ -210,18 +275,25 @@ pub fn ensure_allowlist_epoch(pki_dir: &Path, peers_root: &Path) -> Result<Syste
     };
     if present {
         match read_epoch_file(&path) {
-            Ok(epoch) => return Ok(epoch),
+            Ok(epoch) => return Ok((epoch, None)),
             Err(error) => {
                 if any_trust_sidecar(peers_root)? {
                     return Err(error);
                 }
                 eprintln!("o-node: recreating unusable allowlist epoch: {error:#}");
-                fs::remove_file(&path).with_context(|| {
-                    format!(
-                        "failed to remove unusable allowlist epoch `{}`",
-                        path.display()
-                    )
-                })?;
+                // A concurrent starter may have removed it already.
+                match fs::remove_file(&path) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == ErrorKind::NotFound => {}
+                    Err(error) => {
+                        return Err(error).with_context(|| {
+                            format!(
+                                "failed to remove unusable allowlist epoch `{}`",
+                                path.display()
+                            )
+                        })
+                    }
+                }
             }
         }
     } else if any_trust_sidecar(peers_root)? {
@@ -237,9 +309,9 @@ pub fn ensure_allowlist_epoch(pki_dir: &Path, peers_root: &Path) -> Result<Syste
         .duration_since(UNIX_EPOCH)
         .context("system clock precedes the Unix epoch")?
         .as_secs();
-    install_epoch_file(pki_dir, &path, UNIX_EPOCH + Duration::from_secs(secs))?;
+    let how = install_epoch_file(pki_dir, &path, UNIX_EPOCH + Duration::from_secs(secs))?;
     // Read back so a concurrent winner's value is the one returned.
-    read_epoch_file(&path)
+    Ok((read_epoch_file(&path)?, Some(how)))
 }
 
 /// The outcome of checking a presented client leaf.
@@ -583,13 +655,55 @@ mod tests {
                 let (pki, peers, barrier) = (pki.clone(), peers.clone(), barrier.clone());
                 std::thread::spawn(move || {
                     barrier.wait();
-                    ensure_allowlist_epoch(&pki, &peers).unwrap()
+                    ensure_allowlist_epoch_inner(&pki, &peers).unwrap()
                 })
             })
             .collect();
-        let epochs: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
-        assert!(epochs.iter().all(|e| *e == epochs[0]));
+        let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        let path = pki.join(ALLOWLIST_EPOCH_FILE);
+        let text = fs::read_to_string(&path).unwrap();
+        assert_eq!(text.lines().count(), 1);
+        let fin = parse_rfc3339_utc(text.trim()).unwrap();
         assert_eq!(fs::read_dir(&pki).unwrap().count(), 1);
+        let installs: Vec<_> = results.iter().filter_map(|r| r.1).collect();
+        eprintln!("epoch install paths: {installs:?}");
+        let atomic = installs
+            .iter()
+            .all(|how| !matches!(how, EpochInstall::Rename));
+        for (epoch, _) in &results {
+            if atomic {
+                assert_eq!(*epoch, fin);
+            } else {
+                let gap = epoch
+                    .duration_since(fin)
+                    .or_else(|_| fin.duration_since(*epoch))
+                    .unwrap();
+                assert!(gap <= Duration::from_secs(1), "{gap:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn install_probe_reports_path() {
+        // Records which install path this platform takes.
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(ALLOWLIST_EPOCH_FILE);
+        let how = install_epoch_file(root.path(), &path, SystemTime::now()).unwrap();
+        eprintln!("install path on this platform: {how:?}");
+        assert_ne!(how, EpochInstall::Lost);
+        // A second install never replaces the first.
+        let before = fs::read(&path).unwrap();
+        let again = install_epoch_file(
+            root.path(),
+            &path,
+            SystemTime::now() + Duration::from_secs(5),
+        )
+        .unwrap();
+        assert!(matches!(again, EpochInstall::Lost | EpochInstall::Rename));
+        if how != EpochInstall::Rename {
+            assert_eq!(again, EpochInstall::Lost);
+            assert_eq!(fs::read(&path).unwrap(), before);
+        }
     }
 
     #[test]
