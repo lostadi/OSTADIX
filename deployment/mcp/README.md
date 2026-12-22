@@ -148,8 +148,11 @@ search connector.
 The server is stateful. Clients must preserve the returned `Mcp-Session-Id`
 and send the negotiated `MCP-Protocol-Version` on subsequent requests. Use one
 server process behind the proxy; multiple replicas require session affinity.
-Inactive sessions expire after 3,600 seconds by default. Configure
-`--session-timeout-secs SECONDS`, or use `0` to disable this expiry.
+Session inactivity expiry defaults to disabled. Set a positive
+`--session-timeout-secs` to enable it. Authenticated jobs survive session
+expiry or DELETE under the same OAuth grant or owner bearer token. Separate
+grants isolate jobs. Unauthenticated sessions retain session-local jobs only.
+Use `o_job_cancel` to end an authenticated job explicitly.
 Restarting a process ends its MCP sessions and managed jobs, so clients must
 reconnect after an upgrade. Do not automatically repeat a tool call whose
 completion is unknown.
@@ -409,6 +412,20 @@ checkout, runs the native HTTP and OAuth smokes, then switches a `current` symli
 does not pull, reset or replace your development checkout. A failed build or
 smoke leaves the previous release selected. Credentials and scheduler files
 live outside these release directories.
+
+Each new managed release includes a Git source manifest, matching installation
+manifests in the two executable directories and a receipt that binds their
+SHA-256 digests. The updater removes write permissions and rechecks the
+source and executables. Use the updated launcher to check again at startup.
+The owning account can change these permissions. The doctor reports local
+integrity separately from publisher authentication. Use a writable directory
+outside the release for compilation outputs and caches.
+
+For Lean verification, install the exact compiler before enabling it.
+Set `OSTADIX_LEAN_VERSION` to the version number and `OSTADIX_LEAN` to the
+matching absolute compiler path in the server environment. The installer
+defaults to 4.24.0. Test with `scripts/smoke_ostadix_mcp.py --require-lean`
+with the pinned compiler first on PATH.
 
 Prepare a stable controller checkout and an initial release under your own
 account. This assumes the prerequisites were installed above:

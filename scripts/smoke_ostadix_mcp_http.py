@@ -291,7 +291,14 @@ def run_smoke(root: Path, binary: Path, timeout: float) -> None:
         try:
             public = Client(unauthenticated.ready(), None, timeout)
             public.initialize(VERSIONS[-1])
+            anon_id, anon_pid, anon_backend = background_job(public, fixture / "anonymous-ready", timeout)
+            stranger = Client(public.url.geturl(), None, timeout)
+            stranger.initialize(VERSIONS[-1])
+            stranger.tool("o_job_status", {"job_id": anon_id}, error=True)
+            stranger.delete()
             public.delete()
+            wait_until(lambda: not process_exists(anon_pid) and not process_exists(anon_backend),
+                       timeout, "anonymous session DELETE did not clean up its processes")
         finally:
             unauthenticated.stop()
         print("HTTP authentication startup policy: PASS", flush=True)
@@ -360,18 +367,28 @@ def run_smoke(root: Path, binary: Path, timeout: float) -> None:
 
             job_id, pid, backend_pid = background_job(client, fixture / "delete-ready", timeout)
             child_pids.update((pid, backend_pid))
-            own_jobs = content_object(client.tool("o_job_list")).get("jobs", [])
-            foreign_jobs = content_object(other.tool("o_job_list")).get("jobs", [])
-            require(job_id in {job.get("job_id") for job in own_jobs}, "session lost its background job")
-            require(job_id not in {job.get("job_id") for job in foreign_jobs}, "job leaked into another session")
-            other.tool("o_job_status", {"job_id": job_id}, error=True)
             client.delete()
-            wait_until(lambda: not process_exists(pid) and not process_exists(backend_pid), timeout,
-                       "session DELETE left its native process or backend alive")
-            child_pids.difference_update((pid, backend_pid))
             status, _, _ = client.request("POST", ping)
             require(status == 404, f"deleted session remained usable: HTTP {status}")
-            print("HTTP job isolation, retained session state, and DELETE cleanup: PASS", flush=True)
+            reconnect = Client(url, token, timeout)
+            reconnect.initialize("2025-11-25")
+            jobs = content_object(reconnect.tool("o_job_list"))
+            require(jobs.get("session_scoped") is False and
+                    job_id in {job["job_id"] for job in jobs["jobs"]},
+                    "same owner lost its job after DELETE and reconnect")
+            recovered = content_object(reconnect.tool("o_job_status", {"job_id": job_id}))
+            require(recovered["state"] == "running" and recovered["pid"] == pid,
+                    "reconnect did not recover the original running process")
+            cancelled = content_object(reconnect.tool("o_job_cancel", {"job_id": job_id}))
+            require(cancelled["state"] == "cancelled" and cancelled["cleanup"]["child_reaped"]
+                    and cancelled["cleanup"]["logs_drained"], "missing cancellation evidence")
+            wait_until(lambda: not process_exists(pid) and not process_exists(backend_pid), timeout,
+                       "cancellation after reconnect left a native process or backend alive")
+            child_pids.difference_update((pid, backend_pid))
+            reconnect.delete()
+            require(content_object(other.tool("o_job_status", {"job_id": job_id})) == cancelled,
+                    "terminal receipt did not survive reconnect")
+            print("HTTP owner reconnect, cancellation, and terminal evidence: PASS", flush=True)
 
             _, pid, backend_pid = background_job(other, fixture / "shutdown-ready", timeout)
             child_pids.update((pid, backend_pid))

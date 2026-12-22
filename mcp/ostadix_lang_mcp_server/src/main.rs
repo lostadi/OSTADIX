@@ -1318,6 +1318,21 @@ fn structured_runner_error(
     })))
 }
 
+const TIMEOUT_STDERR_BYTES: usize = 4096;
+
+fn command_timeout(timeout_secs: u64, stderr: &[u8]) -> String {
+    let mut message = format!("timeout after {timeout_secs}s");
+    if !stderr.is_empty() {
+        let preview = &stderr[..stderr.len().min(TIMEOUT_STDERR_BYTES)];
+        message.push_str("\nstderr: ");
+        message.push_str(&String::from_utf8_lossy(preview));
+        if stderr.len() > preview.len() {
+            message.push_str("\n[stderr truncated]");
+        }
+    }
+    message
+}
+
 async fn run_cmd(
     program: &Path,
     args: &[&str],
@@ -1350,7 +1365,12 @@ async fn run_cmd(
     let _ = jobs.write(id, "", true).await;
     let status = jobs.wait(id).await?;
     if status["state"] == "timed_out" {
-        return Err(format!("timeout after {timeout_secs}s"));
+        let page = jobs.read(id, "stderr", 0, TIMEOUT_STDERR_BYTES + 1).await;
+        let stderr = page.as_ref().ok().and_then(|p| p["text"].as_str());
+        return Err(command_timeout(
+            timeout_secs,
+            stderr.unwrap_or_default().as_bytes(),
+        ));
     }
     if let Some(error) = status["error"].as_str() {
         if status["exit_code"].is_null() || status["exit_code"] == 0 {
@@ -1427,10 +1447,11 @@ async fn run_structured_cmd(
         stdout_pipe,
         MAX_COMMAND_STDOUT_BYTES,
     ));
-    let mut stderr_task = tokio::spawn(read_information_pipe_bounded(
-        stderr_pipe,
-        MAX_COMMAND_STDERR_BYTES,
-    ));
+    // Keep partial diagnostics in this future. Waiting for EOF in an
+    // independent task would discard them on timeout or a held-open pipe.
+    let mut stderr_pipe = stderr_pipe.take(MAX_COMMAND_STDERR_BYTES as u64 + 1);
+    let mut stderr_bytes = Vec::new();
+    let mut stderr_eof = false;
     let timeout = async {
         if timeout_secs == 0 {
             std::future::pending::<()>().await;
@@ -1442,16 +1463,14 @@ async fn run_structured_cmd(
     let mut status = None;
     let mut exited = false;
     let mut stdout_bytes = None;
-    let mut stderr_bytes = None;
 
-    while !exited || stdout_bytes.is_none() || stderr_bytes.is_none() {
+    while !exited || stdout_bytes.is_none() || !stderr_eof {
         tokio::select! {
             waited = execution::observe_exit(&mut child, pid), if !exited => match waited {
                 Ok((_, value)) => { status = value; exited = true; },
                 Err(error) => {
                     terminate_command_child(&mut child, &session_guard).await?;
                     stdout_task.abort();
-                    stderr_task.abort();
                     return Err(format!("wait: {error}"));
                 }
             },
@@ -1459,33 +1478,38 @@ async fn run_structured_cmd(
                 Ok(Ok(bytes)) => stdout_bytes = Some(bytes),
                 Ok(Err(())) => {
                     terminate_command_child(&mut child, &session_guard).await?;
-                    stderr_task.abort();
                     return Err(format!("stdout exceeded {MAX_COMMAND_STDOUT_BYTES} bytes"));
                 }
                 Err(error) => {
                     terminate_command_child(&mut child, &session_guard).await?;
-                    stderr_task.abort();
                     return Err(format!("read stdout task failed: {error}"));
                 }
             },
-            output = &mut stderr_task, if stderr_bytes.is_none() => match output {
-                Ok(Ok(bytes)) => stderr_bytes = Some(bytes),
-                Ok(Err(())) => {
+            output = stderr_pipe.read_buf(&mut stderr_bytes), if !stderr_eof => match output {
+                Ok(0) => stderr_eof = true,
+                Ok(_) if stderr_bytes.len() <= MAX_COMMAND_STDERR_BYTES => (),
+                result => {
                     terminate_command_child(&mut child, &session_guard).await?;
                     stdout_task.abort();
-                    return Err(format!("stderr exceeded {MAX_COMMAND_STDERR_BYTES} bytes"));
-                }
-                Err(error) => {
-                    terminate_command_child(&mut child, &session_guard).await?;
-                    stdout_task.abort();
-                    return Err(format!("read stderr task failed: {error}"));
+                    return Err(match result {
+                        Err(error) => format!("read stderr failed: {error}"),
+                        Ok(_) => format!("stderr exceeded {MAX_COMMAND_STDERR_BYTES} bytes"),
+                    });
                 }
             },
             _ = &mut timeout => {
                 terminate_command_child(&mut child, &session_guard).await?;
                 stdout_task.abort();
-                stderr_task.abort();
-                return Err(format!("timeout after {timeout_secs}s"));
+                // Collect final buffered bytes without trusting descendants
+                // to close inherited descriptors after the deadline.
+                if !stderr_eof && stderr_bytes.len() <= TIMEOUT_STDERR_BYTES {
+                    let _ = tokio::time::timeout(
+                        Duration::from_millis(100),
+                        stderr_pipe.take((TIMEOUT_STDERR_BYTES + 1 - stderr_bytes.len()) as u64)
+                            .read_to_end(&mut stderr_bytes),
+                    ).await;
+                }
+                return Err(command_timeout(timeout_secs, &stderr_bytes));
             }
         }
     }
@@ -1501,7 +1525,6 @@ async fn run_structured_cmd(
             .map_err(|error| format!("reap process: {error}"))?,
     };
     let stdout_bytes = stdout_bytes.expect("run loop requires stdout");
-    let stderr_bytes = stderr_bytes.expect("run loop requires stderr");
     let code = status.code().unwrap_or(-1);
     let stdout = String::from_utf8_lossy(&stdout_bytes).into_owned();
     let stderr = String::from_utf8_lossy(&stderr_bytes).into_owned();
@@ -2003,7 +2026,7 @@ struct CliArgs {
     stdin: Option<String>,
     /// Execution deadline in seconds. Omitted or zero means unlimited in foreground and background.
     timeout_secs: Option<u64>,
-    /// Return a job_id immediately. Use status/read/write/cancel across calls in this MCP session.
+    /// Return a job_id immediately. Use status/read/write/cancel with the same HTTP owner or local session.
     #[serde(default)]
     background: bool,
     /// Allocate a Unix terminal for REPLs and terminal programs. Terminal output is merged in stdout.
@@ -2032,7 +2055,7 @@ struct EvalArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct JobArgs {
-    /// Job ID returned by this MCP session. Jobs do not survive server shutdown.
+    /// Job ID returned to this authenticated HTTP owner or local session. Jobs end on server shutdown.
     job_id: String,
 }
 
@@ -2355,6 +2378,8 @@ struct ExecuteIntentArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct OlangcArgs {
+    /// Default true for binary/wasm builds. Set false to wait for the legacy text response.
+    background: Option<bool>,
     #[schemars(description = "Path to a .O program (relative paths use O_LANG_ROOT)")]
     path: String,
     #[serde(default)]
@@ -2373,6 +2398,18 @@ struct OlangcArgs {
     #[serde(default)]
     #[schemars(description = "Deadline seconds; omitted or zero means unlimited")]
     timeout_secs: Option<u64>,
+}
+
+impl OlangcArgs {
+    fn background(&self) -> bool {
+        self.background.unwrap_or(
+            self.materialize_only.is_none()
+                && matches!(
+                    self.target.as_deref().unwrap_or("binary"),
+                    "binary" | "wasm"
+                ),
+        )
+    }
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -2612,7 +2649,7 @@ impl OstadixMcp {
         progress::track(
             &context,
             args.timeout_secs,
-            !args.background,
+            !args.background(),
             self.execute_computation(args, &context),
         )
         .await
@@ -2701,7 +2738,7 @@ impl OstadixMcp {
     }
 
     #[tool(
-        description = "List managed jobs in this MCP server session, including elapsed time, remaining explicit timeout, completion and exit status. Does not wait for running work.",
+        description = "List managed jobs for this authenticated HTTP owner or local session, including elapsed time, remaining explicit timeout, completion and exit status. Does not wait for running work.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn o_job_list(
@@ -3384,7 +3421,7 @@ impl OstadixMcp {
         tokio::select! {
             biased;
             _ = context.ct.cancelled() => text_err("request cancelled"),
-            result = progress::track(&context, args.timeout_secs, true, self.execute_legacy_o_olangc(args)) => result,
+            result = progress::track(&context, args.timeout_secs, !args.background(), self.execute_legacy_o_olangc(args)) => result,
         }
     }
 
@@ -3434,6 +3471,20 @@ impl OstadixMcp {
         }
         argv.push("--shim-dir".into());
         argv.push(backends.display().to_string());
+        if args.background() {
+            return self
+                .execute_cli(CliArgs {
+                    command: "olangc".into(),
+                    args: argv,
+                    cwd: Some(root.display().to_string()),
+                    env: BTreeMap::new(),
+                    stdin: None,
+                    timeout_secs: args.timeout_secs,
+                    background: true,
+                    pty: false,
+                })
+                .await;
+        }
         let refs: Vec<&str> = argv.iter().map(|s| s.as_str()).collect();
         let timeout = args.timeout_secs.unwrap_or_default();
         match run_cmd(
@@ -3631,8 +3682,8 @@ For formal reasoning, use o_lean_check to type-check a Lean 4 module and o_lean_
 For a non-code conclusion, call o_claim before treating it as established. statement_verified is true only when mode formal succeeds and the statement is exactly Lean's reported proposition. A paraphrase stays unverified. mode citation accepts only an exact excerpt the server reads and does not verify the statement. A bare statement stays unproved. Repeat the returned status and do not upgrade it. \
 Humans use o capabilities and o guide from the same source catalog. Use o_operation for marked operation describe/realizations/plan/explain/run/observe/replan; only run dispatches, and observation reads the retained original decision. \
 Use o_cli for all canonical CLI arguments, per-call env/cwd/stdin, compiler/linker/project/mesh/node/session/core/live/capacity/device operations. \
-Use o_eval for inline polyglot O. background=true returns a session job; use o_job_list/status/read/write/cancel. pty=true supports Unix terminals. \
-Jobs run concurrently, full logs stay on disk, and a job start is not success. Jobs end on MCP server shutdown; no restart persistence is claimed. \
+Use o_eval for inline polyglot O. binary/wasm builds default to background=true and return a job; set false to wait; use o_job_list/status/read/write/cancel. pty=true supports Unix terminals. \
+Authenticated HTTP jobs survive reconnects under the same grant or owner token. A job start is not success. Full logs stay on disk. Jobs end on MCP server shutdown; no restart persistence is claimed. \
 Use o_env/o_runtimes/o_doctor to check the environment. Source capability discovery is not installed-version or runtime-health proof; inspect the catalog's safe help invocation when needed. \
 Use o_run with source or path for the structured unified front door. o_run.mode=check performs non-executing static planning and graph validation; it never contacts a node or mesh. \
 Set o_run.placement=node for whole-document selected-node submission or project_mesh for required authenticated project-route placement with local fallback disabled. \
@@ -4924,6 +4975,23 @@ mod tests {
             resolve_new_directory_under(&workspace, &outside.join("new").display().to_string())
                 .expect_err("absolute escape must be rejected");
         assert!(error.contains("escaped the MCP server cwd"));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn timeout_preserves_bounded_stderr_in_both_runners() {
+        let shell = Path::new("/bin/sh");
+        let args = ["-c", "printf 'info: downloading lean' >&2; sleep 10"];
+        let (legacy, structured) = tokio::join!(
+            run_cmd(shell, &args, None, &[], 1),
+            run_structured_cmd(shell, &args, None, &[], 1)
+        );
+        for error in [legacy.unwrap_err(), structured.unwrap_err()] {
+            assert_eq!(error, "timeout after 1s\nstderr: info: downloading lean");
+        }
+        let preview = super::command_timeout(1, &[b'x'; 5000]);
+        assert!(preview.ends_with("[stderr truncated]"));
+        assert!(preview.len() < 4200);
     }
 
     #[cfg(unix)]

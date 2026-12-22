@@ -66,7 +66,7 @@ impl OstadixMcp {
                     env: args.env.clone(),
                     stdin: None,
                     timeout_secs: remaining_timeout(deadline)?,
-                    background: args.background,
+                    background: args.background(),
                     pty: false,
                 },
                 Some(snapshot),

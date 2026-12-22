@@ -285,7 +285,8 @@ with `--trust=0`; `sorryAx` is always rejected. The default allowlist is
 `propext`, `Classical.choice`, and `Quot.sound`; pass `allowed_axioms: []` to
 require axiom-free proofs. Rejection, timeout, or an unavailable toolchain means
 the claim remains unproved. Configure an absolute `OSTADIX_LEAN` executable when
-`lean` is not on the server's discovered runtime PATH. Successful verification
+`lean` is not on the server's discovered runtime PATH. Set `OSTADIX_LEAN_VERSION`
+to the exact installed version if different from the 4.24.0 installer pin. Successful verification
 covers only the formal statement and its reported axioms: it does not prove that
 an English-to-Lean formalization is correct or that unconstrained agent inference
 is logical. Run `python3 scripts/smoke_ostadix_mcp.py --require-lean` to exercise
@@ -299,8 +300,10 @@ from a regular file and does not verify the statement. A bare statement stays
 Long or interactive work uses
 `o_job_list`, `o_job_status`, `o_job_read`, `o_job_write`, and `o_job_cancel`;
 jobs run independently and retain full output on disk with bounded pages.
-`o_job_read` can return lossless base64 bytes. Jobs and intent handles belong to
-one MCP session, so short-lived CLI clients should use the persistent local
+`o_job_read` can return lossless base64 bytes. Authenticated HTTP jobs follow
+the same grant or owner token across reconnects to the same process. Intent
+handles, stdio jobs and anonymous jobs remain session-local. Binary and WASM
+builds return jobs by default. Short-lived CLI clients should use the persistent local
 `scripts/ostadix_mcp_client.py` bridge.
 
 Existing `o_env`, `o_runtimes`, `o_doctor`, `o_smoke`, `o_run`, `o_olangc`,

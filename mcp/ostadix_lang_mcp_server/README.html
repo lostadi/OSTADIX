@@ -25,12 +25,16 @@ registration, S256 PKCE, browser consent, and rotating refresh tokens. The
 <a href="../../deployment/mcp/CLIENTS.md">client guide</a> covers hosted chat apps and
 CLI/IDE clients; static bearer and explicit no-auth modes remain available.</p>
 <p>HTTP negotiates the initialized MCP lifecycle through <code>2025-11-25</code>; it does not
-advertise sessionless protocol support. Each session owns its jobs and intent
-handles. Clients must retain <code>Mcp-Session-Id</code> and the negotiated
-<code>MCP-Protocol-Version</code> on subsequent requests. DELETE ends that session and
-cancels its jobs. Configure <code>--session-timeout-secs</code> to opt into an inactivity
-expiry. The default is zero
-(no expiry), so long-running workloads keep their MCP session.
+advertise sessionless protocol support. Use the negotiated session ID and protocol
+version on subsequent requests. Intent handles belong to a single session.
+Authenticated jobs belong to the OAuth grant or static bearer owner on this
+server. Clients sharing the same owner token can list, read, write and cancel
+each other&#39;s jobs. Give separate clients separate OAuth grants for isolation.
+A new session under the same grant can recover a job by ID after DELETE,
+inactivity expiry or token refresh. Cancel work explicitly with <code>o_job_cancel</code>.
+Revocation or grant expiry triggers cleanup on the next five-second check.
+Unauthenticated HTTP jobs end with their session. Inactivity expiry defaults
+to disabled and can be enabled with <code>--session-timeout-secs</code>.
 Server shutdown or upgrade cancels jobs and invalidates sessions. <code>/healthz</code>
 is a public liveness response without environment details. Browser origins are
 denied unless listed by repeatable <code>--allowed-origin</code>; non-browser clients
@@ -83,11 +87,11 @@ introduced by this transport.</p>
 </tr>
 <tr>
 <td><code>o_job_list</code></td>
-<td>List the jobs owned by this MCP session without waiting for running work</td>
+<td>List jobs for this HTTP owner or local session without waiting for running work</td>
 </tr>
 <tr>
 <td><code>o_job_status</code></td>
-<td>Inspect one session job&#39;s state, exit status, log sizes, input state, and process cleanup evidence</td>
+<td>Inspect a managed job&#39;s state, exit status, log sizes, input state, and process cleanup evidence</td>
 </tr>
 <tr>
 <td><code>o_job_read</code></td>
@@ -144,13 +148,16 @@ introduced by this transport.</p>
 </tbody></table>
 <h2>Lean 4 reasoning and proof verification</h2>
 <p><code>o_lean_check</code> and <code>o_lean_verify</code> locate <code>lean</code> on the MCP server&#39;s PATH.
-<code>OSTADIX_LEAN</code> may instead name an absolute executable path. Missing or broken
-Lean installations produce an error; neither tool substitutes a parser,
-natural-language rationale, or simulated verdict. Each call records the exact
-source SHA-256 and <code>lean --version</code> identity. Source is limited to 1 MiB and
-compiler execution has no default deadline. Omit <code>timeout_secs</code> or set it to
-zero for an unlimited wait; a positive value opts into a deadline. The fixed
-compiler-version diagnostic remains bounded.</p>
+<code>OSTADIX_LEAN</code> can specify an absolute path. <code>OSTADIX_LEAN_VERSION</code> selects
+an exact release and defaults to the installer pin of <code>4.24.0</code>. For example,
+set it to <code>4.37.1</code> together with the corresponding installed compiler.
+On a standard elan installation the server selects the pinned binary directly
+and skips automatic downloads and project channel overrides. It checks
+<code>lean --version</code> before elaboration. Evidence records the executable, pin,
+reported version and source digest. Infrastructure failures include an
+<code>error_class</code> for missing, mismatched, slow or broken toolchains. A timeout
+returns up to 4 KiB of stderr. With no positive deadline, the version probe
+has 30 seconds and elaboration is unlimited. Source is limited to 1 MiB.</p>
 <p>A check accepts exactly one complete <code>source</code> or existing <code>path</code>, with optional
 <code>cwd</code> for imports:</p>
 <pre><code class="language-json">{&quot;source&quot;:&quot;theorem two_eq_two : 2 = 2 := rfl&quot;}
@@ -386,13 +393,16 @@ support can inspect managed jobs with <code>o_job_status</code> or <code>o_job_l
 <code>elapsed_ms</code> increases while running and freezes at completion, and
 <code>remaining_ms</code> is null when unlimited or counts down to zero for an explicit
 process deadline. These fields never introduce a deadline or cancel a run.</p>
-<p>Set <code>background: true</code> on <code>o_execute</code>, <code>o_cli</code>, or <code>o_eval</code> for a managed job
-that returns once launched. Admitted <code>o_execute</code> first completes its analysis
-before returning the execution job. Jobs are independent: waiting for one does not serialize another
-job&#39;s execution. They survive individual tool calls within the same MCP
-session; they do not become detached persistent services after MCP shutdown.
-Use the native service-management mechanism when persistence across agent
-sessions is required.</p>
+<p>Binary and WASM builds through <code>o_execute</code> or <code>o_olangc</code> return a managed
+job by default. Set <code>background: false</code> to wait inline. IR, DOT, materialization
+and direct CLI calls still wait by default. Use a writable absolute output
+path or set a writable <code>cwd</code> with <code>o_execute</code> on read-only releases.
+Other long calls can opt into <code>background: true</code>. Admitted execution finishes
+its analysis before returning the job. A running job only confirms launch.
+Check <code>o_job_status</code> for completion, exit code and cleanup, then retrieve
+the output with <code>o_job_read</code>. Missing spool files leave the status and
+cleanup receipt accessible. An unknown ID does not establish completion or
+cleanup. Check the original owner and server before repeating the operation.</p>
 <p>For example, an O REPL can be started with:</p>
 <pre><code class="language-json">{&quot;command&quot;:&quot;O&quot;,&quot;args&quot;:[&quot;--repl&quot;,&quot;/absolute/backends&quot;],&quot;background&quot;:true,&quot;pty&quot;:true}
 </code></pre>
@@ -594,7 +604,7 @@ document through the unified front door. Local execution uses
 <code>o_execute</code> is the primary source-first interface, with explicit check, plan,
 compile, admission, and managed-job controls. The MCP crate does not link the
 root runtime or alter worker and scheduler configuration. Managed background
-jobs may keep an <code>O</code> process alive for the duration of the MCP session.</p>
+jobs may keep an <code>O</code> process alive across authenticated HTTP sessions.</p>
 <p>Local MCP execution uses fresh Graph V2
 with <code>oexec.evidence/v6</code> and <code>oexec.admission/v6</code>; current CLI/API inspection
 exposes Schedule Explanation/Why V2. Graph V1, Evidence/Admission V5, Schedule

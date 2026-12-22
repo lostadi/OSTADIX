@@ -1294,7 +1294,7 @@ The empty-argument command continues to use stdio.
 | `o_lean_verify` | Run Lean with zero trust, require exact structured axiom reports for explicitly named declarations, and reject `sorryAx` or dependencies outside the caller's allowlist. |
 | `o_claim` | Judge a non-code conclusion. `statement_verified` is true only when `formal` succeeds and the statement is exactly Lean's reported proposition. A paraphrase stays unverified. `citation` accepts only an exact server-read excerpt and does not verify the statement. Omitting the mode leaves the claim `unproved`. |
 | `o_cli`, `o_eval` | Full literal CLI arguments or inline O, with cwd/env/stdin, PTY, timeout and background jobs. |
-| `o_job_list`, `o_job_status`, `o_job_read`, `o_job_write`, `o_job_cancel` | Follow independent session jobs, read retained logs, send input and cancel owned execution. |
+| `o_job_list`, `o_job_status`, `o_job_read`, `o_job_write`, `o_job_cancel` | Follow managed jobs under the same authenticated HTTP owner or local session, read retained logs, send input and cancel owned execution. |
 | `o_env` | Reports the resolved Ostadix root, backend directory, `O` and `olangc` paths, Python shim status, and a 30-backend runtime summary. |
 | `o_runtimes` | Discovers executable requirements and projects typed value capabilities from the canonical backend catalog compiled into that MCP binary, including alternative runtime sets, without failing because an optional runtime is absent. Rebuild MCP with O after catalog changes. |
 | `o_doctor` | Checks the local toolchain and inventories compatibility shims plus the complete backend runtime report. |
@@ -1302,12 +1302,13 @@ The empty-argument command continues to use stdio.
 | `o_analyze_intent` | Analyzes exact source and a stable graph intent, then creates a bounded one-use handle. |
 | `o_execute_intent` | Consumes that handle, requires O to recompute the same Intent V1, then performs a fresh V6 admission before dispatch. |
 | `o_run` | Accepts exactly one complete `.O` `source` or existing `path`; local runs use the unified project-aware front door and return decoded results as MCP structured content. `placement=node` submits the complete document to one selected hosted node without claiming graph splitting. |
-| `o_olangc` | Runs `olangc` with the resolved shim directory; `ir`/`dot` inspect, `script` executes, and `wasm`/`binary` build artifacts. Omitting the target builds a binary. |
+| `o_olangc` | Runs `olangc` with the resolved shim directory; `ir`/`dot` inspect, `script` executes, and `wasm`/`binary` build artifacts. Omitting the target builds a binary. Both artifact builds default to background jobs, as in `o_execute`. |
 | `o_search_run` | Runs one strictly named `.O` search program from `<work>/search` when an external `a18re` tree exists, otherwise from the installed bundled `examples/` corpus; path traversal and symlink escape are rejected. |
 | `o_information_inspect` | Runs fixed local `o-info head` against one existing non-symlink state root with bounded input, output, and timeout. It returns sanitized object IDs and counts while preserving entries, content, inode, mode, and mtime. |
 
 The Lean tools find `lean` through the server's discovered runtime PATH or an
-absolute `OSTADIX_LEAN` override. `o_lean_verify` defaults to allowing `propext`,
+absolute `OSTADIX_LEAN` override. The exact `OSTADIX_LEAN_VERSION` must match
+the installed compiler and defaults to 4.24.0. `o_lean_verify` defaults to allowing `propext`,
 `Classical.choice`, and `Quot.sound`; `allowed_axioms: []` requires axiom-free
 proofs, and `sorryAx` is never allowed. A rejected or unavailable check leaves a
 formal claim unproved. Success covers only the exact submitted formal statement
@@ -4424,7 +4425,7 @@ with `O`.
 | Target | Command | Result |
 |--------|---------|--------|
 | `binary` | `olangc app.O -o target/app` | Builds a native hosted executable containing the program and Rust O runtime. |
-| `wasm` | `olangc app.O --target wasm -o target/app.wasm` | Builds a source-bound `wasm32-wasip1` command module. Inline-only plans execute through the WASI serial executor; shim-backed plans still require an admitted host provider. |
+| `wasm` | `olangc app.O --target wasm -o target/app.wasm` | Builds a source-bound `wasm32-wasip1` command module. Inline-only plans execute through the WASI serial executor. Standalone builds reject operations that require a host provider before invoking Cargo. |
 | `script` | `olangc app.O --target script` | Parses and executes directly inside the `olangc` process. |
 | `ir` | `olangc app.O --target ir` | Prints lowered OIR, its ExecutionPlan, and its directed executable HGraph; for a directory or lifted project, prints the deterministic ProjectExecutionPlan and project HGraph. Nothing executes. |
 | `dot` | `olangc app.O --target dot` | Emits Graphviz DOT for an ordinary OIR HGraph or a directory/lifted-project HGraph. Pipe to `dot -Tsvg` for a scalable rendered graph. Nothing executes. |
@@ -4460,7 +4461,9 @@ process-local default backend authority at startup instead of embedding
 serialized authority. Generated Cargo builds disable disposable incremental
 state. They honor an explicitly configured `RUSTC_WRAPPER` such as an absolute
 `sccache` path, so equivalent AOT work can be reused without silently selecting
-another executable or sharing generated target directories.
+another executable or sharing generated target directories. On Unix,
+direct WASI builds use a [private Cargo build cache](../docs/OLANGC_WASM.md)
+by default. Set `OSTADIX_WASM_CACHE=off` for a disposable build.
 
 #### Browser WASI payloads
 

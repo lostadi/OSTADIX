@@ -7,6 +7,10 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const LEAN_BIN_ENV: &str = "OSTADIX_LEAN";
+const VERSION_ENV: &str = "OSTADIX_LEAN_VERSION";
+// Keep the default aligned with scripts/install_lean.py. Other deployments
+// can opt into a different *exact* release, never a floating channel.
+const DEFAULT_VERSION: &str = "4.24.0";
 const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 const MAX_DECLARATIONS: usize = 64;
 const STANDARD_AXIOMS: [&str; 3] = ["propext", "Classical.choice", "Quot.sound"];
@@ -102,9 +106,9 @@ fn timeout_secs(requested: Option<u64>) -> u64 {
 
 fn version_timeout_secs(compiler_timeout: u64) -> u64 {
     if compiler_timeout == 0 {
-        10
+        30
     } else {
-        compiler_timeout.min(10)
+        compiler_timeout
     }
 }
 
@@ -187,25 +191,108 @@ fn prepare_source(
     })
 }
 
-fn resolve_lean(cwd: &Path, runtime_search: &super::RuntimeSearchPath) -> Result<PathBuf, String> {
-    if let Some(configured) = std::env::var_os(LEAN_BIN_ENV) {
-        if configured.is_empty() {
-            return Err(format!("{LEAN_BIN_ENV} must not be empty"));
-        }
-        let path = PathBuf::from(configured);
-        if !path.is_absolute() {
-            return Err(format!("{LEAN_BIN_ENV} must be an absolute path"));
-        }
-        return which::which(&path)
-            .map_err(|error| format!("configured Lean 4 is unavailable: {error}"));
-    }
-    which::which_in("lean", Some(&runtime_search.encoded), cwd).map_err(|_| {
-        "Lean 4 is unavailable; install lean on PATH or set OSTADIX_LEAN to its absolute path"
-            .to_string()
-    })
+#[derive(Debug)]
+struct Failure {
+    class: &'static str,
+    message: String,
 }
 
-fn base_result(prepared: &PreparedSource, version: &str, lean: &Path) -> Value {
+impl Failure {
+    fn new(class: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            class,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(error: String) -> Self {
+        Self::new("request_preparation_failed", error)
+    }
+}
+
+fn parse_pin(pin: &str) -> Result<&str, Failure> {
+    let components = pin.split('.').collect::<Vec<_>>();
+    if components.len() != 3
+        || components[0] != "4"
+        || components
+            .iter()
+            .any(|part| part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(Failure::new(
+            "toolchain_configuration",
+            format!("{VERSION_ENV} must be an exact Lean 4 version such as {DEFAULT_VERSION}"),
+        ));
+    }
+    Ok(pin)
+}
+
+fn configured_pin() -> Result<String, Failure> {
+    let version = std::env::var_os(VERSION_ENV).unwrap_or_else(|| DEFAULT_VERSION.into());
+    parse_pin(&version.to_string_lossy()).map(str::to_owned)
+}
+
+// An elan proxy may be a hard link, a symlink, or a separate executable.
+// Never ask the proxy for a version: even that can trigger a download and
+// inherit a project-local lean-toolchain override.
+fn installed_lean(path: &Path, pin: &str) -> Result<PathBuf, Failure> {
+    let canonical = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+    let bin = canonical.parent().unwrap_or(Path::new(""));
+    let prefix = bin.parent().unwrap_or(Path::new(""));
+    let elan_home = std::env::var_os("ELAN_HOME").map(PathBuf::from);
+    let in_elan_bin =
+        bin.ends_with("bin") && (prefix.ends_with(".elan") || elan_home.as_deref() == Some(prefix));
+    let elan_name = format!("elan{}", std::env::consts::EXE_SUFFIX);
+    let proxy = in_elan_bin
+        || canonical.ends_with(&elan_name)
+        || (bin.join(&elan_name).is_file() && !bin.join("../lib/lean").is_dir());
+    let executable = if proxy {
+        let home = elan_home
+            .or_else(|| in_elan_bin.then(|| prefix.to_owned()))
+            .or_else(|| std::env::home_dir().map(|dir| dir.join(".elan")))
+            .ok_or_else(|| {
+                Failure::new(
+                    "toolchain_configuration",
+                    "set ELAN_HOME or point OSTADIX_LEAN directly at the installed compiler",
+                )
+            })?;
+        home.join(format!(
+            "toolchains/leanprover--lean4---v{pin}/bin/lean{}",
+            std::env::consts::EXE_SUFFIX
+        ))
+    } else {
+        path.to_owned()
+    };
+    which::which(&executable).map_err(|_| Failure::new(
+        "toolchain_missing",
+        format!("Lean {pin} is missing or not executable at {}. Install it first or set {LEAN_BIN_ENV} to the installed compiler. No download attempted.", executable.display())
+    ))
+}
+
+fn resolve_lean(
+    cwd: &Path,
+    runtime_search: &super::RuntimeSearchPath,
+    pin: &str,
+) -> Result<PathBuf, Failure> {
+    let path = if let Some(configured) = std::env::var_os(LEAN_BIN_ENV) {
+        let path = PathBuf::from(configured);
+        if !path.is_absolute() {
+            return Err(Failure::new(
+                "toolchain_configuration",
+                format!("{LEAN_BIN_ENV} must be an absolute path"),
+            ));
+        }
+        path
+    } else {
+        which::which_in("lean", Some(&runtime_search.encoded), cwd).map_err(|_| {
+            Failure::new("toolchain_missing", format!("Lean {pin} is unavailable. Install lean on PATH or set {LEAN_BIN_ENV} to its absolute path"))
+        })?
+    };
+    installed_lean(&path, pin)
+}
+
+fn base_result(prepared: &PreparedSource, version: &str, lean: &Path, pin: &str) -> Value {
     json!({
         "source": {
             "kind": prepared.source_kind,
@@ -216,6 +303,7 @@ fn base_result(prepared: &PreparedSource, version: &str, lean: &Path) -> Value {
         "toolchain": {
             "name": "Lean 4",
             "version": version,
+            "pinned_version": pin,
             "executable": lean,
         },
         "scope": "Lean checks only the submitted formal module; natural-language claims and unconstrained agent inference are not proved"
@@ -232,7 +320,17 @@ fn diagnostics(stdout: &str, stderr: &str, prepared: &PreparedSource) -> Value {
     json!({"stdout": clean(stdout), "stderr": clean(stderr)})
 }
 
-async fn version(lean: &Path, cwd: &Path, timeout: u64) -> Result<String, String> {
+fn assert_identity(identity: &str, pin: &str) -> Result<(), Failure> {
+    if identity.lines().count() != 1 || !identity.starts_with(&format!("Lean (version {pin},")) {
+        return Err(Failure::new(
+            "toolchain_version_mismatch",
+            format!("expected Lean {pin}, got {identity:?} from lean --version"),
+        ));
+    }
+    Ok(())
+}
+
+async fn version(lean: &Path, cwd: &Path, timeout: u64, pin: &str) -> Result<String, Failure> {
     let (code, stdout, stderr) = super::run_structured_cmd(
         lean,
         &["--version"],
@@ -240,24 +338,85 @@ async fn version(lean: &Path, cwd: &Path, timeout: u64) -> Result<String, String
         &[],
         version_timeout_secs(timeout),
     )
-    .await?;
+    .await
+    .map_err(|error| {
+        let class = if error.starts_with("timeout after ") {
+            "toolchain_probe_timeout"
+        } else {
+            "toolchain_probe_failed"
+        };
+        Failure::new(
+            class,
+            format!("Lean {pin} version probe ({}): {error}", lean.display()),
+        )
+    })?;
     if code != 0 {
-        return Err(format!("lean --version failed: {stdout}{stderr}"));
+        return Err(Failure::new(
+            "toolchain_probe_failed",
+            format!("lean --version failed: {stdout}{stderr}"),
+        ));
     }
-    let version = stdout.trim();
-    if version.is_empty() || !version.to_ascii_lowercase().contains("lean") {
-        return Err("lean --version returned an unrecognized toolchain identity".to_string());
-    }
-    Ok(version.to_string())
+    let identity = stdout.trim();
+    assert_identity(identity, pin)?;
+    Ok(identity.to_string())
 }
 
-fn infrastructure_failure(schema: &str, error: impl Into<String>) -> Value {
+async fn compile(
+    prepared: &PreparedSource,
+    runtime_search: &super::RuntimeSearchPath,
+    timeout: u64,
+) -> Result<(Value, i32, String, String), Failure> {
+    let pin = configured_pin()?;
+    let lean = resolve_lean(&prepared.cwd, runtime_search, &pin)?;
+    let started = std::time::Instant::now();
+    let identity = version(&lean, &prepared.cwd, timeout, &pin).await?;
+    let snapshot = prepared
+        .snapshot
+        .to_str()
+        .ok_or_else(|| "Lean snapshot path is not UTF-8".to_string())?;
+    let remaining = timeout.saturating_sub(started.elapsed().as_secs());
+    if timeout != 0 && remaining == 0 {
+        return Err(Failure::new(
+            "compiler_timeout",
+            "Lean deadline expired before elaboration",
+        ));
+    }
+    let (code, stdout, stderr) = super::run_structured_cmd(
+        &lean,
+        &["--trust=0", "--json", snapshot],
+        Some(&prepared.cwd),
+        &[(
+            "PATH",
+            runtime_search.encoded.to_string_lossy().into_owned(),
+        )],
+        remaining,
+    )
+    .await
+    .map_err(|error| {
+        let class = if error.starts_with("timeout after ") {
+            "compiler_timeout"
+        } else {
+            "compiler_failed"
+        };
+        Failure::new(class, format!("Lean {pin} elaboration: {error}"))
+    })?;
+    Ok((
+        base_result(prepared, &identity, &lean, &pin),
+        code,
+        stdout,
+        stderr,
+    ))
+}
+
+fn infrastructure_failure(schema: &str, error: Failure) -> Value {
     json!({
         "schema": schema,
         "status": "infrastructure_failed",
         "checked": false,
         "verified": false,
-        "error": error.into(),
+        "error_class": error.class,
+        "error": error.message,
+        "toolchain": { "name":"Lean 4", "pinned_version":configured_pin().ok() },
     })
 }
 
@@ -285,28 +444,11 @@ pub(crate) async fn check(
 async fn check_inner(
     args: CheckArgs,
     runtime_search: &super::RuntimeSearchPath,
-) -> Result<(Value, bool), String> {
+) -> Result<(Value, bool), Failure> {
     let timeout = timeout_secs(args.timeout_secs);
     let prepared = prepare_source(args.source, args.path, args.cwd)?;
-    let lean = resolve_lean(&prepared.cwd, runtime_search)?;
-    let version = version(&lean, &prepared.cwd, timeout).await?;
-    let snapshot = prepared
-        .snapshot
-        .to_str()
-        .ok_or("Lean snapshot path is not UTF-8")?;
-    let (code, stdout, stderr) = super::run_structured_cmd(
-        &lean,
-        &["--trust=0", "--json", snapshot],
-        Some(&prepared.cwd),
-        &[(
-            "PATH",
-            runtime_search.encoded.to_string_lossy().into_owned(),
-        )],
-        timeout,
-    )
-    .await?;
+    let (mut result, code, stdout, stderr) = compile(&prepared, runtime_search, timeout).await?;
     let checked = code == 0;
-    let mut result = base_result(&prepared, &version, &lean);
     result["schema"] = "ostadix.lean-check/v1".into();
     result["status"] = if checked { "checked" } else { "rejected" }.into();
     result["checked"] = checked.into();
@@ -460,16 +602,19 @@ pub(crate) async fn verify_claim(
         true,
     )
     .await
+    .map_err(|error| format!("{}: {}", error.class, error.message))
 }
 
 async fn verify_inner(
     args: VerifyArgs,
     runtime_search: &super::RuntimeSearchPath,
     capture_propositions: bool,
-) -> Result<(Value, bool), String> {
+) -> Result<(Value, bool), Failure> {
     let timeout = timeout_secs(args.timeout_secs);
     if args.declarations.is_empty() {
-        return Err("declarations must name at least one proved declaration".to_string());
+        return Err("declarations must name at least one proved declaration"
+            .to_string()
+            .into());
     }
     validate_names(&args.declarations, "declarations")?;
     validate_names(&args.allowed_axioms, "allowed_axioms")?;
@@ -489,23 +634,7 @@ async fn verify_inner(
     }
     std::fs::write(&prepared.snapshot, prepared.text.as_bytes())
         .map_err(|error| format!("write Lean verification snapshot: {error}"))?;
-    let lean = resolve_lean(&prepared.cwd, runtime_search)?;
-    let version = version(&lean, &prepared.cwd, timeout).await?;
-    let snapshot = prepared
-        .snapshot
-        .to_str()
-        .ok_or("Lean snapshot path is not UTF-8")?;
-    let (code, stdout, stderr) = super::run_structured_cmd(
-        &lean,
-        &["--trust=0", "--json", snapshot],
-        Some(&prepared.cwd),
-        &[(
-            "PATH",
-            runtime_search.encoded.to_string_lossy().into_owned(),
-        )],
-        timeout,
-    )
-    .await?;
+    let (mut result, code, stdout, stderr) = compile(&prepared, runtime_search, timeout).await?;
     let combined = format!("{stdout}\n{stderr}");
     let mut declarations = Vec::new();
     let mut verified = code == 0;
@@ -541,7 +670,6 @@ async fn verify_inner(
             }
         }
     }
-    let mut result = base_result(&prepared, &version, &lean);
     result["schema"] = "ostadix.lean-verification/v1".into();
     result["status"] = if verified { "verified" } else { "rejected" }.into();
     result["checked"] = (code == 0).into();
@@ -556,6 +684,50 @@ async fn verify_inner(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pin_is_exact_and_checked_against_identity() {
+        for malformed in [
+            "stable",
+            "4.37",
+            "3.37.1",
+            "4../",
+            "4.37.1-rc1",
+            "4.37.1/../x",
+        ] {
+            assert!(parse_pin(malformed).is_err());
+        }
+        let pin = parse_pin("4.37.1").unwrap();
+        assert_identity(
+            "Lean (version 4.37.1, x86_64-unknown-linux-gnu, Release)",
+            pin,
+        )
+        .unwrap();
+        for mismatch in [
+            "Lean (version 4.37.10, Release)",
+            "Lean (version 4.36.0, Release)",
+            "lean",
+        ] {
+            let error = assert_identity(mismatch, pin).unwrap_err();
+            assert_eq!(error.class, "toolchain_version_mismatch");
+            assert_eq!(infrastructure_failure("test", error)["verified"], false);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn missing_elan_toolchain_does_not_fall_back_to_the_proxy() {
+        let fixture = Workspace::new().unwrap();
+        let bin = fixture.path.join(".elan/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let proxy = bin.join("lean");
+        std::fs::copy("/bin/sh", &proxy).unwrap();
+        let error = installed_lean(&proxy, "4.99999.0").unwrap_err();
+        assert_eq!(error.class, "toolchain_missing");
+        assert!(error
+            .message
+            .contains("leanprover--lean4---v4.99999.0/bin/lean"));
+    }
 
     #[test]
     fn names_cannot_inject_lean_commands() {
@@ -680,9 +852,9 @@ mod tests {
         assert_eq!(timeout_secs(Some(0)), 0);
         assert_eq!(timeout_secs(Some(1)), 1);
         assert_eq!(timeout_secs(Some(1800)), 1800);
-        assert_eq!(version_timeout_secs(0), 10);
+        assert_eq!(version_timeout_secs(0), 30);
         assert_eq!(version_timeout_secs(1), 1);
-        assert_eq!(version_timeout_secs(1800), 10);
+        assert_eq!(version_timeout_secs(1800), 1800);
         let allowed = default_allowed_axioms();
         assert_eq!(allowed, STANDARD_AXIOMS);
     }

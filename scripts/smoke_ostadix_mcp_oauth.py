@@ -21,6 +21,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from smoke_ostadix_mcp_http import (
     Client, EXPECTED_TOOLS, Server, SmokeError, content_object, content_text, require,
+    process_exists, wait_until,
 )
 
 
@@ -236,6 +237,22 @@ class OAuthProbe:
 
         other_tokens = self.issue(client)
         other = self.mcp(other_tokens["access_token"])
+        other.initialize("2025-11-25")
+        job_id = value["job_id"]
+        require(job_id not in {job["job_id"] for job in content_object(other.tool("o_job_list"))["jobs"]},
+                "a distinct OAuth grant listed another grant's job")
+        for tool in ("o_job_status", "o_job_read", "o_job_cancel"):
+            other.tool(tool, {"job_id": job_id}, error=True)
+        if restart is not None:  # Only inspect PIDs on the local smoke server.
+            pending = content_object(other.tool("o_eval", {
+                "source": "python^(\nimport time\ntime.sleep(120)\n)_python\n",
+                "background": True, "timeout_secs": 120,
+            }))
+            require(pending["state"] == "running" and process_exists(pending["pid"]),
+                    "grant cleanup fixture did not start")
+        other.delete()
+        if restart is not None:
+            require(process_exists(pending["pid"]), "session loss killed an authorized job")
         other.session, other.version = principal.session, principal.version
         status, _, _ = other.request("POST", {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         require(status == 404, "a different grant adopted another grant's MCP session")
@@ -244,7 +261,18 @@ class OAuthProbe:
         principal.token = rotated["access_token"]
         require(bool(principal.rpc("tools/list")["tools"]), "refresh lost its own MCP session")
         principal.delete()
+        replacement = self.mcp(rotated["access_token"])
+        replacement.initialize("2025-11-25")
+        previous = content_object(replacement.tool("o_job_status", {"job_id": job_id}))
+        require(previous["state"] == "completed" and previous["pid"] == value["pid"],
+                "refreshed OAuth grant lost the completed job across sessions")
+        require("42" in content_object(replacement.tool("o_job_read", {"job_id": job_id}))["text"],
+                "refreshed OAuth grant lost the retained job log")
+        replacement.delete()
         self.revoke(client, other_tokens["refresh_token"])
+        if restart is not None:
+            wait_until(lambda: not process_exists(pending["pid"]), min(self.timeout, 15),
+                       "revoked OAuth grant left a live job")
         require(self.mcp(other_tokens["access_token"]).request("POST", {"method": "ping"})[0] == 401,
                 "revoked grant still authenticates")
         self.authorize(client, deny=True)

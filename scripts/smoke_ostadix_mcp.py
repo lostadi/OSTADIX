@@ -2593,6 +2593,7 @@ def run_smoke(
                             "target": "wasm",
                             "output": os.fspath(wasm_output),
                             "timeout_secs": int(wasm_timeout),
+                            "background": False,
                         },
                     },
                 },

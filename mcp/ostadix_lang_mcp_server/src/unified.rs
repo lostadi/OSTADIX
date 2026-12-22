@@ -70,6 +70,7 @@ pub(super) struct ExecuteArgs {
     /// target and belongs to action execute or the expert o_cli interface.
     target: Option<String>,
     /// Required destination for binary/wasm compilation, relative to cwd.
+    /// For a frozen release use a writable absolute output or set cwd.
     /// ir/dot return their text in result and do not accept output.
     output: Option<String>,
     /// Explicit project route or route-set for execute, plan, or IR/DOT output.
@@ -89,14 +90,24 @@ pub(super) struct ExecuteArgs {
     /// in foreground and background. Selected-node
     /// execution also retains native IO/publication deadlines (see its result).
     pub(super) timeout_secs: Option<u64>,
-    /// Return the managed execution job immediately after any required analysis.
-    #[serde(default)]
-    pub(super) background: bool,
+    /// Return the managed job after analysis. Defaults to true for binary
+    /// and wasm builds only. Set false to wait for the artifact inline.
+    background: Option<bool>,
     /// Positive ordinary-O graph worker capacity; also supported for ordinary plans.
     workers: Option<usize>,
 }
 
 impl ExecuteArgs {
+    pub(super) fn background(&self) -> bool {
+        self.background.unwrap_or(
+            self.action == Action::Compile
+                && matches!(
+                    self.target.as_deref().unwrap_or("binary"),
+                    "binary" | "wasm"
+                ),
+        )
+    }
+
     fn validate(&self) -> Result<(), String> {
         if self.source.is_some() == self.path.is_some() {
             return Err("supply exactly one of source or path".into());
@@ -661,7 +672,7 @@ impl OstadixMcp {
                     env: env.clone(),
                     stdin: args.stdin.clone(),
                     timeout_secs: remaining_timeout(deadline)?,
-                    background: args.background,
+                    background: args.background(),
                     pty: false,
                 },
                 input.snapshot.clone(),
@@ -694,6 +705,14 @@ impl OstadixMcp {
                 "native-operation-planner"
             } else { "native-project-hgraph-or-mesh" }, "source_intent_binding": false });
         }
+        if result["state"] == "running" {
+            if let Some(output) = &args.output {
+                let target = args.target.as_deref().unwrap_or("binary");
+                result["requested_artifact"] = json!({
+                    "path": artifact_output(&input.cwd, output, target)?, "target": target
+                });
+            }
+        }
         if result["state"] != "running" && result["stdout"]["path"].is_string() {
             let projection = bounded_stdout(&result, command == "O")
                 .await
@@ -721,7 +740,10 @@ impl OstadixMcp {
                     "exists": metadata.as_ref().is_some_and(|m| m.is_file()), "bytes": metadata.map(|m| m.len()) });
             }
         }
-        if input.project && args.action == Action::Execute && !args.background && completed(&result)
+        if input.project
+            && args.action == Action::Execute
+            && !args.background()
+            && completed(&result)
         {
             if let Some(run_id) = result["result"]["run_id"].as_str().map(str::to_owned) {
                 let inspection = async {
@@ -831,6 +853,23 @@ mod tests {
 
     fn args(value: Value) -> ExecuteArgs {
         serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn artifact_builds_default_to_managed_jobs_but_allow_foreground() {
+        for target in ["binary", "wasm"] {
+            let mut request =
+                json!({"source":"1", "action":"compile", "target":target, "output":"out"});
+            assert!(args(request.clone()).background());
+            request["background"] = json!(false);
+            assert!(!args(request).background());
+        }
+        assert!(args(json!({"source":"1","action":"compile","output":"out"})).background());
+        for target in ["dot", "ir"] {
+            assert!(!args(json!({"source":"1","action":"compile","target":target})).background());
+        }
+        assert!(!args(json!({"source":"1"})).background());
+        assert!(args(json!({"source":"1","background":true})).background());
     }
 
     #[test]

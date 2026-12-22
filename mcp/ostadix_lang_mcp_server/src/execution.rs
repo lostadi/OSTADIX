@@ -1,4 +1,4 @@
-//! Session-owned concurrent processes. Output is spooled in full to disk;
+//! Concurrent processes owned by a local session or authenticated HTTP principal. Output is spooled in full to disk;
 //! response limits affect previews only and never terminate a chatty process.
 
 use serde_json::{json, Value};
@@ -33,7 +33,7 @@ pub struct JobManager {
     inner: Arc<ManagerInner>,
 }
 
-/// Shutdown bookkeeping must not keep an HTTP session and its jobs alive.
+/// Shutdown bookkeeping must not keep an unauthenticated HTTP session alive.
 pub struct WeakJobManager(std::sync::Weak<ManagerInner>);
 
 impl WeakJobManager {
@@ -46,6 +46,7 @@ struct ManagerInner {
     start_gate: tokio::sync::RwLock<()>,
     closing: AtomicBool,
     session: String,
+    session_scoped: bool,
     directory: PathBuf,
     sequence: AtomicU64,
     jobs: Mutex<HashMap<String, Arc<Job>>>,
@@ -132,6 +133,14 @@ impl JobManager {
     }
 
     pub fn new() -> Self {
+        Self::with_scope(true)
+    }
+
+    pub(super) fn for_http_principal() -> Self {
+        Self::with_scope(false)
+    }
+
+    fn with_scope(session_scoped: bool) -> Self {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -141,6 +150,7 @@ impl JobManager {
             inner: Arc::new(ManagerInner {
                 start_gate: tokio::sync::RwLock::new(()),
                 closing: AtomicBool::new(false),
+                session_scoped,
                 session: format!("{}-{stamp}-{session}", std::process::id()),
                 directory: std::env::temp_dir().join(format!(
                     "ostadix-mcp-jobs-{}-{stamp}-{session}",
@@ -159,7 +169,7 @@ impl JobManager {
             .map_err(|_| "job registry lock poisoned".to_string())?
             .get(id)
             .cloned()
-            .ok_or_else(|| format!("unknown job {id}; jobs belong to this MCP session"))
+            .ok_or_else(|| format!("unknown job {id} in this registry; completion and cleanup are unknown. Check the original owner and server before retrying"))
     }
 
     pub async fn start(&self, request: ExecutionRequest) -> Result<Value, String> {
@@ -177,7 +187,7 @@ impl JobManager {
         // its cleanup snapshot includes every child that was allowed to spawn.
         let _start_guard = self.inner.start_gate.read().await;
         if self.inner.closing.load(Ordering::Acquire) {
-            return Err("MCP session is shutting down".into());
+            return Err("MCP job registry is shutting down".into());
         }
         if request.timeout_secs == Some(0) {
             return Err("timeout_secs must be positive when specified".into());
@@ -220,7 +230,8 @@ impl JobManager {
             "initial_input_state": if request.stdin.is_some() {"pending"} else {"not_supplied"},
             "input_error": null,
             "timeout_secs": request.timeout_secs,
-            "session_scoped": true, "restart_persistence": false,
+            "session_scoped": self.inner.session_scoped,
+            "job_scope": if self.inner.session_scoped {"session"} else {"authenticated_principal"}, "restart_persistence": false,
             "cleanup": {"process_group_signaled": false, "child_reaped": false,
                 "logs_drained": false},
         }));
@@ -322,7 +333,10 @@ impl JobManager {
         for (_, job) in jobs {
             entries.push(snapshot(&job).await?);
         }
-        Ok(json!({"jobs": entries, "session_scoped": true, "restart_persistence": false}))
+        Ok(
+            json!({"jobs": entries, "session_scoped": self.inner.session_scoped,
+            "job_scope": if self.inner.session_scoped {"session"} else {"authenticated_principal"}, "restart_persistence": false}),
+        )
     }
 
     pub async fn wait(&self, id: &str) -> Result<Value, String> {
@@ -541,10 +555,18 @@ async fn snapshot(job: &Job) -> Result<Value, String> {
         tokio::fs::metadata(&job.stdout),
         tokio::fs::metadata(&job.stderr)
     );
-    state["stdout"] =
-        json!({"path": job.stdout, "bytes": stdout.map_err(|e| e.to_string())?.len()});
-    state["stderr"] = json!({"path": job.stderr, "bytes": stderr.map_err(|e| e.to_string())?.len(),
-        "merged_into": if job.pty {Some("stdout")} else {None}});
+    // A missing spool must not make the receipt or every other job in
+    // o_job_list inaccessible. Reading missing bytes still fails explicitly.
+    for (name, path, metadata) in [
+        ("stdout", &job.stdout, stdout),
+        ("stderr", &job.stderr, stderr),
+    ] {
+        state[name] = match metadata {
+            Ok(meta) => json!({"path":path, "bytes":meta.len()}),
+            Err(error) => json!({"path":path, "bytes":null, "error":error.to_string()}),
+        };
+    }
+    state["stderr"]["merged_into"] = json!(if job.pty { Some("stdout") } else { None });
     state["stdin_open"] = json!(job.input_open.load(Ordering::Acquire));
     state["stdin_eof_mode"] = json!(if job.pty {
         "terminal_veof_canonical_mode_only"
@@ -1155,6 +1177,25 @@ mod tests {
         assert_eq!(done["state"], "completed");
         assert_eq!(later["elapsed_ms"], done["elapsed_ms"]);
         assert_eq!(later["remaining_ms"], done["remaining_ms"]);
+    }
+
+    #[tokio::test]
+    async fn missing_spool_preserves_terminal_receipt_and_other_jobs() {
+        let jobs = JobManager::for_http_principal();
+        let one = jobs.start(shell("printf first")).await.unwrap();
+        let two = jobs.start(shell("printf second")).await.unwrap();
+        let done = jobs.wait(id(&one)).await.unwrap();
+        std::fs::remove_file(done["stdout"]["path"].as_str().unwrap()).unwrap();
+        let status = jobs.status(id(&one)).await.unwrap();
+        assert_eq!(status["state"], "completed");
+        assert_eq!(status["cleanup"], done["cleanup"]);
+        assert!(status["stdout"]["error"].is_string());
+        assert!(jobs.read(id(&one), "stdout", 0, 10).await.is_err());
+        assert_eq!(
+            jobs.list().await.unwrap()["jobs"].as_array().unwrap().len(),
+            2
+        );
+        assert_eq!(jobs.wait(id(&two)).await.unwrap()["exit_code"], 0);
     }
 
     #[tokio::test]

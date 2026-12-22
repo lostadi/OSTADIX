@@ -146,6 +146,17 @@ impl OAuth {
             .with_state(self.clone())
     }
 
+    /// Job ownership follows the grant, independent of access-token rotation.
+    pub(super) fn grant_active(&self, id: &str) -> bool {
+        self.0.runtime.lock().is_ok_and(|runtime| {
+            runtime
+                .disk
+                .grants
+                .get(id)
+                .is_some_and(|grant| !grant.revoked && grant.expires > now())
+        })
+    }
+
     /// A stable grant identity; refreshing a token does not change session owner.
     pub fn authenticate(&self, headers: &HeaderMap) -> Option<String> {
         if self.0.failed.load(Ordering::Acquire) {

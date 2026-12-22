@@ -1,7 +1,11 @@
 //! Remote MCP transport. The SDK owns JSON-RPC, SSE, and session negotiation;
 //! this module owns listener configuration, access policy, and process shutdown.
 
-use crate::{execution::WeakJobManager, oauth::OAuth, OstadixMcp, RuntimeSearchPath};
+use crate::{
+    execution::{JobManager, WeakJobManager},
+    oauth::OAuth,
+    OstadixMcp, RuntimeSearchPath,
+};
 use anyhow::{bail, Context};
 use axum::{
     body::{to_bytes, Body},
@@ -150,6 +154,45 @@ fn allowed_origin(headers: &axum::http::HeaderMap, allowed: &[HeaderValue]) -> b
     }
 }
 
+// rmcp constructs its handler synchronously while polling the initialize
+// request, before spawning the session worker. Scope the validated identity
+// to that future only. Never infer ownership from caller-provided metadata.
+tokio::task_local! {
+    static JOB_OWNER: Option<String>;
+}
+
+#[derive(Default)]
+struct HttpJobs {
+    owners: HashMap<String, JobManager>,
+    anonymous: Vec<WeakJobManager>,
+}
+
+impl HttpJobs {
+    fn manager(&mut self, owner: Option<String>) -> JobManager {
+        if let Some(owner) = owner {
+            return self
+                .owners
+                .entry(owner)
+                .or_insert_with(JobManager::for_http_principal)
+                .clone();
+        }
+        // An unauthenticated gateway supplies no stable identity. Its jobs
+        // must remain isolated and die with the individual session.
+        let manager = JobManager::new();
+        self.anonymous.retain(|weak| weak.upgrade().is_some());
+        self.anonymous.push(manager.downgrade());
+        manager
+    }
+
+    fn snapshot(&self) -> Vec<JobManager> {
+        self.owners
+            .values()
+            .cloned()
+            .chain(self.anonymous.iter().filter_map(WeakJobManager::upgrade))
+            .collect()
+    }
+}
+
 async fn access(State(access): State<Access>, request: Request, next: Next) -> Response {
     if access.stopping.is_cancelled() {
         return (StatusCode::SERVICE_UNAVAILABLE, "MCP server is stopping").into_response();
@@ -218,7 +261,7 @@ async fn access(State(access): State<Access>, request: Request, next: Next) -> R
                     .into_response()
             }
         };
-        // Ostadix's jobs and intent leases are session-owned. Prevent the SDK's
+        // Intent leases are session-owned. Prevent the SDK's
         // newer sessionless route from constructing ephemeral state per call.
         // An initialize asking for a newer revision may still negotiate down.
         let value: serde_json::Value = match serde_json::from_slice(&bytes) {
@@ -238,7 +281,8 @@ async fn access(State(access): State<Access>, request: Request, next: Next) -> R
     } else if !supported_header(request.headers()) {
         return (StatusCode::BAD_REQUEST, "Unsupported MCP protocol version").into_response();
     }
-    let response = next.run(request).await;
+    let owner = access.token.is_some().then(|| principal.clone());
+    let response = JOB_OWNER.scope(owner, next.run(request)).await;
     if access.oauth.is_some() && response.status().is_success() {
         let active = access.sessions.sessions.read().await;
         let mut owners = access
@@ -280,7 +324,7 @@ pub async fn serve(options: Options, runtime_search: RuntimeSearchPath) -> anyho
         bail!("--max-request-bytes must be positive");
     }
     let stopping = CancellationToken::new();
-    let jobs: Arc<Mutex<Vec<WeakJobManager>>> = Arc::new(Mutex::new(Vec::new()));
+    let jobs = Arc::new(Mutex::new(HttpJobs::default()));
     let mut config = StreamableHttpServerConfig::default().enforce_origin_validation();
     config.cancellation_token = stopping.clone();
     config.max_request_body_bytes = options.max_request_bytes;
@@ -335,8 +379,10 @@ pub async fn serve(options: Options, runtime_search: RuntimeSearchPath) -> anyho
             }
             let mut server = OstadixMcp::new(runtime_search.clone());
             server.http_mode = true;
-            registry.retain(|manager| manager.upgrade().is_some());
-            registry.push(server.jobs.downgrade());
+            let owner = JOB_OWNER
+                .try_with(Clone::clone)
+                .map_err(|_| std::io::Error::other("missing HTTP job ownership context"))?;
+            server.jobs = registry.manager(owner);
             Ok(server)
         },
         sessions.clone(),
@@ -374,7 +420,7 @@ pub async fn serve(options: Options, runtime_search: RuntimeSearchPath) -> anyho
         ))
         .layer(cors)
         .route("/healthz", get(|| async { "ostadix-mcp ok\n" }));
-    if let Some(oauth) = oauth {
+    if let Some(oauth) = &oauth {
         app = app.merge(oauth.router());
     }
     let listener = tokio::net::TcpListener::bind(options.bind)
@@ -388,16 +434,34 @@ pub async fn serve(options: Options, runtime_search: RuntimeSearchPath) -> anyho
         tracing::info!("HTTP bearer authentication explicitly disabled");
     }
     let shutdown = async move {
-        shutdown_signal().await;
-        // Take strong references only during shutdown, after closing creation.
+        // A revoked/expired grant can no longer reconnect to cancel its jobs.
+        // Retire its manager, including any clones in existing SDK sessions.
+        // Never confuse short-lived access-token expiry with grant expiry.
+        let signal = shutdown_signal();
+        tokio::pin!(signal);
+        loop {
+            tokio::select! {
+                _ = &mut signal => break,
+                _ = tokio::time::sleep(Duration::from_secs(5)), if oauth.is_some() => {
+                    let oauth = oauth.as_ref().expect("OAuth enabled");
+                    let retired: Vec<_> = {
+                        let mut registry = jobs.lock().unwrap_or_else(|e| e.into_inner());
+                        registry.owners.extract_if(|id, _| id != "owner" && !oauth.grant_active(id))
+                            .map(|(_, manager)| manager).collect()
+                    };
+                    for manager in retired {
+                        if let Err(error) = manager.shutdown().await {
+                            tracing::error!(%error, "retired grant job cleanup failed");
+                        }
+                    }
+                }
+            }
+        }
+        // Include disconnected owners and any still-live anonymous sessions.
         let managers: Vec<_> = {
             let registry = jobs.lock().unwrap_or_else(|e| e.into_inner());
-            let managers = registry
-                .iter()
-                .filter_map(WeakJobManager::upgrade)
-                .collect();
             stopping.cancel();
-            managers
+            registry.snapshot()
         };
         let ids: Vec<_> = sessions.sessions.read().await.keys().cloned().collect();
         for id in ids {

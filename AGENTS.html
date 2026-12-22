@@ -280,7 +280,8 @@ with <code>--trust=0</code>; <code>sorryAx</code> is always rejected. The defaul
 <code>propext</code>, <code>Classical.choice</code>, and <code>Quot.sound</code>; pass <code>allowed_axioms: []</code> to
 require axiom-free proofs. Rejection, timeout, or an unavailable toolchain means
 the claim remains unproved. Configure an absolute <code>OSTADIX_LEAN</code> executable when
-<code>lean</code> is not on the server&#39;s discovered runtime PATH. Successful verification
+<code>lean</code> is not on the server&#39;s discovered runtime PATH. Set <code>OSTADIX_LEAN_VERSION</code>
+to the exact installed version if different from the 4.24.0 installer pin. Successful verification
 covers only the formal statement and its reported axioms: it does not prove that
 an English-to-Lean formalization is correct or that unconstrained agent inference
 is logical. Run <code>python3 scripts/smoke_ostadix_mcp.py --require-lean</code> to exercise
@@ -294,8 +295,10 @@ from a regular file and does not verify the statement. A bare statement stays
 Long or interactive work uses
 <code>o_job_list</code>, <code>o_job_status</code>, <code>o_job_read</code>, <code>o_job_write</code>, and <code>o_job_cancel</code>;
 jobs run independently and retain full output on disk with bounded pages.
-<code>o_job_read</code> can return lossless base64 bytes. Jobs and intent handles belong to
-one MCP session, so short-lived CLI clients should use the persistent local
+<code>o_job_read</code> can return lossless base64 bytes. Authenticated HTTP jobs follow
+the same grant or owner token across reconnects to the same process. Intent
+handles, stdio jobs and anonymous jobs remain session-local. Binary and WASM
+builds return jobs by default. Short-lived CLI clients should use the persistent local
 <code>scripts/ostadix_mcp_client.py</code> bridge.</p>
 <p>Existing <code>o_env</code>, <code>o_runtimes</code>, <code>o_doctor</code>, <code>o_smoke</code>, <code>o_run</code>, <code>o_olangc</code>,
 <code>o_search_run</code>, <code>o_analyze_intent</code>, <code>o_execute_intent</code>, and fixed read-only

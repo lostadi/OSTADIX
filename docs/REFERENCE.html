@@ -1196,7 +1196,7 @@ The empty-argument command continues to use stdio.</p>
 </tr>
 <tr>
 <td><code>o_job_list</code>, <code>o_job_status</code>, <code>o_job_read</code>, <code>o_job_write</code>, <code>o_job_cancel</code></td>
-<td>Follow independent session jobs, read retained logs, send input and cancel owned execution.</td>
+<td>Follow managed jobs under the same authenticated HTTP owner or local session, read retained logs, send input and cancel owned execution.</td>
 </tr>
 <tr>
 <td><code>o_env</code></td>
@@ -1228,7 +1228,7 @@ The empty-argument command continues to use stdio.</p>
 </tr>
 <tr>
 <td><code>o_olangc</code></td>
-<td>Runs <code>olangc</code> with the resolved shim directory; <code>ir</code>/<code>dot</code> inspect, <code>script</code> executes, and <code>wasm</code>/<code>binary</code> build artifacts. Omitting the target builds a binary.</td>
+<td>Runs <code>olangc</code> with the resolved shim directory; <code>ir</code>/<code>dot</code> inspect, <code>script</code> executes, and <code>wasm</code>/<code>binary</code> build artifacts. Omitting the target builds a binary. Both artifact builds default to background jobs, as in <code>o_execute</code>.</td>
 </tr>
 <tr>
 <td><code>o_search_run</code></td>
@@ -1240,7 +1240,8 @@ The empty-argument command continues to use stdio.</p>
 </tr>
 </tbody></table>
 <p>The Lean tools find <code>lean</code> through the server&#39;s discovered runtime PATH or an
-absolute <code>OSTADIX_LEAN</code> override. <code>o_lean_verify</code> defaults to allowing <code>propext</code>,
+absolute <code>OSTADIX_LEAN</code> override. The exact <code>OSTADIX_LEAN_VERSION</code> must match
+the installed compiler and defaults to 4.24.0. <code>o_lean_verify</code> defaults to allowing <code>propext</code>,
 <code>Classical.choice</code>, and <code>Quot.sound</code>; <code>allowed_axioms: []</code> requires axiom-free
 proofs, and <code>sorryAx</code> is never allowed. A rejected or unavailable check leaves a
 formal claim unproved. Success covers only the exact submitted formal statement
@@ -4426,7 +4427,7 @@ with <code>O</code>.</p>
 <tr>
 <td><code>wasm</code></td>
 <td><code>olangc app.O --target wasm -o target/app.wasm</code></td>
-<td>Builds a source-bound <code>wasm32-wasip1</code> command module. Inline-only plans execute through the WASI serial executor; shim-backed plans still require an admitted host provider.</td>
+<td>Builds a source-bound <code>wasm32-wasip1</code> command module. Inline-only plans execute through the WASI serial executor. Standalone builds reject operations that require a host provider before invoking Cargo.</td>
 </tr>
 <tr>
 <td><code>script</code></td>
@@ -4475,7 +4476,9 @@ process-local default backend authority at startup instead of embedding
 serialized authority. Generated Cargo builds disable disposable incremental
 state. They honor an explicitly configured <code>RUSTC_WRAPPER</code> such as an absolute
 <code>sccache</code> path, so equivalent AOT work can be reused without silently selecting
-another executable or sharing generated target directories.</p>
+another executable or sharing generated target directories. On Unix,
+direct WASI builds use a <a href="../docs/OLANGC_WASM.md">private Cargo build cache</a>
+by default. Set <code>OSTADIX_WASM_CACHE=off</code> for a disposable build.</p>
 <h4>Browser WASI payloads</h4>
 <p>Without OCI image flags, <code>--browser-bundle</code> turns one ordinary <code>.O</code> file into a
 self-contained direct-WASI browser directory instead of a bare module. This
