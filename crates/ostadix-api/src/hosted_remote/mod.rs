@@ -21,6 +21,7 @@ mod paths;
 pub mod project_mesh;
 mod protocol;
 mod tls;
+mod trust;
 pub mod v2;
 
 pub use client::*;
@@ -33,3 +34,4 @@ pub use paths::*;
 pub use project_mesh::*;
 pub use protocol::*;
 pub use tls::*;
+pub use trust::*;

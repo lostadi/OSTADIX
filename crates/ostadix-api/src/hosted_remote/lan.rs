@@ -24,6 +24,8 @@ use if_addrs::IfAddr;
 use serde::{Deserialize, Serialize};
 use socket2::SockRef;
 
+use super::trust::{encode_peer_trust, PeerTrustV1};
+
 pub const LAN_DISCOVERY_SCHEMA_V1: &str = "ostadix.lan-discovery/v1";
 pub const LAN_BOOTSTRAP_SCHEMA_V1: &str = "ostadix.lan-bootstrap/v1";
 pub const LAN_PEER_SCHEMA_V1: &str = "ostadix.lan-peer/v1";
@@ -260,6 +262,7 @@ pub struct StoredLanPeerPathsV1 {
     pub client_cert: PathBuf,
     pub client_key: PathBuf,
     pub node_receipt_public_key: PathBuf,
+    pub trust: PathBuf,
 }
 
 impl StoredLanPeerPathsV1 {
@@ -275,6 +278,7 @@ impl StoredLanPeerPathsV1 {
             client_cert: directory.join("client-cert.pem"),
             client_key: directory.join("client-key.pem"),
             node_receipt_public_key: directory.join("node-signing-public.v2"),
+            trust: directory.join("trust.json"),
             directory,
         }
     }
@@ -723,6 +727,7 @@ pub fn store_paired_lan_peer(
         destination_issued_local_client_cert_pem,
         locally_generated_private_client_key,
         remote_node_receipt_public_key,
+        None,
     )
 }
 
@@ -757,6 +762,71 @@ pub fn replace_paired_lan_peer(
         destination_issued_local_client_cert_pem,
         locally_generated_private_client_key,
         remote_node_receipt_public_key,
+        None,
+    )
+}
+
+/// Like [`store_paired_lan_peer`], and also writes the `trust.json` sidecar
+/// into the staged directory so it is installed together with `peer.json`.
+#[allow(clippy::too_many_arguments)]
+pub fn store_paired_lan_peer_with_trust(
+    peers_root: &Path,
+    peer_address: SocketAddr,
+    node_id: &str,
+    server_name: &str,
+    service_port: u16,
+    supports_v2: bool,
+    remote_server_ca_pem: &str,
+    destination_issued_local_client_cert_pem: &str,
+    locally_generated_private_client_key: &[u8],
+    remote_node_receipt_public_key: Option<&str>,
+    trust: &PeerTrustV1,
+) -> Result<(StoredLanPeerV1, StoredLanPeerPathsV1)> {
+    write_paired_lan_peer(
+        PairedPeerWriteMode::Store,
+        peers_root,
+        peer_address,
+        node_id,
+        server_name,
+        service_port,
+        supports_v2,
+        remote_server_ca_pem,
+        destination_issued_local_client_cert_pem,
+        locally_generated_private_client_key,
+        remote_node_receipt_public_key,
+        Some(trust),
+    )
+}
+
+/// Like [`replace_paired_lan_peer`], and also writes the `trust.json` sidecar
+/// into the staged directory so both files are swapped in together.
+#[allow(clippy::too_many_arguments)]
+pub fn replace_paired_lan_peer_with_trust(
+    peers_root: &Path,
+    peer_address: SocketAddr,
+    node_id: &str,
+    server_name: &str,
+    service_port: u16,
+    supports_v2: bool,
+    remote_server_ca_pem: &str,
+    destination_issued_local_client_cert_pem: &str,
+    locally_generated_private_client_key: &[u8],
+    remote_node_receipt_public_key: Option<&str>,
+    trust: &PeerTrustV1,
+) -> Result<(StoredLanPeerV1, StoredLanPeerPathsV1)> {
+    write_paired_lan_peer(
+        PairedPeerWriteMode::Replace,
+        peers_root,
+        peer_address,
+        node_id,
+        server_name,
+        service_port,
+        supports_v2,
+        remote_server_ca_pem,
+        destination_issued_local_client_cert_pem,
+        locally_generated_private_client_key,
+        remote_node_receipt_public_key,
+        Some(trust),
     )
 }
 
@@ -779,9 +849,11 @@ fn write_paired_lan_peer(
     destination_issued_local_client_cert_pem: &str,
     locally_generated_private_client_key: &[u8],
     remote_node_receipt_public_key: Option<&str>,
+    trust: Option<&PeerTrustV1>,
 ) -> Result<(StoredLanPeerV1, StoredLanPeerPathsV1)> {
     validate_lan_identifier("node_id", node_id)?;
     validate_server_name(server_name)?;
+    let encoded_trust = trust.map(encode_peer_trust).transpose()?;
     if service_port == 0 || peer_address.port() != service_port {
         bail!(
             "paired peer address port {} must match nonzero service_port {service_port}",
@@ -878,6 +950,7 @@ fn write_paired_lan_peer(
         destination_issued_local_client_cert_pem.as_bytes(),
         locally_generated_private_client_key,
         remote_node_receipt_public_key,
+        encoded_trust.as_deref(),
     ) {
         let _ = fs::remove_dir_all(&staging);
         return Err(error);
@@ -967,6 +1040,7 @@ fn write_paired_peer_directory(
     local_client_cert: &[u8],
     local_client_key: &[u8],
     remote_receipt_public_key: Option<&str>,
+    encoded_trust: Option<&[u8]>,
 ) -> Result<()> {
     ensure_private_directory(&paths.directory)?;
     write_atomic(&paths.ca, remote_server_ca, false)?;
@@ -976,6 +1050,11 @@ fn write_paired_peer_directory(
         let mut encoded = public_key.as_bytes().to_vec();
         encoded.push(b'\n');
         write_atomic(&paths.node_receipt_public_key, &encoded, false)?;
+    }
+    // The sidecar goes in before peer.json so peer.json stays the last file
+    // written, as before.
+    if let Some(encoded_trust) = encoded_trust {
+        write_atomic(&paths.trust, encoded_trust, false)?;
     }
     let mut encoded = serde_json::to_vec_pretty(metadata)?;
     encoded.push(b'\n');
@@ -1354,7 +1433,7 @@ fn require_private_key_pem(label: &str, value: &str) -> Result<()> {
     bail!("LAN bootstrap {label} is not a supported PEM private key")
 }
 
-fn require_real_directory(path: &Path, label: &str) -> Result<()> {
+pub(super) fn require_real_directory(path: &Path, label: &str) -> Result<()> {
     let metadata = fs::symlink_metadata(path)
         .with_context(|| format!("failed to inspect {label} `{}`", path.display()))?;
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
@@ -1363,7 +1442,7 @@ fn require_real_directory(path: &Path, label: &str) -> Result<()> {
     Ok(())
 }
 
-fn read_regular_file(path: &Path, label: &str) -> Result<Vec<u8>> {
+pub(super) fn read_regular_file(path: &Path, label: &str) -> Result<Vec<u8>> {
     let metadata = fs::symlink_metadata(path)
         .with_context(|| format!("failed to inspect {label} `{}`", path.display()))?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -1399,7 +1478,7 @@ fn ensure_private_directory(path: &Path) -> Result<()> {
         .with_context(|| format!("failed to create `{}`", path.display()))
 }
 
-fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> Result<()> {
+pub(super) fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> Result<()> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -1432,6 +1511,7 @@ fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::trust::*;
     use super::*;
 
     const SAMPLE_REMOTE_CA: &str =
@@ -1476,6 +1556,143 @@ mod tests {
             SAMPLE_LOCAL_CLIENT_KEY,
             Some(&"a".repeat(64)),
         )
+    }
+
+    fn sample_trust() -> PeerTrustV1 {
+        PeerTrustV1 {
+            schema: PEER_TRUST_SCHEMA_V1.to_owned(),
+            trust_source: TrustSource::Tailnet,
+            credentials: vec![CredentialEntry {
+                kind: CredentialType::Tailnet,
+                fingerprint: None,
+                url: None,
+            }],
+            state: TrustState::Active,
+            state_reason: None,
+            exchange_id: "e".repeat(64),
+            issued_leaf_sha256: vec!["f".repeat(64)],
+            tailnet_stable_node_ids: vec!["nStable1".to_owned(), "nStable2".to_owned()],
+            tailnet_user_id: Some(42),
+            tailnet_node_name: Some("phone".to_owned()),
+            via: Some(TrustVia::Companion),
+            committed_at: "2026-01-01T00:00:00Z".to_owned(),
+            attested_at: "2026-01-01T00:00:00Z".to_owned(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn store_sample_paired_with_trust(
+        root: &Path,
+        trust: &PeerTrustV1,
+    ) -> Result<(StoredLanPeerV1, StoredLanPeerPathsV1)> {
+        store_paired_lan_peer_with_trust(
+            root,
+            "192.0.2.8:7337".parse().unwrap(),
+            "ostadix-test-node",
+            "test-node.local",
+            DEFAULT_LAN_NODE_PORT,
+            true,
+            SAMPLE_REMOTE_CA,
+            SAMPLE_LOCAL_CLIENT_CERT,
+            SAMPLE_LOCAL_CLIENT_KEY,
+            Some(&"a".repeat(64)),
+            trust,
+        )
+    }
+
+    #[test]
+    fn sidecar_written_in_staged_directory() {
+        let root = tempfile::tempdir().unwrap();
+        let trust = sample_trust();
+        let (_, paths) = store_sample_paired_with_trust(root.path(), &trust).unwrap();
+        assert_eq!(paths.trust, paths.directory.join("trust.json"));
+        assert!(paths.trust.is_file());
+        assert!(paths.metadata.is_file());
+        assert_eq!(read_peer_trust(&paths).unwrap().unwrap(), trust);
+        let leftovers: Vec<_> = fs::read_dir(root.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert!(
+            !leftovers
+                .iter()
+                .any(|name| name.to_string_lossy().contains("staging")),
+            "staging directory left behind: {leftovers:?}"
+        );
+    }
+
+    #[test]
+    fn plain_store_writes_no_sidecar() {
+        let root = tempfile::tempdir().unwrap();
+        let (_, paths) = store_sample_paired(root.path()).unwrap();
+        assert!(!paths.trust.exists());
+        assert!(read_peer_trust(&paths).unwrap().is_none());
+    }
+
+    #[test]
+    fn replace_keeps_sidecar() {
+        let root = tempfile::tempdir().unwrap();
+        store_sample_paired_with_trust(root.path(), &sample_trust()).unwrap();
+        let mut replacement = sample_trust();
+        replacement.exchange_id = "9".repeat(64);
+        replacement.issued_leaf_sha256 = vec!["8".repeat(64)];
+        let (_, paths) = replace_paired_lan_peer_with_trust(
+            root.path(),
+            "192.0.2.8:7337".parse().unwrap(),
+            "ostadix-test-node",
+            "test-node.local",
+            DEFAULT_LAN_NODE_PORT,
+            true,
+            REPLACEMENT_REMOTE_CA,
+            REPLACEMENT_LOCAL_CLIENT_CERT,
+            REPLACEMENT_LOCAL_CLIENT_KEY,
+            Some(&"a".repeat(64)),
+            &replacement,
+        )
+        .unwrap();
+        assert_eq!(read_peer_trust(&paths).unwrap().unwrap(), replacement);
+        assert_eq!(
+            fs::read(&paths.ca).unwrap(),
+            REPLACEMENT_REMOTE_CA.as_bytes()
+        );
+    }
+
+    #[test]
+    fn plain_replace_drops_sidecar_like_an_older_binary() {
+        let root = tempfile::tempdir().unwrap();
+        store_sample_paired_with_trust(root.path(), &sample_trust()).unwrap();
+        let (_, paths) = replace_paired_lan_peer(
+            root.path(),
+            "192.0.2.8:7337".parse().unwrap(),
+            "ostadix-test-node",
+            "test-node.local",
+            DEFAULT_LAN_NODE_PORT,
+            true,
+            REPLACEMENT_REMOTE_CA,
+            REPLACEMENT_LOCAL_CLIENT_CERT,
+            REPLACEMENT_LOCAL_CLIENT_KEY,
+            Some(&"a".repeat(64)),
+        )
+        .unwrap();
+        assert!(read_peer_trust(&paths).unwrap().is_none());
+    }
+
+    #[test]
+    fn older_reader_ignores_sidecar() {
+        let root = tempfile::tempdir().unwrap();
+        let (metadata, _) = store_sample_paired_with_trust(root.path(), &sample_trust()).unwrap();
+        let (loaded, loaded_paths) =
+            load_stored_lan_peer(root.path(), "ostadix-test-node").unwrap();
+        assert_eq!(loaded, metadata);
+        assert!(loaded_paths.trust.is_file());
+        let listed = list_stored_lan_peers(root.path()).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].0, metadata);
+        // peer.json itself carries no trust fields.
+        let raw: serde_json::Value =
+            serde_json::from_slice(&fs::read(&listed[0].1.metadata).unwrap()).unwrap();
+        assert!(raw.get("schema").is_some());
+        assert!(raw.get("trust_source").is_none());
     }
 
     #[test]
