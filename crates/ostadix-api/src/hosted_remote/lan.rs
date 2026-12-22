@@ -926,6 +926,11 @@ fn write_paired_lan_peer(
             locally_generated_private_client_key,
             remote_node_receipt_public_key,
         )? {
+            if let Some(trust) = trust {
+                // Exact-material match skips staging, but the caller still
+                // expects the trust record to be durable afterwards.
+                super::trust::write_peer_trust(&paths, trust)?;
+            }
             return Ok((existing.clone(), paths));
         }
         if write_mode == PairedPeerWriteMode::Store {
@@ -1616,9 +1621,46 @@ mod tests {
         assert!(
             !leftovers
                 .iter()
-                .any(|name| name.to_string_lossy().contains("staging")),
+                .any(|name| name.to_string_lossy().contains("pairing-stage")),
             "staging directory left behind: {leftovers:?}"
         );
+    }
+
+    #[test]
+    fn idempotent_store_with_trust_writes_sidecar() {
+        let root = tempfile::tempdir().unwrap();
+        let (_, paths) = store_sample_paired(root.path()).unwrap();
+        assert!(!paths.trust.exists());
+        let trust = sample_trust();
+        let (_, paths) = store_sample_paired_with_trust(root.path(), &trust).unwrap();
+        assert_eq!(read_peer_trust(&paths).unwrap().unwrap(), trust);
+        // A later identical-material call with new trust updates the sidecar.
+        let mut updated = sample_trust();
+        updated.exchange_id = "7".repeat(64);
+        let (_, paths) = store_sample_paired_with_trust(root.path(), &updated).unwrap();
+        assert_eq!(read_peer_trust(&paths).unwrap().unwrap(), updated);
+    }
+
+    #[test]
+    fn idempotent_replace_with_trust_writes_sidecar() {
+        let root = tempfile::tempdir().unwrap();
+        store_sample_paired(root.path()).unwrap();
+        let trust = sample_trust();
+        let (_, paths) = replace_paired_lan_peer_with_trust(
+            root.path(),
+            "192.0.2.8:7337".parse().unwrap(),
+            "ostadix-test-node",
+            "test-node.local",
+            DEFAULT_LAN_NODE_PORT,
+            true,
+            SAMPLE_REMOTE_CA,
+            SAMPLE_LOCAL_CLIENT_CERT,
+            SAMPLE_LOCAL_CLIENT_KEY,
+            Some(&"a".repeat(64)),
+            &trust,
+        )
+        .unwrap();
+        assert_eq!(read_peer_trust(&paths).unwrap().unwrap(), trust);
     }
 
     #[test]
