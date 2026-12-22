@@ -5,7 +5,7 @@ language source directly into Wasm instructions.
 
 | Route | Execution model | Current boundary |
 | --- | --- | --- |
-| `--target wasm` | Compile the generated O runtime to `wasm32-wasip1`. | Inline-only plans execute locally; shim-backed plans still need an admitted host provider. |
+| `--target wasm` | Compile the generated O runtime to `wasm32-wasip1`. | Standalone modules require an inline-only plan. The compiler rejects unbound host operations before invoking Cargo. |
 | `--target wasm --wasm-runtime-image IMAGE --wasm-builder-image IMAGE` | Compile the same generated O runtime as a native Linux executable, package it with supplied runtimes, then convert the container to an emulated Linux WASI module. | Opt-in ordinary `.O` input route; requires explicit runtime contents and external build tools. The Python fixture below passes in Wasmtime and Wasmer; other workloads require their own qualification. |
 
 The direct route remains the smaller, non-emulated option. For example:
@@ -14,6 +14,28 @@ The direct route remains the smaller, non-emulated option. For example:
 olangc examples/wasm_hello.O --target wasm -o hello.wasm
 wasmtime run hello.wasm
 ```
+
+Before writing a standalone module or its `--materialize-only` project,
+`olangc` checks the parsed plan. A shim node, effectful request, or Linux
+native leaf triggers a diagnostic naming the first incompatible operation.
+Project routes also require host process creation. Use `--target binary`
+for those routes. For ordinary hosted programs, choose the image route
+below or a browser bundle with an explicit whole-program provider.
+`--shim-dir` supplies adapter files and cannot bind a host provider.
+
+On Unix, standalone and direct browser builds can reuse Cargo intermediates
+under `$XDG_CACHE_HOME/olangc-wasi-v1` or `$HOME/.cache/olangc-wasi-v1`.
+Each invocation keeps its own final target directory. Changes to generated
+runtime sources or the lockfile select a new cache directory. Changes to
+the source, generated main, adapter files, grants, or manifest invalidate
+the program fingerprint. Cargo also checks the selected toolchain and build
+settings. A changed program may still require a full optimization and link
+step. Materialization alone does not populate the cache.
+
+Cached objects can contain embedded program data. Use
+`OSTADIX_WASM_CACHE=off` for a disposable build. If a private cache is
+unavailable the compiler falls back to that mode. Remove the versioned
+cache directory between builds to reclaim its space.
 
 The image route preserves the generated O evaluator, ExecutionPlan handling,
 OValue crossings, and compatibility adapters. Python, Node, Bash, and other

@@ -49,7 +49,7 @@
 //   qualification; payload embedding alone is not hermetic execution.
 //
 // Target B ("wasm"):
-//   Generates the same hosted runtime project for wasm32-wasip1. With
+//   Standalone wasm32-wasip1 requires a local-only execution plan. With
 //   --browser-bundle, it first parses and classifies the execution plan, then
 //   emits a no-clobber browser payload with a strict manifest and local WASI
 //   host. Plans needing shims or effectful requests require an explicitly
@@ -115,6 +115,8 @@ mod browser_guix;
 mod native_runtime;
 #[path = "olangc/runtime_bundle.rs"]
 mod runtime_bundle;
+#[path = "olangc/wasm_cache.rs"]
+mod wasm_cache;
 #[path = "olangc/wasm_container.rs"]
 mod wasm_container;
 
@@ -258,7 +260,8 @@ const GENERATED_RUNTIME_UNUSED_VERSIONED_FEATURE_EDGES: &[(&str, &str, &str)] =
 enum CompileTarget {
     /// Compile to a self-contained native binary on disk (ELF/Mach-O).
     Binary,
-    /// Compile to a WebAssembly (WASI) binary on disk.
+    /// Compile to WebAssembly (WASI). Standalone output requires an inline-only
+    /// plan. Use the image flags or a browser provider for hosted operations.
     Wasm,
     /// Execute the lowered and planned OIR inside the olangc process.
     Script,
@@ -679,6 +682,12 @@ fn run_cli() -> Result<()> {
                     bundle_dir,
                     &cli.backend_grants,
                 );
+            }
+
+            // Raw WASI has neither the browser's provider contract nor the
+            // image route's guest. Check before reading shims or writing files.
+            if cli.target == CompileTarget::Wasm {
+                admit_standalone_wasm(&source)?;
             }
 
             // Resolve output path: default to <input stem> in cwd.
@@ -1103,14 +1112,18 @@ fn compile_or_run_project(cli: &Cli, input_is_dir: bool, source: &str) -> Result
         bail!("--routes-policy requires --route to name a project route or route set");
     }
     match cli.target {
-        CompileTarget::Binary | CompileTarget::Wasm => {
+        // All project routes use spawn_route, including O evaluator routes.
+        CompileTarget::Wasm => bail!(
+            "standalone --target wasm has no admitted host provider for project route processes; use --target binary or an inline-only .O input"
+        ),
+        CompileTarget::Binary => {
             if cli.route.is_some() || policy_override.is_some() {
                 bail!(
                     "--route and --routes-policy select project script/IR/DOT plans; compiled project binaries accept them at runtime"
                 );
             }
 
-            let mut output = match cli.output.clone() {
+            let output = match cli.output.clone() {
                 Some(p) => p,
                 None => {
                     let stem = if input_is_dir {
@@ -1124,9 +1137,6 @@ fn compile_or_run_project(cli: &Cli, input_is_dir: bool, source: &str) -> Result
                     PathBuf::from(stem)
                 }
             };
-            if cli.target == CompileTarget::Wasm {
-                output.set_extension("wasm");
-            }
 
             let shims = read_shims(cli.shim_dir.as_deref())?;
             let build_dir = create_build_dir()?;
@@ -1138,13 +1148,7 @@ fn compile_or_run_project(cli: &Cli, input_is_dir: bool, source: &str) -> Result
                 bundle.routes.len()
             );
 
-            let result = compile_project_to_binary(
-                &bundle,
-                &shims,
-                &build_dir,
-                &output,
-                cli.target == CompileTarget::Wasm,
-            );
+            let result = compile_project_to_binary(&bundle, &shims, &build_dir, &output);
 
             if !cli.keep_build_dir {
                 let _ = fs::remove_dir_all(&build_dir);
@@ -1303,35 +1307,26 @@ fn compile_project_to_binary(
     shims: &[(String, Vec<u8>)],
     build_dir: &Path,
     output: &Path,
-    is_wasm: bool,
 ) -> Result<()> {
     let bin_name = derive_bin_name(output);
     write_project_cargo_project(bundle, shims, build_dir, &bin_name)?;
 
-    let mut cargo_args = vec!["build", "--release", "--locked"];
-    if is_wasm {
-        cargo_args.push("--target");
-        cargo_args.push("wasm32-wasip1");
-        eprintln!("olangc: running cargo build --release --locked --target wasm32-wasip1 ...");
-    } else {
-        eprintln!("olangc: running cargo build --release --locked ...");
-    }
-
+    eprintln!("olangc: running cargo build --release --locked ...");
     let status = generated_cargo_command(build_dir)?
-        .args(&cargo_args)
+        .args(["build", "--release", "--locked"])
         .status()
         .context("failed to spawn cargo — is Rust/Cargo installed?")?;
     if !status.success() {
         bail!("cargo build --release failed (see output above)");
     }
 
-    let built = built_binary_path(build_dir, &bin_name, is_wasm);
+    let built = built_binary_path(build_dir, &bin_name, false);
     let dest = canonicalize_output(output)?;
     fs::copy(&built, &dest)
         .with_context(|| format!("failed to copy {} → {}", built.display(), dest.display()))?;
 
     #[cfg(unix)]
-    if !is_wasm {
+    {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))?;
     }
@@ -1683,17 +1678,16 @@ fn compile_to_binary(
     let is_wasm = matches!(target, BinaryTarget::Wasm);
 
     // ── Build ────────────────────────────────────────────────────────────────
-    let mut cargo_args = vec!["build", "--release", "--locked"];
+    let mut cargo = generated_cargo_command(build_dir)?;
     if is_wasm {
-        cargo_args.push("--target");
-        cargo_args.push("wasm32-wasip1");
-        eprintln!("olangc: running cargo build --release --locked --target wasm32-wasip1 ...");
+        wasm_cache::configure(&mut cargo, build_dir, &bin_name)?;
+        eprintln!("olangc: building --release --locked --target wasm32-wasip1 ...");
     } else {
+        cargo.args(["build", "--release", "--locked"]);
         eprintln!("olangc: running cargo build --release --locked ...");
     }
 
-    let status = generated_cargo_command(build_dir)?
-        .args(&cargo_args)
+    let status = cargo
         .status()
         .context("failed to spawn cargo — is Rust/Cargo installed?")?;
 
@@ -1805,12 +1799,12 @@ fn inspect_browser_compatibility(source: &str) -> Result<(BrowserCompatibilityAs
     let mut parser = Parser::new(&src, &registered);
     let nodes = parser
         .parse()
-        .context("failed to parse .O source for browser compatibility")?;
+        .context("failed to parse .O source for WASI compatibility")?;
     let program = OIrProgram::lower(&nodes);
     let plan = program.plan();
     plan.validate(program.nodes.len())
         .map_err(anyhow::Error::msg)
-        .context("failed to validate .O execution plan for browser compatibility")?;
+        .context("failed to validate .O execution plan for WASI compatibility")?;
 
     let mut blockers = Vec::new();
     for node in &plan.nodes {
@@ -1880,6 +1874,17 @@ fn inspect_browser_compatibility(source: &str) -> Result<(BrowserCompatibilityAs
         },
         plan.to_text(),
     ))
+}
+
+fn admit_standalone_wasm(source: &str) -> Result<()> {
+    let (assessment, _) = inspect_browser_compatibility(source)?;
+    if let Some(blocker) = assessment.blockers.first() {
+        bail!(
+            "standalone --target wasm requires an inline-only plan: {} needs an admitted host provider. Use --wasm-runtime-image with --wasm-builder-image, or --browser-bundle with a whole-program provider",
+            blocker.diagnostic
+        );
+    }
+    Ok(())
 }
 
 fn compile_browser_bundle(
@@ -4305,9 +4310,10 @@ fn generated_cargo_command(build_dir: &Path) -> Result<Command> {
         .current_dir(build_dir)
         // A caller-level target directory would put the artifact somewhere
         // `built_binary_path` cannot safely identify and can also make
-        // independent AOT builds collide. Keep every generated build inside
-        // its disposable project, then copy only the verified result out.
+        // independent AOT builds collide. Keep final artifacts private even
+        // when sharing Cargo intermediates for an admitted WASI build.
         .env("CARGO_TARGET_DIR", build_dir.join("target"))
+        .env("CARGO_BUILD_BUILD_DIR", build_dir.join("target"))
         .env("RUSTUP_TOOLCHAIN", channel)
         // Incremental state is tied to one disposable generated project and
         // cannot help a later AOT build. Disabling it also makes rustc output
@@ -4529,6 +4535,24 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("--output cannot be combined"));
+    }
+
+    #[test]
+    fn standalone_wasm_checks_all_plan_nodes_before_building() {
+        admit_standalone_wasm("#!/usr/bin/env O\nO^(text^(ok)_text)_O").unwrap();
+        for source in [
+            "python^(print(1))_python",
+            "O^(text^(ok)_text\npython^(print(2))_python)_O",
+        ] {
+            let error = admit_standalone_wasm(source).unwrap_err().to_string();
+            assert!(error.contains("shim-backend backend=python"), "{error}");
+            assert!(error.contains("admitted host provider"));
+        }
+        let error = admit_standalone_wasm("instantiate(nix_expr^(pkgs.hello)_nix_expr)")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("effectful-request"));
+        assert!(admit_standalone_wasm("python^(unfinished").is_err());
     }
 
     #[test]

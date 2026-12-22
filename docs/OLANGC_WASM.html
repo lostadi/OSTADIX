@@ -12,7 +12,7 @@ language source directly into Wasm instructions.</p>
 <tbody><tr>
 <td><code>--target wasm</code></td>
 <td>Compile the generated O runtime to <code>wasm32-wasip1</code>.</td>
-<td>Inline-only plans execute locally; shim-backed plans still need an admitted host provider.</td>
+<td>Standalone modules require an inline-only plan. The compiler rejects unbound host operations before invoking Cargo.</td>
 </tr>
 <tr>
 <td><code>--target wasm --wasm-runtime-image IMAGE --wasm-builder-image IMAGE</code></td>
@@ -24,6 +24,25 @@ language source directly into Wasm instructions.</p>
 <pre><code class="language-sh">olangc examples/wasm_hello.O --target wasm -o hello.wasm
 wasmtime run hello.wasm
 </code></pre>
+<p>Before writing a standalone module or its <code>--materialize-only</code> project,
+<code>olangc</code> checks the parsed plan. A shim node, effectful request, or Linux
+native leaf triggers a diagnostic naming the first incompatible operation.
+Project routes also require host process creation. Use <code>--target binary</code>
+for those routes. For ordinary hosted programs, choose the image route
+below or a browser bundle with an explicit whole-program provider.
+<code>--shim-dir</code> supplies adapter files and cannot bind a host provider.</p>
+<p>On Unix, standalone and direct browser builds can reuse Cargo intermediates
+under <code>$XDG_CACHE_HOME/olangc-wasi-v1</code> or <code>$HOME/.cache/olangc-wasi-v1</code>.
+Each invocation keeps its own final target directory. Changes to generated
+runtime sources or the lockfile select a new cache directory. Changes to
+the source, generated main, adapter files, grants, or manifest invalidate
+the program fingerprint. Cargo also checks the selected toolchain and build
+settings. A changed program may still require a full optimization and link
+step. Materialization alone does not populate the cache.</p>
+<p>Cached objects can contain embedded program data. Use
+<code>OSTADIX_WASM_CACHE=off</code> for a disposable build. If a private cache is
+unavailable the compiler falls back to that mode. Remove the versioned
+cache directory between builds to reclaim its space.</p>
 <p>The image route preserves the generated O evaluator, ExecutionPlan handling,
 OValue crossings, and compatibility adapters. Python, Node, Bash, and other
 commands execute inside the supplied Linux environment, not as browser host
