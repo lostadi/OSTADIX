@@ -8,7 +8,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
@@ -52,7 +52,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 }
 
 /// Format as `YYYY-MM-DDTHH:MM:SSZ`, truncated to whole seconds.
-fn format_rfc3339_utc(time: SystemTime) -> Result<String> {
+pub fn format_rfc3339_utc(time: SystemTime) -> Result<String> {
     let seconds = time
         .duration_since(UNIX_EPOCH)
         .context("allowlist epoch precedes the Unix epoch")?
@@ -332,6 +332,7 @@ pub enum LeafDecision {
 
 #[derive(Debug, Clone)]
 pub struct LeafAllowlist {
+    peers_root: PathBuf,
     epoch: SystemTime,
     leaves: HashSet<String>,
     lan_open_leaf: Option<String>,
@@ -366,6 +367,7 @@ impl LeafAllowlist {
             }
         }
         Ok(Self {
+            peers_root: peers_root.to_path_buf(),
             epoch,
             leaves,
             lan_open_leaf: lan_open_leaf_sha256.map(|leaf| leaf.to_ascii_lowercase()),
@@ -374,6 +376,18 @@ impl LeafAllowlist {
 
     pub fn epoch(&self) -> SystemTime {
         self.epoch
+    }
+
+    /// The peers directory this list was loaded from.
+    pub fn peers_root(&self) -> &Path {
+        &self.peers_root
+    }
+
+    /// Load again from the same peers directory, keeping the epoch and the
+    /// LAN-open leaf. Used after a commit, on `SIGHUP`, and when a presented
+    /// leaf misses (a pair made by a separate `o node pair` process).
+    pub fn reload(&self) -> Result<Self> {
+        Self::load(&self.peers_root, self.epoch, self.lan_open_leaf.clone())
     }
 
     pub fn decide(&self, leaf_der: &[u8], now: SystemTime) -> LeafDecision {

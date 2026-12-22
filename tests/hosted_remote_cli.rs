@@ -1275,3 +1275,190 @@ fn wait_for_operation_statuses(
         thread::sleep(Duration::from_millis(25));
     }
 }
+
+/// One side of a two-process passcode pairing, with its own XDG roots and
+/// host name so the two nodes have separate identities on one machine.
+struct PairSide {
+    name: &'static str,
+    config: std::path::PathBuf,
+    state: std::path::PathBuf,
+    home: std::path::PathBuf,
+}
+
+impl PairSide {
+    fn new(root: &Path, name: &'static str) -> Self {
+        let side = Self {
+            name,
+            config: root.join(name).join("config"),
+            state: root.join(name).join("state"),
+            home: root.join(name).join("home"),
+        };
+        for directory in [&side.config, &side.state, &side.home] {
+            fs::create_dir_all(directory).unwrap();
+        }
+        side
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_o-node"));
+        command
+            .env("XDG_CONFIG_HOME", &self.config)
+            .env("XDG_STATE_HOME", &self.state)
+            .env("HOME", &self.home)
+            .env("HOSTNAME", self.name);
+        command
+    }
+
+    fn peer_directory(&self, peer_node_id: &str) -> std::path::PathBuf {
+        self.config.join("ostadix").join("peers").join(peer_node_id)
+    }
+}
+
+#[test]
+fn passcode_pair_writes_matching_trust_sidecars() {
+    let root = tempfile::tempdir().unwrap();
+    let offer_side = PairSide::new(root.path(), "pair-offer");
+    let join_side = PairSide::new(root.path(), "pair-join");
+
+    // Provision both identities first so key generation is outside the
+    // timed exchange; `profile` prints the node ID.
+    let mut node_ids = Vec::new();
+    for side in [&offer_side, &join_side] {
+        // The first run also prints PKI provisioning progress on stdout.
+        let provision = side.command().arg("profile").output().unwrap();
+        assert!(
+            provision.status.success(),
+            "{} provision failed: {}",
+            side.name,
+            String::from_utf8_lossy(&provision.stderr)
+        );
+        let output = side.command().arg("profile").output().unwrap();
+        assert!(
+            output.status.success(),
+            "{} profile failed: {}",
+            side.name,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let profile: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let node_id = profile["node_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("profile has no node_id: {profile}"))
+            .to_owned();
+        node_ids.push(node_id);
+    }
+    let (offer_id, join_id) = (node_ids[0].clone(), node_ids[1].clone());
+    assert_ne!(offer_id, join_id);
+
+    let mut offer_child = offer_side
+        .command()
+        .args([
+            "pair",
+            "--bind",
+            "127.0.0.1:0",
+            "--offer-timeout-seconds",
+            "120",
+            "--io-timeout-seconds",
+            "60",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let offer_stdout = offer_child.stdout.take().unwrap();
+    let offer_stderr = offer_child.stderr.take().unwrap();
+    let mut offer = ServerGuard::new(offer_child);
+    let mut lines = BufReader::new(offer_stdout).lines();
+    let (mut passcode, mut port) = (None, None);
+    while passcode.is_none() || port.is_none() {
+        let line = lines
+            .next()
+            .expect("pair offer exited before printing its passcode and port")
+            .unwrap();
+        if let Some(value) = line.strip_prefix("Passcode: ") {
+            passcode = Some(value.trim().to_owned());
+        } else if let Some(rest) = line.split("<this-node-ip>:").nth(1) {
+            port = Some(
+                rest.trim_end_matches(|c: char| !c.is_ascii_digit())
+                    .parse::<u16>()
+                    .unwrap(),
+            );
+        }
+    }
+    let (passcode, port) = (passcode.unwrap(), port.unwrap());
+
+    let mut join = join_side
+        .command()
+        .args(["pair", &offer_id, "--passcode-stdin", "--address"])
+        .arg(format!("127.0.0.1:{port}"))
+        .args(["--io-timeout-seconds", "60"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    join.stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{passcode}\n").as_bytes())
+        .unwrap();
+    let joined = join.wait_with_output().unwrap();
+    let offered = offer
+        .wait_for_exit(Duration::from_secs(120))
+        .unwrap()
+        .expect("pair offer did not exit");
+    let mut offer_rest = String::new();
+    for line in lines {
+        offer_rest.push_str(&line.unwrap());
+        offer_rest.push('\n');
+    }
+    let mut offer_errors = String::new();
+    std::io::Read::read_to_string(&mut BufReader::new(offer_stderr), &mut offer_errors).unwrap();
+    assert!(
+        joined.status.success() && offered.success(),
+        "join: {}\n{}\noffer: {offer_rest}\n{offer_errors}",
+        String::from_utf8_lossy(&joined.stdout),
+        String::from_utf8_lossy(&joined.stderr)
+    );
+    assert!(
+        offer_rest.contains(&format!("Paired with {join_id}.")),
+        "{offer_rest}"
+    );
+    assert!(
+        String::from_utf8_lossy(&joined.stdout).contains(&format!("Paired with {offer_id}.")),
+        "{}",
+        String::from_utf8_lossy(&joined.stdout)
+    );
+
+    // Each side's sidecar names the leaf it issued, which is the client
+    // certificate the other side stored for connecting to it.
+    let mut exchange_ids = Vec::new();
+    for (side, peer_side, peer_id, own_id) in [
+        (&offer_side, &join_side, &join_id, &offer_id),
+        (&join_side, &offer_side, &offer_id, &join_id),
+    ] {
+        let trust_path = side.peer_directory(peer_id).join("trust.json");
+        let trust: serde_json::Value = serde_json::from_slice(
+            &fs::read(&trust_path)
+                .unwrap_or_else(|error| panic!("{}: {error}", trust_path.display())),
+        )
+        .unwrap();
+        assert_eq!(trust["schema"], "ostadix.lan-peer-trust/v1", "{trust}");
+        assert_eq!(trust["trust_source"], "passcode", "{trust}");
+        assert_eq!(
+            trust["credentials"],
+            serde_json::json!([{"type": "passcode"}]),
+            "{trust}"
+        );
+        assert_eq!(trust["state"], "active", "{trust}");
+        let leaves = trust["issued_leaf_sha256"].as_array().unwrap();
+        assert_eq!(leaves.len(), 1, "{trust}");
+        let held_by_peer = o_lang::hosted_remote::certificate_leaf_sha256(
+            peer_side.peer_directory(own_id).join("client-cert.pem"),
+        )
+        .unwrap();
+        assert_eq!(leaves[0], held_by_peer.as_str(), "{}", side.name);
+        exchange_ids.push(trust["exchange_id"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(exchange_ids[0], exchange_ids[1]);
+    assert_eq!(exchange_ids[0].len(), 64);
+}

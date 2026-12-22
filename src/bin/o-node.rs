@@ -13,9 +13,9 @@ use std::process::Command as ProcessCommand;
 use std::process::{Child, Stdio};
 #[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -47,20 +47,21 @@ use o_lang::hosted_remote::v2::{
 };
 use o_lang::hosted_remote::{
     accept_mutual_tls, accept_pairing_once, build_client_config, build_server_config,
-    connect_mutual_tls, default_ca_path, default_node_cert_path, default_node_key_path,
-    discover_lan_nodes, ensure_allowlist_epoch, generate_pairing_passcode, hosted_config_dir,
-    join_pairing_once, lan_open_config_dir, lan_open_v2_state_dir, lan_peers_config_dir,
-    load_stored_lan_peer, read_fabric_node_signing_key_v1, read_fabric_public_key_v1,
-    replace_paired_lan_peer, serve_node_with_execution_fabric_v1_and_listener_ready,
-    serve_node_with_listener_ready, spawn_lan_bootstrap_server, spawn_lan_discovery_responder,
-    store_paired_lan_peer, ClientTlsIdentity, FabricAttemptProviderConfigV1,
+    certificate_leaf_sha256, connect_mutual_tls, default_ca_path, default_node_cert_path,
+    default_node_key_path, discover_lan_nodes, ensure_allowlist_epoch, format_rfc3339_utc,
+    generate_pairing_passcode, hosted_config_dir, join_pairing_once, lan_open_config_dir,
+    lan_open_v2_state_dir, lan_peers_config_dir, load_stored_lan_peer,
+    read_fabric_node_signing_key_v1, read_fabric_public_key_v1, replace_paired_lan_peer_with_trust,
+    serve_node_with_execution_fabric_v1_and_listener_ready, serve_node_with_listener_ready,
+    spawn_lan_bootstrap_server, spawn_lan_discovery_responder, store_paired_lan_peer_with_trust,
+    ClientTlsIdentity, CredentialEntry, CredentialType, FabricAttemptProviderConfigV1,
     FabricAttemptProviderV1, HostedNodeRuntime, HostedNodeServerConfig,
     HostedNodeWithFabricServerConfigV1, LanBootstrapBundleV1, LanNodeAdvertisementV1,
-    NodeDoctorCheckV1, PairingLocalIdentityV1, PairingPublicIdentityV1, PairingResultV1,
-    ServerTlsIdentity, StoredLanPeerPathsV1, ALLOWLIST_EPOCH_FILE, DEFAULT_LAN_BOOTSTRAP_PORT,
-    DEFAULT_LAN_DISCOVERY_PORT, DEFAULT_LAN_NODE_PORT, DEFAULT_LAN_PAIRING_PORT,
-    DEFAULT_MAX_CONNECTIONS, DEFAULT_NODE_BIND, DEFAULT_NODE_ID, LAN_BOOTSTRAP_SCHEMA_V1,
-    LAN_SECURITY_MODE,
+    LeafAllowlist, NodeDoctorCheckV1, PairingLocalIdentityV1, PairingPublicIdentityV1,
+    PairingResultV1, PeerTrustV1, ServerTlsIdentity, StoredLanPeerPathsV1, TrustSource, TrustState,
+    DEFAULT_LAN_BOOTSTRAP_PORT, DEFAULT_LAN_DISCOVERY_PORT, DEFAULT_LAN_NODE_PORT,
+    DEFAULT_LAN_PAIRING_PORT, DEFAULT_MAX_CONNECTIONS, DEFAULT_NODE_BIND, DEFAULT_NODE_ID,
+    LAN_BOOTSTRAP_SCHEMA_V1, LAN_SECURITY_MODE, PEER_TRUST_SCHEMA_V1,
 };
 use o_lang::placement::{GenerationV1, StateQuotaLimitsV2};
 use o_lang::runtime_exec::validate_native_runtime_binary;
@@ -442,7 +443,8 @@ struct LanOpenNodeMaterial {
     pairing_ca: PathBuf,
     pairing_ca_key: PathBuf,
     client_ca_bundle: PathBuf,
-    allowlist_epoch: PathBuf,
+    /// Leaves issued before this time are admitted until they expire.
+    allowlist_epoch: SystemTime,
 }
 
 struct LanServicesAfterBind {
@@ -577,8 +579,7 @@ fn ensure_lan_open_material_with_pki_key_algorithm(
     refresh_client_ca_bundle(&pairing_ca, &pki_dir.join("ca.pem"), &client_ca_bundle)?;
     // The epoch separates leaves issued before the allowlist existed (admitted
     // until they expire) from later ones, which a peer record must hold.
-    ensure_allowlist_epoch(&pki_dir, &lan_peers_config_dir())?;
-    let allowlist_epoch = pki_dir.join(ALLOWLIST_EPOCH_FILE);
+    let allowlist_epoch = ensure_allowlist_epoch(&pki_dir, &lan_peers_config_dir())?;
 
     let state_dir = lan_open_v2_state_dir();
     let node_signing_key = state_dir.join("node-signing-key.v2");
@@ -988,16 +989,30 @@ fn offer_pairing(material: &LanOpenNodeMaterial, args: &PairArgs) -> Result<()> 
         bail!("pairing offer expired as the one-use connection was accepted");
     }
     let io_timeout = Duration::from_secs(args.io_timeout_seconds).min(remaining);
+    // The leaf this node issues to the peer; its hash goes in the sidecar.
+    let mut issued_to_peer = None;
     let outcome = accept_pairing_once(
         stream,
         passcode.as_str(),
         &material.node_id,
         io_timeout,
         |peer| prepare_pairing_local_identity(material, &peer.node_id, args.service_port),
-        |peer| sign_pairing_client_csr(material, peer),
+        |peer| {
+            let pem = sign_pairing_client_csr(material, peer)?;
+            issued_to_peer = Some(pem.clone());
+            Ok(pem)
+        },
     );
     let result = outcome.context("pairing attempt failed; the one-use offer was consumed")?;
-    verify_and_store_pairing(material, source.ip(), &result, args.replace)?;
+    let issued_to_peer =
+        issued_to_peer.context("pairing finished without issuing the peer's client certificate")?;
+    verify_and_store_pairing(
+        material,
+        source.ip(),
+        &result,
+        &issued_to_peer,
+        args.replace,
+    )?;
     if let Err(error) = remember_preferred_pair(&result.peer.node_id) {
         eprintln!(
             "o-node: pairing succeeded, but the preferred-node marker could not be updated: {error:#}"
@@ -1035,16 +1050,30 @@ fn join_pairing(material: &LanOpenNodeMaterial, peer_node_id: &str, args: &PairA
     };
 
     let local = prepare_pairing_local_identity(material, peer_node_id, args.service_port)?;
+    // The leaf this node issues to the peer; its hash goes in the sidecar.
+    let mut issued_to_peer = None;
     let outcome = join_pairing_once(
         stream,
         passcode.as_str(),
         peer_node_id,
         timeout,
         local,
-        |peer| sign_pairing_client_csr(material, peer),
+        |peer| {
+            let pem = sign_pairing_client_csr(material, peer)?;
+            issued_to_peer = Some(pem.clone());
+            Ok(pem)
+        },
     );
     let result = outcome.context("pairing authentication failed")?;
-    verify_and_store_pairing(material, address.ip(), &result, args.replace)?;
+    let issued_to_peer =
+        issued_to_peer.context("pairing finished without issuing the peer's client certificate")?;
+    verify_and_store_pairing(
+        material,
+        address.ip(),
+        &result,
+        &issued_to_peer,
+        args.replace,
+    )?;
     if let Err(error) = remember_preferred_pair(&result.peer.node_id) {
         eprintln!(
             "o-node: pairing succeeded, but the preferred-node marker could not be updated: {error:#}"
@@ -1261,10 +1290,15 @@ fn verify_and_store_pairing(
     material: &LanOpenNodeMaterial,
     peer_ip: std::net::IpAddr,
     result: &PairingResultV1,
+    issued_to_peer_cert_pem: &str,
     replace: bool,
 ) -> Result<()> {
     result.peer.validate()?;
     let temporary = create_private_temp_dir(&material.pki_dir)?;
+    fs::write(
+        temporary.path().join("issued-to-peer.pem"),
+        issued_to_peer_cert_pem.as_bytes(),
+    )?;
     fs::write(
         temporary.path().join("server-ca.pem"),
         result.peer.server_ca_pem.as_bytes(),
@@ -1314,6 +1348,10 @@ fn verify_and_store_pairing(
         server_name: result.peer.server_name.clone(),
     })
     .context("paired TLS identity is unusable")?;
+    let trust = passcode_peer_trust(
+        &certificate_leaf_sha256(temporary.path().join("issued-to-peer.pem"))?,
+        &certificate_leaf_sha256(temporary.path().join("client-cert.pem"))?,
+    )?;
 
     let service_address = SocketAddr::new(peer_ip, result.peer.service_port);
     let peers_root = lan_peers_config_dir();
@@ -1337,7 +1375,7 @@ fn verify_and_store_pairing(
         false
     };
     if replace_existing {
-        replace_paired_lan_peer(
+        replace_paired_lan_peer_with_trust(
             &peers_root,
             service_address,
             &result.peer.node_id,
@@ -1348,9 +1386,10 @@ fn verify_and_store_pairing(
             &result.local_issued_client_cert_pem,
             result.local_private_client_key_pem(),
             Some(&result.peer.node_receipt_public_key),
+            &trust,
         )?;
     } else {
-        store_paired_lan_peer(
+        store_paired_lan_peer_with_trust(
             &peers_root,
             service_address,
             &result.peer.node_id,
@@ -1361,9 +1400,51 @@ fn verify_and_store_pairing(
             &result.local_issued_client_cert_pem,
             result.local_private_client_key_pem(),
             Some(&result.peer.node_receipt_public_key),
+            &trust,
         )?;
     }
     Ok(())
+}
+
+/// The `trust.json` record for a passcode pair. `issued_leaf_sha256` is the
+/// leaf this node issued to the peer, the one the peer presents here.
+///
+/// The passcode exchange has no transcript hash, so `exchange_id` is derived
+/// from the two leaves it issued, in sorted order. Both nodes compute the same
+/// value without another round trip.
+fn passcode_peer_trust(
+    issued_to_peer_sha256: &str,
+    issued_to_us_sha256: &str,
+) -> Result<PeerTrustV1> {
+    let (first, second) = if issued_to_peer_sha256 <= issued_to_us_sha256 {
+        (issued_to_peer_sha256, issued_to_us_sha256)
+    } else {
+        (issued_to_us_sha256, issued_to_peer_sha256)
+    };
+    let mut digest = Sha256::new();
+    digest.update(b"OSTADIX/PASSCODE-PAIRING/EXCHANGE/V1\0");
+    digest.update(first.as_bytes());
+    digest.update(second.as_bytes());
+    let now = format_rfc3339_utc(SystemTime::now())?;
+    Ok(PeerTrustV1 {
+        schema: PEER_TRUST_SCHEMA_V1.to_owned(),
+        trust_source: TrustSource::Passcode,
+        credentials: vec![CredentialEntry {
+            kind: CredentialType::Passcode,
+            fingerprint: None,
+            url: None,
+        }],
+        state: TrustState::Active,
+        state_reason: None,
+        exchange_id: hex::encode(digest.finalize()),
+        issued_leaf_sha256: vec![issued_to_peer_sha256.to_owned()],
+        tailnet_stable_node_ids: Vec::new(),
+        tailnet_user_id: None,
+        tailnet_node_name: None,
+        via: None,
+        committed_at: now.clone(),
+        attested_at: now,
+    })
 }
 
 fn remember_preferred_pair(node_id: &str) -> Result<()> {
@@ -2500,7 +2581,7 @@ fn doctor(mut args: DoctorArgs) -> Result<()> {
     let (shim_dir, _shim_guard) = resolve_shim_dir(args.runtime.shim_dir.clone())?;
     let runtime = runtime_from_args(args.runtime, shim_dir)?;
     let mut doctor = runtime.doctor()?;
-    let identity = tls_identity(args.tls);
+    let identity = tls_identity(args.tls, None);
     let tls_check = match build_server_config(&identity) {
         Ok(_) => NodeDoctorCheckV1 {
             name: "tls-1.3-mutual-auth-config".to_string(),
@@ -2646,6 +2727,8 @@ fn serve(mut args: ServeArgs) -> Result<()> {
     )?;
     let automatic_mode = !args.manual;
     let legacy_lan_open = automatic_mode && args.lan_open;
+    // An operator-chosen client CA keeps today's behavior: no allowlist.
+    let explicit_client_ca = args.tls.client_ca.is_some();
     let automatic = if automatic_mode {
         let material = ensure_lan_open_material()?;
         args.runtime.node_id.get_or_insert(material.node_id.clone());
@@ -2676,6 +2759,13 @@ fn serve(mut args: ServeArgs) -> Result<()> {
         args.bind
             .get_or_insert_with(|| DEFAULT_NODE_BIND.to_owned());
         None
+    };
+
+    let allowlist = match &automatic {
+        Some(material) if !explicit_client_ca => {
+            Some(load_serve_allowlist(material, legacy_lan_open)?)
+        }
+        _ => None,
     };
 
     let mesh_state_dir = resolve_mesh_state_dir(
@@ -2843,7 +2933,7 @@ fn serve(mut args: ServeArgs) -> Result<()> {
             v1_runtime,
             v2_runtime,
             mesh_runtime,
-            tls_identity: tls_identity(args.tls),
+            tls_identity: tls_identity(args.tls, allowlist),
         };
         if let Some(fabric_provider) = fabric_provider {
             return serve_owned_node_dual_with_execution_fabric_v1_until_shutdown_with_listener_ready(
@@ -2887,7 +2977,7 @@ fn serve(mut args: ServeArgs) -> Result<()> {
     let config = HostedNodeServerConfig {
         bind_address,
         runtime: v1_runtime,
-        tls_identity: tls_identity(args.tls),
+        tls_identity: tls_identity(args.tls, allowlist),
     };
     let ready_node_id = config.runtime.node_id.clone();
     let ready_maximum_connections = config.runtime.max_concurrent_connections;
@@ -3102,12 +3192,53 @@ fn resolve_runtime_binary(explicit: Option<PathBuf>) -> Result<PathBuf> {
     )
 }
 
-fn tls_identity(args: ServerTlsArgs) -> ServerTlsIdentity {
+fn tls_identity(
+    args: ServerTlsArgs,
+    allowlist: Option<Arc<RwLock<LeafAllowlist>>>,
+) -> ServerTlsIdentity {
     ServerTlsIdentity {
         client_ca_path: args.client_ca.unwrap_or_else(default_ca_path),
         cert_path: args.cert.unwrap_or_else(default_node_cert_path),
         key_path: args.key.unwrap_or_else(default_node_key_path),
+        allowlist,
     }
+}
+
+/// The leaf allowlist `serve` enforces with automatic LAN material. In legacy
+/// LAN-open mode the shared client leaf from the bootstrap bundle is admitted
+/// too: it can share a second with the epoch on a fresh node.
+fn load_serve_allowlist(
+    material: &LanOpenNodeMaterial,
+    legacy_lan_open: bool,
+) -> Result<Arc<RwLock<LeafAllowlist>>> {
+    let lan_open_leaf = if legacy_lan_open {
+        Some(certificate_leaf_sha256(
+            material.pki_dir.join("client-cert.pem"),
+        )?)
+    } else {
+        None
+    };
+    let allowlist = LeafAllowlist::load(
+        &lan_peers_config_dir(),
+        material.allowlist_epoch,
+        lan_open_leaf,
+    )?;
+    Ok(Arc::new(RwLock::new(allowlist)))
+}
+
+/// Swap in a fresh load of the allowlist. A failed load keeps the old list.
+// Task 11 wires SIGHUP and the worker's in-process commits to this; until
+// then the verifier's reload-on-miss covers pairs made by `o node pair`.
+#[allow(dead_code)]
+fn reload_allowlist(allowlist: &RwLock<LeafAllowlist>) -> Result<()> {
+    let fresh = allowlist
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .reload()?;
+    *allowlist
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = fresh;
+    Ok(())
 }
 
 fn certificate_san(server_name: &str) -> Result<String> {
@@ -3303,6 +3434,7 @@ fn verify_generated_pki_with_timeout(
         client_ca_path: directory.join("ca.pem"),
         cert_path: directory.join("node-cert.pem"),
         key_path: directory.join("node-key.pem"),
+        allowlist: None,
     };
     let client_identity = ClientTlsIdentity {
         ca_path: directory.join("ca.pem"),

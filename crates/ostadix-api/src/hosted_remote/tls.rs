@@ -6,18 +6,23 @@ use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    mpsc, Arc,
+    mpsc, Arc, Mutex, PoisonError, RwLock,
 };
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use rustls::client::danger::HandshakeSignatureValid;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
 use rustls::server::WebPkiClientVerifier;
 use rustls::{
-    ClientConfig, ClientConnection, RootCertStore, ServerConfig, ServerConnection, StreamOwned,
+    ClientConfig, ClientConnection, DigitallySignedStruct, DistinguishedName, RootCertStore,
+    ServerConfig, ServerConnection, SignatureScheme, StreamOwned,
 };
 use sha2::{Digest, Sha256};
+
+use super::allowlist::{format_rfc3339_utc, LeafAllowlist, LeafDecision};
 
 pub const HOSTED_TLS_ALPN_V1: &[u8] = b"ostadix-hosted/1";
 pub const HOSTED_TLS_ALPN_V2: &[u8] = b"ostadix-hosted/2";
@@ -35,11 +40,194 @@ pub struct ClientTlsIdentity {
     pub server_name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ServerTlsIdentity {
     pub client_ca_path: PathBuf,
     pub cert_path: PathBuf,
     pub key_path: PathBuf,
+    /// When set, a client leaf that chains to `client_ca_path` must also be
+    /// admitted by this allowlist. `None` is the behavior before the
+    /// allowlist existed, used by explicit `--client-ca` configurations.
+    pub allowlist: Option<Arc<RwLock<LeafAllowlist>>>,
+}
+
+/// Two identities are equal when their paths are equal and they share the
+/// same allowlist instance (`Arc::ptr_eq`), or both have none. The list's
+/// contents change on reload, so comparing them would not be stable.
+impl PartialEq for ServerTlsIdentity {
+    fn eq(&self, other: &Self) -> bool {
+        self.client_ca_path == other.client_ca_path
+            && self.cert_path == other.cert_path
+            && self.key_path == other.key_path
+            && match (&self.allowlist, &other.allowlist) {
+                (None, None) => true,
+                (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+                _ => false,
+            }
+    }
+}
+
+impl Eq for ServerTlsIdentity {}
+/// Minimum time between allowlist reloads triggered by a refused leaf, so
+/// repeated refusals cannot turn into a directory scan per handshake.
+pub const ALLOWLIST_RELOAD_MIN_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Wraps the CA-chain verifier and then requires the presented leaf to be
+/// admitted by the [`LeafAllowlist`]. Every chain, signature and scheme
+/// decision is the inner verifier's; this only narrows which CA-signed leaves
+/// are accepted.
+#[derive(Debug)]
+pub struct AllowlistClientVerifier {
+    inner: Arc<dyn ClientCertVerifier>,
+    allowlist: Arc<RwLock<LeafAllowlist>>,
+    reload_min_interval: Duration,
+    last_reload: Mutex<Option<Instant>>,
+}
+
+impl AllowlistClientVerifier {
+    pub fn new(inner: Arc<dyn ClientCertVerifier>, allowlist: Arc<RwLock<LeafAllowlist>>) -> Self {
+        Self::with_reload_interval(inner, allowlist, ALLOWLIST_RELOAD_MIN_INTERVAL)
+    }
+
+    pub fn with_reload_interval(
+        inner: Arc<dyn ClientCertVerifier>,
+        allowlist: Arc<RwLock<LeafAllowlist>>,
+        reload_min_interval: Duration,
+    ) -> Self {
+        Self {
+            inner,
+            allowlist,
+            reload_min_interval,
+            last_reload: Mutex::new(None),
+        }
+    }
+
+    fn decide(&self, leaf_der: &[u8], now: SystemTime) -> LeafDecision {
+        let decision = self
+            .allowlist
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .decide(leaf_der, now);
+        if !matches!(decision, LeafDecision::Refused { .. }) {
+            return decision;
+        }
+        // A peer paired by a separate `o node pair` process is on disk but not
+        // in memory yet. Reload once (throttled) and decide again.
+        match self.reload_if_due() {
+            Some(fresh) => fresh.decide(leaf_der, now),
+            // Throttled or failed. A concurrent handshake may have swapped in
+            // a fresh list while this one waited, so decide against the
+            // shared list again; that costs no disk scan.
+            None => self
+                .allowlist
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .decide(leaf_der, now),
+        }
+    }
+
+    /// Reload from disk unless a reload ran within the minimum interval.
+    /// Returns the fresh list, which is also swapped in. Errors keep the old
+    /// list and are logged: they never admit a leaf.
+    fn reload_if_due(&self) -> Option<LeafAllowlist> {
+        // Held across the scan so concurrent refusals share one reload.
+        let mut last = self
+            .last_reload
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if last.is_some_and(|at| at.elapsed() < self.reload_min_interval) {
+            return None;
+        }
+        *last = Some(Instant::now());
+        let current = self
+            .allowlist
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        match current.reload() {
+            Ok(fresh) => {
+                *self
+                    .allowlist
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner) = fresh.clone();
+                Some(fresh)
+            }
+            Err(error) => {
+                eprintln!("o-node: failed to reload the leaf allowlist: {error:#}");
+                None
+            }
+        }
+    }
+}
+
+impl ClientCertVerifier for AllowlistClientVerifier {
+    fn offer_client_auth(&self) -> bool {
+        self.inner.offer_client_auth()
+    }
+
+    fn client_auth_mandatory(&self) -> bool {
+        self.inner.client_auth_mandatory()
+    }
+
+    fn root_hint_subjects(&self) -> &[DistinguishedName] {
+        self.inner.root_hint_subjects()
+    }
+
+    fn verify_client_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        now: UnixTime,
+    ) -> std::result::Result<ClientCertVerified, rustls::Error> {
+        // Chain first, so only holders of CA-signed leaves reach the reload.
+        let verified = self
+            .inner
+            .verify_client_cert(end_entity, intermediates, now)?;
+        let now = UNIX_EPOCH + Duration::from_secs(now.as_secs());
+        match self.decide(end_entity.as_ref(), now) {
+            LeafDecision::Refused {
+                leaf_sha256,
+                not_before,
+            } => {
+                let issued = not_before
+                    .and_then(|time| format_rfc3339_utc(time).ok())
+                    .unwrap_or_else(|| "unknown".to_owned());
+                eprintln!(
+                    "o-node: refused client leaf {leaf_sha256}: not issued to an active peer (issued {issued})"
+                );
+                Err(rustls::Error::InvalidCertificate(
+                    rustls::CertificateError::ApplicationVerificationFailure,
+                ))
+            }
+            LeafDecision::Listed | LeafDecision::LanOpen | LeafDecision::PreEpoch => Ok(verified),
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        self.inner.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> std::result::Result<HandshakeSignatureValid, rustls::Error> {
+        self.inner.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.inner.supported_verify_schemes()
+    }
+
+    fn requires_raw_public_keys(&self) -> bool {
+        self.inner.requires_raw_public_keys()
+    }
 }
 
 /// Deadline fixtures must also finish when the client expires before connect.
@@ -89,6 +277,7 @@ pub(crate) fn test_server_tls_identity() -> Result<(tempfile::TempDir, ServerTls
         client_ca_path: fixture.join("ca.pem"),
         cert_path: fixture.join("server-cert.pem"),
         key_path,
+        allowlist: None,
     };
     Ok((directory, identity))
 }
@@ -394,6 +583,13 @@ fn build_server_config_for_alpns(
         WebPkiClientVerifier::builder_with_provider(client_roots.into(), provider.clone())
             .build()
             .context("failed to construct mandatory client-certificate verifier")?;
+    let client_verifier: Arc<dyn ClientCertVerifier> = match &identity.allowlist {
+        Some(allowlist) => Arc::new(AllowlistClientVerifier::new(
+            client_verifier,
+            allowlist.clone(),
+        )),
+        None => client_verifier,
+    };
     let mut config = ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])
         .context("failed to enable the TLS 1.3 protocol suite")?
@@ -1159,5 +1355,311 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("no peer leaf certificate"));
+    }
+
+    mod allowlist_verifier {
+        use super::super::*;
+        use crate::hosted_remote::{
+            write_peer_trust, CredentialEntry, CredentialType, LeafAllowlist, PeerTrustV1,
+            StoredLanPeerPathsV1, TrustSource, TrustState, PEER_TRUST_SCHEMA_V1,
+        };
+        use rustls::pki_types::UnixTime;
+        use std::net::TcpListener;
+        use std::process::Command;
+        use std::sync::RwLock;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        fn openssl_available() -> bool {
+            Command::new("openssl")
+                .arg("version")
+                .output()
+                .is_ok_and(|output| output.status.success())
+        }
+
+        fn openssl(dir: &Path, args: &[&str]) {
+            let output = Command::new("openssl")
+                .current_dir(dir)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "openssl {args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+
+        /// A test CA, a `localhost` server leaf and two client leaves `a`
+        /// and `b`, all signed by the CA.
+        fn make_pki(dir: &Path) {
+            let ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"];
+            let mut ca = vec!["req", "-x509", "-nodes", "-days", "2"];
+            ca.extend(ec);
+            ca.extend([
+                "-subj",
+                "/CN=test-ca",
+                "-keyout",
+                "ca-key.pem",
+                "-out",
+                "ca.pem",
+            ]);
+            openssl(dir, &ca);
+            std::fs::write(
+                dir.join("ext.cnf"),
+                "[server]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost\n\
+                 [client]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=clientAuth\n",
+            )
+            .unwrap();
+            for (name, section) in [("server", "server"), ("a", "client"), ("b", "client")] {
+                let key = format!("{name}-key.pem");
+                let csr = format!("{name}.csr");
+                let cert = format!("{name}-cert.pem");
+                let mut req = vec!["req", "-new", "-nodes"];
+                req.extend(ec);
+                req.extend(["-subj", "/CN=localhost", "-keyout", &key, "-out", &csr]);
+                openssl(dir, &req);
+                openssl(
+                    dir,
+                    &[
+                        "x509",
+                        "-req",
+                        "-in",
+                        &csr,
+                        "-CA",
+                        "ca.pem",
+                        "-CAkey",
+                        "ca-key.pem",
+                        "-CAcreateserial",
+                        "-days",
+                        "2",
+                        "-sha256",
+                        "-extfile",
+                        "ext.cnf",
+                        "-extensions",
+                        section,
+                        "-out",
+                        &cert,
+                    ],
+                );
+            }
+        }
+
+        fn leaf_sha(dir: &Path, name: &str) -> String {
+            certificate_leaf_sha256(dir.join(format!("{name}-cert.pem"))).unwrap()
+        }
+
+        fn leaf_der(dir: &Path, name: &str) -> CertificateDer<'static> {
+            load_certificates(&dir.join(format!("{name}-cert.pem")))
+                .unwrap()
+                .remove(0)
+        }
+
+        fn passcode_sidecar(peers: &Path, node: &str, leaf_sha256: String) {
+            std::fs::create_dir_all(peers.join(node)).unwrap();
+            let paths = StoredLanPeerPathsV1::for_root(peers, node).unwrap();
+            write_peer_trust(
+                &paths,
+                &PeerTrustV1 {
+                    schema: PEER_TRUST_SCHEMA_V1.to_owned(),
+                    trust_source: TrustSource::Passcode,
+                    credentials: vec![CredentialEntry {
+                        kind: CredentialType::Passcode,
+                        fingerprint: None,
+                        url: None,
+                    }],
+                    state: TrustState::Active,
+                    state_reason: None,
+                    exchange_id: "e".repeat(64),
+                    issued_leaf_sha256: vec![leaf_sha256],
+                    tailnet_stable_node_ids: Vec::new(),
+                    tailnet_user_id: None,
+                    tailnet_node_name: None,
+                    via: None,
+                    committed_at: "2026-01-01T00:00:00Z".to_owned(),
+                    attested_at: "2026-01-01T00:00:00Z".to_owned(),
+                },
+            )
+            .unwrap();
+        }
+
+        /// An epoch before every test leaf, so no leaf is `PreEpoch`.
+        fn long_ago() -> SystemTime {
+            UNIX_EPOCH + Duration::from_secs(1)
+        }
+
+        fn allowlist(peers: &Path, epoch: SystemTime) -> Arc<RwLock<LeafAllowlist>> {
+            Arc::new(RwLock::new(
+                LeafAllowlist::load(peers, epoch, None).unwrap(),
+            ))
+        }
+
+        fn server_identity(
+            dir: &Path,
+            allowlist: Option<Arc<RwLock<LeafAllowlist>>>,
+        ) -> ServerTlsIdentity {
+            ServerTlsIdentity {
+                client_ca_path: dir.join("ca.pem"),
+                cert_path: dir.join("server-cert.pem"),
+                key_path: dir.join("server-key.pem"),
+                allowlist,
+            }
+        }
+
+        /// Run one in-process handshake with client leaf `name` and return
+        /// the server's result. Refusal is judged on the server side: in TLS
+        /// 1.3 the client can finish before it sees the alert.
+        fn handshake(dir: &Path, server: &ServerTlsIdentity, name: &str) -> Result<()> {
+            let config = build_server_config(server).unwrap();
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            let accepted = thread::spawn(move || {
+                let (tcp, _) = listener.accept()?;
+                accept_mutual_tls(
+                    tcp,
+                    config,
+                    Duration::from_secs(10),
+                    Duration::from_secs(10),
+                )
+                .map(|_| ())
+            });
+            let client = build_client_config(&ClientTlsIdentity {
+                ca_path: dir.join("ca.pem"),
+                cert_path: dir.join(format!("{name}-cert.pem")),
+                key_path: dir.join(format!("{name}-key.pem")),
+                server_name: "localhost".to_owned(),
+            })
+            .unwrap();
+            let mut tcp = TcpStream::connect(address).unwrap();
+            tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let mut connection =
+                ClientConnection::new(client, ServerName::try_from("localhost").unwrap()).unwrap();
+            while connection.is_handshaking() {
+                if connection.complete_io(&mut tcp).is_err() {
+                    break;
+                }
+            }
+            while connection.wants_write() {
+                if connection.write_tls(&mut tcp).is_err() {
+                    break;
+                }
+            }
+            let result = accepted.join().unwrap();
+            drop(tcp);
+            result
+        }
+
+        #[test]
+        fn allowlist_verifier_refuses_unlisted_post_epoch_leaf() {
+            if !openssl_available() {
+                eprintln!("skipping: openssl not available");
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            make_pki(dir.path());
+            let peers = dir.path().join("peers");
+            passcode_sidecar(&peers, "ostadix-a", leaf_sha(dir.path(), "a"));
+            let server = server_identity(dir.path(), Some(allowlist(&peers, long_ago())));
+            handshake(dir.path(), &server, "a").expect("listed leaf connects");
+            let error = handshake(dir.path(), &server, "b").expect_err("unlisted leaf refused");
+            assert!(format!("{error:#}").contains("handshake"), "{error:#}");
+        }
+
+        #[test]
+        fn allowlist_none_keeps_today_behavior() {
+            if !openssl_available() {
+                eprintln!("skipping: openssl not available");
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            make_pki(dir.path());
+            let server = server_identity(dir.path(), None);
+            handshake(dir.path(), &server, "a").expect("leaf a connects");
+            handshake(dir.path(), &server, "b").expect("leaf b connects");
+        }
+
+        #[test]
+        fn allowlist_verifier_admits_pre_epoch_leaf() {
+            if !openssl_available() {
+                eprintln!("skipping: openssl not available");
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            make_pki(dir.path());
+            let peers = dir.path().join("peers");
+            // No records at all; the epoch is after both leaves were issued.
+            let epoch = SystemTime::now() + Duration::from_secs(86_400);
+            let server = server_identity(dir.path(), Some(allowlist(&peers, epoch)));
+            handshake(dir.path(), &server, "b").expect("pre-epoch leaf connects");
+        }
+
+        #[test]
+        fn allowlist_verifier_reloads_on_miss_for_a_newly_paired_peer() {
+            if !openssl_available() {
+                eprintln!("skipping: openssl not available");
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            make_pki(dir.path());
+            let peers = dir.path().join("peers");
+            let list = allowlist(&peers, long_ago());
+            let server = server_identity(dir.path(), Some(list.clone()));
+            // Paired by another process after serve loaded its allowlist.
+            passcode_sidecar(&peers, "ostadix-b", leaf_sha(dir.path(), "b"));
+            handshake(dir.path(), &server, "b").expect("newly paired leaf connects");
+            // The reload was swapped in for later handshakes.
+            let der = leaf_der(dir.path(), "b");
+            assert_eq!(
+                list.read().unwrap().decide(der.as_ref(), SystemTime::now()),
+                LeafDecision::Listed
+            );
+        }
+
+        #[test]
+        fn allowlist_reload_is_throttled() {
+            if !openssl_available() {
+                eprintln!("skipping: openssl not available");
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            make_pki(dir.path());
+            let peers = dir.path().join("peers");
+            let list = allowlist(&peers, long_ago());
+            let provider: Arc<rustls::crypto::CryptoProvider> =
+                rustls::crypto::ring::default_provider().into();
+            let inner = || {
+                WebPkiClientVerifier::builder_with_provider(
+                    load_roots(&dir.path().join("ca.pem")).unwrap().into(),
+                    provider.clone(),
+                )
+                .build()
+                .unwrap()
+            };
+            let der = leaf_der(dir.path(), "b");
+            let slow = AllowlistClientVerifier::with_reload_interval(
+                inner(),
+                list.clone(),
+                Duration::from_secs(3_600),
+            );
+            assert!(slow.verify_client_cert(&der, &[], UnixTime::now()).is_err());
+            passcode_sidecar(&peers, "ostadix-b", leaf_sha(dir.path(), "b"));
+            // Within the interval the miss does not rescan the disk.
+            assert!(slow.verify_client_cert(&der, &[], UnixTime::now()).is_err());
+            let fast = AllowlistClientVerifier::with_reload_interval(inner(), list, Duration::ZERO);
+            assert!(fast.verify_client_cert(&der, &[], UnixTime::now()).is_ok());
+        }
+
+        #[test]
+        fn server_identity_equality_compares_the_allowlist_by_pointer() {
+            let dir = tempfile::tempdir().unwrap();
+            let peers = dir.path().join("peers");
+            let shared = allowlist(&peers, long_ago());
+            let a = server_identity(dir.path(), Some(shared.clone()));
+            assert_eq!(a, server_identity(dir.path(), Some(shared)));
+            assert_ne!(
+                a,
+                server_identity(dir.path(), Some(allowlist(&peers, long_ago())))
+            );
+            assert_ne!(a, server_identity(dir.path(), None));
+        }
     }
 }
