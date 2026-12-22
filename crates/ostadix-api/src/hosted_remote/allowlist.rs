@@ -128,65 +128,118 @@ fn peer_directories(peers_root: &Path) -> Result<Vec<std::path::PathBuf>> {
     Ok(directories)
 }
 
+fn any_trust_sidecar(peers_root: &Path) -> Result<bool> {
+    for directory in peer_directories(peers_root)? {
+        if fs::symlink_metadata(directory.join("trust.json")).is_ok() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn read_epoch_file(path: &Path) -> Result<SystemTime> {
+    let bytes = read_regular_file(path, "allowlist epoch")?;
+    let text = String::from_utf8(bytes)
+        .with_context(|| format!("allowlist epoch `{}` is not UTF-8", path.display()))?;
+    parse_rfc3339_utc(text.trim())
+        .with_context(|| format!("invalid allowlist epoch `{}`", path.display()))
+}
+
+/// Write the epoch line to a fsynced temporary file in `pki_dir`, then
+/// hard-link it into place. `hard_link` fails when the target exists, so the
+/// first writer wins and a reader never sees a partial file.
+fn install_epoch_file(pki_dir: &Path, path: &Path, epoch: SystemTime) -> Result<()> {
+    use std::io::Write;
+    let mut random = [0_u8; 8];
+    getrandom::fill(&mut random).context("failed to obtain entropy for the allowlist epoch")?;
+    let temporary = pki_dir.join(format!(".{ALLOWLIST_EPOCH_FILE}.{}", hex::encode(random)));
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let written = (|| -> Result<()> {
+        let mut file = options.open(&temporary).with_context(|| {
+            format!(
+                "failed to create allowlist epoch temp `{}`",
+                temporary.display()
+            )
+        })?;
+        file.write_all(format!("{}\n", format_rfc3339_utc(epoch)?).as_bytes())?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    let linked = written.and_then(|()| match fs::hard_link(&temporary, path) {
+        Ok(()) => Ok(()),
+        // A concurrent process installed it first; its file is complete.
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        // Some platforms (Android app sandboxes) forbid hard links. Fall back
+        // to an atomic rename, skipped when another writer got there first;
+        // the rename never exposes a partial file.
+        Err(_) => {
+            if fs::symlink_metadata(path).is_ok() {
+                Ok(())
+            } else {
+                fs::rename(&temporary, path).with_context(|| {
+                    format!("failed to install allowlist epoch `{}`", path.display())
+                })
+            }
+        }
+    });
+    let _ = fs::remove_file(&temporary);
+    linked
+}
+
 /// Create the epoch file when absent, or return the stored time.
 ///
 /// An absent file with any `peers/*/trust.json` present is an error: the
-/// epoch must never be re-created later than records that depend on it.
+/// epoch must never be re-created later than records that depend on it. An
+/// empty or unparseable file is the same case when sidecars exist, and is
+/// recreated when none do (a crash before the first record was written).
 pub fn ensure_allowlist_epoch(pki_dir: &Path, peers_root: &Path) -> Result<SystemTime> {
     let path = pki_dir.join(ALLOWLIST_EPOCH_FILE);
-    match fs::symlink_metadata(&path) {
-        Ok(_) => {
-            let bytes = read_regular_file(&path, "allowlist epoch")?;
-            let text = String::from_utf8(bytes)
-                .with_context(|| format!("allowlist epoch `{}` is not UTF-8", path.display()))?;
-            return parse_rfc3339_utc(text.trim())
-                .with_context(|| format!("invalid allowlist epoch `{}`", path.display()));
-        }
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
+    let present = match fs::symlink_metadata(&path) {
+        Ok(_) => true,
+        Err(error) if error.kind() == ErrorKind::NotFound => false,
         Err(error) => {
             return Err(error)
                 .with_context(|| format!("failed to inspect allowlist epoch `{}`", path.display()))
         }
-    }
-    for directory in peer_directories(peers_root)? {
-        if fs::symlink_metadata(directory.join("trust.json")).is_ok() {
-            bail!(
-                "allowlist epoch `{}` is missing but peer trust records exist under `{}`; \
-                 refusing to re-create the epoch after records were written",
-                path.display(),
-                peers_root.display()
-            );
+    };
+    if present {
+        match read_epoch_file(&path) {
+            Ok(epoch) => return Ok(epoch),
+            Err(error) => {
+                if any_trust_sidecar(peers_root)? {
+                    return Err(error);
+                }
+                eprintln!("o-node: recreating unusable allowlist epoch: {error:#}");
+                fs::remove_file(&path).with_context(|| {
+                    format!(
+                        "failed to remove unusable allowlist epoch `{}`",
+                        path.display()
+                    )
+                })?;
+            }
         }
+    } else if any_trust_sidecar(peers_root)? {
+        bail!(
+            "allowlist epoch `{}` is missing but peer trust records exist under `{}`; \
+             refusing to re-create the epoch after records were written",
+            path.display(),
+            peers_root.display()
+        );
     }
-    let now = SystemTime::now();
     // Whole seconds, so the stored line and the returned time agree.
-    let secs = now
+    let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .context("system clock precedes the Unix epoch")?
         .as_secs();
-    let epoch = UNIX_EPOCH + Duration::from_secs(secs);
-    let line = format!("{}\n", format_rfc3339_utc(epoch)?);
-    let mut file = fs::OpenOptions::new();
-    file.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        file.mode(0o600);
-    }
-    match file.open(&path) {
-        Ok(mut file) => {
-            std::io::Write::write_all(&mut file, line.as_bytes())
-                .with_context(|| format!("failed to write allowlist epoch `{}`", path.display()))?;
-            Ok(epoch)
-        }
-        // A concurrent process won the race; use its value.
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-            let text = String::from_utf8(read_regular_file(&path, "allowlist epoch")?)?;
-            parse_rfc3339_utc(text.trim())
-        }
-        Err(error) => Err(error)
-            .with_context(|| format!("failed to create allowlist epoch `{}`", path.display())),
-    }
+    install_epoch_file(pki_dir, &path, UNIX_EPOCH + Duration::from_secs(secs))?;
+    // Read back so a concurrent winner's value is the one returned.
+    read_epoch_file(&path)
 }
 
 /// The outcome of checking a presented client leaf.
@@ -292,7 +345,10 @@ fn asn1_time_to_system_time(seconds: i64) -> SystemTime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::hosted_remote::{write_peer_trust, PeerTrustV1};
+    use crate::hosted_remote::{
+        list_stored_lan_peers, load_stored_lan_peer, store_paired_lan_peer, write_peer_trust,
+        PeerTrustV1, DEFAULT_LAN_NODE_PORT,
+    };
     use std::path::PathBuf;
     use std::process::Command;
 
@@ -431,19 +487,43 @@ mod tests {
 
     #[test]
     fn older_reader_ignores_sidecar() {
-        // The epoch file and trust.json sit outside every file an older reader
-        // opens: the peer directory still loads as before.
+        // Store a peer through the plain path, then add the sidecar and the
+        // epoch file. The existing readers (peer.json denies unknown fields)
+        // must load the peer unchanged.
         let root = tempfile::tempdir().unwrap();
         let peers = root.path().join("peers");
-        sidecar(&peers, "ostadix-a", TrustState::Active, &[]);
-        let names: Vec<String> = fs::read_dir(peers.join("ostadix-a"))
+        let store = || {
+            store_paired_lan_peer(
+                &peers,
+                "192.0.2.8:7337".parse().unwrap(),
+                "ostadix-test-node",
+                "test-node.local",
+                DEFAULT_LAN_NODE_PORT,
+                true,
+                "-----BEGIN CERTIFICATE-----\nremote-ca\n-----END CERTIFICATE-----\n",
+                "-----BEGIN CERTIFICATE-----\nlocal-client\n-----END CERTIFICATE-----\n",
+                b"-----BEGIN PRIVATE KEY-----\nkey\n-----END PRIVATE KEY-----\n",
+                Some(&"a".repeat(64)),
+            )
             .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
-        assert_eq!(names, vec!["trust.json".to_owned()]);
+        };
+        let (_, paths) = store();
+        let before = load_stored_lan_peer(&peers, "ostadix-test-node").unwrap().0;
+        sidecar(
+            &peers,
+            "ostadix-test-node",
+            TrustState::Active,
+            &["f".repeat(64)],
+        );
+        assert!(paths.trust.is_file());
         let pki = root.path().join("pki");
         fs::create_dir(&pki).unwrap();
+        ensure_allowlist_epoch(&pki, &peers).unwrap_err(); // sidecar, no epoch
         fs::write(pki.join(ALLOWLIST_EPOCH_FILE), "2026-01-01T00:00:00Z\n").unwrap();
+        assert_eq!(
+            ensure_allowlist_epoch(&pki, &peers).unwrap(),
+            parse_rfc3339_utc("2026-01-01T00:00:00Z").unwrap()
+        );
         assert_eq!(
             fs::read_to_string(pki.join(ALLOWLIST_EPOCH_FILE))
                 .unwrap()
@@ -451,6 +531,65 @@ mod tests {
                 .count(),
             1
         );
+        assert_eq!(
+            load_stored_lan_peer(&peers, "ostadix-test-node").unwrap().0,
+            before
+        );
+        let listed = list_stored_lan_peers(&peers).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].0, before);
+        // A same-content re-store (the plain path) is still accepted.
+        store();
+    }
+
+    #[test]
+    fn empty_epoch_without_sidecars_is_recreated() {
+        let root = tempfile::tempdir().unwrap();
+        let pki = root.path().join("pki");
+        fs::create_dir(&pki).unwrap();
+        fs::write(pki.join(ALLOWLIST_EPOCH_FILE), "").unwrap();
+        let epoch = ensure_allowlist_epoch(&pki, &root.path().join("peers")).unwrap();
+        let text = fs::read_to_string(pki.join(ALLOWLIST_EPOCH_FILE)).unwrap();
+        assert_eq!(parse_rfc3339_utc(text.trim()).unwrap(), epoch);
+        // No temp files left behind.
+        assert_eq!(fs::read_dir(&pki).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn empty_epoch_with_sidecar_is_error() {
+        let root = tempfile::tempdir().unwrap();
+        let pki = root.path().join("pki");
+        fs::create_dir(&pki).unwrap();
+        fs::write(pki.join(ALLOWLIST_EPOCH_FILE), "").unwrap();
+        let peers = root.path().join("peers");
+        sidecar(&peers, "ostadix-a", TrustState::Active, &[]);
+        let error = ensure_allowlist_epoch(&pki, &peers).unwrap_err();
+        assert!(
+            format!("{error:#}").contains("allowlist epoch"),
+            "{error:#}"
+        );
+        assert_eq!(fs::read(pki.join(ALLOWLIST_EPOCH_FILE)).unwrap(), b"");
+    }
+
+    #[test]
+    fn concurrent_ensure_agrees() {
+        let root = tempfile::tempdir().unwrap();
+        let pki = root.path().join("pki");
+        fs::create_dir(&pki).unwrap();
+        let peers = root.path().join("peers");
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(4));
+        let handles: Vec<_> = (0..4)
+            .map(|_| {
+                let (pki, peers, barrier) = (pki.clone(), peers.clone(), barrier.clone());
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    ensure_allowlist_epoch(&pki, &peers).unwrap()
+                })
+            })
+            .collect();
+        let epochs: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        assert!(epochs.iter().all(|e| *e == epochs[0]));
+        assert_eq!(fs::read_dir(&pki).unwrap().count(), 1);
     }
 
     #[test]
