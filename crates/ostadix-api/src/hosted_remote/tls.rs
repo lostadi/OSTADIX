@@ -191,7 +191,7 @@ impl ClientCertVerifier for AllowlistClientVerifier {
             } => {
                 let issued = not_before
                     .and_then(|time| format_rfc3339_utc(time).ok())
-                    .unwrap_or_else(|| "unknown".to_owned());
+                    .unwrap_or_else(|| "unparseable".to_owned());
                 eprintln!(
                     "o-node: refused client leaf {leaf_sha256}: not issued to an active peer (issued {issued})"
                 );
@@ -1561,7 +1561,58 @@ mod tests {
             let server = server_identity(dir.path(), Some(allowlist(&peers, long_ago())));
             handshake(dir.path(), &server, "a").expect("listed leaf connects");
             let error = handshake(dir.path(), &server, "b").expect_err("unlisted leaf refused");
-            assert!(format!("{error:#}").contains("handshake"), "{error:#}");
+            assert_eq!(
+                rustls_error(&error),
+                Some(rustls::Error::InvalidCertificate(
+                    rustls::CertificateError::ApplicationVerificationFailure
+                )),
+                "{error:#}"
+            );
+        }
+
+        #[test]
+        fn listed_leaf_from_foreign_ca_is_refused() {
+            if !openssl_available() {
+                eprintln!("skipping: openssl not available");
+                return;
+            }
+            let dir = tempfile::tempdir().unwrap();
+            make_pki(dir.path());
+            let foreign = tempfile::tempdir().unwrap();
+            make_pki(foreign.path());
+            // Leaf `c` comes from a different CA but is listed by hash.
+            for (from, to) in [("a-cert.pem", "c-cert.pem"), ("a-key.pem", "c-key.pem")] {
+                std::fs::copy(foreign.path().join(from), dir.path().join(to)).unwrap();
+            }
+            let peers = dir.path().join("peers");
+            passcode_sidecar(&peers, "ostadix-c", leaf_sha(dir.path(), "c"));
+            let server = server_identity(dir.path(), Some(allowlist(&peers, long_ago())));
+            let error = handshake(dir.path(), &server, "c").expect_err("foreign leaf refused");
+            // The CA-chain verifier runs first and refuses it; the allowlist
+            // never admits a leaf the CA did not sign. The foreign CA has the
+            // same subject name as the trusted one, so the chain check finds
+            // the trusted issuer by name and rejects the signature.
+            assert_eq!(
+                rustls_error(&error),
+                Some(rustls::Error::InvalidCertificate(
+                    rustls::CertificateError::BadSignature
+                )),
+                "{error:#}"
+            );
+        }
+
+        /// The rustls error behind a failed accept. `complete_io` wraps it in
+        /// an `io::Error`, whose `source()` skips the wrapped value itself.
+        fn rustls_error(error: &anyhow::Error) -> Option<rustls::Error> {
+            error.chain().find_map(|cause| {
+                cause.downcast_ref::<rustls::Error>().cloned().or_else(|| {
+                    cause
+                        .downcast_ref::<std::io::Error>()
+                        .and_then(|io| io.get_ref())
+                        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+                        .cloned()
+                })
+            })
         }
 
         #[test]
