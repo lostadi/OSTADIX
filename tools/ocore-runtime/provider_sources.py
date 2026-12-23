@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 
 
 def artifact(path: Path) -> dict:
@@ -83,53 +84,118 @@ def source_archives(stanza: dict) -> list[dict]:
     return result
 
 
+def valid_identity(item) -> bool:
+    return (isinstance(item, dict) and isinstance(item.get("path"), str)
+            and bool(item["path"]) and "\0" not in item["path"]
+            and type(item.get("bytes")) is int and item["bytes"] >= 0
+            and isinstance(item.get("sha256"), str)
+            and re.fullmatch("[0-9a-f]{64}", item["sha256"]) is not None)
+
+
+def observe_provider(original: dict, expected: dict) -> dict:
+    """A snapshot must match both its own pin and the original provider."""
+    result = {"expected": expected, "matches": False}
+    if not valid_identity(expected) or any(expected[k] != original[k] for k in ("bytes", "sha256")):
+        result["observation_error"] = "snapshot identity differs from original provider"
+        return result
+    try:
+        path = Path(expected["path"])
+        if not path.is_file():
+            raise OSError("provider path is not a regular file")
+        observed = artifact(path)
+        result["observed"] = observed
+        result["matches"] = observed["stable_during_read"] and all(
+            observed[k] == original[k] for k in ("sha256", "bytes"))
+    except OSError as error:
+        result["observation_error"] = str(error)
+    return result
+
+
+def provider_rows(report, input_kind="capture") -> list:
+    if not isinstance(report, dict):
+        raise ValueError("provider report must be an object")
+    if input_kind == "capture":
+        linkage = report.get("native_linkage")
+        if report.get("schema") != "ocore-runtime-capture-v1" or not isinstance(linkage, dict):
+            raise ValueError("expected a source capture with native linkage")
+        rows = linkage.get("unowned_native_providers")
+    else:
+        if report.get("schema") != "ocore-hosted-native-provider-observation-v1":
+            raise ValueError("hosted provider observation schema is unsupported")
+        rows = report.get("providers")
+    if not isinstance(rows, list):
+        raise ValueError("provider occurrence list is missing or malformed")
+    return rows
+
+
 def inventory(reports: list[Path], catalog_path: Path, metadata_paths: list[Path],
               archives_directory: Path | None = None,
               provenance_paths: list[Path] | None = None,
               observation_paths: list[Path] | None = None) -> dict:
-    gaps, providers, inputs = [], {}, []
+    gaps, providers, inputs, observation_indices = [], {}, [], {}
     for report_path, input_kind in [(path, "capture") for path in reports] + [
             (path, "hosted-loader-observation") for path in (observation_paths or [])]:
         raw, identity = read_input(report_path)
-        report = json.loads(raw)
-        if input_kind == "capture":
-            if report.get("schema") != "ocore-runtime-capture-v1":
-                raise ValueError("source candidates require a source-capture report")
-            occurrences = report.get("native_linkage", {}).get("unowned_native_providers", [])
-            prefix = "/native_linkage/unowned_native_providers/"
-        else:
-            if report.get("schema") != "ocore-hosted-native-provider-observation-v1":
-                raise ValueError("hosted provider observation schema is unsupported")
-            occurrences = report.get("providers", [])
-            prefix = "/providers/"
+        occurrences = provider_rows(json.loads(raw), input_kind)
+        prefix = "/native_linkage/unowned_native_providers/" if input_kind == "capture" else "/providers/"
         inputs.append(identity)
         for index, occurrence in enumerate(occurrences):
-            original = occurrence.get("original") or occurrence.get("archive")
-            if not original or not all(k in original for k in ("path", "sha256", "bytes")):
+            if not isinstance(occurrence, dict):
+                gaps.append({"kind": "unidentified_provider", "report": identity,
+                             "pointer": prefix + str(index)})
+                continue
+            original = occurrence.get("original", occurrence.get("archive"))
+            if original is None and input_kind == "capture" and valid_identity(occurrence.get("root")):
+                gaps.append({"kind": "unowned_capture_root", "report": identity,
+                             "pointer": prefix + str(index), "root": occurrence["root"],
+                             "reason": occurrence.get("reason")})
+                continue
+            if not valid_identity(original):
                 gaps.append({"kind": "unidentified_provider", "report": identity,
                              "pointer": prefix + str(index)})
                 continue
             key = (original["path"], original["sha256"], original["bytes"])
-            entry = providers.setdefault(key, {"provider": original,
+            entry = providers.setdefault(key, {"provider": original, "observations": [],
                 "occurrences": [], "archive_members": [], "package_candidates": []})
             reference = {"artifact_sha256": identity["sha256"],
                          "pointer": prefix + str(index), "input_kind": input_kind,
                          "invocation_id": occurrence.get("invocation_id")}
             if "archive_member" in occurrence:
                 reference["archive_member"] = occurrence["archive_member"]
+            # One archive may have thousands of member rows per invocation.
+            # Deduplicate only identical observations, never different copies
+            # of the same provider across captures or hosted loader records.
+            expected = occurrence.get("snapshot", original)
+            observation_key = (key, json.dumps(expected, sort_keys=True))
+            if observation_key not in observation_indices:
+                observation_indices[observation_key] = len(entry["observations"])
+                entry["observations"].append(observe_provider(original, expected))
+            reference["observation_index"] = observation_indices[observation_key]
             entry["occurrences"].append(reference)
-            snapshot = occurrence.get("snapshot")
-            if snapshot and "snapshot" not in entry:
-                entry["snapshot"] = snapshot
+            if "snapshot" in occurrence and "snapshot" not in entry:
+                entry["snapshot"] = expected
+                entry["snapshot_observation_index"] = reference["observation_index"]
             if "archive_member" in occurrence and occurrence["archive_member"] not in entry["archive_members"]:
                 entry["archive_members"].append(occurrence["archive_member"])
 
+    if not providers:
+        gaps.append({"kind": "no_identified_providers"})
     raw, catalog_identity = read_input(catalog_path)
     catalog = json.loads(raw)
-    if catalog.get("schema") != "ocore-native-provider-package-candidates-v1":
+    if (not isinstance(catalog, dict) or catalog.get("schema") != "ocore-native-provider-package-candidates-v1"
+            or not isinstance(catalog.get("packages"), list)):
         raise ValueError("package candidate catalog schema is unsupported")
     inputs.append(catalog_identity)
-    packages = catalog.get("packages", [])
+    packages = []
+    for index, package in enumerate(catalog["packages"]):
+        if (not isinstance(package, dict)
+                or not all(isinstance(package.get(field), str) and package[field].strip()
+                           for field in ("binary_package", "binary_version", "source_package", "source_version"))
+                or not isinstance(package.get("providers"), list)
+                or not all(isinstance(claim, dict) for claim in package["providers"])):
+            gaps.append({"kind": "malformed_package_candidate", "package_index": index})
+            continue
+        packages.append((index, package))
     source_metadata = {}
     for metadata_path in metadata_paths:
         raw, identity = read_input(metadata_path)
@@ -141,24 +207,23 @@ def inventory(reports: list[Path], catalog_path: Path, metadata_paths: list[Path
                      "fields": stanza, "archives": source_archives(stanza)})
     sources = {}
     for entry in providers.values():
-        expected = entry.get("snapshot") or entry["provider"]
-        try:
-            observed = artifact(Path(expected["path"]))
-            matches = observed["stable_during_read"] and all(observed[k] == expected[k] for k in ("sha256", "bytes"))
-            entry["observed"] = observed
-            entry["provider_bytes_match_recorded"] = matches
-        except OSError as error:
-            matches = False
-            entry["provider_bytes_match_recorded"] = False
-            entry["observation_error"] = str(error)
-        if not matches:
-            gaps.append({"kind": "provider_bytes_unverified", "provider": entry["provider"]})
-        for index, package in enumerate(packages):
+        observations = entry["observations"]
+        # Preserve the v1 single-observation fields for existing consumers.
+        first = observations[entry.get("snapshot_observation_index", 0)]
+        for field in ("observed", "observation_error"):
+            if field in first:
+                entry[field] = first[field]
+        failed = [i for i, observation in enumerate(observations) if not observation["matches"]]
+        entry["provider_bytes_match_recorded"] = not failed
+        if failed:
+            gaps.append({"kind": "provider_bytes_unverified", "provider": entry["provider"],
+                         "observation_indices": failed})
+        for index, package in packages:
             owned = [claim for claim in package.get("providers", [])
                      if claim.get("path") == entry["provider"]["path"]]
             if not owned:
                 continue
-            if any(claim.get("sha256") != entry["provider"]["sha256"] or
+            if any(not valid_identity(claim) or claim.get("sha256") != entry["provider"]["sha256"] or
                    claim.get("bytes") != entry["provider"]["bytes"] for claim in owned):
                 gaps.append({"kind": "package_provider_hash_mismatch", "package_index": index,
                              "provider": entry["provider"]})

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 spec = importlib.util.spec_from_file_location("provider_sources", Path(__file__).with_name("provider_sources.py"))
@@ -34,6 +35,46 @@ class ProviderSourceTests(unittest.TestCase):
         metadata.write_text("Package: candidate\nVersion: 8\nDirectory: pool/main/c/candidate\nChecksums-Sha256:\n " + hashlib.sha256(archive.read_bytes()).hexdigest() + " " + str(archive.stat().st_size) + " " + archive.name + "\n")
         return provider, report, catalog, metadata, archive
 
+    def test_missing_occurrence_lists_are_not_empty_observations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, _ = self.fixture(root)
+            hosted = root / "loader.json"
+            hosted.write_text(json.dumps({"schema": "ocore-hosted-native-provider-observation-v1"}))
+            with self.assertRaisesRegex(ValueError, "occurrence list"):
+                module.inventory([report], catalog, [metadata], root, observation_paths=[hosted])
+            for linkage in [None, {}, {"unowned_native_providers": {}}]:
+                report.write_text(json.dumps({"schema": "ocore-runtime-capture-v1", "native_linkage": linkage}))
+                with self.assertRaisesRegex(ValueError, "native linkage|occurrence list"):
+                    module.inventory([report], catalog, [metadata], root)
+
+    def test_null_occurrence_retains_position_and_empty_inventory_gap(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, _ = self.fixture(root)
+            report.write_text(json.dumps({"schema": "ocore-runtime-capture-v1",
+                                          "native_linkage": {"unowned_native_providers": [None]}}))
+            result = module.inventory([report], catalog, [metadata], root)
+            self.assertEqual([gap["kind"] for gap in result["gaps"]],
+                             ["unidentified_provider", "no_identified_providers"])
+            self.assertEqual(result["gaps"][0]["pointer"], "/native_linkage/unowned_native_providers/0")
+
+    def test_incomplete_package_identity_cannot_be_a_candidate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, _ = self.fixture(root)
+            data = json.loads(catalog.read_text())
+            valid, = data["packages"]
+            for key in ("binary_package", "binary_version", "source_package", "source_version"):
+                with self.subTest(key=key):
+                    invalid = {k: v for k, v in valid.items() if k != key}
+                    data["packages"] = [invalid, valid]
+                    catalog.write_text(json.dumps(data))
+                    result = module.inventory([report], catalog, [metadata], root)
+                    self.assertEqual(result["gaps"], [{"kind": "malformed_package_candidate", "package_index": 0}])
+                    claim, = result["providers"][0]["package_candidates"]
+                    self.assertEqual(claim["pointer"], "/packages/1")
+
     def test_preserves_every_occurrence_duplicate_member_name_and_cold_member(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -57,6 +98,97 @@ class ProviderSourceTests(unittest.TestCase):
             result = module.inventory([report], catalog, [metadata], root)
             self.assertIn("exact_source_version_metadata_missing", [x["kind"] for x in result["gaps"]])
             self.assertEqual(result["source_packages"][0]["version"], "8")
+
+    def test_snapshot_cannot_rebind_an_original_to_other_matching_bytes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, archive = self.fixture(root)
+            capture = json.loads(report.read_text())
+            for row in capture["native_linkage"]["unowned_native_providers"]:
+                row["snapshot"] = module.artifact(archive)
+            report.write_text(json.dumps(capture))
+            result = module.inventory([report], catalog, [metadata], root)
+            entry = result["providers"][0]
+            self.assertFalse(entry["provider_bytes_match_recorded"])
+            self.assertIn("differs from original", entry["observation_error"])
+            self.assertEqual(result["gaps"][0]["observation_indices"], [0])
+
+    def test_checks_each_distinct_copy_once_and_keeps_late_failures(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            provider, report, catalog, metadata, _ = self.fixture(root)
+            copy = root / "other-copy"
+            copy.write_bytes(provider.read_bytes())
+            other = root / "later.json"
+            capture = json.loads(report.read_text())
+            for row in capture["native_linkage"]["unowned_native_providers"]:
+                row["snapshot"]["path"] = str(copy)
+            other.write_text(json.dumps(capture))
+            with patch.object(module, "artifact", wraps=module.artifact) as read:
+                result = module.inventory([report, other], catalog, [metadata], root)
+            self.assertEqual(sum(c.args == (copy,) for c in read.call_args_list), 1)
+            self.assertEqual(result["gaps"], [])
+            self.assertEqual([row["observation_index"] for row in result["providers"][0]["occurrences"]],
+                             [0, 0, 0, 1, 1, 1])
+            for missing in (False, True):
+                if missing:
+                    copy.unlink()
+                else:
+                    copy.write_bytes(b"different bytes")
+                result = module.inventory([report, other], catalog, [metadata], root)
+                self.assertEqual(result["provider_occurrences"], 6)
+                self.assertFalse(result["providers"][0]["provider_bytes_match_recorded"])
+                self.assertEqual(result["gaps"][0]["observation_indices"], [1])
+
+    def test_damaged_live_provider_cannot_hide_behind_capture_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            provider, report, catalog, metadata, _ = self.fixture(root)
+            snapshot = root / "snapshot"
+            snapshot.write_bytes(provider.read_bytes())
+            capture = json.loads(report.read_text())
+            rows = capture["native_linkage"]["unowned_native_providers"]
+            for row in rows:
+                row["snapshot"]["path"] = str(snapshot)
+            report.write_text(json.dumps(capture))
+            provider.write_bytes(b"changed since capture")
+            hosted = root / "hosted.json"
+            hosted.write_text(json.dumps({"schema": "ocore-hosted-native-provider-observation-v1",
+                                          "providers": [{"original": rows[0]["original"]}]}))
+            result = module.inventory([report], catalog, [metadata], root, observation_paths=[hosted])
+            self.assertEqual([o["matches"] for o in result["providers"][0]["observations"]], [True, False])
+            self.assertEqual(result["gaps"][0]["kind"], "provider_bytes_unverified")
+
+    def test_invalid_pin_types_are_not_original_or_snapshot_identities(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, _ = self.fixture(root)
+            capture = json.loads(report.read_text())
+            rows = capture["native_linkage"]["unowned_native_providers"]
+            rows[0]["original"]["bytes"] = True
+            rows[1]["snapshot"] = None
+            rows[2]["snapshot"]["path"] = ["unexpected"]
+            report.write_text(json.dumps(capture))
+            result = module.inventory([report], catalog, [metadata], root)
+            self.assertEqual(result["provider_occurrences"], 2)
+            self.assertEqual(result["gaps"][0]["kind"], "unidentified_provider")
+            self.assertEqual(result["gaps"][1]["observation_indices"], [0, 1])
+
+    def test_unowned_root_retains_identity_and_reason_separately_from_packages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, _ = self.fixture(root)
+            capture = json.loads(report.read_text())
+            rows = capture["native_linkage"]["unowned_native_providers"]
+            rows.append({"root": rows[0]["original"], "reason": "missing producer"})
+            report.write_text(json.dumps(capture))
+            result = module.inventory([report], catalog, [metadata], root)
+            self.assertEqual(result["provider_occurrences"], 3)
+            gap, = result["gaps"]
+            self.assertEqual(gap["kind"], "unowned_capture_root")
+            self.assertEqual(gap["root"], rows[0]["original"])
+            self.assertEqual(gap["reason"], "missing producer")
+            self.assertTrue(gap["pointer"].endswith("/3"))
 
     def test_source_archive_tamper_is_visible(self):
         with tempfile.TemporaryDirectory() as temporary:

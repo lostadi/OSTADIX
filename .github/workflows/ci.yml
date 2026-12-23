@@ -1219,6 +1219,7 @@ jobs:
           python3 -m unittest -v tests.test_ocore_runtime_capture_cargo_parent tests.test_ocore_runtime_capture_ownership tests.test_ocore_identity_assembly_capture tests.test_ocore_held_mixed_capture_verifier tests.test_ocore_runtime_capture_output_audit tests.test_ocore_runtime_capture_link_input_names
           python3 tools/ocore-runtime/test_capture.py -v
           python3 -m unittest discover -s tools/ocore-runtime -p test_provider_sources.py -v
+          python3 -m unittest discover -s tools/ocore-runtime -p test_dpkg_provider_catalog.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_build_inventory.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_stage_roles.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_observe_cargo.py -v

@@ -81,3 +81,31 @@ on every applicable ISA. A successful capture, verified module set, diagnostic
 object or manually linked fixture cannot satisfy these gates. Compiler-body
 lowering and generated-program routing have separate requirements. JIT
 generation, publication and invalidation each need explicit evidence.
+
+## Finding the original sources for unresolved providers
+
+On a Debian or Ubuntu capture host with `/usr/bin/dpkg-query`, set `CAPTURE`
+to the selected target's `source-product/capture/report.json`. Use fresh output
+paths and the same installed provider files that the linker used.
+
+    python3 -I -B tools/ocore-runtime/dpkg_provider_catalog.py \
+      --report "$CAPTURE" --output packages.json
+    python3 -I -B tools/ocore-runtime/provider_sources.py \
+      --report "$CAPTURE" --package-catalog packages.json \
+      --source-metadata Sources --source-archives archives \
+      --source-index-provenance index-receipt.json --output candidates.json
+
+The catalog checks the current file before and after the package lookup.
+It records exact binary and source versions and leaves ambiguous ownership,
+changed files and unowned build roots in `gaps`. The second command checks
+each distinct retained copy against its original provider and preserves
+repeated archive members and the input report pointer for every occurrence.
+Both commands can take repeated `--report` arguments. They exit successfully
+when they write a diagnostic report, even when gaps remain.
+
+Use an authenticated Deb822 source index for the exact installed versions.
+Place the files named in its `Checksums-Sha256` records in `archives`.
+The [source candidate contract](../dependencies/README.md) describes the
+index provenance and optional inputs. Matching files identify sources to
+build. They do not establish which source produced a linked object or satisfy
+the O-core provider gate.

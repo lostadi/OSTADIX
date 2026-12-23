@@ -1,0 +1,533 @@
+{
+  "schema": "ostadix.chibicc-provider-source-candidates/v1",
+  "date": "2026-12-23",
+  "scope": "Original RV64 chibicc stage-one reference link. Installed package claims and authenticated source candidates only. No rebuilt providers, admitted source-to-object edges or O-core provider closure.",
+  "source_base": "cd0557aae0b8df9102c7739a117e844e09847edc",
+  "host": {
+    "mode": "native Linux user space",
+    "isa": "riscv64",
+    "cpu": "Ky X1",
+    "system": "Ubuntu 24.04.5, Linux 6.6.63-ky",
+    "abi": "lp64d",
+    "boot_test": false,
+    "emulation": false
+  },
+  "reference_evidence": {
+    "file": "chibicc-reference-inputs-20261223.json",
+    "bytes": 77060,
+    "sha256": "a20bd9ba25bdef58a528b232eae2a56a87aa59f7388a3934526258f8c576b56e"
+  },
+  "capture": {
+    "bytes": 2541401,
+    "sha256": "e0c1631d0c474dc6b10e76f24e05f2076f58ddf96d6573d64a401d1dd14bb4ae"
+  },
+  "reference_binary": {
+    "bytes": 340320,
+    "sha256": "2177c08a74f63b466f3af7b49fec05006e801bd6322d8b471d7a0f9682c1effc"
+  },
+  "inputs": {
+    "producer": {
+      "bytes": 6366,
+      "sha256": "91cc4ed81afbc70247a9d98cedebfe396f4235c894c42c5fd883b3b7d5debbe3"
+    },
+    "provider_sources": {
+      "bytes": 16400,
+      "sha256": "07ae1f1b866a7330819dfa38a98eac9ba023b54ddfb68c9d3c952030985999ca"
+    },
+    "dpkg_query": {
+      "bytes": 154072,
+      "sha256": "8202e1549264255cb982c7cd95e111eb0e5c06c1d169e63e2602bd299d6343e6"
+    }
+  },
+  "local_diagnostics": {
+    "packages.json": {
+      "bytes": 11861,
+      "sha256": "ebc8be7448d057d4f5856ad780c0a676c6dd7e48040b2394cebc0db3885b044b"
+    },
+    "candidates.json": {
+      "bytes": 448102,
+      "sha256": "27deee64139c7053eda4d3819162ce2526bbd60f1bed9b6c7ff8b23c9112e65e"
+    },
+    "index-receipt.json": {
+      "bytes": 1164,
+      "sha256": "3acb8000e440900cef7dbf9cdc14a6eda31e375c05efaa4dd2c2656161ac3cda"
+    }
+  },
+  "source_index": {
+    "distribution": "Ubuntu noble-updates",
+    "repository": "https://repo.huaweicloud.com/ubuntu-ports",
+    "suite": "noble-updates",
+    "component": "main",
+    "index": "main/source/Sources.xz",
+    "release_date": "2026-12-22T22:30:32Z",
+    "InRelease": {
+      "bytes": 126125,
+      "sha256": "67e12064c7f4ddf8042bc3a085efd4248af92d8a312a416df071f56c37b90428"
+    },
+    "command": "gpgv --status-fd 1 --keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg InRelease",
+    "gpgv": {
+      "bytes": 512232,
+      "sha256": "712836b9e366c2c13024b478af6e954f013a529823695f8ffba9cb3a8e907b12"
+    },
+    "archive_keyring": {
+      "bytes": 3607,
+      "sha256": "80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31"
+    },
+    "signing_key": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+    "status": {
+      "bytes": 610,
+      "sha256": "26a2e9285cda6e6a9ae286adad8a35136131d9375361af60d5e68688bc64f60b"
+    },
+    "signature_exit_code": 0,
+    "Sources.xz": {
+      "bytes": 631508,
+      "sha256": "09fee0ad490237cb9ba0b77a5a381cb564d6df2c792a6f08690a388a35b485e1"
+    },
+    "Sources": {
+      "bytes": 3120156,
+      "sha256": "6b5072f3ac23159f5db4f996aa74a35c888ed55ab6d1fa1dd6220e1933169443"
+    }
+  },
+  "reproduction": [
+    "Use the pinned reference capture on the matching Ubuntu RV64 package set. Both commands require fresh output paths.",
+    "python3 -I -B tools/ocore-runtime/dpkg_provider_catalog.py --report \"$CAPTURE\" --output packages.json",
+    "Verify InRelease with the recorded Ubuntu archive keyring and compare the hashes and sizes of both main/source/Sources.xz and its expanded Sources. Fetch the exact archive paths below and verify every byte count and SHA-256 against that index.",
+    "python3 -I -B tools/ocore-runtime/provider_sources.py --report \"$CAPTURE\" --package-catalog packages.json --source-metadata Sources --source-archives archives --source-index-provenance index-receipt.json --output candidates.json",
+    "dpkg-source --no-check -x archives/\"$DSC\" \"source-$PACKAGE\"",
+    "All inputs including the .dsc files were pinned by the signed source index. Separate maintainer signatures were not verified. Extraction does not run the package build. The GCC packages contain nested upstream archives and need the distribution configuration and patches.",
+    "readelf --wide --syms \"$REFERENCE\""
+  ],
+  "counts": {
+    "dpkg_queries": 16,
+    "binary_packages": 4,
+    "source_packages": 3,
+    "provider_identities": 12,
+    "provider_occurrences": 523,
+    "archive_member_occurrences": 504,
+    "distinct_archive_members": 129,
+    "unowned_roots": 2
+  },
+  "packages": [
+    {
+      "package": "glibc",
+      "version": "2.39-0ubuntu8.13",
+      "sources_stanza_index": 127,
+      "archives": [
+        {
+          "repository_path": "pool/main/g/glibc/glibc_2.39.orig.tar.xz",
+          "bytes": 18520988,
+          "sha256": "f77bd47cf8170c57365ae7bf86696c118adb3b120d3259c64c502d3dc1e2d926"
+        },
+        {
+          "repository_path": "pool/main/g/glibc/glibc_2.39.orig.tar.xz.asc",
+          "bytes": 833,
+          "sha256": "2cce427ef7933c17379f5514e4f0ccf8dffae5bf8c72f0f7e0bf8b8401f34be5"
+        },
+        {
+          "repository_path": "pool/main/g/glibc/glibc_2.39-0ubuntu8.13.debian.tar.xz",
+          "bytes": 518964,
+          "sha256": "55f770650ed35a69b68cb8cf4d3bbc7e6e14d98855c6ff25540a37682c334be8"
+        },
+        {
+          "repository_path": "pool/main/g/glibc/glibc_2.39-0ubuntu8.13.dsc",
+          "bytes": 9391,
+          "sha256": "94247f84ef4e06270320dfffbc608d7fefa5f3afa5426a1699e87ca9aedbe28b"
+        }
+      ],
+      "extraction_exit_code": 0,
+      "extraction_log": {
+        "bytes": 7934,
+        "sha256": "44a22e53b25ec67728ab7076046efb03e85ab1d0b552bdd6ec891f5d01ddfdc9"
+      }
+    },
+    {
+      "package": "gcc-13",
+      "version": "13.3.0-6ubuntu2~24.04.2",
+      "sources_stanza_index": 114,
+      "archives": [
+        {
+          "repository_path": "pool/main/g/gcc-13/gcc-13_13.3.0.orig.tar.gz",
+          "bytes": 92761021,
+          "sha256": "3b85d91bf38d1b858d9d01134f4046b3359731968ed4e6e912d29717a35d1a46"
+        },
+        {
+          "repository_path": "pool/main/g/gcc-13/gcc-13_13.3.0-6ubuntu2~24.04.2.debian.tar.xz",
+          "bytes": 646848,
+          "sha256": "462b17f6abc53ae532da3c363272a7f769a074104e20d65e6359f69e9dba3ca5"
+        },
+        {
+          "repository_path": "pool/main/g/gcc-13/gcc-13_13.3.0-6ubuntu2~24.04.2.dsc",
+          "bytes": 39535,
+          "sha256": "ecb2742f6afe4629ea8302c7d7def886c43104bd452005b612cd141cba9096c4"
+        }
+      ],
+      "extraction_exit_code": 0,
+      "extraction_log": {
+        "bytes": 183,
+        "sha256": "ced8528a178d2b12a59b94edcaa6ae405b7bf66ba3d812885aba66b6e4aacb01"
+      }
+    },
+    {
+      "package": "gcc-14",
+      "version": "14.2.0-4ubuntu2~24.04.2",
+      "sources_stanza_index": 116,
+      "archives": [
+        {
+          "repository_path": "pool/main/g/gcc-14/gcc-14_14.2.0.orig.tar.gz",
+          "bytes": 97158172,
+          "sha256": "768c314c11eeab56ccebb91eb42ec4a41122fa94f0d83400126401942622197b"
+        },
+        {
+          "repository_path": "pool/main/g/gcc-14/gcc-14_14.2.0-4ubuntu2~24.04.2.debian.tar.xz",
+          "bytes": 1951192,
+          "sha256": "e403415c9a697e50e25ace2a0a0f462a01723bd23825e70e08c31c419564af36"
+        },
+        {
+          "repository_path": "pool/main/g/gcc-14/gcc-14_14.2.0-4ubuntu2~24.04.2.dsc",
+          "bytes": 46925,
+          "sha256": "a9e320890099ff59d9f20deaf2077ef70f33e444dbfb58336212f07577b4b0ad"
+        }
+      ],
+      "extraction_exit_code": 0,
+      "extraction_log": {
+        "bytes": 183,
+        "sha256": "4913dea201203b75c20c90e54a15bf09b256b19cb0bb245af2143485afbc7760"
+      }
+    }
+  ],
+  "providers": [
+    {
+      "bytes": 2736,
+      "path": "/usr/lib/riscv64-linux-gnu/Scrt1.o",
+      "sha256": "36af9b4e1b9676e9cc3c7b7eb8e5fae293dc305a54a3cffc4e586d7370ebfff3",
+      "binary_package": "libc6-dev:riscv64",
+      "binary_version": "2.39-0ubuntu8.13",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.13",
+      "row_ranges": [
+        [
+          0,
+          0
+        ]
+      ],
+      "occurrences": 1,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 848,
+      "path": "/usr/lib/gcc/riscv64-linux-gnu/13/crti.o",
+      "sha256": "fb2d879a1d9bbece1150048ad40e00ab0e9ce8bad454289045984e85b7a722e3",
+      "binary_package": "libgcc-13-dev:riscv64",
+      "binary_version": "13.3.0-6ubuntu2~24.04.2",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "row_ranges": [
+        [
+          1,
+          1
+        ]
+      ],
+      "occurrences": 1,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 4200,
+      "path": "/usr/lib/gcc/riscv64-linux-gnu/13/crtbeginS.o",
+      "sha256": "4334d4c3817b4262f2ea840ca51add16e610f3ebd760178a5ff6e726829a6e2e",
+      "binary_package": "libgcc-13-dev:riscv64",
+      "binary_version": "13.3.0-6ubuntu2~24.04.2",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "row_ranges": [
+        [
+          2,
+          2
+        ]
+      ],
+      "occurrences": 1,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 1094658,
+      "path": "/usr/lib/gcc/riscv64-linux-gnu/13/libgcc.a",
+      "sha256": "3b3b28812f3088c46547a1d76a085592895796f9d7124d4dcd233de8d466b458",
+      "binary_package": "libgcc-13-dev:riscv64",
+      "binary_version": "13.3.0-6ubuntu2~24.04.2",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "row_ranges": [
+        [
+          3,
+          127
+        ],
+        [
+          132,
+          256
+        ],
+        [
+          266,
+          390
+        ],
+        [
+          395,
+          519
+        ]
+      ],
+      "occurrences": 500,
+      "distinct_archive_members": 125,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 132,
+      "path": "/usr/lib/gcc/riscv64-linux-gnu/13/libgcc_s.so",
+      "sha256": "69a56a9993b7729b29b274e65016031c81f2397f176ed5ad44d59bd50425e0bd",
+      "binary_package": "libgcc-13-dev:riscv64",
+      "binary_version": "13.3.0-6ubuntu2~24.04.2",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "row_ranges": [
+        [
+          128,
+          130
+        ],
+        [
+          391,
+          393
+        ]
+      ],
+      "occurrences": 6,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 117288,
+      "path": "/usr/lib/riscv64-linux-gnu/libgcc_s.so.1",
+      "sha256": "e79f5ef533d21bbd9cceb871b6bb2ff0b4bdeb0b71e6db1364af0ce116dc0386",
+      "binary_package": "libgcc-s1:riscv64",
+      "binary_version": "14.2.0-4ubuntu2~24.04.2",
+      "source_package": "gcc-14",
+      "source_version": "14.2.0-4ubuntu2~24.04.2",
+      "row_ranges": [
+        [
+          131,
+          131
+        ],
+        [
+          394,
+          394
+        ]
+      ],
+      "occurrences": 2,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 295,
+      "path": "/usr/lib/riscv64-linux-gnu/libc.so",
+      "sha256": "052a145e7be47eb562ba34f1645a57025922ed147a8c125c5f76b51e1dc60965",
+      "binary_package": "libc6-dev:riscv64",
+      "binary_version": "2.39-0ubuntu8.13",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.13",
+      "row_ranges": [
+        [
+          257,
+          259
+        ]
+      ],
+      "occurrences": 3,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 1534120,
+      "path": "/usr/lib/riscv64-linux-gnu/libc.so.6",
+      "sha256": "9f3d4b5c1f2f5e84b66f9c214263105f136e1ba2ca121bcd0254a0d5f2f1c8eb",
+      "binary_package": "libc6:riscv64",
+      "binary_version": "2.39-0ubuntu8.13",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.13",
+      "row_ranges": [
+        [
+          260,
+          260
+        ]
+      ],
+      "occurrences": 1,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 8626,
+      "path": "/usr/lib/riscv64-linux-gnu/libc_nonshared.a",
+      "sha256": "a66db7e728e98a15eb1d1c7940878a35c91ecef85f44deeea1ffc530e96913b8",
+      "binary_package": "libc6-dev:riscv64",
+      "binary_version": "2.39-0ubuntu8.13",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.13",
+      "row_ranges": [
+        [
+          261,
+          264
+        ]
+      ],
+      "occurrences": 4,
+      "distinct_archive_members": 4,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 150264,
+      "path": "/usr/lib/riscv64-linux-gnu/ld-linux-riscv64-lp64d.so.1",
+      "sha256": "79dd229d7b5203c64c0944529e853a66871d02d8579a5bfa8de02d0d325ea512",
+      "binary_package": "libc6:riscv64",
+      "binary_version": "2.39-0ubuntu8.13",
+      "source_package": "glibc",
+      "source_version": "2.39-0ubuntu8.13",
+      "row_ranges": [
+        [
+          265,
+          265
+        ],
+        [
+          522,
+          522
+        ]
+      ],
+      "occurrences": 2,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 1416,
+      "path": "/usr/lib/gcc/riscv64-linux-gnu/13/crtendS.o",
+      "sha256": "2e63049366b5b75192affa361192f9e4e7f4d92b97e88f29c6ec16bf852fe1b6",
+      "binary_package": "libgcc-13-dev:riscv64",
+      "binary_version": "13.3.0-6ubuntu2~24.04.2",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "row_ranges": [
+        [
+          520,
+          520
+        ]
+      ],
+      "occurrences": 1,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    },
+    {
+      "bytes": 848,
+      "path": "/usr/lib/gcc/riscv64-linux-gnu/13/crtn.o",
+      "sha256": "fb2d879a1d9bbece1150048ad40e00ab0e9ce8bad454289045984e85b7a722e3",
+      "binary_package": "libgcc-13-dev:riscv64",
+      "binary_version": "13.3.0-6ubuntu2~24.04.2",
+      "source_package": "gcc-13",
+      "source_version": "13.3.0-6ubuntu2~24.04.2",
+      "row_ranges": [
+        [
+          521,
+          521
+        ]
+      ],
+      "occurrences": 1,
+      "distinct_archive_members": 0,
+      "observed_copies_match": true
+    }
+  ],
+  "unowned_roots": [
+    {
+      "row": 523,
+      "name": "native-build-plan.json",
+      "bytes": 29823,
+      "sha256": "f7b7bb84ef85ddfdf896654c269ff616b474794aeadd771593188c57ddd6a6ab",
+      "reason": "native provider lacks a source/object input edge"
+    },
+    {
+      "row": 524,
+      "name": "unit-inventory.json",
+      "bytes": 18802,
+      "sha256": "35040e2fff1726ba8b374b131ab1a09ab41378865811434c9d427188900af43e",
+      "reason": "native provider lacks a source/object input edge"
+    }
+  ],
+  "row_convention": "Zero-based inclusive ranges in native_linkage.unowned_native_providers, including repeated linker inputs and archive members. Roots are retained separately.",
+  "gcc_helper_candidates": {
+    "nested_archive": {
+      "file": "gcc-13.3.0.tar.xz",
+      "bytes": 87909952,
+      "sha256": "0845e9621c9543a13f484e94584a49ffc0129970e9914624235fc1d061a0c083"
+    },
+    "reference_symbol_table": {
+      "bytes": 55781,
+      "sha256": "523c5c8d4a1b374fd89124bb768ad3f56057460a6daa7a5deeb505a8479b72a2"
+    },
+    "readelf": {
+      "bytes": 772864,
+      "sha256": "d9763ae50c6081b128c329adb4c5224576d5729fdb70b749294e782859957b70"
+    },
+    "helpers": [
+      {
+        "archive": "/usr/lib/gcc/riscv64-linux-gnu/13/libgcc.a",
+        "archive_member": {
+          "bytes": 21840,
+          "index": 100,
+          "member": "trunctfsf2.o",
+          "sha256": "5e07fba2e53fc6c35b657eadf082b4a123866073bd5ada18e88efa6088317537"
+        },
+        "reference_symbol": "567: 0000000000018730   680 FUNC    LOCAL  DEFAULT   12 __trunctfsf2",
+        "upstream_candidate": {
+          "file": "gcc-13.3.0/libgcc/soft-fp/trunctfsf2.c",
+          "sha256": "6e7a3ff2424de87ad3e11aeb18fa3ac138e32eaa15e4be8a1a7a067fe0724375",
+          "bytes": 1761
+        }
+      },
+      {
+        "archive": "/usr/lib/gcc/riscv64-linux-gnu/13/libgcc.a",
+        "archive_member": {
+          "bytes": 22648,
+          "index": 101,
+          "member": "trunctfdf2.o",
+          "sha256": "b2c90ab9ce3d453a446645ccd1f1f224521c043607e6249ae7ca96de59b82bda"
+        },
+        "reference_symbol": "563: 00000000000189d8   764 FUNC    LOCAL  DEFAULT   12 __trunctfdf2",
+        "upstream_candidate": {
+          "file": "gcc-13.3.0/libgcc/soft-fp/trunctfdf2.c",
+          "sha256": "72ec9b9f464a5f30d2ee1fcec8eb04e2ee7577289b49d5d5d2b6da5b688128bd",
+          "bytes": 1761
+        }
+      }
+    ],
+    "configured_source_ownership_verified": false
+  },
+  "tests": {
+    "commands": [
+      "python3 -B -m unittest discover -s tools/ocore-runtime -p test_provider_sources.py -v",
+      "python3 -B -m unittest discover -s tools/ocore-runtime -p test_dpkg_provider_catalog.py -v"
+    ],
+    "counts": [
+      15,
+      8
+    ],
+    "statuses": [
+      0,
+      0
+    ],
+    "combined_log": {
+      "bytes": 4156,
+      "sha256": "a5573206b6d65f6fa4ef6670374252bc7c7d8d01522124fafd95f21f63788d6b"
+    }
+  },
+  "review": [
+    "An independent run confirmed 504 archive member rows, 19 ordinary provider rows and two unowned roots. All ten source archive pins matched.",
+    "Missing inventories, null input rows and incomplete package identities found during review now have negative controls."
+  ],
+  "source_provider_ownership_complete": false,
+  "dependency_closure_complete": false,
+  "ocore_lowering_complete": false,
+  "native_execution_qualified": false,
+  "runtime_complete": false,
+  "next_work": "Capture the configured Ubuntu RV64 GCC 13 libgcc and CRT, GCC 14 shared libgcc and glibc builds. Reconcile the generated floating helper references per caller and verify source ownership before including any provider module."
+}
