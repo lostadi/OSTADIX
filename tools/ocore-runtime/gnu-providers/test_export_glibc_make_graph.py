@@ -35,6 +35,70 @@ class GraphFixture(unittest.TestCase):
 
 
 class GraphTests(GraphFixture):
+    def test_multiline_make_fields_retain_every_line_and_ignore_embedded_debug_text(self):
+        with (self.source / "alpha/Makefile").open("a") as stream:
+            stream.write(
+                "define sources\nfirst.c\n\nsecond.c  \nthird.c\n\nendef\n"
+                "define CPPFLAGS\n-DONE\nReading makefile 'not-an-include.mk'...\n"
+                "OCORE_GLIBC_GRAPH_sources=not-a-field\nendef\n"
+                "define install-others\nfirst-location\nsecond-location\nendef\n")
+        result = GRAPH.export(self.source, self.build, self.root / "output", "make")
+        for rows in (result["discovery_rows"], result["rows"]):
+            fields = rows[1]["fields"]
+            self.assertEqual(fields["sources"], "first.c\n\nsecond.c  \nthird.c\n")
+            self.assertEqual(fields["CPPFLAGS"], "-DONE\nReading makefile 'not-an-include.mk'...\n"
+                             "OCORE_GLIBC_GRAPH_sources=not-a-field")
+            self.assertIn("install-only-locations:first-location\nsecond-location;", fields["declared-output-classes"])
+        self.assertFalse(list(self.source.rglob("*target-ran")))
+
+    def test_ambiguous_make_field_framing_fails(self):
+        with (self.source / "alpha/Makefile").open("a") as stream:
+            stream.write("sources = first.c\x1fsecond.c\n")
+        with self.assertRaisesRegex(ValueError, "ambiguous expanded make graph"):
+            GRAPH.export(self.source, self.build, self.root / "output", "make")
+        self.assertFalse((self.root / "output/graph.json").exists())
+
+    def test_changed_second_source_line_between_passes_is_refused(self):
+        # Only a later line in the expansion changes. The makefile bytes and
+        # first line of the field are identical in both passes.
+        with (self.source / "alpha/Makefile").open("a") as stream:
+            stream.write(
+                "define sources :=\nfirst.c\n$(if $(wildcard $(objdir)/seen),changed.c,second.c)\nendef\n"
+                "$(file >$(objdir)/seen,seen)\n")
+        with self.assertRaisesRegex(ValueError, "make graph changed between discovery and bound"):
+            GRAPH.export(self.source, self.build, self.root / "output", "make")
+        self.assertFalse((self.root / "output/graph.json").exists())
+
+    def test_unsupported_or_missing_program_profile_cannot_hide_outputs(self):
+        for index, profile in enumerate(("maybe", "yes no", "", "yes\nno")):
+            with self.subTest(profile=profile):
+                (self.source / "alpha/Makefile").write_text(
+                    "define build-programs\n" + profile + "\nendef\n"
+                    "install-bin = tool\ninstall-bin-script = script\n")
+                output = self.root / ("output-" + str(index))
+                with self.assertRaisesRegex(ValueError, "build-programs profile"):
+                    GRAPH.export(self.source, self.build, output, "make")
+                self.assertFalse((output / "graph.json").exists())
+
+    def test_undefined_profile_cannot_hide_any_program_class(self):
+        for key in ("install-bin", "install-sbin", "install-rootsbin", "install-bin-script", "others", "sysdep-others"):
+            with self.subTest(key=key):
+                (self.source / "beta/Makefile").write_text(key + " = required\n")
+                with self.assertRaisesRegex(ValueError, "build-programs profile"):
+                    GRAPH.export(self.source, self.build, self.root / key, "make")
+
+    def test_recursive_make_reexpansion_cannot_discard_required_programs_or_scripts(self):
+        for index, variable in enumerate(("build-programs", "install-bin", "install-bin-script")):
+            with self.subTest(variable=variable):
+                initial, later = ("yes", "no") if variable == "build-programs" else ("required", "")
+                (self.source / "alpha/Makefile").write_text(
+                    "build-programs = yes\ninstall-bin = tool\ninstall-bin-script = script\n"
+                    "first := true\n" + variable + " = $(if $(first)," + initial + "," + later + ")$(eval first:=)\n")
+                output = self.root / ("output-" + str(index))
+                with self.assertRaisesRegex(ValueError, "output class differs"):
+                    GRAPH.export(self.source, self.build, output, "make")
+                self.assertFalse((output / "graph.json").exists())
+
     def test_relative_output_retains_every_subdirectory_without_running_recipes(self):
         process = subprocess.run(
             [sys.executable, str(HELPER), "--source", str(self.source),
@@ -479,7 +543,8 @@ class RtldTests(GraphFixture):
                 'libone-static-only-routines = static\nlibone-shared-only-routines = shared\n'
                 'libtwo-static-only-routines = shared\nlibtwo-inhibit-o = .o\n'
                 'alltypes-libone = $(objpfx)libone.a $(objpfx)libone_pic.a $(objpfx)libone_nonshared.a\n'
-                'install-bin = tool\ninstall-bin-script = shell-script\n'
+                'install-bin = tool\ninstall-bin-script = shell-script shell-script\n'
+                'install-rootsbin = root-tool\ninstall-sbin = sys-tool\nsysdep-others = tool\n'
                 'install-others = /installed/loader\nothers = helper\n'
                 'extra-objs = startup.os\ninstall-lib = library.a\n')
         result = self.run_graph()
@@ -492,8 +557,9 @@ class RtldTests(GraphFixture):
         self.assertEqual(groups['libtwo/.os'].split(), [prefix + 'secondary.os'])
         self.assertNotIn('libtwo/.o', groups)
         roots = dict(part.strip().split(':', 1) for part in row['fields']['declared-output-classes'].split(';') if part.strip())
-        self.assertEqual(roots['scripts'].split(), [prefix + 'shell-script'])
-        self.assertEqual(roots['programs'].split(), [prefix + 'tool', prefix + 'helper'])
+        self.assertEqual(roots['scripts'].split(), [prefix + 'shell-script'] * 2)
+        self.assertEqual(roots['programs'].split(), [prefix + name for name in
+                                                  ['tool', 'root-tool', 'sys-tool', 'helper', 'tool']])
         self.assertEqual(roots['install-only-locations'], '/installed/loader')
         self.assertEqual(roots['extra-objects'], prefix + 'startup.os')
         self.assertTrue(any(origin['variable'] == 'install-bin-script' and origin['path'].endswith('/alpha/Makefile')

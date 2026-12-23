@@ -53,6 +53,7 @@ EXPRESSIONS = {
     "profile-origins": "$(foreach key,build-shared build-programs install-bin-script install-others,$(key):$(origin $(key))/$(flavor $(key));)",
 }
 PREFIX = "OCORE_GLIBC_GRAPH_"
+FIELD_SEPARATOR = "\x1f"  # ASCII unit separator, reserved for the make stdout protocol.
 STOP = "OCORE_GLIBC_GRAPH_STOP_AFTER_EXPANSION"
 
 
@@ -160,10 +161,9 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
     output.mkdir(parents=True, exist_ok=False)
     trailer = output / "graph.mk"
     # Keep the source makefiles unchanged and emit final recursively-expanded values.
-    trailer.write_text("".join("$(info " + PREFIX + key + "=$(" + key + "))\n"
-                               for key in KEYS)
-                       + "".join("$(info " + PREFIX + key + "=" + value + ")\n"
-                                 for key, value in EXPRESSIONS.items())
+    expansions = {key: "$(" + key + ")" for key in KEYS} | EXPRESSIONS
+    trailer.write_text("".join("$(info " + FIELD_SEPARATOR + PREFIX + key + "=" + value
+                               + FIELD_SEPARATOR + ")\n" for key, value in expansions.items())
                        + "$(error " + STOP + ")\n")
 
     def context(kind: str, subdir: str | None, modules: list[str] | None = None,
@@ -192,26 +192,33 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
         env = {key: value for key, value in os.environ.items()
                if key not in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS")}
         env["LC_ALL"] = "C"
-        process = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        process = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
         out, err = output / (phase + "-" + name + ".stdout"), output / (phase + "-" + name + ".stderr")
-        out.write_text(process.stdout)
-        err.write_text(process.stderr)
-        if process.returncode != 2 or STOP not in process.stderr:
+        out.write_bytes(process.stdout)
+        err.write_bytes(process.stderr)
+        stderr = process.stderr.decode()
+        if process.returncode != 2 or STOP not in stderr:
             raise ValueError("make graph did not reach its deliberate parse stop: " + name)
         stop_line = str(trailer) + ":" + str(len(trailer.read_text().splitlines())) + ": *** " + STOP + ".  Stop."
+        # Values from GNU make 'define' can include newlines, even text that
+        # looks like another field or an include attempt. Keep those lines
+        # inside the value. Refuse collisions with the reserved delimiter.
+        chunks = process.stdout.decode().split(FIELD_SEPARATOR)
+        if len(chunks) != 2 * len(expansions) + 1:
+            raise ValueError("ambiguous expanded make graph framing: " + name)
         fields = {}
-        for line in process.stdout.split("\n"):
-            if line.startswith(PREFIX):
-                key, value = line[len(PREFIX):].split("=", 1)
-                if key in fields:
-                    raise ValueError("ambiguous expanded make graph field: " + name + ":" + key)
-                fields[key] = value
-        if set(fields) != set(KEYS) | set(EXPRESSIONS):
-            raise ValueError("missing expanded make graph fields: " + name)
+        for key, payload in zip(expansions, chunks[1::2]):
+            header = PREFIX + key + "="
+            if not payload.startswith(header):
+                raise ValueError("missing or out-of-order expanded make graph field: " + name + ":" + key)
+            fields[key] = payload[len(header):]
+        validate_program_outputs(fields, name)
         files = [info(directory / path) for path in fields["MAKEFILE_LIST"].split()]
         parsed_paths = {record["path"] for record in files}
         attempts = []
-        for line in process.stdout.splitlines():
+        for line in "".join(chunks[::2]).splitlines():
+            if line.startswith(PREFIX):
+                raise ValueError("ambiguous expanded make graph field: " + name)
             match = re.fullmatch(r"Reading makefile '([^'\n]+)'(.*)\.\.\.", line)
             if match is None:
                 continue
@@ -223,7 +230,7 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
                 raise ValueError("required make include was not parsed: " + name + ": " + path)
         if not attempts:
             raise ValueError("GNU make did not report its include attempts")
-        diagnostics = parse_diagnostics(process.stderr, stop_line, directory, files)
+        diagnostics = parse_diagnostics(stderr, stop_line, directory, files)
         ordered_paths = [record["path"] for record in files]
         first = build / "elf/librtld.mk" if ctx["kind"] == "rtld-driver" else directory / "Makefile"
         if not ordered_paths or ordered_paths[0] != str(first.resolve()):
@@ -262,6 +269,25 @@ def export(source: Path, build: Path, output: Path, make: str) -> dict:
         if list(result) != expected:
             raise ValueError(label + " context membership changed or is incomplete")
         return result
+
+    def validate_program_outputs(fields: dict[str, str], name: str) -> None:
+        # Recursive make variables may change when expanded a second time,
+        # even if discovery and bound passes agree. Check both output lists
+        # against the captured inputs, retaining order and repeated names.
+        profile = fields["build-programs"]
+        outputs = groups(fields["declared-output-classes"],
+                         ["extra-objects", "installed-libraries", "programs", "scripts",
+                          "python-constants", "install-only-locations", "module-names"],
+                         "declared output classes")
+        inputs = {"programs": ("install-bin", "install-rootsbin", "install-sbin", "others", "sysdep-others"),
+                  "scripts": ("install-bin-script",)}
+        for label, keys in inputs.items():
+            members = [item for key in keys for item in fields[key].split()]
+            if profile not in ("yes", "no") and (profile or members):
+                raise ValueError("unsupported or absent build-programs profile: " + name)
+            expected = [fields["objpfx"] + item for item in members] if profile == "yes" else []
+            if outputs[label].split() != expected:
+                raise ValueError(label + " output class differs from captured program inputs: " + name)
 
     def expand(phase: str) -> tuple[list[dict], list[str]]:
         root = query(context("ordinary", None), phase)

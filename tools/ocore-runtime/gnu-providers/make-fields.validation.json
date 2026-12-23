@@ -1,0 +1,18 @@
+{
+  "schema": "ostadix.gnu-make-fields-validation/v1",
+  "date": "2026-12-23",
+  "base": "b6c1c3c6e8ac79095bf0c77f0b982d142676196d",
+  "scope": "Portable exporter controls using authored GNU Make configurations on native RV64 Linux. No original glibc build, boot, or cross-ISA execution was performed in this check.",
+  "host": "Ky X1, riscv64, Linux 6.6.63-ky, Ubuntu 24.04.5",
+  "tools": ["GNU Make 4.3", "Python 3.12.3"],
+  "sha256": {
+    "export_glibc_make_graph.py": "a31c06511b288ccc4aa4d31ee097656c27bc116c62f3fc7cc5f2ea4bf4ec8985",
+    "test_export_glibc_make_graph.py": "25025a54e507f3c42718186cc6d94630f77ca1e59923a1d2ea7f7925863ecdf5"
+  },
+  "command": "python3 -B -m unittest discover -s tools/ocore-runtime/gnu-providers -p 'test_*.py' -v",
+  "result": {"executed": 52, "skips": 0, "exit_code": 0, "log_sha256": "9012cdeceac2e4781eefeb3001711eb4955ca688b6a831ecdf7eae2d11931556"},
+  "review": "Independent review reproduced silent program omissions on a second expansion. The exporter now checks ordered program and script outputs against all six input classes. Regression controls include changed later lines, duplicate names, profile changes and delimiter collisions.",
+  "limitations": ["ASCII unit separator in a field is refused.", "Original configured ARM64 replay and complete provider closure remain open."],
+  "runtime_complete": false,
+  "native_execution_qualified": false
+}
