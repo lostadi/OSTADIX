@@ -2562,6 +2562,7 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
     fs::write(hgraph_dir.join("kinds.rs"), RUNTIME_HGRAPH_KINDS_RS)?;
     fs::write(hgraph_dir.join("finite.rs"), RUNTIME_HGRAPH_FINITE_RS)?;
     fs::write(hgraph_dir.join("from_oir.rs"), RUNTIME_HGRAPH_FROM_OIR_RS)?;
+    fs::write(hgraph_dir.join("reuse.rs"), RUNTIME_HGRAPH_REUSE_RS)?;
     fs::write(hgraph_dir.join("schedule.rs"), RUNTIME_HGRAPH_SCHEDULE_RS)?;
     fs::write(hgraph_dir.join("semantics.rs"), RUNTIME_HGRAPH_SEMANTICS_RS)?;
     fs::write(hgraph_dir.join("solve.rs"), RUNTIME_HGRAPH_SOLVE_RS)?;
@@ -5245,6 +5246,18 @@ mod tests {
             fs::read_to_string(src_dir.join("cli_diagnostics.rs")).unwrap(),
             CLI_DIAGNOSTICS_RS,
         );
+        // A new public HGraph submodule must also be embedded in standalone builds.
+        for module in RUNTIME_HGRAPH_MOD_RS
+            .lines()
+            .filter_map(|line| line.strip_prefix("pub mod ")?.strip_suffix(';'))
+        {
+            let path = src_dir.join("hgraph").join(format!("{module}.rs"));
+            assert!(
+                path.is_file(),
+                "missing generated module {}",
+                path.display()
+            );
+        }
         // WASI compiles the same complete backend/process source as native
         // output. Platform support belongs in those sources' cfg boundaries.
         for (name, embedded) in [
@@ -5422,6 +5435,7 @@ mod tests {
             "hgraph/graph.rs",
             "hgraph/kinds.rs",
             "hgraph/from_oir.rs",
+            "hgraph/reuse.rs",
             "hgraph/schedule.rs",
             "hgraph/solve.rs",
             "executor/mod.rs",
