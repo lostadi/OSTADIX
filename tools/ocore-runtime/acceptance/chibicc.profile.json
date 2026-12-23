@@ -5,9 +5,9 @@
     "kind": "compiler",
     "upstream_url": "https://github.com/rui314/chibicc.git",
     "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
-    "source_checkout": "/home/orangepi/ostadix-BM/target/c-expansion-20261018/chibicc-source",
+    "source_checkout": "../../../target/chibicc-source",
     "recipe": {
-      "path": "/home/orangepi/ostadix-BM/tools/ocore-runtime/c-compiler/chibicc.recipe.json",
+      "path": "../c-compiler/chibicc.recipe.json",
       "sha256": "b6f7feea9476cec7b694fac27c5f3738fa3b04aa1d5c0e2f62f9d6b6b6b655c4",
       "bytes": 4777
     },
@@ -38,6 +38,7 @@
       "unit_inventory": "unit-inventory.json",
       "frontend_tools": {
         "--native-runtime-cc": "cc",
+        "--native-runtime-cxx": "cxx",
         "--native-runtime-llvm-nm": "nm",
         "--native-runtime-llvm-dis": "dis"
       },
@@ -74,6 +75,7 @@
       "unit_inventory": "unit-inventory.json",
       "frontend_tools": {
         "--native-runtime-cc": "cc_x86_64",
+        "--native-runtime-cxx": "cxx_x86_64",
         "--native-runtime-llvm-nm": "nm",
         "--native-runtime-llvm-dis": "dis"
       },
@@ -110,6 +112,7 @@
       "unit_inventory": "unit-inventory.json",
       "frontend_tools": {
         "--native-runtime-cc": "cc_aarch64",
+        "--native-runtime-cxx": "cxx_aarch64",
         "--native-runtime-llvm-nm": "nm",
         "--native-runtime-llvm-dis": "dis"
       },

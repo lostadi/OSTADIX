@@ -1,48 +1,83 @@
-The primary acceptance result concerns the complete, unchanged upstream runtime
-or compiler. A successful capture, module import, ABI fixture, diagnostic object,
-or infrastructure test does not make that result GREEN.
+# Original runtime and compiler acceptance
 
-Run a profile with pinned, actual tools:
+Run a profile with independently pinned tools from the repository root.
 
     python3 tools/ocore-runtime/acceptance/check_runtime.py PROFILE.json \
       --tools TOOLCHAIN.json --output NEW_DIRECTORY
 
-The profile follows [contract.schema.json](contract.schema.json). Source and
-recipe pins, every required target, exact native target/DataLayout/ABI fields,
-the original program/library graph, and complete upstream behavior targets are
-explicit. There is no language-name whitelist. Required unsupported targets,
-providers, artifact forms, resources, compiler-output paths or JIT paths remain
-RED and return nonzero. They do not prevent supported source/build/import stages
-from being attempted.
+The [profile contract](contract.schema.json) covers pinned source and recipe
+identities, required targets, exact target layouts and ABIs, original programs
+and libraries, and upstream behavior tests. A missing prerequisite leaves the
+result RED or UNVERIFIED and the command exits nonzero. The runner continues
+independent checks for available targets and units. Read `report.json` in
+the new directory for each stage, retained command, output pin and failure.
 
-The toolchain JSON has schema `ocore-original-runtime-toolchain-v1`, a `tools`
-mapping of role to `{path,sha256}` (optional byte count), and an `environment`
-mapping. Required roles are `olangc`, `ocorec`, `llvm_library`, and
-`inventory_helper`; frontend roles are selected explicitly by the profile.
-Paths are absolute. The actual sibling `ocorec` used by `olangc` must match the
-selected compiler bytes. Start Python with the SDK's required library search
-path already configured when its LLVM shared library requires it.
+## Running the original chibicc profile
 
-Every available required imported unit receives a separate original LLVM
-inventory, initializer/relocation/intrinsic preservation check, fresh independent
-native verification and fresh owned diagnostic object. Failed units remain in
-the report. Provider resolution is separate from declaration preservation.
+Use a clean checkout of revision `90d1f7f199cc55b13c7fdb5839d1409806633fdb`
+from the [original compiler](https://github.com/rui314/chibicc.git).
+Prepare the [pinned LLVM 22.1.6 tools](../c-compiler/README.md), GNU Make,
+and the sibling `olangc` and `ocorec` executables. Start Python with the SDK's
+library search path configured when required by the selected LLVM library.
 
-Current source-recipe output is a verified native module set, not a complete
-runtime/script/orchestration artifact. The runner therefore leaves the complete
-artifact and execution gates RED. A supplied executable, manually linked test
-ELF, handwritten replacement runtime or interpreter for unchanged implementation
-IR cannot satisfy them. A future complete artifact must come from the actual
-`olangc` workflow and its public re-admission interface; the test harness cannot
-invent its admission. Compiler bodies and their generated programs have distinct
-gates, as do JIT generation, publication and invalidation. Foreign scripts may
-still be interpreted by the original runtime after its own implementation has
-been lowered.
+    python3 -B -I tools/ocore-runtime/acceptance/check_runtime.py \
+      tools/ocore-runtime/acceptance/chibicc.profile.json \
+      --source-checkout /absolute/clean/chibicc \
+      --tools /absolute/toolchain.json --output /absolute/new-results
 
-Receipt flags are observations, not independent admission. Trusted capture-worker
-reconstruction, the original recipe-required inventory, actual native link
-journals and provider symbol closure need their own evidence. Until connected,
-those gates are explicitly UNVERIFIED (non-accepting). Every available unit is
-still checked, and required recipe units omitted by capture are retained as RED.
+Relative source and recipe locations resolve from the profile file. The
+`--source-checkout` option overrides the checkout location, keeping the URL,
+revision and recipe pins. The default chibicc checkout is `target/chibicc-source`
+in this repository. Use the original Make graph without editing the source.
 
-Independent capture admission additionally requires a separately pinned `capture_verifier` tool: the trusted original `ocore_runtime_capture.py` corresponding to the captured worker. The runner invokes its public `verify-report` command, binds the exact report, original recipe and checkout, and compares the complete finalized build inventory. Recipe requirements form a mandatory floor; finalized Make requirements may add rules. Missing or incompatible trusted replay remains UNVERIFIED. This admission proves source capture and unit partition, not import, provider closure, an owned executable, or runtime acceptance.
+The toolchain JSON uses schema `ocore-original-runtime-toolchain-v1`, a `tools`
+mapping from role to `{path,sha256}` with an optional `bytes` field, and an
+`environment` mapping of strings. Use absolute file paths and lowercase SHA-256
+digests. Pin these tools for the example.
+
+* `olangc`, its sibling `ocorec`, and `llvm_library` select the actual compiler
+  and LLVM parser.
+* `inventory_helper` selects `tests/ocore_llvm_source_inventory.py`.
+* `capture_verifier` selects `scripts/ocore_runtime_capture.py` matching the
+  worker embedded in `olangc`. Without it capture admission stays UNVERIFIED.
+* The RV64 frontend roles are `cc`, `cxx`, `nm` and `dis`. The other declared
+  builds need their own `cc_x86_64`, `cxx_x86_64`, `cc_aarch64` and
+  `cxx_aarch64` roles and matching target environments. Their ABI profiles
+  remain unpinned in this example. Missing roles appear in the target results.
+
+## Reading the evidence
+
+The checker compares the checkout's canonical O-core target registry with the
+selected compiler's `--list-targets`. It retains obligations from either catalog
+and the minimum matrix. Disagreements, missing runners and missing comparison
+oracles prevent qualification. Matching declarations alone establish neither
+the build identity nor functional equivalence.
+
+Independent capture admission replays the original recipe, journal, checkout
+and finalized inventory with `verify-report`. Recipe rules form a mandatory
+minimum. Build-generated rules may add requirements. The checker retains
+excluded host tools and probes as provenance and rejects evidence that assigns
+them to the runtime.
+
+For each required unit the checker inventories the original LLVM input.
+It verifies that the exact file consumed by `olangc` has the captured bytes,
+the correct position in the full unit inventory, and matching compiler,
+parser, target and verification records. It uses that same path for the fresh
+import because LLVM can use the input path as the module identifier. The
+comparison includes every typed field, including the module name. Independent
+verification and diagnostic object emission follow a successful comparison.
+
+`observed_reference_link_inputs` checks direct source objects separately for
+each reference output. It reads the linker's retained dependency rule, compares
+its output and ordered inputs including duplicates, and joins source producers
+to their captured LLVM units. External provider indices refer to the recorded
+linker input list. Nested links and ambiguous archive membership remain
+unverified. The broader `original_program_graph` gate still needs program and
+library role validation and transitive link evidence.
+
+Full acceptance requires verified provider and symbol closure, a complete
+`olangc` artifact, declared resources, and reference versus owned behavior
+on every applicable ISA. A successful capture, verified module set, diagnostic
+object or manually linked fixture cannot satisfy these gates. Compiler-body
+lowering and generated-program routing have separate requirements. JIT
+generation, publication and invalidation each need explicit evidence.

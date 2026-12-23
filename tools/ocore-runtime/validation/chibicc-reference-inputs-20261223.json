@@ -1,0 +1,1094 @@
+{
+  "schema": "ostadix.chibicc-reference-input-validation/v1",
+  "date": "2026-12-23",
+  "scope": "Original chibicc stage-one capture, independent whole-unit readmission, RV64 diagnostic objects and observed direct object membership. No owned chibicc executable or generated-program execution.",
+  "source_base": "f2cbff763dd0daba3b8ba3d4c3edb95b69745767",
+  "host": {
+    "mode": "native Linux user space",
+    "isa": "riscv64",
+    "cpu": "Ky X1",
+    "system": "Ubuntu 24.04.5, Linux 6.6.63-ky",
+    "abi": "lp64d",
+    "boot_test": false,
+    "emulation": false
+  },
+  "upstream": {
+    "url": "https://github.com/rui314/chibicc.git",
+    "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+    "submodules": false
+  },
+  "build_profile": "original-hosted-linux-stage1",
+  "prerequisites": [
+    "Python 3.12.3",
+    "GNU Make 4.3",
+    "GNU ld 2.42",
+    "Clang and LLVM 22.1.6 from the pinned RV64 SDK packages in evidence/llvm22_riscv64_20261017.json",
+    "Ubuntu libz3-4 4.8.12-3.1build1",
+    "LLD 18.1.3 for the independent C fixture"
+  ],
+  "inputs": {
+    "runner": {
+      "bytes": 81306,
+      "sha256": "ed7b5ffa8b128536c96676a1b970f2fbeee19a006a8926cb8864be5271279b0d"
+    },
+    "profile": {
+      "bytes": 3849,
+      "sha256": "de808a5aaafaf74bdc05b5e6a844a44a6dff9057778693c9c1ee1e49a2e31087"
+    },
+    "recipe": {
+      "bytes": 4777,
+      "sha256": "b6f7feea9476cec7b694fac27c5f3738fa3b04aa1d5c0e2f62f9d6b6b6b655c4"
+    },
+    "registry": {
+      "bytes": 4726,
+      "sha256": "2ce16b2f6855d3f84fe976bc1d57ff54bfb4fb31ce8ed3987145fd754405684b"
+    },
+    "interpreter": {
+      "bytes": 7677976,
+      "sha256": "f10a24488af7e5b26321904eaed3c09512ef6c60c98ad214b975d1c40607c178"
+    },
+    "dynamic_isa": {
+      "bytes": 20173,
+      "sha256": "2a1e1f9385dcafaf539b5566e982f99ab912c8c18728da90a02f12d3d71b8c30"
+    },
+    "isa_coverage": {
+      "bytes": 8696,
+      "sha256": "ce7318ff90ef9028795ae720133e35558b06ef43d6f816e5359f816810aeea96"
+    }
+  },
+  "tools": {
+    "cc": {
+      "bytes": 111688,
+      "sha256": "e359d0cd6ea74288ded5d4256e6f96c75b95ad8cd0ae7bd0466e0f549db5962a"
+    },
+    "cxx": {
+      "bytes": 111688,
+      "sha256": "e359d0cd6ea74288ded5d4256e6f96c75b95ad8cd0ae7bd0466e0f549db5962a"
+    },
+    "nm": {
+      "bytes": 107328,
+      "sha256": "cea2a545e0b35eaa7733785bccdfb35739c5117b1380f677e9437031d92bf3a8"
+    },
+    "dis": {
+      "bytes": 34560,
+      "sha256": "f4627dba95c7db30807c4f90e8fbbc2473a2847a5620e056bbb61abbc576c9cd"
+    },
+    "llvm_library": {
+      "bytes": 132053720,
+      "sha256": "8617d27fecff5e31785eed07ee1cd7665e083bb689b6fb13266956d5231afe83"
+    },
+    "olangc": {
+      "bytes": 18277672,
+      "sha256": "e9e4b4f20b871705f420bc8bedf897928bd12210ff0b4f4fae549a3d1fdb441f"
+    },
+    "ocorec": {
+      "bytes": 5100400,
+      "sha256": "31a8435e0136fcbf15cd3ebbc45cc316fb415d44854e8ac8efc89b46df5a687a"
+    },
+    "inventory_helper": {
+      "bytes": 155601,
+      "sha256": "ed5079c7411a3f2ca4cc2983f6e7d858da1aef425449bf5445a9665c8400507d"
+    },
+    "capture_verifier": {
+      "bytes": 403227,
+      "sha256": "69309fd55d5b674f1bc9610ad26dcab679777dc74b8cb9cbe42bb8d4a18810b7"
+    }
+  },
+  "tools_stable": true,
+  "execution": {
+    "command": "python3 -B -I tools/ocore-runtime/acceptance/check_runtime.py tools/ocore-runtime/acceptance/chibicc.profile.json --source-checkout $EVIDENCE/chibicc --tools $EVIDENCE/tools.json --output $EVIDENCE/final",
+    "exit_code": 1,
+    "deployment": "$REPO and $EVIDENCE stand for the checkout and local run directory. The selected SDK bin and shared library paths precede the system defaults. Raw reports, journals and command logs retain their original paths locally.",
+    "source_argv": [
+      "$REPO/target/release/olangc",
+      "$REPO/tools/ocore-runtime/c-compiler/chibicc.recipe.json",
+      "--native-runtime",
+      "--native-runtime-source",
+      "$EVIDENCE/chibicc",
+      "--native-runtime-output",
+      "ir",
+      "--native-isa",
+      "riscv64-unknown-none",
+      "--native-runtime-unit-inventory",
+      "unit-inventory.json",
+      "--native-runtime-jobs",
+      "1",
+      "--llvm-library",
+      "$EVIDENCE/sdk/usr/lib/riscv64-linux-gnu/libLLVM.so.22.1",
+      "--llvm-sha256",
+      "8617d27fecff5e31785eed07ee1cd7665e083bb689b6fb13266956d5231afe83",
+      "-o",
+      "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product",
+      "--native-runtime-cc",
+      "$EVIDENCE/sdk/usr/lib/llvm-22/bin/clang",
+      "--native-runtime-cxx",
+      "$EVIDENCE/sdk/usr/lib/llvm-22/bin/clang",
+      "--native-runtime-llvm-nm",
+      "$EVIDENCE/sdk/usr/lib/llvm-22/bin/llvm-nm",
+      "--native-runtime-llvm-dis",
+      "$EVIDENCE/sdk/usr/lib/llvm-22/bin/llvm-dis"
+    ],
+    "source_exit_code": 1,
+    "report": {
+      "bytes": 222926,
+      "sha256": "9839c70254cc560f9c95325d1609d4fb81ac292b5952445c423a32b055f93f55"
+    },
+    "source_receipt": {
+      "bytes": 13473,
+      "sha256": "85fdc4fdbee18f2d44cad709f6f4d45f8727889901ad7345898a7856404b1607"
+    },
+    "capture": {
+      "bytes": 2541401,
+      "sha256": "e0c1631d0c474dc6b10e76f24e05f2076f58ddf96d6573d64a401d1dd14bb4ae"
+    },
+    "coverage": {
+      "bytes": 16344003,
+      "sha256": "3fd06135fc1f8d1f6497cd1d7b8cf3476915fa62efd52501ac56053f00892a89"
+    },
+    "command_statuses": {
+      "0": 48,
+      "1": 1
+    },
+    "capture_build_logs": [
+      {
+        "step": "plan-original-chibicc",
+        "exit_code": 0,
+        "log": {
+          "bytes": 320,
+          "sha256": "f08171863be00f43ad8d364ad271fa391801ea5e92da014071a64b2608e102a5"
+        },
+        "argv": [
+          "python3",
+          "$REPO/tools/ocore-runtime/c-compiler/build_inventory.py",
+          "plan",
+          "--source",
+          "$EVIDENCE/chibicc",
+          "--build",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/build",
+          "--capture",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/capture",
+          "--expected-helper-sha256",
+          "617f984603da21008370a1a10b001dbdab7bc3df7f8a2dbb4131cf559a521789",
+          "--output",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/build/native-build-plan.json"
+        ]
+      },
+      {
+        "step": "build-original-chibicc",
+        "exit_code": 0,
+        "log": {
+          "bytes": 2996,
+          "sha256": "d94fa1639ca5da47d7b10ef4833c5959b209e57acc1fd9507441371e9d3633d0"
+        },
+        "argv": [
+          "python3",
+          "$REPO/tools/ocore-runtime/c-compiler/build_inventory.py",
+          "build",
+          "--source",
+          "$EVIDENCE/chibicc",
+          "--build",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/build",
+          "--capture",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/capture",
+          "--expected-helper-sha256",
+          "617f984603da21008370a1a10b001dbdab7bc3df7f8a2dbb4131cf559a521789",
+          "--jobs",
+          "1"
+        ]
+      },
+      {
+        "step": "inventory-whole-original-chibicc",
+        "exit_code": 0,
+        "log": {
+          "bytes": 317,
+          "sha256": "12cfc8d663603995d4a9b7ef4f782d65eaabd47643a43d5a8e48176ee30e8b10"
+        },
+        "argv": [
+          "python3",
+          "$REPO/tools/ocore-runtime/c-compiler/build_inventory.py",
+          "inventory",
+          "--source",
+          "$EVIDENCE/chibicc",
+          "--build",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/build",
+          "--capture",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/capture",
+          "--expected-helper-sha256",
+          "617f984603da21008370a1a10b001dbdab7bc3df7f8a2dbb4131cf559a521789",
+          "--output",
+          "$EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/build/unit-inventory.json"
+        ]
+      }
+    ]
+  },
+  "prior_runs": {
+    "baseline": {
+      "report": {
+        "bytes": 122383,
+        "sha256": "7d4b9f88f29eab5a785b52dcbab3a5e19be3bfcdd4699a009fa0f1a565831883"
+      },
+      "runner_sha256": "6ebd07c8fa89d069da10ee20b1f8a06d1225c2e1ea6ddd264559f7fe7c0b99c6",
+      "exit_code": 1,
+      "required_unit_results": {
+        "RED": 9
+      },
+      "diagnostics": [
+        "fresh original LLVM import does not match claimed typed NativeModule"
+      ],
+      "scope": "Initial path mismatch diagnosis only. The ISA helper changed during that run. Its catalog results are superseded and excluded from the reported ISA observations."
+    },
+    "initial_snapshot_fix": {
+      "report": {
+        "bytes": 219407,
+        "sha256": "322139d84fc696d08eeadba62931c8c80a502bb165be804a344c660513071b46"
+      },
+      "runner_sha256": "7aec954c8464d63100f1953a7b4e9d2345489ce7779aa5e1db4a3cec25a5e98a",
+      "exit_code": 1,
+      "required_unit_results": {
+        "GREEN": 9
+      },
+      "diagnostics": []
+    }
+  },
+  "review": [
+    "The original module mismatch was traced to LLVM using the input path for its name. Full typed comparisons now use the verified input copy at the captured ordinal. Contradictory parser, target and verification records were rejected on independent replay.",
+    "Review reproduced omitted and reordered linker providers. The retained linker dependency rule now checks the target, multiplicity and input order. This evidence only covers direct inputs.",
+    "Excluded provenance rows reject substituted LLVM inputs and lowering artifacts. An ISA declaration buried in a comment cannot stand in for the active registry."
+  ],
+  "isa_coverage": {
+    "source_isa_ids": [
+      "aarch64",
+      "rv64gc",
+      "x86_64"
+    ],
+    "implemented_isa_ids": [
+      "aarch64",
+      "rv64gc",
+      "x86_64"
+    ],
+    "catalogs_match": true,
+    "required_isa_ids": [
+      "aarch64",
+      "armv7",
+      "i686",
+      "rv64gc",
+      "x86_64"
+    ],
+    "global_gaps": [
+      "ISA prerequisites unavailable/invalid: pinned ISA prerequisite manifest is missing"
+    ],
+    "owned_pair_gaps": [
+      "missing matched owned ISA pair: aarch64 / rv64gc",
+      "missing matched owned ISA pair: aarch64 / x86_64",
+      "missing matched owned ISA pair: rv64gc / x86_64"
+    ]
+  },
+  "targets": [
+    {
+      "target": "riscv64-unknown-none",
+      "status": "RED",
+      "stages": [
+        {
+          "name": "pinned_source_and_recipe_identity",
+          "status": "GREEN"
+        },
+        {
+          "name": "original_source_and_build",
+          "status": "UNVERIFIED",
+          "diagnostic": "Pinned source and recipe identity does not prove original build execution; genuinely admitted owned build/capture evidence is required"
+        },
+        {
+          "name": "olangc_owned_source_pipeline",
+          "status": "RED",
+          "diagnostic": "actual original-source pipeline is incomplete: native runtime lowering incomplete; 9 units lowered of 9; see $EVIDENCE/final/be33a734b6bc0bac5ca29ce2dd60b353332b16531e4a84c3c760674e24d1d3a9/source-product/lowered/coverage.json"
+        },
+        {
+          "name": "independent_capture_admission",
+          "status": "GREEN"
+        },
+        {
+          "name": "complete_original_unit_selection",
+          "status": "GREEN"
+        },
+        {
+          "name": "observed_reference_link_inputs",
+          "status": "GREEN"
+        },
+        {
+          "name": "original_program_graph",
+          "status": "UNVERIFIED",
+          "diagnostic": "direct source inputs do not establish final program/library roles or transitive link closure"
+        },
+        {
+          "name": "all_original_units_independently_checked",
+          "status": "GREEN"
+        },
+        {
+          "name": "original_provider_and_native_symbol_closure",
+          "status": "RED",
+          "diagnostic": "original implementation/provider native symbol closure is incomplete"
+        },
+        {
+          "name": "complete_olangc_artifact",
+          "status": "RED",
+          "diagnostic": "olangc source workflow did not construct a complete runtime artifact"
+        },
+        {
+          "name": "resources_and_reference_vs_owned_behavior",
+          "status": "RED",
+          "diagnostic": "requires an admitted complete olangc artifact, explicit resource bindings, and complete unchanged upstream behavior; original reference build executables are not owned products"
+        },
+        {
+          "name": "compiler_output_routing",
+          "status": "RED",
+          "diagnostic": "required compiler_output_routing needs its distinct actual olangc generated-code/artifact path"
+        },
+        {
+          "name": "original_sources_unchanged",
+          "status": "GREEN"
+        }
+      ]
+    },
+    {
+      "target": "x86_64-unknown-none",
+      "status": "RED",
+      "stages": [
+        {
+          "name": "pinned_source_and_recipe_identity",
+          "status": "GREEN"
+        },
+        {
+          "name": "original_source_and_build",
+          "status": "UNVERIFIED",
+          "diagnostic": "Pinned source and recipe identity does not prove original build execution; genuinely admitted owned build/capture evidence is required"
+        },
+        {
+          "name": "olangc_owned_source_pipeline",
+          "status": "RED",
+          "diagnostic": "selected frontend tool is unpinned: cc_x86_64"
+        },
+        {
+          "name": "independent_capture_admission",
+          "status": "RED",
+          "diagnostic": "no captured original-source report to reconstruct"
+        },
+        {
+          "name": "complete_original_unit_selection",
+          "status": "RED",
+          "diagnostic": "capture required rules differ from ORIGINAL recipe/finalized inventory: missing=['codegen', 'hashmap', 'main', 'parse', 'preprocess', 'strings', 'tokenize', 'type', 'unicode']; added=[]"
+        },
+        {
+          "name": "observed_reference_link_inputs",
+          "status": "RED",
+          "diagnostic": "capture required rules differ from ORIGINAL recipe/finalized inventory: missing=['codegen', 'hashmap', 'main', 'parse', 'preprocess', 'strings', 'tokenize', 'type', 'unicode']; added=[]"
+        },
+        {
+          "name": "original_program_graph",
+          "status": "UNVERIFIED",
+          "diagnostic": "missing independently reconstructed reference link inputs"
+        },
+        {
+          "name": "all_original_units_independently_checked",
+          "status": "UNVERIFIED",
+          "diagnostic": "available-unit checks do not establish the complete original inventory without trusted capture admission"
+        },
+        {
+          "name": "original_provider_and_native_symbol_closure",
+          "status": "RED",
+          "diagnostic": "provider closure cannot ignore failed or missing original implementation units"
+        },
+        {
+          "name": "complete_olangc_artifact",
+          "status": "RED",
+          "diagnostic": "olangc source workflow did not construct a complete runtime artifact"
+        },
+        {
+          "name": "resources_and_reference_vs_owned_behavior",
+          "status": "RED",
+          "diagnostic": "requires an admitted complete olangc artifact, explicit resource bindings, and complete unchanged upstream behavior; original reference build executables are not owned products"
+        },
+        {
+          "name": "compiler_output_routing",
+          "status": "RED",
+          "diagnostic": "required compiler_output_routing needs its distinct actual olangc generated-code/artifact path"
+        },
+        {
+          "name": "original_sources_unchanged",
+          "status": "GREEN"
+        }
+      ]
+    },
+    {
+      "target": "aarch64-unknown-none",
+      "status": "RED",
+      "stages": [
+        {
+          "name": "pinned_source_and_recipe_identity",
+          "status": "GREEN"
+        },
+        {
+          "name": "original_source_and_build",
+          "status": "UNVERIFIED",
+          "diagnostic": "Pinned source and recipe identity does not prove original build execution; genuinely admitted owned build/capture evidence is required"
+        },
+        {
+          "name": "olangc_owned_source_pipeline",
+          "status": "RED",
+          "diagnostic": "selected frontend tool is unpinned: cc_aarch64"
+        },
+        {
+          "name": "independent_capture_admission",
+          "status": "RED",
+          "diagnostic": "no captured original-source report to reconstruct"
+        },
+        {
+          "name": "complete_original_unit_selection",
+          "status": "RED",
+          "diagnostic": "capture required rules differ from ORIGINAL recipe/finalized inventory: missing=['codegen', 'hashmap', 'main', 'parse', 'preprocess', 'strings', 'tokenize', 'type', 'unicode']; added=[]"
+        },
+        {
+          "name": "observed_reference_link_inputs",
+          "status": "RED",
+          "diagnostic": "capture required rules differ from ORIGINAL recipe/finalized inventory: missing=['codegen', 'hashmap', 'main', 'parse', 'preprocess', 'strings', 'tokenize', 'type', 'unicode']; added=[]"
+        },
+        {
+          "name": "original_program_graph",
+          "status": "UNVERIFIED",
+          "diagnostic": "missing independently reconstructed reference link inputs"
+        },
+        {
+          "name": "all_original_units_independently_checked",
+          "status": "UNVERIFIED",
+          "diagnostic": "available-unit checks do not establish the complete original inventory without trusted capture admission"
+        },
+        {
+          "name": "original_provider_and_native_symbol_closure",
+          "status": "RED",
+          "diagnostic": "provider closure cannot ignore failed or missing original implementation units"
+        },
+        {
+          "name": "complete_olangc_artifact",
+          "status": "RED",
+          "diagnostic": "olangc source workflow did not construct a complete runtime artifact"
+        },
+        {
+          "name": "resources_and_reference_vs_owned_behavior",
+          "status": "RED",
+          "diagnostic": "requires an admitted complete olangc artifact, explicit resource bindings, and complete unchanged upstream behavior; original reference build executables are not owned products"
+        },
+        {
+          "name": "compiler_output_routing",
+          "status": "RED",
+          "diagnostic": "required compiler_output_routing needs its distinct actual olangc generated-code/artifact path"
+        },
+        {
+          "name": "original_sources_unchanged",
+          "status": "GREEN"
+        }
+      ]
+    }
+  ],
+  "reference_link": {
+    "output": {
+      "bytes": 340320,
+      "sha256": "2177c08a74f63b466f3af7b49fec05006e801bd6322d8b471d7a0f9682c1effc"
+    },
+    "dependency_trace": {
+      "bytes": 2301,
+      "sha256": "8e102d3f783fcb4d1f57530eea5369831a3c3be57c125d157ff7ca2826f56f79"
+    },
+    "linker_id": "b26bc630d8be45c59046226471f1ce7e",
+    "external_provider_indices": [
+      0,
+      1,
+      2,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32
+    ],
+    "tool": {
+      "bytes": 2062464,
+      "sha256": "8e5e0b24942a16eee337c50b68c057094550a610852898c123b78dbbd300919e"
+    }
+  },
+  "required_units": [
+    {
+      "file": "codegen.c",
+      "id": "bbdf401dff7b404b87ddb47a54c89b91:0",
+      "status": "GREEN",
+      "reference_input_index": 3,
+      "source_sha256": "b0491ac6438c8e9d125e4c1752057c1820826c3629ccc7fa68d7ef98a224fc4e",
+      "reference_object_sha256": "bb011882ad90afb69d245401f295a4c1d8cbee1add30b31e226783a776bd0fbb",
+      "llvm_sha256": "69bfe766a5e11bf4a9c0bda0542dfb75815f4944573d68bf231305f546754e54",
+      "claimed_and_fresh_module_sha256": "ebcf22e8bfc3d5e27ff28b0695cb94bd15d61197ab42809a19ff402e62a13585",
+      "verification_sha256": "71c10182eb395c1d8bf2bf9cccaf7be24c84d863d0e1d682c0afc9a3bc025e56",
+      "diagnostic_object": {
+        "bytes": 141400,
+        "sha256": "b3de2d90dbcfb66014c883734e2904fabbebfc4b8f3c170f5a7d0c613cbb9184"
+      }
+    },
+    {
+      "file": "hashmap.c",
+      "id": "ced4ee4529b44b10bb76678b2cd5242c:0",
+      "status": "GREEN",
+      "reference_input_index": 4,
+      "source_sha256": "3c34396d0bf6df362dbdec740580c2b8fdd54dd74a1624ffcb8824bd1f1bcbdb",
+      "reference_object_sha256": "f28c4df75e8e8099400269097ae6d8390c9d487bcb5218da92524971319f0fea",
+      "llvm_sha256": "4000dc10701cf1351d950505f9dfd1446b5a7f660bf1952e9898dbf1859497ae",
+      "claimed_and_fresh_module_sha256": "934dbb8e67a59db037eb825b550095198793982b05f4541982fc4f58879e6a86",
+      "verification_sha256": "095d22473da1c1074d91e1599afdbb8eab7a8382dfc2ba8455f52134d98c8d6f",
+      "diagnostic_object": {
+        "bytes": 21752,
+        "sha256": "90d9a4b9248c60ba747d89e00e9f6a19ca4d603a804c4359e228b3830bfceab6"
+      }
+    },
+    {
+      "file": "main.c",
+      "id": "2cefdd17a156428ca91fba1ef2dd7575:0",
+      "status": "GREEN",
+      "reference_input_index": 5,
+      "source_sha256": "b2b6570363dd7ebdd4d456e555501639422b410bbcd4d1eb3150bc18a675e46c",
+      "reference_object_sha256": "c3f7e52bb6b1994373d7cbda1f41ab3a5e1c1f5adc2cb5d4cced4bf15a8fbb59",
+      "llvm_sha256": "ac6377931a26fd96046acff436619b5bd6820758ea9d73fc3c2490e72ae62880",
+      "claimed_and_fresh_module_sha256": "4d41b23cf9a7f4032553658d26561ba595725b1517247193d5516b730a01224e",
+      "verification_sha256": "693677f6d049f6e21a2e244fb8138c419c0a0645e3da2eeea0e0f91c11b909d4",
+      "diagnostic_object": {
+        "bytes": 93592,
+        "sha256": "571a381b7cccada27e81daa8f5d530fd1ed5f02498b00d977af691239979d930"
+      }
+    },
+    {
+      "file": "parse.c",
+      "id": "c39ce378a5434596a300a3b3d6d38789:0",
+      "status": "GREEN",
+      "reference_input_index": 6,
+      "source_sha256": "6fba1f2497f443819c3b936e206f5d1045c3a16ed378fc34bfb5b2e478126c92",
+      "reference_object_sha256": "4c0148790783e2bddfa68b4e6f33da618dd14efa321bc1489bc57388b6e7e3ac",
+      "llvm_sha256": "37242d42dc23c2d1405495b01633c7bd4737025f1c8db98b4339e0ca3820e2bf",
+      "claimed_and_fresh_module_sha256": "a8a193db4e0345ac6fc99d23695c0eacaaae25c9a481aa884b6414bc0c2c94e9",
+      "verification_sha256": "9a8686d9036c6089f00adf3c2b461d8db41040f2806c2badb98612289bb93ad4",
+      "diagnostic_object": {
+        "bytes": 258240,
+        "sha256": "0e2f7714f589d1d881f7115d9e1726a932dd12bca92b1b885afee720d9daf597"
+      }
+    },
+    {
+      "file": "preprocess.c",
+      "id": "1bd7ce7f38d04ad7bb0b85b269ffb07e:0",
+      "status": "GREEN",
+      "reference_input_index": 7,
+      "source_sha256": "9fec813839210036d772eb8ba40980e3af70bf7166ba81b8e3814a659d83b3f1",
+      "reference_object_sha256": "9a193491bf6e996a5ce63dac65d852c53b8475db897ec9dd067507a9f0584c2a",
+      "llvm_sha256": "0a0601fd7fe5303350052ea430d468b954ec4523f58c4658d4a4de013f0f350d",
+      "claimed_and_fresh_module_sha256": "2fcf9b19d8d4be2a5ac936df0233f8dd96fd42f845a505ae181780c7f01656ad",
+      "verification_sha256": "9e61c2667946b0c8966845f136494004944a6e3d214d7be13e06b6f394c28a1a",
+      "diagnostic_object": {
+        "bytes": 100864,
+        "sha256": "aff583d72e817c78761d17bf362e701d98ec167397cfe390dbfbf7382cd8e4b6"
+      }
+    },
+    {
+      "file": "strings.c",
+      "id": "ac6016d668364dc08ab19a5af2b87da0:0",
+      "status": "GREEN",
+      "reference_input_index": 8,
+      "source_sha256": "e7e413d70e6f1d3582eb783999132a0a7fb9cd7b370f6320d73886a2fa6e8c5e",
+      "reference_object_sha256": "9aee677ed0b4ffbc7e900aee422ad28dc91c1242af7063cb98f229b9ef6058ff",
+      "llvm_sha256": "d7e710ae62a1961abdd2906ceea87a3f9f1662e5d35bcb9a158f9cb3ae60bae4",
+      "claimed_and_fresh_module_sha256": "770371d6a588710c3abfd9a795d32c0570da163f1319d54fbd06e9fbd8c66131",
+      "verification_sha256": "8fbc6ab88b98f035c7530b04871a2cd9543031fc4d7c8defc04c0bb6eea1d4a0",
+      "diagnostic_object": {
+        "bytes": 3224,
+        "sha256": "0a49d6dcb4a51424786c98e1373985d82212448f9101591b7bd0675476c3241e"
+      }
+    },
+    {
+      "file": "tokenize.c",
+      "id": "90ee689d11a84bff90876a97b9508d20:0",
+      "status": "GREEN",
+      "reference_input_index": 9,
+      "source_sha256": "787f83b0f009ea69763e6aca3243f73224214068931b29c98fa60068f8b235dd",
+      "reference_object_sha256": "dc365347296e7de7ae9f75aba252c30838c80af420164f6846249da01271d956",
+      "llvm_sha256": "41b3d4bc3d55dfbd1f36d0bea145677a26532ed8a31b133db180dacabd4df938",
+      "claimed_and_fresh_module_sha256": "c2e3a6ac46d266816605b62b77dab46f53b7e05f5b32df8479ee048ba59401ef",
+      "verification_sha256": "b114b3ef6f7de5f5a53cd540ba7d144f5a6d14831d3936b3680116e4608b8e3c",
+      "diagnostic_object": {
+        "bytes": 71456,
+        "sha256": "3428af5f67e98cbfd6a5905d8f10eb1f6b103e673eb35edac938e7333a9ee445"
+      }
+    },
+    {
+      "file": "type.c",
+      "id": "4b46dac109744a3aa7b89f59be91fb2d:0",
+      "status": "GREEN",
+      "reference_input_index": 10,
+      "source_sha256": "a8756271f3be4bceb3cd4820ce3251f55a1fbee241a428ba24e2c7e003feb327",
+      "reference_object_sha256": "7eb57ed95ff77b2d4ac8f419464d8e17dc543e1bf92a00fc582068868dfd4299",
+      "llvm_sha256": "c0dab5d8bb61867b9fca63e9ac1748f2988fd59efd7b3b4caf59bd734feefc69",
+      "claimed_and_fresh_module_sha256": "0f0dd66a958886c774072991b107ac5f3ff8aad8f2eec3b133b81312f654dd6b",
+      "verification_sha256": "c19d647e37d9d217dd60d00dab98b770ac38ebb887c9e66c276f8bc304cdfb45",
+      "diagnostic_object": {
+        "bytes": 27584,
+        "sha256": "ee82216a45380b42f3cabe2cb7b2b6f5190feebe68be829038c97b18f91060ff"
+      }
+    },
+    {
+      "file": "unicode.c",
+      "id": "34482e38050a429a886f977e40d098ee:0",
+      "status": "GREEN",
+      "reference_input_index": 11,
+      "source_sha256": "67311a3aab39522bc7555a8318840c971dfd01b0e92943da62d8b28d2091f953",
+      "reference_object_sha256": "f10295599b2481162b13f6600b3f0ba322462074c6c6a450f4710bea2547807c",
+      "llvm_sha256": "2b034a4a2d4c89d192edaf93c1f9e63ec9d292456a9874f152a10034f70c2ec5",
+      "claimed_and_fresh_module_sha256": "6ec90cd6919306aa377082163c2f0a7eacbd84b09f95d4797774378363f89b3e",
+      "verification_sha256": "f60d4cf0d33e261270542a53e1d61992ff6540c82686ce61b67ef788a38b74ba",
+      "diagnostic_object": {
+        "bytes": 10648,
+        "sha256": "d5fd3525fa1d4ac67bd515dfdf8e41a2e674820c9ff1918bf3960cb5776f5bae"
+      }
+    }
+  ],
+  "independent_c_fixture": {
+    "scope": "Separate native RV64 C fixture, comparing a Clang reference and O-core object using the same Linux syscall harness.",
+    "receipt": {
+      "bytes": 8037,
+      "sha256": "fbd1273c2df2548cbf03850b278f1363865b8f1c79b53dd8a8f5d6bfd9ce50f0"
+    },
+    "cases": [
+      {
+        "input": 41,
+        "expected": 42
+      },
+      {
+        "input": -3,
+        "expected": -2
+      }
+    ],
+    "executables": [
+      {
+        "bytes": 1488,
+        "sha256": "3c076db0e27e8a3c2746fbe0c80f29749cf0a30639797c86f99a6e240d467cff"
+      },
+      {
+        "bytes": 1992,
+        "sha256": "d0e196026bc7e31f6a2531d7074f841fff631e633dcf9130b73f56d47d24d535"
+      }
+    ],
+    "status": "PASS"
+  },
+  "tests": {
+    "acceptance_isa_provider": {
+      "tests": 101,
+      "exit_code": 0,
+      "log_sha256": "76e6ce91dc1970a9230f21bdb0a526664e3bdfa435464d24b846cce6eb81b1f7"
+    },
+    "c_compiler": {
+      "tests": 10,
+      "exit_code": 0,
+      "log_sha256": "6d9ba0c99f8e6c91478a47c6640c282c2340d36b50e10d7d58ae1dac95bec7cb"
+    },
+    "standalone_and_metadata": {
+      "tests": 14,
+      "exit_code": 0,
+      "log_sha256": "0842a320825b7daca103ee9e55a884c48d0680840c68b4859168e34d16fe9f16"
+    },
+    "acceptance_invocation": "The recorded run used the CI unittest runner with verbosity 2, exactly 101 tests and no skips, expected failures or unexpected successes. The first rerun command selects the same tests directly.",
+    "rerun_commands": [
+      "python3 -B -m unittest -v tests.test_ocore_original_runtime_acceptance tests.test_ocore_isa_catalog tests.test_ocore_original_import_snapshot tests.test_ocore_original_program_graph tests.test_ocore_provider_group_repairs",
+      "OCORE_BODY_READMISSION_TOOLS=$EVIDENCE/tools.json OCORE_BODY_READMISSION_OUTPUT=$EVIDENCE/final-standalone python3 -B -m unittest -v tests.test_ocore_original_unit_readmission tests.test_ocore_metadata_diagnostic_receipts",
+      "OCORE_TEST_C_NATIVE=1 OCORE_TEST_LLVM22_BIN=$SDK/bin OCORE_TEST_LLVM_LIBRARY=$LLVM_LIBRARY OCORE_TEST_LLVM_SHA256=$LLVM_SHA256 OCOREC=$REPO/target/release/ocorec OCORE_C_NATIVE_OUTPUT=$EVIDENCE python3 -B -m unittest discover -s tools/ocore-runtime/c-compiler -p 'test_*.py' -v"
+    ]
+  },
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "next_work": "Resolve the exact declared provider implementations and compiler helpers, then recheck symbol closure and the complete artifact before any owned compiler execution or generated-program qualification.",
+  "distinct_unresolved_or_incompatible_declarations": [
+    "__assert_fail",
+    "__ctype_b_loc",
+    "__errno_location",
+    "__trunctfdf2",
+    "__trunctfsf2",
+    "__xpg_basename",
+    "_exit",
+    "atexit",
+    "calloc",
+    "close",
+    "ctime_r",
+    "dirname",
+    "execvp",
+    "exit",
+    "fclose",
+    "fflush",
+    "fopen",
+    "fork",
+    "fprintf",
+    "fputc",
+    "fread",
+    "fwrite",
+    "glob",
+    "globfree",
+    "localtime",
+    "memcmp",
+    "mkstemp",
+    "open_memstream",
+    "printf",
+    "realloc",
+    "stat",
+    "stderr",
+    "stdin",
+    "stdout",
+    "strchr",
+    "strcmp",
+    "strdup",
+    "strerror",
+    "strlen",
+    "strncasecmp",
+    "strncmp",
+    "strncpy",
+    "strndup",
+    "strrchr",
+    "strstr",
+    "strtok",
+    "strtold",
+    "strtoul",
+    "time",
+    "unlink",
+    "vfprintf",
+    "wait"
+  ],
+  "coverage_issues": [
+    "declared source dependency lacks a verified included native module-set",
+    "retained definition add_default_include_paths in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference dirname",
+    "retained definition add_default_include_paths in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strdup",
+    "retained definition add_macro in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition cc1 in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference __errno_location",
+    "retained definition cc1 in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fclose",
+    "retained definition cc1 in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fwrite",
+    "retained definition cc1 in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference open_memstream",
+    "retained definition cc1 in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strerror",
+    "retained definition cleanup in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference unlink",
+    "retained definition convert_pp_int in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference __ctype_b_loc",
+    "retained definition convert_pp_int in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strncasecmp",
+    "retained definition convert_pp_int in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strtoul",
+    "retained definition convert_pp_number in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strtold",
+    "retained definition copy_ret_buffer in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"] has an unresolved group/symbol reference __assert_fail",
+    "retained definition copy_struct_reg in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"] has an unresolved group/symbol reference __assert_fail",
+    "retained definition copy_struct_type in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition copy_token in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition copy_type in [\"original-chibicc-complete-stage1-hosted-linux\",\"4b46dac109744a3aa7b89f59be91fb2d:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition create_tmpfile in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference __errno_location",
+    "retained definition create_tmpfile in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference close",
+    "retained definition create_tmpfile in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference mkstemp",
+    "retained definition create_tmpfile in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strdup",
+    "retained definition create_tmpfile in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strerror",
+    "retained definition define in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strchr",
+    "retained definition define in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition detect_include_guard in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition emit_text in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"] has an unresolved group/symbol reference __assert_fail",
+    "retained definition emit_text in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition endswith in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition endswith in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition enter_scope in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition equal in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference memcmp",
+    "retained definition error in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference exit",
+    "retained definition error in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fprintf",
+    "retained definition error in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference stderr",
+    "retained definition error in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference vfprintf",
+    "retained definition error_at in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference exit",
+    "retained definition error_tok in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference exit",
+    "retained definition file_exists in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference stat",
+    "retained definition find_arg in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition find_arg in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition find_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference glob",
+    "retained definition find_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference globfree",
+    "retained definition find_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strdup",
+    "retained definition find_gcc_libpath in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference dirname",
+    "retained definition format in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"] has an unresolved group/symbol reference fclose",
+    "retained definition format in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"] has an unresolved group/symbol reference open_memstream",
+    "retained definition format in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"] has an unresolved group/symbol reference vfprintf",
+    "retained definition function in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition gen_expr in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition getStringKind in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition get_ident in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition get_or_insert_entry in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition get_struct_member in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition gvar_initializer in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition has_varargs in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition hashmap_delete in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition hashmap_get in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition hashmap_put in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition hashmap_test in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference __assert_fail",
+    "retained definition hashmap_test in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition hashmap_test in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference printf",
+    "retained definition hideset_contains in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition hideset_contains in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition hideset_intersection in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition in_std_include_path in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition in_std_include_path in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition include_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference __errno_location",
+    "retained definition include_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strerror",
+    "retained definition init_macros in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference localtime",
+    "retained definition init_macros in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference time",
+    "retained definition join_adjacent_string_literals in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition join_tokens in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition join_tokens in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strncpy",
+    "retained definition main in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference __assert_fail",
+    "retained definition main in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference atexit",
+    "retained definition main in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strdup",
+    "retained definition main in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition main in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strtok",
+    "retained definition match in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference memcmp",
+    "retained definition must_tokenize_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference __errno_location",
+    "retained definition must_tokenize_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strerror",
+    "retained definition new_cast in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition new_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition new_hideset in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition new_initializer in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition new_node in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition new_token in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition new_type in [\"original-chibicc-complete-stage1-hosted-linux\",\"4b46dac109744a3aa7b89f59be91fb2d:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition new_var in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition open_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference __errno_location",
+    "retained definition open_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fopen",
+    "retained definition open_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference stdout",
+    "retained definition open_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition open_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strerror",
+    "retained definition parse_args in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference exit",
+    "retained definition parse_args in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition parse_args in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition parse_opt_x in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition preprocess2 in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference dirname",
+    "retained definition preprocess2 in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strdup",
+    "retained definition preprocess2 in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition print_dependencies in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fprintf",
+    "retained definition print_tokens in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fprintf",
+    "retained definition println in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"] has an unresolved group/symbol reference fprintf",
+    "retained definition println in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"] has an unresolved group/symbol reference vfprintf",
+    "retained definition push_cond_incl in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition push_scope in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition quote_makefile in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition quote_makefile in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition quote_string in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition read_char_literal in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strchr",
+    "retained definition read_escaped_char in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference __ctype_b_loc",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fclose",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fflush",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fopen",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fputc",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fread",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fwrite",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference open_memstream",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference stdin",
+    "retained definition read_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition read_include_filename in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition read_macro_arg_one in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition read_macro_args in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition read_macro_definition in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition read_macro_params in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition read_macro_params in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition read_punct in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference __ctype_b_loc",
+    "retained definition read_punct in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition read_string_literal in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition read_universal_char in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference __ctype_b_loc",
+    "retained definition read_utf16_string_literal in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition read_utf32_string_literal in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition rehash in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference __assert_fail",
+    "retained definition rehash in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition replace_extn in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference __xpg_basename",
+    "retained definition replace_extn in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strdup",
+    "retained definition replace_extn in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strrchr",
+    "retained definition resolve_goto_labels in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition run_cc1 in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference __errno_location",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference _exit",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference execvp",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference exit",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fork",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fprintf",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference stderr",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strerror",
+    "retained definition run_subprocess in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference wait",
+    "retained definition scan_globals in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition startswith in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strlen",
+    "retained definition startswith in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition stmt in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference strndup",
+    "retained definition strarray_push in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition strarray_push in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"] has an unresolved group/symbol reference realloc",
+    "retained definition struct_designator in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference strncmp",
+    "retained definition struct_members in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "retained definition take_arg in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference strcmp",
+    "retained definition timestamp_macro in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference ctime_r",
+    "retained definition timestamp_macro in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"] has an unresolved group/symbol reference stat",
+    "retained definition tokenize in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference __ctype_b_loc",
+    "retained definition tokenize in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strchr",
+    "retained definition tokenize in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference strstr",
+    "retained definition tokenize_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference memcmp",
+    "retained definition tokenize_file in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference realloc",
+    "retained definition usage in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference exit",
+    "retained definition usage in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference fprintf",
+    "retained definition usage in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"] has an unresolved group/symbol reference stderr",
+    "retained definition verror_at in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference fprintf",
+    "retained definition verror_at in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference stderr",
+    "retained definition verror_at in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"] has an unresolved group/symbol reference vfprintf",
+    "retained definition write_gvar_data in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"] has an unresolved group/symbol reference calloc",
+    "unresolved or incompatible declaration __assert_fail in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration __assert_fail in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"]",
+    "unresolved or incompatible declaration __assert_fail in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"]",
+    "unresolved or incompatible declaration __ctype_b_loc in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration __errno_location in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration __errno_location in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration __trunctfdf2 in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"]",
+    "unresolved or incompatible declaration __trunctfdf2 in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"]",
+    "unresolved or incompatible declaration __trunctfsf2 in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"]",
+    "unresolved or incompatible declaration __xpg_basename in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration _exit in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration atexit in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration calloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration calloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration calloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"4b46dac109744a3aa7b89f59be91fb2d:0\"]",
+    "unresolved or incompatible declaration calloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration calloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"]",
+    "unresolved or incompatible declaration calloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"]",
+    "unresolved or incompatible declaration calloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"]",
+    "unresolved or incompatible declaration close in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration ctime_r in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration dirname in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration dirname in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration execvp in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration exit in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration exit in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration fclose in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration fclose in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration fclose in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"]",
+    "unresolved or incompatible declaration fflush in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration fopen in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration fopen in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration fork in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration fprintf in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration fprintf in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration fprintf in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"]",
+    "unresolved or incompatible declaration fputc in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration fread in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration fwrite in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration fwrite in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration glob in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration globfree in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration localtime in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration memcmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration memcmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"]",
+    "unresolved or incompatible declaration mkstemp in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration open_memstream in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration open_memstream in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration open_memstream in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"]",
+    "unresolved or incompatible declaration printf in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"]",
+    "unresolved or incompatible declaration realloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration realloc in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"]",
+    "unresolved or incompatible declaration stat in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration stat in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration stderr in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration stderr in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration stdin in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration stdout in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strchr in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strchr in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration strcmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration strcmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strcmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration strcmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"]",
+    "unresolved or incompatible declaration strcmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"]",
+    "unresolved or incompatible declaration strdup in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration strdup in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strerror in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration strerror in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strlen in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration strlen in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strlen in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration strlen in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"]",
+    "unresolved or incompatible declaration strlen in [\"original-chibicc-complete-stage1-hosted-linux\",\"ced4ee4529b44b10bb76678b2cd5242c:0\"]",
+    "unresolved or incompatible declaration strncasecmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration strncmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration strncmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strncmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration strncmp in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"]",
+    "unresolved or incompatible declaration strncpy in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration strndup in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration strndup in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strndup in [\"original-chibicc-complete-stage1-hosted-linux\",\"c39ce378a5434596a300a3b3d6d38789:0\"]",
+    "unresolved or incompatible declaration strrchr in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strstr in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration strtok in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration strtold in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration strtoul in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration time in [\"original-chibicc-complete-stage1-hosted-linux\",\"1bd7ce7f38d04ad7bb0b85b269ffb07e:0\"]",
+    "unresolved or incompatible declaration unlink in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]",
+    "unresolved or incompatible declaration vfprintf in [\"original-chibicc-complete-stage1-hosted-linux\",\"90ee689d11a84bff90876a97b9508d20:0\"]",
+    "unresolved or incompatible declaration vfprintf in [\"original-chibicc-complete-stage1-hosted-linux\",\"ac6016d668364dc08ab19a5af2b87da0:0\"]",
+    "unresolved or incompatible declaration vfprintf in [\"original-chibicc-complete-stage1-hosted-linux\",\"bbdf401dff7b404b87ddb47a54c89b91:0\"]",
+    "unresolved or incompatible declaration wait in [\"original-chibicc-complete-stage1-hosted-linux\",\"2cefdd17a156428ca91fba1ef2dd7575:0\"]"
+  ],
+  "original_reference_smoke": {
+    "scope": "Native RV64 execution of the unchanged upstream reference compiler only. Generated x86-64 assembly was never executed.",
+    "compiler": {
+      "sha256": "2177c08a74f63b466f3af7b49fec05006e801bd6322d8b471d7a0f9682c1effc",
+      "bytes": 340320
+    },
+    "cases": [
+      {
+        "argv": [
+          "chibicc",
+          "-S",
+          "-o",
+          "valid.s",
+          "valid.c"
+        ],
+        "source": "int main(void) { return 42; }\n",
+        "source_sha256": "7fbc7c908f797d1f300a709612039356f21f0a219e50286fefc599af2103cc77",
+        "exit_code": 0,
+        "stdout": "",
+        "stderr": "",
+        "x86_64_assembly": {
+          "sha256": "ec32861f3f1cb2c349c68ac0f6c4db5f4360a9a5d045129ef0494f715a2d7fe7",
+          "bytes": 560
+        }
+      },
+      {
+        "argv": [
+          "chibicc",
+          "-S",
+          "-o",
+          "invalid.s",
+          "invalid.c"
+        ],
+        "source": "int main(void) { return + ; }\n",
+        "source_sha256": "3f4b03af41fc608427ff88d858c921bae5b6dde584e4236e2171b3dab97d115e",
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "invalid.c:1: int main(void) { return + ; }\n                                       ^ expected an expression\n"
+      }
+    ]
+  },
+  "source_tools": {
+    "ld": {
+      "bytes": 2062464,
+      "sha256": "8e5e0b24942a16eee337c50b68c057094550a610852898c123b78dbbd300919e"
+    }
+  }
+}

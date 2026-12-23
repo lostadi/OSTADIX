@@ -107,12 +107,13 @@ jobs:
           python3 -B - <<'PYACCEPT'
           import unittest
           names = ["tests.test_ocore_original_runtime_acceptance", "tests.test_ocore_isa_catalog",
-                   "tests.test_ocore_provider_group_repairs"]
+                   "tests.test_ocore_original_import_snapshot",
+                   "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-          if suite.countTestCases() != 70:
-              raise SystemExit("all70 acceptance, ISA catalog and provider-group controls are required")
+          if suite.countTestCases() != 101:
+              raise SystemExit("all 101 acceptance, ISA catalog and provider-group controls are required")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun != 70 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun != 101 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
 

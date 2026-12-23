@@ -191,13 +191,16 @@ def check_capture_replay(receipt, report_pin, capture, recipe, recipe_pin,
             "reconstructed finalized inventory path/identity differs")
     require(receipt.get("lowering_unit_ids") == capture.get("lowering_unit_ids") and
             receipt.get("provenance_unit_count") == len(capture.get("units", [])), "reconstructed original-unit partition differs")
-    finalized = json.loads(Path(inventory["path"]).read_text())
+    _, raw = pinned_isa_buffer(inventory)
+    finalized = unique_json(raw)
+    require(exact_json(capture["unit_inventory"]) == exact_json({"file": inventory, "definition": finalized}),
+            "replayed capture and finalized inventory differ")
     check_recipe_partition(recipe, capture, finalized)
     return finalized
 
 
-def checked_complete_units(admission, units):
-    if admission.get("status") != "GREEN":
+def checked_complete_units(selection, units):
+    if selection.get("status") != "GREEN":
         raise Unverified("available-unit checks do not establish the complete original inventory without trusted capture admission")
     require(units and all(unit["status"] == "GREEN" for unit in units),
             "some required original units lack source accounting/verification/owned diagnostic objects")
@@ -209,27 +212,221 @@ def check_selected_units(capture, coverage):
     require(isinstance(selected, list) and selected and len(set(selected)) == len(selected), "no complete nonempty required-unit selection")
     require(capture.get("capture_complete") is True and capture.get("unit_roles_complete") is True and not capture.get("unclassified_unit_ids"), "original capture/role inventory incomplete")
     units = capture.get("units", [])
-    require(len({unit["id"] for unit in units}) == len(units), "duplicate original unit")
+    originals = {unit["id"]: unit for unit in units}
+    require(len(originals) == len(units), "duplicate original unit")
     require(set(selected) <= {unit["id"] for unit in units}, "selected unit is absent from original capture")
     rows = coverage.get("units", [])
     require(len({unit["id"] for unit in rows}) == len(rows), "duplicate native unit")
-    require({unit["id"] for unit in rows} == set(selected), "native unit inventory silently omits or adds an original unit")
-    return {unit["id"]: unit for unit in units}, {unit["id"]: unit for unit in rows}
+    # olangc retains every provenance row, including independently excluded
+    # configure probes and host helpers. They must not become lowered modules.
+    require({unit["id"] for unit in rows} == {unit["id"] for unit in units},
+            "native unit inventory silently omits or adds an original unit")
+    exclusions = capture.get("non_lowering_units", [])
+    excluded = {row["unit_id"] for row in exclusions}
+    require(len(excluded) == len(exclusions) and not excluded.intersection(selected)
+            and excluded.union(selected) == {unit["id"] for unit in units}
+            and exact_json(coverage.get("non_lowering_units", [])) == exact_json(exclusions),
+            "native non-lowering inventory differs from original capture")
+    for row in rows:
+        if row["id"] in excluded:
+            original = originals[row["id"]]
+            require(set(row) == {"id", "input", "verified", "lowered", "required_for_lowering", "scope"}
+                    and row["required_for_lowering"] is False and row["verified"] is False and row["lowered"] is False
+                    and exact_json(row["input"]) == exact_json(original["ir"])
+                    and row["scope"] == "explicit non-runtime unit; retained in capture provenance",
+                    "excluded original unit differs from capture or claims native lowering")
+        elif coverage.get("schema") == "ocore-runtime-lowering-v1" or "required_for_lowering" in row:
+            require(row.get("required_for_lowering") is True, "required original unit marked excluded")
+    return originals, {unit["id"]: unit for unit in rows}
 
 
-def check_program_graph(capture, programs):
+def declared_program_units(capture, programs):
     require(programs, "complete original program/library link graph is missing")
     required = capture.get("required_units", [])
     logical = {unit["id"]: set(unit["captured_unit_ids"]) for unit in required}
     require(logical and len(logical) == len(required), "invalid original logical-unit inventory")
     selected = set(capture["lowering_unit_ids"])
-    covered = set()
+    declared = {}
     for program in programs:
+        inputs = set()
         for name in program["required_units"]:
             require(name in logical, "program refers to unknown original unit: " + name)
-            covered.update(logical[name] & selected)
-    require(covered == selected, "original program graph drops required implementation units")
-    return {"programs": len(programs), "required_units_accounted": len(covered), "complete_olangc_artifact": False}
+            require(logical[name] and logical[name] <= selected,
+                    "program rule includes missing or non-lowering units: " + name)
+            inputs.update(logical[name])
+        declared[program["name"]] = inputs
+    require(set().union(*declared.values()) == selected, "original program graph drops required implementation units")
+    return declared
+
+
+def check_program_graph(capture, programs):
+    declared_program_units(capture, programs)
+    return {"programs": len(programs), "required_units_accounted": len(capture["lowering_unit_ids"]),
+            "complete_olangc_artifact": False}
+
+
+def check_link_dependencies(event, output, build):
+    """Reparse the retained GNU ld/LLD Make rule independently of the journal."""
+    pin = event["native_linkage"].get("dependency_trace")
+    require(isinstance(pin, dict), "reference link lacks a dependency trace")
+    expected = build.parent / "capture" / "units" / event["id"] / "link.d"
+    require(re.fullmatch(r"[0-9a-f]{32}", event["id"]) and pin["path"] == str(expected)
+            and ["--dependency-file=" + str(expected)] ==
+            [arg for arg in event["effective_argv"] if arg.startswith("--dependency-file")],
+            "link dependency trace belongs to a different invocation")
+    _, data = pinned_isa_buffer(pin)
+    lines = data.decode().replace("\\\n", " ").splitlines()
+    require(lines, "empty linker dependency trace")
+
+    def words(value):
+        # Accept literal filenames, escaped characters and doubled dollars.
+        # Additional Make syntax needs its own parser before admission.
+        tokens = re.findall(r"\\.|\$\$|[^\\$:#;|\s]+|[ \t]+", value)
+        require("".join(tokens) == value, "unsupported linker dependency expression")
+        result, word = [], []
+        for token in tokens:
+            if token.isspace():
+                if word:
+                    result.append("".join(word))
+                    word = []
+            else:
+                word.append(token[1:] if token.startswith(("\\", "$")) else token)
+        if word:
+            result.append("".join(word))
+        return result
+
+    cwd = Path(event["cwd"])
+    target, separator, deps = lines[0].partition(":")
+    targets = words(target)
+    require(cwd.is_absolute() and separator and len(targets) == 1
+            and (cwd / targets[0]).resolve(strict=True) == output,
+            "link dependency rule target differs from reference output")
+    inputs = words(deps)
+    trace = event["native_linkage"]["providers"]
+    require(inputs and len(inputs) == len(trace), "link dependency input count differs")
+    for name, provider in zip(inputs, trace):
+        path = cwd / name
+        require(str(path) == provider["spelling"] and str(path.resolve()) == provider["original"]["path"],
+                "ordered linker dependency differs: " + name)
+    names = set(inputs)
+    for line in lines[1:]:
+        if line.strip():
+            lhs, colon, rhs = line.partition(":")
+            phony = words(lhs)
+            require(colon and not rhs.strip() and len(phony) == 1 and phony[0] in names,
+                    "unexpected additional linker dependency rule")
+    return pin
+
+
+def reference_link_inputs(capture, programs, inventory, build):
+    """Join independently replayed source/object edges to individual reference links.
+
+    Only direct source objects have an unambiguous per-link unit mapping here.
+    A library being opened by the linker does not identify extracted members.
+    """
+    declared = declared_program_units(capture, programs)
+    build = build.resolve(strict=True)
+    require(capture["build"] == str(build), "reference links belong to another build")
+    membership, linkage = capture["runtime_output_membership"], capture["native_linkage"]
+    require(membership["complete"] is True and linkage["provider_identity_complete"] is True,
+            "reference link instrumentation is incomplete")
+    outputs = inventory.get("runtime_outputs", [])
+    roots = {item["path"]: item for item in outputs}
+    require(roots and len(roots) == len(outputs) == len(programs),
+            "programs must account for each finalized reference output exactly once")
+    events = {event["id"]: event for event in capture["invocations"]}
+    require(len(events) == len(capture["invocations"]), "duplicate journal invocation")
+    for root in membership["roots"]:
+        if root["path"] not in roots:
+            _, data = pinned_isa_buffer(root)
+            magic = data[:8]
+            require(not magic.startswith((b"\x7fELF", b"!<arch>\n", b"!<thin>\n")),
+                    "native reference root missing from finalized program inventory: " + root["path"])
+    links = {}
+    for trace in linkage["actual_tool_traces"]:
+        if trace["kind"] != "linker":
+            continue
+        event = events[trace["invocation_id"]]
+        for output in event["outputs"]:
+            if output["path"] in roots:
+                links.setdefault(output["path"], []).append((trace, event, output))
+
+    # The same object may occur on several link lines. Key on the consumer
+    # as well as its input path and bytes, never on a content match alone.
+    providers = {}
+    for proof in reversed(linkage["provider_ownership"]):
+        if "invocation_id" in proof:
+            key = (proof["invocation_id"], exact_json(proof["original"]))
+            providers.setdefault(key, []).append(proof)
+    archives, archive_inputs = set(), set()
+    for member in linkage["archive_member_ownership"]:
+        archives.add(exact_json(member["archive"]))
+        if member["candidate_outputs"] or member["observed_input_edges"]:
+            archive_inputs.add(exact_json(member["archive"]))
+
+    observed = []
+    for program in programs:
+        name = program["name"]
+        path = (build / program["reference_output"]).resolve(strict=True)
+        require(build in path.parents and str(path) in roots,
+                "reference output is outside the build, duplicated or undeclared: " + name)
+        root = checked(roots.pop(str(path)))
+        require(root in membership["roots"], "reference output missing from reconstructed roots: " + name)
+        matches = links.get(str(path), [])
+        require(len(matches) == 1, "expected exactly one actual reference linker for " + name)
+        trace, event, output = matches[0]
+        require(all(output[k] == v for k, v in root.items()) and event["kind"] == "linker"
+                and event["state"] == "finished" and event["exit_code"] == 0 and not event["capture_errors"]
+                and trace["complete"] is True and trace["providers"]
+                and trace["providers"] == event["native_linkage"]["providers"],
+                "reference linker failed or output/trace differs: " + name)
+        parent = event.get("parent_invocation_id")
+        if parent is not None:
+            require(event["id"] in events[parent]["native_tool_invocation_ids"],
+                    "reference linker is disconnected from its driver: " + name)
+        dependency_trace = check_link_dependencies(event, path, build)
+        edges, external = [], []
+        for index, provider in enumerate(trace["providers"]):
+            original = provider["original"]
+            key = (event["id"], exact_json(original))
+            if key[1] in archive_inputs:
+                raise Unverified("archive member selection needs independent reconstruction: " + name)
+            proofs = providers.get(key, [])
+            if not proofs:
+                # Replayed external archives have member records in place of
+                # ordinary provider records. They establish no source edges.
+                require(key[1] in archives,
+                        "reference link input lacks reconstructed ownership evidence: " + original["path"])
+                external.append(index)
+                continue
+            proof = proofs.pop()
+            require(proof["snapshot"] == provider["snapshot"], "reference provider snapshot differs")
+            if proof["propagated_linker_invocation_ids"]:
+                raise Unverified("nested reference links need independent reconstruction: " + name)
+            candidates = proof["candidate_outputs"]
+            if not candidates:
+                external.append(index)
+                continue
+            matched = [row for row in candidates if row["observed_input_match"] is True]
+            require(len(matched) == 1, "missing or ambiguous reference source producer: " + original["path"])
+            owner = matched[0]
+            ids = owner["llvm_replay_unit_ids"]
+            require(owner["output"] == original and owner["native_source_owned"] is True
+                    and owner["llvm_replay_owned"] is True and len(ids) == 1
+                    and ids[0] in {unit["id"] for unit in events[owner["invocation_id"]]["units"]},
+                    "reference input lacks a unique source and replay edge: " + original["path"])
+            edges.append({"provider_index": index, "producer": owner["invocation_id"],
+                          "unit": ids[0], "object": original})
+        actual = {edge["unit"] for edge in edges}
+        require(actual == declared[name], "reference unit membership differs for " + name
+                + ": missing=" + repr(sorted(declared[name] - actual))
+                + ", extra=" + repr(sorted(actual - declared[name])))
+        observed.append({"name": name, "output": root, "linker": event["id"],
+                         "dependency_trace": dependency_trace, "inputs": edges,
+                         "external_provider_indices": external})
+    return {"scope": "direct original implementation objects observed on each reference link",
+            "programs": observed, "dependency_closure_complete": False,
+            "complete_olangc_artifact": False, "native_execution_qualified": False}
 
 
 def check_target(module, expected):
@@ -310,6 +507,78 @@ def records_in(value):
             pending.extend(item.values())
         elif isinstance(item, list):
             pending.extend(item)
+
+
+def import_snapshot(generated, capture_pin, original, index, action, row, coverage, compiler, target, parser):
+    """Reconstruct olangc's path-sensitive LLVM input from the ordered capture."""
+    lineage = row.get("source_action_contract")
+    require(isinstance(lineage, dict) and lineage.get("schema") == "ocore-source-action-unit-lineage-v1"
+            and lineage.get("final_byte_identity_stable") is True,
+            "missing or incomplete original import lineage")
+    require(capture_pin["path"] == str(generated / "capture/report.json")
+            and exact_json(lineage["capture"]["report"]) == exact_json(capture_pin)
+            and coverage["capture_report"] == capture_pin["path"]
+            and coverage["capture_sha256"] == capture_pin["sha256"],
+            "import lineage names a different capture report")
+    ir = original["ir"]
+    require(action is not None and row["id"] == original["id"] and row["required_for_lowering"] is True
+            and exact_json(row["input"]) == exact_json(ir)
+            and exact_json(lineage["original_unit"]) == exact_json(original)
+            and exact_json(lineage["original_action"]) == exact_json(action),
+            "import lineage differs from the original unit or producing action")
+    require(exact_json(lineage["compiler"]) == exact_json(compiler)
+            and coverage["compiler"] == compiler["path"] and coverage["compiler_sha256"] == compiler["sha256"]
+            and checked(compiler) == compiler, "source import compiler identity differs")
+    suffix = {"llvm-text": "ll", "llvm-bitcode": "bc"}.get(ir["format"])
+    require(suffix is not None, "unknown captured LLVM representation")
+    # Index all provenance units, including non-runtime units. Never take an
+    # executable input path from import_argv or from an untrusted module name.
+    directory = generated / "lowered" / f"unit-{index:06d}"
+    source = checked({key: ir[key] for key in ("path", "bytes", "sha256")})
+    held = dict(source, path=str(directory / ("original-input." + suffix)))
+    require(exact_json(lineage["original_llvm"]) == exact_json(source)
+            and exact_json(lineage["consumed_llvm"]) == exact_json(held),
+            "consumed LLVM snapshot differs from the captured input or expected import path")
+    checked(held)
+    claimed = row["module"]
+    require(claimed["path"] == str(directory / "module.native-ir.json")
+            and exact_json(lineage["imported_mir"]) == exact_json(
+                checked({key: claimed[key] for key in ("path", "sha256")})),
+            "imported module differs from the source action")
+    native = target["native_target"]
+    require(native and ir["target_triple"] == native["triple"] and ir["data_layout"] == native["data_layout"]
+            and exact_json(lineage["imported_target"]) == exact_json(claimed["target"]) == exact_json(native),
+            "source import target differs from the declared ABI profile")
+    arch = native["triple"].split("-", 1)[0]
+    argv = [held["path"], "--input-kind", "llvm-ir", "--emit", "mir",
+            "--target", arch + "-unknown-none", "-o", claimed["path"],
+            "--llvm-library", parser["path"], "--llvm-sha256", parser["sha256"]]
+    # Match lower_held_capture_with_compiler's fixed profile order. Replaying a
+    # caller-supplied argv would let the receipt select different tool inputs.
+    for flag in ("--tls-profile", "--atomic-profile", "--linux-syscall-profile", "--wide-volatile-profile"):
+        if flag in target["import_profiles"]:
+            argv += [flag, target["import_profiles"][flag]]
+    diagnostics = coverage["metadata_diagnostics_capability"]["supported"]
+    if diagnostics is True:
+        argv += [RAW_METADATA_OPTION, str(directory / "llvm-metadata-diagnostics.json")]
+    require(type(diagnostics) is bool and row["import_argv"] == argv,
+            "source import arguments differ from the selected target, parser or profiles")
+    verification = lineage["verification"]
+    require(verification["path"] == row["verification_receipt"] == str(directory / "verification.json")
+            and verification["sha256"] == row["verification_sha256"]
+            and row["verification_mode"] == "subprocess"
+            and row["verify_argv"] == [claimed["path"], "--input-kind", "native-ir",
+                                       "--verify-native", "--receipt", verification["path"]],
+            "source verification arguments or receipt identity differ")
+    pin, raw = pinned_isa_buffer(verification)
+    receipt = unique_json(raw)
+    require(exact_json(pin) == exact_json(verification) and receipt["format"] == "ocore-native-verification-v1"
+            and receipt["scope"] == "structural_ir_verification" and receipt["verifier"] == "ocore-native-v1"
+            and receipt["verified"] is True and receipt["module_sha256"] == claimed["sha256"]
+            and exact_json(receipt["target"]) == exact_json(native),
+            "source verification receipt does not bind the claimed module and target")
+    return {"original_llvm": source, "consumed_llvm": held, "capture": capture_pin,
+            "compiler": compiler, "verification": pin}
 
 
 def original_ir(unit, input_sha256):
@@ -556,12 +825,17 @@ class Runner:
         self._metadata_diagnostics_capability = cached
         return cached
 
-    def readmit_unit(self, original_unit, claimed_record, target, directory):
+    def readmit_unit(self, original_unit, claimed_record, target, directory, *, snapshot=None):
         """Re-import original bytes; neither hashes nor symbol lists prove a body."""
         claimed = checked({key: claimed_record[key] for key in ("path", "sha256", "bytes") if key in claimed_record})
         module = json.loads(Path(claimed["path"]).read_text())
         check_target(module, target["native_target"])
         inputs = original_ir(original_unit, module["provenance"]["input_sha256"])
+        source = consumed = inputs[0]
+        if snapshot is not None:
+            source, consumed = snapshot["original_llvm"], snapshot["consumed_llvm"]
+            require(source in inputs and checked(consumed) == dict(source, path=consumed["path"]),
+                    "held LLVM input does not match the original module provenance")
         claimed_receipt = directory / "claimed-verification.json"
         verified = self.command([self.tools["ocorec"]["path"], claimed["path"], "--input-kind", "native-ir", "--verify-native", "--receipt", claimed_receipt], directory, "verify-claimed")
         require(verified["exit_code"] == 0, "claimed module failed actual native verification")
@@ -573,7 +847,7 @@ class Runner:
         canonical_module = json.loads(canonical.read_text())
         if self.reader is None:
             self.reader = self.inventory.Reader(self.tools["llvm_library"]["path"], self.tools["llvm_library"]["sha256"])
-        original = self.reader.read(inputs[0]["path"])
+        original = self.reader.read(source["path"])
         proof = self.inventory.check_inventory(original, canonical_module)
         for filename, value in (("original.json", original), ("preservation.json", proof)):
             (directory / filename).write_text(json.dumps(value, indent=2) + "\n")
@@ -581,7 +855,7 @@ class Runner:
         capability = Runner.metadata_diagnostics_capability(self, directory)
         diagnostics = directory / "fresh-original.llvm-metadata-diagnostics.json" if capability["supported"] else None
         diagnostic_receipt = directory / "llvm-metadata-diagnostics.receipt.json"
-        argv = [self.tools["ocorec"]["path"], inputs[0]["path"], "--input-kind", "llvm-ir", "--emit", "mir", "--target", target["target"], "--llvm-library", self.tools["llvm_library"]["path"], "--llvm-sha256", self.tools["llvm_library"]["sha256"], "-o", fresh]
+        argv = [self.tools["ocorec"]["path"], consumed["path"], "--input-kind", "llvm-ir", "--emit", "mir", "--target", target["target"], "--llvm-library", self.tools["llvm_library"]["path"], "--llvm-sha256", self.tools["llvm_library"]["sha256"], "-o", fresh]
         for flag, value in target["import_profiles"].items():
             argv += [flag, value]
         if diagnostics is not None:
@@ -594,7 +868,7 @@ class Runner:
         require(imported["exit_code"] == 0 and fresh.is_file(), "fresh import of exact original LLVM unit failed")
         fresh_module = json.loads(fresh.read_text())
         check_target(fresh_module, target["native_target"])
-        raw_record = validate_metadata_diagnostics(diagnostics, fresh_module, inputs[0], self.tools["llvm_library"])
+        raw_record = validate_metadata_diagnostics(diagnostics, fresh_module, source, self.tools["llvm_library"])
         diagnostic_receipt.write_text(json.dumps({"capability": capability, "diagnostics": raw_record}, indent=2) + "\n")
         # The selected compiler parses/verifies/serializes the claimed NativeModule.
         # Compare every typed field, including provenance. No field is hand-erased.
@@ -603,6 +877,8 @@ class Runner:
         admission_path = directory / "readmission.json"
         admission = {"schema": "ocore-original-unit-body-readmission-v1", "method": "fresh selected O-core import and complete typed NativeModule identity; not a formal compiler-correctness proof", "original_inputs": inputs, "claimed_module": claimed, "claimed_verification": artifact(claimed_receipt), "claimed_typed_canonical": artifact(canonical), "fresh_module": artifact(fresh), "fresh_import_command": imported, "same_typed_module": same, "canonicalization": "actual selected NativeModule parse/verify/serialization; all resulting fields compared", "compiler": self.tools["ocorec"], "parser": self.tools["llvm_library"], "runtime_accepted": False}
         admission["metadata_diagnostics"] = raw_record
+        if snapshot is not None:
+            admission["import_snapshot"] = snapshot
         admission["metadata_diagnostic_receipt"] = artifact(diagnostic_receipt)
         admission_path.write_text(json.dumps(admission, indent=2) + "\n")
         require(same, "fresh original LLVM import does not match claimed typed NativeModule")
@@ -620,6 +896,10 @@ class Runner:
         object_pin = {key: object_identity[key] for key in ("path", "bytes", "sha256")}
         result = {"status": "GREEN", "original_inputs": inputs, "claimed_module": claimed, "module": fresh_pin, "original_ir_readmission": artifact(admission_path), "source_inventory": artifact(directory / "original.json"), "preservation": artifact(directory / "preservation.json"), "claimed_verification": artifact(claimed_receipt), "verification": artifact(verification), "fresh_owned_diagnostic_object": object_pin, "diagnostic_object_profile": object_identity, "complete_olangc_artifact": False}
         result["metadata_diagnostics"] = raw_record
+        if snapshot is not None:
+            for field in ("consumed_llvm", "compiler", "verification"):
+                checked(snapshot[field])
+            result["import_snapshot"] = snapshot
         result["metadata_diagnostic_receipt"] = artifact(diagnostic_receipt)
         if raw_record.get("validated") is True:
             require(checked({key: raw_record[key] for key in ("path", "bytes", "sha256")})
@@ -704,10 +984,25 @@ class Runner:
             unit_maps = check_selected_units(capture, coverage)
             if admission["status"] != "GREEN":
                 raise Unverified("selected-list equality is not independently reconstructed original-recipe/journal admission")
+            require(coverage.get("schema") == "ocore-runtime-lowering-v1"
+                    and coverage["requested_target"] == target["target"]
+                    and coverage["capture_report"] == result["capture"]["path"]
+                    and coverage["capture_sha256"] == result["capture"]["sha256"]
+                    and checked(result["capture"]) == result["capture"],
+                    "native unit selection is not bound to the requested target and admitted capture")
             return {"required_units": len(capture["lowering_unit_ids"]), "capture": artifact(capture_path)}
-        self.stage(result, "complete_original_unit_selection", selected_inventory)
+        selection = self.stage(result, "complete_original_unit_selection", selected_inventory)
         if unit_maps is not None:
             originals, native = unit_maps
+            indices = {unit["id"]: index for index, unit in enumerate(capture.get("units", []))
+                       if isinstance(unit, dict) and isinstance(unit.get("id"), str)}
+            actions = {}
+            for action in capture.get("invocations", []):
+                if isinstance(action, dict) and isinstance(action.get("units"), list):
+                    for child in action["units"]:
+                        if isinstance(child, dict) and isinstance(child.get("id"), str):
+                            key = child["id"]
+                            actions[key] = None if key in actions else action
             for unit_id in capture["lowering_unit_ids"]:
                 unit = {"id": unit_id, "status": "RED"}
                 result["units"].append(unit)
@@ -717,7 +1012,12 @@ class Runner:
                     require(unit_id in native and unit_id in originals, "required unit is absent from original or native records")
                     row = native[unit_id]
                     require(row.get("verified") is True and row.get("lowered") is True, "required original unit was not independently verified/lowered: " + str(row.get("failure")))
-                    unit.update(self.readmit_unit(originals[unit_id], row["module"], target, directory))
+                    snapshot = None
+                    if "source_action_contract" in row or coverage.get("schema") == "ocore-runtime-lowering-v1":
+                        snapshot = import_snapshot(generated, result["capture"], originals[unit_id],
+                                                   indices[unit_id], actions.get(unit_id), row, coverage, self.sibling,
+                                                   target, self.tools["llvm_library"])
+                    unit.update(self.readmit_unit(originals[unit_id], row["module"], target, directory, snapshot=snapshot))
                 except Exception as error:
                     unit.update(error_type=type(error).__name__, diagnostic=str(error))
                 self.save()
@@ -729,10 +1029,21 @@ class Runner:
             check_recipe_partition(recipe, capture, finalized_inventory)
             declared = check_program_graph(capture, target["programs"])
             result["declared_program_graph_coverage"] = declared
-            raise Unverified("declared graph coverage is not independent reconstruction of actual original native build/link journal")
-        self.stage(result, "original_program_graph", original_program_graph)
+            if admission["status"] != "GREEN":
+                raise Unverified("declared graph coverage is not independent reconstruction of actual original native build/link journal")
+            return reference_link_inputs(capture, target["programs"], finalized_inventory, generated / "build")
+        links = self.stage(result, "observed_reference_link_inputs", original_program_graph)
+        def complete_program_graph():
+            if links["status"] != "GREEN":
+                raise Unverified("missing independently reconstructed reference link inputs")
+            raise Unverified("direct source inputs do not establish final program/library roles or transitive link closure")
+        self.stage(result, "original_program_graph", complete_program_graph)
         def all_units():
-            return checked_complete_units(admission, result["units"])
+            if selection["status"] == "GREEN":
+                checked(selection["evidence"]["capture"])
+                checked(result["lowering"])
+                checked(admission["evidence"]["inventory"])
+            return checked_complete_units(selection, result["units"])
         self.stage(result, "all_original_units_independently_checked", all_units)
         def providers():
             for pin in target["provider_profiles"]:
@@ -839,18 +1150,34 @@ def unit_readmission_cli(arguments):
     return 0 if runner.record["unit_readmission_complete"] else 1
 
 
+def resolve_profile_inputs(profile, profile_path, source_checkout):
+    """Keep portable profile paths independent of the runner and child cwd."""
+    impl = profile["implementation"]
+    for item, key in [(impl, "source_checkout"), (impl["recipe"], "path")]:
+        value = item[key]
+        require(isinstance(value, str) and value, "empty original source or recipe path")
+        if not Path(value).is_absolute():
+            item[key] = str((profile_path.parent / value).resolve())
+    if source_checkout is not None:
+        impl["source_checkout"] = str(source_checkout.resolve())
+    return profile
+
+
 def main():
     if sys.argv[1:2] == ["readmit-unit"]:
         return unit_readmission_cli(sys.argv[2:])
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
+    parser.add_argument("--source-checkout", type=Path, help="locate the clean checkout of the pinned revision")
     parser.add_argument("--tools", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         profile_pin, profile_source = pinned_isa_buffer(artifact(args.profile))
         tool_pin, tool_source = pinned_isa_buffer(artifact(args.tools))
-        runner = Runner(json.loads(profile_source), json.loads(tool_source), args.output)
+        profile = resolve_profile_inputs(json.loads(profile_source), Path(profile_pin["path"]), args.source_checkout)
+        runner = Runner(profile, json.loads(tool_source), args.output)
+        runner.record["selected_source_checkout"] = profile["implementation"]["source_checkout"]
         runner.record.update(profile=profile_pin, toolchain=tool_pin, runner=artifact(__file__))
         runner.save()
         code = runner.run()

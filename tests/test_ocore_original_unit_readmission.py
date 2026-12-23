@@ -124,7 +124,18 @@ entry:
         for key in ("runtime_accepted", "native_execution_qualified", "complete_olangc_artifact", "original_capture_admitted", "complete_original_inventory_admitted", "complete"):
             self.assertIs(report[key], False)
         self.assertTrue(report["tools_and_request_stable"])
+        # Capability discovery is a separate invocation. It must use the
+        # pinned compiler and must never receive an import profile or input.
+        help_calls = [row for row in report["commands"] if row["argv"][1:] == ["--help"]]
+        self.assertEqual(len(help_calls), 1)
+        self.assertEqual(help_calls[0]["argv"][0], self.core["path"])
+        self.assertEqual(help_calls[0]["exit_code"], 0)
         return code, report, output, request
+
+    def fresh_import(self, report):
+        imported, = [row for row in report["commands"] if "--input-kind" in row["argv"]
+                     and row["argv"][row["argv"].index("--input-kind") + 1] == "llvm-ir"]
+        return imported
 
     def test_tls_profile_is_forwarded_only_to_the_fresh_llvm_import(self):
         original, claimed, module = self.tls_fixture()
@@ -134,7 +145,7 @@ entry:
         self.assertEqual(code, 0, report)
         self.assertIs(report["unit_readmission_complete"], True)
         commands = [row["argv"] for row in report["commands"]]
-        imported, = [argv for argv in commands if argv[argv.index("--input-kind") + 1] == "llvm-ir"]
+        imported = self.fresh_import(report)["argv"]
         self.assertEqual(imported.count("--tls-profile"), 1)
         self.assertEqual(imported[imported.index("--tls-profile") + 1], TLS_PROFILE)
         self.assertEqual(imported[0], self.core["path"])
@@ -150,7 +161,7 @@ entry:
         code, report, output, request = self.diagnose("tls-profile-omitted", claimed, original=original, module=module)
         self.assertEqual(code, 1, report)
         self.assertIs(report["unit_readmission_complete"], False)
-        imported, = [row for row in report["commands"] if row["argv"][row["argv"].index("--input-kind") + 1] == "llvm-ir"]
+        imported = self.fresh_import(report)
         self.assertNotEqual(imported["exit_code"], 0)
         self.assertNotIn("--tls-profile", imported["argv"])
         self.assertIn("TLS globals require explicit --tls-profile", Path(imported["stderr"]["path"]).read_text())
@@ -165,7 +176,7 @@ entry:
             import_profiles={"--tls-profile": value})
         self.assertEqual(code, 1, report)
         self.assertIs(report["unit_readmission_complete"], False)
-        imported, = [row for row in report["commands"] if row["argv"][row["argv"].index("--input-kind") + 1] == "llvm-ir"]
+        imported = self.fresh_import(report)
         self.assertEqual(imported["argv"][imported["argv"].index("--tls-profile") + 1], value)
         self.assertNotEqual(imported["exit_code"], 0)
         diagnostic = Path(imported["stderr"]["path"]).read_text()
@@ -195,7 +206,8 @@ entry:
         self.assertEqual(code, 0, report)
         self.assertIs(report["unit_readmission_complete"], True)
         self.assertEqual(report["unit"]["status"], "GREEN")
-        self.assertEqual(len(report["commands"]), 5)
+        self.assertEqual(len(report["commands"]), 6)
+        self.assertEqual(self.fresh_import(report)["argv"][1], str(self.original))
         self.assertTrue(all(c["exit_code"] == 0 for c in report["commands"]))
         admission = json.loads((output / "unit/readmission.json").read_text())
         self.assertIs(admission["same_typed_module"], True)
@@ -207,7 +219,8 @@ entry:
         self.assertEqual(code, 1, report)
         self.assertIs(report["unit_readmission_complete"], False)
         self.assertEqual(report["unit"]["diagnostic"], "fresh original LLVM import does not match claimed typed NativeModule")
-        self.assertEqual(len(report["commands"]), 3)
+        self.assertEqual(len(report["commands"]), 4)
+        self.assertEqual(self.fresh_import(report)["argv"][1], str(self.original))
         self.assertTrue(all(c["exit_code"] == 0 for c in report["commands"]))
         verification = json.loads((output / "unit/claimed-verification.json").read_text())
         self.assertIs(verification["verified"], True)

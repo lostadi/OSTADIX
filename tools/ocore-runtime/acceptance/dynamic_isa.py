@@ -1,8 +1,8 @@
-"""Actual compiler catalog and fail-closed ISA prerequisites, never semantics.
+"""Checkout and compiler catalogs plus ISA prerequisites, never semantics.
 
-Only Runner's selected, digest-pinned compiler supplies catalog bytes. Profile
-manifests may declare prerequisites but cannot supply a substitute catalog or
-admit source/build correctness, actual execution or functional identity.
+Neither the checkout nor the pinned compiler may remove an ISA declared by
+the other. Profiles supply prerequisites only. Agreement cannot admit build
+provenance, actual execution or functional identity.
 """
 
 import itertools
@@ -65,8 +65,10 @@ def document(runner, pin):
 def evaluate(runner):
     summary = {
         "schema": "ocore-dynamic-isa-acceptance-v1", "status": "RED",
-        "scope": "actual selected-compiler catalog and declared prerequisites; no source/build or execution admission",
+        "scope": "source registry, selected-compiler declarations and prerequisites; no build or execution admission",
         "catalog_status": "UNVERIFIED", "catalog_observed": False,
+        "source_catalog_observed": False, "source_isa_ids": [],
+        "catalogs_match": None, "catalog_differences": {},
         "minimum_isa_ids": [], "implemented_isa_ids": [], "required_isa_ids": [],
         "isa_rows": [], "profile_rows": [], "global_gaps": [], "owned_pair_gaps": [],
         "source_build_catalog_admitted": False, "exact_case_inventory_admitted": False,
@@ -93,12 +95,27 @@ def evaluate(runner):
         summary["minimum_isa_ids"] = sorted(minimum)
     except Exception as error:
         summary["global_gaps"].append("ISA requirements unavailable/invalid: " + str(error))
-    catalog = None
+    helper = None
+    source_catalog = None
+    source_isas = set()
     try:
         helper_path = Path(__file__).with_name("isa_coverage.py")
         helper_pin, helper_source = remember_buffer(runner, runner.isa_artifact(helper_path))
-        helper = types.ModuleType("pinned_canonical_catalog_shape_checker")
-        exec(compile(helper_source, helper_pin["path"], "exec"), helper.__dict__)
+        module = types.ModuleType("pinned_canonical_catalog_shape_checker")
+        exec(compile(helper_source, helper_pin["path"], "exec"), module.__dict__)
+        helper = module
+        registry = Path(__file__).resolve().parents[3] / "crates/ostadix-api/src/ocore/common.rs"
+        pin, source = remember_buffer(runner, runner.isa_artifact(registry))
+        summary["source_registry"] = pin
+        source_catalog = helper.registry_catalog(source.decode("utf-8"))
+        source_isas = {row["id"] for row in source_catalog["targets"]}
+        summary.update(source_catalog_observed=True, source_catalog=source_catalog,
+                       source_isa_ids=sorted(source_isas))
+    except Exception as error:
+        summary["global_gaps"].append("source target registry unavailable/unverified: " + str(error))
+    catalog = None
+    try:
+        require(helper is not None, "catalog validator unavailable")
         before = runner.checked_isa_pin(runner.tools["ocorec"])
         command = runner.command([before["path"], "--list-targets"], runner.output / "isa-coverage", "selected-compiler-catalog", timeout=15)
         summary["catalog_command"] = command
@@ -117,7 +134,14 @@ def evaluate(runner):
         catalog = None
         implemented = set()
         summary["global_gaps"].append("compiler catalog unavailable/unverified: " + str(error))
-    required = minimum | implemented
+    if source_catalog and catalog:
+        differences = helper.catalog_differences(source_catalog, catalog)
+        summary.update(catalogs_match=not differences, catalog_differences=differences)
+        if differences:
+            summary["global_gaps"].append("source and selected compiler target catalogs differ: " +
+                                          ", ".join(sorted(differences)))
+    discovered = source_isas | implemented
+    required = minimum | discovered
     summary["required_isa_ids"] = sorted(required)
     summary["required_mechanism_ids"] = sorted(mechanisms)
     alias_to_isa = {alias: row["id"] for row in catalog["targets"] for alias in row["aliases"]} if catalog else {}
@@ -126,11 +150,15 @@ def evaluate(runner):
     for isa in sorted(required):
         summary["isa_rows"].append({
             "isa": isa, "status": "RED", "implemented_in_catalog": isa in implemented if catalog else None,
+            "declared_in_source": isa in source_isas if source_catalog else None,
             "configured_target_ids": sorted(name for name, value in target_isas.items() if value == isa),
             "mechanism_statuses": {mechanism: "RED" for mechanism in sorted(mechanisms)},
             "gaps": [], "runtime_accepted": False, "semantic_equivalence_qualified": False,
         })
     for row in summary["isa_rows"]:
+        if not source_catalog:
+            row["gaps"].append("source target registry unavailable; declaration status is unverified")
+        row["gaps"].extend(summary["catalog_differences"].get(row["isa"], []))
         if not catalog:
             row["gaps"].append("selected compiler catalog unavailable; foundation status is unverified")
         elif not row["implemented_in_catalog"]:
@@ -166,6 +194,8 @@ def evaluate(runner):
         summary["profile_rows"].append(row)
         try:
             require(row["isa"] is not None, "target name is not recognized by the actual selected compiler catalog")
+            require(source_catalog and row["isa"] not in summary["catalog_differences"],
+                    "target lacks matching source and selected compiler declarations")
             require(name in declarations, "target lacks its pinned prerequisite declaration")
             declaration = declarations[name]
             exact(declaration, ["target_id", "isa", "native_target", "execution_profile", "guarded_runner",
@@ -231,7 +261,7 @@ def evaluate(runner):
             row.update(status="DECLARED_PREREQUISITES_PRESENT", scope="declarations and file pins only; no execution admission", mechanism_case_ids=cases)
         except Exception as error:
             row["gaps"].append(str(error))
-    expected_isa_pairs = set(itertools.combinations(sorted(implemented), 2))
+    expected_isa_pairs = set(itertools.combinations(sorted(discovered), 2))
     observed_isa_pairs = set()
     observed_profile_pairs = set()
     for pair in coverage["owned_pairs"]:
@@ -258,7 +288,7 @@ def evaluate(runner):
     for left, right in sorted(expected_isa_pairs - observed_isa_pairs):
         summary["owned_pair_gaps"].append("missing matched owned ISA pair: " + left + " / " + right)
     for left, a in sorted(admitted_declarations.items()):
-        for other_isa in sorted(implemented - {a["isa"]}):
+        for other_isa in sorted(discovered - {a["isa"]}):
             if not any(left in pair and admitted_declarations[pair[0] if pair[1] == left else pair[1]]["isa"] == other_isa
                        for pair in observed_profile_pairs):
                 summary["owned_pair_gaps"].append("target profile lacks matched owned comparison: " + left + " / " + other_isa)
@@ -269,7 +299,7 @@ def evaluate(runner):
         if not row["gaps"]:
             row["status"] = "DECLARED_PREREQUISITES_PRESENT"
             row["mechanism_statuses"] = {mechanism: "DECLARED_CASES_PRESENT_UNVERIFIED" for mechanism in sorted(mechanisms)}
-    if (required and catalog and not summary["global_gaps"] and not summary["owned_pair_gaps"]
+    if (required and summary["catalogs_match"] and not summary["global_gaps"] and not summary["owned_pair_gaps"]
             and all(not row["gaps"] for row in summary["isa_rows"])
             and all(not row["gaps"] for row in summary["profile_rows"])):
         summary["status"] = "PREREQUISITES_PRESENT"

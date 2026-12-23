@@ -16,37 +16,6 @@ coverage = types.ModuleType("isa_declaration_coverage_from_exact_source")
 exec(compile(COVERAGE.read_bytes(), str(COVERAGE), "exec"), coverage.__dict__)
 
 
-def registry_catalog(source):
-    """Inspect our restricted registry literals; this is not a Rust compiler."""
-    start = source.index("define_targets! {") + len("define_targets! {")
-    end = source.index("\n}\n", start)
-    declaration = source[start:end].strip()
-    pattern = re.compile(r'''([A-Za-z_][A-Za-z_0-9]*)\s*\{\s*
-        id:\s*("[^"\\]*"),\s*architecture:\s*("[^"\\]*"),\s*
-        name:\s*("[^"\\]*"),\s*triple:\s*("[^"\\]*"),\s*
-        aliases:\s*(\[[^\]]*\])\s*\}''', re.X)
-    rows = []
-    pos = 0
-    while pos < len(declaration):
-        match = pattern.match(declaration, pos)
-        if not match:
-            raise coverage.CoverageError("unrecognized registry declaration")
-        variant, id_, architecture, name, triple, aliases = match.groups()
-        id_, architecture, name, triple, aliases = map(json.loads, [id_, architecture, name, triple, aliases])
-        rows.append({"id": id_, "architecture": architecture, "target": name,
-                     "assembler_triple": triple, "aliases": [name, triple] + aliases})
-        pos = match.end()
-        if pos < len(declaration):
-            if declaration[pos] != ",":
-                raise coverage.CoverageError("unrecognized registry separator")
-            pos += 1
-            while pos < len(declaration) and declaration[pos].isspace():
-                pos += 1
-    catalog = {"schema": "ocore-target-catalog-v1", "scope": "canonical-target-declarations-only", "targets": rows}
-    coverage.validate_catalog(catalog)
-    return catalog
-
-
 def fixture_requirements(catalog):
     return {"target_profiles": [{"id": row["id"]} for row in catalog["targets"]],
             "mechanism_matrix": [{"id": "fixture-mechanism-only"}]}
@@ -65,7 +34,7 @@ def fixture_coverage(catalog, requirements):
 class CanonicalIsaSourceControls(unittest.TestCase):
     def setUp(self):
         self.source = COMMON.read_text()
-        self.catalog = registry_catalog(self.source)
+        self.catalog = coverage.registry_catalog(self.source)
         self.requirements = fixture_requirements(self.catalog)
         self.declared = fixture_coverage(self.catalog, self.requirements)
 
@@ -167,7 +136,32 @@ class CanonicalIsaSourceControls(unittest.TestCase):
 
     def test_unknown_registry_syntax_is_not_silently_ignored(self):
         with self.assertRaisesRegex(coverage.CoverageError, "unrecognized"):
-            registry_catalog(self.source.replace('id: "x86_64",', 'unparsed_field: "x86_64",'))
+            coverage.registry_catalog(self.source.replace('id: "x86_64",', 'unparsed_field: "x86_64",'))
+
+    def test_duplicate_registry_and_duplicate_variants_are_rejected(self):
+        with self.assertRaisesRegex(coverage.CoverageError, "exactly one"):
+            coverage.registry_catalog(self.source + "\ndefine_targets! {}\n")
+        with self.assertRaisesRegex(coverage.CoverageError, "duplicate target variant"):
+            coverage.registry_catalog(self.source.replace("Aarch64UnknownNone", "X86_64UnknownNone"))
+        invocation = self.source[self.source.index("define_targets! {"):].split("\n}\n", 1)[0] + "\n}"
+        active = invocation.replace("define_targets!", "define_targets /* current */ !")
+        for stale in ["/*\n" + invocation + "\n*/", 'const OLD: &str = r#"\n' + invocation + '\n"#;']:
+            with self.subTest(stale=stale), self.assertRaisesRegex(coverage.CoverageError, "ambiguous"):
+                coverage.registry_catalog(stale + "\n" + active)
+
+    def test_catalog_comparison_is_by_id_and_preserves_all_descriptor_changes(self):
+        selected = copy.deepcopy(self.catalog)
+        selected["targets"].reverse()
+        self.assertEqual(coverage.catalog_differences(self.catalog, selected), {})
+        changed = selected["targets"][0]
+        changed.update(architecture="different_arch", target="another-unknown-none",
+                       assembler_triple="another-unknown-none-elf",
+                       aliases=["another-unknown-none", "another-unknown-none-elf"])
+        coverage.validate_catalog(selected)
+        differences = coverage.catalog_differences(self.catalog, selected)
+        self.assertEqual(set(differences), {changed["id"]})
+        self.assertEqual({gap.split()[-1] for gap in differences[changed["id"]]},
+                         {"architecture", "target", "assembler_triple", "aliases"})
 
 
 if __name__ == "__main__":

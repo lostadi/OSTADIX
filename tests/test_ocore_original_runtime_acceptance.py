@@ -6,6 +6,7 @@ import importlib.util
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -422,7 +423,8 @@ class OriginalRuntimeAcceptanceControls(unittest.TestCase):
         with self.assertRaisesRegex(acceptance.Unmet, "added=.*invented"):
             acceptance.check_recipe_partition(original, capture, finalized)
 
-    def _forged_cli(self, pinned_worker, partial_valid=False, catalog_mode=None, target_count=1, prerequisite_mode=None):
+    def _forged_cli(self, pinned_worker, partial_valid=False, catalog_mode=None, target_count=1,
+                    prerequisite_mode=None, source_registry=None):
         # Exact retained adversarial producer: a real child process forges flags
         # while omitting a required original unit. This is not a runtime fixture.
         producer = """#!/usr/bin/python3
@@ -516,7 +518,21 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
             if prerequisite_mode: tools["cc"] = acceptance.artifact(root / "synthetic-frontend")
             toolchain = root / "tools.json"; toolchain.write_text(json.dumps({"schema": acceptance.TOOL_SCHEMA, "tools": tools, "environment": {}}))
             output = root / "result"
-            argv = [sys.executable, "-I", str(PATH), str(profile_path), "--tools", str(toolchain), "--output", str(output)]
+            checker = PATH
+            if source_registry is not None:
+                # Use a disposable checkout layout. The production runner has
+                # no profile or environment override for the canonical source.
+                checkout = root / "synthetic-checkout"
+                for path in [PATH, PATH.with_name("dynamic_isa.py"), PATH.with_name("isa_coverage.py"),
+                             PATH.parent.parent / "isa.requirements.json"]:
+                    destination = checkout / path.relative_to(PATH.parents[3])
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(path, destination)
+                registry = checkout / "crates/ostadix-api/src/ocore/common.rs"
+                registry.parent.mkdir(parents=True)
+                registry.write_text(source_registry)
+                checker = checkout / PATH.relative_to(PATH.parents[3])
+            argv = [sys.executable, "-I", str(checker), str(profile_path), "--tools", str(toolchain), "--output", str(output)]
             process = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             (root / "cli.stdout").write_text(process.stdout)
             (root / "cli.stderr").write_text(process.stderr)
@@ -590,6 +606,8 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
             target = architecture + "-unknown-none"
             rows.append({"id": id_, "architecture": architecture, "target": target,
                          "assembler_triple": target + "-elf", "aliases": [target, target + "-elf"]})
+        if mode != "omitted_alias":
+            rows[0]["aliases"].append("riscv64gc-unknown-none-elf")
         if mode == "added":
             rows.append({"id": "synthetic_added_isa", "architecture": "synthetic_added_arch",
                          "target": "synthetic-added-none", "assembler_triple": "synthetic-added-none-elf",
@@ -664,11 +682,59 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
         rows = {row["isa"]: row for row in report["isa_coverage"]["isa_rows"]}
         self.assertEqual(rows["synthetic_added_isa"]["status"], "RED")
         self.assertTrue(rows["synthetic_added_isa"]["implemented_in_catalog"])
+        self.assertFalse(rows["synthetic_added_isa"]["declared_in_source"])
+        self.assertFalse(report["isa_coverage"]["catalogs_match"])
         self.assertEqual(rows["synthetic_added_isa"]["configured_target_ids"], [])
         self.assertIn("no matching declared", " ".join(rows["synthetic_added_isa"]["gaps"]))
         for isa in ["i686", "armv7"]:
             self.assertEqual(rows[isa]["status"], "RED")
             self.assertFalse(rows[isa]["implemented_in_catalog"])
+        self.assertEqual(report["targets"][0]["units"][0]["status"], "GREEN")
+
+    def test_actual_cli_source_only_backend_retains_all_pairwise_obligations(self):
+        source = (PATH.parents[3] / "crates/ostadix-api/src/ocore/common.rs").read_text()
+        extra = '''
+    SyntheticSourceOnly {
+        id: "synthetic_source_isa",
+        architecture: "synthetic_source_arch",
+        name: "synthetic-source-none",
+        triple: "synthetic-source-none-elf",
+        aliases: []
+    },'''
+        source = source.replace("define_targets! {", "define_targets! {" + extra)
+        report = self._forged_cli(False, partial_valid=True, catalog_mode="base", source_registry=source)
+        summary = report["isa_coverage"]
+        self.assertFalse(summary["catalogs_match"])
+        self.assertIn("synthetic_source_isa", summary["required_isa_ids"])
+        self.assertNotIn("synthetic_source_isa", summary["implemented_isa_ids"])
+        row = next(row for row in summary["isa_rows"] if row["isa"] == "synthetic_source_isa")
+        self.assertTrue(row["declared_in_source"])
+        self.assertFalse(row["implemented_in_catalog"])
+        self.assertEqual(row["status"], "RED")
+        self.assertEqual(set(row["mechanism_statuses"].values()), {"RED"})
+        for isa in summary["implemented_isa_ids"]:
+            pair = " / ".join(sorted([isa, "synthetic_source_isa"]))
+            self.assertIn("missing matched owned ISA pair: " + pair, summary["owned_pair_gaps"])
+        self.assertEqual(report["targets"][0]["units"][0]["status"], "GREEN")
+
+    def test_actual_cli_registry_parse_failure_preserves_compiler_and_unit_diagnostics(self):
+        report = self._forged_cli(False, partial_valid=True, catalog_mode="base",
+                                  prerequisite_mode="ready", source_registry="define_targets! { unknown }")
+        summary = report["isa_coverage"]
+        self.assertFalse(summary["source_catalog_observed"])
+        self.assertTrue(summary["catalog_observed"])
+        self.assertIsNone(summary["catalogs_match"])
+        self.assertIn("unrecognized registry declaration", " ".join(summary["global_gaps"]))
+        self.assertEqual(summary["profile_rows"][0]["status"], "RED")
+        self.assertEqual(report["targets"][0]["units"][0]["status"], "GREEN")
+
+    def test_actual_cli_missing_alias_blocks_otherwise_ready_target(self):
+        report = self._forged_cli(False, partial_valid=True, catalog_mode="omitted_alias",
+                                  prerequisite_mode="ready")
+        summary = report["isa_coverage"]
+        self.assertFalse(summary["catalogs_match"])
+        self.assertIn("aliases", " ".join(summary["catalog_differences"]["rv64gc"]))
+        self.assertEqual(summary["profile_rows"][0]["status"], "RED")
         self.assertEqual(report["targets"][0]["units"][0]["status"], "GREEN")
 
     def test_actual_cli_unsupported_catalog_keeps_all_declared_target_diagnostics(self):
@@ -689,6 +755,11 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
     def test_actual_cli_synthetic_ready_declarations_never_qualify_runtime_semantics(self):
         report = self._forged_cli(False, partial_valid=True, catalog_mode="base", prerequisite_mode="ready")
         summary = report["isa_coverage"]
+        self.assertTrue(summary["catalogs_match"], summary["catalog_differences"])
+        registry = acceptance.artifact(PATH.parents[3] / "crates/ostadix-api/src/ocore/common.rs")
+        self.assertEqual(summary["source_registry"], registry)
+        self.assertEqual(report["isa_inputs_before"][registry["path"]], registry)
+        self.assertEqual(report["isa_inputs_after"][registry["path"]], registry)
         self.assertEqual(summary["profile_rows"][0]["status"], "DECLARED_PREREQUISITES_PRESENT")
         self.assertEqual(summary["status"], "RED")
         for field in ["source_build_catalog_admitted", "exact_case_inventory_admitted", "runtime_accepted",

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Fail closed on missing ISA declarations; this does not admit executions.
 
-The catalog must eventually come from the pinned compiler's --list-targets and
-be bound independently to its source/build identity. This module checks coverage
-structure only. Exact ABI/profile/case inventory, artifact admission, guarded
-execution and semantic comparison evidence require separate acceptance stages.
+Compare the checkout's restricted target declaration with the pinned compiler's
+--list-targets. Agreement does not establish that the tool was built from this
+checkout. Exact ABI/profile/case inventory, artifact admission, guarded execution
+and semantic comparison evidence require separate acceptance stages.
 """
 
 import itertools
+import re
 
 
 class CoverageError(ValueError):
@@ -44,7 +45,66 @@ def validate_catalog(catalog):
         require({row["target"], row["assembler_triple"]} <= aliases, "canonical aliases omit name/triple")
         require(not aliases & seen["aliases"], "ambiguous target aliases")
         seen["aliases"].update(aliases)
+    require(not seen["architecture"] & seen["aliases"], "architecture name also used as a target alias")
     return seen["id"]
+
+
+def registry_catalog(source):
+    """Parse the one literal define_targets! block, refusing unknown syntax.
+
+    This checks declarations only. It cannot evaluate Rust expressions, expand
+    macros or establish the set of compiled code paths.
+    """
+    calls = list(re.finditer(r"^[ \t]*define_targets\s*!", source, re.M))
+    require(len(calls) == 1, "expected exactly one canonical define_targets! invocation")
+    # Only a literal invocation is supported. Do not extract a stale block
+    # from a comment/string, or overlook a second, differently spelled call.
+    prefix = re.sub(r"//[^\n]*", "", source[:calls[0].start()])
+    prefix = re.sub(r"\bmacro_rules\s*!\s*define_targets\b", "", prefix, count=1)
+    require('"' not in prefix and "/*" not in prefix and
+            not re.search(r"\bdefine_targets\b", prefix + "\n" + source[calls[0].end():]),
+            "ambiguous registry invocation or unsupported source syntax")
+    declaration = source[calls[0].end():].lstrip()
+    require(declaration.startswith("{"), "unrecognized registry opening")
+    row = re.compile(r'''([A-Za-z_][A-Za-z_0-9]*)\s*\{\s*
+        id:\s*"([^"\\\s]+)",\s*architecture:\s*"([^"\\\s]+)",\s*
+        name:\s*"([^"\\\s]+)",\s*triple:\s*"([^"\\\s]+)",\s*
+        aliases:\s*\[\s*((?:"[^"\\\s]+"\s*,\s*)*(?:"[^"\\\s]+"\s*)?)\]\s*
+        \}\s*(,?)\s*''', re.X)
+    remaining = declaration[1:].lstrip()
+    rows, variants = [], set()
+    while not remaining.startswith("}"):
+        match = row.match(remaining)
+        require(match, "unrecognized registry declaration")
+        variant, id_, architecture, target, triple, aliases, comma = match.groups()
+        require(variant not in variants, "duplicate target variant")
+        variants.add(variant)
+        rows.append({"id": id_, "architecture": architecture, "target": target,
+                     "assembler_triple": triple,
+                     "aliases": [target, triple] + re.findall(r'"([^"]+)"', aliases)})
+        remaining = remaining[match.end():]
+        require(comma or remaining.startswith("}"), "unrecognized registry separator")
+    catalog = {"schema": "ocore-target-catalog-v1",
+               "scope": "canonical-target-declarations-only", "targets": rows}
+    validate_catalog(catalog)
+    return catalog
+
+
+def catalog_differences(source, compiler):
+    """Keep both sides of an omission and all changed fields by canonical ID."""
+    expected = {row["id"]: row for row in source["targets"]}
+    actual = {row["id"]: row for row in compiler["targets"]}
+    differences = {}
+    for isa in sorted(expected.keys() | actual.keys()):
+        if isa not in expected:
+            differences[isa] = ["selected compiler ISA absent from source registry"]
+        elif isa not in actual:
+            differences[isa] = ["source registry ISA absent from selected compiler"]
+        else:
+            changed = [field for field in expected[isa] if expected[isa][field] != actual[isa][field]]
+            if changed:
+                differences[isa] = ["source and selected compiler differ on " + field for field in changed]
+    return differences
 
 
 def assess_declared_coverage(catalog, requirements, declared):
