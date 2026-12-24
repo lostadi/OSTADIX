@@ -393,7 +393,12 @@ pub fn compile_with_byte_planner(
     if inputs.is_empty() {
         return Err(driver_error("at least one .oc input is required"));
     }
-    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object | EmitKind::Executable) {
+    if data_sections
+        && !matches!(
+            options.emit,
+            EmitKind::Assembly | EmitKind::Object | EmitKind::Executable
+        )
+    {
         return Err(driver_error(
             "data sections require assembly, object or executable output",
         ));
@@ -473,7 +478,12 @@ pub fn compile_mir_file_with_byte_planner(
     data_sections: bool,
     planner: Option<BytePlanner>,
 ) -> Result<CompileOutput, Diagnostic> {
-    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object | EmitKind::Executable) {
+    if data_sections
+        && !matches!(
+            options.emit,
+            EmitKind::Assembly | EmitKind::Object | EmitKind::Executable
+        )
+    {
         return Err(driver_error(
             "data sections require assembly, object or executable output",
         ));

@@ -1,0 +1,5 @@
+module linux;
+
+// Linux system call numbers for x86-64 (arch/x86/entry/syscalls/syscall_64.tbl).
+pub const WRITE: u64 = 1;
+pub const EXIT: u64 = 60;

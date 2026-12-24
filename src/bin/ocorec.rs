@@ -569,7 +569,10 @@ fn main() {
         for input in &cli.inputs {
             for output in &exe_outputs {
                 if same_existing_file(input, output) {
-                    eprintln!("ocorec: output would replace the input {}; pass a different --output", input.display());
+                    eprintln!(
+                        "ocorec: output would replace the input {}; pass a different --output",
+                        input.display()
+                    );
                     std::process::exit(2);
                 }
             }

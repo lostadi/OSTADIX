@@ -1,0 +1,63 @@
+module control;
+use io::hex;
+
+// Branches, nested loops, break/continue, recursion, stack-passed arguments,
+// and direct and table-driven indirect calls.
+static mut SIEVE: [bool; 1000] = [false; 1000];
+static STEPS: [fn(u64) -> u64; 3] = [double, square, collatz];
+
+fn double(n: u64) -> u64 { return n + n; }
+fn square(n: u64) -> u64 { return n * n; }
+
+fn collatz(start: u64) -> u64 {
+    let mut n: u64 = start;
+    let mut steps: u64 = 0;
+    loop {
+        if n == 1 { break; }
+        if n % 2 == 0 { n /= 2; } else { n = 3 * n + 1; }
+        steps += 1;
+    }
+    return steps;
+}
+
+fn ackermann(m: u64, n: u64) -> u64 {
+    if m == 0 { return n + 1; }
+    if n == 0 { return ackermann(m - 1, 1); }
+    return ackermann(m - 1, ackermann(m, n - 1));
+}
+
+fn weighted(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64,
+            g: u64, h: u64, i: u64, j: u64, k: u64) -> u64 {
+    return a + 2*b + 3*c + 4*d + 5*e + 6*f + 7*g + 8*h + 9*i + 10*j + 11*k;
+}
+
+unsafe fn prime_sum() -> u64 {
+    let mut total: u64 = 0;
+    let mut n: usize = 1;
+    while n < 999 {
+        n += 1;
+        if SIEVE[n] { continue; }
+        total += n as u64;
+        let mut multiple: usize = n * n;
+        while multiple < 1000 { SIEVE[multiple] = true; multiple += n; }
+    }
+    return total;
+}
+
+fn classify(x: i64) -> u64 {
+    if x < 0 && x > -10 { return 1; }
+    if x == 0 || x == 100 { return 2; }
+    if x >= 10 { return 3; } else { return 4; }
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    hex(prime_sum());
+    hex(ackermann(2, 9));
+    hex(weighted(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11));
+    let mut i: usize = 0;
+    while i < 3 { hex(STEPS[i](27)); i += 1; }
+    hex(classify(-3)); hex(classify(-10)); hex(classify(0)); hex(classify(100));
+    hex(classify(5)); hex(classify(10));
+    io::exit(7);
+}

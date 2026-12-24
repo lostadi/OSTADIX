@@ -1,0 +1,45 @@
+module io;
+use linux::WRITE;
+use linux::EXIT;
+
+// Buffered output over raw write(2). No libc, allocator or foreign object.
+static mut BUFFER: [u8; 4096] = [0; 4096];
+static mut USED: usize = 0;
+static HEX: [u8; 16] = b"0123456789abcdef";
+
+pub unsafe fn exit(code: u64) -> never {
+    flush();
+    syscall1(EXIT, code);
+    loop {}
+}
+
+pub unsafe fn flush() -> void {
+    let mut sent: usize = 0;
+    while sent < USED {
+        let n: i64 = syscall3(WRITE, 1, (&BUFFER[sent]) as u64, (USED - sent) as u64) as i64;
+        if n <= 0 { USED = 0; syscall1(EXIT, 99); }
+        sent += n as usize;
+    }
+    USED = 0;
+}
+
+pub unsafe fn put(byte: u8) -> void {
+    if USED == 4096 { flush(); }
+    BUFFER[USED] = byte;
+    USED += 1;
+}
+
+pub unsafe fn text(data: *const u8, len: usize) -> void {
+    let mut i: usize = 0;
+    while i < len { put(data[i]); i += 1; }
+}
+
+// Sixteen lowercase hexadecimal digits and a newline.
+pub unsafe fn hex(value: u64) -> void {
+    let mut shift: u64 = 64;
+    while shift != 0 {
+        shift -= 4;
+        put(HEX[((value >> shift) & 15) as usize]);
+    }
+    put(10);
+}

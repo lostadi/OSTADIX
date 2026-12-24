@@ -1,0 +1,53 @@
+module arithmetic;
+use io::hex;
+
+// Every pair of boundary operands through every integer operator. The harness
+// recomputes each line itself; nothing here checks its own answer.
+static OPERANDS: [u64; 12] = [
+    0, 1, 2, 7, 255, 32768, 2147483647, 2147483648, 4294967295,
+    9223372036854775807, 9223372036854775808, 18446744073709551615
+];
+
+fn flag(value: bool) -> u64 { return value as u64; }
+
+unsafe fn unsigned_ops(a: u64, b: u64) -> void {
+    hex(a + b); hex(a - b); hex(a * b);
+    hex(a & b); hex(a | b); hex(a ^ b); hex(~a); hex(-a);
+    hex(a << b); hex(a >> b);
+    if b != 0 { hex(a / b); hex(a % b); }
+    hex(flag(a == b) | flag(a != b) << 1 | flag(a < b) << 2 | flag(a <= b) << 3
+        | flag(a > b) << 4 | flag(a >= b) << 5);
+}
+
+unsafe fn signed_ops(a: i64, b: i64) -> void {
+    hex((a >> (b as usize)) as u64);
+    if b != 0 && !(a == -9223372036854775808 && b == -1) {
+        hex((a / b) as u64); hex((a % b) as u64);
+    }
+    hex(flag(a < b) | flag(a <= b) << 1 | flag(a > b) << 2 | flag(a >= b) << 3);
+}
+
+unsafe fn narrow_ops(a: u64, b: u64) -> void {
+    hex(((a as u8) + (b as u8)) as u64); hex(((a as u16) * (b as u16)) as u64);
+    hex(((a as u32) - (b as u32)) as u64); hex(((a as i8) + (b as i8)) as u64);
+    hex(((a as i16) - (b as i16)) as u64); hex(((a as i32) * (b as i32)) as u64);
+    hex(((a as i32) >> 3) as u64); hex(((a as u32) >> 3) as u64);
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    let mut i: usize = 0;
+    while i < 12 {
+        let mut j: usize = 0;
+        while j < 12 {
+            let a: u64 = OPERANDS[i];
+            let b: u64 = OPERANDS[j];
+            unsigned_ops(a, b);
+            signed_ops(a as i64, b as i64);
+            narrow_ops(a, b);
+            j += 1;
+        }
+        i += 1;
+    }
+    io::exit(0);
+}

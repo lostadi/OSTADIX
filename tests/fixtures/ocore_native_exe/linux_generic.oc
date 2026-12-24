@@ -1,0 +1,6 @@
+module linux;
+
+// Linux system call numbers shared by AArch64 and RISC-V
+// (include/uapi/asm-generic/unistd.h).
+pub const WRITE: u64 = 64;
+pub const EXIT: u64 = 93;

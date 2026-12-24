@@ -1,0 +1,68 @@
+module conformance_main;
+
+// Runs the shared conformance corpus (ocore_native_equivalence.oc) with no C
+// object: this module supplies the functions the corpus declares `extern "C"`,
+// and prints the same digest line as its C oracle.
+extern "C" fn unsigned_mix(a: u64, b: u64, shift: u32) -> u64;
+extern "C" fn signed_mix(a: i64, b: i64, shift: u32) -> u64;
+extern "C" fn narrow_mix(a: u8, b: u16, c: i8, d: i16) -> u64;
+extern "C" fn unsigned32_identity(value: u32) -> u32;
+extern "C" unsafe fn ocore_selftest() -> u64;
+extern "C" unsafe fn ocore_wrapper_stack() -> u64;
+extern "C" unsafe fn ocore_wrapper_layout() -> u64;
+extern "C" fn ocore_wrapper_opaque_copy() -> u64;
+extern "C" unsafe fn ocore_wrapper_storage(value: u64) -> u64;
+extern "C" unsafe fn ocore_wrapper_client(choose: u64) -> u64;
+
+static LABEL: [u8; 32] = b"OCORE-NATIVE-EQUIVALENCE digest=";
+static CASES: [u8; 13] = b" cases=12288\n";
+static DIGITS: [u8; 16] = b"0123456789abcdef";
+
+@export @no_mangle
+extern "C" fn foreign_sum(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64,
+    g: u64, h: u64, i: u64, j: u64, k: u64, l: u64) -> u64 {
+    return a + 2*b + 3*c + 4*d + 5*e + 6*f + 7*g + 8*h + 9*i + 10*j + 11*k + 12*l;
+}
+@export @no_mangle
+extern "C" fn foreign_u32(value: u32) -> u32 { return value; }
+@export @no_mangle
+extern "C" fn foreign_callback(value: u64) -> u64 { return 3 * value + 1; }
+@export @no_mangle
+extern "C" fn runtime_exit(code: u64) -> never { unsafe { io::exit(code); } }
+
+unsafe fn digest() -> u64 {
+    let mut state: u64 = 0x9e3779b97f4a7c15;
+    let mut hash: u64 = 0xcbf29ce484222325;
+    let mut index: u32 = 0;
+    while index < 4096 {
+        state = state ^ (state << 13); state = state ^ (state >> 7); state = state ^ (state << 17);
+        let a: u64 = state;
+        let b: u64 = (state ^ (state >> 31)) | 1;
+        hash = (hash ^ unsigned_mix(a, b, index)) * 0x100000001b3;
+        let mut positive: i64 = (b & 0x7fffffffffffffff) as i64;
+        if positive == 0 { positive = 1; }
+        hash = (hash ^ signed_mix(a as i64, positive, index)) * 0x100000001b3;
+        hash = (hash ^ narrow_mix(a as u8, (a >> 8) as u16, (a >> 24) as i8, (a >> 32) as i16))
+            * 0x100000001b3;
+        index += 1;
+    }
+    return hash;
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    let failed: u64 = ocore_selftest();
+    if failed != 0 { io::exit(failed); }
+    if unsigned32_identity(0xf1234567) != 0xf1234567 { io::exit(32); }
+    if ocore_wrapper_opaque_copy() != 14 { io::exit(131); }
+    if ocore_wrapper_storage(0x8000000000000001) != 0x8000000000000001 { io::exit(130); }
+    if ocore_wrapper_client(0) != 35 || ocore_wrapper_client(1) != 39 { io::exit(134); }
+    let hash: u64 = digest();
+    io::text(&LABEL[0], 32);
+    let mut shift: u64 = 64;
+    while shift != 0 { shift -= 4; io::put(DIGITS[((hash >> shift) & 15) as usize]); }
+    io::text(&CASES[0], 13);
+    io::hex(ocore_wrapper_stack());
+    io::hex(ocore_wrapper_layout());
+    io::exit(0);
+}

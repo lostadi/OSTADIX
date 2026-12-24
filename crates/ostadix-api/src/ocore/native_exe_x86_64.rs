@@ -1,10 +1,15 @@
 //! x86-64 native instruction encoder for the 'exe' emit kind.
 //!
-//! This encodes exactly the instruction subset that the O-core x86-64 code
-//! generator emits (see codegen.rs). Every other mnemonic, privileged
+//! This encodes the instruction subset that the O-core x86-64 code generator
+//! emits (see codegen.rs), atomics included. Every other mnemonic, privileged
 //! instruction, floating-point/vector operation and inline-asm template line
 //! is rejected with an explicit error. There is no fallback to an external
-//! assembler and no silent truncation.
+//! assembler, and an operand that does not fit its field is an error rather
+//! than a truncation.
+//!
+//! `Enc::op` is the only place that builds prefixes, REX, ModRM, SIB and
+//! displacements. Instructions choose an opcode and operands and append their
+//! immediate afterwards.
 
 use super::native_exe::{Fixup, FixupKind};
 
@@ -18,37 +23,45 @@ pub struct Reg {
 }
 
 pub fn parse_reg(name: &str) -> Option<Reg> {
-    let r = |code: u8, size: u8, rex8: bool| Reg { code, size, rex8 };
-    Some(match name {
-        "rax" => r(0, 8, false), "rcx" => r(1, 8, false), "rdx" => r(2, 8, false),
-        "rbx" => r(3, 8, false), "rsp" => r(4, 8, false), "rbp" => r(5, 8, false),
-        "rsi" => r(6, 8, false), "rdi" => r(7, 8, false),
-        "r8" => r(8, 8, false), "r9" => r(9, 8, false), "r10" => r(10, 8, false),
-        "r11" => r(11, 8, false), "r12" => r(12, 8, false), "r13" => r(13, 8, false),
-        "r14" => r(14, 8, false), "r15" => r(15, 8, false),
-        "eax" => r(0, 4, false), "ecx" => r(1, 4, false), "edx" => r(2, 4, false),
-        "ebx" => r(3, 4, false), "esp" => r(4, 4, false), "ebp" => r(5, 4, false),
-        "esi" => r(6, 4, false), "edi" => r(7, 4, false),
-        "r8d" => r(8, 4, false), "r9d" => r(9, 4, false), "r10d" => r(10, 4, false),
-        "r11d" => r(11, 4, false), "r12d" => r(12, 4, false), "r13d" => r(13, 4, false),
-        "r14d" => r(14, 4, false), "r15d" => r(15, 4, false),
-        "ax" => r(0, 2, false), "cx" => r(1, 2, false), "dx" => r(2, 2, false),
-        "bx" => r(3, 2, false), "sp" => r(4, 2, false), "bp" => r(5, 2, false),
-        "si" => r(6, 2, false), "di" => r(7, 2, false),
-        "r8w" => r(8, 2, false), "r9w" => r(9, 2, false), "r10w" => r(10, 2, false),
-        "r11w" => r(11, 2, false), "r12w" => r(12, 2, false), "r13w" => r(13, 2, false),
-        "r14w" => r(14, 2, false), "r15w" => r(15, 2, false),
-        "al" => r(0, 1, false), "cl" => r(1, 1, false), "dl" => r(2, 1, false),
-        "bl" => r(3, 1, false),
-        "ah" => r(4, 1, false), "ch" => r(5, 1, false), "dh" => r(6, 1, false),
-        "bh" => r(7, 1, false),
-        "spl" => r(4, 1, true), "bpl" => r(5, 1, true), "sil" => r(6, 1, true),
-        "dil" => r(7, 1, true),
-        "r8b" => r(8, 1, true), "r9b" => r(9, 1, true), "r10b" => r(10, 1, true),
-        "r11b" => r(11, 1, true), "r12b" => r(12, 1, true), "r13b" => r(13, 1, true),
-        "r14b" => r(14, 1, true), "r15b" => r(15, 1, true),
-        _ => return None,
-    })
+    const WIDE: [&str; 8] = ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"];
+    const LOW: [&str; 8] = ["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil"];
+    const HIGH: [&str; 4] = ["ah", "ch", "dh", "bh"];
+    let reg = |code: usize, size: u8, rex8: bool| Reg {
+        code: code as u8,
+        size,
+        rex8,
+    };
+    let position = |names: &[&str], wanted: &str| names.iter().position(|n| *n == wanted);
+    if let Some(code) = position(&WIDE, name) {
+        return Some(reg(code, 8, false));
+    }
+    if let Some(code) = WIDE.iter().position(|wide| wide[1..] == *name) {
+        return Some(reg(code, 2, false));
+    }
+    if let Some(code) = name
+        .strip_prefix('e')
+        .and_then(|rest| WIDE.iter().position(|wide| wide[1..] == *rest))
+    {
+        return Some(reg(code, 4, false));
+    }
+    if let Some(code) = position(&LOW, name) {
+        return Some(reg(code, 1, code >= 4));
+    }
+    if let Some(code) = position(&HIGH, name) {
+        return Some(reg(code + 4, 1, false));
+    }
+    // r8..r15 with an optional b/w/d width suffix.
+    let digits = name.strip_prefix('r')?;
+    let (digits, size) = match digits.as_bytes().last()? {
+        b'b' => (&digits[..digits.len() - 1], 1),
+        b'w' => (&digits[..digits.len() - 1], 2),
+        b'd' => (&digits[..digits.len() - 1], 4),
+        _ => (digits, 8),
+    };
+    let code = ["8", "9", "10", "11", "12", "13", "14", "15"]
+        .iter()
+        .position(|n| *n == digits)?;
+    Some(reg(code + 8, size, size == 1))
 }
 
 #[derive(Debug, Clone)]
@@ -57,32 +70,38 @@ pub struct Mem {
     pub base: Option<Reg>,
     pub index: Option<Reg>,
     pub scale: u8,
-    pub disp: i64,
-    pub rip: bool,
+    pub disp: i32,
+    /// `[rip+symbol]`; excludes a base, an index and a displacement.
     pub sym: Option<String>,
 }
 
 #[derive(Debug, Clone)]
 pub enum Op {
     Reg(Reg),
-    Imm(i64),
+    /// Kept at full precision: each use checks it against its own field.
+    Imm(i128),
     Sym(String),
     Mem(Mem),
 }
 
-pub fn parse_i64(text: &str) -> Option<i64> {
-    let (neg, digits) = match text.strip_prefix('-') {
+/// A decimal or 0x-hexadecimal literal in `i64::MIN..=u64::MAX`.
+fn parse_int(text: &str) -> Option<i128> {
+    let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text),
     };
-    let (radix, digits) = match digits.strip_prefix("0x") {
-        Some(hex) => (16, hex),
-        None => (10, digits),
+    let magnitude = match digits.strip_prefix("0x") {
+        Some(hex) => u64::from_str_radix(hex, 16),
+        None => digits.parse::<u64>(),
     };
-    if digits.is_empty() {
-        return None;
-    }
-    i64::from_str_radix(digits, radix).ok().map(|v| if neg { -v } else { v })
+    let magnitude = i128::from(magnitude.ok()?);
+    let value = if negative { -magnitude } else { magnitude };
+    (value >= i128::from(i64::MIN)).then_some(value)
+}
+
+/// The 64-bit pattern of a literal in `i64::MIN..=u64::MAX`.
+pub fn parse_i64(text: &str) -> Option<i64> {
+    parse_int(text).map(|value| value as i64)
 }
 
 pub fn is_symbol(text: &str) -> bool {
@@ -94,121 +113,121 @@ pub fn is_symbol(text: &str) -> bool {
     chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '$')
 }
 
-fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
-    let mut mem = Mem { size, base: None, index: None, scale: 1, disp: 0, rip: false, sym: None };
-    let mut normalized = String::from("+");
-    normalized.push_str(inner);
-    let mut terms: Vec<(i64, String)> = Vec::new();
-    let mut sign = 1i64;
-    let mut current = String::new();
-    for c in normalized.chars() {
+/// Split `a+b-c` into signed terms.
+fn signed_terms(inner: &str) -> Vec<(bool, &str)> {
+    let mut terms = Vec::new();
+    let (mut start, mut negative) = (0, false);
+    for (at, c) in inner.char_indices().chain([(inner.len(), '+')]) {
         if c == '+' || c == '-' {
-            if !current.is_empty() {
-                terms.push((sign, std::mem::take(&mut current)));
+            let term = inner[start..at].trim();
+            if !term.is_empty() {
+                terms.push((negative, term));
             }
-            sign = if c == '-' { -1 } else { 1 };
-        } else {
-            current.push(c);
+            (start, negative) = (at + 1, c == '-');
         }
     }
-    if !current.is_empty() {
-        terms.push((sign, current));
-    }
-    for (sign, term) in terms {
-        let term = term.trim();
-        if term.is_empty() {
-            continue;
-        }
-        if term == "rip" {
-            if mem.rip {
-                return Err(format!("duplicate rip in memory operand [{}]", inner));
+    terms
+}
+
+fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
+    let fail = |why: &str| Err(format!("{why} in memory operand [{inner}]"));
+    let (mut base, mut index, mut sym) = (None, None, None);
+    let (mut scale, mut disp, mut rip) = (1, 0i128, false);
+    for (negative, term) in signed_terms(inner) {
+        let (name, factor) = match term.split_once('*') {
+            Some((name, factor)) => (name.trim(), Some(factor.trim())),
+            None => (term, None),
+        };
+        if let Some(reg) = parse_reg(name) {
+            if reg.size != 8 {
+                return fail("an address register must be 64-bit");
             }
-            mem.rip = true;
-            continue;
-        }
-        if let Some(star) = term.find('*') {
-            let reg_name = term[..star].trim();
-            let scale_text = term[star + 1..].trim();
-            let index = parse_reg(reg_name)
-                .ok_or_else(|| format!("bad index register in [{}]", inner))?;
-            let scale = parse_i64(scale_text)
-                .ok_or_else(|| format!("bad scale in [{}]", inner))?;
-            mem.scale = match scale {
-                1 => 1,
-                2 => 2,
-                4 => 4,
-                8 => 8,
-                other => return Err(format!("unsupported scale {} in [{}]", other, inner)),
-            };
-            if mem.index.is_some() {
-                return Err(format!("multiple index registers in [{}]", inner));
+            if negative {
+                return fail("a register cannot be subtracted");
             }
-            mem.index = Some(index);
-            continue;
-        }
-        if let Some(reg) = parse_reg(term) {
-            if mem.rip {
-                return Err(format!("register base combined with rip in [{}]", inner));
-            }
-            if mem.base.is_none() {
-                mem.base = Some(reg);
-            } else if mem.index.is_none() {
-                mem.index = Some(reg);
-                mem.scale = 1;
-            } else {
-                return Err(format!("too many registers in [{}]", inner));
-            }
-            continue;
-        }
-        if let Some(value) = parse_i64(term) {
-            mem.disp += sign * value;
-            continue;
-        }
-        if is_symbol(term) {
-            if mem.rip {
-                if mem.sym.is_some() {
-                    return Err(format!("multiple symbols in [{}]", inner));
-                }
-                mem.sym = Some(term.to_string());
+            if factor.is_none() && base.is_none() {
+                base = Some(reg);
                 continue;
             }
-            return Err(format!(
-                "absolute symbol memory operand [{}] is not supported; use lea with [rip+sym]",
-                inner
-            ));
+            if index.is_some() {
+                return fail("too many registers");
+            }
+            scale = match factor.unwrap_or("1") {
+                "1" => 1,
+                "2" => 2,
+                "4" => 4,
+                "8" => 8,
+                _ => return fail("unsupported scale"),
+            };
+            if reg.code == 4 {
+                return fail("rsp cannot be an index");
+            }
+            index = Some(reg);
+        } else if factor.is_some() {
+            return fail("bad index register");
+        } else if let Some(value) = parse_int(name) {
+            disp += if negative { -value } else { value };
+        } else if name == "rip" && !negative && !rip {
+            rip = true;
+        } else if is_symbol(name) && !negative && sym.is_none() {
+            sym = Some(name.to_string());
+        } else {
+            return fail("unsupported term");
         }
-        return Err(format!("unsupported memory term '{}' in [{}]", term, inner));
     }
-    Ok(mem)
+    if rip != sym.is_some() {
+        return fail("a symbol and rip are only supported together, as [rip+symbol],");
+    }
+    if rip && (base.is_some() || index.is_some() || disp != 0) {
+        return fail("[rip+symbol] cannot carry a register or displacement");
+    }
+    let Ok(disp) = i32::try_from(disp) else {
+        return fail("displacement exceeds 32 bits");
+    };
+    Ok(Mem {
+        size,
+        base,
+        index,
+        scale,
+        disp,
+        sym,
+    })
 }
 
 fn parse_operand(text: &str) -> Result<Op, String> {
     let mut s = text.trim();
     let mut size = None;
-    for (prefix, sz) in [("qword ptr ", 8u8), ("dword ptr ", 4), ("word ptr ", 2), ("byte ptr ", 1)] {
+    for (prefix, sz) in [
+        ("qword ptr ", 8u8),
+        ("dword ptr ", 4),
+        ("word ptr ", 2),
+        ("byte ptr ", 1),
+    ] {
         if let Some(rest) = s.strip_prefix(prefix) {
             size = Some(sz);
             s = rest.trim();
             break;
         }
     }
-    if s.starts_with('[') {
-        if !s.ends_with(']') {
-            return Err(format!("unterminated memory operand: {}", text));
-        }
-        let inner = &s[1..s.len() - 1];
+    if let Some(rest) = s.strip_prefix('[') {
+        let inner = rest
+            .strip_suffix(']')
+            .ok_or_else(|| format!("unterminated memory operand: {text}"))?;
         return Ok(Op::Mem(parse_mem(inner, size)?));
+    }
+    if size.is_some() {
+        return Err(format!("size prefix without a memory operand: {text}"));
     }
     if let Some(reg) = parse_reg(s) {
         return Ok(Op::Reg(reg));
     }
-    if let Some(value) = parse_i64(s) {
+    if let Some(value) = parse_int(s) {
         return Ok(Op::Imm(value));
     }
     if is_symbol(s) {
         return Ok(Op::Sym(s.to_string()));
     }
-    Err(format!("unsupported operand: {}", text))
+    Err(format!("unsupported operand: {text}"))
 }
 
 fn split_mnemonic(text: &str) -> (&str, &str) {
@@ -222,1008 +241,627 @@ fn parse_ops(rest: &str) -> Result<Vec<Op>, String> {
     if rest.is_empty() {
         return Ok(Vec::new());
     }
-    let mut ops = Vec::new();
-    for part in rest.split(',') {
-        ops.push(parse_operand(part)?);
-    }
-    Ok(ops)
+    rest.split(',').map(parse_operand).collect()
 }
 
-fn need(ops: &[Op], n: usize) -> Result<(), String> {
-    if ops.len() != n {
-        Err(format!("instruction expects {} operands, got {}", n, ops.len()))
-    } else {
-        Ok(())
-    }
-}
-
+/// The size of a memory operand, from its own prefix or the register beside it.
 fn mem_size(m: &Mem, other: Option<u8>) -> Result<u8, String> {
     match (m.size, other) {
-        (Some(a), Some(b)) => {
-            if a == b {
-                Ok(a)
-            } else {
-                Err(format!("operand size mismatch: {} vs {}", a, b))
-            }
-        }
-        (Some(a), None) => Ok(a),
-        (None, Some(b)) => Ok(b),
+        (Some(a), Some(b)) if a != b => Err(format!("operand size mismatch: {a} vs {b}")),
+        (Some(size), _) | (None, Some(size)) => Ok(size),
         (None, None) => Err("memory operand without a size prefix".to_string()),
     }
 }
 
-/// REX high bits contributed by a memory operand and the modrm reg field.
-fn rm_rex(mem: &Mem, reg: u8) -> (u8, u8, u8) {
-    let r = reg >> 3;
-    let x = mem.index.map(|i| i.code >> 3).unwrap_or(0);
-    let b = mem.base.map(|b| b.code >> 3).unwrap_or(0);
-    (r, x, b)
-}
-
-/// Legacy high-byte registers (ah/ch/dh/bh) cannot coexist with any REX.
-fn check_rex8(regs: &[&Reg], rex_bits: u8, force: bool) -> Result<(), String> {
-    for r in regs {
-        if r.size == 1 && !r.rex8 && r.code >= 4 && (rex_bits != 0 || force) {
-            return Err("legacy high-byte register (ah/ch/dh/bh) cannot be combined with a REX prefix".to_string());
-        }
+fn same_size(a: Reg, b: Reg) -> Result<u8, String> {
+    if a.size == b.size {
+        Ok(a.size)
+    } else {
+        Err(format!("register size mismatch: {} vs {}", a.size, b.size))
     }
-    Ok(())
 }
 
 pub fn cc_code(cc: &str) -> Option<u8> {
     Some(match cc {
-        "o" => 0, "no" => 1,
-        "b" | "c" => 2, "ae" | "nb" | "nc" => 3,
-        "e" | "z" => 4, "ne" | "nz" => 5,
-        "be" | "na" => 6, "a" | "nbe" => 7,
-        "s" => 8, "ns" => 9,
-        "p" | "pe" => 10, "np" | "po" => 11,
-        "l" | "nge" => 12, "ge" | "nl" => 13,
-        "le" | "ng" => 14, "g" | "nle" => 15,
+        "o" => 0,
+        "no" => 1,
+        "b" | "c" | "nae" => 2,
+        "ae" | "nb" | "nc" => 3,
+        "e" | "z" => 4,
+        "ne" | "nz" => 5,
+        "be" | "na" => 6,
+        "a" | "nbe" => 7,
+        "s" => 8,
+        "ns" => 9,
+        "p" | "pe" => 10,
+        "np" | "po" => 11,
+        "l" | "nge" => 12,
+        "ge" | "nl" => 13,
+        "le" | "ng" => 14,
+        "g" | "nle" => 15,
         _ => return None,
     })
+}
+
+/// `value` sign-extended from a `size`-byte operand, or an error when neither
+/// its signed nor its unsigned reading fits that operand.
+fn immediate(value: i128, size: u8) -> Result<i64, String> {
+    let bits = u32::from(size) * 8;
+    if !(-(1i128 << (bits - 1))..1i128 << bits).contains(&value) {
+        return Err(format!(
+            "immediate {value} does not fit a {size}-byte operand"
+        ));
+    }
+    let unused = 64 - bits;
+    Ok(((value as i64) << unused) >> unused)
+}
+
+/// An immediate for an instruction whose widest immediate field is 32 bits,
+/// sign-extended to the operand size.
+fn immediate32(value: i128, size: u8) -> Result<i64, String> {
+    let value = immediate(value, size)?;
+    i32::try_from(value)
+        .map(i64::from)
+        .map_err(|_| format!("immediate {value} does not fit a sign-extended 32-bit field"))
+}
+
+/// The ModRM.reg field: a register operand, or an opcode extension.
+#[derive(Clone, Copy)]
+enum Field {
+    Reg(Reg),
+    Digit(u8),
+}
+
+/// The operand ModRM.rm names.
+#[derive(Clone, Copy)]
+enum Rm<'a> {
+    Reg(Reg),
+    Mem(&'a Mem),
 }
 
 struct Enc<'a> {
     buf: &'a mut Vec<u8>,
     fixups: &'a mut Vec<Fixup>,
+    /// A `lock` or `rep` prefix waiting for its instruction.
+    prefix: Option<u8>,
 }
 
-impl<'a> Enc<'a> {
-    fn byte(&mut self, b: u8) {
-        self.buf.push(b);
-    }
-    fn bytes(&mut self, bs: &[u8]) {
-        self.buf.extend_from_slice(bs);
-    }
-    /// Emit a REX prefix if any bit is set (or forced, for rex8-only registers).
-    fn rex(&mut self, w: bool, r: u8, x: u8, b: u8, force: bool) {
-        let bits = ((w as u8) << 3) | ((r & 1) << 2) | ((x & 1) << 1) | (b & 1);
-        if bits != 0 || force {
-            self.buf.push(0x40 | bits);
-        }
-    }
-    fn modrm(&mut self, m: u8, reg: u8, rm: u8) {
-        self.buf.push((m << 6) | ((reg & 7) << 3) | (rm & 7));
-    }
-    fn imm8(&mut self, v: i64) {
-        self.buf.push(v as u8);
-    }
-    fn imm16(&mut self, v: i64) {
-        let v = v as u16;
-        self.bytes(&[v as u8, (v >> 8) as u8]);
-    }
-    fn imm32(&mut self, v: i64) {
-        let v = v as u32;
-        self.bytes(&[v as u8, (v >> 8) as u8, (v >> 16) as u8, (v >> 24) as u8]);
-    }
-    fn imm64(&mut self, v: i64) {
-        let v = v as u64;
-        for i in 0..8 {
-            self.buf.push((v >> (8 * i)) as u8);
-        }
-    }
-    fn fits_i8(v: i64) -> bool {
-        (-128..=127).contains(&v)
-    }
-    fn fits_i32(v: i64) -> bool {
-        (i32::MIN as i64..=i32::MAX as i64).contains(&v)
-    }
-
-    /// Emit modrm/sib/disp for a memory operand with the given reg field.
-    fn rm_mem(&mut self, mem: &Mem, reg: u8) -> Result<(), String> {
-        if mem.rip {
-            self.modrm(0, reg, 5);
-            let at = self.buf.len();
-            self.bytes(&[0, 0, 0, 0]);
-            let sym = mem.sym.clone().unwrap_or_default();
-            self.fixups.push(Fixup { at, kind: FixupKind::RipRel32(sym) });
+impl Enc<'_> {
+    /// `[66] [lock/rep] [REX] opcode ModRM [SIB] [displacement]`.
+    ///
+    /// `size` selects the operand-size prefix (2) and REX.W (8). Instructions
+    /// that are 64-bit by default pass 4. `trailing` is the number of
+    /// immediate bytes the caller appends next: a RIP-relative displacement
+    /// counts from the end of the whole instruction.
+    fn op(
+        &mut self,
+        size: u8,
+        opcode: &[u8],
+        field: Field,
+        rm: Rm,
+        trailing: usize,
+    ) -> Result<(), String> {
+        let reg_code = match field {
+            Field::Reg(reg) => reg.code,
+            Field::Digit(digit) => digit,
+        };
+        let (index_code, base_code) = match rm {
+            Rm::Reg(reg) => (0, reg.code),
+            Rm::Mem(mem) => (
+                mem.index.map_or(0, |index| index.code),
+                mem.base.map_or(0, |base| base.code),
+            ),
+        };
+        let bits = u8::from(size == 8) << 3
+            | (reg_code >> 3) << 2
+            | (index_code >> 3) << 1
+            | base_code >> 3;
+        let registers = [
+            match field {
+                Field::Reg(reg) => Some(reg),
+                Field::Digit(_) => None,
+            },
+            match rm {
+                Rm::Reg(reg) => Some(reg),
+                Rm::Mem(_) => None,
+            },
+        ];
+        self.prefixes(size, bits, &registers)?;
+        self.buf.extend_from_slice(opcode);
+        let modrm = |mode: u8, rm: u8| mode << 6 | (reg_code & 7) << 3 | (rm & 7);
+        let mem = match rm {
+            Rm::Reg(reg) => {
+                self.buf.push(modrm(3, reg.code));
+                return Ok(());
+            }
+            Rm::Mem(mem) => mem,
+        };
+        if let Some(symbol) = &mem.sym {
+            if trailing != 0 {
+                return Err(
+                    "[rip+symbol] with an immediate operand is not supported; load its address first"
+                        .to_string(),
+                );
+            }
+            self.buf.push(modrm(0, 5));
+            self.fixup(FixupKind::RipRel32(symbol.clone()));
             return Ok(());
         }
-        let disp = mem.disp;
-        match (mem.base, mem.index) {
-            (None, None) => {
-                // Absolute [disp32].
-                self.modrm(0, reg, 5);
-                self.imm32(disp);
-            }
-            (None, Some(i)) => {
-                if i.code == 4 {
-                    return Err("rsp cannot be used as an index register".to_string());
-                }
-                let scale_bits = match mem.scale {
-                    1 => 0,
-                    2 => 1,
-                    4 => 2,
-                    _ => 3,
-                };
-                let sib = (scale_bits << 6) | ((i.code & 7) << 3) | 5;
-                self.modrm(0, reg, 4);
-                self.byte(sib);
-                self.imm32(disp);
-            }
-            (Some(b), idx) => {
-                if let Some(i) = &idx {
-                    if i.code == 4 {
-                        return Err("rsp cannot be used as an index register".to_string());
-                    }
-                }
-                let use_sib = idx.is_some() || b.code == 4;
-                let mod_bits = if disp == 0 && b.code != 5 {
-                    0
-                } else if Self::fits_i8(disp) {
-                    1
-                } else {
-                    2
-                };
-                if use_sib {
-                    let index_code = match &idx {
-                        Some(i) => i.code & 7,
-                        None => 4,
-                    };
-                    let scale_bits = match mem.scale {
-                        1 => 0,
-                        2 => 1,
-                        4 => 2,
-                        _ => 3,
-                    };
-                    let sib = (scale_bits << 6) | (index_code << 3) | (b.code & 7);
-                    self.modrm(mod_bits, reg, 4);
-                    self.byte(sib);
-                } else {
-                    self.modrm(mod_bits, reg, b.code & 7);
-                }
-                match mod_bits {
-                    1 => self.imm8(disp),
-                    2 => self.imm32(disp),
-                    _ => {}
-                }
-            }
+        // rbp/r13 (low bits 101) have no displacement-free form, and with
+        // mode 0 those bits mean "no base, disp32".
+        let (mode, width) = match mem.base {
+            None => (0, 4),
+            Some(base) if mem.disp == 0 && base.code & 7 != 5 => (0, 0),
+            Some(_) if i8::try_from(mem.disp).is_ok() => (1, 1),
+            Some(_) => (2, 4),
+        };
+        let base = mem.base.map_or(5, |base| base.code);
+        // rsp/r12 (low bits 100) are the SIB escape, so as a base they need
+        // one; so do an index and an absent base.
+        if mem.index.is_some() || mem.base.is_none() || base & 7 == 4 {
+            let index = mem.index.map_or(4, |index| index.code);
+            self.buf.push(modrm(mode, 4));
+            self.buf
+                .push((mem.scale.trailing_zeros() as u8) << 6 | (index & 7) << 3 | (base & 7));
+        } else {
+            self.buf.push(modrm(mode, base));
+        }
+        self.buf.extend_from_slice(&mem.disp.to_le_bytes()[..width]);
+        Ok(())
+    }
+
+    /// Legacy prefixes, then REX when any bit or byte register needs one.
+    fn prefixes(&mut self, size: u8, bits: u8, registers: &[Option<Reg>]) -> Result<(), String> {
+        let bytes = || registers.iter().flatten().filter(|reg| reg.size == 1);
+        let rex = bits != 0 || bytes().any(|reg| reg.rex8);
+        if rex && bytes().any(|reg| !reg.rex8 && reg.code >= 4) {
+            return Err(
+                "legacy high-byte register (ah/ch/dh/bh) cannot be combined with a REX prefix"
+                    .to_string(),
+            );
+        }
+        if size == 2 {
+            self.buf.push(0x66);
+        }
+        self.buf.extend(self.prefix.take());
+        if rex {
+            self.buf.push(0x40 | bits);
         }
         Ok(())
+    }
+
+    /// `[66] [REX] opcode+register`.
+    fn short(&mut self, size: u8, opcode: u8, reg: Reg) -> Result<(), String> {
+        let bits = u8::from(size == 8) << 3 | reg.code >> 3;
+        self.prefixes(size, bits, &[Some(reg)])?;
+        self.buf.push(opcode + (reg.code & 7));
+        Ok(())
+    }
+
+    /// The low `width` bytes of an already range-checked immediate.
+    fn imm(&mut self, value: i64, width: usize) {
+        self.buf.extend_from_slice(&value.to_le_bytes()[..width]);
+    }
+
+    /// A 32-bit field resolved at link time.
+    fn fixup(&mut self, kind: FixupKind) {
+        let at = self.buf.len();
+        self.buf.extend_from_slice(&[0; 4]);
+        self.fixups.push(Fixup { at, kind });
+    }
+}
+
+/// The byte-operand opcode is one below the word/dword/qword opcode.
+fn sized(opcode: u8, size: u8) -> [u8; 1] {
+    [opcode - u8::from(size == 1)]
+}
+
+fn unsupported(mnemonic: &str) -> Result<(), String> {
+    Err(format!("unsupported {mnemonic} operand combination"))
+}
+
+/// A register or memory destination with its size.
+fn destination<'a>(op: &'a Op, mnemonic: &str) -> Result<(Rm<'a>, u8), String> {
+    match op {
+        Op::Reg(reg) => Ok((Rm::Reg(*reg), reg.size)),
+        Op::Mem(mem) => Ok((Rm::Mem(mem), mem_size(mem, None)?)),
+        _ => Err(format!("{mnemonic} requires a register or memory operand")),
     }
 }
 
 fn enc_mov(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 2)?;
-    match (&ops[0], &ops[1]) {
-        (Op::Reg(d), Op::Imm(v)) => match d.size {
-            1 => {
-                check_rex8(&[d], d.code >> 3, d.rex8)?;
-                enc.rex(false, 0, 0, d.code >> 3, d.rex8);
-                enc.byte(0xB0 + (d.code & 7));
-                enc.imm8(*v);
+    match ops {
+        [Op::Reg(d), Op::Imm(v)] => {
+            let value = immediate(*v, d.size)?;
+            if d.size == 8 && i32::try_from(value).is_ok() {
+                enc.op(8, &[0xC7], Field::Digit(0), Rm::Reg(*d), 4)?;
+                enc.imm(value, 4);
+            } else {
+                enc.short(d.size, if d.size == 1 { 0xB0 } else { 0xB8 }, *d)?;
+                enc.imm(value, d.size.into());
             }
-            2 => {
-                enc.byte(0x66);
-                enc.rex(false, 0, 0, d.code >> 3, false);
-                enc.byte(0xB8 + (d.code & 7));
-                enc.imm16(*v);
-            }
-            4 => {
-                enc.rex(false, 0, 0, d.code >> 3, false);
-                enc.byte(0xB8 + (d.code & 7));
-                enc.imm32(*v);
-            }
-            8 => {
-                if Enc::fits_i32(*v) {
-                    enc.rex(true, 0, 0, d.code >> 3, false);
-                    enc.byte(0xC7);
-                    enc.modrm(3, 0, d.code);
-                    enc.imm32(*v);
-                } else {
-                    enc.rex(true, 0, 0, d.code >> 3, false);
-                    enc.byte(0xB8 + (d.code & 7));
-                    enc.imm64(*v);
-                }
-            }
-            other => return Err(format!("unsupported mov register size {}", other)),
-        },
-        (Op::Reg(d), Op::Reg(s)) => {
-            if d.size != s.size {
-                return Err(format!("mov register size mismatch: {} vs {}", d.size, s.size));
-            }
-            let w = d.size == 8;
-            let r = s.code >> 3;
-            let b = d.code >> 3;
-            check_rex8(&[d, s], (w as u8) << 3 | r << 2 | b, d.rex8 || s.rex8)?;
-            if d.size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, 0, b, d.rex8 || s.rex8);
-            enc.byte(if d.size == 1 { 0x88 } else { 0x89 });
-            enc.modrm(3, s.code, d.code);
+            Ok(())
         }
-        (Op::Mem(m), Op::Reg(s)) => {
-            let size = mem_size(m, Some(s.size))?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, s.code);
-            check_rex8(&[s], (w as u8) << 3 | r << 2 | x << 1 | b, s.rex8)?;
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, s.rex8);
-            enc.byte(if size == 1 { 0x88 } else { 0x89 });
-            enc.rm_mem(m, s.code)?;
-        }
-        (Op::Reg(d), Op::Mem(m)) => {
-            let size = mem_size(m, Some(d.size))?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, d.code);
-            check_rex8(&[d], (w as u8) << 3 | r << 2 | x << 1 | b, d.rex8)?;
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, d.rex8);
-            enc.byte(if size == 1 { 0x8A } else { 0x8B });
-            enc.rm_mem(m, d.code)?;
-        }
-        (Op::Mem(m), Op::Imm(v)) => {
+        [Op::Mem(m), Op::Imm(v)] => {
             let size = mem_size(m, None)?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, 0);
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, false);
-            enc.byte(if size == 1 { 0xC6 } else { 0xC7 });
-            enc.rm_mem(m, 0)?;
-            match size {
-                1 => enc.imm8(*v),
-                2 => enc.imm16(*v),
-                4 => enc.imm32(*v),
-                8 => {
-                    if !Enc::fits_i32(*v) {
-                        return Err("a 64-bit immediate to memory needs a register; not emitted by codegen".to_string());
-                    }
-                    enc.imm32(*v);
-                }
-                other => return Err(format!("unsupported mov memory size {}", other)),
-            }
+            let value = immediate32(*v, size)?;
+            let width = size.min(4).into();
+            enc.op(size, &sized(0xC7, size), Field::Digit(0), Rm::Mem(m), width)?;
+            enc.imm(value, width);
+            Ok(())
         }
-        (Op::Sym(_), _) | (_, Op::Sym(_)) => {
-            return Err("a symbol as a mov operand is not supported; use lea reg, [rip+sym]".to_string())
+        [Op::Reg(d), Op::Reg(s)] => {
+            let size = same_size(*d, *s)?;
+            enc.op(size, &sized(0x89, size), Field::Reg(*s), Rm::Reg(*d), 0)
         }
-        _ => return Err("unsupported mov operand combination".to_string()),
+        [Op::Mem(m), Op::Reg(s)] => {
+            let size = mem_size(m, Some(s.size))?;
+            enc.op(size, &sized(0x89, size), Field::Reg(*s), Rm::Mem(m), 0)
+        }
+        [Op::Reg(d), Op::Mem(m)] => {
+            let size = mem_size(m, Some(d.size))?;
+            enc.op(size, &sized(0x8B, size), Field::Reg(*d), Rm::Mem(m), 0)
+        }
+        [Op::Sym(_), _] | [_, Op::Sym(_)] => {
+            Err("a symbol as a mov operand is not supported; use lea reg, [rip+sym]".to_string())
+        }
+        _ => unsupported("mov"),
     }
-    Ok(())
 }
 
 fn enc_lea(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 2)?;
-    match (&ops[0], &ops[1]) {
-        (Op::Reg(d), Op::Mem(m)) => {
-            if d.size != 8 && d.size != 4 {
-                return Err("lea requires a 32- or 64-bit destination register".to_string());
-            }
-            let w = d.size == 8;
-            let (r, x, b) = rm_rex(m, d.code);
-            enc.rex(w, r, x, b, false);
-            enc.byte(0x8D);
-            enc.rm_mem(m, d.code)?;
-            Ok(())
+    match ops {
+        [Op::Reg(d), Op::Mem(m)] if d.size >= 4 => {
+            enc.op(d.size, &[0x8D], Field::Reg(*d), Rm::Mem(m), 0)
         }
-        _ => Err("lea requires a register destination and a memory source".to_string()),
+        _ => Err("lea requires a 32- or 64-bit register and a memory source".to_string()),
     }
 }
 
-fn enc_binop(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
-    need(ops, 2)?;
-    let digit: u8 = match mnemonic {
-        "add" => 0, "or" => 1, "adc" => 2, "sbb" => 3,
-        "and" => 4, "sub" => 5, "xor" => 6, "cmp" => 7,
-        _ => return Err(format!("not a binary op: {}", mnemonic)),
-    };
-    let rm_op: u8 = match digit {
-        0 => 0x01, 1 => 0x09, 2 => 0x11, 3 => 0x19,
-        4 => 0x21, 5 => 0x29, 6 => 0x31, _ => 0x39,
-    };
-    match (&ops[0], &ops[1]) {
-        (Op::Reg(d), Op::Reg(s)) => {
-            if d.size != s.size {
-                return Err(format!("{} register size mismatch: {} vs {}", mnemonic, d.size, s.size));
-            }
-            let size = d.size;
-            let w = size == 8;
-            let r = s.code >> 3;
-            let b = d.code >> 3;
-            check_rex8(&[d, s], (w as u8) << 3 | r << 2 | b, d.rex8 || s.rex8)?;
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, 0, b, d.rex8 || s.rex8);
-            enc.byte(if size == 1 { rm_op - 1 } else { rm_op });
-            enc.modrm(3, s.code, d.code);
+/// The eight classic two-operand operations share one opcode layout.
+fn enc_binop(enc: &mut Enc, mnemonic: &str, digit: u8, ops: &[Op]) -> Result<(), String> {
+    let store = digit << 3 | 1;
+    match ops {
+        [Op::Reg(d), Op::Reg(s)] => {
+            let size = same_size(*d, *s)?;
+            enc.op(size, &sized(store, size), Field::Reg(*s), Rm::Reg(*d), 0)
         }
-        (Op::Reg(d), Op::Imm(v)) => {
-            let size = d.size;
-            let w = size == 8;
-            check_rex8(&[d], (w as u8) << 3 | (d.code >> 3), d.rex8)?;
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, 0, 0, d.code >> 3, d.rex8);
-            if size == 1 {
-                enc.byte(0x80);
-                enc.modrm(3, digit, d.code);
-                enc.imm8(*v);
-            } else if Enc::fits_i8(*v) {
-                enc.byte(0x83);
-                enc.modrm(3, digit, d.code);
-                enc.imm8(*v);
-            } else {
-                enc.byte(0x81);
-                enc.modrm(3, digit, d.code);
-                if size == 2 {
-                    enc.imm16(*v);
-                } else {
-                    enc.imm32(*v);
-                }
-            }
-        }
-        (Op::Mem(m), Op::Reg(s)) => {
+        [Op::Mem(m), Op::Reg(s)] => {
             let size = mem_size(m, Some(s.size))?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, s.code);
-            check_rex8(&[s], (w as u8) << 3 | r << 2 | x << 1 | b, s.rex8)?;
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, s.rex8);
-            enc.byte(if size == 1 { rm_op - 1 } else { rm_op });
-            enc.rm_mem(m, s.code)?;
+            enc.op(size, &sized(store, size), Field::Reg(*s), Rm::Mem(m), 0)
         }
-        (Op::Reg(d), Op::Mem(m)) => {
+        [Op::Reg(d), Op::Mem(m)] => {
             let size = mem_size(m, Some(d.size))?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, d.code);
-            check_rex8(&[d], (w as u8) << 3 | r << 2 | x << 1 | b, d.rex8)?;
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, d.rex8);
-            enc.byte(if size == 1 { rm_op + 1 } else { rm_op + 2 });
-            enc.rm_mem(m, d.code)?;
+            enc.op(size, &sized(store + 2, size), Field::Reg(*d), Rm::Mem(m), 0)
         }
-        (Op::Mem(m), Op::Imm(v)) => {
-            let size = mem_size(m, None)?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, 0);
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, false);
-            if size == 1 {
-                enc.byte(0x80);
-                enc.rm_mem(m, digit)?;
-                enc.imm8(*v);
-            } else if Enc::fits_i8(*v) {
-                enc.byte(0x83);
-                enc.rm_mem(m, digit)?;
-                enc.imm8(*v);
+        [target, Op::Imm(v)] => {
+            let (rm, size) = destination(target, mnemonic)?;
+            let value = immediate32(*v, size)?;
+            let (opcode, width) = if size == 1 {
+                (0x80, 1)
+            } else if i8::try_from(value).is_ok() {
+                (0x83, 1)
             } else {
-                enc.byte(0x81);
-                enc.rm_mem(m, digit)?;
-                if size == 2 {
-                    enc.imm16(*v);
-                } else {
-                    enc.imm32(*v);
-                }
-            }
+                (0x81, size.min(4))
+            };
+            enc.op(size, &[opcode], Field::Digit(digit), rm, width.into())?;
+            enc.imm(value, width.into());
+            Ok(())
         }
-        _ => return Err(format!("unsupported {} operand combination", mnemonic)),
+        _ => unsupported(mnemonic),
     }
-    Ok(())
+}
+
+/// Instructions encoded as `opcode r/m, reg`, in either written order when the
+/// operation is commutative.
+fn enc_rm_reg(enc: &mut Enc, mnemonic: &str, opcode: &[u8], ops: &[Op]) -> Result<(), String> {
+    let (rm, size, reg) = match ops {
+        [Op::Reg(a), Op::Reg(b)] if mnemonic == "xchg" => (Rm::Reg(*b), same_size(*a, *b)?, *a),
+        [Op::Reg(a), Op::Reg(b)] => (Rm::Reg(*a), same_size(*a, *b)?, *b),
+        [Op::Mem(m), Op::Reg(r)] => (Rm::Mem(m), mem_size(m, Some(r.size))?, *r),
+        [Op::Reg(r), Op::Mem(m)] if matches!(mnemonic, "test" | "xchg") => {
+            (Rm::Mem(m), mem_size(m, Some(r.size))?, *r)
+        }
+        _ => return unsupported(mnemonic),
+    };
+    let mut opcode = opcode.to_vec();
+    if size == 1 {
+        *opcode.last_mut().expect("opcodes are not empty") -= 1;
+    }
+    enc.op(size, &opcode, Field::Reg(reg), rm, 0)
 }
 
 fn enc_test(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 2)?;
-    match (&ops[0], &ops[1]) {
-        (Op::Reg(d), Op::Reg(s)) => {
-            if d.size != s.size {
-                return Err(format!("test register size mismatch: {} vs {}", d.size, s.size));
-            }
-            let w = d.size == 8;
-            let r = s.code >> 3;
-            let b = d.code >> 3;
-            check_rex8(&[d, s], (w as u8) << 3 | r << 2 | b, d.rex8 || s.rex8)?;
-            if d.size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, 0, b, d.rex8 || s.rex8);
-            enc.byte(if d.size == 1 { 0x84 } else { 0x85 });
-            enc.modrm(3, s.code, d.code);
-        }
-        (Op::Mem(m), Op::Reg(s)) => {
-            let size = mem_size(m, Some(s.size))?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, s.code);
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, s.rex8);
-            enc.byte(if size == 1 { 0x84 } else { 0x85 });
-            enc.rm_mem(m, s.code)?;
-        }
-        (Op::Reg(d), Op::Imm(v)) => {
-            let w = d.size == 8;
-            check_rex8(&[d], (w as u8) << 3 | (d.code >> 3), d.rex8)?;
-            if d.size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, 0, 0, d.code >> 3, d.rex8);
-            enc.byte(if d.size == 1 { 0xF6 } else { 0xF7 });
-            enc.modrm(3, 0, d.code);
-            if d.size == 2 {
-                enc.imm16(*v);
-            } else if d.size == 1 {
-                enc.imm8(*v);
-            } else {
-                enc.imm32(*v);
-            }
-        }
-        (Op::Mem(m), Op::Imm(v)) => {
-            let size = mem_size(m, None)?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, 0);
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, false);
-            enc.byte(if size == 1 { 0xF6 } else { 0xF7 });
-            enc.rm_mem(m, 0)?;
-            if size == 2 {
-                enc.imm16(*v);
-            } else if size == 1 {
-                enc.imm8(*v);
-            } else {
-                enc.imm32(*v);
-            }
-        }
-        _ => return Err("unsupported test operand combination".to_string()),
-    }
+    let [target, Op::Imm(v)] = ops else {
+        return enc_rm_reg(enc, "test", &[0x85], ops);
+    };
+    let (rm, size) = destination(target, "test")?;
+    let value = immediate32(*v, size)?;
+    let width = size.min(4).into();
+    enc.op(size, &sized(0xF7, size), Field::Digit(0), rm, width)?;
+    enc.imm(value, width);
     Ok(())
 }
 
-fn enc_group_f7(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
-    need(ops, 1)?;
-    let digit: u8 = match mnemonic {
-        "not" => 2, "neg" => 3, "mul" => 4, "imul" => 5, "div" => 6, "idiv" => 7,
-        _ => return Err(format!("not an F7 group op: {}", mnemonic)),
+fn enc_unary(enc: &mut Enc, mnemonic: &str, digit: u8, ops: &[Op]) -> Result<(), String> {
+    let [target] = ops else {
+        return unsupported(mnemonic);
     };
-    match &ops[0] {
-        Op::Reg(r) => {
-            let w = r.size == 8;
-            check_rex8(&[r], (w as u8) << 3 | (r.code >> 3), r.rex8)?;
-            if r.size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, 0, 0, r.code >> 3, r.rex8);
-            enc.byte(if r.size == 1 { 0xF6 } else { 0xF7 });
-            enc.modrm(3, digit, r.code);
-        }
-        Op::Mem(m) => {
-            let size = mem_size(m, None)?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, 0);
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, false);
-            enc.byte(if size == 1 { 0xF6 } else { 0xF7 });
-            enc.rm_mem(m, digit)?;
-        }
-        _ => return Err(format!("{} requires a register or memory operand", mnemonic)),
-    }
-    Ok(())
+    let (rm, size) = destination(target, mnemonic)?;
+    enc.op(size, &sized(0xF7, size), Field::Digit(digit), rm, 0)
 }
 
 fn enc_imul(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    match ops.len() {
-        1 => enc_group_f7(enc, "imul", ops),
-        2 => match (&ops[0], &ops[1]) {
-            (Op::Reg(d), Op::Reg(s)) => {
-                if d.size != s.size {
-                    return Err(format!("imul register size mismatch: {} vs {}", d.size, s.size));
-                }
-                let w = d.size == 8;
-                check_rex8(&[d, s], (w as u8) << 3 | (d.code >> 3) << 2 | (s.code >> 3), d.rex8 || s.rex8)?;
-                if d.size == 2 {
-                    enc.byte(0x66);
-                }
-                enc.rex(w, d.code >> 3, 0, s.code >> 3, d.rex8 || s.rex8);
-                enc.bytes(&[0x0F, 0xAF]);
-                enc.modrm(3, d.code, s.code);
-                Ok(())
-            }
-            (Op::Reg(d), Op::Imm(v)) => {
-                let w = d.size == 8;
-                if d.size == 2 {
-                    enc.byte(0x66);
-                }
-                enc.rex(w, d.code >> 3, 0, d.code >> 3, d.rex8);
-                if Enc::fits_i8(*v) {
-                    enc.byte(0x6B);
-                    enc.modrm(3, d.code, d.code);
-                    enc.imm8(*v);
-                } else {
-                    enc.byte(0x69);
-                    enc.modrm(3, d.code, d.code);
-                    if d.size == 2 {
-                        enc.imm16(*v);
-                    } else {
-                        enc.imm32(*v);
-                    }
-                }
-                Ok(())
-            }
-            _ => Err("imul two-operand form requires register operands".to_string()),
-        },
-        3 => match (&ops[0], &ops[1], &ops[2]) {
-            (Op::Reg(d), Op::Reg(s), Op::Imm(v)) => {
-                if d.size != s.size {
-                    return Err("imul register size mismatch".to_string());
-                }
-                let w = d.size == 8;
-                if d.size == 2 {
-                    enc.byte(0x66);
-                }
-                enc.rex(w, d.code >> 3, 0, s.code >> 3, d.rex8 || s.rex8);
-                if Enc::fits_i8(*v) {
-                    enc.byte(0x6B);
-                    enc.modrm(3, d.code, s.code);
-                    enc.imm8(*v);
-                } else {
-                    enc.byte(0x69);
-                    enc.modrm(3, d.code, s.code);
-                    if d.size == 2 {
-                        enc.imm16(*v);
-                    } else {
-                        enc.imm32(*v);
-                    }
-                }
-                Ok(())
-            }
-            _ => Err("imul three-operand form requires reg, reg, imm".to_string()),
-        },
-        _ => Err("imul expects 1, 2 or 3 operands".to_string()),
-    }
-}
-
-fn enc_shift(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
-    need(ops, 2)?;
-    let digit: u8 = match mnemonic {
-        "rol" => 0, "ror" => 1, "shl" => 4, "shr" => 5, "sar" => 7,
-        _ => return Err(format!("not a shift: {}", mnemonic)),
+    let (d, source, value) = match ops {
+        [_] => return enc_unary(enc, "imul", 5, ops),
+        [Op::Reg(d), Op::Imm(v)] => (d, &ops[0], Some(*v)),
+        [Op::Reg(d), source] => (d, source, None),
+        [Op::Reg(d), source, Op::Imm(v)] => (d, source, Some(*v)),
+        _ => return unsupported("imul"),
     };
-    let size = match &ops[0] {
-        Op::Reg(r) => r.size,
-        Op::Mem(m) => mem_size(m, None)?,
-        _ => return Err(format!("{} destination must be a register or memory", mnemonic)),
-    };
-    let w = size == 8;
-    match &ops[1] {
-        Op::Reg(r) if r.size == 1 && r.code == 1 => {
-            match &ops[0] {
-                Op::Reg(d) => {
-                    check_rex8(&[d], (w as u8) << 3 | (d.code >> 3), d.rex8)?;
-                    if size == 2 {
-                        enc.byte(0x66);
-                    }
-                    enc.rex(w, 0, 0, d.code >> 3, d.rex8);
-                    enc.byte(if size == 1 { 0xD2 } else { 0xD3 });
-                    enc.modrm(3, digit, d.code);
-                }
-                Op::Mem(m) => {
-                    let (r, x, b) = rm_rex(m, 0);
-                    if size == 2 {
-                        enc.byte(0x66);
-                    }
-                    enc.rex(w, r, x, b, false);
-                    enc.byte(if size == 1 { 0xD2 } else { 0xD3 });
-                    enc.rm_mem(m, digit)?;
-                }
-                _ => unreachable!(),
-            }
-        }
-        Op::Imm(v) => {
-            let count = *v;
-            match &ops[0] {
-                Op::Reg(d) => {
-                    check_rex8(&[d], (w as u8) << 3 | (d.code >> 3), d.rex8)?;
-                    if size == 2 {
-                        enc.byte(0x66);
-                    }
-                    enc.rex(w, 0, 0, d.code >> 3, d.rex8);
-                    if count == 1 {
-                        enc.byte(if size == 1 { 0xD0 } else { 0xD1 });
-                    } else {
-                        enc.byte(if size == 1 { 0xC0 } else { 0xC1 });
-                        enc.imm8(count);
-                    }
-                    enc.modrm(3, digit, d.code);
-                }
-                Op::Mem(m) => {
-                    let (r, x, b) = rm_rex(m, 0);
-                    if size == 2 {
-                        enc.byte(0x66);
-                    }
-                    enc.rex(w, r, x, b, false);
-                    if count == 1 {
-                        enc.byte(if size == 1 { 0xD0 } else { 0xD1 });
-                    } else {
-                        enc.byte(if size == 1 { 0xC0 } else { 0xC1 });
-                        enc.imm8(count);
-                    }
-                    enc.rm_mem(m, digit)?;
-                }
-                _ => unreachable!(),
-            }
-        }
-        _ => return Err(format!("{} count must be cl or an immediate", mnemonic)),
-    }
-    Ok(())
-}
-
-fn enc_movext(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
-    need(ops, 2)?;
-    let d = match &ops[0] {
-        Op::Reg(r) => *r,
-        _ => return Err(format!("{} destination must be a register", mnemonic)),
-    };
-    let (src_size, _src_is_mem) = match &ops[1] {
-        Op::Reg(r) => (r.size, false),
-        Op::Mem(m) => (mem_size(m, None)?, true),
-        _ => return Err(format!("{} source must be a register or memory", mnemonic)),
-    };
-    let opcode2: u8 = match mnemonic {
-        "movzx" => match src_size {
-            1 => 0xB6,
-            2 => 0xB7,
-            other => return Err(format!("movzx source size {} not supported", other)),
-        },
-        "movsx" => match src_size {
-            1 => 0xBE,
-            2 => 0xBF,
-            other => return Err(format!("movsx source size {} not supported", other)),
-        },
-        "movsxd" => {
-            if src_size != 4 {
-                return Err("movsxd source must be 32-bit".to_string());
-            }
-            if d.size != 8 {
-                return Err("movsxd destination must be 64-bit".to_string());
-            }
-            0x63
-        }
-        _ => return Err(format!("not an extension move: {}", mnemonic)),
-    };
-    if d.size <= src_size && mnemonic != "movsxd" {
-        return Err(format!("{} destination must be wider than its source", mnemonic));
-    }
-    let w = d.size == 8;
-    match &ops[1] {
+    let rm = match source {
         Op::Reg(s) => {
-            check_rex8(&[s], (d.code >> 3) << 2 | (s.code >> 3), d.rex8 || s.rex8)?;
-            enc.rex(w, d.code >> 3, 0, s.code >> 3, d.rex8 || s.rex8);
-            if mnemonic == "movsxd" {
-                enc.byte(opcode2);
-            } else {
-                enc.bytes(&[0x0F, opcode2]);
-            }
-            enc.modrm(3, d.code, s.code);
+            same_size(*d, *s)?;
+            Rm::Reg(*s)
         }
         Op::Mem(m) => {
-            let (r, x, b) = rm_rex(m, d.code);
-            enc.rex(w, r, x, b, d.rex8);
-            if mnemonic == "movsxd" {
-                enc.byte(opcode2);
-            } else {
-                enc.bytes(&[0x0F, opcode2]);
-            }
-            enc.rm_mem(m, d.code)?;
+            mem_size(m, Some(d.size))?;
+            Rm::Mem(m)
         }
-        _ => unreachable!(),
+        _ => return unsupported("imul"),
+    };
+    if d.size == 1 {
+        return Err("imul has no 8-bit form with an explicit destination".to_string());
     }
+    let Some(value) = value else {
+        return enc.op(d.size, &[0x0F, 0xAF], Field::Reg(*d), rm, 0);
+    };
+    let value = immediate32(value, d.size)?;
+    let (opcode, width) = if i8::try_from(value).is_ok() {
+        (0x6B, 1)
+    } else {
+        (0x69, d.size.min(4))
+    };
+    enc.op(d.size, &[opcode], Field::Reg(*d), rm, width.into())?;
+    enc.imm(value, width.into());
     Ok(())
 }
 
-fn enc_push(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 1)?;
-    match &ops[0] {
-        Op::Reg(r) => {
-            check_rex8(&[r], r.code >> 3, r.rex8)?;
-            enc.rex(false, 0, 0, r.code >> 3, r.rex8);
-            enc.byte(0x50 + (r.code & 7));
+fn enc_shift(enc: &mut Enc, mnemonic: &str, digit: u8, ops: &[Op]) -> Result<(), String> {
+    let [target, count] = ops else {
+        return unsupported(mnemonic);
+    };
+    let (rm, size) = destination(target, mnemonic)?;
+    let field = Field::Digit(digit);
+    match count {
+        Op::Reg(cl) if cl.size == 1 && cl.code == 1 => {
+            enc.op(size, &sized(0xD3, size), field, rm, 0)
         }
-        Op::Imm(v) => {
-            if Enc::fits_i8(*v) {
-                enc.byte(0x6A);
-                enc.imm8(*v);
-            } else {
-                enc.byte(0x68);
-                enc.imm32(*v);
-            }
-        }
-        Op::Mem(m) => {
-            let (r, x, b) = rm_rex(m, 0);
-            enc.rex(false, r, x, b, false);
-            enc.byte(0xFF);
-            enc.rm_mem(m, 6)?;
-        }
-        _ => return Err("push requires a register, immediate or memory operand".to_string()),
-    }
-    Ok(())
-}
-
-fn enc_pop(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 1)?;
-    match &ops[0] {
-        Op::Reg(r) => {
-            check_rex8(&[r], r.code >> 3, r.rex8)?;
-            enc.rex(false, 0, 0, r.code >> 3, r.rex8);
-            enc.byte(0x58 + (r.code & 7));
-        }
-        Op::Mem(m) => {
-            let (r, x, b) = rm_rex(m, 0);
-            enc.rex(false, r, x, b, false);
-            enc.byte(0x8F);
-            enc.rm_mem(m, 0)?;
-        }
-        _ => return Err("pop requires a register or memory operand".to_string()),
-    }
-    Ok(())
-}
-
-fn enc_rel32(enc: &mut Enc, opcode: &[u8], sym: &str) -> Result<(), String> {
-    enc.bytes(opcode);
-    let at = enc.buf.len();
-    enc.bytes(&[0, 0, 0, 0]);
-    enc.fixups.push(Fixup { at, kind: FixupKind::Rel32(sym.to_string()) });
-    Ok(())
-}
-
-fn enc_call(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 1)?;
-    match &ops[0] {
-        Op::Sym(s) => enc_rel32(enc, &[0xE8], s),
-        Op::Reg(r) => {
-            enc.rex(false, 0, 0, r.code >> 3, r.rex8);
-            enc.byte(0xFF);
-            enc.modrm(3, 2, r.code);
+        Op::Imm(1) => enc.op(size, &sized(0xD1, size), field, rm, 0),
+        Op::Imm(v @ 0..=255) => {
+            enc.op(size, &sized(0xC1, size), field, rm, 1)?;
+            enc.imm(*v as i64, 1);
             Ok(())
         }
-        Op::Mem(m) => {
-            let (r, x, b) = rm_rex(m, 0);
-            enc.rex(false, r, x, b, false);
-            enc.byte(0xFF);
-            enc.rm_mem(m, 2)
-        }
-        _ => Err("call requires a symbol, register or memory operand".to_string()),
+        _ => Err(format!(
+            "{mnemonic} count must be cl or an immediate in 0..=255"
+        )),
     }
 }
 
-fn enc_jmp(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 1)?;
-    match &ops[0] {
-        Op::Sym(s) => enc_rel32(enc, &[0xE9], s),
-        Op::Reg(r) => {
-            enc.rex(false, 0, 0, r.code >> 3, r.rex8);
-            enc.byte(0xFF);
-            enc.modrm(3, 4, r.code);
+/// movzx, movsx and movsxd: a narrower source into a wider register.
+fn enc_extend(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
+    let [Op::Reg(d), source] = ops else {
+        return unsupported(mnemonic);
+    };
+    let (rm, from) = destination(source, mnemonic)?;
+    let opcode: &[u8] = match (mnemonic, from, d.size) {
+        ("movzx", 1, 2..) => &[0x0F, 0xB6],
+        ("movzx", 2, 4..) => &[0x0F, 0xB7],
+        ("movsx", 1, 2..) => &[0x0F, 0xBE],
+        ("movsx", 2, 4..) => &[0x0F, 0xBF],
+        ("movsxd", 4, 8) => &[0x63],
+        _ => {
+            return Err(format!(
+                "{mnemonic} from {from} to {} bytes is not supported",
+                d.size
+            ))
+        }
+    };
+    enc.op(d.size, opcode, Field::Reg(*d), rm, 0)
+}
+
+/// The register or memory form of push, pop, call and jmp. All four are
+/// 64-bit by default, so they take no REX.W, and no narrower form is emitted.
+fn enc_wide(
+    enc: &mut Enc,
+    mnemonic: &str,
+    opcode: u8,
+    digit: u8,
+    ops: &[Op],
+) -> Result<(), String> {
+    let rm = match ops {
+        [Op::Reg(r)] if r.size == 8 => Rm::Reg(*r),
+        [Op::Mem(m)] if mem_size(m, Some(8)).is_ok() => Rm::Mem(m),
+        _ => return Err(format!("{mnemonic} requires a 64-bit operand or a symbol")),
+    };
+    enc.op(4, &[opcode], Field::Digit(digit), rm, 0)
+}
+
+fn enc_push_pop(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
+    let push = mnemonic == "push";
+    match ops {
+        [Op::Reg(r)] if r.size == 8 => enc.short(4, if push { 0x50 } else { 0x58 }, *r),
+        [Op::Imm(v)] if push => {
+            let value = immediate32(*v, 8)?;
+            let (opcode, width) = if i8::try_from(value).is_ok() {
+                (0x6A, 1)
+            } else {
+                (0x68, 4)
+            };
+            enc.buf.push(opcode);
+            enc.imm(value, width);
             Ok(())
         }
-        Op::Mem(m) => {
-            let (r, x, b) = rm_rex(m, 0);
-            enc.rex(false, r, x, b, false);
-            enc.byte(0xFF);
-            enc.rm_mem(m, 4)
-        }
-        _ => Err("jmp requires a symbol, register or memory operand".to_string()),
+        _ if push => enc_wide(enc, mnemonic, 0xFF, 6, ops),
+        _ => enc_wide(enc, mnemonic, 0x8F, 0, ops),
     }
 }
 
-fn enc_jcc(enc: &mut Enc, cc_text: &str, ops: &[Op]) -> Result<(), String> {
-    let cc = cc_code(cc_text).ok_or_else(|| format!("unknown condition code: {}", cc_text))?;
-    need(ops, 1)?;
-    match &ops[0] {
-        Op::Sym(s) => enc_rel32(enc, &[0x0F, 0x80 + cc], s),
-        _ => Err("jcc requires a label operand".to_string()),
+/// A call or jump: `opcode rel32` to a symbol, else through a 64-bit operand.
+fn enc_branch(
+    enc: &mut Enc,
+    mnemonic: &str,
+    opcode: u8,
+    digit: u8,
+    ops: &[Op],
+) -> Result<(), String> {
+    if let [Op::Sym(symbol)] = ops {
+        enc.buf.push(opcode);
+        enc.fixup(FixupKind::Rel32(symbol.clone()));
+        return Ok(());
     }
+    enc_wide(enc, mnemonic, 0xFF, digit, ops)
 }
 
-fn enc_setcc(enc: &mut Enc, cc_text: &str, ops: &[Op]) -> Result<(), String> {
-    let cc = cc_code(cc_text).ok_or_else(|| format!("unknown condition code: {}", cc_text))?;
-    need(ops, 1)?;
-    match &ops[0] {
-        Op::Reg(r) if r.size == 1 => {
-            check_rex8(&[r], r.code >> 3, r.rex8)?;
-            enc.rex(false, 0, 0, r.code >> 3, r.rex8);
-            enc.bytes(&[0x0F, 0x90 + cc]);
-            enc.modrm(3, 0, r.code);
-            Ok(())
-        }
-        _ => Err("setcc requires an 8-bit register operand".to_string()),
-    }
-}
-
-fn enc_xchg(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
-    need(ops, 2)?;
-    match (&ops[0], &ops[1]) {
-        (Op::Reg(a), Op::Reg(b)) => {
-            if a.size != b.size {
-                return Err("xchg register size mismatch".to_string());
-            }
-            let w = a.size == 8;
-            check_rex8(&[a, b], (w as u8) << 3 | (a.code >> 3) << 2 | (b.code >> 3), a.rex8 || b.rex8)?;
-            if a.size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, a.code >> 3, 0, b.code >> 3, a.rex8 || b.rex8);
-            enc.byte(if a.size == 1 { 0x86 } else { 0x87 });
-            enc.modrm(3, a.code, b.code);
-        }
-        (Op::Mem(m), Op::Reg(s)) => {
-            let size = mem_size(m, Some(s.size))?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, s.code);
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, s.rex8);
-            enc.byte(if size == 1 { 0x86 } else { 0x87 });
-            enc.rm_mem(m, s.code)?;
-        }
-        (Op::Reg(d), Op::Mem(m)) => {
-            let size = mem_size(m, Some(d.size))?;
-            let w = size == 8;
-            let (r, x, b) = rm_rex(m, d.code);
-            if size == 2 {
-                enc.byte(0x66);
-            }
-            enc.rex(w, r, x, b, d.rex8);
-            enc.byte(if size == 1 { 0x86 } else { 0x87 });
-            enc.rm_mem(m, d.code)?;
-        }
-        _ => return Err("xchg requires two registers or memory and register".to_string()),
-    }
+fn enc_jcc(enc: &mut Enc, cc: u8, ops: &[Op]) -> Result<(), String> {
+    let [Op::Sym(symbol)] = ops else {
+        return Err("a conditional jump requires a label operand".to_string());
+    };
+    enc.buf.extend_from_slice(&[0x0F, 0x80 + cc]);
+    enc.fixup(FixupKind::Rel32(symbol.clone()));
     Ok(())
+}
+
+fn enc_setcc(enc: &mut Enc, cc: u8, ops: &[Op]) -> Result<(), String> {
+    let [target] = ops else {
+        return unsupported("setcc");
+    };
+    let (rm, 1) = destination(target, "setcc")? else {
+        return Err("setcc requires an 8-bit operand".to_string());
+    };
+    enc.op(1, &[0x0F, 0x90 + cc], Field::Digit(0), rm, 0)
+}
+
+/// Instructions whose encoding has no operands.
+fn fixed(mnemonic: &str) -> Option<&'static [u8]> {
+    Some(match mnemonic {
+        "cqo" => &[0x48, 0x99],
+        "cdq" => &[0x99],
+        "ret" => &[0xC3],
+        "nop" => &[0x90],
+        "syscall" => &[0x0F, 0x05],
+        "ud2" => &[0x0F, 0x0B],
+        "cld" => &[0xFC],
+        "std" => &[0xFD],
+        "pushfq" => &[0x9C],
+        "popfq" => &[0x9D],
+        "movsb" => &[0xA4],
+        "stosb" => &[0xAA],
+        _ => return None,
+    })
 }
 
 /// Encode one assembly line (already trimmed, no label) into buf, recording
 /// fixups with absolute offsets into buf. Any instruction outside the
 /// supported subset is an explicit error.
-pub fn encode_instruction(text: &str, buf: &mut Vec<u8>, fixups: &mut Vec<Fixup>) -> Result<(), String> {
+pub fn encode_instruction(
+    text: &str,
+    buf: &mut Vec<u8>,
+    fixups: &mut Vec<Fixup>,
+) -> Result<(), String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err("empty instruction".to_string());
     }
-    if trimmed.contains("xmm") || trimmed.contains("ymm") || trimmed.contains(" zmm") {
+    if ["xmm", "ymm", "zmm"].iter().any(|v| trimmed.contains(v)) {
         return Err(format!(
-            "floating-point/vector instruction is not supported by native exe emission: {}",
-            trimmed
+            "floating-point/vector instruction is not supported by native exe emission: {trimmed}"
         ));
     }
-    let mut enc = Enc { buf, fixups };
-    let (first, rest) = split_mnemonic(trimmed);
-    let mut prefix: Vec<u8> = Vec::new();
-    let (mnemonic, rest) = if first == "rep" {
-        prefix.push(0xF3);
-        let (next, rest2) = split_mnemonic(rest);
-        (next, rest2)
-    } else if first == "lock" {
-        return Err("lock-prefixed (atomic) instructions are not supported by native exe emission v1".to_string());
-    } else {
-        (first, rest)
+    let (first, after) = split_mnemonic(trimmed);
+    let prefix = match first {
+        "rep" => Some(0xF3),
+        "lock" => Some(0xF0),
+        _ => None,
+    };
+    let (mnemonic, rest) = match prefix {
+        Some(_) => split_mnemonic(after),
+        None => (first, after),
     };
     let ops = parse_ops(rest)?;
-    for b in &prefix {
-        enc.byte(*b);
+    let prefix_applies = match first {
+        "rep" => matches!(mnemonic, "movsb" | "stosb"),
+        "lock" => {
+            matches!(mnemonic, "xadd" | "cmpxchg" | "xchg")
+                && matches!(ops.first(), Some(Op::Mem(_)))
+        }
+        _ => true,
+    };
+    if !prefix_applies {
+        return Err(format!(
+            "unsupported {first}-prefixed instruction for native exe emission: {trimmed}"
+        ));
+    }
+    let enc = &mut Enc {
+        buf,
+        fixups,
+        prefix,
+    };
+    if let Some(bytes) = fixed(mnemonic) {
+        if !ops.is_empty() {
+            return Err(format!("{mnemonic} takes no operands"));
+        }
+        enc.buf.extend(enc.prefix.take());
+        enc.buf.extend_from_slice(bytes);
+        return Ok(());
     }
     match mnemonic {
-        "mov" => enc_mov(&mut enc, &ops),
-        "lea" => enc_lea(&mut enc, &ops),
-        "add" | "or" | "and" | "sub" | "xor" | "cmp" | "adc" | "sbb" => enc_binop(&mut enc, mnemonic, &ops),
-        "test" => enc_test(&mut enc, &ops),
-        "neg" | "not" | "mul" | "div" | "idiv" => enc_group_f7(&mut enc, mnemonic, &ops),
-        "imul" => enc_imul(&mut enc, &ops),
-        "cqo" => {
-            need(&ops, 0)?;
-            enc.rex(true, 0, 0, 0, false);
-            enc.byte(0x99);
-            Ok(())
-        }
-        "cdq" => {
-            need(&ops, 0)?;
-            enc.byte(0x99);
-            Ok(())
-        }
-        "shl" | "shr" | "sar" | "rol" | "ror" => enc_shift(&mut enc, mnemonic, &ops),
-        "movzx" | "movsx" | "movsxd" => enc_movext(&mut enc, mnemonic, &ops),
-        "push" => enc_push(&mut enc, &ops),
-        "pop" => enc_pop(&mut enc, &ops),
-        "call" => enc_call(&mut enc, &ops),
-        "jmp" => enc_jmp(&mut enc, &ops),
-        "xchg" => enc_xchg(&mut enc, &ops),
-        "ret" => {
-            need(&ops, 0)?;
-            enc.byte(0xC3);
-            Ok(())
-        }
-        "nop" => {
-            need(&ops, 0)?;
-            enc.byte(0x90);
-            Ok(())
-        }
-        "syscall" => {
-            need(&ops, 0)?;
-            enc.bytes(&[0x0F, 0x05]);
-            Ok(())
-        }
-        "ud2" => {
-            need(&ops, 0)?;
-            enc.bytes(&[0x0F, 0x0B]);
-            Ok(())
-        }
-        "cld" => {
-            need(&ops, 0)?;
-            enc.byte(0xFC);
-            Ok(())
-        }
-        "std" => {
-            need(&ops, 0)?;
-            enc.byte(0xFD);
-            Ok(())
-        }
-        "pushfq" => {
-            need(&ops, 0)?;
-            enc.byte(0x9C);
-            Ok(())
-        }
-        "popfq" => {
-            need(&ops, 0)?;
-            enc.byte(0x9D);
-            Ok(())
-        }
-        "movsb" => {
-            need(&ops, 0)?;
-            enc.byte(0xA4);
-            Ok(())
-        }
-        "stosb" => {
-            need(&ops, 0)?;
-            enc.byte(0xAA);
-            Ok(())
-        }
+        "mov" => enc_mov(enc, &ops),
+        "lea" => enc_lea(enc, &ops),
+        "add" => enc_binop(enc, mnemonic, 0, &ops),
+        "or" => enc_binop(enc, mnemonic, 1, &ops),
+        "adc" => enc_binop(enc, mnemonic, 2, &ops),
+        "sbb" => enc_binop(enc, mnemonic, 3, &ops),
+        "and" => enc_binop(enc, mnemonic, 4, &ops),
+        "sub" => enc_binop(enc, mnemonic, 5, &ops),
+        "xor" => enc_binop(enc, mnemonic, 6, &ops),
+        "cmp" => enc_binop(enc, mnemonic, 7, &ops),
+        "test" => enc_test(enc, &ops),
+        "not" => enc_unary(enc, mnemonic, 2, &ops),
+        "neg" => enc_unary(enc, mnemonic, 3, &ops),
+        "mul" => enc_unary(enc, mnemonic, 4, &ops),
+        "div" => enc_unary(enc, mnemonic, 6, &ops),
+        "idiv" => enc_unary(enc, mnemonic, 7, &ops),
+        "imul" => enc_imul(enc, &ops),
+        "rol" => enc_shift(enc, mnemonic, 0, &ops),
+        "ror" => enc_shift(enc, mnemonic, 1, &ops),
+        "shl" => enc_shift(enc, mnemonic, 4, &ops),
+        "shr" => enc_shift(enc, mnemonic, 5, &ops),
+        "sar" => enc_shift(enc, mnemonic, 7, &ops),
+        "movzx" | "movsx" | "movsxd" => enc_extend(enc, mnemonic, &ops),
+        "push" | "pop" => enc_push_pop(enc, mnemonic, &ops),
+        "call" => enc_branch(enc, mnemonic, 0xE8, 2, &ops),
+        "jmp" => enc_branch(enc, mnemonic, 0xE9, 4, &ops),
+        "xchg" => enc_rm_reg(enc, mnemonic, &[0x87], &ops),
+        "xadd" => enc_rm_reg(enc, mnemonic, &[0x0F, 0xC1], &ops),
+        "cmpxchg" => enc_rm_reg(enc, mnemonic, &[0x0F, 0xB1], &ops),
         "hlt" | "cli" | "sti" | "in" | "out" | "invlpg" | "iretq" | "int" | "lgdt" | "lidt"
         | "ltr" | "lldt" | "smsw" | "lmsw" | "swapgs" | "sysenter" | "sysexit" | "wbinvd"
         | "invd" | "rdmsr" | "wrmsr" | "monitor" | "mwait" => Err(format!(
-            "privileged instruction '{}' is not permitted in a Linux userspace executable",
-            mnemonic
+            "privileged instruction '{mnemonic}' is not permitted in a Linux userspace executable"
         )),
-        _ if mnemonic.starts_with("set") && mnemonic.len() > 3 => enc_setcc(&mut enc, &mnemonic[3..], &ops),
-        _ if mnemonic.starts_with('j') && mnemonic.len() > 1 => enc_jcc(&mut enc, &mnemonic[1..], &ops),
-        other => Err(format!("unsupported instruction for native exe emission: {}", other)),
+        _ => {
+            if let Some(cc) = mnemonic.strip_prefix("set").and_then(cc_code) {
+                enc_setcc(enc, cc, &ops)
+            } else if let Some(cc) = mnemonic.strip_prefix('j').and_then(cc_code) {
+                enc_jcc(enc, cc, &ops)
+            } else {
+                Err(format!(
+                    "unsupported instruction for native exe emission: {mnemonic}"
+                ))
+            }
+        }
     }
 }
 
@@ -1242,34 +880,61 @@ mod tests {
     fn encodes_the_verified_hello_payload_forms() {
         // The exact instruction forms of the physically verified 164-byte
         // experiment payload, encoded through the generic paths.
-        assert_eq!(enc("mov rax, 1").0, vec![0x48, 0xC7, 0xC0, 0x01, 0x00, 0x00, 0x00]);
-        assert_eq!(enc("mov rdi, 1").0, vec![0x48, 0xC7, 0xC7, 0x01, 0x00, 0x00, 0x00]);
-        assert_eq!(enc("mov rdx, 11").0, vec![0x48, 0xC7, 0xC2, 0x0B, 0x00, 0x00, 0x00]);
+        assert_eq!(
+            enc("mov rax, 1").0,
+            vec![0x48, 0xC7, 0xC0, 0x01, 0x00, 0x00, 0x00]
+        );
+        assert_eq!(
+            enc("mov rdi, 1").0,
+            vec![0x48, 0xC7, 0xC7, 0x01, 0x00, 0x00, 0x00]
+        );
+        assert_eq!(
+            enc("mov rdx, 11").0,
+            vec![0x48, 0xC7, 0xC2, 0x0B, 0x00, 0x00, 0x00]
+        );
         assert_eq!(enc("syscall").0, vec![0x0F, 0x05]);
-        assert_eq!(enc("mov rax, 60").0, vec![0x48, 0xC7, 0xC0, 0x3C, 0x00, 0x00, 0x00]);
+        assert_eq!(
+            enc("mov rax, 60").0,
+            vec![0x48, 0xC7, 0xC0, 0x3C, 0x00, 0x00, 0x00]
+        );
         assert_eq!(enc("xor edi, edi").0, vec![0x31, 0xFF]);
     }
 
     #[test]
     fn encodes_register_and_memory_forms() {
         assert_eq!(enc("mov rbp, rsp").0, vec![0x48, 0x89, 0xE5]);
-        assert_eq!(enc("mov qword ptr [rbp-8], rdi").0, vec![0x48, 0x89, 0x7D, 0xF8]);
-        assert_eq!(enc("mov rax, qword ptr [rbp-16]").0, vec![0x48, 0x8B, 0x45, 0xF0]);
+        assert_eq!(
+            enc("mov qword ptr [rbp-8], rdi").0,
+            vec![0x48, 0x89, 0x7D, 0xF8]
+        );
+        assert_eq!(
+            enc("mov rax, qword ptr [rbp-16]").0,
+            vec![0x48, 0x8B, 0x45, 0xF0]
+        );
         assert_eq!(enc("mov rax, qword ptr [r11]").0, vec![0x49, 0x8B, 0x03]);
         assert_eq!(enc("mov qword ptr [r11], rax").0, vec![0x49, 0x89, 0x03]);
         assert_eq!(enc("lea r11, [rbp-8]").0, vec![0x4C, 0x8D, 0x5D, 0xF8]);
-        assert_eq!(enc("lea rdi, [rdi+rcx-1]").0, vec![0x48, 0x8D, 0x7C, 0x0F, 0xFF]);
+        assert_eq!(
+            enc("lea rdi, [rdi+rcx-1]").0,
+            vec![0x48, 0x8D, 0x7C, 0x0F, 0xFF]
+        );
         assert_eq!(enc("push rbp").0, vec![0x55]);
         assert_eq!(enc("pop rbp").0, vec![0x5D]);
         assert_eq!(enc("push r12").0, vec![0x41, 0x54]);
         assert_eq!(enc("add rsp, 64").0, vec![0x48, 0x83, 0xC4, 0x40]);
-        assert_eq!(enc("sub rsp, 144").0, vec![0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00]);
+        assert_eq!(
+            enc("sub rsp, 144").0,
+            vec![0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00]
+        );
         assert_eq!(enc("add rax, rcx").0, vec![0x48, 0x01, 0xC8]);
         assert_eq!(enc("cmp rax, rcx").0, vec![0x48, 0x39, 0xC8]);
         assert_eq!(enc("test rax, rax").0, vec![0x48, 0x85, 0xC0]);
         assert_eq!(enc("setne al").0, vec![0x0F, 0x95, 0xC0]);
         assert_eq!(enc("movzx rax, al").0, vec![0x48, 0x0F, 0xB6, 0xC0]);
-        assert_eq!(enc("movzx rax, byte ptr [r11]").0, vec![0x49, 0x0F, 0xB6, 0x03]);
+        assert_eq!(
+            enc("movzx rax, byte ptr [r11]").0,
+            vec![0x49, 0x0F, 0xB6, 0x03]
+        );
         assert_eq!(enc("movsxd rax, eax").0, vec![0x48, 0x63, 0xC0]);
         assert_eq!(enc("movsxd rax, dword ptr [r11]").0, vec![0x49, 0x63, 0x03]);
         assert_eq!(enc("shl rax, cl").0, vec![0x48, 0xD3, 0xE0]);
@@ -1286,7 +951,10 @@ mod tests {
         assert_eq!(enc("rep movsb").0, vec![0xF3, 0xA4]);
         assert_eq!(enc("std").0, vec![0xFD]);
         assert_eq!(enc("cld").0, vec![0xFC]);
-        assert_eq!(enc("mov rax, 4294967296").0, vec![0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]);
+        assert_eq!(
+            enc("mov rax, 4294967296").0,
+            vec![0x48, 0xB8, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00]
+        );
         assert_eq!(enc("mov byte ptr [rax], dil").0, vec![0x40, 0x88, 0x38]);
         assert_eq!(enc("mov word ptr [rsi], ax").0, vec![0x66, 0x89, 0x06]);
         assert_eq!(enc("xchg rax, r11").0, vec![0x49, 0x87, 0xC3]);
@@ -1308,12 +976,111 @@ mod tests {
         assert!(matches!(&fixups[0].kind, FixupKind::Rel32(_)));
     }
 
+    /// Expected bytes come from GNU as 2.42, not from this encoder.
+    #[test]
+    fn matches_gnu_as_on_forms_that_need_care() {
+        for (text, expected) in [
+            // r12 shares its low bits with rsp and needs a SIB byte; r13
+            // shares them with rbp and needs a displacement. Over-aligned
+            // frames address every local through r12.
+            ("mov qword ptr [r12-8], rax", "49894424f8"),
+            ("mov rax, qword ptr [r12-4096]", "498b842400f0ffff"),
+            ("lea r11, [r12-64]", "4d8d5c24c0"),
+            ("mov eax, dword ptr [r12]", "418b0424"),
+            ("mov byte ptr [r13], al", "41884500"),
+            ("add qword ptr [r13], rcx", "49014d00"),
+            ("mov rax, qword ptr [rsp]", "488b0424"),
+            ("lea rax, [rsp+r12*8+16]", "4a8d44e410"),
+            ("mov rax, qword ptr [rbp]", "488b4500"),
+            // The immediate follows ModRM and any displacement.
+            ("shl rax, 1", "48d1e0"),
+            ("shl rax, 4", "48c1e004"),
+            ("sar rax, 63", "48c1f83f"),
+            ("shr ecx, 31", "c1e91f"),
+            ("rol dword ptr [rbp-8], 5", "c145f805"),
+            // Constants are printed as unsigned 64-bit decimals.
+            ("mov rax, 14695981039346656037", "48b825232284e49cf2cb"),
+            ("mov rax, 9223372036854775808", "48b80000000000000080"),
+            ("mov rax, -9223372036854775808", "48b80000000000000080"),
+            ("mov rax, 18446744073709551615", "48c7c0ffffffff"),
+            ("cmp eax, 4294967295", "83f8ff"),
+            ("and rsp, -4096", "4881e400f0ffff"),
+            ("sub rsp, 2147483647", "4881ecffffff7f"),
+            // Atomic intrinsics at every width.
+            ("lock xadd byte ptr [r11], al", "f0410fc003"),
+            ("lock xadd word ptr [r11], ax", "66f0410fc103"),
+            ("lock xadd dword ptr [r11], eax", "f0410fc103"),
+            ("lock xadd qword ptr [r11], rax", "f0490fc103"),
+            ("lock cmpxchg byte ptr [r11], cl", "f0410fb00b"),
+            ("lock cmpxchg word ptr [r11], cx", "66f0410fb10b"),
+            ("lock cmpxchg dword ptr [r11], ecx", "f0410fb10b"),
+            ("lock cmpxchg qword ptr [r11], rcx", "f0490fb10b"),
+            ("xchg byte ptr [r11], al", "418603"),
+            ("xchg word ptr [r11], ax", "66418703"),
+            ("test r11, 7", "49f7c307000000"),
+            // A 16-bit destination needs the operand-size prefix.
+            ("movzx ax, byte ptr [r11]", "66410fb603"),
+            ("movsx cx, dl", "660fbeca"),
+            // Without a base, ModRM alone would mean [rip+disp32].
+            ("mov eax, dword ptr [4096]", "8b042500100000"),
+        ] {
+            let bytes: String = enc(text).0.iter().map(|b| format!("{b:02x}")).collect();
+            assert_eq!(bytes, expected, "{text}");
+        }
+    }
+
+    /// Each of these once encoded as some other instruction.
+    #[test]
+    fn rejects_operands_it_would_otherwise_misencode() {
+        for text in [
+            "add rax, 4294967295",
+            "sub rsp, 2147483648",
+            "mov eax, 4294967296",
+            "mov al, 256",
+            "push 4294967295",
+            "shl rax, 256",
+            "push eax",
+            "pop r8w",
+            "call eax",
+            "jmp cx",
+            "imul al, cl",
+            "movzx rax, ah",
+            "mov rax, qword ptr [eax]",
+            "mov rax, qword ptr [rbp-5000000000]",
+            "mov rax, qword ptr [rbp-rcx]",
+            "rep mov rax, 1",
+            "lock mov qword ptr [r11], rax",
+            "lock xadd rcx, rax",
+            // The fixup is measured from the end of its own field, so neither
+            // an addend nor a trailing immediate can be represented yet.
+            "lea rax, [rip+SYM+8]",
+            "mov dword ptr [rip+SYM], 5",
+        ] {
+            let result = encode_instruction(text, &mut Vec::new(), &mut Vec::new());
+            assert!(result.is_err(), "accepted: {text}");
+        }
+    }
+
     #[test]
     fn rejects_unsupported_and_privileged_instructions() {
-        for bad in ["hlt", "cli", "sti", "in al, 0x60", "out 0x64, al", "iretq", "invlpg [rax]", "lock xadd qword ptr [r11], rax", "addss xmm0, xmm1", "frobnicate rax"] {
+        for bad in [
+            "hlt",
+            "cli",
+            "sti",
+            "in al, 0x60",
+            "out 0x64, al",
+            "iretq",
+            "invlpg [rax]",
+            "addss xmm0, xmm1",
+            "frobnicate rax",
+        ] {
             let mut buf = Vec::new();
             let mut fixups = Vec::new();
-            assert!(encode_instruction(bad, &mut buf, &mut fixups).is_err(), "expected rejection: {}", bad);
+            assert!(
+                encode_instruction(bad, &mut buf, &mut fixups).is_err(),
+                "expected rejection: {}",
+                bad
+            );
         }
     }
 }

@@ -1,0 +1,56 @@
+module data;
+use io::hex;
+
+// Static data of every width and sign, padding, nesting, pointers to code,
+// zero-initialized and mutable storage, and over-aligned frames.
+struct Mixed { tag: u8, wide: u64, half: i16, word: u32 }
+enum Shape { empty, code(u32) }
+@align(64)  struct Line { a: u64, b: u64 }
+@align(4096) struct Page { first: u8, last: u64 }
+
+static BYTES: [u8; 5] = [2, 3, 5, 7, 251];
+static HALVES: [i16; 3] = [-32768, -1, 32767];
+static WORDS: [u32; 2] = [4294967295, 305419896];
+static WIDE: [i64; 4] = [-9223372036854775808, -7, 0, 9223372036854775807];
+static NESTED: [[u16; 3]; 2] = [[1, 2, 3], [40000, 50000, 65535]];
+static RECORD: Mixed = Mixed { tag: 129, wide: 14695981039346656037, half: -2, word: 3735928559 };
+static CODE: [fn(u64) -> u64; 1] = [bump];
+@align(256) static ALIGNED: [u8; 3] = [9, 8, 7];
+static mut COUNTER: u64 = 41;
+static mut ZEROED: [u64; 300] = [0; 300];
+
+unsafe fn step() -> u64 { COUNTER += 1; return COUNTER; }
+fn bump(value: u64) -> u64 { return value + 1099511628211; }
+
+unsafe fn line(x: u64, y: u64) -> void {
+    let mut value: Line = Line { a: x, b: y };
+    value.a = value.a + 1;
+    let copy: Line = value;
+    hex(((&value) as u64) & 63);
+    hex(copy.a); hex(copy.b);
+}
+
+unsafe fn page(x: u64) -> void {
+    let mut value: Page = Page { first: 200, last: x };
+    value.last = value.last ^ 18446744073709551615;
+    hex(((&value) as u64) & 4095);
+    hex(value.first as u64); hex(value.last);
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    let mut i: usize = 0;
+    while i < 5 { hex(BYTES[i] as u64); i += 1; }
+    i = 0; while i < 3 { hex(HALVES[i] as u64); i += 1; }
+    i = 0; while i < 2 { hex(WORDS[i] as u64); i += 1; }
+    i = 0; while i < 4 { hex(WIDE[i] as u64); i += 1; }
+    i = 0; while i < 6 { hex(NESTED[i / 3][i % 3] as u64); i += 1; }
+    hex(RECORD.tag as u64); hex(RECORD.wide); hex(RECORD.half as u64); hex(RECORD.word as u64);
+    hex(CODE[0](RECORD.wide));
+    hex(((&ALIGNED[0]) as u64) & 255); hex(ALIGNED[2] as u64);
+    hex(step()); hex(step());
+    hex(ZEROED[0]); ZEROED[299] = 77; hex(ZEROED[298]); hex(ZEROED[299]);
+    line(20, 21);
+    page(5);
+    io::exit(0);
+}

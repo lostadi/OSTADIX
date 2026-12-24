@@ -1,0 +1,12 @@
+module hello;
+use linux::WRITE;
+use linux::EXIT;
+
+static MESSAGE: [u8; 11] = b"Hello, Lee\n";
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    if syscall3(WRITE, 1, (&MESSAGE[0]) as u64, 11) != 11 { syscall1(EXIT, 1); }
+    syscall1(EXIT, 0);
+    loop {}
+}

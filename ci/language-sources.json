@@ -607,6 +607,28 @@
       ]
     },
     {
+      "id": "ocore-native-exe-fixture",
+      "category": "fixture",
+      "reason": "Standalone programs compiled with --emit exe and executed without a linker, libc or C object; expected results are recomputed by the Rust harness.",
+      "coverage": [
+        {
+          "path": "tests/ocore_native_exe.rs",
+          "kind": "runtime",
+          "conditions": "cargo test --test ocore_native_exe on a Linux host; the harness executes only artifacts built for that host's own ISA."
+        }
+      ],
+      "sources": [
+        "tests/fixtures/ocore_native_exe/arithmetic.oc",
+        "tests/fixtures/ocore_native_exe/conformance_main.oc",
+        "tests/fixtures/ocore_native_exe/control.oc",
+        "tests/fixtures/ocore_native_exe/data.oc",
+        "tests/fixtures/ocore_native_exe/hello.oc",
+        "tests/fixtures/ocore_native_exe/io.oc",
+        "tests/fixtures/ocore_native_exe/linux_generic.oc",
+        "tests/fixtures/ocore_native_exe/linux_x86_64.oc"
+      ]
+    },
+    {
       "id": "ocore-riscv64-linux-slot",
       "category": "runtime-module",
       "reason": "RV64 supervisor entry and user syscall trap forwarding for the embedded Linux kernel slot.",

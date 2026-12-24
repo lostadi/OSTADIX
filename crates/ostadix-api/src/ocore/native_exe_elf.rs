@@ -36,20 +36,15 @@ pub struct Segment {
 }
 
 fn push_u16(buf: &mut [u8], value: u16) {
-    buf[0] = (value & 0xff) as u8;
-    buf[1] = (value >> 8) as u8;
+    buf[..2].copy_from_slice(&value.to_le_bytes());
 }
 
 fn push_u32(buf: &mut [u8], value: u32) {
-    for i in 0..4 {
-        buf[i] = (value >> (8 * i)) as u8;
-    }
+    buf[..4].copy_from_slice(&value.to_le_bytes());
 }
 
 fn push_u64(buf: &mut [u8], value: u64) {
-    for i in 0..8 {
-        buf[i] = (value >> (8 * i)) as u8;
-    }
+    buf[..8].copy_from_slice(&value.to_le_bytes());
 }
 
 /// Build the complete executable image. content is the full file image with
@@ -57,13 +52,23 @@ fn push_u64(buf: &mut [u8], value: u64) {
 /// program headers are written into the reserved header area at offset 0, so
 /// content.len() must be at least 64 + 56 * segments.len().
 pub fn write_elf64(e_machine: u16, entry: u64, segments: &[Segment], content: &[u8]) -> Vec<u8> {
-    assert!(!segments.is_empty(), "an executable needs at least one PT_LOAD segment");
+    assert!(
+        !segments.is_empty(),
+        "an executable needs at least one PT_LOAD segment"
+    );
     let header_size = EHDR_SIZE + PHDR_SIZE * segments.len();
-    assert!(content.len() >= header_size, "content is smaller than the ELF header area");
+    assert!(
+        content.len() >= header_size,
+        "content is smaller than the ELF header area"
+    );
     for seg in segments {
         assert!(seg.offset as usize + seg.filesz as usize <= content.len());
         assert!(seg.memsz >= seg.filesz);
-        assert_eq!(seg.vaddr % PAGE_SIZE, seg.offset % PAGE_SIZE, "vaddr must be congruent to offset modulo the page size");
+        assert_eq!(
+            seg.vaddr % PAGE_SIZE,
+            seg.offset % PAGE_SIZE,
+            "vaddr must be congruent to offset modulo the page size"
+        );
     }
     let mut header = vec![0u8; header_size];
     // e_ident
@@ -88,7 +93,7 @@ pub fn write_elf64(e_machine: u16, entry: u64, segments: &[Segment], content: &[
     push_u16(&mut header[58..], 64); // e_shentsize (nominal; e_shnum is 0)
     push_u16(&mut header[60..], 0); // e_shnum
     push_u16(&mut header[62..], 0); // e_shstrndx
-    // Program headers.
+                                    // Program headers.
     for (i, seg) in segments.iter().enumerate() {
         let p = EHDR_SIZE + PHDR_SIZE * i;
         push_u32(&mut header[p..], PT_LOAD); // p_type
@@ -160,8 +165,20 @@ mod tests {
     fn is_deterministic_for_the_same_input() {
         let content = vec![0xabu8; 0x2000];
         let segments = vec![
-            Segment { offset: 0, vaddr: ELF_BASE, filesz: 0x120, memsz: 0x120, flags: PF_R | PF_X },
-            Segment { offset: 0x1000, vaddr: ELF_BASE + 0x1000, filesz: 0xe0, memsz: 0xe0, flags: PF_R | PF_W },
+            Segment {
+                offset: 0,
+                vaddr: ELF_BASE,
+                filesz: 0x120,
+                memsz: 0x120,
+                flags: PF_R | PF_X,
+            },
+            Segment {
+                offset: 0x1000,
+                vaddr: ELF_BASE + 0x1000,
+                filesz: 0xe0,
+                memsz: 0xe0,
+                flags: PF_R | PF_W,
+            },
         ];
         let a = write_elf64(EM_AARCH64, ELF_BASE + 0x78, &segments, &content);
         let b = write_elf64(EM_AARCH64, ELF_BASE + 0x78, &segments, &content);
