@@ -206,10 +206,14 @@ and later give a 64-bit process a stack that is not executable. The same input
 and target always give the same bytes.
 
 Every branch takes its shortest form that reaches. Privileged, floating-point
-and vector instructions are refused by name. So is every line of inline
-assembly that the encoder does not know; the lines that it does know are
-encoded like the compiler's own. Debug information and imported native modules
-are not supported.
+and vector instructions are refused by name. Debug information and imported
+native modules are not supported.
+
+Inline assembly may contain labels, data, and the instructions that the
+compiler itself could write, one on each line. Anything else is refused by
+name, comments included. A directive such as `.section` or `.globl` is refused
+even in a function that `_start` does not reach, because it could move or hide
+the code around it.
 
 The output file is replaced as a whole when the executable is complete. If
 compilation fails, a file that already had the name is left as it was.
@@ -217,6 +221,10 @@ compilation fails, a file that already had the name is left as it was.
 `cargo test --test ocore_native_exe` runs such executables on the host's own
 ISA. `OCORE_TEST_QEMU_AARCH64` and `OCORE_TEST_QEMU_RISCV64` name user-mode
 emulators that make it run the other targets' executables too.
+`tests/ocorec_native_exe_acceptance.py` compares executables with a model in
+Python and with clang and ld.lld, and `tests/ocorec_native_exe_encoder_diff.py`
+compares the three instruction encoders with LLVM. The
+[qualification record](OCOREC_NATIVE_EXE_QUALIFICATION.md) has the results.
 
 ### NativeIR to MIR route (M1, opt-in)
 

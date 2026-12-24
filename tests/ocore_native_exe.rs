@@ -640,6 +640,46 @@ fn unsupported_operations_are_refused_by_name() {
     }
 }
 
+/// A directive in inline assembly can move the lines after it to another
+/// section, or hide one behind a separator. All of these ran and gave a wrong
+/// result before they were refused.
+#[test]
+fn inline_assembly_holds_instructions_labels_and_data_only() {
+    let start = |template: &str| {
+        format!(
+            "module m;\n@no_mangle\npub unsafe fn _start() -> u64 {{ asm!(\"{template}\"); return 7; }}\n"
+        )
+    };
+    for platform in &PLATFORMS {
+        for template in [
+            r"nop\n.globl marker; nop",
+            r#".section .rodata.k,\"a\"\nk: .byte 1\n.section .text.mine # code again\nnop"#,
+            r"k: .section .rodata\n.byte 1\n.text\nnop",
+            r"nop\n.text 1\nnop\n.text 0",
+            r#".section .text.helper,\"ax\"\nhelper: nop\n.previous\nnop"#,
+            r"1: 2: .macro m",
+        ] {
+            let error = refusal(platform, &start(template));
+            assert!(error.contains("inline assembly of `_start`"), "{error}");
+            // Code that nothing reaches could still change the code around it.
+            let hidden = start(template).replace("_start", "unused");
+            let error = refusal(platform, &hidden.replace("module m;", &start("nop")));
+            assert!(error.contains("inline assembly of `unused`"), "{error}");
+        }
+        let nop = match platform.architecture {
+            "x86_64" => "0x90909090",
+            "aarch64" => "0xd503201f",
+            _ => "0x13",
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("input.oc");
+        fs::write(&input, start(&format!(r"1: nop\n.balign 4\n.4byte {nop}"))).unwrap();
+        if let Some(run) = build_and_run(platform, &[input], &[]) {
+            assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+        }
+    }
+}
+
 #[test]
 fn unresolved_symbols_and_a_missing_entry_are_refused_by_name() {
     for platform in &PLATFORMS {

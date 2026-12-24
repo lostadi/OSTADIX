@@ -562,12 +562,38 @@ fn emit_from_mir(
         });
     }
     if options.emit == EmitKind::Executable {
+        reject_exe_asm_directives(hir, mir, options.target)?;
         reject_exe_returning_entry(hir, mir)?;
         reject_exe_register_named_symbols(hir, options.target)?;
         return super::native_exe::emit_executable(options, hir, &assembly);
     }
 
     emit_object(options, &assembly, None, false)
+}
+
+/// The inline assembly of an executable holds instructions, labels and data.
+/// Any other directive could move or hide the lines around it.
+fn reject_exe_asm_directives(
+    hir: &HirProgram,
+    mir: &mir::MirProgram,
+    target: Target,
+) -> Result<(), Diagnostic> {
+    for function in &mir.functions {
+        let instructions = function.blocks.iter().flat_map(|block| &block.instructions);
+        for instruction in instructions {
+            let mir::Instruction::Asm { template, .. } = instruction else {
+                continue;
+            };
+            let acting = |line| super::native_exe::acting_directive(target, line);
+            if let Some(directive) = template.lines().find_map(acting) {
+                return Err(driver_error(format!(
+                    "native executable emission refuses the directive {directive} in the inline assembly of `{}`: only instructions, labels and data are supported there",
+                    hir.functions[function.source].symbol
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A `_start` declared `-> never` gets no code after it, so it must not

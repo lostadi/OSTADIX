@@ -20,7 +20,9 @@ use std::{fs, process};
 use super::ast::Abi;
 use super::driver::{CompileOptions, CompileOutput};
 use super::hir::{HirProgram, Type};
-use super::native_exe_common::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
+use super::native_exe_common::{
+    is_symbol, parse_decimal, parse_int, split_mnemonic, Fixup, FixupKind,
+};
 use super::native_exe_elf as elf;
 use super::{native_exe_aarch64, native_exe_rv64, native_exe_x86_64};
 use super::{Diagnostic, Span, Target};
@@ -316,6 +318,67 @@ fn section_access(name: &str, flags: Option<&str>) -> Result<Access, String> {
     }
 }
 
+/// `NAME`, `NAME,"flags"` or `NAME,"flags",@type` behind `.section`.
+fn parse_section(text: &str) -> Option<(&str, Option<&str>)> {
+    let mut parts = text.split(',').map(str::trim);
+    let name = parts.next()?;
+    let flags = match parts.next() {
+        Some(flags) => Some(flags.strip_prefix('"')?.strip_suffix('"')?),
+        None => None,
+    };
+    let known = matches!(parts.next(), None | Some("@progbits" | "@nobits"));
+    let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$' | '-');
+    let named = !name.is_empty() && name.chars().all(named);
+    (known && named && parts.next().is_none()).then_some((name, flags))
+}
+
+/// Directives that say nothing an executable needs, in the only forms that
+/// code generation gives them. `None` stands for any other directive.
+fn is_ignorable(target: Target, directive: &str, rest: &str) -> Option<bool> {
+    let pair = rest
+        .split_once(',')
+        .map(|(name, value)| (name, value.trim()));
+    let named = |value: fn(&str, &str) -> bool| {
+        pair.is_some_and(|(name, given)| is_symbol(name) && value(name, given))
+    };
+    Some(match directive {
+        "" => true,
+        ".globl" | ".local" => is_symbol(rest),
+        ".type" => named(|_, kind| {
+            let kind = kind.strip_prefix(['@', '%']);
+            matches!(kind, Some("function" | "object"))
+        }),
+        ".size" => named(|name, size| size.strip_prefix(".-") == Some(name)),
+        ".file" => rest
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+            .is_some_and(|name| !name.contains(['"', '\\'])),
+        ".intel_syntax" if target == Target::X86_64UnknownNone => rest == "noprefix",
+        // Relaxation is a linker rewrite, and this linker does none.
+        ".option" if target == Target::Riscv64UnknownNone => {
+            matches!(rest, "push" | "pop" | "norelax")
+        }
+        _ => return None,
+    })
+}
+
+/// The directive in a line of inline assembly that is not data, if there is
+/// one. It could act on the lines around it: an executable has a section for
+/// every function, so not even `.text` leads back to the function it is in.
+pub(super) fn acting_directive(target: Target, line: &str) -> Option<&str> {
+    let mut line = line.trim();
+    while let Some((_, rest)) = split_label(line) {
+        line = rest;
+    }
+    let (directive, _) = split_mnemonic(line);
+    let data = data_width(target, directive).is_some() || is_space(directive);
+    (directive.starts_with('.') && !data).then_some(directive)
+}
+
+fn is_space(directive: &str) -> bool {
+    matches!(directive, ".balign" | ".zero")
+}
+
 /// Bytes per value of a data directive. `.word` is two bytes in x86 assembly
 /// and four in AArch64 and RISC-V assembly.
 fn data_width(target: Target, directive: &str) -> Option<usize> {
@@ -355,7 +418,7 @@ fn parse_data(width: usize, values: &str) -> Result<Item, String> {
 /// Split `name:` off the front of a line.
 fn split_label(line: &str) -> Option<(&str, &str)> {
     let (label, rest) = line.split_once(':')?;
-    let named = is_symbol(label) || label.parse::<u32>().is_ok();
+    let named = is_symbol(label) || parse_decimal(label).is_some();
     named.then_some((label, rest.trim_start()))
 }
 
@@ -366,13 +429,13 @@ struct NumericLabels(HashMap<u32, usize>);
 
 impl NumericLabels {
     fn define(&mut self, label: &str) -> String {
-        match label.parse::<u32>() {
-            Ok(number) => {
+        match parse_decimal(label) {
+            Some(number) => {
                 let seen = self.0.entry(number).or_default();
                 *seen += 1;
                 format!(".Lnumeric_{number}_{seen}")
             }
-            Err(_) => label.to_string(),
+            None => label.to_string(),
         }
     }
 
@@ -382,7 +445,7 @@ impl NumericLabels {
             .rfind(|c: char| c == ',' || c.is_whitespace())
             .map_or(0, |at| at + 1);
         let (before, target) = instruction.split_at(start);
-        let numbered = |suffix: char| target.strip_suffix(suffix)?.parse::<u32>().ok();
+        let numbered = |suffix: char| parse_decimal(target.strip_suffix(suffix)?);
         let (number, ahead) = match (numbered('b'), numbered('f')) {
             (Some(number), _) => (number, 0),
             (_, Some(number)) => (number, 1),
@@ -407,19 +470,14 @@ fn parse_assembly(target: Target, assembly: &str) -> Result<Vec<Section>, Diagno
             line = rest;
         }
         let (directive, rest) = split_mnemonic(line);
+        let malformed = || fail(format!("unsupported form of {directive}: {line}"));
         let selected = match directive {
-            ".section" => Some(match rest.split_once(',') {
-                Some((name, attributes)) => {
-                    let quoted = attributes.trim().strip_prefix('"');
-                    (name, quoted.and_then(|flags| flags.split('"').next()))
-                }
-                None => (rest, None),
-            }),
-            ".text" | ".data" | ".bss" => Some((directive, None)),
+            ".section" => Some(parse_section(rest).ok_or_else(malformed)?),
+            ".text" | ".data" | ".bss" if rest.is_empty() => Some((directive, None)),
+            ".text" | ".data" | ".bss" => return Err(malformed()),
             _ => None,
         };
         if let Some((name, flags)) = selected {
-            let name = name.trim().trim_matches('"');
             let access = section_access(name, flags).map_err(fail)?;
             let at = *known.entry(name).or_insert(sections.len());
             if at == sections.len() {
@@ -434,25 +492,24 @@ fn parse_assembly(target: Target, assembly: &str) -> Result<Vec<Section>, Diagno
             current = Some(at);
             continue;
         }
-        let ignored = match directive {
-            "" | ".file" | ".globl" | ".local" | ".type" | ".size" => true,
-            ".intel_syntax" => rest == "noprefix",
-            // Relaxation is a linker rewrite, and this linker does none.
-            ".option" => matches!(rest, "push" | "pop" | "norelax"),
-            _ => false,
-        };
         if let Some(width) = data_width(target, directive) {
             items.push(parse_data(width, rest).map_err(fail)?);
-        } else if matches!(directive, ".balign" | ".zero") {
+        } else if is_space(directive) {
             let amount = parse_int(rest).and_then(|amount| usize::try_from(amount).ok());
             items.push(match amount.filter(|amount| *amount <= MAX_MEMORY) {
                 Some(amount) if directive == ".zero" => Item::Zero(amount),
                 Some(amount) if amount.is_power_of_two() => Item::Align(amount),
                 _ => return Err(fail(format!("unsupported amount in: {line}"))),
             });
-        } else if !ignored {
-            // An unknown directive lands here too. No encoder accepts it, so
-            // it is refused if its section is reachable.
+        } else if let Some(understood) = is_ignorable(target, directive, rest) {
+            if !understood {
+                return Err(malformed());
+            }
+        } else if directive.starts_with('.') {
+            // It may change the meaning of other lines, so it is refused even
+            // where nothing reaches it.
+            return Err(fail(format!("unsupported directive: {line}")));
+        } else {
             items.push(Item::Instruction(numeric.refer(line)));
         }
         if items.is_empty() {
@@ -1086,7 +1143,7 @@ mod tests {
                  .section .text.used,\"ax\"\nused:\nlea rax, [rip+TABLE]\nret\n\
                  .section .rodata.TABLE,\"a\"\nTABLE: .quad indirect\n\
                  .section .text.indirect,\"ax\"\nindirect:\nmov eax, 287454020\nret\n\
-                 .section .text.unused,\"ax\"\nunused:\nhlt\ncall elsewhere\n.macro\n\
+                 .section .text.unused,\"ax\"\nunused:\nhlt\ncall elsewhere\n\
                  .section .rodata.keep,\"a\"\nkeep: .byte 1\n"
             )
         };
@@ -1158,6 +1215,36 @@ mod tests {
                 ".section .mine,\"a\"\nret",
                 "non-executable section .mine",
             ),
+            (X86, "+1: ret", "unsupported"),
+            (X86, "01: ret", "unsupported"),
+            (X86, "1: jmp +1b", "unsupported"),
+            // Every directive is read to its end.
+            (X86, ".globl f; ret", "unsupported form of .globl"),
+            (X86, ".local f g", "unsupported form of .local"),
+            (
+                X86,
+                ".type f, @gnu_unique_object",
+                "unsupported form of .type",
+            ),
+            (X86, ".size f, 8", "unsupported form of .size"),
+            (X86, ".size f, .-g", "unsupported form of .size"),
+            (X86, ".file \"a\" ; ret", "unsupported form of .file"),
+            (X86, ".intel_syntax", "unsupported form of .intel_syntax"),
+            (RISCV, ".option rvc", "unsupported form of .option"),
+            (X86, ".option push", "unsupported directive"),
+            (X86, ".text 1", "unsupported form of .text"),
+            (X86, ".section .text # x", "unsupported form of .section"),
+            (
+                X86,
+                ".section .text,\"ax\",@note",
+                "unsupported form of .section",
+            ),
+            (
+                X86,
+                ".section .text,\"ax\"; ret",
+                "unsupported form of .section",
+            ),
+            (X86, ".previous", "unsupported directive"),
             (X86, ".balign 3", "unsupported amount"),
             (X86, ".zero -1", "unsupported amount"),
             (X86, ".zero 281474976710656", "unsupported amount"),
@@ -1185,7 +1272,7 @@ mod tests {
             (X86, ".word -32769", "does not fit 2 bytes"),
             (X86, ".long _start", "invalid 4-byte value"),
             (X86, ".quad 010", "invalid 8-byte value"),
-            (X86, ".align 4", ".align"),
+            (X86, ".align 4", "unsupported directive"),
             (
                 X86,
                 "lea rax, [rip+NOTE]\n.section .comment,\"\"\nNOTE: .byte 1",

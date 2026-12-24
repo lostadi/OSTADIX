@@ -10,7 +10,9 @@
 //! pointer in a few. Operands keep the two apart, so every form below states
 //! which one it takes.
 
-use super::native_exe_common::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
+use super::native_exe_common::{
+    is_symbol, parse_decimal, parse_int, split_mnemonic, Fixup, FixupKind,
+};
 
 const LSL: u32 = 0;
 const ROR: u32 = 3;
@@ -51,7 +53,7 @@ fn parse_register(text: &str) -> Option<Operand<'_>> {
     if number == "zr" {
         return Some(R(wide, R31));
     }
-    let code = number.parse().ok().filter(|code| *code < R31)?;
+    let code = parse_decimal(number).filter(|code| *code < R31)?;
     Some(R(wide, code))
 }
 
@@ -95,20 +97,22 @@ fn parse_operand(text: &str) -> Option<Operand<'_>> {
 /// Split operands on the commas outside brackets.
 fn parse_operands(mut text: &str) -> Option<Vec<Operand<'_>>> {
     let mut operands = Vec::new();
-    while !text.is_empty() {
+    if text.is_empty() {
+        return Some(operands);
+    }
+    loop {
         let closed = if text.starts_with('[') {
             text.find(']')?
         } else {
             0
         };
-        let (operand, rest) = match text[closed..].find(',') {
-            Some(comma) => (&text[..closed + comma], &text[closed + comma + 1..]),
-            None => (text, ""),
+        let Some(comma) = text[closed..].find(',') else {
+            operands.push(parse_operand(text)?);
+            return Some(operands);
         };
-        operands.push(parse_operand(operand.trim())?);
-        text = rest.trim_start();
+        operands.push(parse_operand(text[..closed + comma].trim())?);
+        text = text[closed + comma + 1..].trim_start();
     }
-    Some(operands)
 }
 
 fn condition(name: &str) -> Option<u32> {
@@ -722,6 +726,12 @@ mod tests {
     #[test]
     fn refuses_what_it_cannot_encode() {
         for text in [
+            // GNU as knows none of these spellings.
+            "add x015, x1, #1",
+            "add x+5, x1, #1",
+            "movz x1, #5,",
+            "add x0,, x1",
+            ", ret",
             // Register 31 would silently be the other one of xzr and sp.
             "add xzr, x1, #1",
             "adds sp, x1, #1",

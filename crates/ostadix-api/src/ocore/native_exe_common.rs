@@ -99,6 +99,13 @@ pub(super) fn parse_int(text: &str) -> Option<i128> {
     (value >= i128::from(i64::MIN)).then_some(value)
 }
 
+/// A decimal number written the one usual way: no sign and no leading zero.
+pub(super) fn parse_decimal(text: &str) -> Option<u32> {
+    let digits = text.bytes().all(|digit| digit.is_ascii_digit());
+    let plain = digits && (text == "0" || !text.starts_with('0'));
+    text.parse().ok().filter(|_| plain)
+}
+
 pub(super) fn is_symbol(text: &str) -> bool {
     let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$');
     text.chars().all(named) && text.starts_with(|c: char| !c.is_ascii_digit())

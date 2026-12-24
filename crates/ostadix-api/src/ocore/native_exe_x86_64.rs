@@ -84,8 +84,9 @@ pub enum Op {
     Mem(Mem),
 }
 
-/// Split `a+b-c` into signed terms.
-fn signed_terms(inner: &str) -> Vec<(bool, &str)> {
+/// Split `a+b-c` into signed terms. Only the first one can do without a sign,
+/// and no sign can do without a term.
+fn signed_terms(inner: &str) -> Option<Vec<(bool, &str)>> {
     let mut terms = Vec::new();
     let (mut start, mut negative) = (0, false);
     for (at, c) in inner.char_indices().chain([(inner.len(), '+')]) {
@@ -93,18 +94,23 @@ fn signed_terms(inner: &str) -> Vec<(bool, &str)> {
             let term = inner[start..at].trim();
             if !term.is_empty() {
                 terms.push((negative, term));
+            } else if start > 0 || at == inner.len() {
+                return None;
             }
             (start, negative) = (at + 1, c == '-');
         }
     }
-    terms
+    Some(terms)
 }
 
 fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
     let fail = |why: &str| Err(format!("{why} in memory operand [{inner}]"));
     let (mut base, mut index, mut sym) = (None, None, None);
     let (mut scale, mut disp, mut rip) = (1, 0i128, false);
-    for (negative, term) in signed_terms(inner) {
+    let Some(terms) = signed_terms(inner) else {
+        return fail("a sign without a term");
+    };
+    for (negative, term) in terms {
         let (name, factor) = match term.split_once('*') {
             Some((name, factor)) => (name.trim(), Some(factor.trim())),
             None => (term, None),
@@ -761,12 +767,16 @@ pub fn encode_instruction(
     fixups: &mut Vec<Fixup>,
 ) -> Result<(), String> {
     let (bytes, references) = (buf.len(), fixups.len());
-    let result = encode_line(text.trim(), long, buf, fixups);
-    if result.is_err() {
+    let line = text.trim();
+    encode_line(line, long, buf, fixups).map_err(|why| {
         buf.truncate(bytes);
         fixups.truncate(references);
-    }
-    result
+        if why.contains(line) {
+            why
+        } else {
+            format!("{why}: {line}")
+        }
+    })
 }
 
 fn is_vector_register(token: &str) -> bool {
@@ -1267,6 +1277,13 @@ mod tests {
         // first revision of this change; LLVM refuses or encodes them
         // differently (prefixes this encoder never emits).
         for bad in [
+            // A sign needs a term behind it: two of them were read as one.
+            "lea rax, [rax - -8]",
+            "lea rax, [rax--8]",
+            "lea rax, [rax+-8]",
+            "lea rax, [rax+]",
+            "lea rax, [-]",
+            "lea rax, []",
             "imul al, cl",
             "imul cl, al, 3", // 8-bit imul has one operand
             "push ax",
