@@ -1,0 +1,360 @@
+{
+ "description": "encoder at 0e8ac2c3 (first qualification commit, before independent review), same corpus",
+ "tool": "tests/ocorec_native_exe_encoder_diff.py (final version)",
+ "reference": "llvm-mc / llvm-objdump 21.1.8 (Termux, aarch64 host)",
+ "summary": {
+  "lines": 45694,
+  "harvested": 912,
+  "verdicts": {
+   "MATCH": 44217,
+   "BOTH_REJECT": 306,
+   "EQUIV": 272,
+   "REJECTED": 516,
+   "ACCEPTS_BAD": 307,
+   "MISMATCH": 76
+  },
+  "failing": 383,
+  "harvested_coverage_gaps": {}
+ },
+ "families": {
+  "REJECTED": {
+   "count": 516,
+   "examples": [
+    {
+     "line": "imul ax, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul cx, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul dx, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul bx, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul sp, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul bp, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul si, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul di, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r8w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r9w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r10w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r11w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    }
+   ]
+  },
+  "ACCEPTS_BAD wrong-width stack/branch/imul or rep": {
+   "count": 232,
+   "examples": [
+    {
+     "line": "push eax",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push ecx",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push edx",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push ebx",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push esp",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push ebp",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push esi",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push edi",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push r8d",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push r9d",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push r10d",
+     "note": "instruction requires: Not 64-bit mode"
+    },
+    {
+     "line": "push r11d",
+     "note": "instruction requires: Not 64-bit mode"
+    }
+   ]
+  },
+  "MISMATCH stack/branch operand width": {
+   "count": 48,
+   "examples": [
+    {
+     "line": "push ax",
+     "note": "ocorec 50 decodes ['push rax']; LLVM 66 50 = ['push ax']"
+    },
+    {
+     "line": "push cx",
+     "note": "ocorec 51 decodes ['push rcx']; LLVM 66 51 = ['push cx']"
+    },
+    {
+     "line": "push dx",
+     "note": "ocorec 52 decodes ['push rdx']; LLVM 66 52 = ['push dx']"
+    },
+    {
+     "line": "push bx",
+     "note": "ocorec 53 decodes ['push rbx']; LLVM 66 53 = ['push bx']"
+    },
+    {
+     "line": "push sp",
+     "note": "ocorec 54 decodes ['push rsp']; LLVM 66 54 = ['push sp']"
+    },
+    {
+     "line": "push bp",
+     "note": "ocorec 55 decodes ['push rbp']; LLVM 66 55 = ['push bp']"
+    },
+    {
+     "line": "push si",
+     "note": "ocorec 56 decodes ['push rsi']; LLVM 66 56 = ['push si']"
+    },
+    {
+     "line": "push di",
+     "note": "ocorec 57 decodes ['push rdi']; LLVM 66 57 = ['push di']"
+    },
+    {
+     "line": "push r8w",
+     "note": "ocorec 41 50 decodes ['push r8']; LLVM 66 41 50 = ['push r8w']"
+    },
+    {
+     "line": "push r9w",
+     "note": "ocorec 41 51 decodes ['push r9']; LLVM 66 41 51 = ['push r9w']"
+    },
+    {
+     "line": "push r10w",
+     "note": "ocorec 41 52 decodes ['push r10']; LLVM 66 41 52 = ['push r10w']"
+    },
+    {
+     "line": "push r11w",
+     "note": "ocorec 41 53 decodes ['push r11']; LLVM 66 41 53 = ['push r11w']"
+    }
+   ]
+  },
+  "ACCEPTS_BAD malformed address": {
+   "count": 40,
+   "examples": [
+    {
+     "line": "mov rax, qword ptr [rax+ecx]",
+     "note": "base register is 64-bit, but index register is not"
+    },
+    {
+     "line": "lea rax, [rax+ecx]",
+     "note": "base register is 64-bit, but index register is not"
+    },
+    {
+     "line": "mov byte ptr [rax+ecx], 1",
+     "note": "base register is 64-bit, but index register is not"
+    },
+    {
+     "line": "mov rax, qword ptr [ebx+rcx]",
+     "note": "base register is 32-bit, but index register is not"
+    },
+    {
+     "line": "lea rax, [ebx+rcx]",
+     "note": "base register is 32-bit, but index register is not"
+    },
+    {
+     "line": "mov byte ptr [ebx+rcx], 1",
+     "note": "base register is 32-bit, but index register is not"
+    },
+    {
+     "line": "mov rax, qword ptr [ax]",
+     "note": "invalid 16-bit base register"
+    },
+    {
+     "line": "lea rax, [ax]",
+     "note": "invalid 16-bit base register"
+    },
+    {
+     "line": "mov byte ptr [ax], 1",
+     "note": "invalid 16-bit base register"
+    },
+    {
+     "line": "mov rax, qword ptr [bx+si]",
+     "note": "invalid 16-bit base register"
+    },
+    {
+     "line": "lea rax, [bx+si]",
+     "note": "invalid 16-bit base register"
+    },
+    {
+     "line": "mov byte ptr [bx+si], 1",
+     "note": "invalid 16-bit base register"
+    }
+   ]
+  },
+  "ACCEPTS_BAD high-byte+REX or high-byte operand": {
+   "count": 35,
+   "examples": [
+    {
+     "line": "push ah",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "push ch",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "push dh",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "push bh",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "pop ah",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "pop ch",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "pop dh",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "pop bh",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "call ah",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "call ch",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "call dh",
+     "note": "invalid operand for instruction"
+    },
+    {
+     "line": "call bh",
+     "note": "invalid operand for instruction"
+    }
+   ]
+  },
+  "MISMATCH address register width/sign": {
+   "count": 24,
+   "examples": [
+    {
+     "line": "mov rax, qword ptr [eax]",
+     "note": "ocorec 48 8b 00 decodes ['mov rax, qword ptr [rax]']; LLVM 67 48 8b 00 = ['mov rax, qword ptr [eax]']"
+    },
+    {
+     "line": "lea rax, [eax]",
+     "note": "ocorec 48 8d 00 decodes ['lea rax, [rax]']; LLVM 67 48 8d 00 = ['lea rax, [eax]']"
+    },
+    {
+     "line": "mov byte ptr [eax], 1",
+     "note": "ocorec c6 00 01 decodes ['mov byte ptr [rax], 0x1']; LLVM 67 c6 00 01 = ['mov byte ptr [eax], 0x1']"
+    },
+    {
+     "line": "mov rax, qword ptr [r9d]",
+     "note": "ocorec 49 8b 01 decodes ['mov rax, qword ptr [r9]']; LLVM 67 49 8b 01 = ['mov rax, qword ptr [r9d]']"
+    },
+    {
+     "line": "lea rax, [r9d]",
+     "note": "ocorec 49 8d 01 decodes ['lea rax, [r9]']; LLVM 67 49 8d 01 = ['lea rax, [r9d]']"
+    },
+    {
+     "line": "mov byte ptr [r9d], 1",
+     "note": "ocorec 41 c6 01 01 decodes ['mov byte ptr [r9], 0x1']; LLVM 67 41 c6 01 01 = ['mov byte ptr [r9d], 0x1']"
+    },
+    {
+     "line": "mov rax, qword ptr [ecx+8]",
+     "note": "ocorec 48 8b 41 08 decodes ['mov rax, qword ptr [rcx + 0x8]']; LLVM 67 48 8b 41 08 = ['mov rax, qword ptr [ecx + 0x8]']"
+    },
+    {
+     "line": "lea rax, [ecx+8]",
+     "note": "ocorec 48 8d 41 08 decodes ['lea rax, [rcx + 0x8]']; LLVM 67 48 8d 41 08 = ['lea rax, [ecx + 0x8]']"
+    },
+    {
+     "line": "mov byte ptr [ecx+8], 1",
+     "note": "ocorec c6 41 08 01 decodes ['mov byte ptr [rcx + 0x8], 0x1']; LLVM 67 c6 41 08 01 = ['mov byte ptr [ecx + 0x8], 0x1']"
+    },
+    {
+     "line": "mov rax, qword ptr [eax+ecx*2]",
+     "note": "ocorec 48 8b 04 48 decodes ['mov rax, qword ptr [rax + 2*rcx]']; LLVM 67 48 8b 04 48 = ['mov rax, qword ptr [eax + 2*ecx]']"
+    },
+    {
+     "line": "lea rax, [eax+ecx*2]",
+     "note": "ocorec 48 8d 04 48 decodes ['lea rax, [rax + 2*rcx]']; LLVM 67 48 8d 04 48 = ['lea rax, [eax + 2*ecx]']"
+    },
+    {
+     "line": "mov byte ptr [eax+ecx*2], 1",
+     "note": "ocorec c6 04 48 01 decodes ['mov byte ptr [rax + 2*rcx], 0x1']; LLVM 67 c6 04 48 01 = ['mov byte ptr [eax + 2*ecx], 0x1']"
+    }
+   ]
+  },
+  "MISMATCH other": {
+   "count": 4,
+   "examples": [
+    {
+     "line": "lea rax, [rip+SYM+rcx*4]",
+     "note": "ocorec 48 8d 05 00 00 00 00 [('riprel32:SYM', 3)]; LLVM ['0x48', '0x8d', '0x04', '0x8d', 'A', 'A', 'A', 'A'] [(4, 'SYM', 'reloc_signed_4byte')]"
+    },
+    {
+     "line": "mov rax, qword ptr [rip+SYM+rcx*4]",
+     "note": "ocorec 48 8b 05 00 00 00 00 [('riprel32:SYM', 3)]; LLVM ['0x48', '0x8b', '0x04', '0x8d', 'A', 'A', 'A', 'A'] [(4, 'SYM', 'reloc_signed_4byte')]"
+    },
+    {
+     "line": "lea rax, [rcx*4+rip+SYM]",
+     "note": "ocorec 48 8d 05 00 00 00 00 [('riprel32:SYM', 3)]; LLVM ['0x48', '0x8d', '0x04', '0x8d', 'A', 'A', 'A', 'A'] [(4, 'SYM', 'reloc_signed_4byte')]"
+    },
+    {
+     "line": "mov rax, qword ptr [rcx*4+rip+SYM]",
+     "note": "ocorec 48 8b 05 00 00 00 00 [('riprel32:SYM', 3)]; LLVM ['0x48', '0x8b', '0x04', '0x8d', 'A', 'A', 'A', 'A'] [(4, 'SYM', 'reloc_signed_4byte')]"
+    }
+   ]
+  }
+ }
+}

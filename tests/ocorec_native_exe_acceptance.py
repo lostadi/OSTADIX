@@ -11,9 +11,11 @@ reader.
 
 Phases
   build  compile fixtures and negative controls with the ocorec under test;
-         check CLI output safety, determinism, ELF structure and (when strace is
-         present) that no subprocess is started; write a bundle directory with
-         every artifact, its retained assembly and a manifest of SHA-256 sums.
+         check CLI output safety, determinism, ELF structure, a restricted
+         environment in which every execve after the compiler's own fails
+         (seccomp; --emit obj is the positive control) and, with --trace, that
+         strace sees no subprocess; write a bundle directory with every
+         artifact, its retained assembly and a manifest of SHA-256 sums.
   run    on an execution host, verify every artifact hash, execute each
          executable natively or under qemu-user, compare with the oracle,
          build and run clang+ld.lld references, and measure size, startup,
@@ -167,12 +169,15 @@ def oracle() -> dict:
 
 
 POSITIVE = ["hello", "arith", "control", "calls", "static_data", "aligned_frame", "bounds_trap", "exit_code"]
+# Negative controls: fixture -> (required diagnostic, targets it applies to;
+# None means every implemented target).
 NEGATIVE = {
-    "reject_atomic": "lock-prefixed",
-    "reject_unresolved": "unresolved symbol 'missing_provider'",
-    "reject_inline_asm": "inline asm",
-    "reject_privileged": "privileged instruction",
-    "reject_no_start": "_start",
+    "reject_atomic": ("lock-prefixed", ("x86_64",)),
+    "reject_unresolved": ("unresolved symbol 'missing_provider'", None),
+    "reject_inline_asm": ("inline asm", None),
+    "reject_privileged": ("privileged instruction", ("x86_64",)),
+    "reject_no_start": ("no _start entry symbol", None),
+    "reject_register_symbol": ("has the name of an x86-64 register", ("x86_64",)),
 }
 
 # --------------------------------------------------------------------------
@@ -359,6 +364,7 @@ def build(args, report: Report, bundle: Path) -> dict:
         build_target(args, report, manifest, tid, t["target"], spec, tdir, ocorec)
     if args.trace:
         trace_checks(args, report, ocorec, bundle)
+    restricted_checks(report, ocorec, bundle)
     cli_safety(report, ocorec, bundle)
     (bundle / "manifest.json").write_text(json.dumps(manifest, indent=1, sort_keys=True))
     return manifest
@@ -411,7 +417,9 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
                        sizes=size_breakdown(elf), observations=notes)
         except ValueError as e:
             report.add(f"elf.{tid}.{fixture}", "FAIL", str(e))
-    for fixture, needle in NEGATIVE.items():
+    for fixture, (needle, applies) in NEGATIVE.items():
+        if applies is not None and tid not in applies:
+            continue
         out = tdir / fixture
         proc = compile_exe(ocorec, triple, fixture, spec["sys"], out)
         msg = proc.stderr.decode(errors="replace")
@@ -421,7 +429,7 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
     # Termination contract: refuse at compile time, or give a defined exit.
     out = tdir / "start_returns"
     proc = compile_exe(ocorec, triple, "start_returns", spec["sys"], out)
-    if proc.returncode != 0 and not out.exists():
+    if proc.returncode != 0 and not out.exists() and "-> never" in proc.stderr.decode(errors="replace"):
         report.add(f"termination.{tid}.compile", "PASS", "a returning _start is refused at compile time")
     elif proc.returncode == 0 and out.exists():
         manifest["artifacts"][f"{tid}/start_returns"] = sha256(out)
@@ -430,6 +438,7 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
         manifest.setdefault("termination_runtime", []).append(tid)
     else:
         report.add(f"termination.{tid}.compile", "FAIL", proc.stderr.decode(errors="replace")[-300:])
+    mir_entry_bypass(report, ocorec, tid, triple, spec, tdir)
     # Compile latency, exe versus the external-assembler object path.
     lat = {}
     for emit in ("exe", "asm", "obj"):
@@ -446,6 +455,91 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
                      "samples": len(good), "failed": len(samples) - len(good)}
     manifest.setdefault("measurements", {})[f"compile_latency.{tid}.control"] = {
         "host": platform.machine(), "note": "includes process start; ocorec build profile as supplied", **lat}
+
+
+def mir_entry_bypass(report, ocorec, tid, triple, spec, tdir):
+    """A verified MIR document may declare _start `-> never` yet keep a Return
+    (the MIR verifier admits Return(None) in a Never function). Emission must
+    refuse it. The crafted document must stay valid for --emit asm, so the
+    refusal is known to come from the entry check, not from verification."""
+    mir = tdir / "start_returns.mir.json"
+    proc = run([ocorec, str(FIXTURES / "start_returns.oc"), str(FIXTURES / spec["sys"]), "--target", triple,
+                "--emit", "mir-file", "-o", str(mir)])
+    if proc.returncode != 0 or not mir.exists():
+        report.add(f"termination.{tid}.mir_never_with_return", "UNMET", "mir-file emission unavailable")
+        return
+    doc = json.loads(mir.read_text())
+    never = doc["types"].index("Never")
+    starts = [f for f in doc["functions"] if f.get("symbol") == "_start"]
+    for f in starts:
+        f["result"] = never
+    crafted = tdir / "start_returns.never.mir.json"
+    # Canonical ocore-mir-v1 encoding is compact JSON plus a final newline.
+    crafted.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
+    mir.unlink()
+    asm = tdir / "start_returns.never.s"
+    valid = run([ocorec, "--input-kind", "ocore-mir", str(crafted), "--target", triple, "--emit", "asm",
+                 "-o", str(asm)])
+    out = tdir / "start_returns_never"
+    proc = run([ocorec, "--input-kind", "ocore-mir", str(crafted), "--target", triple, "--emit", "exe",
+                "-o", str(out)])
+    msg = proc.stderr.decode(errors="replace")
+    if valid.returncode != 0 or len(starts) != 1:
+        report.add(f"termination.{tid}.mir_never_with_return", "FAIL",
+                   "crafted document was not otherwise valid; the check would be vacuous: "
+                   + valid.stderr.decode(errors="replace")[-200:])
+    elif proc.returncode != 0 and not out.exists() and "contains a return" in msg:
+        report.add(f"termination.{tid}.mir_never_with_return", "PASS",
+                   "a Never-typed _start that still returns is refused (MIR document input)")
+    else:
+        report.add(f"termination.{tid}.mir_never_with_return", "FAIL", msg[-300:] or "emission succeeded")
+    for leftover in (crafted, asm):
+        if leftover.exists():
+            leftover.unlink()
+
+
+def restricted_checks(report, ocorec, bundle):
+    """Restricted tool environment: a seccomp launcher lets the compiler start
+    but fails every later execve/execveat (in any child) with EACCES."""
+    cc = shutil.which("cc") or shutil.which("clang")
+    if not cc:
+        report.add("restricted.exe_without_exec", "UNMET", "no C compiler to build the seccomp launcher")
+        return
+    spec = TARGETS["x86_64"]
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        launcher = tmp / "noexec_launcher"
+        built = run([cc, "-O2", "-o", str(launcher), str(FIXTURES / "noexec_launcher.c")])
+        if built.returncode != 0:
+            report.add("restricted.exe_without_exec", "UNMET",
+                       "seccomp launcher did not build: " + built.stderr.decode(errors="replace")[-200:])
+            return
+        sanity = run([str(launcher), ocorec, "--version"])
+        if sanity.returncode != 0 or b"ocorec" not in sanity.stdout:
+            report.add("restricted.exe_without_exec", "FAIL",
+                       "the launcher could not start the compiler itself: "
+                       + sanity.stderr.decode(errors="replace")[-200:])
+            return
+        base = [str(FIXTURES / "hello.oc"), str(FIXTURES / spec["sys"]), "--target", "x86_64-unknown-none"]
+        free = tmp / "hello.free"
+        run([ocorec, *base, "--emit", "exe", "-o", str(free)])
+        jailed = tmp / "hello.jailed"
+        proc = run([str(launcher), ocorec, *base, "--emit", "exe", "-o", str(jailed)])
+        same = proc.returncode == 0 and jailed.exists() and free.exists() and jailed.read_bytes() == free.read_bytes()
+        report.add("restricted.exe_without_exec", "PASS" if same else "FAIL",
+                   "byte-identical executable while every further execve fails with EACCES" if same
+                   else f"rc={proc.returncode} {proc.stderr.decode(errors='replace')[-200:]}")
+        obj = tmp / "hello.o"
+        control = run([str(launcher), ocorec, *base, "--emit", "obj", "-o", str(obj)])
+        why = control.stderr.decode(errors="replace")
+        blocked = "permission denied" in why.lower() or "os error 13" in why.lower()
+        if control.returncode != 0 and not obj.exists() and blocked:
+            report.add("restricted.obj_positive_control", "PASS",
+                       "--emit obj fails under the same launcher because its clang cannot start: "
+                       + next((l for l in why.splitlines() if l.startswith("cause:")), why[-160:]).strip())
+        else:
+            report.add("restricted.obj_positive_control", "FAIL",
+                       "the launcher did not stop --emit obj from starting clang; the restriction is ineffective")
 
 
 def trace_checks(args, report, ocorec, bundle):
@@ -481,21 +575,11 @@ def trace_checks(args, report, ocorec, bundle):
         else:
             report.add("trace.obj_positive_control", "UNMET",
                        f"object path could not be traced (rc={proc2.returncode}, execve={len(execs2)})")
-        # Fault injection: every execve after the first fails. Bytes must match.
-        inj = Path(tmp) / "hello.injected"
-        proc3 = run([strace, "-f", "-qq", "-o", "/dev/null", "-e", "trace=execve",
-                     "-e", "inject=execve:error=EACCES:when=2+", ocorec, str(FIXTURES / "hello.oc"),
-                     str(FIXTURES / spec["sys"]), "--target", "x86_64-unknown-none", "--emit", "exe",
-                     "-o", str(inj)])
-        same = proc3.returncode == 0 and inj.exists() and out.exists() and inj.read_bytes() == out.read_bytes()
-        report.add("trace.exe_execve_denied", "PASS" if same else "FAIL",
-                   "identical executable while every further execve fails with EACCES" if same
-                   else f"rc={proc3.returncode}")
         # Empty PATH as well (weaker: absolute exec would bypass it).
         np = Path(tmp) / "hello.nopath"
         proc4 = run([ocorec, str(FIXTURES / "hello.oc"), str(FIXTURES / spec["sys"]), "--target",
                      "x86_64-unknown-none", "--emit", "exe", "-o", str(np)], env={"PATH": "/nonexistent"})
-        same4 = proc4.returncode == 0 and np.read_bytes() == out.read_bytes()
+        same4 = proc4.returncode == 0 and np.exists() and np.read_bytes() == out.read_bytes()
         report.add("trace.exe_empty_path", "PASS" if same4 else "FAIL", "identical with PATH=/nonexistent")
 
 
@@ -509,16 +593,19 @@ def cli_safety(report, ocorec, bundle):
         shutil.copy(FIXTURES / spec["sys"], sysm)
         before = sha256(src)
         proc = run([ocorec, str(src), str(sysm), "--emit", "exe", "-o", str(src)])
-        report.add("cli.output_is_input", "PASS" if proc.returncode != 0 and sha256(src) == before else "FAIL",
+        refused = proc.returncode != 0 and b"would replace the input" in proc.stderr
+        report.add("cli.output_is_input", "PASS" if refused and sha256(src) == before else "FAIL",
                    proc.stderr.decode(errors="replace").strip()[:160])
         link = tmp / "alias"
         link.symlink_to(src)
         proc = run([ocorec, str(src), str(sysm), "--emit", "exe", "-o", str(link)])
+        refused = proc.returncode != 0 and b"would replace the input" in proc.stderr
         report.add("cli.output_symlink_to_input",
-                   "PASS" if proc.returncode != 0 and sha256(src) == before else "FAIL",
+                   "PASS" if refused and sha256(src) == before else "FAIL",
                    proc.stderr.decode(errors="replace").strip()[:160])
         proc = run([ocorec, str(src), str(sysm), "--emit", "exe", "-o", "-"])
-        report.add("cli.stdout_rejected", "PASS" if proc.returncode != 0 and not proc.stdout else "FAIL",
+        report.add("cli.stdout_rejected",
+                   "PASS" if proc.returncode != 0 and not proc.stdout and b"stdout" in proc.stderr else "FAIL",
                    proc.stderr.decode(errors="replace").strip()[:160])
         existing = tmp / "previous"
         existing.write_bytes(b"previous artifact\n")
@@ -526,7 +613,8 @@ def cli_safety(report, ocorec, bundle):
         shutil.copy(FIXTURES / "reject_unresolved.oc", bad)
         proc = run([ocorec, str(bad), str(sysm), "--emit", "exe", "-o", str(existing)])
         kept = existing.read_bytes() == b"previous artifact\n"
-        report.add("cli.failure_preserves_existing_output", "PASS" if proc.returncode != 0 and kept else "FAIL",
+        failed_as_expected = proc.returncode != 0 and b"unresolved symbol" in proc.stderr
+        report.add("cli.failure_preserves_existing_output", "PASS" if failed_as_expected and kept else "FAIL",
                    "failed compilation left the existing file unchanged" if kept else "existing file modified")
         proc = run([ocorec, str(src), str(sysm), "--emit", "exe", "-o", str(existing)])
         replaced = proc.returncode == 0 and existing.read_bytes()[:4] == b"\x7fELF"
@@ -559,9 +647,10 @@ def outcome_matches(expect, stdout, rc, spec):
     if stdout != expect["stdout"]:
         return False, "stdout differs"
     if expect.get("trap"):
-        # Python reports death by signal as -signum.
-        sigs = [-int(s) for s in spec["trap"]] + [128 + int(s) for s in spec["trap"]]
-        return (rc in sigs), f"rc {rc}, expected signal {[int(s) for s in spec['trap']]}"
+        # Python reports death by signal as -signum (qemu-user re-raises the
+        # guest's signal). An ordinary exit status of 128+N is not a trap.
+        sigs = [-int(s) for s in spec["trap"]]
+        return (rc in sigs), f"rc {rc}, expected death by signal {[int(s) for s in spec['trap']]}"
     return rc == expect["exit"], f"rc {rc}, expected {expect['exit']}"
 
 
@@ -622,7 +711,9 @@ def run_phase(args, report: Report, bundle: Path):
                            environment=env_label)
             else:
                 report.add(f"run.{tid}.{fixture}.owned", "FAIL", "no executable was emitted (see build phase)")
-            if asm.exists():
+            if not asm.exists():
+                report.add(f"run.{tid}.{fixture}.reference", "UNMET", "retained assembly missing from the bundle")
+            else:
                 with tempfile.TemporaryDirectory() as tmp:
                     ref = Path(tmp) / f"{fixture}.ref"
                     built, why = build_reference(spec, asm, ref)
@@ -644,6 +735,9 @@ def run_phase(args, report: Report, bundle: Path):
             if tid2 != tid:
                 continue
             exe = bundle / tid / "start_returns"
+            if prefix is None:
+                report.add(f"termination.{tid}.runtime", "UNMET", f"no runner for {tid} on {host}")
+                continue
             stdout, rc, _ = execute(prefix, exe)
             report.add(f"termination.{tid}.runtime", "PASS" if rc >= 0 else "FAIL",
                        f"{env_label}; returning _start ended with " +

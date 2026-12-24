@@ -609,7 +609,7 @@
     {
       "id": "ocorec-native-exe-acceptance",
       "category": "fixture",
-      "reason": "Compiler-owned executable (ocorec --emit exe) acceptance corpus: each program is compiled with one per-target syscall module and compared with an independent Python oracle and a clang+ld.lld reference; reject_* and start_returns are emission-time negative controls that parse successfully.",
+      "reason": "Compiler-owned executable (ocorec --emit exe) acceptance corpus: each program is compiled with one per-target syscall module and compared with an independent Python oracle and a clang+ld.lld reference; reject_* and start_returns are emission-time negative controls that parse successfully; noexec_launcher.c is the seccomp restricted-environment helper.",
       "coverage": [
         {
           "path": "tests/ocorec_native_exe_acceptance.py",
@@ -629,6 +629,7 @@
         "tests/fixtures/ocorec_native_exe/reject_inline_asm.oc",
         "tests/fixtures/ocorec_native_exe/reject_no_start.oc",
         "tests/fixtures/ocorec_native_exe/reject_privileged.oc",
+        "tests/fixtures/ocorec_native_exe/reject_register_symbol.oc",
         "tests/fixtures/ocorec_native_exe/reject_unresolved.oc",
         "tests/fixtures/ocorec_native_exe/start_returns.oc",
         "tests/fixtures/ocorec_native_exe/static_data.oc",

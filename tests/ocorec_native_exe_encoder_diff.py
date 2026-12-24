@@ -6,9 +6,11 @@ standalone with rustc through tests/fixtures/ocorec_native_exe/encdiff_driver.rs
 (it imports nothing else from the compiler). Reference: llvm-mc (assembler)
 and llvm-objdump (decoder), which share no code with the encoder.
 
-Corpus: a systematic synthetic set (every register, every base/index/scale
-shape including rsp/rbp/r12/r13 bases, every operand size, immediate range
-edges, symbolic fixups, out-of-range immediates and must-reject controls),
+Corpus: a systematic synthetic set (every general register; base/index/scale
+shapes including rsp/rbp/r12/r13 bases; 8/16/32/64-bit operands for each
+supported form; immediate range edges; symbolic fixups; out-of-range values;
+wrong-width and malformed operands and must-reject controls; extended after
+independent review),
 plus every distinct instruction line harvested from assembly files passed
 with --harvest (for example `ocorec --emit asm` output for real programs).
 
@@ -183,6 +185,44 @@ def synthetic() -> list[str]:
             add(f"add {h}, {o}"); add(f"cmp {o}, {h}"); add(f"test {h}, {o}"); add(f"xchg {h}, {o}")
         add(f"shl {h}, cl"); add(f"shl {h}, 3"); add(f"shr {h}, 1"); add(f"neg {h}"); add(f"not {h}")
         add(f"cmp {h}, 5"); add(f"test {h}, 1"); add(f"set{'ne'} {h}"); add(f"mov {h}, 255")
+    # Classes added after independent review: operand widths of stack and
+    # branch instructions, 8-bit imul, address-register widths, negated
+    # register terms, rip mixed with base/index, odd shift counts, mixed
+    # operand sizes and rep on non-string instructions.
+    all_regs = R64 + R32 + R16 + R8 + HI8
+    for op in ("push", "pop", "call", "jmp", "neg", "not", "mul", "div", "idiv"):
+        for r in all_regs:
+            add(f"{op} {r}")
+        for p in ("qword ptr ", "dword ptr ", "word ptr ", "byte ptr ", ""):
+            add(f"{op} {p}[rax]"); add(f"{op} {p}[r9+8]")
+    for a in R8 + HI8:
+        for b in ("al", "cl", "sil", "r9b", "ah"):
+            add(f"imul {a}, {b}")
+        add(f"imul {a}, cl, 3"); add(f"imul {a}, 3")
+    for addr in ("eax", "r9d", "ecx+8", "eax+ecx*2", "rax+ecx", "ebx+rcx", "esp", "ebp", "r12d", "r13d",
+                 "ax", "bx+si", "al", "ah", "sil", "r9b", "spl"):
+        add(f"mov rax, qword ptr [{addr}]"); add(f"lea rax, [{addr}]"); add(f"mov byte ptr [{addr}], 1")
+    for addr in ("rbx-rcx", "rbx-rcx*4", "-rbx", "-rbx+rcx", "rbx+8-rcx", "-rcx*2+rbx", "rip-SYM", "-rip+SYM",
+                 "rax+rip+SYM", "rip+SYM+rcx*4", "rcx*4+rip+SYM", "SYM+rip", "rip+SYM-8+8", "rip+8+SYM-8",
+                 "rbx+rcx*1", "rcx*1", "rcx*1+rbx*1", "rbx-9223372036854775808", "rbx+9223372036854775807+1"):
+        add(f"lea rax, [{addr}]"); add(f"mov rax, qword ptr [{addr}]")
+    for c in ("cx", "ecx", "rcx", "ch", "dl", "r9b", "1", "0", "255", "-1", "64", "65"):
+        add(f"shl rax, {c}"); add(f"sar eax, {c}"); add(f"shr ah, {c}"); add(f"rol word ptr [rax], {c}")
+    for op in ("test", "xchg", "add", "cmp", "mov"):
+        for a, b in (("rax", "ebx"), ("eax", "bx"), ("al", "bx"), ("qword ptr [rax]", "ebx"),
+                     ("ebx", "qword ptr [rax]"), ("rax", "qword ptr [rbx]"), ("al", "byte ptr [rbx]"),
+                     ("ah", "byte ptr [rbx]"), ("ax", "word ptr [r9]")):
+            add(f"{op} {a}, {b}")
+    for v in ("0x8000000000000000", "0xffffffffffffffff", "-0x8000000000000000", "0x7fffffff", "-0x80000001",
+              "18446744071562067968", "18446744073709551488"):
+        add(f"mov rax, {v}"); add(f"add rax, {v}"); add(f"mov eax, {v}"); add(f"push {v}")
+        add(f"cmp qword ptr [rax], {v}"); add(f"mov al, {v}"); add(f"test ax, {v}")
+    for z in ("movzx rax, eax", "movsx rax, eax", "movsxd rax, ax", "movsxd eax, ecx", "movzx ax, word ptr [rax]",
+              "movzx eax, byte ptr [rip+SYM]", "movsx r12, word ptr [r13+r12*8-128]", "setne byte ptr [rax]",
+              "sete ax", "lea r12d, [r13]", "xchg eax, eax", "xchg rax, rax", "xchg ax, ax", "rep ret",
+              "rep nop", "rep syscall", "rep imul rax, rcx", "rep movzx eax, cl", "rep cqo",
+              "call _O_probe__sym__symmetric", "call _O_m__xmmish"):
+        add(z)
     # Out-of-range immediates and displacements: must be refused, never truncated.
     for z in ("mov al, 256", "mov al, -129", "mov ax, 65536", "mov eax, 4294967296", "mov eax, -2147483649",
               "add al, 256", "add ax, 65536", "add eax, 4294967296", "add rax, 2147483648",
@@ -206,12 +246,11 @@ def harvest(paths: list[str]) -> list[str]:
     for p in paths:
         for raw in Path(p).read_text(errors="replace").splitlines():
             line = raw.split("#")[0].strip()
-            if not line or line.startswith(".") or line.endswith(":"):
+            labelled = re.match(r"^[A-Za-z_.$][\w.$]*:\s*(.*)$", line)
+            if labelled:
+                line = labelled.group(1).strip()
+            if not line or line.startswith("."):
                 continue
-            if re.match(r"^[A-Za-z_.$][\w.$]*:", line):
-                line = line.split(":", 1)[1].strip()
-                if not line:
-                    continue
             lines[line] = None
     return list(lines)
 
@@ -351,14 +390,34 @@ def normalize(insn: str) -> str:
         insn = f"{m.group(1)} {m.group(2)}, 1"
     m = re.match(r"^xchg\s+([^,]+),\s*(.+)$", insn)
     if m:
-        insn = "xchg " + ", ".join(sorted([m.group(1).strip(), m.group(2).strip()]))
+        a, b = m.group(1).strip(), m.group(2).strip()
+        # Exchanging a 64- or 16-bit register with itself changes nothing;
+        # LLVM spells it nop. (xchg eax, eax zero-extends rax: not a nop.)
+        if a == b and WIDTH.get(a) in (64, 16):
+            return "nop"
+        insn = "xchg " + ", ".join(sorted([a, b]))
     return insn
 
 
+TERM = r"[+-](?:0x[0-9a-fA-F]+|\d+)"
+
+
 def addend(value: str, sym: str):
-    if not value.startswith(sym):
+    """Extra addend of an LLVM fixup value `sym[+-N...]`, or None when the
+    value does not name exactly `sym` (no prefix matches, hex understood)."""
+    m = re.fullmatch(re.escape(sym) + f"((?:{TERM})*)", value)
+    if not m:
         return None
-    return sum(int(n) if s == "+" else -int(n) for s, n in re.findall(r"([+-])(\d+)", value[len(sym):]))
+    return sum(int(n, 0) * (1 if s == "+" else -1)
+               for s, n in re.findall(r"([+-])(0x[0-9a-fA-F]+|\d+)", m.group(1)))
+
+
+def fixup_kind_matches(ours: str, llvm_kind: str) -> bool:
+    if ours == "rel32":
+        return llvm_kind in ("reloc_branch_4byte_pcrel", "FK_PCRel_4")
+    if ours == "riprel32":
+        return llvm_kind.startswith("reloc_riprel_4byte")
+    return False
 
 
 def compare(lines, harvested, enc, ref, errs, llvm_mc, objdump, work):
@@ -377,21 +436,32 @@ def compare(lines, harvested, enc, ref, errs, llvm_mc, objdump, work):
         elif any(not b.startswith("0x") for b in r["bytes"]) or fixes:
             concrete = [int(b, 16) if b.startswith("0x") else None for b in r["bytes"]]
             same = len(payload) == len(concrete) and all(c is None or c == payload[i] for i, c in enumerate(concrete))
-            rf = r["fix"][0] if r["fix"] else None
-            sym = fixes[0][0].split(":", 1)[1] if fixes else None
-            if same and rf and fixes and fixes[0][1] == rf[0]:
+            ours = sorted((at, kind.split(":", 1)[0], kind.split(":", 1)[1]) for kind, at in fixes)
+            theirs = sorted(r["fix"])
+            problems = []
+            if len(ours) != len(theirs):
+                problems.append(f"{len(ours)} fixups versus LLVM's {len(theirs)}")
+            for (at, kind, sym), (lat, value, lkind) in zip(ours, theirs):
                 # LLVM prints PC-relative fixup values without the implicit
                 # -4 for the field itself; any remaining addend is a symbol
                 # offset or bytes that follow the field. The exe linker always
                 # resolves sym - (field_end), i.e. a displayed addend of 0.
-                a = addend(rf[1], sym)
-                if a == 0:
-                    row.update(verdict="MATCH", note=f"fixup@{rf[0]}")
-                else:
-                    row.update(verdict="FIXUP", note=f"LLVM resolves {rf[1]} at offset {rf[0]} (extra addend {a}); "
-                                                     f"the exe linker resolves {sym} relative to the field end")
-            else:
+                a = addend(value, sym)
+                if at != lat:
+                    problems.append(f"offset {at} versus LLVM {lat}")
+                if not fixup_kind_matches(kind, lkind):
+                    problems.append(f"kind {kind} versus LLVM {lkind}")
+                if a is None:
+                    problems.append(f"LLVM value {value} does not name {sym}")
+                elif a != 0:
+                    problems.append(f"LLVM resolves {value} (extra addend {a}); the exe linker resolves {sym} "
+                                    f"relative to the field end")
+            if not same:
                 row.update(verdict="MISMATCH", note=f"ocorec {payload.hex(' ')} {fixes}; LLVM {r['bytes']} {r['fix']}")
+            elif problems:
+                row.update(verdict="FIXUP", note="; ".join(problems))
+            else:
+                row.update(verdict="MATCH", note=f"fixups {[(at, kind) for at, kind, _ in ours]}")
         else:
             rb = bytes(int(b, 16) for b in r["bytes"])
             if rb == payload:

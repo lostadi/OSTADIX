@@ -138,6 +138,14 @@ fn check_operand_imm(value: i64, size: u8) -> Result<(), String> {
     }
 }
 
+fn is_vector_register(token: &str) -> bool {
+    ["xmm", "ymm", "zmm"].iter().any(|prefix| {
+        token
+            .strip_prefix(prefix)
+            .map_or(false, |n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    })
+}
+
 fn is_legacy_high_byte(op: &Op) -> bool {
     matches!(op, Op::Reg(r) if r.size == 1 && !r.rex8 && r.code >= 4 && r.code <= 7)
 }
@@ -180,6 +188,9 @@ fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
             if mem.rip {
                 return Err(format!("duplicate rip in memory operand [{}]", inner));
             }
+            if sign < 0 {
+                return Err(format!("negated rip in memory operand [{}]", inner));
+            }
             mem.rip = true;
             continue;
         }
@@ -188,6 +199,15 @@ fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
             let scale_text = term[star + 1..].trim();
             let index = parse_reg(reg_name)
                 .ok_or_else(|| format!("bad index register in [{}]", inner))?;
+            if sign < 0 {
+                return Err(format!("negated index register in memory operand [{}]", inner));
+            }
+            if index.size != 8 {
+                return Err(format!(
+                    "address registers must be 64-bit (no address-size prefix is emitted) in [{}]",
+                    inner
+                ));
+            }
             let scale = parse_i64(scale_text)
                 .ok_or_else(|| format!("bad scale in [{}]", inner))?;
             mem.scale = match scale {
@@ -207,6 +227,15 @@ fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
             if mem.rip {
                 return Err(format!("register base combined with rip in [{}]", inner));
             }
+            if sign < 0 {
+                return Err(format!("negated register in memory operand [{}]", inner));
+            }
+            if reg.size != 8 {
+                return Err(format!(
+                    "address registers must be 64-bit (no address-size prefix is emitted) in [{}]",
+                    inner
+                ));
+            }
             if mem.base.is_none() {
                 mem.base = Some(reg);
             } else if mem.index.is_none() {
@@ -218,10 +247,16 @@ fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
             continue;
         }
         if let Some(value) = parse_i64(term) {
-            mem.disp += sign * value;
+            mem.disp = value
+                .checked_mul(sign)
+                .and_then(|term_value| mem.disp.checked_add(term_value))
+                .ok_or_else(|| format!("displacement overflows in [{}]", inner))?;
             continue;
         }
         if is_symbol(term) {
+            if sign < 0 {
+                return Err(format!("negated symbol in memory operand [{}]", inner));
+            }
             if mem.rip {
                 if mem.sym.is_some() {
                     return Err(format!("multiple symbols in [{}]", inner));
@@ -235,6 +270,9 @@ fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
             ));
         }
         return Err(format!("unsupported memory term '{}' in [{}]", term, inner));
+    }
+    if mem.rip && (mem.base.is_some() || mem.index.is_some()) {
+        return Err(format!("rip cannot be combined with a base or index register in [{}]", inner));
     }
     Ok(mem)
 }
@@ -841,6 +879,13 @@ fn enc_group_f7(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String>
 }
 
 fn enc_imul(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
+    if ops.len() >= 2 {
+        if let Op::Reg(d) = &ops[0] {
+            if d.size == 1 {
+                return Err("8-bit imul exists only in its one-operand form".to_string());
+            }
+        }
+    }
     if let Some(Op::Imm(v)) = ops.last() {
         if let Op::Reg(d) = &ops[0] {
             if d.size == 1 {
@@ -1069,8 +1114,22 @@ fn enc_movext(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
     Ok(())
 }
 
+/// push/pop/call/jmp in 64-bit mode: register operands must be 64-bit, and a
+/// memory operand must be qword-sized (or unsized, which means qword here).
+/// Other widths need prefixes this encoder does not emit, or do not exist.
+fn check_stack_or_branch_operand(mnemonic: &str, op: &Op) -> Result<(), String> {
+    match op {
+        Op::Reg(r) if r.size != 8 => Err(format!("{} supports 64-bit registers only", mnemonic)),
+        Op::Mem(m) if matches!(m.size, Some(size) if size != 8) => {
+            Err(format!("{} supports qword memory operands only", mnemonic))
+        }
+        _ => Ok(()),
+    }
+}
+
 fn enc_push(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
     need(ops, 1)?;
+    check_stack_or_branch_operand("push", &ops[0])?;
     match &ops[0] {
         Op::Reg(r) => {
             check_rex8(&[r], r.code >> 3, r.rex8)?;
@@ -1100,6 +1159,7 @@ fn enc_push(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
 
 fn enc_pop(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
     need(ops, 1)?;
+    check_stack_or_branch_operand("pop", &ops[0])?;
     match &ops[0] {
         Op::Reg(r) => {
             check_rex8(&[r], r.code >> 3, r.rex8)?;
@@ -1127,6 +1187,7 @@ fn enc_rel32(enc: &mut Enc, opcode: &[u8], sym: &str) -> Result<(), String> {
 
 fn enc_call(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
     need(ops, 1)?;
+    check_stack_or_branch_operand("call", &ops[0])?;
     match &ops[0] {
         Op::Sym(s) => enc_rel32(enc, &[0xE8], s),
         Op::Reg(r) => {
@@ -1147,6 +1208,7 @@ fn enc_call(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
 
 fn enc_jmp(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
     need(ops, 1)?;
+    check_stack_or_branch_operand("jmp", &ops[0])?;
     match &ops[0] {
         Op::Sym(s) => enc_rel32(enc, &[0xE9], s),
         Op::Reg(r) => {
@@ -1240,7 +1302,10 @@ pub fn encode_instruction(text: &str, buf: &mut Vec<u8>, fixups: &mut Vec<Fixup>
     if trimmed.is_empty() {
         return Err("empty instruction".to_string());
     }
-    if trimmed.contains("xmm") || trimmed.contains("ymm") || trimmed.contains(" zmm") {
+    if trimmed
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(is_vector_register)
+    {
         return Err(format!(
             "floating-point/vector instruction is not supported by native exe emission: {}",
             trimmed
@@ -1288,6 +1353,10 @@ fn encode_one(enc: &mut Enc, trimmed: &str) -> Result<(), String> {
     let (mnemonic, rest) = if first == "rep" {
         prefix.push(0xF3);
         let (next, rest2) = split_mnemonic(rest);
+        if !matches!(next, "movsb" | "stosb") {
+            // F3 changes other instructions' meaning (rep nop is pause).
+            return Err(format!("rep is supported only with movsb and stosb, not {}", next));
+        }
         (next, rest2)
     } else if first == "lock" {
         return Err("lock-prefixed (atomic) instructions are not supported by native exe emission v1".to_string());
@@ -1557,5 +1626,34 @@ mod tests {
                     "mov rax, qword ptr [0x100000000]", "mov rax, 18446744073709551616"] {
             refused(bad);
         }
+    }
+
+    #[test]
+    fn refuses_forms_found_by_independent_review() {
+        // Each of these was accepted and mis-encoded at 41a0ff7f and at the
+        // first revision of this change; LLVM refuses or encodes them
+        // differently (prefixes this encoder never emits).
+        for bad in [
+            "imul al, cl", "imul cl, al, 3",                              // 8-bit imul has one operand
+            "push ax", "pop ax", "push eax", "push ah", "push word ptr [rax]", "pop word ptr [rax]",
+            "call eax", "call r9d", "jmp eax", "call ah", "call dword ptr [rax]", "jmp byte ptr [rax]",
+            "mov rax, qword ptr [eax]", "lea rax, [r9d]", "mov rax, qword ptr [ax]", "lea rax, [ah]",
+            "lea rax, [sil]", "mov rax, qword ptr [rbx+eax*4]",          // address registers must be 64-bit
+            "lea rax, [rbx-rcx]", "lea rax, [-rbx]", "lea rax, [rbx-rcx*4]", "lea rax, [rip-SYM]",
+            "lea rax, [rax+rip+SYM]", "lea rax, [rip+SYM+rcx*4]", "lea rax, [rcx*4+rip+SYM]",
+            "rep nop", "rep ret", "rep syscall", "rep imul rax, rcx",     // rep only for string ops
+            "lea rax, [rbx-9223372036854775808]",                        // overflow: refused, no panic
+        ] {
+            refused(bad);
+        }
+    }
+
+    #[test]
+    fn vector_check_matches_register_tokens_not_symbol_substrings() {
+        let (buf, fixups) = enc("call _O_probe__sym__symmetric");
+        assert_eq!(&buf[..1], &[0xE8]);
+        assert!(matches!(&fixups[0].kind, FixupKind::Rel32(s) if s == "_O_probe__sym__symmetric"));
+        assert!(refused("movaps xmm0, xmm1").contains("floating-point/vector"));
+        assert!(refused("vaddps ymm3, ymm1, ymm2").contains("floating-point/vector"));
     }
 }

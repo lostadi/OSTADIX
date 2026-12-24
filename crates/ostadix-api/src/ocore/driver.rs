@@ -552,6 +552,7 @@ fn emit_from_mir(
     if options.emit == EmitKind::Executable {
         reject_exe_inline_asm(mir)?;
         reject_exe_returning_entry(hir, mir)?;
+        reject_exe_register_named_symbols(hir, options.target)?;
         return super::native_exe::emit_executable(options, &assembly);
     }
 
@@ -566,10 +567,49 @@ fn emit_from_mir(
 fn reject_exe_returning_entry(hir: &HirProgram, mir: &mir::MirProgram) -> Result<(), Diagnostic> {
     for function in &mir.functions {
         let source = &hir.functions[function.source];
-        if source.symbol == "_start" && !matches!(hir.types.types[source.result], Type::Never) {
+        if source.symbol != "_start" {
+            continue;
+        }
+        if !matches!(hir.types.types[source.result], Type::Never) {
             return Err(driver_error(
                 "native executable emission requires the process entry _start to be declared `-> never`: Linux provides no return address, so returning from _start has no defined termination; end it with an exit system call",
             ));
+        }
+        // The declared type alone is not enough for a verified MIR document
+        // (--input-kind ocore-mir), which may carry a Return in a Never
+        // function. Refuse any Return terminator in the entry body.
+        if function
+            .blocks
+            .iter()
+            .any(|block| matches!(block.terminator, mir::Terminator::Return(_)))
+        {
+            return Err(driver_error(
+                "native executable emission refuses a _start body that contains a return: Linux provides no return address, so the entry must end in an exit system call or a non-returning loop",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The x86-64 exe path re-reads codegen assembly text, where a direct call is
+/// spelled `call {symbol}`. A symbol spelled like a register (a `@no_mangle`
+/// function named `rcx`, for example) would be read back as a register and
+/// encoded as an indirect call, so the exe path refuses such symbols.
+fn reject_exe_register_named_symbols(hir: &HirProgram, target: Target) -> Result<(), Diagnostic> {
+    if !matches!(target, Target::X86_64UnknownNone) {
+        return Ok(());
+    }
+    let symbols = hir
+        .functions
+        .iter()
+        .map(|function| function.symbol.as_str())
+        .chain(hir.statics.iter().map(|item| item.symbol.as_str()));
+    for symbol in symbols {
+        if super::native_exe_x86_64::parse_reg(symbol).is_some() {
+            return Err(driver_error(format!(
+                "native executable emission refuses the symbol `{}`: it has the name of an x86-64 register, so the generated assembly would read it as a register (for example `call {}`); rename it",
+                symbol, symbol
+            )));
         }
     }
     Ok(())
