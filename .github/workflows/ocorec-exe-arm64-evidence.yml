@@ -1,0 +1,52 @@
+name: ocorec exe on AArch64 hardware (temporary branch)
+
+on:
+  push:
+    branches: [ocorec-exe-arm64-evidence]
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+        with:
+          toolchain: 1.97.1
+      - name: Install reference tools and emulators
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install --yes --no-install-recommends clang lld llvm strace qemu-user >/dev/null
+      - name: Identify the host
+        run: |
+          uname -srm; getconf PAGESIZE; lscpu | sed -n 1,18p; systemd-detect-virt || true; clang --version | head -1
+      - name: Build
+        run: |
+          cargo build --locked --bin ocorec
+          sha256sum target/debug/ocorec
+      - name: Rust acceptance suite, AArch64 native
+        run: |
+          OCORE_TEST_QEMU_RISCV64="$(command -v qemu-riscv64)"
+          export OCORE_TEST_QEMU_RISCV64
+          cargo test --locked --test ocore_native_exe -- --nocapture
+      - name: Python acceptance suite, AArch64 native
+        run: |
+          python3 tests/ocorec_native_exe_acceptance.py all --ocorec "$PWD/target/debug/ocorec" \
+            --bundle "$RUNNER_TEMP/out/bundle" --trace --repeat 21 --report "$RUNNER_TEMP/out/report.json"
+      - name: Measure on AArch64
+        run: |
+          python3 evidence/ocorec-native-exe-three-isas-20261224/measure.py \
+            "$RUNNER_TEMP/out/bundle" aarch64 "$RUNNER_TEMP/out/measurements.jsonl" 500
+          cut -c1-400 "$RUNNER_TEMP/out/measurements.jsonl"
+          cd "$RUNNER_TEMP/out/bundle" && sha256sum */* | sort -k2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: aarch64
+          path: ${{ runner.temp }}/out
