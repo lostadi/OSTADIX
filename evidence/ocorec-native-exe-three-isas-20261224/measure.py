@@ -7,10 +7,12 @@ BUNDLE and TARGET (x86_64, aarch64, rv64gc) name the output of
 `tests/ocorec_native_exe_acceptance.py build`. Every program is measured in
 two versions with the same instructions: the one that ocorec wrote, and one
 that clang and ld.lld build from the assembly ocorec retained, reduced to the
-same reachable sections. C programs give the scale. Time and memory come from
-exeprobe.c, which runs each program RUNS times and reads its peak memory at
-exit. The order of the programs is shuffled between the rounds, so that a
-change in the machine's load does not fall on one version.
+same reachable sections. On RV64 clang would by default write the 16-bit form
+of an instruction where there is one, which ocorec never does, so that is a
+third version. C programs give the scale. Time and memory come from exeprobe.c,
+which runs each program RUNS times and reads its memory at exit. The order of
+the programs is shuffled between the rounds, so that a change in the machine's
+load does not fall on one version.
 """
 
 import json
@@ -24,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PROBE = HERE.parent / "ocorec-native-exe-20261224" / "mini"
+C_PROGRAMS = HERE.parent / "ocorec-native-exe-20261224" / "mini"
 PROGRAMS = ["hello", "exit_code", "atomic_add", "static_data", "calls", "arith", "control", "aligned_frame"]
 ROUNDS = 5
 
@@ -60,19 +62,23 @@ def main():
     runs = int(sys.argv[4]) if len(sys.argv) > 4 else 500
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        run(["cc", "-O2", "-o", work / "probe", PROBE / "exeprobe.c"])
+        run(["cc", "-O2", "-o", work / "probe", HERE / "exeprobe.c"])
+        references = {"clang+ld.lld": []}
+        if target == "rv64gc":
+            references = {"clang+ld.lld": ["-march=rv64g"], "clang+ld.lld, compressed": ["-march=rv64gc"]}
         programs = {}
         for name in PROGRAMS:
             programs[name, "ocorec"] = bundle / target / name
-            reference = work / f"{name}.reference"
-            run(["clang", "-nostdlib", "-static", "-fuse-ld=lld", "-Wl,-e,_start", "-Wl,--gc-sections",
-                 "-o", reference, bundle / target / f"{name}.s"])
-            programs[name, "clang+ld.lld"] = reference
+            for version, flags in references.items():
+                reference = work / f"{name}.{len(programs)}"
+                run(["clang", *flags, "-nostdlib", "-static", "-fuse-ld=lld", "-Wl,-e,_start", "-Wl,--gc-sections",
+                     "-o", reference, bundle / target / f"{name}.s"])
+                programs[name, version] = reference
         for name in ("hello", "control"):
             for label, flags in (("C -O2 static", ["-O2", "-static"]), ("C -O2 dynamic", ["-O2"]),
                                  ("C -O0 static", ["-O0", "-static"])):
                 path = work / f"{name}.{label.replace(' ', '_')}"
-                run(["cc", *flags, "-o", path, PROBE / f"{name}.c"])
+                run(["cc", *flags, "-o", path, C_PROGRAMS / f"{name}.c"])
                 programs[name, label] = path
         samples = {key: [] for key in programs}
         for _ in range(ROUNDS):
@@ -93,7 +99,8 @@ def main():
                     "median_us": round(statistics.median(s["median_us"] for s in found), 1),
                     "round_medians_us": [s["median_us"] for s in found],
                     "p10_us": min(s["p10_us"] for s in found), "p90_us": max(s["p90_us"] for s in found),
-                    "peak_memory_kib": max(s["vmhwm_kib"] for s in found), "maps": found[0]["maps"]}), file=file)
+                    "peak_memory_kib": max(s["vmhwm_kib"] for s in found),
+                    "memory_at_exit_kib": max(s["exit_rss_kib"] for s in found), "maps": found[0]["maps"]}), file=file)
 
 
 if __name__ == "__main__":
