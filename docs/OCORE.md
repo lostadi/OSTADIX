@@ -182,7 +182,7 @@ how the process starts and ends:
 | --- | --- |
 | returns `never` | The program ends itself with a system call. |
 | returns `void` | Returning exits with status 0. |
-| returns an integer | Returning exits with that status. |
+| returns an integer | Returning exits with that status. The parent process sees its low 8 bits. |
 | takes one pointer | It receives the address of the initial process stack, which holds `argc`, `argv`, `envp` and the auxiliary vector. |
 | is `@naked`, without parameters or result | The kernel enters the body directly. |
 
@@ -212,14 +212,14 @@ and vector instructions are refused by name. Debug information and imported
 native modules are not supported.
 
 Inline assembly may contain labels, data, and the instructions that the
-compiler itself could write, one on each line. Anything else is refused by
-name, comments included. A directive such as `.section` or `.globl` is refused
-even in a function that `_start` does not reach, because it could move or hide
-the code around it.
+compiler itself could write, and on x86-64 also `pause`, one on each line.
+Anything else is refused by name, comments included. A directive such as
+`.section` or `.globl` is refused even in a function that `_start` does not
+reach, because it could move or hide the code around it.
 
 Nothing is written before the executable is complete, and then it replaces a
-file of that name as a whole. The same holds for the assembly that
-`--keep-asm` writes beside it.
+file of that name as a whole. If the name is a link, the file it leads to is
+replaced. The same holds for the assembly that `--keep-asm` writes beside it.
 
 `cargo test --test ocore_native_exe` runs such executables on the host's own
 ISA. `OCORE_TEST_QEMU_AARCH64` and `OCORE_TEST_QEMU_RISCV64` name user-mode

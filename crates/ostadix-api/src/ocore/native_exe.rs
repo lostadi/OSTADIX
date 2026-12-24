@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::{fs, process};
 
 use super::ast::Abi;
@@ -112,9 +112,8 @@ pub fn emit_executable(
     let kept = options
         .keep_assembly
         .then(|| options.output.with_extension("s"));
-    // Some file systems do not distinguish program.s and program.S.
-    let extension = options.output.extension();
-    if kept.is_some() && extension.is_some_and(|name| name.eq_ignore_ascii_case("s")) {
+    let clash = |kept: &PathBuf| is_one_file(kept, &options.output);
+    if kept.as_ref().is_some_and(clash) {
         return Err(exe_error(
             "executable output and retained assembly must be distinct files",
         ));
@@ -168,13 +167,24 @@ fn executable(target: Target, hir: &HirProgram, assembly: &str) -> Result<Vec<u8
     link(target, &sections, entry, &retained)
 }
 
-/// Replace `path` with a complete new file, or leave what was there alone.
-/// The caller's umask narrows `mode`.
+/// Whether both names lead to one file, so that `publish` would write it
+/// twice. Some file systems do not distinguish program.s and program.S.
+fn is_one_file(left: &Path, right: &Path) -> bool {
+    let real = |path| fs::canonicalize(path).ok();
+    left.as_os_str().eq_ignore_ascii_case(right)
+        || real(left).is_some_and(|l| real(right) == Some(l))
+}
+
+/// Replace the file at `path` with a complete new one, or leave it alone. A
+/// link is followed, so that a name like /dev/stdout stays one. The caller's
+/// umask narrows `mode`.
 fn publish(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
-    // A device or pipe is written through; only a file can be replaced.
-    if fs::metadata(path).is_ok_and(|existing| !existing.is_file()) {
+    let real = fs::canonicalize(path);
+    // A device or pipe is written through, and so is a file without a name.
+    if fs::metadata(path).is_ok_and(|existing| !existing.is_file() || real.is_err()) {
         return fs::write(path, content);
     }
+    let path = real.as_deref().unwrap_or(path);
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -325,8 +335,8 @@ fn section_access(name: &str, flags: Option<&str>) -> Result<Access, String> {
         }
     };
     let has = |flag: char| flags.contains(flag);
-    // Among the others are thread-local, retained and grouped sections.
-    if let Some(flag) = flags.chars().find(|flag| !"awxMS".contains(*flag)) {
+    // Among the others are thread-local, retained and merged sections.
+    if let Some(flag) = flags.chars().find(|flag| !"awx".contains(*flag)) {
         return Err(format!("section {name} has the unsupported flag {flag}"));
     }
     match (has('a'), has('w'), has('x')) {
@@ -491,6 +501,12 @@ fn parse_assembly(target: Target, assembly: &str) -> Result<Vec<Section>, Diagno
         }
         let (directive, rest) = split_mnemonic(line);
         let malformed = || fail(format!("unsupported form of {directive}: {line}"));
+        // Only a file's name can hold others. Rust takes some of them for
+        // spaces, and an assembler does not.
+        let plain = |byte: u8| matches!(byte, b'\t' | b' '..=b'~');
+        if directive != ".file" && !raw.bytes().all(plain) {
+            return Err(fail(format!("unsupported character in: {raw}")));
+        }
         let selected = match directive {
             ".section" => Some(parse_section(rest).ok_or_else(malformed)?),
             ".text" | ".data" | ".bss" if rest.is_empty() => Some((directive, None)),
@@ -498,6 +514,9 @@ fn parse_assembly(target: Target, assembly: &str) -> Result<Vec<Section>, Diagno
             _ => None,
         };
         if let Some((name, flags)) = selected {
+            if !items.is_empty() {
+                return Err(malformed());
+            }
             let access = section_access(name, flags).map_err(fail)?;
             let at = *known.entry(name).or_insert(sections.len());
             if at == sections.len() {
@@ -1096,6 +1115,27 @@ mod tests {
         }
     }
 
+    /// Padding inside code is executed, and data can leave a section at any
+    /// size.
+    #[test]
+    fn alignment_in_code_can_be_run_through() {
+        for (target, nop, ret) in [
+            (X86, "90", "c3"),
+            (ARM, "1f2003d5", "c0035fd6"),
+            (RISCV, "13000000", "67800000"),
+        ] {
+            let padded = hex::encode(code(target, "nop\n.balign 16\nret"));
+            // The section itself is aligned with zeros.
+            let padded = padded.trim_start_matches('0');
+            assert_eq!(padded, nop.repeat(32 / nop.len()) + ret, "{target:?}");
+        }
+        for (target, body) in [(ARM, "bl f\n.byte 1"), (RISCV, "call f\n.byte 1")] {
+            let after = format!("{body}\n.section .text.f,\"ax\"\nf: ret");
+            let image = code(target, &after);
+            assert_eq!(image.len() % 4, 0, "{target:?} {}", hex::encode(image));
+        }
+    }
+
     /// adrp counts pages, not multiples of 4 KiB from the instruction.
     #[test]
     fn a_page_distance_ignores_the_place_within_the_page() {
@@ -1223,6 +1263,7 @@ mod tests {
             ),
             (X86, ".section .mine,\"awT\"", "unsupported flag T"),
             (X86, ".section .mine,\"aR\"", "unsupported flag R"),
+            (X86, ".section .mine,\"aMS\"", "unsupported flag M"),
             (
                 X86,
                 ".section .mine,\"awx\"",
@@ -1238,6 +1279,11 @@ mod tests {
             (X86, "+1: ret", "unsupported"),
             (X86, "01: ret", "unsupported"),
             (X86, "1: jmp +1b", "unsupported"),
+            (X86, "11: jmp 011b", "unsupported"),
+            // An assembler takes none of these for a space.
+            (X86, "mov\u{b}eax, 5", "unsupported character"),
+            (X86, "mov eax,\u{a0}5", "unsupported character"),
+            (X86, ".byte 1,\u{2003}2", "unsupported character"),
             // Every directive is read to its end.
             (X86, ".globl f; ret", "unsupported form of .globl"),
             (X86, ".local f g", "unsupported form of .local"),
@@ -1264,6 +1310,8 @@ mod tests {
                 ".section .text,\"ax\"; ret",
                 "unsupported form of .section",
             ),
+            (X86, "f: .section .text", "unsupported form of .section"),
+            (X86, "f: .text", "unsupported form of .text"),
             (X86, ".previous", "unsupported directive"),
             (X86, ".balign 3", "unsupported amount"),
             (X86, ".zero -1", "unsupported amount"),
@@ -1337,6 +1385,20 @@ mod tests {
         assert_eq!(fs::read(path("program")).unwrap(), b"image");
         // The earlier file itself is not written to: it may be running.
         assert_eq!(fs::read(path("other")).unwrap(), b"previous");
+        // A name with no file behind it any more, as of a deleted output that
+        // is still open, is written through.
+        #[cfg(target_os = "linux")]
+        {
+            let open = fs::File::create(path("deleted")).unwrap();
+            fs::remove_file(path("deleted")).unwrap();
+            let number = std::os::fd::AsRawFd::as_raw_fd(&open);
+            let link = path("link");
+            std::os::unix::fs::symlink(format!("/proc/self/fd/{number}"), &link).unwrap();
+            publish(&link, b"image", 0o777).unwrap();
+            assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+            assert_eq!(open.metadata().unwrap().len(), 5);
+            fs::remove_file(link).unwrap();
+        }
         fs::create_dir(path("directory")).unwrap();
         assert!(publish(&path("directory"), b"image", 0o777).is_err());
         let long = "n".repeat(255);

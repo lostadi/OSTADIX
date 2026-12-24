@@ -169,7 +169,7 @@ def synthetic_x86_64() -> list[str]:
         for r in ("al", "sil", "r11b", "bh"):
             add(f"set{cc} {r}")
         add(f"j{cc} target_label")
-    for z in ("cqo", "cdq", "ret", "nop", "syscall", "ud2", "cld", "std", "pushfq", "popfq", "movsb",
+    for z in ("cqo", "cdq", "ret", "nop", "pause", "syscall", "ud2", "cld", "std", "pushfq", "popfq", "movsb",
               "stosb", "rep movsb", "rep stosb"):
         add(z)
     # Symbolic (fixup-bearing) forms.
@@ -245,7 +245,7 @@ def synthetic_x86_64() -> list[str]:
             for m in core[::7]:
                 add(f"lock {op} {PTR[size]} {m}, {regs[1]}"); add(f"lock {op} {PTR[size]} {m}, {regs[12]}")
     for z in ("lock add rax, rcx", "lock mov qword ptr [rax], rcx", "lock xchg qword ptr [rax], rcx",
-              "lock inc qword ptr [rax]", "lock", "lock ret", "mfence", "lfence", "sfence", "pause"):
+              "lock inc qword ptr [rax]", "lock", "lock ret", "mfence", "lfence", "sfence"):
         add(z)
     # Must-refuse controls.
     for z in ("movaps xmm0, xmm1",

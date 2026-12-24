@@ -744,6 +744,7 @@ fn fixed(mnemonic: &str) -> Option<&'static [u8]> {
         "cdq" => &[0x99],
         "ret" => &[0xC3],
         "nop" => &[0x90],
+        "pause" => &[0xF3, 0x90],
         "syscall" => &[0x0F, 0x05],
         "ud2" => &[0x0F, 0x0B],
         "cld" => &[0xFC],
@@ -971,6 +972,7 @@ mod tests {
         assert_eq!(enc("neg rax").0, vec![0x48, 0xF7, 0xD8]);
         assert_eq!(enc("ret").0, vec![0xC3]);
         assert_eq!(enc("ud2").0, vec![0x0F, 0x0B]);
+        assert_eq!(enc("pause").0, vec![0xF3, 0x90]);
         assert_eq!(enc("nop").0, vec![0x90]);
         assert_eq!(enc("rep movsb").0, vec![0xF3, 0xA4]);
         assert_eq!(enc("std").0, vec![0xFD]);

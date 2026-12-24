@@ -28,6 +28,8 @@ struct Platform {
     emulator: &'static str,
     /// The privileged instruction behind `halt()`.
     halt: &'static str,
+    /// The instruction that selects the exit_group system call.
+    exit_group: &'static [u8],
     /// The signal a failed bounds check raises.
     trap: i32,
     /// Exits with the first word of the initial stack.
@@ -42,6 +44,7 @@ const PLATFORMS: [Platform; 3] = [
         machine: 62,
         emulator: "OCORE_TEST_QEMU_X86_64",
         halt: "hlt",
+        exit_group: &[0xb8, 231, 0, 0, 0], // mov eax, 231
         trap: 4,
         naked_start: r#"asm!("mov rdi, qword ptr [rsp]"); asm!("mov eax, 60"); asm!("syscall");"#,
     },
@@ -52,6 +55,7 @@ const PLATFORMS: [Platform; 3] = [
         machine: 183,
         emulator: "OCORE_TEST_QEMU_AARCH64",
         halt: "wfi",
+        exit_group: &0xd280_0bc8_u32.to_le_bytes(), // mov x8, #94
         trap: 5,
         naked_start: r#"asm!("ldr x0, [sp]"); asm!("mov x8, #93"); asm!("svc #0");"#,
     },
@@ -62,6 +66,7 @@ const PLATFORMS: [Platform; 3] = [
         machine: 243,
         emulator: "OCORE_TEST_QEMU_RISCV64",
         halt: "wfi",
+        exit_group: &0x05e0_0893_u32.to_le_bytes(), // li a7, 94
         trap: 4,
         naked_start: r#"asm!("ld a0, 0(sp)"); asm!("li a7, 93"); asm!("ecall");"#,
     },
@@ -451,12 +456,18 @@ fn conformance_corpus_runs_without_a_c_object() {
 
 #[test]
 fn the_entry_signature_decides_what_start_receives_and_returns() {
-    let module = |start: &str| format!("module m;\n@no_mangle\npub unsafe fn _start{start}\n");
+    let module = |start: &str| {
+        format!(
+            "module m;\nfn seven(value: u64) -> u64 {{ return value - 2; }}\n\
+             @no_mangle\npub unsafe fn _start{start}\n"
+        )
+    };
     for (start, status) in [
         // The first word of the initial stack is argc.
         ("(stack: *const u64) -> u64 { return stack[0]; }", 3),
         ("() -> i32 { return 41; }", 41),
-        ("() -> void { }", 0),
+        // The 7 and 9 stay in the registers that a status would come from.
+        ("() -> void { seven(9); }", 0),
     ] {
         run_inline(&module(start), &["one", "two"], |platform, run| {
             assert_eq!(
@@ -476,6 +487,31 @@ fn the_entry_signature_decides_what_start_receives_and_returns() {
             let error = refusal(platform, &module(start));
             assert!(error.contains("`_start`"), "{start}: {error}");
         }
+    }
+    let handler = "module m;\n@interrupt @no_mangle\npub unsafe fn _start() -> void { }\n";
+    for platform in &PLATFORMS {
+        let error = refusal(platform, handler);
+        assert!(error.contains("interrupt"), "{error}");
+    }
+}
+
+/// The exit system call would end only the thread that returns.
+#[test]
+fn returning_from_start_ends_every_thread() {
+    let source = "module m;\n@no_mangle\npub unsafe fn _start() -> u64 { return 5; }\n";
+    for platform in &PLATFORMS {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        fs::write(path("input.oc"), source).unwrap();
+        let compiled = compile(platform, &[path("input.oc")], &path("program"), &[]);
+        assert!(compiled.status.success(), "{compiled:?}");
+        let image = fs::read(path("program")).unwrap();
+        let mut found = image.windows(platform.exit_group.len());
+        assert!(
+            found.any(|bytes| bytes == platform.exit_group),
+            "{}",
+            platform.target
+        );
     }
 }
 
@@ -752,11 +788,46 @@ fn a_failed_compilation_leaves_every_file_as_it_was() {
             assert!(!path("new").exists(), "a directory for nothing");
 
             let done = keep(good, &path("program"));
+            if link == "soft" {
+                // One of the two files would replace the other.
+                assert!(!done.status.success(), "{done:?}");
+                assert_eq!(fs::read(path("program")).unwrap(), b"previous");
+                continue;
+            }
             assert!(done.status.success(), "{done:?}");
             assert_standalone_elf(&fs::read(path("program")).unwrap(), platform.machine);
             let assembly = fs::read_to_string(path("program.s")).unwrap();
             assert!(assembly.contains("_start:"), "{link}");
-            assert!(!keep(good, &path("program.S")).status.success(), "one name");
+            for name in ["program.s", "program.S"] {
+                assert!(!keep(good, &path(name)).status.success(), "one name");
+            }
+        }
+    }
+}
+
+/// As a shell would redirect into it. A name like /dev/stdout must stay one.
+#[test]
+fn an_output_link_is_followed_and_stays_a_link() {
+    let source = "module m;\n@no_mangle\npub unsafe fn _start() -> u64 { return 7; }\n";
+    for platform in &PLATFORMS {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        fs::write(path("input.oc"), source).unwrap();
+        fs::create_dir(path("elsewhere")).unwrap();
+        for (link, target) in [("file", "elsewhere/file"), ("stdout", "/proc/self/fd/1")] {
+            fs::write(path("elsewhere").join(link), "previous").unwrap();
+            symlink(target, path(link)).unwrap();
+            let compiled = Command::new(env!("CARGO_BIN_EXE_ocorec"))
+                .arg(path("input.oc"))
+                .args(["--target", platform.target, "--emit", "exe", "-o"])
+                .arg(path(link))
+                .stdout(fs::File::create(path("elsewhere/stdout")).unwrap())
+                .output()
+                .unwrap();
+            assert!(compiled.status.success(), "{compiled:?}");
+            assert_eq!(fs::read_link(path(link)).unwrap(), Path::new(target));
+            let image = fs::read(path("elsewhere").join(link)).unwrap();
+            assert_standalone_elf(&image, platform.machine);
         }
     }
 }
@@ -777,5 +848,13 @@ fn an_output_that_is_the_input_is_refused_through_every_alias() {
             assert!(!compiled.status.success(), "{compiled:?}");
             assert_eq!(fs::read(&input).unwrap(), source);
         }
+        // The retained assembly would take the input's name.
+        let named = directory.path().join("program.s");
+        fs::copy(&input, &named).unwrap();
+        let sources = [fixture(platform.numbers), named.clone()];
+        let output = directory.path().join("program");
+        let compiled = compile(platform, &sources, &output, &["--keep-asm"]);
+        assert!(!compiled.status.success(), "{compiled:?}");
+        assert_eq!(fs::read(&named).unwrap(), source);
     }
 }
