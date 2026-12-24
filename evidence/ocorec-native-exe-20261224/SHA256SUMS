@@ -10,6 +10,8 @@ a29c63cd7142f2a82904d01006f7b767892f4190ef469fbac8f9e5672c4f471e  ./encoder-diff
 d532ac377bba8c8aac09db35bef8950c862322cf4eec7a93095515c4b7870528  ./mini/report-41a0ff7f-mini.json
 e0b5f810d6dacf29462e9b35c5bd8d5fa8e510f0944c95d11abc82d235a23894  ./mini/report-fixed-mini.json
 f41e4e1327eea4823c6614ba0d929cc1f9667b4a148e70d548bad0e4fa480a9e  ./mini/report-r2-mini.json
+19a33ccb0df81c0b70843ac2f845308ed1c15ef83c1787f9a27c90f7cf9408a4  ./mini/x86host-bundle-a53047bf-manifest.json
+1d3bf40551b66664cc4a2882ecdf6dd3a33b679abbba6d80be04f38f72e8ba8f  ./mini/x86host-report-a53047bf.json
 7c318bd0af606b943f4f3fd140dec865da86f1c993ee452a3995439ad9a66c68  ./phone/bundle-41a0ff7f-manifest.json
 6ddf9f11e5c2f9b8417a56a0d0dd1ede8e128ecfdab9ea178c600fc7a66ced0c  ./phone/bundle-fixed-manifest.json
 12105883bb89728a96c8e79c58af1155c94c97c3773cc6beb1e672ba7e6d7b69  ./phone/bundle-r2-manifest.json

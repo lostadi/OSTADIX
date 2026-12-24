@@ -1,0 +1,75 @@
+{
+ "artifacts": {
+  "x86_64/aligned_frame": "d81adbf6af69620cdc86d036d4833de516ff7b7109dee0e34c173e56ee32796f",
+  "x86_64/aligned_frame.s": "4a0cd49d0dcd431f5552a18d7b3d022f0cd344c5ca8a3244e93fd1e6f63b0f13",
+  "x86_64/arith": "bae6fbdcffb73da67a587583f18520a3fdf31bd76ebb5b38bc000da667e0364f",
+  "x86_64/arith.s": "9c10037224c397e880726a33c518f4dd0874ad96a12b5dce969073e1c43e87eb",
+  "x86_64/bounds_trap": "464409a26408aa114bec3dd3f2daeedcef9f1f944cd40bd7635ac1af1de56ab5",
+  "x86_64/bounds_trap.s": "ee1c8dbf9166bc36c613a69f0a67113c2b6f186549d7a6cbf44f86efa8fa1069",
+  "x86_64/calls": "e2e595752d55c11131ffd79ceaa4ff7d1bd0bedf97c45faba38d743c7662de48",
+  "x86_64/calls.s": "41759d27ba7bcd4412c314e334286059ead8eda5e058022cce2565366be4d108",
+  "x86_64/control": "0995846d0ce4158a54c7b433896838c6ecc71c61dcc61fcb76151f1fb828fb9e",
+  "x86_64/control.s": "aaef9363483885932aa80b14acb3da644668c3ce30287697dc60139c459d9270",
+  "x86_64/exit_code": "c14464b8f403089492eb3fbf5476357b73adf4370128ac838c37a22844cd256d",
+  "x86_64/exit_code.s": "cd27a879d0e490b8cb0286fc9ac136401efa667f088683d87eb1611fc5348ae2",
+  "x86_64/hello": "f7c66c2bed547800d8471fddad6a0074e8386968a1b4c25d4cd83c09a9c714b7",
+  "x86_64/hello.s": "bda81fce0601a139034ad0e7e9d4de674470728ae43de6cb47e11fe7cd0dfb1a",
+  "x86_64/static_data": "f8dec12683c77986ca5d4ba145d270fa387eb4052cde14ab16ac7e18be7dacaa",
+  "x86_64/static_data.s": "1e4b98717929645d366fe2931c5c46df5de495ec6fb4826b5c858de80c73d973"
+ },
+ "build_host": {
+  "machine": "x86_64",
+  "release": "7.2.12+deb14-amd64",
+  "system": "Linux"
+ },
+ "measurements": {
+  "compile_latency.x86_64.control": {
+   "asm": {
+    "failed": 0,
+    "median_ms": 4.21,
+    "samples": 3
+   },
+   "exe": {
+    "failed": 0,
+    "median_ms": 6.88,
+    "samples": 3
+   },
+   "host": "x86_64",
+   "note": "includes process start; ocorec build profile as supplied",
+   "obj": {
+    "failed": 0,
+    "median_ms": 47.7,
+    "samples": 3
+   }
+  }
+ },
+ "ocorec": "/home/ustad/.local/share/ostadix-mcp/state/releases/a53047bf9f1f416e467f60b0dded1adf4870c472-fast/target/release/ocorec",
+ "ocorec_sha256": "4d4f5508b5802f5ff3bb858ef08801d00decbe5a0cbe80f8f660fea569e9b66e",
+ "schema": "ocorec-native-exe-bundle-v1",
+ "targets": {
+  "aarch64": {
+   "clang": "aarch64-unknown-linux-gnu",
+   "e_machine": 183,
+   "exe": "unimplemented",
+   "qemu": "qemu-aarch64",
+   "sys": "sys_aarch64.oc",
+   "triple": "aarch64-unknown-none"
+  },
+  "rv64gc": {
+   "clang": "riscv64-unknown-linux-gnu",
+   "e_machine": 243,
+   "exe": "unimplemented",
+   "qemu": "qemu-riscv64",
+   "sys": "sys_riscv64.oc",
+   "triple": "riscv64-unknown-none"
+  },
+  "x86_64": {
+   "clang": "x86_64-unknown-linux-gnu",
+   "e_machine": 62,
+   "exe": "implemented",
+   "qemu": "qemu-x86_64",
+   "sys": "sys_x86_64.oc",
+   "triple": "x86_64-unknown-none"
+  }
+ }
+}

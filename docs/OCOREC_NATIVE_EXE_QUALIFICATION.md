@@ -33,11 +33,15 @@ Identities:
 | `ocorec` from clean `41a0ff7f` (baseline) | `a3bcf22c69948622b2cac10839fbd5375f398afa9b319947855ccd7f6ecb0844` |
 | `ocorec` at `0e8ac2c3` (first commit of this change) | `216734cf4c7b12cc87a5235b850922a190dbc466b4f682cda80013e87e1a41fc` |
 | `ocorec` under test (this change, final) | `00fc89f2bf75efb52ab3068b6835d0c7ee114662fbd20b019ea4fdbcd6285b08` |
+| `ocorec` built on the Mac mini from pushed commit `a53047bf` | `4d4f5508b5802f5ff3bb858ef08801d00decbe5a0cbe80f8f660fea569e9b66e` |
 
-- **Builds.** All are Cargo dev-profile (`debug=0`) builds from rustc 1.100.1
-  on Android aarch64 (Pixel 10 Pro, Termux). That is **not** the pinned 1.97.1
-  toolchain. The Mac mini had 3.7 GB free and two cores, so it could not host
-  another build tree.
+- **Builds.** The first three are Cargo dev-profile (`debug=0`) builds from
+  rustc 1.100.1 on Android aarch64 (Pixel 10 Pro, Termux). That is **not** the
+  pinned 1.97.1 toolchain. The Mac mini had too little free disk to host
+  another development build tree.
+- **Mini release build.** The last row is the Mac mini's MCP release build of
+  the pushed commit: x86-64, the **pinned rustc 1.97.1**, release "fast"
+  profile (no LTO). That build is what the mini runs and installs.
 - **Physical x86-64 execution.** Intel Core 2 Duo P8800, Debian, Linux
   7.2.12+deb14-amd64 (`debianmacmini`).
 - **Emulated x86-64 execution.** qemu-x86_64 11.1.4 on the phone.
@@ -137,6 +141,7 @@ UNMET, and labels execution physical, emulated or static.
 | run | 0e8ac2c3 | Mac mini, **physical** | 17 | 0 | 0 |
 | build + run | this change (final) | phone build; x86-64 emulated | **60** | **0** | 2 |
 | run | this change (final) | Mac mini, **physical** | **17** | **0** | 0 |
+| build + run | `a53047bf`, mini release `ocorec` (rustc 1.97.1) | Mac mini: built and executed on the same **physical** x86-64 host | **57** | **0** | 2 |
 
 - **UNMET.** In every run, these are AArch64 and RV64GC exe emission.
 - **Physical failures at `41a0ff7f`.** D (`arith`, `control`), B
@@ -145,6 +150,13 @@ UNMET, and labels execution physical, emulated or static.
   `mir_never_with_return` and the restricted environment. The 16 executables
   are byte-identical to the `0e8ac2c3` build, because the second round
   changed only refusals.
+- **The x86-64-hosted run.** It has 57 checks rather than 60 because strace is
+  not installed on the mini, so the three trace checks did not run.
+- **Determinism across hosts and toolchains.** Two builds of `ocorec` produce
+  **byte-identical** output: 8 of 8 executables and 8 of 8 retained assembly
+  files.
+  - aarch64, dev profile, rustc 1.100.1
+  - x86-64, release profile, rustc 1.97.1
 
 The suite covers the following:
 
@@ -251,8 +263,15 @@ These checks ran on the phone (aarch64 build host):
      compiler (`--version`).
 3. **Empty PATH.** Output is identical with `PATH=/nonexistent`.
 
-The same proof was not run with an x86-64-hosted `ocorec`, because no x86-64
-build of this change exists.
+The restricted-environment proof also passes on the x86-64 host, with the
+mini's release `ocorec` of `a53047bf`:
+
+- `--emit exe` produces a byte-identical executable.
+- The positive control fails with `failed to run /usr/bin/clang: Permission
+  denied (os error 13)`.
+
+strace is not installed on the mini, so the process trace ran only on the
+phone.
 
 ## Measurements
 
@@ -286,8 +305,15 @@ including process start:
 | `exe` (in-process encode, link, write) | 105 ms |
 | `obj` (external clang, no link) | 223 ms |
 
-A release `ocorec` would be faster. These numbers compare paths, not absolute
-speed.
+On x86-64, with the mini's release `ocorec` (pinned toolchain, no LTO):
+
+| Emit | Median |
+|---|---:|
+| `asm` | 4.2 ms |
+| `exe` | 6.9 ms |
+| `obj` (external clang, no link) | 47.7 ms |
+
+These numbers compare paths, not absolute speed.
 
 **Startup, runtime and peak memory.** Mac mini, physical. The tool is
 `evidence/.../mini/exeprobe.c`:
