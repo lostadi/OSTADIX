@@ -1044,6 +1044,13 @@ jobs:
             | tee target/ocore-native-mir-route-logs/build.log
           cargo build --locked --package ostadix-api --example ocore_native_interpret_vectors 2>&1 \
             | tee -a target/ocore-native-mir-route-logs/build.log
+      - name: Run executables that the compiler encodes and links itself, for every ISA
+        run: |
+          set -euo pipefail
+          OCORE_TEST_QEMU_AARCH64="$(command -v qemu-aarch64)"
+          OCORE_TEST_QEMU_RISCV64="$(command -v qemu-riscv64)"
+          export OCORE_TEST_QEMU_AARCH64 OCORE_TEST_QEMU_RISCV64
+          cargo test --locked --package o-lang --test ocore_native_exe
       # EndToEndRouteCheckTests asserts the results of the pinned tools (a run
       # with no pin failure, a self-test that ends 0), so it cannot pass with
       # a runner's tools and is not run here. It runs with the pinned tools

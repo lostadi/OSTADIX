@@ -205,6 +205,14 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `ocorec --emit exe` writes a standalone Linux executable from `.oc` sources
+  or a serialized MIR document, for x86-64, AArch64 or RV64, on any host. The
+  compiler encodes the instructions and writes the ELF file itself. It starts
+  no assembler or linker, and the result needs no libc. The signature of
+  `_start` decides what the process receives and how it exits, and only the
+  functions and statics that `_start` reaches are emitted. What cannot be
+  encoded is refused by name; see
+  [standalone Linux executables](docs/OCORE.md#standalone-linux-executables).
 - `scripts/ostadix_rebuild.O` pulls the latest commit on the machine that
   hosts the MCP and rebuilds only what changed. It runs
   `scripts/ostadix_rebuild.py` as the user unit `ostadix-rebuild.service`, so

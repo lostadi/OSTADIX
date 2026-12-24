@@ -614,11 +614,12 @@
         {
           "path": "tests/ocore_native_exe.rs",
           "kind": "runtime",
-          "conditions": "cargo test --test ocore_native_exe on a Linux host; the harness executes only artifacts built for that host's own ISA."
+          "conditions": "cargo test --test ocore_native_exe on a Linux host runs that host's own ISA natively; OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64 name the emulators that run the other targets' executables, which are otherwise only built and inspected."
         }
       ],
       "sources": [
         "tests/fixtures/ocore_native_exe/arithmetic.oc",
+        "tests/fixtures/ocore_native_exe/atomics.oc",
         "tests/fixtures/ocore_native_exe/conformance_main.oc",
         "tests/fixtures/ocore_native_exe/control.oc",
         "tests/fixtures/ocore_native_exe/data.oc",

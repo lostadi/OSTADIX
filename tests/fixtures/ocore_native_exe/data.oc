@@ -16,6 +16,7 @@ static NESTED: [[u16; 3]; 2] = [[1, 2, 3], [40000, 50000, 65535]];
 static RECORD: Mixed = Mixed { tag: 129, wide: 14695981039346656037, half: -2, word: 3735928559 };
 static CODE: [fn(u64) -> u64; 1] = [bump];
 @align(256) static ALIGNED: [u8; 3] = [9, 8, 7];
+@align(4096) static mut DISTANT: [u8; 3] = [0; 3];
 static mut COUNTER: u64 = 41;
 static mut ZEROED: [u64; 300] = [0; 300];
 
@@ -48,6 +49,7 @@ pub unsafe fn _start() -> never {
     hex(RECORD.tag as u64); hex(RECORD.wide); hex(RECORD.half as u64); hex(RECORD.word as u64);
     hex(CODE[0](RECORD.wide));
     hex(((&ALIGNED[0]) as u64) & 255); hex(ALIGNED[2] as u64);
+    DISTANT[1] = 6; hex(((&DISTANT[0]) as u64) & 4095); hex(DISTANT[1] as u64);
     hex(step()); hex(step());
     hex(ZEROED[0]); ZEROED[299] = 77; hex(ZEROED[298]); hex(ZEROED[299]);
     line(20, 21);

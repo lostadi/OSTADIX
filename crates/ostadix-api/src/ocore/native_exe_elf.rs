@@ -47,16 +47,29 @@ fn push_u64(buf: &mut [u8], value: u64) {
     buf[..8].copy_from_slice(&value.to_le_bytes());
 }
 
+/// The size of the area at offset 0 that the ELF header and `segments` program
+/// headers take.
+pub const fn header_size(segments: usize) -> usize {
+    EHDR_SIZE + PHDR_SIZE * segments
+}
+
 /// Build the complete executable image. content is the full file image with
 /// every section already placed at its final file offset; the ELF header and
-/// program headers are written into the reserved header area at offset 0, so
-/// content.len() must be at least 64 + 56 * segments.len().
-pub fn write_elf64(e_machine: u16, entry: u64, segments: &[Segment], content: &[u8]) -> Vec<u8> {
+/// program headers are written into the reserved area at offset 0, so content
+/// must hold at least header_size(segments.len()) bytes. align is every
+/// segment's p_align.
+pub fn write_elf64(
+    e_machine: u16,
+    align: u64,
+    entry: u64,
+    segments: &[Segment],
+    content: &[u8],
+) -> Vec<u8> {
     assert!(
         !segments.is_empty(),
         "an executable needs at least one PT_LOAD segment"
     );
-    let header_size = EHDR_SIZE + PHDR_SIZE * segments.len();
+    let header_size = header_size(segments.len());
     assert!(
         content.len() >= header_size,
         "content is smaller than the ELF header area"
@@ -65,9 +78,9 @@ pub fn write_elf64(e_machine: u16, entry: u64, segments: &[Segment], content: &[
         assert!(seg.offset as usize + seg.filesz as usize <= content.len());
         assert!(seg.memsz >= seg.filesz);
         assert_eq!(
-            seg.vaddr % PAGE_SIZE,
-            seg.offset % PAGE_SIZE,
-            "vaddr must be congruent to offset modulo the page size"
+            seg.vaddr % align,
+            seg.offset % align,
+            "vaddr must be congruent to offset modulo the alignment"
         );
     }
     let mut header = vec![0u8; header_size];
@@ -93,7 +106,6 @@ pub fn write_elf64(e_machine: u16, entry: u64, segments: &[Segment], content: &[
     push_u16(&mut header[58..], 64); // e_shentsize (nominal; e_shnum is 0)
     push_u16(&mut header[60..], 0); // e_shnum
     push_u16(&mut header[62..], 0); // e_shstrndx
-                                    // Program headers.
     for (i, seg) in segments.iter().enumerate() {
         let p = EHDR_SIZE + PHDR_SIZE * i;
         push_u32(&mut header[p..], PT_LOAD); // p_type
@@ -103,7 +115,7 @@ pub fn write_elf64(e_machine: u16, entry: u64, segments: &[Segment], content: &[
         push_u64(&mut header[p + 24..], seg.vaddr); // p_paddr
         push_u64(&mut header[p + 32..], seg.filesz); // p_filesz
         push_u64(&mut header[p + 40..], seg.memsz); // p_memsz
-        push_u64(&mut header[p + 48..], PAGE_SIZE); // p_align
+        push_u64(&mut header[p + 48..], align); // p_align
     }
     let mut image = content.to_vec();
     image[..header_size].copy_from_slice(&header);
@@ -138,7 +150,7 @@ mod tests {
             memsz: 0x100,
             flags: PF_R | PF_X,
         }];
-        let image = write_elf64(EM_X86_64, ELF_BASE + 0x78, &segments, &content);
+        let image = write_elf64(EM_X86_64, PAGE_SIZE, ELF_BASE + 0x78, &segments, &content);
         assert_eq!(image.len(), 0x100);
         assert_eq!(&image[0..4], &[0x7f, b'E', b'L', b'F']);
         assert_eq!(image[4], 2);
@@ -180,8 +192,8 @@ mod tests {
                 flags: PF_R | PF_W,
             },
         ];
-        let a = write_elf64(EM_AARCH64, ELF_BASE + 0x78, &segments, &content);
-        let b = write_elf64(EM_AARCH64, ELF_BASE + 0x78, &segments, &content);
+        let a = write_elf64(EM_AARCH64, PAGE_SIZE, ELF_BASE + 0x78, &segments, &content);
+        let b = write_elf64(EM_AARCH64, PAGE_SIZE, ELF_BASE + 0x78, &segments, &content);
         assert_eq!(a, b);
         assert_eq!(u16_at(&a, 56), 2);
     }

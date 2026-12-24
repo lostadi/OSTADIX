@@ -5600,6 +5600,7 @@ ocorec a.oc b.oc --emit hir -o -
 ocorec a.oc b.oc --emit mir -o -
 ocorec a.oc b.oc --emit asm -o target/program.s
 ocorec a.oc b.oc --emit obj -o target/program.o
+ocorec a.oc b.oc --emit exe -o target/program
 ```
 
 The front end creates source spans and diagnostics, parses modules and items,
@@ -5607,6 +5608,10 @@ resolves types and imports, computes aggregate layouts, and emits typed HIR.
 MIR lowering creates explicit basic blocks, SSA values, phi nodes, places,
 loads, stores, aggregate copies, branches, calls, intrinsics, assembly, and
 terminators.
+
+`--emit exe` encodes and links a standalone Linux executable without any other
+program. [O-core](OCORE.md#standalone-linux-executables) describes its entry
+point, contents and limits.
 
 The x86_64 backend emits GNU Intel-syntax assembly and uses local Clang only as
 the hosted assembler for object production. The resulting file is an ELF64

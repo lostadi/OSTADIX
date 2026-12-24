@@ -155,6 +155,69 @@ into a document of this form and compiles that document with the MIR
 backends. A document has no provenance, signature or admission record. Verification is structural: it does not establish which
 compiler or which source produced a body.
 
+### Standalone Linux executables
+
+`ocorec --emit exe` turns `.oc` sources, or a serialized MIR document, into a
+static Linux executable without starting another program:
+
+```sh
+target/debug/ocorec app.oc --target riscv64-unknown-none --emit exe -o app
+```
+
+It works for all three targets on any host. The compiler encodes the
+instructions, resolves the addresses and writes the ELF file itself, so it
+needs no assembler, linker, libc or language runtime. What it cannot encode is
+an error. It never falls back to an external tool.
+
+```text
+O-core source -> AST -> typed HIR -> SSA MIR -> owned target assembly
+             -> sections reachable from _start -> encoded instructions
+             -> addresses -> ELF64 executable
+```
+
+The program needs a function with the symbol `_start`. Its signature decides
+how the process starts and ends:
+
+| `_start` | Meaning |
+| --- | --- |
+| returns `never` | The program ends itself with a system call. |
+| returns `void` | Returning exits with status 0. |
+| returns an integer | Returning exits with that status. |
+| takes one pointer | It receives the address of the initial process stack, which holds `argc`, `argv`, `envp` and the auxiliary vector. |
+| is `@naked`, without parameters or result | The kernel enters the body directly. |
+
+Any other signature is refused. Returning uses `exit_group`. A program makes
+its own system calls with `syscall0` through `syscall6` and the numbers of the
+target's Linux port.
+
+Only the functions and statics that `_start` reaches are emitted, together
+with `@used` statics. Code that is not reachable can therefore use operations
+or undefined symbols that an executable could not have. `@link_section`
+accepts `.text`, `.rodata`, `.data`, `.bss` and names below them, such as
+`.text.hot`. Other sections are refused: their flags are unknown, or, like
+`.init_array` and `.tdata`, they do nothing without startup code.
+
+The image is loaded at 0x400000. One segment holds the ELF headers, the code
+and the constants and is readable and executable. A second one, present only
+if the program has mutable statics, is readable and writable. Storage that
+starts as zero is mapped but not stored. There are no section headers, symbols,
+interpreter or dynamic section, and no `PT_GNU_STACK`, without which Linux 5.8
+and later give a 64-bit process a stack that is not executable. The same input
+and target always give the same bytes.
+
+Every branch takes its shortest form that reaches. Privileged, floating-point
+and vector instructions are refused by name. So is every line of inline
+assembly that the encoder does not know; the lines that it does know are
+encoded like the compiler's own. Debug information and imported native modules
+are not supported.
+
+The output file is replaced as a whole when the executable is complete. If
+compilation fails, a file that already had the name is left as it was.
+
+`cargo test --test ocore_native_exe` runs such executables on the host's own
+ISA. `OCORE_TEST_QEMU_AARCH64` and `OCORE_TEST_QEMU_RISCV64` name user-mode
+emulators that make it run the other targets' executables too.
+
 ### NativeIR to MIR route (M1, opt-in)
 
 `crates/ostadix-api/src/ocore/native_mir_lower/` lowers a verified

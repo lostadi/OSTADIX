@@ -544,12 +544,14 @@ fn emit_from_mir(
         });
     }
 
+    // An executable keeps only the sections its entry point reaches.
+    let closed = options.emit == EmitKind::Executable;
     let assembly = planned_assembly(
         hir,
         mir,
         options.target,
-        function_sections,
-        data_sections,
+        function_sections || closed,
+        data_sections || closed,
         planner,
     )?;
     if options.emit == EmitKind::Assembly {
@@ -560,29 +562,10 @@ fn emit_from_mir(
         });
     }
     if options.emit == EmitKind::Executable {
-        reject_exe_inline_asm(mir)?;
-        return super::native_exe::emit_executable(options, &assembly);
+        return super::native_exe::emit_executable(options, hir, &assembly);
     }
 
     emit_object(options, &assembly, None, false)
-}
-
-/// The exe emit kind encodes only the code generator own instruction subset.
-/// Inline asm! templates and @naked bodies are rejected explicitly instead of
-/// being passed through or silently mis-encoded.
-fn reject_exe_inline_asm(mir: &mir::MirProgram) -> Result<(), Diagnostic> {
-    for function in &mir.functions {
-        for block in &function.blocks {
-            for instruction in &block.instructions {
-                if let mir::Instruction::Asm { .. } = instruction {
-                    return Err(driver_error(
-                        "native executable emission does not support inline asm! blocks or @naked functions; remove them or use --emit asm/obj",
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
 }
 
 fn planned_assembly(

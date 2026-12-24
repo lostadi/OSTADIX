@@ -1,20 +1,90 @@
 //! Acceptance tests for `ocorec --emit exe`: O-core source in, a standalone
-//! Linux executable out, executed on this host's own ISA.
+//! Linux executable out, executed.
+//!
+//! The host's own ISA runs natively. OCORE_TEST_QEMU_AARCH64 and
+//! OCORE_TEST_QEMU_RISCV64 name Linux user-mode emulators for the other two;
+//! without them those executables are still built and inspected, but a test
+//! says that it did not run them.
 //!
 //! Expected output is recomputed here in Rust. Nothing is read back from
 //! another O-core emission, so a shared code-generation fault cannot agree
-//! with itself. Foreign-ISA artifacts are never executed by this file.
-#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+//! with itself.
+#![cfg(target_os = "linux")]
 
 use std::fmt::Write as _;
 use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const TARGET: &str = "x86_64-unknown-none";
-const PLATFORM: &str = "linux_x86_64.oc";
-const MACHINE: u16 = 62;
+struct Platform {
+    architecture: &'static str,
+    target: &'static str,
+    /// The fixture that holds this platform's system call numbers.
+    numbers: &'static str,
+    machine: u16,
+    /// Names the emulator to use when this is not the host.
+    emulator: &'static str,
+    /// The privileged instruction behind `halt()`.
+    halt: &'static str,
+    /// The signal a failed bounds check raises.
+    trap: i32,
+    /// Exits with the first word of the initial stack.
+    naked_start: &'static str,
+}
+
+const PLATFORMS: [Platform; 3] = [
+    Platform {
+        architecture: "x86_64",
+        target: "x86_64-unknown-none",
+        numbers: "linux_x86_64.oc",
+        machine: 62,
+        emulator: "OCORE_TEST_QEMU_X86_64",
+        halt: "hlt",
+        trap: 4,
+        naked_start: r#"asm!("mov rdi, qword ptr [rsp]"); asm!("mov eax, 60"); asm!("syscall");"#,
+    },
+    Platform {
+        architecture: "aarch64",
+        target: "aarch64-unknown-none",
+        numbers: "linux_generic.oc",
+        machine: 183,
+        emulator: "OCORE_TEST_QEMU_AARCH64",
+        halt: "wfi",
+        trap: 5,
+        naked_start: r#"asm!("ldr x0, [sp]"); asm!("mov x8, #93"); asm!("svc #0");"#,
+    },
+    Platform {
+        architecture: "riscv64",
+        target: "riscv64-unknown-none",
+        numbers: "linux_generic.oc",
+        machine: 243,
+        emulator: "OCORE_TEST_QEMU_RISCV64",
+        halt: "wfi",
+        trap: 4,
+        naked_start: r#"asm!("ld a0, 0(sp)"); asm!("li a7, 93"); asm!("ecall");"#,
+    },
+];
+
+impl Platform {
+    /// How to start this platform's executables here, if that is possible.
+    fn start(&self, executable: &Path) -> Option<Command> {
+        if self.architecture == std::env::consts::ARCH {
+            return Some(Command::new(executable));
+        }
+        let Some(emulator) = std::env::var_os(self.emulator) else {
+            eprintln!(
+                "{}: built and inspected but NOT executed; {} is not set",
+                self.target, self.emulator
+            );
+            return None;
+        };
+        let mut command = Command::new(emulator);
+        command.arg(executable);
+        Some(command)
+    }
+}
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -49,12 +119,12 @@ impl Tripwire {
     }
 }
 
-fn compile(sources: &[PathBuf], output: &Path, extra: &[&str]) -> Output {
+fn compile(platform: &Platform, sources: &[PathBuf], output: &Path, extra: &[&str]) -> Output {
     let directory = output.parent().unwrap();
     let tripwire = Tripwire::new(directory);
     let result = Command::new(env!("CARGO_BIN_EXE_ocorec"))
         .args(sources)
-        .args(["--target", TARGET, "--emit", "exe"])
+        .args(["--target", platform.target, "--emit", "exe"])
         .args(extra)
         .arg("-o")
         .arg(output)
@@ -69,28 +139,54 @@ fn compile(sources: &[PathBuf], output: &Path, extra: &[&str]) -> Output {
     result
 }
 
-fn program(names: &[&str]) -> Vec<PathBuf> {
-    let mut sources = vec![fixture(PLATFORM)];
+fn program(platform: &Platform, names: &[&str]) -> Vec<PathBuf> {
+    let mut sources = vec![fixture(platform.numbers)];
     sources.extend(names.iter().map(|name| fixture(name)));
     sources
 }
 
-/// Compile, check the container, run it, and return (stdout, exit status).
-fn build_and_run(sources: &[PathBuf]) -> (String, Option<i32>) {
+/// Compile and check the container, then run it if this host can.
+fn build_and_run(platform: &Platform, sources: &[PathBuf], arguments: &[&str]) -> Option<Output> {
     let directory = tempfile::tempdir().unwrap();
     let output = directory.path().join("program");
-    let compiled = compile(sources, &output, &[]);
+    let compiled = compile(platform, sources, &output, &[]);
     assert!(
         compiled.status.success(),
-        "{}",
+        "{}: {}",
+        platform.target,
         String::from_utf8_lossy(&compiled.stderr)
     );
-    assert_standalone_elf(&fs::read(&output).unwrap());
+    assert_standalone_elf(&fs::read(&output).unwrap(), platform.machine);
     // An empty environment and no inherited descriptors beyond stdio: the
     // executable must not depend on a loader, libc or the caller's setup.
-    let run = Command::new(&output).env_clear().output().unwrap();
-    assert!(run.stderr.is_empty(), "{run:?}");
-    (String::from_utf8(run.stdout).unwrap(), run.status.code())
+    let mut command = platform.start(&output)?;
+    Some(command.args(arguments).env_clear().output().unwrap())
+}
+
+/// Every platform's build of these fixtures prints `stdout` and exits with
+/// `status`.
+fn expect_run(names: &[&str], stdout: &str, status: i32) {
+    for platform in &PLATFORMS {
+        let sources = program(platform, names);
+        if let Some(run) = build_and_run(platform, &sources, &[]) {
+            assert_eq!(run.status.code(), Some(status), "{}", platform.target);
+            let printed = String::from_utf8(run.stdout).unwrap();
+            assert_eq!(printed, stdout, "{}", platform.target);
+            assert!(run.stderr.is_empty(), "{}", platform.target);
+        }
+    }
+}
+
+/// Run one inline module on every platform and hand each result to `check`.
+fn run_inline(source: &str, arguments: &[&str], check: impl Fn(&Platform, &Output)) {
+    let directory = tempfile::tempdir().unwrap();
+    let input = directory.path().join("input.oc");
+    fs::write(&input, source).unwrap();
+    for platform in &PLATFORMS {
+        if let Some(run) = build_and_run(platform, std::slice::from_ref(&input), arguments) {
+            check(platform, &run);
+        }
+    }
 }
 
 fn u16_at(image: &[u8], at: usize) -> u16 {
@@ -103,15 +199,16 @@ fn u64_at(image: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(image[at..at + 8].try_into().unwrap())
 }
 
-/// ET_EXEC for this ISA, loadable segments only, no writable-and-executable
-/// mapping, and an entry point inside an executable segment.
-fn assert_standalone_elf(image: &[u8]) {
+/// ET_EXEC for this ISA, loadable segments only, none of them writable and
+/// executable, no page shared between two of them, and an entry point inside
+/// an executable one.
+fn assert_standalone_elf(image: &[u8], machine: u16) {
     assert_eq!(&image[..7], b"\x7fELF\x02\x01\x01");
     assert_eq!(u16_at(image, 16), 2, "ET_EXEC");
-    assert_eq!(u16_at(image, 18), MACHINE);
+    assert_eq!(u16_at(image, 18), machine);
     assert_eq!((u64_at(image, 40), u16_at(image, 60)), (0, 0), "sections");
     let entry = u64_at(image, 24);
-    let mut entry_is_executable = false;
+    let (mut entry_is_executable, mut next_free_page) = (false, 0);
     for index in 0..usize::from(u16_at(image, 56)) {
         let at = u64_at(image, 32) as usize + 56 * index;
         assert_eq!(
@@ -123,7 +220,11 @@ fn assert_standalone_elf(image: &[u8]) {
         assert_ne!(flags & 3, 3, "a segment is writable and executable");
         let (offset, vaddr) = (u64_at(image, at + 8), u64_at(image, at + 16));
         let (filesz, memsz) = (u64_at(image, at + 32), u64_at(image, at + 40));
-        assert_eq!(offset % 4096, vaddr % 4096);
+        let align = u64_at(image, at + 48);
+        assert!(align.is_power_of_two() && align >= 4096);
+        assert_eq!(offset % align, vaddr % align);
+        assert!(vaddr / align >= next_free_page, "two segments share a page");
+        next_free_page = (vaddr + memsz).div_ceil(align);
         assert!(offset + filesz <= image.len() as u64 && filesz <= memsz);
         entry_is_executable |= flags & 1 != 0 && (vaddr..vaddr + memsz).contains(&entry);
     }
@@ -140,8 +241,7 @@ fn hex_lines(values: impl IntoIterator<Item = u64>) -> String {
 
 #[test]
 fn hello_world_writes_and_exits_through_raw_system_calls() {
-    let (stdout, status) = build_and_run(&program(&["hello.oc"]));
-    assert_eq!((stdout.as_str(), status), ("Hello, Lee\n", Some(0)));
+    expect_run(&["hello.oc"], "Hello, Lee\n", 0);
 }
 
 #[test]
@@ -167,9 +267,8 @@ fn integer_arithmetic_matches_an_independent_model_at_every_boundary() {
             expected.extend([a.wrapping_add(b), a.wrapping_sub(b), a.wrapping_mul(b)]);
             expected.extend([a & b, a | b, a ^ b, !a, a.wrapping_neg()]);
             expected.extend([a << count, a >> count]);
-            if b != 0 {
-                expected.extend([a / b, a % b]);
-            }
+            expected.extend(a.checked_div(b));
+            expected.extend(a.checked_rem(b));
             let bit = |holds: bool, at: u32| u64::from(holds) << at;
             expected.push(
                 bit(a == b, 0)
@@ -197,14 +296,16 @@ fn integer_arithmetic_matches_an_independent_model_at_every_boundary() {
             ]);
         }
     }
-    let (stdout, status) = build_and_run(&program(&["io.oc", "arithmetic.oc"]));
-    assert_eq!(status, Some(0));
-    assert_eq!(stdout, hex_lines(expected));
+    expect_run(&["io.oc", "arithmetic.oc"], &hex_lines(expected), 0);
 }
 
 #[test]
 fn branches_loops_recursion_and_indirect_calls_match_an_independent_model() {
-    let is_prime = |n: u64| (2..n).take_while(|d| d * d <= n).all(|d| n % d != 0);
+    let is_prime = |n: u64| {
+        (2..n)
+            .take_while(|d| d * d <= n)
+            .all(|d| !n.is_multiple_of(d))
+    };
     let prime_sum = (2..1000).filter(|n| is_prime(*n)).sum();
     let collatz = std::iter::successors(Some(27u64), |n| {
         (*n != 1).then(|| if n % 2 == 0 { n / 2 } else { 3 * n + 1 })
@@ -228,9 +329,7 @@ fn branches_loops_recursion_and_indirect_calls_match_an_independent_model() {
         4,
         3,
     ];
-    let (stdout, status) = build_and_run(&program(&["io.oc", "control.oc"]));
-    assert_eq!(status, Some(7), "the exit status is the program's own");
-    assert_eq!(stdout, hex_lines(expected));
+    expect_run(&["io.oc", "control.oc"], &hex_lines(expected), 7);
 }
 
 #[test]
@@ -243,15 +342,27 @@ fn static_data_and_over_aligned_frames_keep_their_values() {
     expected.extend([1, 2, 3, 40000, 50000, 65535]);
     expected.extend([129, WIDE, -2i64 as u64, 0xdead_beef]);
     expected.push(WIDE.wrapping_add(0x100_0000_01b3));
-    expected.extend([0, 7]);
+    expected.extend([0, 7, 0, 6]);
     expected.extend([42, 43]);
     expected.extend([0, 0, 77]);
     // @align(64) and @align(4096) locals live in a realigned frame.
     expected.extend([0, 21, 21]);
     expected.extend([0, 200, !5]);
-    let (stdout, status) = build_and_run(&program(&["io.oc", "data.oc"]));
-    assert_eq!(status, Some(0));
-    assert_eq!(stdout, hex_lines(expected));
+    expect_run(&["io.oc", "data.oc"], &hex_lines(expected), 0);
+}
+
+#[test]
+fn atomics_match_an_independent_model_and_spare_their_neighbours() {
+    let mut expected = Vec::new();
+    for bits in [8, 16, 32, 64] {
+        let start = u64::MAX >> (64 - bits) ^ 5;
+        let sum = start.wrapping_add(10) & (u64::MAX >> (64 - bits));
+        // Each operation returns the value it found.
+        expected.extend([start, sum, 77, 77, 5]);
+    }
+    expected.extend([1, 200, 3, 4]);
+    expected.extend([200, 7, 9, 200, 200, 5]);
+    expect_run(&["io.oc", "atomics.oc"], &hex_lines(expected), 0);
 }
 
 /// The shared conformance corpus, whose C oracle prints the same digest line.
@@ -305,64 +416,178 @@ fn conformance_corpus_runs_without_a_c_object() {
         .zip([1, 2, 4, 8, 1, 2, 4, 8, 8, 8])
         .map(|(weight, size)| weight * size)
         .sum::<u64>();
-    let mut sources = program(&["io.oc", "conformance_main.oc"]);
-    let shared = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    sources.push(shared.join("ocore_native_equivalence.oc"));
-    sources.push(shared.join("ocore_native_wrapper_client.oc"));
-    let (stdout, status) = build_and_run(&sources);
-    assert_eq!(status, Some(0), "{stdout}");
-    assert_eq!(
-        stdout,
-        format!("OCORE-NATIVE-EQUIVALENCE digest={digest:016x} cases=12288\n")
-            + &hex_lines([stack, layout])
-    );
+    let sources = [
+        "io.oc",
+        "conformance_main.oc",
+        "../ocore_native_equivalence.oc",
+        "../ocore_native_wrapper_client.oc",
+    ];
+    let expected = format!("OCORE-NATIVE-EQUIVALENCE digest={digest:016x} cases=12288\n");
+    expect_run(&sources, &(expected + &hex_lines([stack, layout])), 0);
+}
+
+#[test]
+fn the_entry_signature_decides_what_start_receives_and_returns() {
+    let module = |start: &str| format!("module m;\n@no_mangle\npub unsafe fn _start{start}\n");
+    for (start, status) in [
+        // The first word of the initial stack is argc.
+        ("(stack: *const u64) -> u64 { return stack[0]; }", 3),
+        ("() -> i32 { return 41; }", 41),
+        ("() -> void { }", 0),
+    ] {
+        run_inline(&module(start), &["one", "two"], |platform, run| {
+            assert_eq!(
+                run.status.code(),
+                Some(status),
+                "{} {start}",
+                platform.target
+            );
+        });
+    }
+    for start in [
+        "(count: u64) -> never { loop {} }",
+        "(stack: *const u64, count: u64) -> never { loop {} }",
+        "() -> bool { return true; }",
+    ] {
+        for platform in &PLATFORMS {
+            let error = refusal(platform, &module(start));
+            assert!(error.contains("`_start`"), "{start}: {error}");
+        }
+    }
+}
+
+/// The kernel leaves the stack 16-byte aligned, and a function of each ABI has
+/// to find it the way a call would have left it.
+#[test]
+fn an_aligned_local_of_start_is_aligned() {
+    let source = "module m;\n@align(16) struct Pair { a: u64, b: u64 }\n@no_mangle\n\
+         pub unsafe fn _start() -> u64 {\n    let mut pair: Pair = Pair { a: 1, b: 2 };\n\
+         pair.a = pair.b;\n    return ((&pair) as u64) & 15;\n}\n";
+    run_inline(source, &[], |platform, run| {
+        assert_eq!(run.status.code(), Some(0), "{}", platform.target);
+    });
+}
+
+#[test]
+fn a_naked_start_receives_the_process_as_the_kernel_leaves_it() {
+    let module =
+        |start: &str| format!("module m;\n@naked @no_mangle\npub unsafe fn _start{start}\n");
+    for platform in &PLATFORMS {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("input.oc");
+        let start = format!("() -> void {{ {} }}", platform.naked_start);
+        fs::write(&input, module(&start)).unwrap();
+        if let Some(run) = build_and_run(platform, &[input], &["one", "two"]) {
+            assert_eq!(run.status.code(), Some(3), "{}", platform.target);
+        }
+        // Without a compiled frame there is nothing to pass an argument to.
+        let start = "(stack: *const u64) -> void { asm!(\"nop\"); }";
+        let error = refusal(platform, &module(start));
+        assert!(error.contains("@naked `_start`"), "{error}");
+    }
+}
+
+#[test]
+fn a_failed_bounds_check_stops_the_process() {
+    let source = "module m;\nstatic TABLE: [u64; 4] = [1, 2, 3, 4];\n@no_mangle\n\
+         pub unsafe fn _start(stack: *const u64) -> u64 { return TABLE[stack[0] as usize]; }\n";
+    run_inline(source, &["1", "2"], |platform, run| {
+        assert_eq!(run.status.code(), Some(4), "{}", platform.target);
+    });
+    run_inline(source, &["1", "2", "3"], |platform, run| {
+        assert_eq!(
+            run.status.signal(),
+            Some(platform.trap),
+            "{}",
+            platform.target
+        );
+    });
+}
+
+/// What `_start` cannot reach is not stored, and may use operations or symbols
+/// that an executable could not have.
+#[test]
+fn only_the_dependency_closure_is_emitted() {
+    let source = "module m;\nextern \"C\" fn elsewhere() -> u64;\n\
+         static UNUSED: [u8; 8] = b\"-UNUSED-\";\n@used static RETAINED: [u8; 10] = b\"-RETAINED-\";\n\
+         static mut SPACE: [u64; 131072] = [0; 131072];\n\
+         unsafe fn unused() -> u64 { halt(); return elsewhere() + UNUSED[0] as u64; }\n\
+         @no_mangle\npub unsafe fn _start() -> u64 {\n    SPACE[131071] = 9;\n\
+         return SPACE[0] + SPACE[131071];\n}\n";
+    run_inline(source, &[], |platform, run| {
+        assert_eq!(run.status.code(), Some(9), "{}", platform.target);
+    });
+    let directory = tempfile::tempdir().unwrap();
+    let (input, output) = (directory.path().join("in.oc"), directory.path().join("out"));
+    fs::write(&input, source).unwrap();
+    for platform in &PLATFORMS {
+        let compiled = compile(platform, std::slice::from_ref(&input), &output, &[]);
+        assert!(compiled.status.success(), "{compiled:?}");
+        let image = fs::read(&output).unwrap();
+        let holds = |text: &[u8]| image.windows(text.len()).any(|bytes| bytes == text);
+        assert!(
+            holds(b"-RETAINED-") && !holds(b"-UNUSED-"),
+            "{}",
+            platform.target
+        );
+        // A megabyte of zeros is mapped, not stored.
+        assert!(image.len() < 4096, "{}: {}", platform.target, image.len());
+    }
 }
 
 #[test]
 fn serialized_mir_compiles_to_the_same_executable_as_its_source() {
-    let directory = tempfile::tempdir().unwrap();
-    let document = directory.path().join("program.mir.json");
-    let written = Command::new(env!("CARGO_BIN_EXE_ocorec"))
-        .args(program(&["io.oc", "data.oc"]))
-        .args(["--target", TARGET, "--emit", "mir-file", "-o"])
-        .arg(&document)
-        .output()
-        .unwrap();
-    assert!(written.status.success(), "{written:?}");
-    let (from_mir, from_source) = (
-        directory.path().join("from-mir"),
-        directory.path().join("from-source"),
-    );
-    let compiled = compile(&[document], &from_mir, &["--input-kind", "ocore-mir"]);
-    assert!(compiled.status.success(), "{compiled:?}");
-    let compiled = compile(&program(&["io.oc", "data.oc"]), &from_source, &[]);
-    assert!(compiled.status.success(), "{compiled:?}");
-    assert_eq!(fs::read(from_mir).unwrap(), fs::read(from_source).unwrap());
+    for platform in &PLATFORMS {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        let sources = program(platform, &["io.oc", "data.oc"]);
+        let written = Command::new(env!("CARGO_BIN_EXE_ocorec"))
+            .args(&sources)
+            .args(["--target", platform.target, "--emit", "mir-file", "-o"])
+            .arg(path("program.mir.json"))
+            .output()
+            .unwrap();
+        assert!(written.status.success(), "{written:?}");
+        let extra = ["--input-kind", "ocore-mir"];
+        let document = [path("program.mir.json")];
+        let compiled = compile(platform, &document, &path("from-mir"), &extra);
+        assert!(compiled.status.success(), "{compiled:?}");
+        let compiled = compile(platform, &sources, &path("from-source"), &[]);
+        assert!(compiled.status.success(), "{compiled:?}");
+        let (from_mir, from_source) = (fs::read(path("from-mir")), fs::read(path("from-source")));
+        assert_eq!(
+            from_mir.unwrap(),
+            from_source.unwrap(),
+            "{}",
+            platform.target
+        );
+    }
 }
 
 #[test]
 fn repeated_compilation_in_other_directories_is_byte_identical() {
-    let images: Vec<Vec<u8>> = (0..3)
-        .map(|_| {
+    for platform in &PLATFORMS {
+        let images = [(); 3].map(|()| {
             let directory = tempfile::tempdir().unwrap();
             let output = directory.path().join("program");
-            let compiled = compile(&program(&["io.oc", "data.oc"]), &output, &[]);
+            let sources = program(platform, &["io.oc", "data.oc"]);
+            let compiled = compile(platform, &sources, &output, &[]);
             assert!(compiled.status.success(), "{compiled:?}");
             fs::read(output).unwrap()
-        })
-        .collect();
-    assert!(images.windows(2).all(|pair| pair[0] == pair[1]));
+        });
+        assert!(images.windows(2).all(|pair| pair[0] == pair[1]));
+    }
 }
 
 /// Compile inline source that must be refused; the destination, which already
 /// holds unrelated bytes, must survive untouched.
-fn refusal(source: &str) -> String {
+fn refusal(platform: &Platform, source: &str) -> String {
     let directory = tempfile::tempdir().unwrap();
     let input = directory.path().join("input.oc");
     let output = directory.path().join("existing");
     fs::write(&input, source).unwrap();
     fs::write(&output, "previous artifact").unwrap();
-    let compiled = compile(&[input], &output, &[]);
+    let compiled = compile(platform, &[input], &output, &[]);
     assert_eq!(compiled.status.code(), Some(1), "{compiled:?}");
     assert_eq!(fs::read(&output).unwrap(), b"previous artifact");
     String::from_utf8(compiled.stderr).unwrap()
@@ -370,26 +595,51 @@ fn refusal(source: &str) -> String {
 
 #[test]
 fn unsupported_operations_are_refused_by_name() {
-    let halt =
-        refusal("module m;\n@no_mangle\npub unsafe fn _start() -> never { halt(); loop {} }\n");
-    assert!(halt.contains("privileged instruction 'hlt'"), "{halt}");
-    let assembly = refusal(
-        "module m;\n@no_mangle\npub unsafe fn _start() -> never { asm!(\"nop\"); loop {} }\n",
-    );
-    assert!(assembly.contains("inline asm!"), "{assembly}");
+    let start = |body: &str| {
+        format!("module m;\n@no_mangle\npub unsafe fn _start() -> never {{ {body} loop {{}} }}\n")
+    };
+    for platform in &PLATFORMS {
+        let error = refusal(platform, &start("halt();"));
+        assert!(error.contains(platform.halt), "{error}");
+        // Inline assembly goes through the same encoder as everything else.
+        let error = refusal(platform, &start("asm!(\"frobnicate\");"));
+        assert!(error.contains("frobnicate"), "{error}");
+        let error = refusal(platform, &start("asm!(\".pushsection .data\");"));
+        assert!(error.contains(".pushsection"), "{error}");
+        let error = refusal(
+            platform,
+            &format!(
+                "{}@link_section(\".init_array\") @used static HOOK: u64 = 1;\n",
+                start("")
+            ),
+        );
+        assert!(error.contains(".init_array"), "{error}");
+    }
 }
 
 #[test]
 fn unresolved_symbols_and_a_missing_entry_are_refused_by_name() {
-    let missing = refusal(
-        "module m;\nextern \"C\" fn elsewhere() -> u64;\n@no_mangle\npub unsafe fn _start() -> never { syscall1(60, elsewhere()); loop {} }\n",
+    for platform in &PLATFORMS {
+        let missing = refusal(
+            platform,
+            "module m;\nextern \"C\" fn elsewhere() -> u64;\n@no_mangle\npub unsafe fn _start() -> u64 { return elsewhere(); }\n",
+        );
+        assert!(
+            missing.contains("unresolved symbol 'elsewhere'"),
+            "{missing}"
+        );
+        let entry = refusal(
+            platform,
+            "module m;\npub fn helper() -> u64 { return 1; }\n",
+        );
+        assert!(entry.contains("`_start`"), "{entry}");
+    }
+    // `call rax` would be read as a call through the register.
+    let clash = refusal(
+        &PLATFORMS[0],
+        "module m;\n@no_mangle\npub fn rax() -> u64 { return 5; }\n@no_mangle\npub unsafe fn _start() -> u64 { return rax(); }\n",
     );
-    assert!(
-        missing.contains("unresolved symbol 'elsewhere'"),
-        "{missing}"
-    );
-    let entry = refusal("module m;\npub fn helper() -> u64 { return 1; }\n");
-    assert!(entry.contains("_start"), "{entry}");
+    assert!(clash.contains("symbol rax is also a register"), "{clash}");
 }
 
 #[test]
@@ -401,9 +651,12 @@ fn an_output_that_is_the_input_is_refused_through_every_alias() {
     let (soft, hard) = (directory.path().join("soft"), directory.path().join("hard"));
     symlink(&input, &soft).unwrap();
     fs::hard_link(&input, &hard).unwrap();
-    for output in [&input, &soft, &hard] {
-        let compiled = compile(&[fixture(PLATFORM), input.clone()], output, &[]);
-        assert!(!compiled.status.success(), "{compiled:?}");
-        assert_eq!(fs::read(&input).unwrap(), source);
+    for platform in &PLATFORMS {
+        for output in [&input, &soft, &hard] {
+            let sources = [fixture(platform.numbers), input.clone()];
+            let compiled = compile(platform, &sources, output, &[]);
+            assert!(!compiled.status.success(), "{compiled:?}");
+            assert_eq!(fs::read(&input).unwrap(), source);
+        }
     }
 }

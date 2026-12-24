@@ -1,0 +1,59 @@
+module atomics;
+use io::hex;
+
+// Every atomic operation at every width, on a value whose neighbours must
+// survive: RISC-V builds the narrow operations from a whole word.
+static mut BYTES: [u8; 4] = [1, 250, 3, 4];
+static mut HALVES: [u16; 2] = [65530, 7];
+static mut WORDS: [u32; 2] = [9, 4294967290];
+static mut WIDE: [u64; 2] = [18446744073709551610, 5];
+
+unsafe fn bytes(target: *mut u8) -> void {
+    hex(atomic_fetch_add(target, 10, relaxed) as u64);
+    hex(atomic_exchange(target, 77, acq_rel) as u64);
+    hex(atomic_compare_exchange(target, 78, 5, seq_cst, relaxed) as u64);
+    hex(atomic_compare_exchange(target, 77, 5, seq_cst, acquire) as u64);
+    hex(atomic_load(target, acquire) as u64);
+    atomic_store(target, 200, release);
+}
+
+unsafe fn halves(target: *mut u16) -> void {
+    hex(atomic_fetch_add(target, 10, acquire) as u64);
+    hex(atomic_exchange(target, 77, release) as u64);
+    hex(atomic_compare_exchange(target, 78, 5, relaxed, relaxed) as u64);
+    hex(atomic_compare_exchange(target, 77, 5, acq_rel, acquire) as u64);
+    hex(atomic_load(target, seq_cst) as u64);
+    atomic_store(target, 200, seq_cst);
+}
+
+unsafe fn words(target: *mut u32) -> void {
+    hex(atomic_fetch_add(target, 10, seq_cst) as u64);
+    hex(atomic_exchange(target, 77, relaxed) as u64);
+    hex(atomic_compare_exchange(target, 78, 5, acquire, acquire) as u64);
+    hex(atomic_compare_exchange(target, 77, 5, release, relaxed) as u64);
+    hex(atomic_load(target, relaxed) as u64);
+    atomic_store(target, 200, relaxed);
+}
+
+unsafe fn wide(target: *mut u64) -> void {
+    hex(atomic_fetch_add(target, 10, acq_rel));
+    hex(atomic_exchange(target, 77, seq_cst));
+    hex(atomic_compare_exchange(target, 78, 5, seq_cst, seq_cst));
+    hex(atomic_compare_exchange(target, 77, 5, seq_cst, seq_cst));
+    hex(atomic_load(target, acquire));
+    atomic_store(target, 200, release);
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    bytes(&mut BYTES[1]);
+    halves(&mut HALVES[0]);
+    words(&mut WORDS[1]);
+    wide(&mut WIDE[0]);
+    let mut i: usize = 0;
+    while i < 4 { hex(BYTES[i] as u64); i += 1; }
+    i = 0; while i < 2 { hex(HALVES[i] as u64); i += 1; }
+    i = 0; while i < 2 { hex(WORDS[i] as u64); i += 1; }
+    i = 0; while i < 2 { hex(WIDE[i]); i += 1; }
+    io::exit(0);
+}

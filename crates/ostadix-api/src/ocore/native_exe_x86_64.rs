@@ -11,7 +11,7 @@
 //! displacements. Instructions choose an opcode and operands and append their
 //! immediate afterwards.
 
-use super::native_exe::{Fixup, FixupKind};
+use super::native_exe::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reg {
@@ -82,35 +82,6 @@ pub enum Op {
     Imm(i128),
     Sym(String),
     Mem(Mem),
-}
-
-/// A decimal or 0x-hexadecimal literal in `i64::MIN..=u64::MAX`.
-fn parse_int(text: &str) -> Option<i128> {
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, text),
-    };
-    let magnitude = match digits.strip_prefix("0x") {
-        Some(hex) => u64::from_str_radix(hex, 16),
-        None => digits.parse::<u64>(),
-    };
-    let magnitude = i128::from(magnitude.ok()?);
-    let value = if negative { -magnitude } else { magnitude };
-    (value >= i128::from(i64::MIN)).then_some(value)
-}
-
-/// The 64-bit pattern of a literal in `i64::MIN..=u64::MAX`.
-pub fn parse_i64(text: &str) -> Option<i64> {
-    parse_int(text).map(|value| value as i64)
-}
-
-pub fn is_symbol(text: &str) -> bool {
-    let mut chars = text.chars();
-    match chars.next() {
-        Some(c) if c.is_ascii_alphabetic() || c == '_' || c == '.' || c == '$' => {}
-        _ => return false,
-    }
-    chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '$')
 }
 
 /// Split `a+b-c` into signed terms.
@@ -228,13 +199,6 @@ fn parse_operand(text: &str) -> Result<Op, String> {
         return Ok(Op::Sym(s.to_string()));
     }
     Err(format!("unsupported operand: {text}"))
-}
-
-fn split_mnemonic(text: &str) -> (&str, &str) {
-    match text.find(char::is_whitespace) {
-        Some(i) => (&text[..i], text[i..].trim_start()),
-        None => (text, ""),
-    }
 }
 
 fn parse_ops(rest: &str) -> Result<Vec<Op>, String> {
@@ -443,10 +407,15 @@ impl Enc<'_> {
         self.buf.extend_from_slice(&value.to_le_bytes()[..width]);
     }
 
-    /// A 32-bit field resolved at link time.
+    /// A field resolved at link time.
     fn fixup(&mut self, kind: FixupKind) {
         let at = self.buf.len();
-        self.buf.extend_from_slice(&[0; 4]);
+        let width = if matches!(kind, FixupKind::Rel8(_)) {
+            1
+        } else {
+            4
+        };
+        self.buf.resize(at + width, 0);
         self.fixups.push(Fixup { at, kind });
     }
 }
@@ -544,7 +513,13 @@ fn enc_binop(enc: &mut Enc, mnemonic: &str, digit: u8, ops: &[Op]) -> Result<(),
             } else {
                 (0x81, size.min(4))
             };
-            enc.op(size, &[opcode], Field::Digit(digit), rm, width.into())?;
+            match target {
+                // al, ax, eax and rax also have a form without ModRM.
+                Op::Reg(a) if a.code == 0 && opcode != 0x83 => {
+                    enc.short(size, digit << 3 | 4 | (opcode & 1), *a)?;
+                }
+                _ => enc.op(size, &[opcode], Field::Digit(digit), rm, width.into())?,
+            }
             enc.imm(value, width.into());
             Ok(())
         }
@@ -708,28 +683,40 @@ fn enc_push_pop(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String>
     }
 }
 
-/// A call or jump: `opcode rel32` to a symbol, else through a 64-bit operand.
-fn enc_branch(
-    enc: &mut Enc,
-    mnemonic: &str,
-    opcode: u8,
-    digit: u8,
-    ops: &[Op],
-) -> Result<(), String> {
-    if let [Op::Sym(symbol)] = ops {
-        enc.buf.push(opcode);
-        enc.fixup(FixupKind::Rel32(symbol.clone()));
-        return Ok(());
+/// A branch to a symbol: `far` with a 32-bit distance or `near` with an 8-bit
+/// one.
+fn enc_relative(enc: &mut Enc, long: bool, near: u8, far: &[u8], symbol: &str) {
+    if long {
+        enc.buf.extend_from_slice(far);
+        enc.fixup(FixupKind::Rel32(symbol.to_string()));
+    } else {
+        enc.buf.push(near);
+        enc.fixup(FixupKind::Rel8(symbol.to_string()));
     }
-    enc_wide(enc, mnemonic, 0xFF, digit, ops)
 }
 
-fn enc_jcc(enc: &mut Enc, cc: u8, ops: &[Op]) -> Result<(), String> {
+fn enc_call(enc: &mut Enc, ops: &[Op]) -> Result<(), String> {
+    let [Op::Sym(symbol)] = ops else {
+        return enc_wide(enc, "call", 0xFF, 2, ops);
+    };
+    enc.buf.push(0xE8);
+    enc.fixup(FixupKind::Rel32(symbol.clone()));
+    Ok(())
+}
+
+fn enc_jmp(enc: &mut Enc, long: bool, ops: &[Op]) -> Result<(), String> {
+    let [Op::Sym(symbol)] = ops else {
+        return enc_wide(enc, "jmp", 0xFF, 4, ops);
+    };
+    enc_relative(enc, long, 0xEB, &[0xE9], symbol);
+    Ok(())
+}
+
+fn enc_jcc(enc: &mut Enc, long: bool, cc: u8, ops: &[Op]) -> Result<(), String> {
     let [Op::Sym(symbol)] = ops else {
         return Err("a conditional jump requires a label operand".to_string());
     };
-    enc.buf.extend_from_slice(&[0x0F, 0x80 + cc]);
-    enc.fixup(FixupKind::Rel32(symbol.clone()));
+    enc_relative(enc, long, 0x70 + cc, &[0x0F, 0x80 + cc], symbol);
     Ok(())
 }
 
@@ -763,10 +750,11 @@ fn fixed(mnemonic: &str) -> Option<&'static [u8]> {
 }
 
 /// Encode one assembly line (already trimmed, no label) into buf, recording
-/// fixups with absolute offsets into buf. Any instruction outside the
-/// supported subset is an explicit error.
+/// fixups with absolute offsets into buf. `long` asks a jump for its 32-bit
+/// form. Any instruction outside the supported subset is an explicit error.
 pub fn encode_instruction(
     text: &str,
+    long: bool,
     buf: &mut Vec<u8>,
     fixups: &mut Vec<Fixup>,
 ) -> Result<(), String> {
@@ -841,8 +829,8 @@ pub fn encode_instruction(
         "sar" => enc_shift(enc, mnemonic, 7, &ops),
         "movzx" | "movsx" | "movsxd" => enc_extend(enc, mnemonic, &ops),
         "push" | "pop" => enc_push_pop(enc, mnemonic, &ops),
-        "call" => enc_branch(enc, mnemonic, 0xE8, 2, &ops),
-        "jmp" => enc_branch(enc, mnemonic, 0xE9, 4, &ops),
+        "call" => enc_call(enc, &ops),
+        "jmp" => enc_jmp(enc, long, &ops),
         "xchg" => enc_rm_reg(enc, mnemonic, &[0x87], &ops),
         "xadd" => enc_rm_reg(enc, mnemonic, &[0x0F, 0xC1], &ops),
         "cmpxchg" => enc_rm_reg(enc, mnemonic, &[0x0F, 0xB1], &ops),
@@ -855,7 +843,7 @@ pub fn encode_instruction(
             if let Some(cc) = mnemonic.strip_prefix("set").and_then(cc_code) {
                 enc_setcc(enc, cc, &ops)
             } else if let Some(cc) = mnemonic.strip_prefix('j').and_then(cc_code) {
-                enc_jcc(enc, cc, &ops)
+                enc_jcc(enc, long, cc, &ops)
             } else {
                 Err(format!(
                     "unsupported instruction for native exe emission: {mnemonic}"
@@ -872,7 +860,7 @@ mod tests {
     fn enc(text: &str) -> (Vec<u8>, Vec<Fixup>) {
         let mut buf = Vec::new();
         let mut fixups = Vec::new();
-        encode_instruction(text, &mut buf, &mut fixups).unwrap();
+        encode_instruction(text, true, &mut buf, &mut fixups).unwrap();
         (buf, fixups)
     }
 
@@ -976,6 +964,17 @@ mod tests {
         assert!(matches!(&fixups[0].kind, FixupKind::Rel32(_)));
     }
 
+    #[test]
+    fn a_nearby_jump_takes_two_bytes() {
+        for (text, expected) in [("jmp .L", [0xEB, 0]), ("jne .L", [0x75, 0])] {
+            let (mut buf, mut fixups) = (Vec::new(), Vec::new());
+            encode_instruction(text, false, &mut buf, &mut fixups).unwrap();
+            assert_eq!(buf, expected, "{text}");
+            assert_eq!(fixups[0].at, 1);
+            assert_eq!(fixups[0].kind, FixupKind::Rel8(".L".to_string()));
+        }
+    }
+
     /// Expected bytes come from GNU as 2.42, not from this encoder.
     #[test]
     fn matches_gnu_as_on_forms_that_need_care() {
@@ -1006,6 +1005,9 @@ mod tests {
             ("cmp eax, 4294967295", "83f8ff"),
             ("and rsp, -4096", "4881e400f0ffff"),
             ("sub rsp, 2147483647", "4881ecffffff7f"),
+            ("add rax, 128", "480580000000"),
+            ("and al, 1", "2401"),
+            ("add r8, 128", "4981c080000000"),
             // Atomic intrinsics at every width.
             ("lock xadd byte ptr [r11], al", "f0410fc003"),
             ("lock xadd word ptr [r11], ax", "66f0410fc103"),
@@ -1056,7 +1058,7 @@ mod tests {
             "lea rax, [rip+SYM+8]",
             "mov dword ptr [rip+SYM], 5",
         ] {
-            let result = encode_instruction(text, &mut Vec::new(), &mut Vec::new());
+            let result = encode_instruction(text, true, &mut Vec::new(), &mut Vec::new());
             assert!(result.is_err(), "accepted: {text}");
         }
     }
@@ -1077,7 +1079,7 @@ mod tests {
             let mut buf = Vec::new();
             let mut fixups = Vec::new();
             assert!(
-                encode_instruction(bad, &mut buf, &mut fixups).is_err(),
+                encode_instruction(bad, true, &mut buf, &mut fixups).is_err(),
                 "expected rejection: {}",
                 bad
             );

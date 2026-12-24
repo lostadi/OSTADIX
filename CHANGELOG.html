@@ -202,6 +202,15 @@ retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p><code>ocorec --emit exe</code> writes a standalone Linux executable from <code>.oc</code> sources
+or a serialized MIR document, for x86-64, AArch64 or RV64, on any host. The
+compiler encodes the instructions and writes the ELF file itself. It starts
+no assembler or linker, and the result needs no libc. The signature of
+<code>_start</code> decides what the process receives and how it exits, and only the
+functions and statics that <code>_start</code> reaches are emitted. What cannot be
+encoded is refused by name; see
+<a href="docs/OCORE.md#standalone-linux-executables">standalone Linux executables</a>.</p>
+</li>
 <li><p><code>scripts/ostadix_rebuild.O</code> pulls the latest commit on the machine that
 hosts the MCP and rebuilds only what changed. It runs
 <code>scripts/ostadix_rebuild.py</code> as the user unit <code>ostadix-rebuild.service</code>, so
