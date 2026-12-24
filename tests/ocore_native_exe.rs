@@ -805,6 +805,28 @@ fn a_failed_compilation_leaves_every_file_as_it_was() {
     }
 }
 
+/// A limit of zero bytes per file stands for a full disk.
+#[test]
+fn a_failed_write_leaves_nothing_behind() {
+    let source = "module m;\n@no_mangle\npub unsafe fn _start() -> u64 { return 7; }\n";
+    let directory = tempfile::tempdir().unwrap();
+    let path = |name: &str| directory.path().join(name);
+    fs::write(path("input.oc"), source).unwrap();
+    fs::write(path("program"), "previous").unwrap();
+    let limited = "trap '' XFSZ; ulimit -f 0; exec \"$0\" \"$@\"";
+    let compiled = Command::new("sh")
+        .args(["-c", limited, env!("CARGO_BIN_EXE_ocorec")])
+        .arg(path("input.oc"))
+        .args(["--emit", "exe", "-o"])
+        .arg(path("program"))
+        .output()
+        .unwrap();
+    let error = String::from_utf8(compiled.stderr).unwrap();
+    assert!(error.contains("failed to write"), "{error}");
+    assert_eq!(fs::read(path("program")).unwrap(), b"previous");
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+}
+
 /// As a shell would redirect into it. A name like /dev/stdout must stay one.
 #[test]
 fn an_output_link_is_followed_and_stays_a_link() {
