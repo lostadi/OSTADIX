@@ -71,6 +71,31 @@ struct Section {
     items: Vec<Item>,
 }
 
+impl Section {
+    /// Append an item. An array has one directive per element, so data joins
+    /// the data before it, and a long run of zeros stays a count.
+    fn push(&mut self, item: Item) {
+        match (self.items.last_mut(), item) {
+            (Some(Item::Zero(count)), Item::Zero(more)) => *count = count.saturating_add(more),
+            (Some(Item::Data { bytes, .. }), Item::Zero(few @ 0..=16)) => {
+                bytes.resize(bytes.len() + few, 0);
+            }
+            (
+                Some(Item::Data { bytes, references }),
+                Item::Data {
+                    bytes: more,
+                    references: named,
+                },
+            ) => {
+                let base = bytes.len();
+                bytes.extend(more);
+                references.extend(named.into_iter().map(|(at, name)| (base + at, name)));
+            }
+            (_, item) => self.items.push(item),
+        }
+    }
+}
+
 /// Emit a standalone static ELF executable for `hir` from its codegen
 /// assembly, which has one section per function and static.
 pub fn emit_executable(
@@ -122,7 +147,8 @@ fn executable(target: Target, hir: &HirProgram, assembly: &str) -> Result<Vec<u8
     } else {
         ENTRY_STUB
     };
-    let sections = parse_assembly(target, &format!("{assembly}{stub}"))?;
+    let mut sections = parse_assembly(target, assembly)?;
+    sections.extend(parse_assembly(target, &stub)?);
     link(target, &sections, entry, &retained)
 }
 
@@ -319,7 +345,11 @@ fn parse_data(width: usize, values: &str) -> Result<Item, String> {
             return Err(format!("invalid {width}-byte value: {text}"));
         }
     }
-    Ok(Item::Data { bytes, references })
+    Ok(if references.is_empty() && bytes.iter().all(|b| *b == 0) {
+        Item::Zero(bytes.len())
+    } else {
+        Item::Data { bytes, references }
+    })
 }
 
 /// Split `name:` off the front of a line.
@@ -438,7 +468,7 @@ fn parse_assembly(target: Target, assembly: &str) -> Result<Vec<Section>, Diagno
                 section.name
             )));
         }
-        section.items.extend(items);
+        items.into_iter().for_each(|item| section.push(item));
     }
     Ok(sections)
 }
@@ -719,9 +749,12 @@ fn link(
         closure.insert(index, encoded);
     }
 
-    let (mut data, text): (Vec<usize>, Vec<usize>) = closure
+    let (mut data, mut text): (Vec<usize>, Vec<usize>) = closure
         .keys()
         .partition(|index| sections[**index].access == Access::Writable);
+    // The entry comes first, then the rest of the code, then the constants.
+    let first = home[entry];
+    text.sort_by_key(|index| (*index != first, sections[*index].access != Access::Code));
     // Storage that starts as zero goes last, where it needs no file bytes.
     data.sort_by_key(|index| closure[index].is_zero());
     let zeros = data.partition_point(|index| !closure[index].is_zero());
@@ -1021,9 +1054,26 @@ mod tests {
         ] {
             let kept = format!(".section .rodata.keep,\"a\"\nkeep:\n{directives}\n");
             let image = image(target, &format!("{kept}.text\n_start: ret\n")).unwrap();
-            let data = &image[elf::header_size(1)..][..expected.len() / 2];
+            // The constants follow the code, wherever the source has them.
+            let data = &image[image.len() - expected.len() / 2..];
             assert_eq!(hex::encode(data), expected, "{target:?} {directives}");
         }
+    }
+
+    /// Code generation writes an array one element per line.
+    #[test]
+    fn the_elements_of_an_array_become_one_item() {
+        let zeros = ".byte 0\n".repeat(1000);
+        let pairs = ".byte 0\n.byte 1\n".repeat(1000);
+        let text = format!(".section .data.a,\"aw\"\na:\n{zeros}.byte 7\n{pairs}.quad a\n");
+        let sections = parse_assembly(X86, &text).unwrap();
+        let [Item::Label(_), Item::Zero(1000), Item::Data { bytes, references }] =
+            &sections[0].items[..]
+        else {
+            panic!("{} items", sections[0].items.len());
+        };
+        assert_eq!((bytes.len(), bytes[0], bytes[2]), (2009, 7, 1));
+        assert_eq!(references[..], [(2001, "a".to_string())]);
     }
 
     /// What no reachable code refers to is not stored, and does not have to be

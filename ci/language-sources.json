@@ -624,6 +624,7 @@
         "tests/fixtures/ocore_native_exe/control.oc",
         "tests/fixtures/ocore_native_exe/data.oc",
         "tests/fixtures/ocore_native_exe/hello.oc",
+        "tests/fixtures/ocore_native_exe/hello_minimal.oc",
         "tests/fixtures/ocore_native_exe/io.oc",
         "tests/fixtures/ocore_native_exe/linux_generic.oc",
         "tests/fixtures/ocore_native_exe/linux_x86_64.oc"

@@ -244,6 +244,29 @@ fn hello_world_writes_and_exits_through_raw_system_calls() {
     expect_run(&["hello.oc"], "Hello, Lee\n", 0);
 }
 
+/// The same bytes as the executable that was first written by hand, before the
+/// compiler could write one: two headers, 33 bytes of code and 11 of text.
+#[test]
+fn a_program_without_a_frame_is_only_its_headers_and_its_own_bytes() {
+    let directory = tempfile::tempdir().unwrap();
+    let output = directory.path().join("hello");
+    let result = compile(&PLATFORMS[0], &[fixture("hello_minimal.oc")], &output, &[]);
+    assert!(result.status.success(), "{result:?}");
+    let image = fs::read(&output).unwrap();
+    assert_standalone_elf(&image, PLATFORMS[0].machine);
+    let code = b"\xb8\x01\0\0\0\xbf\x01\0\0\0\x48\x8d\x35\x10\0\0\0\xba\x0b\0\0\0\x0f\x05\
+        \xb8\x3c\0\0\0\x31\xff\x0f\x05";
+    assert_eq!(image[120..], [&code[..], b"Hello, Lee\n"].concat());
+    assert_eq!((image.len(), u64_at(&image, 24)), (164, 0x40_0078));
+    if let Some(mut command) = PLATFORMS[0].start(&output) {
+        let ran = command.output().unwrap();
+        assert_eq!(
+            (&ran.stdout[..], ran.status.code()),
+            (&b"Hello, Lee\n"[..], Some(0))
+        );
+    }
+}
+
 #[test]
 fn integer_arithmetic_matches_an_independent_model_at_every_boundary() {
     const OPERANDS: [u64; 12] = [

@@ -1,0 +1,13 @@
+module hello_minimal;
+
+// Eight instructions and eleven bytes of text, entered by the kernel directly.
+// The executable has nothing else but its ELF and program headers.
+@no_mangle
+static MESSAGE: [u8; 11] = b"Hello, Lee\n";
+
+@no_mangle
+@naked
+@align(8)
+pub unsafe fn _start() -> void {
+    asm!("mov eax, 1\nmov edi, 1\nlea rsi, [rip+MESSAGE]\nmov edx, 11\nsyscall\nmov eax, 60\nxor edi, edi\nsyscall");
+}
