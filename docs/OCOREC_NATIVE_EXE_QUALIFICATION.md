@@ -1,4 +1,295 @@
-# `ocorec --emit exe`: independent qualification (x86-64), 2026-12-24
+# `ocorec --emit exe`: qualification
+
+`ocorec --emit exe` writes standalone Linux executables for x86-64, AArch64
+and RV64GC without an assembler, a linker, libc or a runtime. This record says
+how that was checked, what the checks found and what is missing.
+[The reference](OCORE.md#standalone-linux-executables) describes how to use it.
+
+There were two rounds, both on 2026-12-24. The first covered x86-64; its record
+is [kept below](#first-round-x86-64). This part is the second round. It covers
+commit `294118cd`, which added AArch64 and RV64GC, the emission of reachable
+sections only, an entry contract, atomics and inline assembly. Its evidence is
+in `evidence/ocorec-native-exe-three-isas-20261224/`.
+
+## Status
+
+| | x86-64 | AArch64 | RV64GC |
+|---|---|---|---|
+| Acceptance suites on such a CPU | Core i7-6800K, Linux 7.0 | Neoverse N2 (virtual machine), Linux 7.0 | Ky X1 in an Orange Pi RV2, Linux 6.6 |
+| Acceptance suites emulated | not needed | qemu-user 8.2.2 | qemu-user 8.2.2 |
+| Whole programs with the bytes of GNU as and ld | 379 (124.8 MB) | 309 (46.5 MB) | 304 (53.4 MB); 4 more differ in padding only |
+| Instruction lines that LLVM accepts | 44,381 encoded alike, 1,143 refused | 20,994 encoded alike, 11,265 refused | 8,919 encoded alike, 2,958 refused |
+
+**Qualified on all three:** programs whose reachable code consists of integer
+arithmetic, comparisons, branches, direct and indirect calls, bounds checks,
+atomics, static data and raw system calls, and inline assembly made of the same
+instructions.
+
+**Refused by name, not qualified:** floating-point, vector and privileged
+instructions, debug information, imported native modules, thread-local storage,
+dynamic linking, and everything else that the encoders do not know.
+
+A line counts as encoded alike if it has LLVM's bytes, or bytes that LLVM
+decodes to the same operation. The refused lines are errors, not guesses: forms
+that the code generators do not write, such as `csel` or `lock and`.
+
+This is not a claim about general-purpose programs. There is no allocator,
+thread or file abstraction behind these executables unless the program brings
+its own.
+
+## How it was checked
+
+No check uses the writer itself as the reference.
+
+| Check | Reference | Result |
+|---|---|---|
+| `tests/ocore_native_exe.rs`: sources to running programs | values the tests compute themselves | 22 of 22 pass on every CPU |
+| `tests/ocorec_native_exe_acceptance.py`: behaviour, ELF structure, refusals, output files | a model in Python, clang with ld.lld, an ELF reader of its own | no FAIL on any host; counts [below](#acceptance-runs) |
+| `tests/ocorec_native_exe_encoder_diff.py`: 155,951 instruction lines | llvm-mc and llvm-objdump 18.1.3 and 21.1.8 | no line accepted with another meaning |
+| `compare_with_gnu.py`: every O-core program in the repository, all sections, 224.7 MB | GNU as and ld 2.42 | no difference except padding |
+| 240,000 damaged instruction lines | GNU as 2.42 | 28,655 still accepted, each with GNU's meaning |
+| Process trace and a seccomp filter | strace; every `execve` after the compiler's own fails | the compiler starts nothing, and `--emit obj` fails under the filter |
+| The same sources on three hosts | compilers running on x86-64, AArch64 and RV64 | 57 files, all identical |
+| 59 deliberate defects in the writer | the test suites | 58 noticed; the other one changes no output |
+| Independent review | a separate agent with its own generators and models | [below](#independent-review) |
+| The complete CI of the repository, on `294118cd` | GitHub Actions run 51595220228 | every lane passed |
+
+### Acceptance runs
+
+The suites ran on a machine of each ISA, with the compiler built there. A
+program for another ISA runs under qemu-user where that is installed. Without
+it the check is UNMET, which is not a pass.
+
+| Host | `ocore_native_exe.rs` | Acceptance suite: PASS | FAIL | UNMET |
+|---|---|---:|---:|---:|
+| Core i7-6800K, x86-64; no emulators installed | 22 of 22 | 168 | 0 | 20 |
+| Neoverse N2, AArch64; qemu-user for the others | 22 of 22 | 206 | 0 | 0 |
+| Ky X1, RV64GC; qemu-user for the others | 22 of 22 | 206 | 0 | 0 |
+
+The same suites also pass on an x86-64 host with qemu-user 8.2.2 for the other
+two ISAs. `sha256sum */* | sort -k2 | sha256sum` over the bundle gives
+`a6a0c1aca924871d089f2b1a07dfecedf84d95cc8e70f22158a8dd067b30960a`
+on all of them.
+
+## Defects found in this round
+
+The AArch64 and RV64 encoders started from an earlier attempt that had never
+been committed. Checking them against GNU as found the first three.
+
+| Defect | Effect | Now |
+|---|---|---|
+| AArch64 `sub sp, sp, x16` was encoded as a write to the zero register. | silent miscompile of every large frame | fixed |
+| RV64 `li` of 0xfffff800 to 0xffffffff added to a register that it had not set. | silent miscompile | fixed |
+| `.word` was stored as two bytes on AArch64 and RV64. | silent miscompile of static data | fixed |
+| A mutable static in a read-only section compiled. | crash on the first write | refused |
+| 64 MiB of zeros took 6.1 GB of memory to compile. | failure on a small machine | 0.6 GB |
+
+The independent review found the others.
+
+## Independent review
+
+AGENTS.md asks for an independent review before a milestone is called
+qualified. A separate agent reviewed `829179ef`, the first complete state of
+this round, and then the fixes up to `4ad10d5d`. It wrote its own line
+grammars, program generators, models and linker comparison. Its report is
+[retained in full](../evidence/ocorec-native-exe-three-isas-20261224/review.md).
+
+**It found silent miscompiles, all brought in by accepting inline assembly.**
+The first round's version refused every `asm!` block. None of them could be
+reached from code that the compiler generates.
+
+| # | Finding | Resolution |
+|---|---|---|
+| 1 | `.globl name; add rax, 37` lost the instruction behind the separator, on all three ISAs. | Every directive is read to its end, or the program is refused. |
+| 2 | `.previous`, a note behind `.section name`, `.text 1`, and `.section .rodata` followed by `.text` moved the rest of a function into another section, from which it vanished. | Inline assembly holds instructions, labels and data, one on each line. Everything else is refused, also in functions that nothing reaches. |
+| 3 | `[rax - -8]` lost a sign, `jmp 011f` was read as a decimal label, and AArch64 accepted `x01` and `x+1`. | One spelling for each operand. The rest is refused. |
+| 4 | With `--keep-asm`, a failed compilation could overwrite the existing executable with assembly text, if `program.s` was a link to it. | Nothing is written before the executable is complete, and two names of one file are refused. |
+| 5 | Functions called `save_xmm0` on x86-64 and `x01` on AArch64 were refused. | Fixed. |
+| 6 | Items that share a `@link_section` are kept or dropped together, so that unreachable code in it can still stop a compilation. | Documented. |
+| 7 | Four inaccurate statements in the reference, and one in a message. | Corrected. |
+| 8 | A leftover temporary file or a 250-byte output name stopped a compilation. | Short temporary names, and a retry. |
+| 9 | Several deliberate changes to the code passed every test. | A test for each, and CI runs the LLVM comparison and the process trace. |
+| 10 | The fix for links let `program`, a link to a `program.s` that did not exist yet, take the place of the assembly. A link that led nowhere was replaced instead of followed. | Both names go through the check that object output uses, and only a file under its own name is replaced. |
+| 11 | In code that nothing reaches, a directive could stand behind `;`, a comment or a quoted label. | Refused there too. |
+
+**It confirmed**, with its own tools:
+
+- 868,793 valid and boundary instruction lines, and every line that the
+  encoders still accept out of 2,700,000 damaged ones, finding 3 aside;
+- 16,914 random multi-section images, equal to GNU as and ld;
+- 7,632 runs of 2,544 random O-core programs, equal to its own model;
+- the limits of branch and data references, the process contract with dirtied
+  registers, and pages of 4, 16 and 64 KiB under qemu-aarch64;
+- that `--emit asm` and `--emit obj` give the same output as on master, for 212
+  programs on three targets.
+
+It ran AArch64 and RV64 under emulation only. The commit it did not see,
+`294118cd`, resolves findings 10 and 11 and was checked with its reproductions.
+
+## Measurements
+
+Each property is measured on its own. A small file is not evidence of a fast
+program. Every program stands next to one that clang and ld.lld built from the
+same assembly, so that the two differ only in who encoded and linked them. The
+programs are the fixtures of the acceptance suite, and the raw values are in
+`measurements.jsonl` for each CPU in the evidence.
+
+**File size in bytes.**
+
+| Program | x86-64 | clang + ld.lld | AArch64 | clang + ld.lld | RV64 | clang + ld.lld |
+|---|---:|---:|---:|---:|---:|---:|
+| exit_code | 242 | 1,184 | 324 | 1,312 | 464 | 1,680 |
+| hello | 273 | 1,288 | 355 | 1,416 | 395 | 1,704 |
+| atomic_add | 365 | 1,248 | 500 | 1,392 | 536 | 1,680 |
+| static_data | 3,617 | 5,192 | 4,585 | 6,416 | 4,969 | 7,096 |
+| aligned_frame | 4,133 | 5,208 | 4,736 | 5,944 | 5,056 | 6,544 |
+| calls | 4,280 | 5,872 | 5,568 | 7,560 | 6,896 | 9,184 |
+| arith | 5,721 | 7,120 | 7,220 | 8,920 | 8,484 | 10,448 |
+| control | 6,681 | 8,040 | 8,068 | 9,696 | 8,628 | 10,664 |
+
+For scale, the C version of `hello` has 816,752, 639,736 and 561,336 bytes when
+linked statically on x86-64, AArch64 and RV64, and 15,952, 70,312 and 8,488
+when linked dynamically.
+
+`ocorec` stores 120 bytes of headers, or 176 with writable data. Everything
+else is code, constants, data or alignment. The reference has 344 to 456 bytes
+of headers and 448 to 640 bytes of section headers.
+
+The smallest case is `tests/fixtures/ocore_native_exe/hello_minimal.oc`, a
+`@naked` function for x86-64. Its executable is exactly the 164 bytes that were
+first assembled by hand: 120 of headers, 33 of instructions, 11 of text. The
+ordinary `hello` takes 273, because the code generator gives it a stack frame.
+
+**Code and data in bytes.** Code includes the entry code and alignment.
+
+| Program | Code: x86-64 | AArch64 | RV64 | RV64 compressed | Constants | Writable, stored / in memory |
+|---|---:|---:|---:|---:|---:|---:|
+| exit_code | 122 | 204 | 344 | 228 | 0 | none |
+| hello | 142 | 224 | 264 | 218 | 11 | none |
+| atomic_add | 245 | 380 | 416 | 356 | 0 | none |
+| static_data | 3,384 | 4,352 | 4,736 | 4,294 | 56 | 1 / 136 |
+| aligned_frame | 4,013 | 4,616 | 4,936 | 4,364 | 0 | none |
+| calls | 4,128 | 5,416 | 6,744 | 5,674 | 32 | none |
+| arith | 5,601 | 7,100 | 8,364 | 7,278 | 0 | none |
+| control | 6,561 | 7,948 | 8,508 | 7,806 | 0 | none |
+
+The RV64 reference for these tables is built without compressed instructions,
+because `ocorec` never writes any. The column "RV64 compressed" shows what
+clang makes of the same assembly with them: 10% to 30% less code than
+it makes without them, and no faster program.
+
+**From start to exit in µs, and mapped memory at exit in KiB.**
+
+| Program | Built by | x86-64 | KiB | AArch64 | KiB | RV64 | KiB |
+|---|---|---:|---:|---:|---:|---:|---:|
+| hello | `ocorec` | 236 | 16 | 324 | 12 | 971 | 8 |
+| hello | clang + ld.lld | 245 | 12 | 317 | 12 | 958 | 8 |
+| hello | C, static `-O2` | 384 | 648 | 464 | 484 | 1,717 | 428 |
+| hello | C, dynamic `-O2` | 557 | 1,624 | 554 | 1,012 | 2,363 | 980 |
+| control | `ocorec` | 564 | 16 | 460 | 16 | 1,988 | 16 |
+| control | clang + ld.lld | 578 | 16 | 458 | 20 | 2,229 | 16 |
+| control | C, static `-O2` | 561 | 716 | 501 | 552 | 1,918 | 500 |
+| control | C, dynamic `-O2` | 827 | 1,884 | 625 | 1,472 | 2,709 | 1,244 |
+| calls | `ocorec` | 2,123 | 28 | 1,778 | 24 | 13,526 | 32 |
+| calls | clang + ld.lld | 2,186 | 32 | 1,776 | 28 | 14,727 | 36 |
+
+Every value is the median of five rounds, each of 200 runs on x86-64 and 100 on
+the others. The x86-64 machine is a desktop with other work; its rounds differ
+by up to 60%, those of the other two by up to 18%. Memory
+is what is mapped when the program ends. The usual `VmHWM` shows 0 for programs
+this small on the board's Linux 6.6.
+
+What follows from the table:
+
+- On x86-64 and AArch64 the same instructions take the same time, whoever
+  encoded them. Over all eight programs the medians differ by −5% to +5%, less
+  than the rounds of a single program do.
+- On RV64 six of the eight programs differ by at most 1.3%. The other two
+  are faster than the reference, `calls` by 8% and `control` by
+  11%. The code generator writes far jumps, which take two
+  instructions. `ocorec` uses one where the target is near. The reference keeps
+  two, because the assembly tells the linker not to change it.
+- An O-core executable starts faster than a C program because it has no libc
+  to initialize and no loader. Its small file is not the reason: the reference
+  starts in the same time with a file four to five times the size.
+- It needs 8 to 32 KiB of memory, and the C programs 428 to 1,884.
+
+**Compiling `control.oc`, in ms.** Medians of 21 runs of a release build on the
+Core i7, with the start of the process.
+
+| Output | x86-64 | AArch64 | RV64 |
+|---|---:|---:|---:|
+| `--emit asm` | 2.4 | 2.6 | 2.7 |
+| `--emit exe` | 3.8 | 4.3 | 4.5 |
+| `--emit obj`, by clang, not yet linked | 27.9 | 44.4 | 28.2 |
+
+**Dependencies.** The executables contain `PT_LOAD` segments and nothing else:
+no interpreter, no dynamic section, no symbols. Compiling them starts no
+process and reads the source files only.
+
+**Same behaviour.** On their own CPU, all nine programs of the acceptance suite
+print what the model in Python and the reference executable print, and end with
+the same status or signal.
+
+## Open items of the first round
+
+| Item | Now |
+|---|---|
+| AArch64 and RV64GC | Done. |
+| Atomics, inline `asm!`, `pause`, a `_start` that returns | Supported. |
+| RIP-relative operands with an offset or in front of an immediate | Still refused. The compiler writes neither. |
+| Alignment above 4096, `p_align` for larger pages, the stack that `_start` finds, writing the output in place | Done. AArch64 segments are 64 KiB apart, and run with 4, 16 and 64 KiB pages under qemu-aarch64. |
+| `PT_GNU_STACK` | Still absent. The stack was `rw-p` on all three machines. An x86-64 kernel before 5.8 would make it executable. |
+| A read-only segment for the headers and constants | Still open. They share the readable and executable segment with the code. |
+| A Linux profile in the target catalog | Still open. The targets are called `*-unknown-none`. |
+| Typed operations between code generation and the encoder | Still open. The encoders read the assembly text of the unchanged code generators. That is why every form they do not know is refused, and why the comparison with LLVM and GNU covers every line the repository's programs produce. |
+| Consistency of `extern` declarations (R9) | Still open. It concerns every output of the compiler. |
+
+## What is missing
+
+- Floating-point, vector and privileged instructions. A program that reaches
+  one is refused.
+- `--emit exe` for native modules and LLVM IR. It takes O-core sources and MIR.
+- Debug information and symbols. A debugger or profiler shows addresses only.
+- Compressed instructions on RV64. They would make the code 10 to 30% smaller,
+  and in these measurements no faster.
+- AArch64 branches beyond 128 MiB. They are refused; there are no veneers.
+- Fast code. The writer encodes what the code generators write, and they do not
+  optimize much: `control` starts sooner than its static C version, but ends at
+  about the same time.
+- Memory during compilation: the code generators write an array as one line of
+  text per element, so 64 MiB of zeros takes 0.6 GB. A chain of 20,000 jumps
+  that each push the previous one out of range takes seconds.
+- AArch64 hardware with 16 or 64 KiB pages has not been tried, only emulated.
+- i686 and ARMv7. O-core has no code generator for them.
+
+## Reproduce
+
+```sh
+cargo build --bin ocorec
+# Sources to running programs; the variables name emulators for foreign ISAs.
+OCORE_TEST_QEMU_AARCH64=$(command -v qemu-aarch64) \
+OCORE_TEST_QEMU_RISCV64=$(command -v qemu-riscv64) \
+    cargo test --test ocore_native_exe
+# Model, references, refusals, process trace. Needs clang, lld, llvm, strace.
+python3 tests/ocorec_native_exe_acceptance.py all --ocorec target/debug/ocorec \
+    --bundle /tmp/exe-bundle --trace --report /tmp/exe-report.json
+# Instruction lines against LLVM.
+python3 tests/ocorec_native_exe_encoder_diff.py
+# Whole programs against GNU as and ld. Needs their cross versions.
+cd evidence/ocorec-native-exe-three-isas-20261224
+python3 compare_with_gnu.py ../../target/debug/ocorec
+# Sizes, times and memory on the CPU the bundle's programs are for.
+python3 measure.py /tmp/exe-bundle x86_64 /tmp/measurements.jsonl
+```
+
+`build` and `run` instead of `all` compile on one host and execute on another.
+
+## First round: x86-64
+
+This is the record as published in `b6a4d9d8`, for the compiler of that commit.
+Its last two sections, on reproducing it and on the work that remained, are
+replaced by the ones above.
 
 This records the independent review and acceptance testing of commit
 `41a0ff7f` ("ocorec: add --emit exe direct native ELF executable emission
@@ -6,7 +297,7 @@ This records the independent review and acceptance testing of commit
 of the change itself, and what remains open. Evidence files with SHA-256 sums
 are in `evidence/ocorec-native-exe-20261224/`.
 
-## Scope and status
+### Scope and status
 
 | Item | Status |
 |---|---|
@@ -48,7 +339,7 @@ Identities:
 - **References.** clang/ld.lld for the reference executables;
   llvm-mc/llvm-objdump 21.1.8 for the encoder.
 
-## Review findings on 41a0ff7f
+### Review findings on 41a0ff7f
 
 `tests/ocorec_native_exe_encoder_diff.py` (the encoder against
 llvm-mc/llvm-objdump) and the acceptance suite found these. Golden vectors
@@ -67,7 +358,7 @@ fail on the `41a0ff7f` encoder.
 | F | Out-of-range immediates and displacements were truncated. | Latent (above 2 GiB) | Refused |
 | A | RIP-relative operands with a symbol offset, without a symbol, or followed by an immediate resolved to the wrong address. | Latent | Refused; needs fixup addends in `native_exe.rs` (open) |
 
-## Independent review of this change
+### Independent review of this change
 
 AGENTS.md requires an independent review before anything is marked qualified.
 A separate reviewer agent examined `0e8ac2c3` against `41a0ff7f` with the code
@@ -128,7 +419,7 @@ Reviewed and left unchanged, recorded as open items:
    privileged instructions, inline `asm!`, `imul r, m`, and the mnemonics
    `cmov*`, `bsf`, `cdqe`, `movabs` and `pause`.
 
-## Acceptance results
+### Acceptance results
 
 `tests/ocorec_native_exe_acceptance.py` counts every check as PASS, FAIL or
 UNMET, and labels execution physical, emulated or static.
@@ -244,7 +535,7 @@ Other checks:
   - The 12 encoder unit tests (6 golden-vector, 6 refusal) also pass when the
     encoder is compiled standalone with `rustc --test`.
 
-## No external assembler or linker
+### No external assembler or linker
 
 These checks ran on the phone (aarch64 build host):
 
@@ -273,7 +564,7 @@ mini's release `ocorec` of `a53047bf`:
 strace is not installed on the mini, so the process trace ran only on the
 phone.
 
-## Measurements
+### Measurements
 
 These are measured separately, as the brief requires. Nothing here equates
 size with speed. Every measured executable is byte-identical in the final
@@ -350,7 +641,7 @@ Interpretation:
 - C static: no dependencies, but 785 KB, with TLS, RELRO, GNU_STACK and NOTE
   segments.
 
-## Process record
+### Process record
 
 These are corrections made during the work, recorded so the evidence can be
 trusted:
@@ -368,31 +659,3 @@ trusted:
    environmental reason: Termux's `LD_PRELOAD` `execve` wrappers pass their
    own path buffer, so the launcher now uses the raw syscall. Its positive
    control now also requires the stated failure reason.
-
-## Reproduce
-
-```bash
-cargo build --bin ocorec                      # any profile
-python3 tests/ocorec_native_exe_acceptance.py all --ocorec target/debug/ocorec \
-    --bundle /tmp/exe-bundle --trace --report /tmp/exe-report.json
-# split hosts: `build` on the compiler host, copy the bundle, then on the
-# execution host:
-python3 tests/ocorec_native_exe_acceptance.py run --bundle /tmp/exe-bundle --measure 200
-python3 tests/ocorec_native_exe_encoder_diff.py [--harvest file.s ...] [--encoder path.rs]
-```
-
-## Remaining work
-
-- **AArch64 and RV64GC encoders** (in progress elsewhere; not part of this
-  change). When they land, set their `TARGETS` entries to `implemented`. The
-  fixtures already import per-target syscall numbers. Runners: AArch64
-  physical on the Pixel (4 KiB pages) and RV64 under qemu-riscv64. Their
-  encoders need the equivalent of R1 (register-named symbols) for their own
-  register names.
-- **RIP-relative addends** in `native_exe.rs` fixups.
-- **ELF and process contract:** `PT_GNU_STACK`, an R-only rodata segment, a
-  temporary-file-and-rename output, the `_start` alignment contract,
-  `p_align` for 16/64 KiB page kernels, and a Linux execution profile in the
-  target catalog.
-- **A typed machine-operation interface** between codegen and the encoder.
-- **A general O-core declaration-consistency check** (R9).
