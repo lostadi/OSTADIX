@@ -322,9 +322,16 @@ def catalog(ocorec: str) -> list[dict]:
     return json.loads(proc.stdout)["targets"]
 
 
-def compile_exe(ocorec, target, fixture, sys_module, output, cwd=None, env=None):
+def compile_exe(ocorec, target, fixture, sys_module, output, cwd=None, env=None, extra=()):
     srcs = [str(FIXTURES / f"{fixture}.oc"), str(FIXTURES / sys_module)]
-    return run([ocorec, *srcs, "--target", target, "--emit", "exe", "-o", str(output)], cwd=cwd, env=env)
+    return run([ocorec, *srcs, "--target", target, "--emit", "exe", "-o", str(output), *extra], cwd=cwd, env=env)
+
+
+def compile_asm(ocorec, target, fixture, sys_module, output):
+    """The assembly an executable is linked from: one section per item."""
+    srcs = [str(FIXTURES / f"{fixture}.oc"), str(FIXTURES / sys_module)]
+    return run([ocorec, *srcs, "--target", target, "--emit", "asm", "--function-sections", "--data-sections",
+                "-o", str(output)])
 
 
 def build(args, report: Report, bundle: Path) -> dict:
@@ -384,14 +391,12 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
             cause = [l for l in proc.stderr.decode(errors="replace").splitlines() if l.startswith("cause:")]
             report.add(f"build.{tid}.{fixture}", "FAIL",
                        (cause[0] if cause else proc.stderr.decode(errors="replace")[-300:]))
-            asm_proc = run([ocorec, str(FIXTURES / f"{fixture}.oc"), str(FIXTURES / spec["sys"]),
-                            "--target", triple, "--emit", "asm", "-o", str(tdir / f"{fixture}.s")])
+            asm_proc = compile_asm(ocorec, triple, fixture, spec["sys"], tdir / f"{fixture}.s")
             if asm_proc.returncode == 0:
                 manifest["artifacts"][f"{tid}/{fixture}.s"] = sha256(tdir / f"{fixture}.s")
             continue
         asm = tdir / f"{fixture}.s"
-        asm_proc = run([ocorec, str(FIXTURES / f"{fixture}.oc"), str(FIXTURES / spec["sys"]),
-                        "--target", triple, "--emit", "asm", "-o", str(asm)])
+        asm_proc = compile_asm(ocorec, triple, fixture, spec["sys"], asm)
         digest = sha256(out)
         manifest["artifacts"][f"{tid}/{fixture}"] = digest
         if asm_proc.returncode == 0:
@@ -408,6 +413,14 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
                 alt = Path(tmp) / name
                 proc2 = compile_exe(ocorec, triple, fixture, spec["sys"], alt, cwd=tmp, env=env)
                 alt_digests.append(sha256(alt) if proc2.returncode == 0 and alt.exists() else "compile-failed")
+            # The reference is built from the retained assembly, so it has to be
+            # the text that the executable was made from.
+            kept = Path(tmp) / "kept"
+            compile_exe(ocorec, triple, fixture, spec["sys"], kept, extra=["--keep-asm"])
+            texts = list(Path(tmp).glob("*.s"))
+            same_text = len(texts) == 1 and asm.exists() and texts[0].read_bytes() == asm.read_bytes()
+            report.add(f"assembly.{tid}.{fixture}", "PASS" if same_text else "FAIL",
+                       "the retained assembly is the text the executable was linked from")
         if all(d == digest for d in alt_digests):
             report.add(f"determinism.{tid}.{fixture}", "PASS", "identical across cwd, env, output name")
         else:
@@ -568,8 +581,13 @@ def trace_target(report, ocorec, strace, tid, triple):
     with tempfile.TemporaryDirectory() as tmp:
         log = Path(tmp) / "exe.trace"
         out = Path(tmp) / "hello"
-        proc = run([strace, "-f", "-qq", "-e", "trace=execve,execveat,fork,vfork,clone,clone3",
+        # Newer ISAs have no fork and vfork calls; `?` skips an unknown name.
+        proc = run([strace, "-f", "-qq", "-e", "trace=execve,execveat,?fork,?vfork,clone,clone3",
                     "-o", str(log), *base, "--emit", "exe", "-o", str(out)])
+        if not out.exists():
+            report.add(f"trace.{tid}.exe_no_subprocess", "UNMET",
+                       "strace did not run the compiler: " + proc.stderr.decode(errors="replace").strip()[-200:])
+            return
         lines = log.read_text(errors="replace").splitlines() if log.exists() else []
         execs = [l for l in lines if "execve(" in l or "execveat(" in l]
         spawns = [l for l in lines if any(s in l for s in ("fork(", "vfork(", "clone(", "clone3("))
