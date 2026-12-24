@@ -7,7 +7,8 @@ executable. It does not trust the compiler's own unit vectors: behaviour is
 compared with an independent Python model of each fixture, with a reference
 executable built from the same retained assembly by an independent assembler
 and linker (clang integrated assembler + ld.lld), and with an independent ELF
-reader.
+reader. The largest programs are World's self-checks, which the kernel also
+runs: their output is pinned by the fixtures of the hosted Rust implementation.
 
 Phases
   build  compile fixtures and negative controls with the ocorec under test;
@@ -36,6 +37,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import statistics
@@ -166,11 +168,86 @@ def oracle() -> dict:
         "bounds_trap": {"stdout": _lines(40), "trap": True},
         "exit_code": {"stdout": b"", "exit": 42},
         "atomic_add": {"stdout": b"", "exit": 1 * 10 + 3},
+        **{f"world_{name}": {"stdout": world_transcript(name), "exit": 0} for name in WORLD},
     }
 
 
+# World's self-checks: the kernel's test program -> its probe mode and the
+# modules of ocore/world that ocore/kernel/build.sh links with it.
+WORLD = {
+    "identity": (27, ["identity"]),
+    "protocol": (28, ["identity", "protocol", "codec"]),
+    "value": (29, ["protocol", "value", "sha256", "value_codec"]),
+    "receipt": (30, ["identity", "protocol", "value", "sha256", "value_codec", "receipt", "receipt_codec"]),
+}
+
+
+def signing_preimages(corpus: bytes) -> bytes:
+    """The bytes that are signed, for every record of the receipt corpus, as
+    ocore/kernel/smoke-world-receipt-qemu.sh derives them."""
+    out, at = b"", 0
+    while at < len(corpus):
+        total, body = (int.from_bytes(corpus[at + field:at + field + 4], "big") for field in (12, 16))
+        record = corpus[at:at + total]
+        assert total == 24 + body + 96 and len(record) == total, "malformed receipt corpus"
+        out += b"OSTADIX/OWRECEIPT/V1\0" + record[8:12] + record[16:20] + record[24 + body:56 + body]
+        out += record[24:24 + body]
+        at += total
+    return out
+
+
+def world_transcript(name: str) -> bytes:
+    """What a self-check prints: the corpus that the hosted Rust implementation
+    wrote, then the lines that the kernel's own test requires, in its order."""
+    corpus = (ROOT / "tests" / "fixtures" / f"world_{name}_v1.hex").read_text().strip()
+    label = f"WORLD_{name.upper()}_V1"
+    lines = [f"{label}_HEX={corpus}"]
+    if name in ("value", "receipt"):
+        lines.append(f"{label}_SHA256={hashlib.sha256(bytes.fromhex(corpus)).hexdigest()}")
+    if name == "receipt":
+        lines.append(f"{label}_PREIMAGE_HEX={signing_preimages(bytes.fromhex(corpus)).hex()}")
+    smoke = (ROOT / "ocore" / "kernel" / f"smoke-world-{name}-qemu.sh").read_text()
+    required = re.findall(rf'^    "(World {name} .*)\\n",$', smoke, re.M)
+    assert required and required[-1].endswith("post-test timer: online"), f"{name}: {required}"
+    return "".join(f"{line}\n" for line in lines + required).encode()
+
+
+_ported = tempfile.TemporaryDirectory(prefix="ocorec-world-")
+
+
+def world_self_check(name: str) -> str:
+    """The kernel's test program with its three privileged intrinsics replaced:
+    a process cannot mask interrupts, and where the kernel halts it exits."""
+    path = Path(_ported.name) / f"world_{name}_semantics.oc"
+    if not path.exists():
+        text = (ROOT / "ocore" / "kernel" / path.name).read_text()
+        for old, new, count in (("halt();", "leave();", 3), ("disable_interrupts();", "", 2),
+                                ("enable_interrupts();", "", 1),
+                                ("use runtime::serial::write;\n",
+                                 "use runtime::serial::write;\nuse runtime::serial::leave;\n", 1)):
+            assert text.count(old) == count, f"{path.name}: {text.count(old)} times {old!r}, expected {count}"
+            text = text.replace(old, new)
+        path.write_text(text)
+    return str(path)
+
+
+def sources(fixture: str, sys_module: str) -> list[str]:
+    """The files of a program, in the order they are given to the compiler."""
+    if not fixture.startswith("world_"):
+        return [str(FIXTURES / f"{fixture}.oc"), str(FIXTURES / sys_module)]
+    name = fixture.removeprefix("world_")
+    mode, modules = WORLD[name]
+    start = Path(_ported.name) / f"start_{name}.oc"
+    start.write_text(f"module acceptance::{fixture};\n\nuse kernel::{fixture}_semantics::start;\n\n"
+                     f"@export\n@no_mangle\npub unsafe fn _start() -> never {{\n    start({mode});\n}}\n")
+    # The protocol's self-check takes identity's corpus from its self-check.
+    checks = [world_self_check(name)] + ([world_self_check("identity")] if name == "protocol" else [])
+    return [str(start), *checks, *(str(ROOT / "ocore" / "world" / f"{module}.oc") for module in modules),
+            str(FIXTURES / "world_serial.oc"), str(FIXTURES / "world_ticks.oc"), str(FIXTURES / sys_module)]
+
+
 POSITIVE = ["hello", "arith", "control", "calls", "static_data", "aligned_frame", "bounds_trap", "exit_code",
-            "atomic_add"]
+            "atomic_add", *(f"world_{name}" for name in WORLD)]
 # Negative controls: fixture -> (required diagnostic, one for every target or
 # one per target; targets it applies to, None meaning every implemented one).
 NEGATIVE = {
@@ -323,15 +400,14 @@ def catalog(ocorec: str) -> list[dict]:
 
 
 def compile_exe(ocorec, target, fixture, sys_module, output, cwd=None, env=None, extra=()):
-    srcs = [str(FIXTURES / f"{fixture}.oc"), str(FIXTURES / sys_module)]
-    return run([ocorec, *srcs, "--target", target, "--emit", "exe", "-o", str(output), *extra], cwd=cwd, env=env)
+    return run([ocorec, *sources(fixture, sys_module), "--target", target, "--emit", "exe", "-o", str(output),
+                *extra], cwd=cwd, env=env)
 
 
 def compile_asm(ocorec, target, fixture, sys_module, output):
     """The assembly an executable is linked from: one section per item."""
-    srcs = [str(FIXTURES / f"{fixture}.oc"), str(FIXTURES / sys_module)]
-    return run([ocorec, *srcs, "--target", target, "--emit", "asm", "--function-sections", "--data-sections",
-                "-o", str(output)])
+    return run([ocorec, *sources(fixture, sys_module), "--target", target, "--emit", "asm", "--function-sections",
+                "--data-sections", "-o", str(output)])
 
 
 def build(args, report: Report, bundle: Path) -> dict:
