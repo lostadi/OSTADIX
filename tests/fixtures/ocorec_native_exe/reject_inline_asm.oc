@@ -1,0 +1,12 @@
+module acceptance::reject_inline_asm;
+
+use acceptance::sys::SYS_EXIT;
+
+// Negative control: inline asm! templates are not encoded by the exe path.
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    asm!("nop", options(nomem, nostack));
+    syscall1(SYS_EXIT, 0);
+    loop {}
+}

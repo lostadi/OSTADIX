@@ -1,0 +1,6 @@
+module acceptance::sys;
+
+// Linux system call numbers for the riscv64 execution profile. The fixtures
+// import these so one O-core source corpus serves every target.
+pub const SYS_WRITE: u64 = 64;
+pub const SYS_EXIT: u64 = 93;

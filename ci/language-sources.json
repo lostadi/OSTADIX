@@ -607,6 +607,37 @@
       ]
     },
     {
+      "id": "ocorec-native-exe-acceptance",
+      "category": "fixture",
+      "reason": "Compiler-owned executable (ocorec --emit exe) acceptance corpus: each program is compiled with one per-target syscall module and compared with an independent Python oracle and a clang+ld.lld reference; reject_* and start_returns are emission-time negative controls that parse successfully.",
+      "coverage": [
+        {
+          "path": "tests/ocorec_native_exe_acceptance.py",
+          "kind": "runtime",
+          "conditions": "Built ocorec; execution needs a matching native host or qemu-user, references need Clang/LLD, the process trace needs strace. Targets whose exe emission is unimplemented are reported UNMET, never skipped."
+        }
+      ],
+      "sources": [
+        "tests/fixtures/ocorec_native_exe/aligned_frame.oc",
+        "tests/fixtures/ocorec_native_exe/arith.oc",
+        "tests/fixtures/ocorec_native_exe/bounds_trap.oc",
+        "tests/fixtures/ocorec_native_exe/calls.oc",
+        "tests/fixtures/ocorec_native_exe/control.oc",
+        "tests/fixtures/ocorec_native_exe/exit_code.oc",
+        "tests/fixtures/ocorec_native_exe/hello.oc",
+        "tests/fixtures/ocorec_native_exe/reject_atomic.oc",
+        "tests/fixtures/ocorec_native_exe/reject_inline_asm.oc",
+        "tests/fixtures/ocorec_native_exe/reject_no_start.oc",
+        "tests/fixtures/ocorec_native_exe/reject_privileged.oc",
+        "tests/fixtures/ocorec_native_exe/reject_unresolved.oc",
+        "tests/fixtures/ocorec_native_exe/start_returns.oc",
+        "tests/fixtures/ocorec_native_exe/static_data.oc",
+        "tests/fixtures/ocorec_native_exe/sys_aarch64.oc",
+        "tests/fixtures/ocorec_native_exe/sys_riscv64.oc",
+        "tests/fixtures/ocorec_native_exe/sys_x86_64.oc"
+      ]
+    },
+    {
       "id": "ocore-riscv64-linux-slot",
       "category": "runtime-module",
       "reason": "RV64 supervisor entry and user syscall trap forwarding for the embedded Linux kernel slot.",

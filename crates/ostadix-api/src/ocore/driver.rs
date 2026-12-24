@@ -551,10 +551,28 @@ fn emit_from_mir(
     }
     if options.emit == EmitKind::Executable {
         reject_exe_inline_asm(mir)?;
+        reject_exe_returning_entry(hir, mir)?;
         return super::native_exe::emit_executable(options, &assembly);
     }
 
     emit_object(options, &assembly, None, false)
+}
+
+/// Linux enters an executable at `_start` with argc, not a return address, at
+/// the top of the stack, so returning from the entry has no defined
+/// termination. The exe emit kind therefore requires `_start` to be declared
+/// `-> never`; the type checker then guarantees every path ends in a call that
+/// does not return, such as an exit system call followed by `loop {}`.
+fn reject_exe_returning_entry(hir: &HirProgram, mir: &mir::MirProgram) -> Result<(), Diagnostic> {
+    for function in &mir.functions {
+        let source = &hir.functions[function.source];
+        if source.symbol == "_start" && !matches!(hir.types.types[source.result], Type::Never) {
+            return Err(driver_error(
+                "native executable emission requires the process entry _start to be declared `-> never`: Linux provides no return address, so returning from _start has no defined termination; end it with an exit system call",
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The exe emit kind encodes only the code generator own instruction subset.

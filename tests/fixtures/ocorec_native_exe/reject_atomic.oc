@@ -1,0 +1,14 @@
+module acceptance::reject_atomic;
+
+use acceptance::sys::SYS_EXIT;
+
+// Negative control: atomics lower to lock-prefixed instructions, which the
+// exe encoder does not support. Emission must fail explicitly.
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    let mut cell: u64 = 1;
+    let old: u64 = atomic_fetch_add(&mut cell, 2, seq_cst);
+    syscall1(SYS_EXIT, old);
+    loop {}
+}
