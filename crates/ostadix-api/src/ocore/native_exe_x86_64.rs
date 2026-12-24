@@ -795,7 +795,9 @@ fn encode_line(
     if trimmed.is_empty() {
         return Err("empty instruction".to_string());
     }
-    let mut tokens = trimmed.split(|c: char| !c.is_ascii_alphanumeric());
+    // Whole names only: save_xmm0 is a symbol.
+    let mut tokens =
+        trimmed.split(|c| !matches!(c, 'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '.' | '$'));
     if tokens.any(is_vector_register) {
         return Err(format!(
             "floating-point/vector instruction is not supported by native exe emission: {trimmed}"
@@ -1323,6 +1325,8 @@ mod tests {
 
     #[test]
     fn vector_check_matches_register_tokens_not_symbol_substrings() {
+        let (_, fixups) = enc("call _O_m__save_xmm0");
+        assert!(matches!(&fixups[0].kind, FixupKind::Rel32(s) if s == "_O_m__save_xmm0"));
         let (buf, fixups) = enc("call _O_probe__sym__symmetric");
         assert_eq!(&buf[..1], &[0xE8]);
         assert!(matches!(&fixups[0].kind, FixupKind::Rel32(s) if s == "_O_probe__sym__symmetric"));

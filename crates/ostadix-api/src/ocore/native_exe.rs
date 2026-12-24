@@ -11,8 +11,7 @@
 //! line that is reachable, `asm!` templates included, is either encoded
 //! exactly or refused by name.
 
-use std::collections::{BTreeMap, HashMap};
-use std::ffi::OsString;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::{fs, process};
@@ -110,33 +109,34 @@ pub fn emit_executable(
             "--emit exe requires a file output; '-' is rejected for binary executables",
         ));
     }
+    let kept = options
+        .keep_assembly
+        .then(|| options.output.with_extension("s"));
+    // Some file systems do not distinguish program.s and program.S.
+    let extension = options.output.extension();
+    if kept.is_some() && extension.is_some_and(|name| name.eq_ignore_ascii_case("s")) {
+        return Err(exe_error(
+            "executable output and retained assembly must be distinct files",
+        ));
+    }
+    // Nothing is written before the whole executable exists.
+    let image = executable(options.target, hir, assembly)?;
     if let Some(parent) = options.output.parent() {
         fs::create_dir_all(parent).map_err(|error| {
             exe_error(format!("failed to create {}: {error}", parent.display()))
         })?;
     }
-    let assembly_path = options
-        .keep_assembly
-        .then(|| options.output.with_extension("s"));
-    if let Some(path) = &assembly_path {
-        if *path == options.output {
-            return Err(exe_error(
-                "executable output and retained assembly must be distinct files",
-            ));
-        }
-        fs::write(path, assembly)
-            .map_err(|error| exe_error(format!("failed to write {}: {error}", path.display())))?;
+    let write = |path: &Path, content: &[u8], mode: u32| {
+        publish(path, content, mode)
+            .map_err(|error| exe_error(format!("failed to write {}: {error}", path.display())))
+    };
+    if let Some(path) = &kept {
+        write(path, assembly.as_bytes(), 0o666)?;
     }
-    let image = executable(options.target, hir, assembly)?;
-    publish(&options.output, &image).map_err(|error| {
-        exe_error(format!(
-            "failed to write {}: {error}",
-            options.output.display()
-        ))
-    })?;
+    write(&options.output, &image, 0o777)?;
     Ok(CompileOutput {
         output: options.output.clone(),
-        assembly: assembly_path,
+        assembly: kept,
     })
 }
 
@@ -151,28 +151,48 @@ fn executable(target: Target, hir: &HirProgram, assembly: &str) -> Result<Vec<u8
     };
     let mut sections = parse_assembly(target, assembly)?;
     sections.extend(parse_assembly(target, &stub)?);
+    let mutable = hir.statics.iter().filter(|item| item.mutable);
+    let mutable: HashSet<&str> = mutable.map(|item| item.symbol.as_str()).collect();
+    for section in sections.iter().filter(|s| s.access != Access::Writable) {
+        for item in &section.items {
+            if let Item::Label(name) = item {
+                if mutable.contains(name.as_str()) {
+                    return Err(exe_error(format!(
+                        "`{name}` is mutable, but its section {} cannot be written to",
+                        section.name
+                    )));
+                }
+            }
+        }
+    }
     link(target, &sections, entry, &retained)
 }
 
-/// Replace `path` with a complete executable, or leave what was there alone.
-fn publish(path: &Path, image: &[u8]) -> io::Result<()> {
+/// Replace `path` with a complete new file, or leave what was there alone.
+/// The caller's umask narrows `mode`.
+fn publish(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
     // A device or pipe is written through; only a file can be replaced.
     if fs::metadata(path).is_ok_and(|existing| !existing.is_file()) {
-        return fs::write(path, image);
+        return fs::write(path, content);
     }
-    let mut name = OsString::from(".");
-    name.push(path.file_name().ok_or(io::ErrorKind::InvalidInput)?);
-    name.push(format!(".{}.tmp", process::id()));
-    let staged = path.with_file_name(name);
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o777); // narrowed by the caller's umask
-    }
-    let mut file = options.open(&staged)?;
-    let written = file.write_all(image);
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut attempt = 0;
+    let (staged, mut file) = loop {
+        let name = format!(".ocorec-{}-{attempt}.tmp", process::id());
+        let staged = path.with_file_name(name);
+        match options.open(&staged) {
+            Ok(file) => break (staged, file),
+            // Left behind by a process that was killed.
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => attempt += 1,
+            Err(error) => return Err(error),
+        }
+    };
+    let written = file.write_all(content);
     // Closed before the rename: a file open for writing cannot be executed.
     drop(file);
     let published = written.and_then(|()| fs::rename(&staged, path));
@@ -192,7 +212,7 @@ fn publish(path: &Path, image: &[u8]) -> io::Result<()> {
 fn entry_stub(target: Target, hir: &HirProgram) -> Result<String, Diagnostic> {
     let start = hir.functions.iter().find(|f| f.symbol == "_start");
     let start = start.ok_or_else(|| {
-        exe_error("no _start entry symbol: an executable needs a function `_start` declared with @no_mangle or @export")
+        exe_error("no _start entry symbol: an executable needs a function `_start` declared with @no_mangle")
     })?;
     let ty = |id: usize| &hir.types.types[id];
     let takes_stack =
@@ -1310,12 +1330,17 @@ mod tests {
         };
         fs::write(path("program"), "previous").unwrap();
         fs::hard_link(path("program"), path("other")).unwrap();
-        publish(&path("program"), b"image").unwrap();
+        // What a killed process with the same number left behind.
+        let stale = format!(".ocorec-{}-0.tmp", process::id());
+        fs::write(path(&stale), "stale").unwrap();
+        publish(&path("program"), b"image", 0o777).unwrap();
         assert_eq!(fs::read(path("program")).unwrap(), b"image");
         // The earlier file itself is not written to: it may be running.
         assert_eq!(fs::read(path("other")).unwrap(), b"previous");
         fs::create_dir(path("directory")).unwrap();
-        assert!(publish(&path("directory"), b"image").is_err());
-        assert_eq!(names(), ["directory", "other", "program"]);
+        assert!(publish(&path("directory"), b"image", 0o777).is_err());
+        let long = "n".repeat(255);
+        publish(&path(&long), b"image", 0o666).unwrap();
+        assert_eq!(names(), [&stale, "directory", &long, "other", "program"]);
     }
 }

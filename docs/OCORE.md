@@ -192,18 +192,20 @@ target's Linux port.
 
 Only the functions and statics that `_start` reaches are emitted, together
 with `@used` statics. Code that is not reachable can therefore use operations
-or undefined symbols that an executable could not have. `@link_section`
-accepts `.text`, `.rodata`, `.data`, `.bss` and names below them, such as
-`.text.hot`. Other sections are refused: their flags are unknown, or, like
-`.init_array` and `.tdata`, they do nothing without startup code.
+or undefined symbols that an executable could not have. Items with the same
+`@link_section` are kept or dropped together. The section of a static has to
+be `.text`, `.rodata`, `.data`, `.bss` or a name below one of them, such as
+`.data.hot`, because that tells whether it can be written to. Sections that do
+nothing without startup code or a loader, such as `.init_array` and `.tdata`,
+are refused. On x86-64 no function or static can have the name of a register.
 
 The image is loaded at 0x400000. One segment holds the ELF headers, the code
 and the constants and is readable and executable. A second one, present only
-if the program has mutable statics, is readable and writable. Storage that
-starts as zero is mapped but not stored. There are no section headers, symbols,
-interpreter or dynamic section, and no `PT_GNU_STACK`, without which Linux 5.8
-and later give a 64-bit process a stack that is not executable. The same input
-and target always give the same bytes.
+if the program has mutable statics, is readable and writable. Mutable storage
+that starts as zero is mapped but not stored. There are no section headers,
+symbols, interpreter or dynamic section, and no `PT_GNU_STACK`, without which
+Linux 5.8 and later give a 64-bit process a stack that is not executable. The
+same input and target always give the same bytes.
 
 Every branch takes its shortest form that reaches. Privileged, floating-point
 and vector instructions are refused by name. Debug information and imported
@@ -215,8 +217,9 @@ name, comments included. A directive such as `.section` or `.globl` is refused
 even in a function that `_start` does not reach, because it could move or hide
 the code around it.
 
-The output file is replaced as a whole when the executable is complete. If
-compilation fails, a file that already had the name is left as it was.
+Nothing is written before the executable is complete, and then it replaces a
+file of that name as a whole. The same holds for the assembly that
+`--keep-asm` writes beside it.
 
 `cargo test --test ocore_native_exe` runs such executables on the host's own
 ISA. `OCORE_TEST_QEMU_AARCH64` and `OCORE_TEST_QEMU_RISCV64` name user-mode

@@ -637,6 +637,14 @@ fn unsupported_operations_are_refused_by_name() {
             ),
         );
         assert!(error.contains(".init_array"), "{error}");
+        let error = refusal(
+            platform,
+            &format!(
+                "{}@link_section(\".rodata.count\") @no_mangle static mut COUNT: u64 = 1;\n",
+                start("COUNT = COUNT + 1;")
+            ),
+        );
+        assert!(error.contains("`COUNT` is mutable"), "{error}");
     }
 }
 
@@ -706,6 +714,51 @@ fn unresolved_symbols_and_a_missing_entry_are_refused_by_name() {
         clash.contains("has the name of an x86-64 register"),
         "{clash}"
     );
+}
+
+/// A compilation that fails writes nothing. One that succeeds writes two
+/// separate files, even where one name led to the other before.
+#[test]
+fn a_failed_compilation_leaves_every_file_as_it_was() {
+    let (good, bad) = (
+        "module m;\n@no_mangle\npub unsafe fn _start() -> u64 { return 7; }\n",
+        "module m;\nextern \"C\" fn elsewhere() -> u64;\n@no_mangle\npub unsafe fn _start() -> u64 { return elsewhere(); }\n",
+    );
+    for platform in &PLATFORMS {
+        for link in ["none", "soft", "hard"] {
+            let directory = tempfile::tempdir().unwrap();
+            let path = |name: &str| directory.path().join(name);
+            let keep = |source: &str, output: &Path| {
+                fs::write(path("input.oc"), source).unwrap();
+                compile(platform, &[path("input.oc")], output, &["--keep-asm"])
+            };
+            fs::write(path("program"), "previous").unwrap();
+            match link {
+                "soft" => symlink("program", path("program.s")).unwrap(),
+                "hard" => fs::hard_link(path("program"), path("program.s")).unwrap(),
+                _ => fs::write(path("program.s"), "previous").unwrap(),
+            }
+            let failed = keep(bad, &path("program"));
+            assert!(!failed.status.success(), "{failed:?}");
+            assert_eq!(fs::read(path("program")).unwrap(), b"previous", "{link}");
+            assert_eq!(fs::read(path("program.s")).unwrap(), b"previous", "{link}");
+            let failed = Command::new(env!("CARGO_BIN_EXE_ocorec"))
+                .arg(path("input.oc"))
+                .args(["--target", platform.target, "--emit", "exe", "-o"])
+                .arg(path("new/program"))
+                .output()
+                .unwrap();
+            assert!(!failed.status.success(), "{failed:?}");
+            assert!(!path("new").exists(), "a directory for nothing");
+
+            let done = keep(good, &path("program"));
+            assert!(done.status.success(), "{done:?}");
+            assert_standalone_elf(&fs::read(path("program")).unwrap(), platform.machine);
+            let assembly = fs::read_to_string(path("program.s")).unwrap();
+            assert!(assembly.contains("_start:"), "{link}");
+            assert!(!keep(good, &path("program.S")).status.success(), "one name");
+        }
+    }
 }
 
 #[test]
