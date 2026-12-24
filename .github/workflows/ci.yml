@@ -3,7 +3,7 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: [master, main]
+    branches: [master, main, ocorec-exe-ci]
     tags: ["v*"]
   pull_request:
     branches: [master, main]
