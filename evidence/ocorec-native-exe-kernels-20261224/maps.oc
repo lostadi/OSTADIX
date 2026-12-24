@@ -1,0 +1,26 @@
+module probe::maps;
+
+use probe::numbers::OPENAT;
+use probe::numbers::READ;
+use probe::numbers::WRITE;
+use probe::numbers::EXIT;
+
+// Prints the memory map that the kernel gave this process. The program has
+// one of each kind of storage: code, constants, initialized and zero data.
+static PATH: [u8; 16] = b"/proc/self/maps\0";
+static mut INITIALIZED: u64 = 1;
+static mut BUFFER: [u8; 4096] = [0; 4096];
+
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    let file: u64 = syscall3(OPENAT, 0xffffffffffffff9c, (&PATH[0]) as u64, 0);
+    let mut count: u64 = syscall3(READ, file, (&mut BUFFER[0]) as u64, 4096);
+    while count > 0 && count <= 4096 {
+        INITIALIZED += count;
+        syscall3(WRITE, 1, (&BUFFER[0]) as u64, count);
+        count = syscall3(READ, file, (&mut BUFFER[0]) as u64, 4096);
+    }
+    syscall1(EXIT, 0);
+    loop {}
+}
