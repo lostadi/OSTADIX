@@ -562,18 +562,36 @@ fn emit_from_mir(
         });
     }
     if options.emit == EmitKind::Executable {
-        reject_exe_asm_directives(hir, mir, options.target)?;
+        reject_exe_asm_syntax(hir, mir, options.target)?;
         reject_exe_returning_entry(hir, mir)?;
         reject_exe_register_named_symbols(hir, options.target)?;
+        reject_exe_shared_output(options)?;
         return super::native_exe::emit_executable(options, hir, &assembly);
     }
 
     emit_object(options, &assembly, None, false)
 }
 
-/// The inline assembly of an executable holds instructions, labels and data.
-/// Any other directive could move or hide the lines around it.
-fn reject_exe_asm_directives(
+/// The executable must not take the place of the assembly retained beside it.
+fn reject_exe_shared_output(options: &CompileOptions) -> Result<(), Diagnostic> {
+    if !options.keep_assembly {
+        return Ok(());
+    }
+    let assembly = options.output.with_extension("s");
+    // Some file systems do not distinguish program.s and program.S.
+    let alike = assembly.as_os_str().eq_ignore_ascii_case(&options.output);
+    if alike || paths_alias(&options.output, &assembly)? {
+        return Err(driver_error(
+            "executable output and retained assembly must be distinct files",
+        ));
+    }
+    Ok(())
+}
+
+/// The inline assembly of an executable holds instructions, labels and data,
+/// one on each line. Anything else could move or hide the lines around it, so
+/// it is refused even where nothing reaches it.
+fn reject_exe_asm_syntax(
     hir: &HirProgram,
     mir: &mir::MirProgram,
     target: Target,
@@ -584,10 +602,10 @@ fn reject_exe_asm_directives(
             let mir::Instruction::Asm { template, .. } = instruction else {
                 continue;
             };
-            let acting = |line| super::native_exe::acting_directive(target, line);
-            if let Some(directive) = template.lines().find_map(acting) {
+            let acting = |line| super::native_exe::acting_syntax(target, line);
+            if let Some(found) = template.lines().find_map(acting) {
                 return Err(driver_error(format!(
-                    "native executable emission refuses the directive {directive} in the inline assembly of `{}`: only instructions, labels and data are supported there",
+                    "native executable emission refuses `{found}` in the inline assembly of `{}`: only instructions, labels and data are supported there, one on each line",
                     hir.functions[function.source].symbol
                 )));
             }

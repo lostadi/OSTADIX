@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::{fs, process};
 
 use super::ast::Abi;
@@ -112,12 +112,6 @@ pub fn emit_executable(
     let kept = options
         .keep_assembly
         .then(|| options.output.with_extension("s"));
-    let clash = |kept: &PathBuf| is_one_file(kept, &options.output);
-    if kept.as_ref().is_some_and(clash) {
-        return Err(exe_error(
-            "executable output and retained assembly must be distinct files",
-        ));
-    }
     // Nothing is written before the whole executable exists.
     let image = executable(options.target, hir, assembly)?;
     if let Some(parent) = options.output.parent() {
@@ -167,30 +161,43 @@ fn executable(target: Target, hir: &HirProgram, assembly: &str) -> Result<Vec<u8
     link(target, &sections, entry, &retained)
 }
 
-/// Whether both names lead to one file, so that `publish` would write it
-/// twice. Some file systems do not distinguish program.s and program.S.
-fn is_one_file(left: &Path, right: &Path) -> bool {
-    let real = |path| fs::canonicalize(path).ok();
-    left.as_os_str().eq_ignore_ascii_case(right)
-        || real(left).is_some_and(|l| real(right) == Some(l))
+/// What tells the file that `path` leads to from any other, if it is a file.
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    let file = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
+    #[cfg(unix)]
+    let identity = {
+        use std::os::unix::fs::MetadataExt as _;
+        (file.dev(), file.ino())
+    };
+    #[cfg(not(unix))]
+    let identity = (file.len(), 0);
+    Some(identity)
 }
 
-/// Replace the file at `path` with a complete new one, or leave it alone. A
-/// link is followed, so that a name like /dev/stdout stays one. The caller's
-/// umask narrows `mode`.
+/// Write `content` to where `path` leads. A file is replaced by a complete new
+/// one or left alone. The caller's umask narrows `mode`.
 fn publish(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
-    let real = fs::canonicalize(path);
-    // A device or pipe is written through, and so is a file without a name.
-    if fs::metadata(path).is_ok_and(|existing| !existing.is_file() || real.is_err()) {
-        return fs::write(path, content);
-    }
-    let path = real.as_deref().unwrap_or(path);
     let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
+    options.write(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
     #[cfg(not(unix))]
     let _ = mode;
+    // A link is followed, so that a name like /dev/stdout stays one. Linux
+    // also shows a name for a deleted file, which may be another file's.
+    let same = |real: &Path| identity(real).zip(identity(path));
+    let real = fs::canonicalize(path).ok();
+    let real = real.filter(|real| same(real).is_some_and(|(named, led)| named == led));
+    let path = match &real {
+        Some(real) => real,
+        None if fs::symlink_metadata(path).is_err() => path,
+        // Not a file with a name: a device, a pipe or a link to nothing yet.
+        None => {
+            let mut file = options.create(true).truncate(true).open(path)?;
+            return file.write_all(content);
+        }
+    };
+    options.create_new(true);
     let mut attempt = 0;
     let (staged, mut file) = loop {
         let name = format!(".ocorec-{}-{attempt}.tmp", process::id());
@@ -392,13 +399,25 @@ fn is_ignorable(target: Target, directive: &str, rest: &str) -> Option<bool> {
     })
 }
 
-/// The directive in a line of inline assembly that is not data, if there is
-/// one. It could act on the lines around it: an executable has a section for
-/// every function, so not even `.text` leads back to the function it is in.
-pub(super) fn acting_directive(target: Target, line: &str) -> Option<&str> {
+/// What in a line of inline assembly could act on the lines around it: a
+/// directive that is not data, or what one could hide behind. An executable
+/// has a section for every function, so not even `.text` leads back to the
+/// function it is in.
+pub(super) fn acting_syntax(target: Target, line: &str) -> Option<&str> {
+    let comment = match target {
+        Target::Aarch64UnknownNone => "//",
+        Target::X86_64UnknownNone | Target::Riscv64UnknownNone => "#",
+    };
+    let hiding = [";", "\"", "/*", comment];
+    if let Some(mark) = hiding.into_iter().find(|mark| line.contains(mark)) {
+        return Some(mark);
+    }
     let mut line = line.trim();
-    while let Some((_, rest)) = split_label(line) {
-        line = rest;
+    while let Some((label, rest)) = line.split_once(':') {
+        if !is_label(label.trim()) {
+            break;
+        }
+        line = rest.trim();
     }
     let (directive, _) = split_mnemonic(line);
     let data = data_width(target, directive).is_some() || is_space(directive);
@@ -445,11 +464,14 @@ fn parse_data(width: usize, values: &str) -> Result<Item, String> {
     })
 }
 
+fn is_label(text: &str) -> bool {
+    is_symbol(text) || parse_decimal(text).is_some()
+}
+
 /// Split `name:` off the front of a line.
 fn split_label(line: &str) -> Option<(&str, &str)> {
     let (label, rest) = line.split_once(':')?;
-    let named = is_symbol(label) || parse_decimal(label).is_some();
-    named.then_some((label, rest.trim_start()))
+    is_label(label).then_some((label, rest.trim_start()))
 }
 
 /// Turns numeric local labels, which may repeat, into unique ones. `1:` is
@@ -1115,6 +1137,16 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_entry_comes_first_and_the_constants_last() {
+        let assembly = ".section .rodata.keep,\"a\"\nkeep: .byte 7\n\
+             .section .text.f,\"ax\"\nf: ret\n.section .text.a,\"ax\"\n_start: call f\n";
+        let image = image(X86, assembly).unwrap();
+        let start = elf::header_size(1);
+        assert_eq!(u64_at(&image, 24), elf::ELF_BASE + start as u64);
+        assert_eq!(image[start..], [0xE8, 0, 0, 0, 0, 0xC3, 7]);
+    }
+
     /// Padding inside code is executed, and data can leave a section at any
     /// size.
     #[test]
@@ -1391,6 +1423,8 @@ mod tests {
         {
             let open = fs::File::create(path("deleted")).unwrap();
             fs::remove_file(path("deleted")).unwrap();
+            // The name that Linux shows for it can be that of another file.
+            fs::write(path("deleted (deleted)"), "other").unwrap();
             let number = std::os::fd::AsRawFd::as_raw_fd(&open);
             let link = path("link");
             std::os::unix::fs::symlink(format!("/proc/self/fd/{number}"), &link).unwrap();
@@ -1398,6 +1432,9 @@ mod tests {
             assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
             assert_eq!(open.metadata().unwrap().len(), 5);
             fs::remove_file(link).unwrap();
+            let other = path("deleted (deleted)");
+            assert_eq!(fs::read(&other).unwrap(), b"other");
+            fs::remove_file(other).unwrap();
         }
         fs::create_dir(path("directory")).unwrap();
         assert!(publish(&path("directory"), b"image", 0o777).is_err());

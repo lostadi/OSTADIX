@@ -702,6 +702,15 @@ fn inline_assembly_holds_instructions_labels_and_data_only() {
             r"nop\n.text 1\nnop\n.text 0",
             r#".section .text.helper,\"ax\"\nhelper: nop\n.previous\nnop"#,
             r"1: 2: .macro m",
+            r"nop; .macro m",
+            r"/**/ .macro m",
+            r"nop /*",
+            r"x : .macro m",
+            r#"\"x\": .macro m"#,
+            match platform.architecture {
+                "aarch64" => r"nop // note",
+                _ => r"nop # note",
+            },
         ] {
             let error = refusal(platform, &start(template));
             assert!(error.contains("inline assembly of `_start`"), "{error}");
@@ -761,7 +770,7 @@ fn a_failed_compilation_leaves_every_file_as_it_was() {
         "module m;\nextern \"C\" fn elsewhere() -> u64;\n@no_mangle\npub unsafe fn _start() -> u64 { return elsewhere(); }\n",
     );
     for platform in &PLATFORMS {
-        for link in ["none", "soft", "hard"] {
+        for link in ["none", "soft", "hard", "ahead"] {
             let directory = tempfile::tempdir().unwrap();
             let path = |name: &str| directory.path().join(name);
             let keep = |source: &str, output: &Path| {
@@ -772,6 +781,14 @@ fn a_failed_compilation_leaves_every_file_as_it_was() {
             match link {
                 "soft" => symlink("program", path("program.s")).unwrap(),
                 "hard" => fs::hard_link(path("program"), path("program.s")).unwrap(),
+                "ahead" => {
+                    // Leads nowhere until the assembly is written.
+                    fs::remove_file(path("program")).unwrap();
+                    symlink("program.s", path("program")).unwrap();
+                    assert!(!keep(good, &path("program")).status.success());
+                    assert!(!path("program.s").exists());
+                    continue;
+                }
                 _ => fs::write(path("program.s"), "previous").unwrap(),
             }
             let failed = keep(bad, &path("program"));
@@ -788,7 +805,7 @@ fn a_failed_compilation_leaves_every_file_as_it_was() {
             assert!(!path("new").exists(), "a directory for nothing");
 
             let done = keep(good, &path("program"));
-            if link == "soft" {
+            if link != "none" {
                 // One of the two files would replace the other.
                 assert!(!done.status.success(), "{done:?}");
                 assert_eq!(fs::read(path("program")).unwrap(), b"previous");
@@ -797,7 +814,7 @@ fn a_failed_compilation_leaves_every_file_as_it_was() {
             assert!(done.status.success(), "{done:?}");
             assert_standalone_elf(&fs::read(path("program")).unwrap(), platform.machine);
             let assembly = fs::read_to_string(path("program.s")).unwrap();
-            assert!(assembly.contains("_start:"), "{link}");
+            assert!(assembly.contains("_start:"));
             for name in ["program.s", "program.S"] {
                 assert!(!keep(good, &path(name)).status.success(), "one name");
             }
@@ -836,8 +853,15 @@ fn an_output_link_is_followed_and_stays_a_link() {
         let path = |name: &str| directory.path().join(name);
         fs::write(path("input.oc"), source).unwrap();
         fs::create_dir(path("elsewhere")).unwrap();
-        for (link, target) in [("file", "elsewhere/file"), ("stdout", "/proc/self/fd/1")] {
-            fs::write(path("elsewhere").join(link), "previous").unwrap();
+        for (link, target) in [
+            ("file", "elsewhere/file"),
+            ("new", "elsewhere/new"),
+            ("stdout", "/proc/self/fd/1"),
+            ("loop", "loop"),
+        ] {
+            if link == "file" {
+                fs::write(path(target), "previous").unwrap();
+            }
             symlink(target, path(link)).unwrap();
             let compiled = Command::new(env!("CARGO_BIN_EXE_ocorec"))
                 .arg(path("input.oc"))
@@ -846,10 +870,14 @@ fn an_output_link_is_followed_and_stays_a_link() {
                 .stdout(fs::File::create(path("elsewhere/stdout")).unwrap())
                 .output()
                 .unwrap();
-            assert!(compiled.status.success(), "{compiled:?}");
+            assert_eq!(compiled.status.success(), link != "loop", "{compiled:?}");
             assert_eq!(fs::read_link(path(link)).unwrap(), Path::new(target));
-            let image = fs::read(path("elsewhere").join(link)).unwrap();
-            assert_standalone_elf(&image, platform.machine);
+            if link != "loop" {
+                let written = path("elsewhere").join(link);
+                assert_standalone_elf(&fs::read(&written).unwrap(), platform.machine);
+                let mode = fs::metadata(written).unwrap().permissions().mode();
+                assert_ne!(mode & 0o100, 0, "{link} is not executable");
+            }
         }
     }
 }

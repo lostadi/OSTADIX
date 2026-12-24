@@ -195,9 +195,10 @@ with `@used` statics. Code that is not reachable can therefore use operations
 or undefined symbols that an executable could not have. Items with the same
 `@link_section` are kept or dropped together. The section of a static has to
 be `.text`, `.rodata`, `.data`, `.bss` or a name below one of them, such as
-`.data.hot`, because that tells whether it can be written to. Sections that do
-nothing without startup code or a loader, such as `.init_array` and `.tdata`,
-are refused. On x86-64 no function or static can have the name of a register.
+`.data.hot`, because that tells whether it can be written to. A mutable static
+needs one of the last two. Sections that do nothing without startup code or a
+loader, such as `.init_array` and `.tdata`, are refused. On x86-64 no function
+or static can have the name of a register.
 
 The image is loaded at 0x400000. One segment holds the ELF headers, the code
 and the constants and is readable and executable. A second one, present only
@@ -213,9 +214,9 @@ native modules are not supported.
 
 Inline assembly may contain labels, data, and the instructions that the
 compiler itself could write, and on x86-64 also `pause`, one on each line.
-Anything else is refused by name, comments included. A directive such as
-`.section` or `.globl` is refused even in a function that `_start` does not
-reach, because it could move or hide the code around it.
+Anything else is refused by name. Comments, `;` and directives such as
+`.section` or `.globl` are refused even in a function that `_start` does not
+reach, because they could move or hide the code around them.
 
 Nothing is written before the executable is complete, and then it replaces a
 file of that name as a whole. If the name is a link, the file it leads to is
