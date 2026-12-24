@@ -34,6 +34,8 @@ enum Emit {
     MirFile,
     Asm,
     Obj,
+    /// Standalone static ELF executable, encoded and linked in-process.
+    Exe,
     MachineUnit,
 }
 
@@ -372,6 +374,10 @@ fn main() {
         eprintln!("ocorec: --emit mir-file requires .oc sources or --input-kind ocore-mir");
         std::process::exit(2);
     }
+    if matches!(cli.emit, Emit::Exe) && !ocore_mir_route {
+        eprintln!("ocorec: --emit exe requires .oc sources or --input-kind ocore-mir");
+        std::process::exit(2);
+    }
     if cli.input_kind == InputKind::OcoreMir {
         if cli.inputs.len() != 1 {
             eprintln!("ocorec: --input-kind ocore-mir requires exactly one MIR document");
@@ -388,8 +394,8 @@ fn main() {
             std::process::exit(2);
         }
     }
-    if cli.data_sections && !matches!(cli.emit, Emit::Asm | Emit::Obj) {
-        eprintln!("ocorec: --data-sections requires --emit asm or obj");
+    if cli.data_sections && !matches!(cli.emit, Emit::Asm | Emit::Obj | Emit::Exe) {
+        eprintln!("ocorec: --data-sections requires --emit asm, obj or exe");
         std::process::exit(2);
     }
     if cli.native_map.is_some() && ocore_mir_route {
@@ -522,6 +528,7 @@ fn main() {
         Emit::MirFile => EmitKind::MirFile,
         Emit::Asm => EmitKind::Assembly,
         Emit::Obj => EmitKind::Object,
+        Emit::Exe => EmitKind::Executable,
         Emit::MachineUnit => {
             unreachable!("configured argument validation precedes ordinary compilation")
         }
@@ -548,6 +555,24 @@ fn main() {
         {
             eprintln!("ocorec: output would replace the input O-core MIR document; pass a different --output");
             std::process::exit(2);
+        }
+    }
+    if matches!(cli.emit, Emit::Exe) {
+        if options.output == std::path::Path::new("-") {
+            eprintln!("ocorec: --emit exe requires a file path; binary executables cannot be written to stdout");
+            std::process::exit(2);
+        }
+        let mut exe_outputs = vec![options.output.clone()];
+        if options.keep_assembly {
+            exe_outputs.push(options.output.with_extension("s"));
+        }
+        for input in &cli.inputs {
+            for output in &exe_outputs {
+                if same_existing_file(input, output) {
+                    eprintln!("ocorec: output would replace the input {}; pass a different --output", input.display());
+                    std::process::exit(2);
+                }
+            }
         }
     }
     if let Some(diagnostics) = &cli.llvm_metadata_diagnostics {
@@ -1053,7 +1078,12 @@ fn render_diagnostic(
 }
 
 fn default_output(input: &std::path::Path, emit: EmitKind) -> PathBuf {
-    let mut output = PathBuf::from(input.file_stem().and_then(|s| s.to_str()).unwrap_or("a"));
+    let stem = PathBuf::from(input.file_stem().and_then(|s| s.to_str()).unwrap_or("a"));
+    if emit == EmitKind::Executable {
+        // An executable has no conventional extension.
+        return stem;
+    }
+    let mut output = stem;
     output.set_extension(match emit {
         EmitKind::Ast => "ast",
         EmitKind::Hir => "hir",
@@ -1061,6 +1091,7 @@ fn default_output(input: &std::path::Path, emit: EmitKind) -> PathBuf {
         EmitKind::MirFile => "mir.json",
         EmitKind::Assembly => "s",
         EmitKind::Object => "o",
+        EmitKind::Executable => unreachable!("handled above"),
     });
     output
 }

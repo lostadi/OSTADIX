@@ -33,6 +33,9 @@ pub enum EmitKind {
     MirFile,
     Assembly,
     Object,
+    /// Standalone static ELF executable, encoded and linked in-process by
+    /// the native exe emitter. Never invokes an external assembler or linker.
+    Executable,
 }
 
 #[derive(Debug, Clone)]
@@ -114,6 +117,11 @@ pub fn compile_native_module_with_map(
     if options.emit == EmitKind::MirFile {
         return Err(driver_error(
             "imported native modules are not O-core MIR; use --emit mir for the native module",
+        ));
+    }
+    if options.emit == EmitKind::Executable {
+        return Err(driver_error(
+            "native executable emission (--emit exe) supports .oc sources and O-core MIR documents only; imported native modules support asm and obj",
         ));
     }
     let (assembly, map, nonlocal_control) =
@@ -385,9 +393,9 @@ pub fn compile_with_byte_planner(
     if inputs.is_empty() {
         return Err(driver_error("at least one .oc input is required"));
     }
-    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object) {
+    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object | EmitKind::Executable) {
         return Err(driver_error(
-            "data sections require assembly or object output",
+            "data sections require assembly, object or executable output",
         ));
     }
     let mut parsed = Vec::new();
@@ -465,9 +473,9 @@ pub fn compile_mir_file_with_byte_planner(
     data_sections: bool,
     planner: Option<BytePlanner>,
 ) -> Result<CompileOutput, Diagnostic> {
-    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object) {
+    if data_sections && !matches!(options.emit, EmitKind::Assembly | EmitKind::Object | EmitKind::Executable) {
         return Err(driver_error(
-            "data sections require assembly or object output",
+            "data sections require assembly, object or executable output",
         ));
     }
     if matches!(options.emit, EmitKind::Ast | EmitKind::Hir) {
@@ -541,8 +549,30 @@ fn emit_from_mir(
             assembly: Some(options.output.clone()),
         });
     }
+    if options.emit == EmitKind::Executable {
+        reject_exe_inline_asm(mir)?;
+        return super::native_exe::emit_executable(options, &assembly);
+    }
 
     emit_object(options, &assembly, None, false)
+}
+
+/// The exe emit kind encodes only the code generator own instruction subset.
+/// Inline asm! templates and @naked bodies are rejected explicitly instead of
+/// being passed through or silently mis-encoded.
+fn reject_exe_inline_asm(mir: &mir::MirProgram) -> Result<(), Diagnostic> {
+    for function in &mir.functions {
+        for block in &function.blocks {
+            for instruction in &block.instructions {
+                if let mir::Instruction::Asm { .. } = instruction {
+                    return Err(driver_error(
+                        "native executable emission does not support inline asm! blocks or @naked functions; remove them or use --emit asm/obj",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn planned_assembly(
@@ -1356,7 +1386,7 @@ mod tests {
             .unwrap_err();
             assert_eq!(
                 error.message,
-                "data sections require assembly or object output"
+                "data sections require assembly, object or executable output"
             );
             assert!(!output.exists());
         }
