@@ -1,0 +1,72 @@
+{
+ "description": "final encoder, same corpus",
+ "tool": "tests/ocorec_native_exe_encoder_diff.py (final version)",
+ "reference": "llvm-mc / llvm-objdump 21.1.8 (Termux, aarch64 host)",
+ "summary": {
+  "lines": 45694,
+  "harvested": 912,
+  "verdicts": {
+   "MATCH": 44211,
+   "BOTH_REJECT": 613,
+   "EQUIV": 272,
+   "REJECTED": 598
+  },
+  "failing": 0,
+  "harvested_coverage_gaps": {}
+ },
+ "families": {
+  "REJECTED": {
+   "count": 598,
+   "examples": [
+    {
+     "line": "imul ax, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul cx, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul dx, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul bx, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul sp, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul bp, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul si, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul di, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r8w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r9w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r10w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    },
+    {
+     "line": "imul r11w, 100000",
+     "note": "immediate 100000 does not fit a 16-bit operand"
+    }
+   ]
+  }
+ }
+}

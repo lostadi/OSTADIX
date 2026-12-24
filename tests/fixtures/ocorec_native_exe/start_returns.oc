@@ -1,0 +1,10 @@
+module acceptance::start_returns;
+
+// Termination contract: at Linux process entry there is no return address.
+// Returning from _start must therefore end the process, here with status 0,
+// and never return into the initial stack.
+@export
+@no_mangle
+pub unsafe fn _start() {
+    return;
+}

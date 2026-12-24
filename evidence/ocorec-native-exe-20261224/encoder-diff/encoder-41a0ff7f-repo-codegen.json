@@ -1,0 +1,133 @@
+{
+ "description": "original 41a0ff7f encoder, distinct instruction lines from the 170 repository .oc programs that compile standalone, plus fixtures",
+ "tool": "tests/ocorec_native_exe_encoder_diff.py (final version)",
+ "reference": "llvm-mc / llvm-objdump 21.1.8 (Termux, aarch64 host)",
+ "summary": {
+  "lines": 25616,
+  "harvested": 25616,
+  "verdicts": {
+   "MATCH": 24552,
+   "MISMATCH": 1014,
+   "REJECTED": 47,
+   "EQUIV": 3
+  },
+  "failing": 1014,
+  "harvested_coverage_gaps": {
+   "lock-prefixed (atomic) instructions are not supported by native exe emission vN": 8,
+   "unsupported operand:  N": 31,
+   "privileged instruction 'hlt' is not permitted in a Linux userspace executable": 1,
+   "privileged instruction 'in' is not permitted in a Linux userspace executable": 2,
+   "privileged instruction 'out' is not permitted in a Linux userspace executable": 3,
+   "privileged instruction 'cli' is not permitted in a Linux userspace executable": 1,
+   "unsupported instruction for native exe emission: pause": 1
+  }
+ },
+ "families": {
+  "MISMATCH r12/r13 base (harvested)": {
+   "count": 1014,
+   "examples": [
+    {
+     "line": "mov r11, qword ptr [r12-12288]",
+     "note": "ocorec 4d 8b 9c 00 d0 ff ff decodes ['mov r11, qword ptr [r8 + rax + 0x4dffffd0]']; LLVM 4d 8b 9c 24 00 d0 ff ff = ['mov r11, qword ptr [r12 - 0x3000]']"
+    },
+    {
+     "line": "mov rdi, qword ptr [r12-10792]",
+     "note": "ocorec 49 8b bc d8 d5 ff ff decodes ['mov rdi, qword ptr [r8 + 8*rbx + 0x49ffffd5]']; LLVM 49 8b bc 24 d8 d5 ff ff = ['mov rdi, qword ptr [r12 - 0x2a28]']"
+    },
+    {
+     "line": "mov qword ptr [r12-11832], rax",
+     "note": "ocorec 49 89 84 c8 d1 ff ff decodes ['mov qword ptr [r8 + 8*rcx + 0x49ffffd1], rax']; LLVM 49 89 84 24 c8 d1 ff ff = ['mov qword ptr [r12 - 0x2e38], rax']"
+    },
+    {
+     "line": "mov qword ptr [r12-496], rax",
+     "note": "ocorec 49 89 84 10 fe ff ff decodes ['mov qword ptr [r8 + rdx + 0x49fffffe], rax']; LLVM 49 89 84 24 10 fe ff ff = ['mov qword ptr [r12 - 0x1f0], rax']"
+    },
+    {
+     "line": "mov qword ptr [r12-11912], rax",
+     "note": "ocorec 49 89 84 78 d1 ff ff decodes ['mov qword ptr [r8 + 2*rdi + 0x49ffffd1], rax']; LLVM 49 89 84 24 78 d1 ff ff = ['mov qword ptr [r12 - 0x2e88], rax']"
+    },
+    {
+     "line": "mov r11, qword ptr [r12-9864]",
+     "note": "ocorec 4d 8b 9c 78 d9 ff ff decodes ['mov r11, qword ptr [r8 + 2*rdi + 0x4dffffd9]']; LLVM 4d 8b 9c 24 78 d9 ff ff = ['mov r11, qword ptr [r12 - 0x2688]']"
+    },
+    {
+     "line": "mov qword ptr [r12-9328], rax",
+     "note": "ocorec 49 89 84 90 db ff ff decodes ['mov qword ptr [r8 + 4*rdx + 0x49ffffdb], rax']; LLVM 49 89 84 24 90 db ff ff = ['mov qword ptr [r12 - 0x2470], rax']"
+    },
+    {
+     "line": "mov rax, qword ptr [r12-8848]",
+     "note": "ocorec 49 8b 84 70 dd ff ff decodes ['mov rax, qword ptr [r8 + 2*rsi + 0x49ffffdd]']; LLVM 49 8b 84 24 70 dd ff ff = ['mov rax, qword ptr [r12 - 0x2290]']"
+    },
+    {
+     "line": "mov rsi, qword ptr [r12-10472]",
+     "note": "ocorec 49 8b b4 18 d7 ff ff decodes ['mov rsi, qword ptr [r8 + rbx + 0x49ffffd7]']; LLVM 49 8b b4 24 18 d7 ff ff = ['mov rsi, qword ptr [r12 - 0x28e8]']"
+    },
+    {
+     "line": "mov qword ptr [r12-160], rax",
+     "note": "ocorec 49 89 84 60 ff ff ff decodes ['mov qword ptr [r8 + 2*riz + 0x49ffffff], rax']; LLVM 49 89 84 24 60 ff ff ff = ['mov qword ptr [r12 - 0xa0], rax']"
+    },
+    {
+     "line": "mov qword ptr [r12-11312], rax",
+     "note": "ocorec 49 89 84 d0 d3 ff ff decodes ['mov qword ptr [r8 + 8*rdx + 0x49ffffd3], rax']; LLVM 49 89 84 24 d0 d3 ff ff = ['mov qword ptr [r12 - 0x2c30], rax']"
+    },
+    {
+     "line": "mov qword ptr [r12-10160], rax",
+     "note": "ocorec 49 89 84 50 d8 ff ff decodes ['mov qword ptr [r8 + 2*rdx + 0x49ffffd8], rax']; LLVM 49 89 84 24 50 d8 ff ff = ['mov qword ptr [r12 - 0x27b0], rax']"
+    }
+   ]
+  },
+  "REJECTED (harvested)": {
+   "count": 47,
+   "examples": [
+    {
+     "line": "lock xadd byte ptr [r11], al",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "mov rax, 14695981039346656037",
+     "note": "unsupported operand:  14695981039346656037"
+    },
+    {
+     "line": "mov rax, 18446744073709551597",
+     "note": "unsupported operand:  18446744073709551597"
+    },
+    {
+     "line": "lock cmpxchg dword ptr [r11], ecx",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "hlt",
+     "note": "privileged instruction 'hlt' is not permitted in a Linux userspace executable"
+    },
+    {
+     "line": "mov rax, 18446744073709551570",
+     "note": "unsupported operand:  18446744073709551570"
+    },
+    {
+     "line": "mov rax, 11400714819323198485",
+     "note": "unsupported operand:  11400714819323198485"
+    },
+    {
+     "line": "mov rax, 18446744073709551592",
+     "note": "unsupported operand:  18446744073709551592"
+    },
+    {
+     "line": "mov rax, 18446744073709551575",
+     "note": "unsupported operand:  18446744073709551575"
+    },
+    {
+     "line": "mov rax, 18446744073709551574",
+     "note": "unsupported operand:  18446744073709551574"
+    },
+    {
+     "line": "lock cmpxchg word ptr [r11], cx",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "mov rax, 18446744073709551614",
+     "note": "unsupported operand:  18446744073709551614"
+    }
+   ]
+  }
+ }
+}

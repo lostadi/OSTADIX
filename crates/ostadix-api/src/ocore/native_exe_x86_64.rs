@@ -11,7 +11,7 @@
 //! displacements. Instructions choose an opcode and operands and append their
 //! immediate afterwards.
 
-use super::native_exe::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
+use super::native_exe_common::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reg {
@@ -147,10 +147,10 @@ fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
         }
     }
     if rip != sym.is_some() {
-        return fail("a symbol and rip are only supported together, as [rip+symbol],");
+        return fail("rip without a symbol, or a symbol without rip,");
     }
     if rip && (base.is_some() || index.is_some() || disp != 0) {
-        return fail("[rip+symbol] cannot carry a register or displacement");
+        return fail("a register or symbol offset beside [rip+symbol]");
     }
     let Ok(disp) = i32::try_from(disp) else {
         return fail("displacement exceeds 32 bits");
@@ -343,7 +343,7 @@ impl Enc<'_> {
         if let Some(symbol) = &mem.sym {
             if trailing != 0 {
                 return Err(
-                    "[rip+symbol] with an immediate operand is not supported; load its address first"
+                    "[rip+symbol] followed by an immediate is not supported; load its address first"
                         .to_string(),
                 );
             }
@@ -648,6 +648,7 @@ fn enc_extend(enc: &mut Enc, mnemonic: &str, ops: &[Op]) -> Result<(), String> {
 
 /// The register or memory form of push, pop, call and jmp. All four are
 /// 64-bit by default, so they take no REX.W, and no narrower form is emitted.
+/// Assemblers disagree about a memory operand without a size, so it needs one.
 fn enc_wide(
     enc: &mut Enc,
     mnemonic: &str,
@@ -657,7 +658,7 @@ fn enc_wide(
 ) -> Result<(), String> {
     let rm = match ops {
         [Op::Reg(r)] if r.size == 8 => Rm::Reg(*r),
-        [Op::Mem(m)] if mem_size(m, Some(8)).is_ok() => Rm::Mem(m),
+        [Op::Mem(m)] if m.size == Some(8) => Rm::Mem(m),
         _ => return Err(format!("{mnemonic} requires a 64-bit operand or a symbol")),
     };
     enc.op(4, &[opcode], Field::Digit(digit), rm, 0)
@@ -751,18 +752,41 @@ fn fixed(mnemonic: &str) -> Option<&'static [u8]> {
 
 /// Encode one assembly line (already trimmed, no label) into buf, recording
 /// fixups with absolute offsets into buf. `long` asks a jump for its 32-bit
-/// form. Any instruction outside the supported subset is an explicit error.
+/// form. Any instruction outside the supported subset is an explicit error,
+/// and a refused line leaves nothing behind in buf or fixups.
 pub fn encode_instruction(
     text: &str,
     long: bool,
     buf: &mut Vec<u8>,
     fixups: &mut Vec<Fixup>,
 ) -> Result<(), String> {
-    let trimmed = text.trim();
+    let (bytes, references) = (buf.len(), fixups.len());
+    let result = encode_line(text.trim(), long, buf, fixups);
+    if result.is_err() {
+        buf.truncate(bytes);
+        fixups.truncate(references);
+    }
+    result
+}
+
+fn is_vector_register(token: &str) -> bool {
+    let number = ["xmm", "ymm", "zmm"]
+        .iter()
+        .find_map(|kind| token.strip_prefix(kind));
+    number.is_some_and(|number| number.parse::<u8>().is_ok())
+}
+
+fn encode_line(
+    trimmed: &str,
+    long: bool,
+    buf: &mut Vec<u8>,
+    fixups: &mut Vec<Fixup>,
+) -> Result<(), String> {
     if trimmed.is_empty() {
         return Err("empty instruction".to_string());
     }
-    if ["xmm", "ymm", "zmm"].iter().any(|v| trimmed.contains(v)) {
+    let mut tokens = trimmed.split(|c: char| !c.is_ascii_alphanumeric());
+    if tokens.any(is_vector_register) {
         return Err(format!(
             "floating-point/vector instruction is not supported by native exe emission: {trimmed}"
         ));
@@ -1084,5 +1108,208 @@ mod tests {
                 bad
             );
         }
+    }
+
+    // Golden encodings below were produced by llvm-mc 21.1.8
+    // (-triple=x86_64-unknown-linux-gnu -x86-asm-syntax=intel -show-encoding),
+    // an assembler independent of this encoder. Each block pins one defect
+    // found by tests/ocorec_native_exe_encoder_diff.py against revision
+    // 41a0ff7f.
+
+    #[test]
+    fn r12_and_r13_bases_use_sib_and_displacement_rules() {
+        // r12 (low bits 100) needs a SIB byte; r13 (low bits 101) cannot use
+        // mod=00. The aligned-frame code path addresses every slot via r12.
+        assert_eq!(
+            enc("mov rax, qword ptr [r12-8]").0,
+            vec![0x49, 0x8b, 0x44, 0x24, 0xf8]
+        );
+        assert_eq!(
+            enc("mov qword ptr [r12-10384], rax").0,
+            vec![0x49, 0x89, 0x84, 0x24, 0x70, 0xd7, 0xff, 0xff]
+        );
+        assert_eq!(
+            enc("lea r11, [r12-8504]").0,
+            vec![0x4d, 0x8d, 0x9c, 0x24, 0xc8, 0xde, 0xff, 0xff]
+        );
+        assert_eq!(
+            enc("mov rcx, qword ptr [r12]").0,
+            vec![0x49, 0x8b, 0x0c, 0x24]
+        );
+        assert_eq!(
+            enc("mov rax, qword ptr [r13]").0,
+            vec![0x49, 0x8b, 0x45, 0x00]
+        );
+        assert_eq!(
+            enc("mov qword ptr [r13+8], r9").0,
+            vec![0x4d, 0x89, 0x4d, 0x08]
+        );
+        assert_eq!(
+            enc("mov rcx, qword ptr [r13+rax*4]").0,
+            vec![0x49, 0x8b, 0x4c, 0x85, 0x00]
+        );
+    }
+
+    #[test]
+    fn absolute_addresses_use_sib_not_rip_relative() {
+        assert_eq!(
+            enc("mov rax, qword ptr [0x1000]").0,
+            vec![0x48, 0x8b, 0x04, 0x25, 0x00, 0x10, 0x00, 0x00]
+        );
+    }
+
+    #[test]
+    fn unsigned_64_bit_constants_keep_their_bit_pattern() {
+        // The code generator spells u64 constants in unsigned decimal.
+        assert_eq!(
+            enc("mov rax, 18446744073709551615").0,
+            vec![0x48, 0xc7, 0xc0, 0xff, 0xff, 0xff, 0xff]
+        );
+        assert_eq!(
+            enc("mov rax, 9223372036854775808").0,
+            vec![0x48, 0xb8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80]
+        );
+        assert_eq!(
+            enc("mov rax, -9223372036854775808").0,
+            vec![0x48, 0xb8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80]
+        );
+        assert_eq!(
+            enc("mov rdx, 18446744073709551614").0,
+            vec![0x48, 0xc7, 0xc2, 0xfe, 0xff, 0xff, 0xff]
+        );
+    }
+
+    #[test]
+    fn shift_counts_follow_modrm() {
+        assert_eq!(enc("shl rax, 5").0, vec![0x48, 0xc1, 0xe0, 0x05]);
+        assert_eq!(
+            enc("sar qword ptr [rbp-8], 3").0,
+            vec![0x48, 0xc1, 0x7d, 0xf8, 0x03]
+        );
+    }
+
+    #[test]
+    fn sixteen_bit_extension_destinations_carry_the_operand_size_prefix() {
+        assert_eq!(enc("movzx ax, bl").0, vec![0x66, 0x0f, 0xb6, 0xc3]);
+        assert_eq!(
+            enc("movsx ax, byte ptr [rax]").0,
+            vec![0x66, 0x0f, 0xbe, 0x00]
+        );
+        assert_eq!(enc("movzx eax, ah").0, vec![0x0f, 0xb6, 0xc4]);
+    }
+
+    fn refused(text: &str) -> String {
+        let mut buf = vec![0xAA];
+        let mut fixups = Vec::new();
+        let err = encode_instruction(text, true, &mut buf, &mut fixups).expect_err(text);
+        assert_eq!(
+            buf,
+            vec![0xAA],
+            "a refused line must leave no partial bytes: {}",
+            text
+        );
+        assert!(
+            fixups.is_empty(),
+            "a refused line must leave no fixups: {}",
+            text
+        );
+        err
+    }
+
+    #[test]
+    fn refuses_forms_it_cannot_encode_faithfully() {
+        // High-byte registers with any REX bit (LLVM: "can't encode 'ah' in
+        // an instruction requiring REX prefix").
+        for bad in [
+            "movzx rax, ah",
+            "movsx r9d, bh",
+            "test byte ptr [r9], ah",
+            "xchg byte ptr [r9], ch",
+            "mov byte ptr [r12-8], dh",
+            "add ah, sil",
+            "mov ah, r9b",
+        ] {
+            assert!(refused(bad).contains("high-byte"), "{}", bad);
+        }
+        // RIP-relative operands the exe linker cannot resolve faithfully.
+        assert!(refused("lea rsi, [rip+SYM+8]").contains("symbol offset"));
+        assert!(refused("lea rax, [rip+8]").contains("without a symbol"));
+        for bad in [
+            "mov dword ptr [rip+SYM], 5",
+            "cmp qword ptr [rip+SYM], 0",
+            "shl qword ptr [rip+SYM], 3",
+        ] {
+            assert!(refused(bad).contains("followed by an immediate"), "{}", bad);
+        }
+        // Values that do not fit their field are refused, never truncated.
+        for bad in [
+            "add rax, 2147483648",
+            "and rax, 4294967295",
+            "sub rsp, 3000000000",
+            "push 2147483648",
+            "imul rax, rcx, 2147483648",
+            "test rax, 2147483648",
+            "mov al, 256",
+            "mov eax, 4294967296",
+            "add qword ptr [rax], 2147483648",
+            "shl rax, 256",
+            "mov rax, qword ptr [rax+4294967296]",
+            "mov rax, qword ptr [0x100000000]",
+            "mov rax, 18446744073709551616",
+        ] {
+            refused(bad);
+        }
+    }
+
+    #[test]
+    fn refuses_forms_found_by_independent_review() {
+        // Each of these was accepted and mis-encoded at 41a0ff7f and at the
+        // first revision of this change; LLVM refuses or encodes them
+        // differently (prefixes this encoder never emits).
+        for bad in [
+            "imul al, cl",
+            "imul cl, al, 3", // 8-bit imul has one operand
+            "push ax",
+            "pop ax",
+            "push eax",
+            "push ah",
+            "push word ptr [rax]",
+            "pop word ptr [rax]",
+            "call eax",
+            "call r9d",
+            "jmp eax",
+            "call ah",
+            "call dword ptr [rax]",
+            "jmp byte ptr [rax]",
+            "mov rax, qword ptr [eax]",
+            "lea rax, [r9d]",
+            "mov rax, qword ptr [ax]",
+            "lea rax, [ah]",
+            "lea rax, [sil]",
+            "mov rax, qword ptr [rbx+eax*4]", // address registers must be 64-bit
+            "lea rax, [rbx-rcx]",
+            "lea rax, [-rbx]",
+            "lea rax, [rbx-rcx*4]",
+            "lea rax, [rip-SYM]",
+            "lea rax, [rax+rip+SYM]",
+            "lea rax, [rip+SYM+rcx*4]",
+            "lea rax, [rcx*4+rip+SYM]",
+            "rep nop",
+            "rep ret",
+            "rep syscall",
+            "rep imul rax, rcx",                  // rep only for string ops
+            "lea rax, [rbx-9223372036854775808]", // overflow: refused, no panic
+        ] {
+            refused(bad);
+        }
+    }
+
+    #[test]
+    fn vector_check_matches_register_tokens_not_symbol_substrings() {
+        let (buf, fixups) = enc("call _O_probe__sym__symmetric");
+        assert_eq!(&buf[..1], &[0xE8]);
+        assert!(matches!(&fixups[0].kind, FixupKind::Rel32(s) if s == "_O_probe__sym__symmetric"));
+        assert!(refused("movaps xmm0, xmm1").contains("floating-point/vector"));
+        assert!(refused("vaddps ymm3, ymm1, ymm2").contains("floating-point/vector"));
     }
 }

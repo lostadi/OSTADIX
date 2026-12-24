@@ -10,7 +10,7 @@
 //! pointer in a few. Operands keep the two apart, so every form below states
 //! which one it takes.
 
-use super::native_exe::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
+use super::native_exe_common::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
 
 const LSL: u32 = 0;
 const ROR: u32 = 3;

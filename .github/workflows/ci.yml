@@ -1051,6 +1051,8 @@ jobs:
           OCORE_TEST_QEMU_RISCV64="$(command -v qemu-riscv64)"
           export OCORE_TEST_QEMU_AARCH64 OCORE_TEST_QEMU_RISCV64
           cargo test --locked --package o-lang --test ocore_native_exe
+          python3 tests/ocorec_native_exe_acceptance.py all --ocorec "$PWD/target/debug/ocorec" \
+            --bundle "$RUNNER_TEMP/ocorec-native-exe"
       # EndToEndRouteCheckTests asserts the results of the pinned tools (a run
       # with no pin failure, a self-test that ends 0), so it cannot pass with
       # a runner's tools and is not run here. It runs with the pinned tools

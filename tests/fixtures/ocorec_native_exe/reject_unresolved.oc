@@ -1,0 +1,14 @@
+module acceptance::reject_unresolved;
+
+use acceptance::sys::SYS_EXIT;
+
+// Negative control: a declared provider that no input module defines. The
+// executable's dependency closure is incomplete, so emission must fail.
+extern "C" fn missing_provider(value: u64) -> u64;
+
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    syscall1(SYS_EXIT, missing_provider(1));
+    loop {}
+}

@@ -14,13 +14,13 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
 use std::io::{self, Write as _};
-use std::ops::RangeInclusive;
 use std::path::Path;
 use std::{fs, process};
 
 use super::ast::Abi;
 use super::driver::{CompileOptions, CompileOutput};
 use super::hir::{HirProgram, Type};
+use super::native_exe_common::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
 use super::native_exe_elf as elf;
 use super::{native_exe_aarch64, native_exe_rv64, native_exe_x86_64};
 use super::{Diagnostic, Span, Target};
@@ -39,115 +39,6 @@ fn exe_error(message: impl Into<String>) -> Diagnostic {
         file: "<ocorec>".to_string(),
         span: Span::default(),
         message: message.into(),
-    }
-}
-
-/// A field whose value depends on final addresses. `Fixup::at` is the offset
-/// of the field itself on x86-64 and of the instruction word elsewhere.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FixupKind {
-    /// x86-64 short jump: 8 bits from the end of the field.
-    Rel8(String),
-    /// x86-64 call/jmp/jcc: 32 bits from the end of the field.
-    Rel32(String),
-    /// x86-64 [rip+symbol]: 32 bits from the end of the field.
-    RipRel32(String),
-    /// A 64-bit address in data.
-    Abs64(String),
-    /// AArch64 b/bl.
-    A64B26(String),
-    /// AArch64 b.cond/cbz/cbnz.
-    A64B19(String),
-    /// AArch64 tbz/tbnz.
-    A64TB14(String),
-    /// AArch64 adrp: the distance in 4 KiB pages.
-    A64Adrp(String),
-    /// AArch64 adr: the distance in bytes.
-    A64Adr(String),
-    /// AArch64 add: the low 12 bits of the address.
-    A64Lo12Abs(String),
-    /// RISC-V jal.
-    RvJal(String),
-    /// A RISC-V jal that also has a form with a longer reach.
-    RvJump(String),
-    /// RISC-V conditional branch.
-    RvBranch(String),
-    /// The auipc of a RISC-V pc-relative pair.
-    RvAuipcPcRel(String),
-    /// The low half of a pair whose auipc is at the given section offset.
-    RvLo12PcRel(String, usize),
-}
-
-impl FixupKind {
-    fn symbol(&self) -> &str {
-        match self {
-            Self::Rel8(symbol)
-            | Self::Rel32(symbol)
-            | Self::RipRel32(symbol)
-            | Self::Abs64(symbol)
-            | Self::A64B26(symbol)
-            | Self::A64B19(symbol)
-            | Self::A64TB14(symbol)
-            | Self::A64Adrp(symbol)
-            | Self::A64Adr(symbol)
-            | Self::A64Lo12Abs(symbol)
-            | Self::RvJal(symbol)
-            | Self::RvJump(symbol)
-            | Self::RvBranch(symbol)
-            | Self::RvAuipcPcRel(symbol)
-            | Self::RvLo12PcRel(symbol, _) => symbol,
-        }
-    }
-
-    /// For a branch that also has a longer form: the distances from
-    /// `Fixup::at` its compact form covers.
-    fn compact_reach(&self) -> Option<RangeInclusive<i64>> {
-        match self {
-            Self::Rel8(_) => Some(-127..=128),
-            Self::RvBranch(_) => Some(-4096..=4094),
-            Self::RvJump(_) => Some(-0x10_0000..=0xF_FFFE),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct Fixup {
-    pub at: usize,
-    pub kind: FixupKind,
-}
-
-/// A decimal or 0x-hexadecimal literal in `i64::MIN..=u64::MAX`, kept at full
-/// precision so that each use can check it against its own field.
-pub(super) fn parse_int(text: &str) -> Option<i128> {
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, text),
-    };
-    if !digits.bytes().all(|digit| digit.is_ascii_alphanumeric()) {
-        return None;
-    }
-    let magnitude = match digits.strip_prefix("0x") {
-        // An assembler reads a leading zero as octal.
-        None if digits.len() > 1 && digits.starts_with('0') => return None,
-        Some(hex) => u64::from_str_radix(hex, 16),
-        None => digits.parse::<u64>(),
-    };
-    let magnitude = i128::from(magnitude.ok()?);
-    let value = if negative { -magnitude } else { magnitude };
-    (value >= i128::from(i64::MIN)).then_some(value)
-}
-
-pub(super) fn is_symbol(text: &str) -> bool {
-    let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$');
-    text.chars().all(named) && text.starts_with(|c: char| !c.is_ascii_digit())
-}
-
-/// Split an instruction or directive from its operands.
-pub(super) fn split_mnemonic(text: &str) -> (&str, &str) {
-    match text.split_once(char::is_whitespace) {
-        Some((mnemonic, rest)) => (mnemonic, rest.trim_start()),
-        None => (text, ""),
     }
 }
 
@@ -223,15 +114,6 @@ pub fn emit_executable(
 }
 
 fn executable(target: Target, hir: &HirProgram, assembly: &str) -> Result<Vec<u8>, Diagnostic> {
-    let functions = hir.functions.iter().map(|function| &function.symbol);
-    let statics = hir.statics.iter().map(|item| &item.symbol);
-    if target == Target::X86_64UnknownNone {
-        // `call rax` could mean either, and assemblers choose the register.
-        let clash = |symbol: &&String| native_exe_x86_64::parse_reg(symbol).is_some();
-        if let Some(symbol) = functions.chain(statics).find(clash) {
-            return Err(exe_error(format!("symbol {symbol} is also a register")));
-        }
-    }
     let used = hir.statics.iter().filter(|item| item.attrs.used);
     let retained: Vec<&str> = used.map(|item| item.symbol.as_str()).collect();
     let stub = entry_stub(target, hir)?;
@@ -282,7 +164,7 @@ fn publish(path: &Path, image: &[u8]) -> io::Result<()> {
 fn entry_stub(target: Target, hir: &HirProgram) -> Result<String, Diagnostic> {
     let start = hir.functions.iter().find(|f| f.symbol == "_start");
     let start = start.ok_or_else(|| {
-        exe_error("an executable needs a function with the symbol `_start`; declare it with @no_mangle or @export")
+        exe_error("no _start entry symbol: an executable needs a function `_start` declared with @no_mangle or @export")
     })?;
     let ty = |id: usize| &hir.types.types[id];
     let takes_stack =

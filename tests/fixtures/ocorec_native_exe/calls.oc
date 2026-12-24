@@ -1,0 +1,74 @@
+module acceptance::calls;
+
+use acceptance::sys::SYS_WRITE;
+use acceptance::sys::SYS_EXIT;
+
+// Internal direct calls, recursion, mutual recursion, function pointers and a
+// static function-pointer table (absolute 64-bit data relocations).
+
+unsafe fn write_out(pointer: u64, length: u64) {
+    syscall3(SYS_WRITE, 1, pointer, length);
+}
+
+unsafe fn print_u64(value: u64) {
+    let mut digits: [u8; 21] = [0; 21];
+    let mut position: usize = 21;
+    let mut rest: u64 = value;
+    if rest == 0 {
+        position -= 1;
+        digits[position] = 48;
+    }
+    while rest != 0 {
+        position -= 1;
+        digits[position] = (48 + rest % 10) as u8;
+        rest = rest / 10;
+    }
+    let length: usize = 21 - position;
+    write_out((&digits[position]) as u64, length as u64);
+    let line_end: [u8; 1] = [10];
+    write_out((&line_end[0]) as u64, 1);
+}
+
+unsafe fn fib_rec(n: u64) -> u64 {
+    if n < 2 { return n; }
+    return fib_rec(n - 1) + fib_rec(n - 2);
+}
+
+unsafe fn ackermann(m: u64, n: u64) -> u64 {
+    if m == 0 { return n + 1; }
+    if n == 0 { return ackermann(m - 1, 1); }
+    return ackermann(m - 1, ackermann(m, n - 1));
+}
+
+unsafe fn is_even(n: u64) -> bool { if n == 0 { return true; } return is_odd(n - 1); }
+unsafe fn is_odd(n: u64) -> bool { if n == 0 { return false; } return is_even(n - 1); }
+
+fn op_add(a: u64, b: u64) -> u64 { return a + b; }
+fn op_sub(a: u64, b: u64) -> u64 { return a - b; }
+fn op_mul(a: u64, b: u64) -> u64 { return a * b; }
+fn op_xor(a: u64, b: u64) -> u64 { return a ^ b; }
+
+static OPS: [fn(u64, u64) -> u64; 4] = [op_add, op_sub, op_mul, op_xor];
+
+unsafe fn apply(f: fn(u64, u64) -> u64, a: u64, b: u64) -> u64 { return f(a, b); }
+
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    print_u64(fib_rec(25));
+    print_u64(ackermann(2, 3));
+    if is_odd(101) { print_u64(1); } else { print_u64(0); }
+    if is_even(100) { print_u64(1); } else { print_u64(0); }
+    let local: fn(u64, u64) -> u64 = op_mul;
+    print_u64(local(12, 12));
+    print_u64(apply(op_sub, 1000, 1));
+    let mut index: usize = 0;
+    let mut folded: u64 = 7;
+    while index < 4 {
+        folded = OPS[index](folded, 1000003);
+        index += 1;
+    }
+    print_u64(folded);
+    syscall1(SYS_EXIT, 0);
+    loop {}
+}

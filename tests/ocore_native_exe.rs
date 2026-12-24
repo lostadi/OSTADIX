@@ -639,7 +639,10 @@ fn unresolved_symbols_and_a_missing_entry_are_refused_by_name() {
         &PLATFORMS[0],
         "module m;\n@no_mangle\npub fn rax() -> u64 { return 5; }\n@no_mangle\npub unsafe fn _start() -> u64 { return rax(); }\n",
     );
-    assert!(clash.contains("symbol rax is also a register"), "{clash}");
+    assert!(
+        clash.contains("has the name of an x86-64 register"),
+        "{clash}"
+    );
 }
 
 #[test]

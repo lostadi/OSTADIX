@@ -1,0 +1,78 @@
+{
+ "description": "final encoder, same repository codegen corpus",
+ "tool": "tests/ocorec_native_exe_encoder_diff.py (final version)",
+ "reference": "llvm-mc / llvm-objdump 21.1.8 (Termux, aarch64 host)",
+ "summary": {
+  "lines": 25616,
+  "harvested": 25616,
+  "verdicts": {
+   "MATCH": 25597,
+   "REJECTED": 16,
+   "EQUIV": 3
+  },
+  "failing": 0,
+  "harvested_coverage_gaps": {
+   "privileged instruction 'out' is not permitted in a Linux userspace executable": 3,
+   "lock-prefixed (atomic) instructions are not supported by native exe emission vN": 8,
+   "privileged instruction 'cli' is not permitted in a Linux userspace executable": 1,
+   "unsupported instruction for native exe emission: pause": 1,
+   "privileged instruction 'hlt' is not permitted in a Linux userspace executable": 1,
+   "privileged instruction 'in' is not permitted in a Linux userspace executable": 2
+  }
+ },
+ "families": {
+  "REJECTED (harvested)": {
+   "count": 16,
+   "examples": [
+    {
+     "line": "out dx, eax",
+     "note": "privileged instruction 'out' is not permitted in a Linux userspace executable"
+    },
+    {
+     "line": "lock xadd byte ptr [r11], al",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "lock xadd qword ptr [r11], rax",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "lock cmpxchg qword ptr [r11], rcx",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "cli",
+     "note": "privileged instruction 'cli' is not permitted in a Linux userspace executable"
+    },
+    {
+     "line": "out dx, al",
+     "note": "privileged instruction 'out' is not permitted in a Linux userspace executable"
+    },
+    {
+     "line": "lock cmpxchg word ptr [r11], cx",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "pause",
+     "note": "unsupported instruction for native exe emission: pause"
+    },
+    {
+     "line": "lock cmpxchg dword ptr [r11], ecx",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "lock xadd dword ptr [r11], eax",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "lock cmpxchg byte ptr [r11], cl",
+     "note": "lock-prefixed (atomic) instructions are not supported by native exe emission v1"
+    },
+    {
+     "line": "hlt",
+     "note": "privileged instruction 'hlt' is not permitted in a Linux userspace executable"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,14 @@
+module acceptance::exit_code;
+
+use acceptance::sys::SYS_EXIT;
+
+// The process exit status is the value passed to exit(2).
+
+unsafe fn compute() -> u64 { return 6 * 7; }
+
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    syscall1(SYS_EXIT, compute());
+    loop {}
+}

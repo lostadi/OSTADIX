@@ -1,0 +1,13 @@
+module acceptance::reject_inline_asm;
+
+use acceptance::sys::SYS_EXIT;
+
+// Negative control: a line of inline assembly that no exe encoder knows. The
+// lines an encoder does know are encoded like the compiler's own.
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    asm!("frobnicate", options(nomem, nostack));
+    syscall1(SYS_EXIT, 0);
+    loop {}
+}

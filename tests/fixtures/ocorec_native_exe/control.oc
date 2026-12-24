@@ -1,0 +1,113 @@
+module acceptance::control;
+
+use acceptance::sys::SYS_WRITE;
+use acceptance::sys::SYS_EXIT;
+
+// Conditional branches (signed and unsigned edges) and loops.
+
+unsafe fn write_out(pointer: u64, length: u64) {
+    syscall3(SYS_WRITE, 1, pointer, length);
+}
+
+unsafe fn print_u64(value: u64) {
+    let mut digits: [u8; 21] = [0; 21];
+    let mut position: usize = 21;
+    let mut rest: u64 = value;
+    if rest == 0 {
+        position -= 1;
+        digits[position] = 48;
+    }
+    while rest != 0 {
+        position -= 1;
+        digits[position] = (48 + rest % 10) as u8;
+        rest = rest / 10;
+    }
+    let length: usize = 21 - position;
+    write_out((&digits[position]) as u64, length as u64);
+    let line_end: [u8; 1] = [10];
+    write_out((&line_end[0]) as u64, 1);
+}
+
+unsafe fn compare_mask(a: i64, b: i64, ua: u64, ub: u64) -> u64 {
+    let mut mask: u64 = 0;
+    if a < b { mask = mask | 1; }
+    if a <= b { mask = mask | 2; }
+    if a > b { mask = mask | 4; }
+    if a >= b { mask = mask | 8; }
+    if a == b { mask = mask | 16; }
+    if a != b { mask = mask | 32; }
+    if ua < ub { mask = mask | 64; }
+    if ua <= ub { mask = mask | 128; }
+    if ua > ub { mask = mask | 256; }
+    if ua >= ub { mask = mask | 512; }
+    return mask;
+}
+
+unsafe fn sum_to(n: u64) -> u64 {
+    let mut total: u64 = 0;
+    let mut i: u64 = 1;
+    while i <= n { total += i; i += 1; }
+    return total;
+}
+
+unsafe fn collatz_steps(start: u64) -> u64 {
+    let mut n: u64 = start;
+    let mut steps: u64 = 0;
+    while n != 1 {
+        if n % 2 == 0 { n = n / 2; } else { n = 3 * n + 1; }
+        steps += 1;
+    }
+    return steps;
+}
+
+unsafe fn count_primes(limit: u64) -> u64 {
+    let mut count: u64 = 0;
+    let mut candidate: u64 = 2;
+    while candidate < limit {
+        let mut divisor: u64 = 2;
+        let mut prime: bool = true;
+        while divisor * divisor <= candidate {
+            if candidate % divisor == 0 { prime = false; break; }
+            divisor += 1;
+        }
+        if prime { count += 1; }
+        candidate += 1;
+    }
+    return count;
+}
+
+unsafe fn fib_iter(n: u64) -> u64 {
+    let mut a: u64 = 0;
+    let mut b: u64 = 1;
+    let mut i: u64 = 0;
+    while i < n { let t: u64 = a + b; a = b; b = t; i += 1; }
+    return a;
+}
+
+unsafe fn skip_multiples(limit: u64) -> u64 {
+    let mut total: u64 = 0;
+    let mut i: u64 = 0;
+    loop {
+        i += 1;
+        if i > limit { break; }
+        if i % 3 == 0 { continue; }
+        total += i;
+    }
+    return total;
+}
+
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    print_u64(compare_mask(-1, 0, 18446744073709551615, 1));
+    print_u64(compare_mask(-9223372036854775808, 9223372036854775807, 9223372036854775808, 9223372036854775807));
+    print_u64(compare_mask(7, 7, 7, 7));
+    print_u64(compare_mask(5, -5, 5, 18446744073709551611));
+    print_u64(sum_to(1000));
+    print_u64(collatz_steps(27));
+    print_u64(count_primes(2000));
+    print_u64(fib_iter(90));
+    print_u64(skip_multiples(100));
+    syscall1(SYS_EXIT, 0);
+    loop {}
+}

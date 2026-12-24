@@ -18,6 +18,7 @@ pub mod mir;
 pub mod mir_file;
 pub mod native_exe;
 pub mod native_exe_aarch64;
+pub mod native_exe_common;
 pub mod native_exe_elf;
 pub mod native_exe_rv64;
 pub mod native_exe_x86_64;

@@ -1,0 +1,62 @@
+module acceptance::static_data;
+
+use acceptance::sys::SYS_WRITE;
+use acceptance::sys::SYS_EXIT;
+
+// Static data references: read-only tables, writable statics in the RW
+// segment, a static struct, pointer arithmetic into a static array.
+
+unsafe fn write_out(pointer: u64, length: u64) {
+    syscall3(SYS_WRITE, 1, pointer, length);
+}
+
+unsafe fn print_u64(value: u64) {
+    let mut digits: [u8; 21] = [0; 21];
+    let mut position: usize = 21;
+    let mut rest: u64 = value;
+    if rest == 0 {
+        position -= 1;
+        digits[position] = 48;
+    }
+    while rest != 0 {
+        position -= 1;
+        digits[position] = (48 + rest % 10) as u8;
+        rest = rest / 10;
+    }
+    let length: usize = 21 - position;
+    write_out((&digits[position]) as u64, length as u64);
+    let line_end: [u8; 1] = [10];
+    write_out((&line_end[0]) as u64, 1);
+}
+
+struct Pair { left: u64, right: u32 }
+
+static PRIMES: [u8; 8] = [2, 3, 5, 7, 11, 13, 17, 19];
+static WORDS: [u64; 4] = [1, 1000, 1000000, 1000000000000];
+static PAIR: Pair = Pair { left: 77, right: 4000000000 };
+static mut COUNTER: u64 = 41;
+static mut SCRATCH: [u64; 16] = [0; 16];
+
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    let mut index: usize = 0;
+    let mut total: u64 = 0;
+    while index < 8 { total += PRIMES[index] as u64; index += 1; }
+    print_u64(total);
+    print_u64(WORDS[0] + WORDS[1] + WORDS[2] + WORDS[3]);
+    print_u64(PAIR.left + (PAIR.right as u64));
+    COUNTER += 1;
+    print_u64(COUNTER);
+    index = 0;
+    while index < 16 { SCRATCH[index] = (index as u64) * (index as u64); index += 1; }
+    index = 0;
+    total = 0;
+    while index < 16 { total += SCRATCH[index]; index += 1; }
+    print_u64(total);
+    let base: u64 = (&PRIMES[0]) as u64;
+    let fifth: *const u8 = (base + 4) as *const u8;
+    print_u64((*fifth) as u64);
+    syscall1(SYS_EXIT, 0);
+    loop {}
+}

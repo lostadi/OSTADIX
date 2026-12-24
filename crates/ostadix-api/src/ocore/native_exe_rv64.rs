@@ -6,7 +6,7 @@
 //! field is refused rather than truncated. Every instruction takes its 32-bit
 //! form, so the result also runs where the compressed extension is missing.
 
-use super::native_exe::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
+use super::native_exe_common::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
 
 const ZERO: u32 = 0;
 const RA: u32 = 1;

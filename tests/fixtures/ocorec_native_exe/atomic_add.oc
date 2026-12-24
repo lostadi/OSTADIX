@@ -1,0 +1,14 @@
+module acceptance::atomic_add;
+
+use acceptance::sys::SYS_EXIT;
+
+// Atomics lower to lock-prefixed, exclusive or AMO instructions. The exit
+// status combines the value the operation found and the value it left.
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    let mut cell: u64 = 1;
+    let old: u64 = atomic_fetch_add(&mut cell, 2, seq_cst);
+    syscall1(SYS_EXIT, old * 10 + atomic_load(&mut cell, seq_cst));
+    loop {}
+}

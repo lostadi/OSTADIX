@@ -1,0 +1,8 @@
+module acceptance::reject_privileged;
+
+// Negative control: hlt is privileged and invalid in a Linux user process.
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    loop { halt(); }
+}

@@ -1,0 +1,8 @@
+module acceptance::reject_no_start;
+
+// Negative control: no process entry symbol is defined.
+@export
+@no_mangle
+pub fn helper(value: u64) -> u64 {
+    return value + 1;
+}
