@@ -101,7 +101,7 @@ pub(super) fn emit_statics<I: Isa>(
                 flags,
                 kind: "",
             },
-            static_.attrs.align.unwrap_or(layout.align),
+            static_.attrs.align.unwrap_or(1).max(layout.align),
             static_.attrs.export || static_.public,
             &static_.symbol,
             "@object",
@@ -235,6 +235,22 @@ fn emit_integer<I: Isa>(size: u64, value: u64, out: &mut Assembly<I>) -> Result<
 mod tests {
     use super::super::{codegen, codegen_aarch64, codegen_riscv64, mir, parser, typeck};
     use super::*;
+
+    #[test]
+    fn an_attribute_can_only_increase_the_alignment_of_a_static() {
+        let source = "module m; @align(64) struct T { a: u8 }
+            @no_mangle static A: T = T { a: 1 };
+            @align(32) @no_mangle static B: T = T { a: 1 };
+            @align(256) @no_mangle static C: T = T { a: 1 };
+            @align(8) @no_mangle static D: u16 = 1;";
+        let ast = parser::parse("m.oc", source).unwrap();
+        let hir = typeck::check(&[("m.oc".into(), ast)]).unwrap();
+        let text = codegen::emit_assembly(&hir, &mir::lower(&hir).unwrap()).unwrap();
+        for (name, align) in [("A", 64), ("B", 64), ("C", 256), ("D", 8)] {
+            let begin = format!(".balign {align}\n.local {name}\n");
+            assert!(text.contains(&begin), "{name}: {text}");
+        }
+    }
 
     /// A payload in a static has no syntax in a source, but a MIR document can
     /// have one.
