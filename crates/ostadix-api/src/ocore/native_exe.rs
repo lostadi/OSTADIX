@@ -461,6 +461,7 @@ fn space<I: Machine>(directive: &str, amount: impl TryInto<usize>) -> Option<Ite
 /// Read one line of an `asm!` block: a label, data, an instruction, or a label
 /// and one of the others. Nothing else has a meaning for a single function.
 fn inline<I: Machine>(line: &str, numeric: &mut NumericLabels, items: &mut Vec<Item<I>>) {
+    let line = line.strip_suffix('\r').unwrap_or(line);
     let mut rest = line.trim();
     let refused = |why| Item::Refused(format!("inline assembly `{}`: {why}", line.trim()));
     // Rust takes some other characters for spaces, and an assembler does not.
@@ -916,7 +917,7 @@ mod tests {
             },
             None => Line::Inline(line.to_string()),
         };
-        sections(text.lines().map(line).collect())
+        sections(text.split('\n').map(line).collect())
     }
 
     fn image(target: Target, text: &str) -> Result<Vec<u8>, String> {
@@ -1125,6 +1126,12 @@ mod tests {
         // jmp 1f, 1:, jmp 1b, jmp 1f, 1:, jmp 1b
         let body = "jmp 1f\n1: jmp 1b\njmp 1f\nnop\n1: jmp 1b";
         assert_eq!(hex::encode(code(X86, body)), "eb00ebfeeb0190ebfe");
+    }
+
+    /// Printed, it is part of the line break.
+    #[test]
+    fn a_line_can_end_with_a_carriage_return() {
+        assert_eq!(code(X86, "1:\r\njmp 1b\r"), code(X86, "1:\njmp 1b"));
     }
 
     #[test]
