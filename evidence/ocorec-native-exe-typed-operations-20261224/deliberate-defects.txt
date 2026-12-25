@@ -1,0 +1,312 @@
+Changes made to the compiler on purpose, one at a time, and what noticed them.
+
+1. What the code generators print and hand on, and the linker layer
+
+The integration tests (tests/ocore_native_exe.rs) ran first, then the unit tests
+of the changed modules, then the acceptance suite, up to the first that failed.
+
+assembly.rs: text: AArch64 writes a 4-byte value as .hword
+    unit tests: codegen_aarch64::tests::negative_static_tables_emit_declared_widths_and_load_signed_minima, codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding
+assembly.rs: text: RV64 writes a 2-byte value as .byte
+    unit tests: codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding
+assembly.rs: text: x86-64 writes a 4-byte value as .word
+    unit tests: codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding
+assembly.rs: text: the last byte of a string is lost
+    acceptance suite: run.aarch64.hello.reference, run.aarch64.world_identity.reference and 13 more
+assembly.rs: text: .zero one byte short
+    unit tests: codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding
+assembly.rs: text: every alignment is 1
+    unit tests: codegen_aarch64::tests::emits_all_width_atomics_and_signed_results, codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding and 2 more
+assembly.rs: text: the size of a symbol is 0
+    unit tests: codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding
+assembly.rs: text: a function is called an object
+    unit tests: codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding
+assembly.rs: text: an exported symbol is local
+    unit tests: codegen::tests::canonicalizes_boolean_casts_memory_assembly_and_foreign_returns, codegen::tests::executes_direct_and_indirect_c_calls_with_stack_arguments and 4 more
+assembly.rs: text: reserved names are not quoted
+    unit tests: assembly_aarch64::tests::a_name_that_means_something_to_an_assembler_is_quoted, assembly_x86_64::tests::a_name_that_means_something_to_an_assembler_is_quoted
+assembly.rs: generated labels are not unique
+    integration tests: a_symbol_can_have_the_name_of_a_register, atomics_match_an_independent_model_and_spare_their_neighbours and 5 more
+assembly.rs: a run of zeros keeps only the last count
+    integration tests: atomics_match_an_independent_model_and_spare_their_neighbours, branches_loops_recursion_and_indirect_calls_match_an_independent_model and 4 more
+assembly.rs: zeros between bytes are lost
+    integration tests: static_data_and_over_aligned_frames_keep_their_values, static_data_has_the_bytes_of_its_layout
+assembly.rs: bytes replace the bytes before them
+    integration tests: a_failed_bounds_check_stops_the_process, atomics_match_an_independent_model_and_spare_their_neighbours and 4 more
+assembly.rs: an integer 0 takes one byte
+    integration tests: a_symbol_can_have_the_name_of_a_register, branches_loops_recursion_and_indirect_calls_match_an_independent_model and 4 more
+assembly.rs: integers are stored with the high byte first
+    integration tests: a_failed_bounds_check_stops_the_process, a_symbol_can_have_the_name_of_a_register and 5 more
+codegen_common.rs: no padding between the fields of a structure
+    integration tests: static_data_and_over_aligned_frames_keep_their_values, static_data_has_the_bytes_of_its_layout
+codegen_common.rs: no padding at the end of a structure
+    integration tests: static_data_has_the_bytes_of_its_layout
+codegen_common.rs: no padding behind the tag of an enum
+    integration tests: static_data_has_the_bytes_of_its_layout
+codegen_common.rs: no padding between the fields of a payload
+    unit tests: codegen_common::tests::a_definition_says_what_it_is_and_keeps_its_padding
+codegen_common.rs: no padding at the end of an enum
+    integration tests: static_data_has_the_bytes_of_its_layout
+codegen_common.rs: a repeated element is missing
+    integration tests: conformance_corpus_runs_without_a_c_object
+codegen_common.rs: the alignment of a function is ignored
+    integration tests: a_program_without_a_frame_is_only_its_headers_and_its_own_bytes
+codegen_common.rs: the alignment of a static is ignored
+    integration tests: static_data_and_over_aligned_frames_keep_their_values
+codegen_common.rs: the alignment of a static's type is ignored
+    integration tests: atomics_match_an_independent_model_and_spare_their_neighbours, conformance_corpus_runs_without_a_c_object
+codegen_common.rs: the tag of an enum is 0
+    integration tests: static_data_has_the_bytes_of_its_layout
+codegen_common.rs: true is stored as 0
+    integration tests: static_data_has_the_bytes_of_its_layout
+native_exe.rs: 1f is the last definition instead of the next
+    integration tests: a_numeric_label_belongs_to_its_function, atomics_match_an_independent_model_and_spare_their_neighbours and 6 more
+native_exe.rs: a second numeric label is the first one
+    integration tests: atomics_match_an_independent_model_and_spare_their_neighbours, branches_loops_recursion_and_indirect_calls_match_an_independent_model and 5 more
+native_exe.rs: numeric labels count through the whole program
+    integration tests: a_numeric_label_belongs_to_its_function
+native_exe.rs: a refused line is left out
+    integration tests: inline_assembly_cannot_act_on_the_code_around_it, inline_assembly_cannot_name_the_labels_of_the_linker and 1 more
+native_exe.rs: a refused line counts where nothing reaches it
+    integration tests: a_numeric_label_belongs_to_its_function, inline_assembly_cannot_act_on_the_code_around_it
+native_exe.rs: directives and comments reach the parser
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: odd characters count as spaces
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: a section may change its flags
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: instructions may stand in data
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: a mutable static may be read-only
+    integration tests: unsupported_operations_are_refused_by_name
+native_exe.rs: code is padded with zeros
+    integration tests: inline_assembly_cannot_act_on_the_code_around_it
+native_exe.rs: the address of a symbol in data is 0
+    integration tests: a_symbol_can_have_the_name_of_a_register, branches_loops_recursion_and_indirect_calls_match_an_independent_model and 2 more
+native_exe.rs: sections that need a runtime are accepted
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: unknown section flags are accepted
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: a section may be writable and executable
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: two definitions of a symbol are accepted
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: @used statics are dropped
+    integration tests: only_the_dependency_closure_is_emitted
+native_exe.rs: zeros are stored between other data
+    integration tests: repeated_compilation_in_other_directories_is_byte_identical, serialized_mir_compiles_to_the_same_executable_as_its_source and 1 more
+native_exe.rs: an address behind other values of a line goes to its start
+    unit tests: native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe.rs: values that do not fit are cut off
+    unit tests: native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: .word has four bytes on x86-64
+    unit tests: native_exe::tests::a_data_directive_has_the_width_its_target_gives_it, native_exe::tests::refuses_what_it_cannot_represent
+native_exe.rs: zeros in front of an address are not stored
+    unit tests: native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe.rs: sections are not aligned
+    integration tests: atomics_match_an_independent_model_and_spare_their_neighbours, conformance_corpus_runs_without_a_c_object and 1 more
+native_exe.rs: two sets of section flags are accepted
+    integration tests: unsupported_operations_are_refused_by_name
+native_exe.rs: all addresses in data go to the start of the section
+    integration tests: a_symbol_can_have_the_name_of_a_register, branches_loops_recursion_and_indirect_calls_match_an_independent_model and 1 more
+native_exe.rs: .L labels are refused
+    integration tests: a_numeric_label_belongs_to_its_function
+native_exe.rs: a link to an existing file is replaced
+    integration tests: an_output_link_is_followed_and_stays_a_link
+native_exe.rs: a link to nothing is replaced
+    integration tests: an_output_link_is_followed_and_stays_a_link
+native_exe.rs: a staged file is left behind
+    integration tests: a_failed_write_leaves_nothing_behind
+native_exe.rs: the assembly is written before the link
+    integration tests: a_failed_compilation_leaves_every_file_as_it_was
+native_exe.rs: an interrupt handler can be the entry
+    integration tests: the_entry_signature_decides_what_start_receives_and_returns
+native_exe.rs: the label of the entry is a possible symbol
+    integration tests: inline_assembly_cannot_name_the_labels_of_the_linker
+native_exe_x86_64.rs: exit instead of exit_group
+    integration tests: returning_from_start_ends_every_thread
+native_exe_x86_64.rs: the status of a void _start is not cleared
+    integration tests: the_entry_signature_decides_what_start_receives_and_returns
+native_exe_aarch64.rs: exit instead of exit_group
+    integration tests: returning_from_start_ends_every_thread
+native_exe_aarch64.rs: the status of a void _start is not cleared
+    integration tests: the_entry_signature_decides_what_start_receives_and_returns
+native_exe_rv64.rs: exit instead of exit_group
+    integration tests: returning_from_start_ends_every_thread
+native_exe_rv64.rs: the status of a void _start is not cleared
+    integration tests: the_entry_signature_decides_what_start_receives_and_returns
+native_exe_rv64.rs: the stack is not passed
+    integration tests: a_failed_bounds_check_stops_the_process, the_entry_signature_decides_what_start_receives_and_returns
+driver.rs: the outputs may be one file by a link
+    integration tests: a_failed_compilation_leaves_every_file_as_it_was
+driver.rs: the outputs may be one file but for capitals
+    integration tests: a_failed_compilation_leaves_every_file_as_it_was
+assembly_x86_64.rs: x86-64 register names are not quoted
+    unit tests: assembly_x86_64::tests::a_name_that_means_something_to_an_assembler_is_quoted, native_mir_lower::tests::every_measured_failing_name_is_refused_on_its_isa
+assembly_x86_64.rs: x86-64 register names in capitals are not quoted
+    unit tests: assembly_x86_64::tests::a_name_that_means_something_to_an_assembler_is_quoted, native_mir_lower::tests::every_measured_failing_name_is_refused_on_its_isa
+assembly_aarch64.rs: AArch64 register names are not quoted
+    unit tests: assembly_aarch64::tests::a_name_that_means_something_to_an_assembler_is_quoted, native_mir_lower::tests::every_measured_failing_name_is_refused_on_its_isa
+assembly_aarch64.rs: AArch64 register names in capitals are not quoted
+    unit tests: assembly_aarch64::tests::a_name_that_means_something_to_an_assembler_is_quoted, native_mir_lower::tests::every_measured_failing_name_is_refused_on_its_isa
+assembly_aarch64.rs: AArch64 names with _hi are not quoted
+    unit tests: assembly_aarch64::tests::a_name_that_means_something_to_an_assembler_is_quoted, native_mir_lower::tests::every_measured_failing_name_is_refused_on_its_isa
+assembly_aarch64.rs: a name behind :lo12: is not quoted
+    unit tests: assembly_aarch64::tests::a_name_that_means_something_to_an_assembler_is_quoted
+assembly_aarch64.rs: the domain of a barrier is quoted
+    unit tests: assembly_aarch64::tests::a_name_that_means_something_to_an_assembler_is_quoted
+native_exe.rs: a carriage return at the end of a line is refused
+    unit tests: native_exe::tests::a_line_can_end_with_a_carriage_return
+
+2. The encoders, the reader of inline assembly and the linker layer
+
+Only the unit tests of these modules ran.
+
+native_exe_common: 'Self::Rel8(_) => Some(-127..=128)' -> 'Self::Rel8(_) => Some(-126..=128)'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe_common: 'Self::Rel8(_) => Some(-127..=128)' -> 'Self::Rel8(_) => Some(-127..=127)'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe_common: 'Self::RvBranch(_) => Some(-4096..=4094)' -> 'Self::RvBranch(_) => Some(-4096..=4090)'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe_common: 'Self::RvJump(_) => Some(-0x10_0000..=0xF_FFFE)' -> 'Self::RvJump(_) => Some(-0xF_FFFC..=0xF_FFFE)'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe: 'field((from(at) + 0x800) >> 12, 20, 1)?' -> 'field(from(at) >> 12, 20, 1)?'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe: '(symbol >> 12) as i64 - ((base + at as u64) >> 12) as i64' -> 'from(at) >> 12'
+    native_exe::tests::a_page_distance_ignores_the_place_within_the_page
+native_exe: 'if value % unit != 0 || ' -> 'if '
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'if !near && !long[index] {' -> 'if !near && !long[index] && !grew {'
+    nothing: it only takes more passes
+assembly: "None if digits.len() > 1 && digits.starts_with('0') => return None," -> ''
+    native_exe::tests::refuses_what_it_cannot_represent, native_exe_aarch64::tests::refuses_what_it_cannot_encode
+assembly: '(value >= i128::from(i64::MIN)).then_some(value)' -> 'Some(value)'
+    native_exe_rv64::tests::refuses_what_it_cannot_encode
+assembly: 'let plain = digits && (text == "0" || !text.starts_with(\'0\'));' -> 'let plain = digits;'
+    assembly_aarch64::tests::a_name_that_means_something_to_an_assembler_is_quoted, native_exe::tests::refuses_what_it_cannot_represent
+assembly: 'Some(number) => (number, true),' -> 'Some(number) => (number, false),'
+    native_exe::tests::a_numeric_label_is_the_nearest_one_in_its_direction
+assembly_x86_64: 'if reg.code == 4 {\n                return fail("rsp cannot be an index' -> ''
+    native_exe_x86_64::tests::refuses_forms_found_by_independent_review
+assembly_x86_64: 'mem.disp += if negative { -value } else { value };' -> 'mem.disp += value;'
+    native_exe_x86_64::tests::encodes_register_and_memory_forms, native_exe_x86_64::tests::matches_gnu_as_on_forms_that_need_care
+assembly_x86_64: 'if factor.is_none() && mem.base.is_none() {' -> 'if mem.base.is_none() {'
+    native_exe_x86_64::tests::matches_gnu_as_on_forms_that_need_care
+assembly_x86_64: 'if rip != mem.sym.is_some() {' -> 'if rip && mem.sym.is_none() {'
+    native_exe_x86_64::tests::refuses_forms_found_by_independent_review
+assembly_aarch64: 'Reg::R(1, code) if code != R31 => code,' -> 'Reg::R(1, code) => code,'
+    native_exe_aarch64::tests::refuses_what_it_cannot_encode
+assembly_aarch64: 'let code = parse_decimal(number).filter(|code| *code < R31)?;' -> 'let code = parse_decimal(number)?;'
+    native_exe_aarch64::tests::refuses_what_it_cannot_encode
+assembly_riscv64: '.filter(|code| *code < 32)?' -> '?'
+    native_exe_rv64::tests::refuses_what_it_cannot_encode
+assembly_riscv64: '(Ordering::Release, ".rl"),\n    (Ordering::Acquire, ".aq"),' -> '(Ordering::Release, ".aq"),\n    (Ordering::Acquire, ".rl"),'
+    native_exe_rv64::tests::matches_gnu_as
+assembly_x86_64: '(1, 4..=7) if !self.rex8 => f.write_str(HIGH[code - 4]),' -> ''
+    native_exe_x86_64::tests::refuses_forms_found_by_independent_review, native_exe_x86_64::tests::refuses_forms_it_cannot_encode_faithfully
+assembly_x86_64: 'if self.scale != 1 || self.base.is_none() {' -> 'if self.scale != 1 {'
+    native_exe_x86_64::tests::matches_gnu_as_on_forms_that_need_care
+assembly_x86_64: 'f.write_str(if self.disp < 0 || alone { "" } else { "+" })?;' -> 'f.write_str(if alone { "" } else { "+" })?;'
+    native_exe_x86_64::tests::encodes_register_and_memory_forms, native_exe_x86_64::tests::matches_gnu_as_on_forms_that_need_care
+assembly_aarch64: 'f.write_str(if mem.writeback { "]!" } else { "]" })' -> 'f.write_str("]")'
+    native_exe_aarch64::tests::matches_gnu_as, native_exe_aarch64::tests::refuses_what_it_cannot_encode
+assembly_aarch64: 'Operand::Imm(part @ 0..)' -> 'Operand::Imm(part)'
+    native_exe_aarch64::tests::refuses_what_it_cannot_encode
+assembly_riscv64: 'write!(f, "x{}", self.code)' -> 'f.write_str(NAMES[self.code as usize ^ 1])'
+    native_exe_rv64::tests::matches_gnu_as
+native_exe: "if !line.bytes().all(|byte| matches!(byte, b'\\t' | b' '..=b'~')) {" -> 'if false {'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: "if directive.starts_with('.') || comment || text.contains([';', '/', '" -> 'if comment || text.contains([\';\', \'/\', \'"\']) {'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'Item::Refused(why) => return Err(why.clone()),' -> 'Item::Refused(_) => {}'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'if instruction && section.access != Access::Code {' -> 'if false && instruction {'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: '".word" if target == Target::X86_64UnknownNone => 2,' -> ''
+    native_exe::tests::a_data_directive_has_the_width_its_target_gives_it, native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'seen + usize::from(ahead)' -> 'seen + 1'
+    native_exe::tests::a_line_can_end_with_a_carriage_return, native_exe::tests::a_numeric_label_is_the_nearest_one_in_its_direction
+native_exe: 'seen + usize::from(ahead)' -> 'seen'
+    native_exe::tests::a_numeric_label_is_the_nearest_one_in_its_direction
+native_exe: 'if !(-(1i128 << (bits - 1))..1i128 << bits).contains(&value) {' -> 'if !(-(1i128 << bits)..1i128 << bits).contains(&value) {'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: '_ => amount.is_power_of_two().then_some(Item::Align(amount)),' -> '_ => Some(Item::Align(amount.next_power_of_two())),'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: '!"awx".contains(*flag)' -> '!"awxMS".contains(*flag)'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: '} else if sections[at].access != access {' -> '} else if false && sections[at].access != access {'
+    native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'encoded.zeros += encoded.bytes.len() - content;' -> ''
+    native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: 'data.sort_by_key(|index| closure[index].is_zero());' -> ''
+    native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: '+ data_offset % page;' -> ';'
+    native_exe::tests::places_and_resolves_sections_like_gnu_ld, native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: 'if closure.contains_key(&index) {\n            continue;' -> 'if closure.contains_key(&index) {\n            break;'
+    native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe: 'fixup.kind.symbol(), &user)?);\n        }' -> 'fixup.kind.symbol(), &user)?);\n            break;\n        }'
+    native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: 'text.sort_by_key(|index| (*index != first, sections[*index].access != ' -> 'let _ = first; text.sort_by_key(|index| sections[*index].acc'
+    native_exe::tests::the_entry_comes_first_and_the_constants_last
+native_exe: 'text.sort_by_key(|index| (*index != first, sections[*index].access != ' -> 'text.sort_by_key(|index| *index != first);'
+    native_exe::tests::the_entry_comes_first_and_the_constants_last
+native_exe: 'let fill = nop.iter().cycle().take(padding);' -> 'let fill =
+    0u8].iter().cycle().take(padding);'  [native_exe::tests::alignment_in_code_can_be_run_through
+native_exe: 'align: if section.access == Access::Code {\n                nop.len()' -> 'align: if section.access == Access::Code {\n                1'
+    native_exe::tests::alignment_in_code_can_be_run_through
+native_exe_aarch64: 'const PAGE: u64 = 0x1_0000;' -> 'const PAGE: u64 = 0x1000;'
+    native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe_elf: 'push_u64(&mut header[p + 40..], seg.memsz)' -> 'push_u64(&mut header[p + 40..], seg.filesz)'
+    native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: 'drop(file);\n    let published = written.and_then(|()| fs::rename(&stag' -> 'drop(file);\n    let published = written.and_then(|()| fs::co'
+    native_exe::tests::publishing_replaces_the_name_and_leaves_nothing_else_behind
+native_exe: 'let _ = fs::remove_file(&staged);' -> ''
+    no unit test; the integration test a_failed_write_leaves_nothing_behind, see part 1
+native_exe: 'same(real).is_some_and(|(named, led)| named == led)' -> 'same(real).is_some()'
+    native_exe::tests::publishing_replaces_the_name_and_leaves_nothing_else_behind
+native_exe_aarch64: '[R(1, m)] if *destination == Sp || *source == Sp =>' -> '[R(1, m)] if *destination == Sp =>'
+    native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: '(shift >> 22 != Shift::Rotate.code())' -> '(shift >> 22 != 9)'
+    native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_aarch64: 'let (width, d) = if operation == 3 {' -> 'let (width, d) = if operation != 9 {'
+    native_exe_aarch64::tests::matches_gnu_as, native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_aarch64: 'return (width == *wide && invert == 0)' -> 'return (width == *wide)'
+    native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_aarch64: 'let repeats = |size: u32| value == value.rotate_right(size);' -> 'let repeats = |size: u32| size == 64 && value == value.rotat'
+    native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: 'Shift::Left => bitfield(2, wide, (top + 1 - amount) & top, top - amoun' -> 'Shift::Left => bitfield(2, wide, top + 1 - amount, top - amo'
+    native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: '(Some(size), 2) => (size, 3 - wide),' -> '(Some(size), 2) => (size, 2 + wide),'
+    native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: 'Ldaxr(part) => ordered_access(LOAD | ORDERED, part, operands),' -> 'Ldaxr(part) => ordered_access(LOAD, part, operands),'
+    native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: 'let bit = unsigned(*bit, 5 + wide)?;' -> 'let bit = unsigned(*bit, 6)?;'
+    native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_aarch64: '[Mem(mem), Imm(step)] if mem.offset.is_none() =>' -> '[Mem(mem), Imm(step)] =>'
+    native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_rv64: 'if low != 0 {\n                self.push(i_type(OP_IMM_32, 0, d, d, low' -> 'if low != 0 {\n                self.push(i_type(OP_IMM, 0, d,'
+    native_exe_rv64::tests::li_builds_every_constant_from_any_register_state
+native_exe_rv64: 'if high == 0 {' -> 'if high == 0 && low >= 0 {'
+    native_exe_rv64::tests::matches_gnu_as
+native_exe_rv64: 'self.push(compare(funct3 ^ 1) | 8 << 7);' -> 'self.push(compare(funct3) | 8 << 7);'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe_rv64::tests::a_branch_or_jump_has_a_form_that_reaches_further
+native_exe_rv64: 'Ordering::Acquire => 2,' -> 'Ordering::Acquire => 1,'
+    native_exe_rv64::tests::matches_gnu_as
+native_exe_rv64: 'self.refer(low | scratch.code << 15, low_half);' -> 'self.refer(low | RA.code << 15, low_half);'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe_rv64: 'Amoswap(width, ordering) => Format::Atomic(atomic(1, width, ordering))' -> 'Amoswap(width, ordering) => Format::Atomic(atomic(0, width, '
+    native_exe_rv64::tests::matches_gnu_as
+native_exe_rv64: 'Srai => Format::Shift(5, 0x400),' -> 'Srai => Format::Shift(5, 0),'
+    native_exe_rv64::tests::matches_gnu_as
+native_exe_x86_64: 'enc_relative(enc, long, 0x70 + cc,' -> 'enc_relative(enc, long, 0x70,'
+    native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe_x86_64: 'Operand::Reg(a) if a.code == 0 && opcode != 0x83 =>' -> 'Operand::Reg(a) if a.code & 7 == 0 && opcode != 0x83 =>'
+    native_exe_x86_64::tests::matches_gnu_as_on_forms_that_need_care
+native_exe_x86_64: 'Pause => enc_fixed(enc, operation, &[0xF3, 0x90], ops),' -> 'Pause => enc_fixed(enc, operation, &[0x90], ops),'
+    native_exe_x86_64::tests::encodes_register_and_memory_forms
+native_exe_x86_64: 'if operation == Operation::Xchg => {\n            (Rm::Reg(*b), same_si' -> 'if operation == Operation::Xchg => {\n            (Rm::Reg(*a'
+    native_exe_x86_64::tests::encodes_register_and_memory_forms
+native_exe_x86_64: '[Operand::Mem(m)] if m.size == Some(8) => Rm::Mem(m),' -> '[Operand::Mem(m)] => Rm::Mem(m),'
+    native_exe_x86_64::tests::refuses_forms_found_by_independent_review
+native_exe_x86_64: 'enc.buf.truncate(before);' -> ''
+    native_exe_x86_64::tests::refuses_forms_found_by_independent_review, native_exe_x86_64::tests::refuses_forms_it_cannot_encode_faithfully

@@ -1,0 +1,19 @@
+{"program": "control", "isa": "x86_64", "emit": "asm", "rounds": 21, "old_ms": 3.15, "new_ms": 3.29, "old_mb": 16.25, "new_mb": 16.25}
+{"program": "control", "isa": "x86_64", "emit": "exe", "rounds": 21, "old_ms": 4.85, "new_ms": 3.65, "old_mb": 16.25, "new_mb": 16.25}
+{"program": "world_receipt", "isa": "x86_64", "emit": "asm", "rounds": 21, "old_ms": 42.67, "new_ms": 48.67, "old_mb": 21.86, "new_mb": 21.83}
+{"program": "world_receipt", "isa": "x86_64", "emit": "exe", "rounds": 21, "old_ms": 122.83, "new_ms": 69.06, "old_mb": 33.56, "new_mb": 39.83}
+{"program": "64 MiB of zeros", "isa": "x86_64", "emit": "asm", "rounds": 7, "old_ms": 2948.74, "new_ms": 4053.46, "old_mb": 541.78, "new_mb": 541.79}
+{"program": "64 MiB of zeros", "isa": "x86_64", "emit": "exe", "rounds": 7, "old_ms": 11498.42, "new_ms": 1531.08, "old_mb": 541.87, "new_mb": 16.38}
+{"program": "the kernel", "isa": "x86_64", "emit": "asm", "rounds": 7, "old_ms": 510.69, "new_ms": 592.75, "old_mb": 195.76, "new_mb": 195.83}
+{"program": "control", "isa": "aarch64", "emit": "asm", "rounds": 21, "old_ms": 2.69, "new_ms": 3.04, "old_mb": 16.25, "new_mb": 16.25}
+{"program": "control", "isa": "aarch64", "emit": "exe", "rounds": 21, "old_ms": 4.64, "new_ms": 4.01, "old_mb": 16.25, "new_mb": 16.25}
+{"program": "world_receipt", "isa": "aarch64", "emit": "asm", "rounds": 21, "old_ms": 43.62, "new_ms": 57.03, "old_mb": 22.68, "new_mb": 22.57}
+{"program": "world_receipt", "isa": "aarch64", "emit": "exe", "rounds": 21, "old_ms": 115.97, "new_ms": 78.27, "old_mb": 38.03, "new_mb": 50.61}
+{"program": "64 MiB of zeros", "isa": "aarch64", "emit": "asm", "rounds": 7, "old_ms": 3071.41, "new_ms": 4063.94, "old_mb": 541.63, "new_mb": 541.64}
+{"program": "64 MiB of zeros", "isa": "aarch64", "emit": "exe", "rounds": 7, "old_ms": 11567.94, "new_ms": 1549.31, "old_mb": 541.9, "new_mb": 16.38}
+{"program": "control", "isa": "riscv64", "emit": "asm", "rounds": 21, "old_ms": 3.06, "new_ms": 3.25, "old_mb": 16.25, "new_mb": 16.25}
+{"program": "control", "isa": "riscv64", "emit": "exe", "rounds": 21, "old_ms": 5.17, "new_ms": 4.18, "old_mb": 16.25, "new_mb": 16.25}
+{"program": "world_receipt", "isa": "riscv64", "emit": "asm", "rounds": 21, "old_ms": 42.85, "new_ms": 54.21, "old_mb": 22.38, "new_mb": 22.62}
+{"program": "world_receipt", "isa": "riscv64", "emit": "exe", "rounds": 21, "old_ms": 132.11, "new_ms": 80.42, "old_mb": 39.8, "new_mb": 54.68}
+{"program": "64 MiB of zeros", "isa": "riscv64", "emit": "asm", "rounds": 7, "old_ms": 3133.38, "new_ms": 4236.74, "old_mb": 541.65, "new_mb": 541.66}
+{"program": "64 MiB of zeros", "isa": "riscv64", "emit": "exe", "rounds": 7, "old_ms": 11674.01, "new_ms": 1625.75, "old_mb": 541.88, "new_mb": 16.38}

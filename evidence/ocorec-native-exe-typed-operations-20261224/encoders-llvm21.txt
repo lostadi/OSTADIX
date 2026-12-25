@@ -1,0 +1,3 @@
+{"target": "x86_64", "lines": 46349, "harvested": 0, "verdicts": {"MATCH": 44369, "BOTH_REJECT": 823, "EQUIV": 12, "REJECTED": 1145}, "failing": 0, "harvested_coverage_gaps": {}}
+{"target": "aarch64", "lines": 80473, "harvested": 0, "verdicts": {"MATCH": 20994, "BOTH_REJECT": 48214, "REJECTED": 11265}, "failing": 0, "harvested_coverage_gaps": {}}
+{"target": "rv64gc", "lines": 31322, "harvested": 0, "verdicts": {"MATCH": 8960, "BOTH_REJECT": 18745, "REJECTED": 2979, "EQUIV": 638}, "failing": 0, "harvested_coverage_gaps": {}}

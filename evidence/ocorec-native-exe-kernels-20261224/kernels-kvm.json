@@ -1,0 +1,333 @@
+{
+ "host": {
+  "machine": "x86_64",
+  "system": "Linux",
+  "release": "7.0.0-56-generic"
+ },
+ "qemu": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)",
+ "boots": [
+  {
+   "kernel": "Linux 3.13.0-170-generic x86_64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "model name\t: Intel(R) Core(TM) i7-6800K CPU @ 3.40GHz",
+   "package": "http://archive.ubuntu.com/ubuntu/pool/main/l/linux-signed/linux-image-3.13.0-170-generic_3.13.0-170.220_amd64.deb",
+   "package_sha256": "503ff5bef31d7080101aad32df2fdb183481312b1380f8ba014a77541ec4e3f1",
+   "accelerator": "kvm",
+   "seconds": 1.3,
+   "programs": {
+    "hello": {
+     "sha256": "4a33a5e6e3a24f6d272861593161b44ab6a941aa4002aa90b54f0dffd0959e66",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "df7479c07a7a31ce3c0557941086a64f2e205af60f326529dc375b99f5eb6635",
+     "status": 0
+    },
+    "control": {
+     "sha256": "e949538f31c442db4d5710d6bb42ca97ec504d843c521eee80792d5fc8d303c8",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "18c39aa789083d9a6258eb8d896f00bb34d0e15871e94b567a1deb94ff434771",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "a51cd549479ee76f73b0548f65a5b8063d893df117a684ef0e5b0d0c35acf2c6",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "67917e09401da637b65f06068449697b49cfeb956844e1b7612239fba99e38a2",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "4878a09b959701e08ad81042171c310577f24740fc62f332e60ce0f815620233",
+     "status": 132
+    },
+    "exit_code": {
+     "sha256": "d408f6da55897d78a774bb6fec8752257316aa80476bbb1f4172be025fe2d494",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "8bfd43e65cb68f45a049f4f078e78772016026567f0741c1849e31728c3c4575",
+     "status": 13
+    },
+    "names": {
+     "sha256": "3edccf8542aa89843f1d5fbdb3222dcf1af61fe585bae0486e22848149b2db2f",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "2ce6889f8d555dab1514158b160515c7263068dc9957ecc75e92311dedc03547",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "c7e764504cdbbb94e36062822dd00ce4f1faa43d3d2c3ce02e467da3a91b08ae",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "84ab784589f2057d15bdd9e076699b92f12371df342ca08466c202864b8b0fd4",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "dac17f921d179cfafca64e12291251b7f6f12cf1d89f294526309575ee7b5348",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "445d2cf428819f4b0b9df60690608563cc9a94d120826f7d325f709c03db87b5",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 5392                               /maps",
+    "00401000-00402000 rwxp 00000000 00:02 5392                               /maps",
+    "00402000-00403000 rwxp 00000000 00:00 0 ",
+    "7ffdcec12000-7ffdcec33000 rwxp 00000000 00:00 0                          [stack]",
+    "7ffdcec8b000-7ffdcec8d000 r-xp 00000000 00:00 0                          [vdso]",
+    "ffffffffff600000-ffffffffff601000 r-xp 00000000 00:00 0                  [vsyscall]"
+   ],
+   "problems": []
+  },
+  {
+   "kernel": "Linux 4.4.0-210-generic x86_64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "model name\t: Intel(R) Core(TM) i7-6800K CPU @ 3.40GHz",
+   "package": "http://archive.ubuntu.com/ubuntu/pool/main/l/linux-signed/linux-image-4.4.0-210-generic_4.4.0-210.242_amd64.deb",
+   "package_sha256": "3678e300c682d64eb2b9f69eccfb55d39643cf7e96fad043a50757713a1ed549",
+   "accelerator": "kvm",
+   "seconds": 1.1,
+   "programs": {
+    "hello": {
+     "sha256": "4a33a5e6e3a24f6d272861593161b44ab6a941aa4002aa90b54f0dffd0959e66",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "df7479c07a7a31ce3c0557941086a64f2e205af60f326529dc375b99f5eb6635",
+     "status": 0
+    },
+    "control": {
+     "sha256": "e949538f31c442db4d5710d6bb42ca97ec504d843c521eee80792d5fc8d303c8",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "18c39aa789083d9a6258eb8d896f00bb34d0e15871e94b567a1deb94ff434771",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "a51cd549479ee76f73b0548f65a5b8063d893df117a684ef0e5b0d0c35acf2c6",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "67917e09401da637b65f06068449697b49cfeb956844e1b7612239fba99e38a2",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "4878a09b959701e08ad81042171c310577f24740fc62f332e60ce0f815620233",
+     "status": 132
+    },
+    "exit_code": {
+     "sha256": "d408f6da55897d78a774bb6fec8752257316aa80476bbb1f4172be025fe2d494",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "8bfd43e65cb68f45a049f4f078e78772016026567f0741c1849e31728c3c4575",
+     "status": 13
+    },
+    "names": {
+     "sha256": "3edccf8542aa89843f1d5fbdb3222dcf1af61fe585bae0486e22848149b2db2f",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "2ce6889f8d555dab1514158b160515c7263068dc9957ecc75e92311dedc03547",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "c7e764504cdbbb94e36062822dd00ce4f1faa43d3d2c3ce02e467da3a91b08ae",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "84ab784589f2057d15bdd9e076699b92f12371df342ca08466c202864b8b0fd4",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "dac17f921d179cfafca64e12291251b7f6f12cf1d89f294526309575ee7b5348",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "445d2cf428819f4b0b9df60690608563cc9a94d120826f7d325f709c03db87b5",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 11                                 /maps",
+    "00401000-00402000 rwxp 00000000 00:02 11                                 /maps",
+    "00402000-00403000 rwxp 00000000 00:00 0 ",
+    "7ffc8dff7000-7ffc8e018000 rwxp 00000000 00:00 0                          [stack]",
+    "7ffc8e147000-7ffc8e149000 r--p 00000000 00:00 0                          [vvar]",
+    "7ffc8e149000-7ffc8e14b000 r-xp 00000000 00:00 0                          [vdso]",
+    "ffffffffff600000-ffffffffff601000 r-xp 00000000 00:00 0                  [vsyscall]"
+   ],
+   "problems": []
+  },
+  {
+   "kernel": "Linux 4.15.0-99-generic x86_64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "model name\t: Intel(R) Core(TM) i7-6800K CPU @ 3.40GHz",
+   "package": "http://archive.ubuntu.com/ubuntu/pool/main/l/linux-signed/linux-image-4.15.0-99-generic_4.15.0-99.100_amd64.deb",
+   "package_sha256": "e17bb925a2266e2b709835e08fcc73aab57a1d29261a3dd0156ed7ced6fc9ccc",
+   "accelerator": "kvm",
+   "seconds": 1.2,
+   "programs": {
+    "hello": {
+     "sha256": "4a33a5e6e3a24f6d272861593161b44ab6a941aa4002aa90b54f0dffd0959e66",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "df7479c07a7a31ce3c0557941086a64f2e205af60f326529dc375b99f5eb6635",
+     "status": 0
+    },
+    "control": {
+     "sha256": "e949538f31c442db4d5710d6bb42ca97ec504d843c521eee80792d5fc8d303c8",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "18c39aa789083d9a6258eb8d896f00bb34d0e15871e94b567a1deb94ff434771",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "a51cd549479ee76f73b0548f65a5b8063d893df117a684ef0e5b0d0c35acf2c6",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "67917e09401da637b65f06068449697b49cfeb956844e1b7612239fba99e38a2",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "4878a09b959701e08ad81042171c310577f24740fc62f332e60ce0f815620233",
+     "status": 132
+    },
+    "exit_code": {
+     "sha256": "d408f6da55897d78a774bb6fec8752257316aa80476bbb1f4172be025fe2d494",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "8bfd43e65cb68f45a049f4f078e78772016026567f0741c1849e31728c3c4575",
+     "status": 13
+    },
+    "names": {
+     "sha256": "3edccf8542aa89843f1d5fbdb3222dcf1af61fe585bae0486e22848149b2db2f",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "2ce6889f8d555dab1514158b160515c7263068dc9957ecc75e92311dedc03547",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "c7e764504cdbbb94e36062822dd00ce4f1faa43d3d2c3ce02e467da3a91b08ae",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "84ab784589f2057d15bdd9e076699b92f12371df342ca08466c202864b8b0fd4",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "dac17f921d179cfafca64e12291251b7f6f12cf1d89f294526309575ee7b5348",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "445d2cf428819f4b0b9df60690608563cc9a94d120826f7d325f709c03db87b5",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 11                                 /maps",
+    "00401000-00402000 rwxp 00000000 00:02 11                                 /maps",
+    "00402000-00403000 rwxp 00000000 00:00 0 ",
+    "7ffed409f000-7ffed40c0000 rwxp 00000000 00:00 0                          [stack]",
+    "7ffed41b7000-7ffed41ba000 r--p 00000000 00:00 0                          [vvar]",
+    "7ffed41ba000-7ffed41bc000 r-xp 00000000 00:00 0                          [vdso]",
+    "ffffffffff600000-ffffffffff601000 r-xp 00000000 00:00 0                  [vsyscall]"
+   ],
+   "problems": []
+  },
+  {
+   "kernel": "Linux 5.4.0-99-generic x86_64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "model name\t: Intel(R) Core(TM) i7-6800K CPU @ 3.40GHz",
+   "package": "http://archive.ubuntu.com/ubuntu/pool/main/l/linux-signed/linux-image-5.4.0-99-generic_5.4.0-99.112_amd64.deb",
+   "package_sha256": "dca55f916c06ef230e6123ebed642db3c5adc20504ede16279864cda60813d71",
+   "accelerator": "kvm",
+   "seconds": 1.3,
+   "programs": {
+    "hello": {
+     "sha256": "4a33a5e6e3a24f6d272861593161b44ab6a941aa4002aa90b54f0dffd0959e66",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "df7479c07a7a31ce3c0557941086a64f2e205af60f326529dc375b99f5eb6635",
+     "status": 0
+    },
+    "control": {
+     "sha256": "e949538f31c442db4d5710d6bb42ca97ec504d843c521eee80792d5fc8d303c8",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "18c39aa789083d9a6258eb8d896f00bb34d0e15871e94b567a1deb94ff434771",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "a51cd549479ee76f73b0548f65a5b8063d893df117a684ef0e5b0d0c35acf2c6",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "67917e09401da637b65f06068449697b49cfeb956844e1b7612239fba99e38a2",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "4878a09b959701e08ad81042171c310577f24740fc62f332e60ce0f815620233",
+     "status": 132
+    },
+    "exit_code": {
+     "sha256": "d408f6da55897d78a774bb6fec8752257316aa80476bbb1f4172be025fe2d494",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "8bfd43e65cb68f45a049f4f078e78772016026567f0741c1849e31728c3c4575",
+     "status": 13
+    },
+    "names": {
+     "sha256": "3edccf8542aa89843f1d5fbdb3222dcf1af61fe585bae0486e22848149b2db2f",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "2ce6889f8d555dab1514158b160515c7263068dc9957ecc75e92311dedc03547",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "c7e764504cdbbb94e36062822dd00ce4f1faa43d3d2c3ce02e467da3a91b08ae",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "84ab784589f2057d15bdd9e076699b92f12371df342ca08466c202864b8b0fd4",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "dac17f921d179cfafca64e12291251b7f6f12cf1d89f294526309575ee7b5348",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "445d2cf428819f4b0b9df60690608563cc9a94d120826f7d325f709c03db87b5",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 11                                 /maps",
+    "00401000-00402000 rwxp 00000000 00:02 11                                 /maps",
+    "00402000-00403000 rwxp 00000000 00:00 0 ",
+    "7ffc41bd6000-7ffc41bf7000 rwxp 00000000 00:00 0                          [stack]",
+    "7ffc41bf8000-7ffc41bfb000 r--p 00000000 00:00 0                          [vvar]",
+    "7ffc41bfb000-7ffc41bfc000 r-xp 00000000 00:00 0                          [vdso]",
+    "ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]"
+   ],
+   "problems": []
+  }
+ ]
+}

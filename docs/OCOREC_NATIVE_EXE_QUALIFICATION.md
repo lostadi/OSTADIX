@@ -5,11 +5,18 @@ and RV64GC without an assembler, a linker, libc or a runtime. This record says
 how that was checked, what the checks found and what is missing.
 [The reference](OCORE.md#standalone-linux-executables) describes how to use it.
 
-There were two rounds, both on 2026-12-24. The first covered x86-64; its record
-is [kept below](#first-round-x86-64). This part is the second round. It covers
-commit `294118cd`, which added AArch64 and RV64GC, the emission of reachable
-sections only, an entry contract, atomics and inline assembly. Its evidence is
-in `evidence/ocorec-native-exe-three-isas-20261224/`.
+There were three rounds, all on 2026-12-24:
+
+| Round | Compiler | Added | Evidence, below `evidence/` |
+|---|---|---|---|
+| [First](#first-round-x86-64) | `b6a4d9d8` | x86-64 | `ocorec-native-exe-20261224` |
+| [Second](#second-round-aarch64-and-rv64gc) | `294118cd` | AArch64 and RV64GC, the emission of reachable sections only, an entry contract, atomics, inline assembly | `ocorec-native-exe-three-isas-20261224` |
+| Third | `16b976ac` | Executables made from typed machine operations instead of assembly text, larger programs, older kernels | `ocorec-native-exe-typed-operations-20261224`, `ocorec-native-exe-kernels-20261224` |
+
+What follows is the state after the third round. That round did not change a
+single file that the second one had measured, so the
+[measurements](#measurements) of size, speed and memory are still those of the
+second.
 
 ## Status
 
@@ -17,8 +24,9 @@ in `evidence/ocorec-native-exe-three-isas-20261224/`.
 |---|---|---|---|
 | Acceptance suites on such a CPU | Core i7-6800K, Linux 7.0 | Neoverse N2 (virtual machine), Linux 7.0 | Ky X1 in an Orange Pi RV2, Linux 6.6 |
 | Acceptance suites emulated | not needed | qemu-user 8.2.2 | qemu-user 8.2.2 |
-| Whole programs with the bytes of GNU as and ld | 379 (124.8 MB) | 309 (46.5 MB) | 304 (53.4 MB); 4 more differ in padding only |
-| Instruction lines that LLVM accepts | 44,381 encoded alike, 1,143 refused | 20,994 encoded alike, 11,265 refused | 8,919 encoded alike, 2,958 refused |
+| [Other kernels](#other-kernels) | 3.13, 4.4, 4.15, 5.4 | 4.4, 4.15, 5.4, 6.8, 6.12, with pages of 4, 16 and 64 KiB | 5.4 |
+| Whole programs with the bytes of GNU as and ld | 383 (124.8 MB) | 312 (46.5 MB) | 311 (53.5 MB), 4 of them with other padding |
+| Instruction lines that LLVM accepts | 44,381 encoded alike, 1,145 refused | 20,994 encoded alike, 11,265 refused | 9,598 encoded alike, 2,979 refused |
 
 **Qualified on all three:** programs whose reachable code consists of integer
 arithmetic, comparisons, branches, direct and indirect calls, bounds checks,
@@ -37,22 +45,65 @@ This is not a claim about general-purpose programs. There is no allocator,
 thread or file abstraction behind these executables unless the program brings
 its own.
 
+## What the third round changed
+
+Before it, the encoders read the text of the assembly. That worked, but every
+form of a line had to be understood again, and a function called `rcx` looked
+like a register. Now the code generators produce typed machine operations: an
+operation, and registers, constants, addresses and symbols as values.
+`--emit asm` and `--emit obj` use the text that these print as. `--emit exe`
+encodes and links the values themselves.
+
+Inline assembly is text in the source, so it still has to be read. Each of its
+lines can only become labels, data or an instruction of the function it is in.
+Before, it was a part of the text around it, and most of the
+[second round's findings](#findings-of-the-second-review) were ways in which
+one line could move or hide others.
+
+Nothing else was meant to change. That was checked against the compiler
+published before this round, `a9402c27`:
+
+| Compared | Result |
+|---|---|
+| The assembly of 411 programs for each target, in one section, with a section per function, and with one per function and static | 3,237 texts are the same, and 456 programs are refused with the same message. Six texts differ, all of `names.oc`: the quotes around [names like `rcx`](#defects-found-in-the-third-round). |
+| The executables of the same programs | 50 are the same, and 1,177 are refused with the same message. Four refusals have a longer message. `names.oc` was refused on two targets and is not any more. |
+| 1,200,000 random `asm!` blocks of one to five lines, a third of them damaged | 234,825 gave the same bytes, and 959,176 were refused by both. 5,999 are accepted only now, on RV64: they name registers by number, such as `x15`. |
+
+Compiling got faster for executables and slower for assembly. CPU time in ms
+and peak memory in MB, before and after, medians of release builds on the Core
+i7:
+
+| Program | Output | x86-64 | AArch64 | RV64GC |
+|---|---|---|---|---|
+| `control` | `exe` | 4.8 → 3.6 ms, 16 MB | 4.6 → 4.0 ms, 16 MB | 5.2 → 4.2 ms, 16 MB |
+| `control` | `asm` | 3.1 → 3.3 ms, 16 MB | 2.7 → 3.0 ms, 16 MB | 3.1 → 3.2 ms, 16 MB |
+| World's receipt check | `exe` | 123 → 69 ms, 34 → 40 MB | 116 → 78 ms, 38 → 51 MB | 132 → 80 ms, 40 → 55 MB |
+| World's receipt check | `asm` | 43 → 49 ms, 22 MB | 44 → 57 ms, 23 MB | 43 → 54 ms, 22 → 23 MB |
+| 64 MiB of zeros | `exe` | 11,498 → 1,531 ms, 542 → 16 MB | 11,568 → 1,549 ms, 542 → 16 MB | 11,674 → 1,626 ms, 542 → 16 MB |
+| 64 MiB of zeros | `asm` | 2,949 → 4,053 ms, 542 MB | 3,071 → 4,064 ms, 542 MB | 3,133 → 4,237 ms, 542 MB |
+| The kernel | `asm` | 511 → 593 ms, 196 MB | not measured | not measured |
+
+The 16 MB are a floor: the measured process begins as a copy of the script that
+measures it.
+
 ## How it was checked
 
 No check uses the writer itself as the reference.
 
 | Check | Reference | Result |
 |---|---|---|
-| `tests/ocore_native_exe.rs`: sources to running programs | values the tests compute themselves | 22 of 22 pass on every CPU |
+| `tests/ocore_native_exe.rs`: sources to running programs | values the tests compute themselves | 27 of 27 pass on every CPU |
 | `tests/ocorec_native_exe_acceptance.py`: behaviour, ELF structure, refusals, output files | a model in Python, clang with ld.lld, an ELF reader of its own | no FAIL on any host; counts [below](#acceptance-runs) |
-| `tests/ocorec_native_exe_encoder_diff.py`: 155,951 instruction lines | llvm-mc and llvm-objdump 18.1.3 and 21.1.8 | no line accepted with another meaning |
-| `compare_with_gnu.py`: every O-core program in the repository, all sections, 224.7 MB | GNU as and ld 2.42 | no difference except padding |
-| 240,000 damaged instruction lines | GNU as 2.42 | 28,655 still accepted, each with GNU's meaning |
+| Four self-checks of World in that suite, executables of up to 548 KB | the corpus that the Rust implementation wrote, and the lines that the kernel's own tests require | the same output on every CPU |
+| `tests/ocorec_native_exe_encoder_diff.py`: 158,144 instruction lines | llvm-mc and llvm-objdump 18.1.3 and 21.1.8 | no line accepted with another meaning |
+| `compare_with_gnu.py`: every O-core program in the repository, all sections, 224.7 MB | GNU as and ld 2.42, and 2.46 for x86-64 and RV64 | no difference except padding |
+| `names.py`: functions and statics with 12,045 names that an assembler could take for something else | clang with ld.lld, GNU as and ld | the same result in all four ways of building them |
+| `boot.py`: the suite's 15 programs on eleven kernels | the suite's expectations | [all pass](#other-kernels) |
 | Process trace and a seccomp filter | strace; every `execve` after the compiler's own fails | the compiler starts nothing, and `--emit obj` fails under the filter |
-| The same sources on three hosts | compilers running on x86-64, AArch64 and RV64 | 57 files, all identical |
-| 59 deliberate defects in the writer | the test suites | 58 noticed; the other one changes no output |
+| The same sources on five hosts | compilers running on x86-64, AArch64 and RV64, one of them on macOS | 93 files, all identical |
+| 150 deliberate defects | the test suites | 149 noticed; the other one only costs more passes |
 | Independent review | a separate agent with its own generators and models | [below](#independent-review) |
-| The complete CI of the repository, on `294118cd` | GitHub Actions run 51595220228 | every lane passed |
+| The complete CI of the repository, on `16b976ac` | GitHub Actions run 51713843888 | every lane passed |
 
 ### Acceptance runs
 
@@ -62,71 +113,94 @@ it the check is UNMET, which is not a pass.
 
 | Host | `ocore_native_exe.rs` | Acceptance suite: PASS | FAIL | UNMET |
 |---|---|---:|---:|---:|
-| Core i7-6800K, x86-64; no emulators installed | 22 of 22 | 168 | 0 | 20 |
-| Neoverse N2, AArch64; qemu-user for the others | 22 of 22 | 206 | 0 | 0 |
-| Ky X1, RV64GC; qemu-user for the others | 22 of 22 | 206 | 0 | 0 |
+| Core i7-6800K, x86-64; no emulators installed | 27 of 27 | 251 | 0 | 32 |
+| Neoverse N2, AArch64; qemu-user for the others | 27 of 27 | 313 | 0 | 0 |
+| Ky X1, RV64GC; qemu-user for the others | 27 of 27 | 313 | 0 | 0 |
+| An x86-64 virtual machine; qemu-user for the others | 27 of 27 | 313 | 0 | 0 |
+| Apple M1 Max, macOS; compiles only | not run | 204 | 0 | 1 |
 
-The same suites also pass on an x86-64 host with qemu-user 8.2.2 for the other
-two ISAs. `sha256sum */* | sort -k2 | sha256sum` over the bundle gives
-`a6a0c1aca924871d089f2b1a07dfecedf84d95cc8e70f22158a8dd067b30960a`
+`sha256sum */* | sort -k2 | sha256sum` over the bundle gives
+`7cf6ae64b0251ba70d756dc80564727cbbaf513d2a988409608a791f677f9646`
 on all of them.
 
-## Defects found in this round
+### Other kernels
 
-The AArch64 and RV64 encoders started from an earlier attempt that had never
-been committed. Checking them against GNU as found the first three.
+An executable without libc and loader depends on the kernel alone, and the
+hosts have only a few. `boot.py` starts others in QEMU with the 15 programs of
+the acceptance suite. All 15 pass on every one:
 
-| Defect | Effect | Now |
-|---|---|---|
-| AArch64 `sub sp, sp, x16` was encoded as a write to the zero register. | silent miscompile of every large frame | fixed |
-| RV64 `li` of 0xfffff800 to 0xffffffff added to a register that it had not set. | silent miscompile | fixed |
-| `.word` was stored as two bytes on AArch64 and RV64. | silent miscompile of static data | fixed |
-| A mutable static in a read-only section compiled. | crash on the first write | refused |
-| 64 MiB of zeros took 6.1 GB of memory to compile. | failure on a small machine | 0.6 GB |
+| Kernel | Pages | On the processor | Emulated |
+|---|---|---|---|
+| x86-64 3.13, 4.4, 4.15, 5.4 | 4 KiB | Core i7-6800K, KVM | yes |
+| AArch64 4.4, 4.15, 5.4, 6.12 | 4 KiB | Apple M1 Max, macOS's hypervisor | yes |
+| AArch64 6.12 | 16 KiB | Apple M1 Max, macOS's hypervisor | yes |
+| AArch64 6.8 | 64 KiB | no | yes |
+| RV64 5.4 | 4 KiB | no | yes |
 
-The independent review found the others.
+The kernels before 5.8 for x86-64 and AArch64 made the data and the stack of
+these programs executable, because the files have no `PT_GNU_STACK` header.
+
+## Defects found in the third round
+
+| Defect | Since | Effect | Now |
+|---|---|---|---|
+| Numeric labels were counted over the whole program. In a function that nothing reaches, one could stand in a line that was refused, and did not count. | second round | `jmp 2b` in inline assembly silently went to a label of another function | A numeric label belongs to its function. |
+| `@align` could lower the alignment of a static below that of its type. | before `--emit exe` | the static could lie at an address that its type does not allow | It can only raise it. |
+| In `--emit asm` and `--emit obj`, a function or static with a name like `RCX`, `st` or, on AArch64, `x0` was written as such. | before `--emit exe` | an assembler took it for the register: a call through it, or an error | Such names are in quotes, and `--emit exe` no longer refuses them. |
+| Inline assembly could use the names that the linker layer gives its own labels. | second round | an undefined symbol went unnoticed | No symbol can have such a name. |
+| `ldr x0, [x1, #0], #8` on AArch64 was accepted. | second round | it is no instruction, and became `ldr x0, [x1], #8` | refused |
+| Every element of an array took memory of its own while an executable was made. | first round | 542 MB for 64 MiB of zeros | 16 MB |
 
 ## Independent review
 
 AGENTS.md asks for an independent review before a milestone is called
-qualified. A separate agent reviewed `829179ef`, the first complete state of
-this round, and then the fixes up to `4ad10d5d`. It wrote its own line
-grammars, program generators, models and linker comparison. Its report is
-[retained in full](../evidence/ocorec-native-exe-three-isas-20261224/review.md).
+qualified. The agent that had reviewed the second round also reviewed this one:
+`c982dfdc`, the first complete state, then the fixes up to `d885fa70`, and
+finally the three commits up to `16b976ac`. Its reports are
+[retained in full](../evidence/ocorec-native-exe-typed-operations-20261224/review.md).
 
-**It found silent miscompiles, all brought in by accepting inline assembly.**
-The first round's version refused every `asm!` block. None of them could be
-reached from code that the compiler generates.
+**It found one silent miscompile**, the jump to a numeric label that heads the
+list above. The published compiler had it too, for inline assembly only.
 
 | # | Finding | Resolution |
 |---|---|---|
-| 1 | `.globl name; add rax, 37` lost the instruction behind the separator, on all three ISAs. | Every directive is read to its end, or the program is refused. |
-| 2 | `.previous`, a note behind `.section name`, `.text 1`, and `.section .rodata` followed by `.text` moved the rest of a function into another section, from which it vanished. | Inline assembly holds instructions, labels and data, one on each line. Everything else is refused, also in functions that nothing reaches. |
-| 3 | `[rax - -8]` lost a sign, `jmp 011f` was read as a decimal label, and AArch64 accepted `x01` and `x+1`. | One spelling for each operand. The rest is refused. |
-| 4 | With `--keep-asm`, a failed compilation could overwrite the existing executable with assembly text, if `program.s` was a link to it. | Nothing is written before the executable is complete, and two names of one file are refused. |
-| 5 | Functions called `save_xmm0` on x86-64 and `x01` on AArch64 were refused. | Fixed. |
-| 6 | Items that share a `@link_section` are kept or dropped together, so that unreachable code in it can still stop a compilation. | Documented. |
-| 7 | Four inaccurate statements in the reference, and one in a message. | Corrected. |
-| 8 | A leftover temporary file or a 250-byte output name stopped a compilation. | Short temporary names, and a retry. |
-| 9 | Several deliberate changes to the code passed every test. | A test for each, and CI runs the LLVM comparison and the process trace. |
-| 10 | The fix for links let `program`, a link to a `program.s` that did not exist yet, take the place of the assembly. A link that led nowhere was replaced instead of followed. | Both names go through the check that object output uses, and only a file under its own name is replaced. |
-| 11 | In code that nothing reaches, a directive could stand behind `;`, a comment or a quoted label. | Refused there too. |
+| 1 | `jmp 2b` could reach another function when a function that nothing reaches hid the label. | Fixed. A jump out of the function is refused. |
+| 2 | `RCX` was not seen as a register, `xword` was missing from the list of names, and AArch64 names were not quoted at all. | Fixed. Tests use every name that was measured. |
+| 3 | Inline assembly could name the labels of the linker layer. | Fixed. |
+| 4 | The first state of the change took 5 to 7 times the memory of the published compiler for large arrays. | Fixed. It takes a fraction now. |
+| 5 | `@align` could lower the alignment of a static. | Fixed. |
+| 6 | No test noticed 12 of 49 deliberate defects. Five of them put wrong static data into executables. | A test for each. |
+| 7 | `boot.py` did not notice a wrong page size, output on stderr, a wrong memory map or another kernel than the one asked for. | It checks them. |
+| 8 | `compare_with_gnu.py` ended with success for a compiler that always fails. `random_blocks.py` could not have shown an instruction that the new reader no longer knows. | Corrected. The results in the evidence are from the corrected scripts. |
+| 9 | Three fixtures were not registered, a page of the reference was out of date, and four sentences were inaccurate. | Corrected. |
+| 10 | Three places are more complicated than they need to be. | Left. They change no output. |
 
 **It confirmed**, with its own tools:
 
-- 868,793 valid and boundary instruction lines, and every line that the
-  encoders still accept out of 2,700,000 damaged ones, finding 3 aside;
-- 16,914 random multi-section images, equal to GNU as and ld;
-- 7,632 runs of 2,544 random O-core programs, equal to its own model;
-- the limits of branch and data references, the process contract with dirtied
-  registers, and pages of 4, 16 and 64 KiB under qemu-aarch64;
-- that `--emit asm` and `--emit obj` give the same output as on master, for 212
-  programs on three targets.
+- the same assembly as from the published compiler, for the repository's
+  programs, 109 random ones and 590 with random static data;
+- the same bytes as from the published encoders for 2,769,407 single lines of
+  assembly;
+- that inline assembly means what GNU as and clang make of it, or is refused:
+  1,020 programs with operands, data and shared sections, and 6,000 full of
+  numeric labels, which is how finding 1 came up;
+- the same meaning for 162,564 printed instructions in GNU as and LLVM;
+- 88,518 names on x86-64 and 60,180 on AArch64 and RV64: each one that an
+  assembler misreads is quoted, and none is misread in quotes;
+- the address and the bytes of every static in 306 executables;
+- that the suite's judgement of World's self-checks notices 698 of 1,200
+  executables with one flipped bit. The other bits are in code that a passing
+  run does not enter.
 
-It ran AArch64 and RV64 under emulation only. The commit it did not see,
-`294118cd`, resolves findings 10 and 11 and was checked with its reproductions.
+It ran AArch64 and RV64 under emulation only and booted no kernel. What was
+committed after its last report is documentation, evidence and the corrections
+of finding 8.
 
 ## Measurements
+
+These are from the second round. The files that they describe have not changed
+since. Making an executable takes less time now than the last table says; the
+[comparison above](#what-the-third-round-changed) has the difference.
 
 Each property is measured on its own. A small file is not evidence of a fast
 program. Every program stands next to one that clang and ld.lld built from the
@@ -231,18 +305,18 @@ process and reads the source files only.
 print what the model in Python and the reference executable print, and end with
 the same status or signal.
 
-## Open items of the first round
+## Open items
 
 | Item | Now |
 |---|---|
-| AArch64 and RV64GC | Done. |
-| Atomics, inline `asm!`, `pause`, a `_start` that returns | Supported. |
+| AArch64 and RV64GC | Done in the second round. |
+| Atomics, inline `asm!`, `pause`, a `_start` that returns | Supported since the second round. |
+| Typed operations between code generation and the encoder | Done in the third round. |
 | RIP-relative operands with an offset or in front of an immediate | Still refused. The compiler writes neither. |
-| Alignment above 4096, `p_align` for larger pages, the stack that `_start` finds, writing the output in place | Done. AArch64 segments are 64 KiB apart, and run with 4, 16 and 64 KiB pages under qemu-aarch64. |
-| `PT_GNU_STACK` | Still absent. The stack was `rw-p` on all three machines. An x86-64 kernel before 5.8 would make it executable. |
+| Alignment above 4096, `p_align` for larger pages, the stack that `_start` finds, writing the output in place | Done in the second round. AArch64 segments are 64 KiB apart. The programs run with [pages of 4, 16 and 64 KiB](#other-kernels). |
+| `PT_GNU_STACK` | Still absent. The stack is `rw-p` on current kernels. Kernels before 5.8 for x86-64 and AArch64 make it and the data executable, [as was seen](#other-kernels). The header would take 56 bytes in every file. |
 | A read-only segment for the headers and constants | Still open. They share the readable and executable segment with the code. |
 | A Linux profile in the target catalog | Still open. The targets are called `*-unknown-none`. |
-| Typed operations between code generation and the encoder | Still open. The encoders read the assembly text of the unchanged code generators. That is why every form they do not know is refused, and why the comparison with LLVM and GNU covers every line the repository's programs produce. |
 | Consistency of `extern` declarations (R9) | Still open. It concerns every output of the compiler. |
 
 ## What is missing
@@ -257,10 +331,12 @@ the same status or signal.
 - Fast code. The writer encodes what the code generators write, and they do not
   optimize much: `control` starts sooner than its static C version, but ends at
   about the same time.
-- Memory during compilation: the code generators write an array as one line of
-  text per element, so 64 MiB of zeros takes 0.6 GB. A chain of 20,000 jumps
-  that each push the previous one out of range takes seconds.
-- AArch64 hardware with 16 or 64 KiB pages has not been tried, only emulated.
+- Time and memory for the assembly of large arrays: `--emit asm`, `--emit obj`
+  and `--keep-asm` write one line for each element, so 64 MiB of zeros take
+  542 MB. A chain of 20,000 jumps that each push the previous one out of
+  range takes seconds, whatever the output.
+- AArch64 with 64 KiB pages has only been emulated. With 16 KiB pages the
+  programs ran on an Apple M1 Max, in a virtual machine.
 - i686 and ARMv7. O-core has no code generator for them.
 
 ## Reproduce
@@ -277,13 +353,86 @@ python3 tests/ocorec_native_exe_acceptance.py all --ocorec target/debug/ocorec \
 # Instruction lines against LLVM.
 python3 tests/ocorec_native_exe_encoder_diff.py
 # Whole programs against GNU as and ld. Needs their cross versions.
-cd evidence/ocorec-native-exe-three-isas-20261224
-python3 compare_with_gnu.py ../../target/debug/ocorec
+E=evidence/ocorec-native-exe-typed-operations-20261224
+python3 $E/compare_with_gnu.py target/debug/ocorec
+# Names that an assembler could take for something else. Needs the same, and lld.
+python3 $E/names.py target/debug/ocorec
+# Against an ocorec built from a9402c27, and against that commit's linker layer.
+python3 $E/same_output.py OLD target/debug/ocorec
+python3 $E/random_blocks.py a9402c27 400000 1
+# Other kernels; KERNELS in the script has their names. Needs QEMU, downloads them.
+python3 evidence/ocorec-native-exe-kernels-20261224/boot.py --ocorec target/debug/ocorec \
+    --bundle /tmp/exe-bundle --work /tmp/kernels --accel tcg --report /tmp/kernels.json \
+    riscv64-5.4 aarch64-6.8-64k
 # Sizes, times and memory on the CPU the bundle's programs are for.
-python3 measure.py /tmp/exe-bundle x86_64 /tmp/measurements.jsonl
+python3 evidence/ocorec-native-exe-three-isas-20261224/measure.py \
+    /tmp/exe-bundle x86_64 /tmp/measurements.jsonl
 ```
 
 `build` and `run` instead of `all` compile on one host and execute on another.
+
+## Second round: AArch64 and RV64GC
+
+This round covers `294118cd`, which added AArch64 and RV64GC, the emission of
+reachable sections only, an entry contract, atomics and inline assembly. Its
+acceptance runs, comparisons and deliberate defects are in
+`evidence/ocorec-native-exe-three-isas-20261224/`, and the
+[measurements](#measurements) above are from it.
+
+### Defects found in the second round
+
+The AArch64 and RV64 encoders started from an earlier attempt that had never
+been committed. Checking them against GNU as found the first three.
+
+| Defect | Effect | Now |
+|---|---|---|
+| AArch64 `sub sp, sp, x16` was encoded as a write to the zero register. | silent miscompile of every large frame | fixed |
+| RV64 `li` of 0xfffff800 to 0xffffffff added to a register that it had not set. | silent miscompile | fixed |
+| `.word` was stored as two bytes on AArch64 and RV64. | silent miscompile of static data | fixed |
+| A mutable static in a read-only section compiled. | crash on the first write | refused |
+| 64 MiB of zeros took 6.1 GB of memory to compile. | failure on a small machine | 0.6 GB |
+
+The independent review found the others.
+
+### Findings of the second review
+
+AGENTS.md asks for an independent review before a milestone is called
+qualified. A separate agent reviewed `829179ef`, the first complete state of
+this round, and then the fixes up to `4ad10d5d`. It wrote its own line
+grammars, program generators, models and linker comparison. Its report is
+[retained in full](../evidence/ocorec-native-exe-three-isas-20261224/review.md).
+
+**It found silent miscompiles, all brought in by accepting inline assembly.**
+The first round's version refused every `asm!` block. None of them could be
+reached from code that the compiler generates.
+
+| # | Finding | Resolution |
+|---|---|---|
+| 1 | `.globl name; add rax, 37` lost the instruction behind the separator, on all three ISAs. | Every directive is read to its end, or the program is refused. |
+| 2 | `.previous`, a note behind `.section name`, `.text 1`, and `.section .rodata` followed by `.text` moved the rest of a function into another section, from which it vanished. | Inline assembly holds instructions, labels and data, one on each line. Everything else is refused, also in functions that nothing reaches. |
+| 3 | `[rax - -8]` lost a sign, `jmp 011f` was read as a decimal label, and AArch64 accepted `x01` and `x+1`. | One spelling for each operand. The rest is refused. |
+| 4 | With `--keep-asm`, a failed compilation could overwrite the existing executable with assembly text, if `program.s` was a link to it. | Nothing is written before the executable is complete, and two names of one file are refused. |
+| 5 | Functions called `save_xmm0` on x86-64 and `x01` on AArch64 were refused. | Fixed. |
+| 6 | Items that share a `@link_section` are kept or dropped together, so that unreachable code in it can still stop a compilation. | Documented. |
+| 7 | Four inaccurate statements in the reference, and one in a message. | Corrected. |
+| 8 | A leftover temporary file or a 250-byte output name stopped a compilation. | Short temporary names, and a retry. |
+| 9 | Several deliberate changes to the code passed every test. | A test for each, and CI runs the LLVM comparison and the process trace. |
+| 10 | The fix for links let `program`, a link to a `program.s` that did not exist yet, take the place of the assembly. A link that led nowhere was replaced instead of followed. | Both names go through the check that object output uses, and only a file under its own name is replaced. |
+| 11 | In code that nothing reaches, a directive could stand behind `;`, a comment or a quoted label. | Refused there too. |
+
+**It confirmed**, with its own tools:
+
+- 868,793 valid and boundary instruction lines, and every line that the
+  encoders still accept out of 2,700,000 damaged ones, finding 3 aside;
+- 16,914 random multi-section images, equal to GNU as and ld;
+- 7,632 runs of 2,544 random O-core programs, equal to its own model;
+- the limits of branch and data references, the process contract with dirtied
+  registers, and pages of 4, 16 and 64 KiB under qemu-aarch64;
+- that `--emit asm` and `--emit obj` give the same output as on master, for 212
+  programs on three targets.
+
+It ran AArch64 and RV64 under emulation only. The commit it did not see,
+`294118cd`, resolves findings 10 and 11 and was checked with its reproductions.
 
 ## First round: x86-64
 

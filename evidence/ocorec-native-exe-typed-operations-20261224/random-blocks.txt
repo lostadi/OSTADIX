@@ -1,0 +1,13 @@
+x86_64 seed 1: 400000 blocks, 84222 linked to the same bytes, 315778 refused by both
+aarch64 seed 1: 400000 blocks, 79165 linked to the same bytes, 320835 refused by both
+riscv64 seed 1: 400000 blocks, 71438 linked to the same bytes, 322563 refused by both
+  5999  only the current one accepts
+    ["y$1:  add x15, x0, x8", ".quad 65535"]
+      published: section .text._start: unsupported RV64 instruction for native exe emission: add x15, x0, x8
+      current:   200 bytes
+    ["  seqz x2, x5"]
+      published: section .text._start: unsupported RV64 instruction for native exe emission: seqz x2, x5
+      current:   192 bytes
+    [" ", "  mulhu x15, x2, x5"]
+      published: section .text._start: unsupported RV64 instruction for native exe emission: mulhu x15, x2, x5
+      current:   192 bytes

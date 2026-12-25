@@ -1,0 +1,46 @@
+411 programs, 4932 compilations with each compiler, 3800136234 bytes the same
+   1079  asm: same bytes
+    152  asm: same refusal
+   1079  asm, all sections: same bytes
+    152  asm, all sections: same refusal
+   1079  asm, function sections: same bytes
+    152  asm, function sections: same refusal
+     50  exe: same bytes
+   1177  exe: same refusal
+     12  different
+  exe, aarch64, tests/fixtures/ocore_native_exe/hello_minimal.oc
+    refused cause: section .text.ocore_fn._start: unsupported AArch64 instruction for native exe emission: mov eax, 1
+    refused cause: section .text.ocore_fn._start: inline assembly `mov eax, 1`: unsupported AArch64 instruction for native exe emission: mov eax, 1
+  asm, x86_64, tests/fixtures/ocorec_native_exe/names.oc
+    9025c2538b1c743419aa32cd3670a8d89b6d87b53f8e0f764dfa25408561f9ed 4379
+    3eb038dfc0fb09cc336c4bf324a694716211f15b0c3e9d2a603e40bde4205756 4465
+  asm, function sections, x86_64, tests/fixtures/ocorec_native_exe/names.oc
+    99bf43979f9bc2f418d280f9839680bf4229a6c27c58ff038e456feed86588fc 4460
+    c8cfdcc2a0a94dd599131052628c05ee394d29a7e9a82ae6aae85eb042f10ae8 4546
+  asm, all sections, x86_64, tests/fixtures/ocorec_native_exe/names.oc
+    55b682b8014ec747d400a87226317b0f0f0edff3dccb049ccf21befeedd7ebdc 4548
+    93e24e6aaa136c56b4f6a521c261f367a7a7d2c0c3adb495666be9896cf89205 4634
+  exe, x86_64, tests/fixtures/ocorec_native_exe/names.oc
+    refused cause: native executable emission refuses the symbol `rcx`: it has the name of an x86-64 register, so the generated assembly would read it as a register (for example `call rcx`); rename it
+    c8216be4ce5c970b9509a490f7049ee39187665b61f8f3728cfac182fb988849 785
+  asm, aarch64, tests/fixtures/ocorec_native_exe/names.oc
+    5c1b1130f4311986b296c24fd0f954b488993568641dc14079ce4b40aaeb048e 6295
+    1d52ee61c4cfc62c6a91b64afbf6542dc29589850d38dfa5f7ec4ee2e5ef07ee 6321
+  asm, function sections, aarch64, tests/fixtures/ocorec_native_exe/names.oc
+    05ebf49d7993520fbc310fa000dfd37665aec1aad8a905c18d8191096538c1d1 6376
+    913e8b482f23e06606832d10319aa34881a73112337dd7701e00a633d3b045d0 6402
+  asm, all sections, aarch64, tests/fixtures/ocorec_native_exe/names.oc
+    6b09ae09c39fd620374b8f27ee6c6d5a76cf815cf41f58be0c79561993c09bf2 6464
+    75752f212127144c4fd0de7dff12355bbf9ddb3c0b38980b557859b7eb2240aa 6490
+  exe, aarch64, tests/fixtures/ocorec_native_exe/names.oc
+    refused cause: section .text.ocore_fn._start: unsupported AArch64 instruction for native exe emission: bl x0
+    f8f88f3488a34f96e99bbfc4fc71cee39921d3bd137c89e7de446f79fe94d0a8 1257
+  exe, x86_64, tests/fixtures/ocorec_native_exe/reject_inline_asm.oc
+    refused cause: section .text.ocore_fn._start: unsupported instruction for native exe emission: frobnicate
+    refused cause: section .text.ocore_fn._start: inline assembly `frobnicate`: unsupported instruction for native exe emission: frobnicate
+  exe, aarch64, tests/fixtures/ocorec_native_exe/reject_inline_asm.oc
+    refused cause: section .text.ocore_fn._start: unsupported AArch64 instruction for native exe emission: frobnicate
+    refused cause: section .text.ocore_fn._start: inline assembly `frobnicate`: unsupported AArch64 instruction for native exe emission: frobnicate
+  exe, riscv64, tests/fixtures/ocorec_native_exe/reject_inline_asm.oc
+    refused cause: section .text.ocore_fn._start: unsupported RV64 instruction for native exe emission: frobnicate
+    refused cause: section .text.ocore_fn._start: inline assembly `frobnicate`: unsupported RV64 instruction for native exe emission: frobnicate

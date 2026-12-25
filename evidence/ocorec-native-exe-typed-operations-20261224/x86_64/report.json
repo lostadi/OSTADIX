@@ -1,0 +1,2141 @@
+{
+ "summary": {
+  "PASS": 251,
+  "FAIL": 0,
+  "UNMET": 32
+ },
+ "checks": [
+  {
+   "id": "inventory.targets",
+   "status": "PASS",
+   "detail": "catalog ['x86_64', 'aarch64', 'rv64gc'] all covered"
+  },
+  {
+   "id": "build.x86_64.hello",
+   "status": "PASS",
+   "detail": "273 bytes, mode 775, sha256 4a33a5e6e3a24f6d"
+  },
+  {
+   "id": "assembly.x86_64.hello",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.hello",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.hello",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 273,
+    "loader_metadata": 120,
+    "rx_payload": 153,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.arith",
+   "status": "PASS",
+   "detail": "5721 bytes, mode 775, sha256 df7479c07a7a31ce"
+  },
+  {
+   "id": "assembly.x86_64.arith",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.arith",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.arith",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 5721,
+    "loader_metadata": 120,
+    "rx_payload": 5601,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.control",
+   "status": "PASS",
+   "detail": "6681 bytes, mode 775, sha256 e949538f31c442db"
+  },
+  {
+   "id": "assembly.x86_64.control",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.control",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.control",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 6681,
+    "loader_metadata": 120,
+    "rx_payload": 6561,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.calls",
+   "status": "PASS",
+   "detail": "4280 bytes, mode 775, sha256 18c39aa789083d9a"
+  },
+  {
+   "id": "assembly.x86_64.calls",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.calls",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.calls",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 4280,
+    "loader_metadata": 120,
+    "rx_payload": 4160,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.static_data",
+   "status": "PASS",
+   "detail": "3617 bytes, mode 775, sha256 a51cd549479ee76f"
+  },
+  {
+   "id": "assembly.x86_64.static_data",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.static_data",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.static_data",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 3617,
+    "loader_metadata": 176,
+    "rx_payload": 3440,
+    "rw_payload": 1,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.aligned_frame",
+   "status": "PASS",
+   "detail": "4133 bytes, mode 775, sha256 67917e09401da637"
+  },
+  {
+   "id": "assembly.x86_64.aligned_frame",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.aligned_frame",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.aligned_frame",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 4133,
+    "loader_metadata": 120,
+    "rx_payload": 4013,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.bounds_trap",
+   "status": "PASS",
+   "detail": "1957 bytes, mode 775, sha256 4878a09b959701e0"
+  },
+  {
+   "id": "assembly.x86_64.bounds_trap",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.bounds_trap",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.bounds_trap",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 1957,
+    "loader_metadata": 120,
+    "rx_payload": 1837,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.exit_code",
+   "status": "PASS",
+   "detail": "242 bytes, mode 775, sha256 d408f6da55897d78"
+  },
+  {
+   "id": "assembly.x86_64.exit_code",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.exit_code",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.exit_code",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 242,
+    "loader_metadata": 120,
+    "rx_payload": 122,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.atomic_add",
+   "status": "PASS",
+   "detail": "365 bytes, mode 775, sha256 8bfd43e65cb68f45"
+  },
+  {
+   "id": "assembly.x86_64.atomic_add",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.atomic_add",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.atomic_add",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 365,
+    "loader_metadata": 120,
+    "rx_payload": 245,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.names",
+   "status": "PASS",
+   "detail": "785 bytes, mode 775, sha256 3edccf8542aa8984"
+  },
+  {
+   "id": "assembly.x86_64.names",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.names",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.names",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 785,
+    "loader_metadata": 176,
+    "rx_payload": 600,
+    "rw_payload": 9,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.static_layout",
+   "status": "PASS",
+   "detail": "1089 bytes, mode 775, sha256 2ce6889f8d555dab"
+  },
+  {
+   "id": "assembly.x86_64.static_layout",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.static_layout",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.static_layout",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 1089,
+    "loader_metadata": 176,
+    "rx_payload": 882,
+    "rw_payload": 25,
+    "uncovered_file_bytes": 6,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.world_identity",
+   "status": "PASS",
+   "detail": "101466 bytes, mode 775, sha256 c7e764504cdbbb94"
+  },
+  {
+   "id": "assembly.x86_64.world_identity",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.world_identity",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.world_identity",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 101466,
+    "loader_metadata": 176,
+    "rx_payload": 101290,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.world_protocol",
+   "status": "PASS",
+   "detail": "180097 bytes, mode 775, sha256 84ab784589f2057d"
+  },
+  {
+   "id": "assembly.x86_64.world_protocol",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.world_protocol",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.world_protocol",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 180097,
+    "loader_metadata": 176,
+    "rx_payload": 179921,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.world_value",
+   "status": "PASS",
+   "detail": "229456 bytes, mode 775, sha256 dac17f921d179cfa"
+  },
+  {
+   "id": "assembly.x86_64.world_value",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.world_value",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.world_value",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 229456,
+    "loader_metadata": 176,
+    "rx_payload": 229280,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.x86_64.world_receipt",
+   "status": "PASS",
+   "detail": "352109 bytes, mode 775, sha256 445d2cf428819f4b"
+  },
+  {
+   "id": "assembly.x86_64.world_receipt",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.x86_64.world_receipt",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.x86_64.world_receipt",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 352109,
+    "loader_metadata": 176,
+    "rx_payload": 351933,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "negative.x86_64.reject_unresolved",
+   "status": "PASS",
+   "detail": "cause: unresolved symbol 'missing_provider' referenced in section .text.ocore_fn._start at offset 37"
+  },
+  {
+   "id": "negative.x86_64.reject_inline_asm",
+   "status": "PASS",
+   "detail": "cause: section .text.ocore_fn._start: inline assembly `frobnicate`: unsupported instruction for native exe emission: frobnicate"
+  },
+  {
+   "id": "negative.x86_64.reject_privileged",
+   "status": "PASS",
+   "detail": "cause: section .text.ocore_fn._start: privileged instruction 'hlt' is not permitted in a Linux userspace executable"
+  },
+  {
+   "id": "negative.x86_64.reject_no_start",
+   "status": "PASS",
+   "detail": "cause: no _start entry symbol: an executable needs a function `_start` declared with @no_mangle"
+  },
+  {
+   "id": "termination.x86_64.compile",
+   "status": "PASS",
+   "detail": "compiled; the run phase must observe a defined exit, not a signal"
+  },
+  {
+   "id": "termination.x86_64.mir_never_with_return",
+   "status": "PASS",
+   "detail": "a Never-typed _start that still returns is refused (MIR document input)"
+  },
+  {
+   "id": "build.aarch64.hello",
+   "status": "PASS",
+   "detail": "355 bytes, mode 775, sha256 d3685b63ea374508"
+  },
+  {
+   "id": "assembly.aarch64.hello",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.hello",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.hello",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 355,
+    "loader_metadata": 120,
+    "rx_payload": 235,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.arith",
+   "status": "PASS",
+   "detail": "7220 bytes, mode 775, sha256 d5c0e681ae48b25c"
+  },
+  {
+   "id": "assembly.aarch64.arith",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.arith",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.arith",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 7220,
+    "loader_metadata": 120,
+    "rx_payload": 7100,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.control",
+   "status": "PASS",
+   "detail": "8068 bytes, mode 775, sha256 b14c0b6d22c4b705"
+  },
+  {
+   "id": "assembly.aarch64.control",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.control",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.control",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 8068,
+    "loader_metadata": 120,
+    "rx_payload": 7948,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.calls",
+   "status": "PASS",
+   "detail": "5568 bytes, mode 775, sha256 9944369ec1ed09a0"
+  },
+  {
+   "id": "assembly.aarch64.calls",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.calls",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.calls",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 5568,
+    "loader_metadata": 120,
+    "rx_payload": 5448,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.static_data",
+   "status": "PASS",
+   "detail": "4585 bytes, mode 775, sha256 e15455c6da0b868c"
+  },
+  {
+   "id": "assembly.aarch64.static_data",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.static_data",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.static_data",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 4585,
+    "loader_metadata": 176,
+    "rx_payload": 4408,
+    "rw_payload": 1,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.aligned_frame",
+   "status": "PASS",
+   "detail": "4736 bytes, mode 775, sha256 b86b9dde3d240b53"
+  },
+  {
+   "id": "assembly.aarch64.aligned_frame",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.aligned_frame",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.aligned_frame",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 4736,
+    "loader_metadata": 120,
+    "rx_payload": 4616,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.bounds_trap",
+   "status": "PASS",
+   "detail": "2560 bytes, mode 775, sha256 fe04e55037fbbb03"
+  },
+  {
+   "id": "assembly.aarch64.bounds_trap",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.bounds_trap",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.bounds_trap",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 2560,
+    "loader_metadata": 120,
+    "rx_payload": 2440,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.exit_code",
+   "status": "PASS",
+   "detail": "324 bytes, mode 775, sha256 d3cfa3e9d05e535e"
+  },
+  {
+   "id": "assembly.aarch64.exit_code",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.exit_code",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.exit_code",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 324,
+    "loader_metadata": 120,
+    "rx_payload": 204,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.atomic_add",
+   "status": "PASS",
+   "detail": "500 bytes, mode 775, sha256 a39f25ad888d530f"
+  },
+  {
+   "id": "assembly.aarch64.atomic_add",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.atomic_add",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.atomic_add",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 500,
+    "loader_metadata": 120,
+    "rx_payload": 380,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.names",
+   "status": "PASS",
+   "detail": "1257 bytes, mode 775, sha256 f8f88f3488a34f96"
+  },
+  {
+   "id": "assembly.aarch64.names",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.names",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.names",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 1257,
+    "loader_metadata": 176,
+    "rx_payload": 1072,
+    "rw_payload": 9,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.static_layout",
+   "status": "PASS",
+   "detail": "1233 bytes, mode 775, sha256 aabf058b249e34fe"
+  },
+  {
+   "id": "assembly.aarch64.static_layout",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.static_layout",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.static_layout",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 1233,
+    "loader_metadata": 176,
+    "rx_payload": 1026,
+    "rw_payload": 25,
+    "uncovered_file_bytes": 6,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.world_identity",
+   "status": "PASS",
+   "detail": "132517 bytes, mode 775, sha256 247a31237ffb9738"
+  },
+  {
+   "id": "assembly.aarch64.world_identity",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.world_identity",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.world_identity",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 132517,
+    "loader_metadata": 176,
+    "rx_payload": 132341,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.world_protocol",
+   "status": "PASS",
+   "detail": "222092 bytes, mode 775, sha256 db74327dd60a287e"
+  },
+  {
+   "id": "assembly.aarch64.world_protocol",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.world_protocol",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.world_protocol",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 222092,
+    "loader_metadata": 176,
+    "rx_payload": 221916,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.world_value",
+   "status": "PASS",
+   "detail": "294200 bytes, mode 775, sha256 4d3d4cf2add54048"
+  },
+  {
+   "id": "assembly.aarch64.world_value",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.world_value",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.world_value",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 294200,
+    "loader_metadata": 176,
+    "rx_payload": 294024,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.aarch64.world_receipt",
+   "status": "PASS",
+   "detail": "464245 bytes, mode 775, sha256 b77df69b759a4588"
+  },
+  {
+   "id": "assembly.aarch64.world_receipt",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.aarch64.world_receipt",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.aarch64.world_receipt",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 464245,
+    "loader_metadata": 176,
+    "rx_payload": 464069,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "negative.aarch64.reject_unresolved",
+   "status": "PASS",
+   "detail": "cause: unresolved symbol 'missing_provider' referenced in section .text.ocore_fn._start at offset 56"
+  },
+  {
+   "id": "negative.aarch64.reject_inline_asm",
+   "status": "PASS",
+   "detail": "cause: section .text.ocore_fn._start: inline assembly `frobnicate`: unsupported AArch64 instruction for native exe emission: frobnicate"
+  },
+  {
+   "id": "negative.aarch64.reject_privileged",
+   "status": "PASS",
+   "detail": "cause: section .text.ocore_fn._start: unsupported AArch64 instruction for native exe emission: wfi"
+  },
+  {
+   "id": "negative.aarch64.reject_no_start",
+   "status": "PASS",
+   "detail": "cause: no _start entry symbol: an executable needs a function `_start` declared with @no_mangle"
+  },
+  {
+   "id": "termination.aarch64.compile",
+   "status": "PASS",
+   "detail": "compiled; the run phase must observe a defined exit, not a signal"
+  },
+  {
+   "id": "termination.aarch64.mir_never_with_return",
+   "status": "PASS",
+   "detail": "a Never-typed _start that still returns is refused (MIR document input)"
+  },
+  {
+   "id": "build.rv64gc.hello",
+   "status": "PASS",
+   "detail": "395 bytes, mode 775, sha256 ed7085a5185ba91e"
+  },
+  {
+   "id": "assembly.rv64gc.hello",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.hello",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.hello",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 395,
+    "loader_metadata": 120,
+    "rx_payload": 275,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.arith",
+   "status": "PASS",
+   "detail": "8484 bytes, mode 775, sha256 3547eaf5c843e97d"
+  },
+  {
+   "id": "assembly.rv64gc.arith",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.arith",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.arith",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 8484,
+    "loader_metadata": 120,
+    "rx_payload": 8364,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.control",
+   "status": "PASS",
+   "detail": "8628 bytes, mode 775, sha256 5e6e7a29f3173b50"
+  },
+  {
+   "id": "assembly.rv64gc.control",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.control",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.control",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 8628,
+    "loader_metadata": 120,
+    "rx_payload": 8508,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.calls",
+   "status": "PASS",
+   "detail": "6896 bytes, mode 775, sha256 d9f9a277cb0559e0"
+  },
+  {
+   "id": "assembly.rv64gc.calls",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.calls",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.calls",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 6896,
+    "loader_metadata": 120,
+    "rx_payload": 6776,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.static_data",
+   "status": "PASS",
+   "detail": "4969 bytes, mode 775, sha256 c587614911f685dc"
+  },
+  {
+   "id": "assembly.rv64gc.static_data",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.static_data",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.static_data",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 4969,
+    "loader_metadata": 176,
+    "rx_payload": 4792,
+    "rw_payload": 1,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.aligned_frame",
+   "status": "PASS",
+   "detail": "5056 bytes, mode 775, sha256 c4fe95a3457bc4b0"
+  },
+  {
+   "id": "assembly.rv64gc.aligned_frame",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.aligned_frame",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.aligned_frame",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 5056,
+    "loader_metadata": 120,
+    "rx_payload": 4936,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.bounds_trap",
+   "status": "PASS",
+   "detail": "2928 bytes, mode 775, sha256 295ae7916b436191"
+  },
+  {
+   "id": "assembly.rv64gc.bounds_trap",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.bounds_trap",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.bounds_trap",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 2928,
+    "loader_metadata": 120,
+    "rx_payload": 2808,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.exit_code",
+   "status": "PASS",
+   "detail": "464 bytes, mode 775, sha256 092c6d72ea7e8bf6"
+  },
+  {
+   "id": "assembly.rv64gc.exit_code",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.exit_code",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.exit_code",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 464,
+    "loader_metadata": 120,
+    "rx_payload": 344,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.atomic_add",
+   "status": "PASS",
+   "detail": "536 bytes, mode 775, sha256 23a0aa957ba0b6b0"
+  },
+  {
+   "id": "assembly.rv64gc.atomic_add",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.atomic_add",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.atomic_add",
+   "status": "PASS",
+   "detail": "no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 536,
+    "loader_metadata": 120,
+    "rx_payload": 416,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 1,
+    "shnum": 0
+   },
+   "observations": [
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.names",
+   "status": "PASS",
+   "detail": "1865 bytes, mode 775, sha256 a9b63b08a1fc388d"
+  },
+  {
+   "id": "assembly.rv64gc.names",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.names",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.names",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 1865,
+    "loader_metadata": 176,
+    "rx_payload": 1680,
+    "rw_payload": 9,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.static_layout",
+   "status": "PASS",
+   "detail": "1385 bytes, mode 775, sha256 a162d32323c2afdb"
+  },
+  {
+   "id": "assembly.rv64gc.static_layout",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.static_layout",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.static_layout",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 1385,
+    "loader_metadata": 176,
+    "rx_payload": 1178,
+    "rw_payload": 25,
+    "uncovered_file_bytes": 6,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.world_identity",
+   "status": "PASS",
+   "detail": "157577 bytes, mode 775, sha256 524b0031136ef0df"
+  },
+  {
+   "id": "assembly.rv64gc.world_identity",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.world_identity",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.world_identity",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 157577,
+    "loader_metadata": 176,
+    "rx_payload": 157401,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.world_protocol",
+   "status": "PASS",
+   "detail": "256864 bytes, mode 775, sha256 0051f5c2c863273c"
+  },
+  {
+   "id": "assembly.rv64gc.world_protocol",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.world_protocol",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.world_protocol",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 256864,
+    "loader_metadata": 176,
+    "rx_payload": 256688,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.world_value",
+   "status": "PASS",
+   "detail": "345544 bytes, mode 775, sha256 a445c2aaa28bf7c7"
+  },
+  {
+   "id": "assembly.rv64gc.world_value",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.world_value",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.world_value",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 345544,
+    "loader_metadata": 176,
+    "rx_payload": 345368,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "build.rv64gc.world_receipt",
+   "status": "PASS",
+   "detail": "548285 bytes, mode 775, sha256 5d7e6780b912cf28"
+  },
+  {
+   "id": "assembly.rv64gc.world_receipt",
+   "status": "PASS",
+   "detail": "the assembly kept beside the executable is what --emit asm prints"
+  },
+  {
+   "id": "determinism.rv64gc.world_receipt",
+   "status": "PASS",
+   "detail": "identical across cwd, env, output name"
+  },
+  {
+   "id": "elf.rv64gc.world_receipt",
+   "status": "PASS",
+   "detail": "segments with different permissions share a 16384-byte page; segments with different permissions share a 65536-byte page; no PT_GNU_STACK (stack executability left to the kernel default); ELF header and program headers mapped inside the executable segment",
+   "sizes": {
+    "file": 548285,
+    "loader_metadata": 176,
+    "rx_payload": 548109,
+    "rw_payload": 0,
+    "uncovered_file_bytes": 0,
+    "phnum": 2,
+    "shnum": 0
+   },
+   "observations": [
+    "segments with different permissions share a 16384-byte page",
+    "segments with different permissions share a 65536-byte page",
+    "no PT_GNU_STACK (stack executability left to the kernel default)",
+    "ELF header and program headers mapped inside the executable segment"
+   ]
+  },
+  {
+   "id": "negative.rv64gc.reject_unresolved",
+   "status": "PASS",
+   "detail": "cause: unresolved symbol 'missing_provider' referenced in section .text.ocore_fn._start at offset 100"
+  },
+  {
+   "id": "negative.rv64gc.reject_inline_asm",
+   "status": "PASS",
+   "detail": "cause: section .text.ocore_fn._start: inline assembly `frobnicate`: unsupported RV64 instruction for native exe emission: frobnicate"
+  },
+  {
+   "id": "negative.rv64gc.reject_privileged",
+   "status": "PASS",
+   "detail": "cause: section .text.ocore_fn._start: unsupported RV64 instruction for native exe emission: wfi"
+  },
+  {
+   "id": "negative.rv64gc.reject_no_start",
+   "status": "PASS",
+   "detail": "cause: no _start entry symbol: an executable needs a function `_start` declared with @no_mangle"
+  },
+  {
+   "id": "termination.rv64gc.compile",
+   "status": "PASS",
+   "detail": "compiled; the run phase must observe a defined exit, not a signal"
+  },
+  {
+   "id": "termination.rv64gc.mir_never_with_return",
+   "status": "PASS",
+   "detail": "a Never-typed _start that still returns is refused (MIR document input)"
+  },
+  {
+   "id": "trace.x86_64.exe_no_subprocess",
+   "status": "PASS",
+   "detail": "1 execve (the compiler itself), 0 process spawns",
+   "trace": [
+    "2785393 execve(\"/tmp/ocorec-exe-check/target/debug/ocorec\", [\"/tmp/ocorec-exe-check/target/deb\"..., \"/tmp/ocorec-exe-check/tests/fixt\"..., \"/tmp/ocorec-exe-check/tests/fixt\"..., \"--target\", \"x86_64-unknown-none\", \"--emit\", \"exe\", \"-o\", \"/tmp/tmpji8rndif/hello\"], 0x7ffdc33b0ce0 /* 55 vars */) = 0"
+   ]
+  },
+  {
+   "id": "trace.x86_64.obj_positive_control",
+   "status": "PASS",
+   "detail": "--emit obj starts 1 external program(s); the tracer observes them"
+  },
+  {
+   "id": "trace.x86_64.exe_empty_path",
+   "status": "PASS",
+   "detail": "identical with PATH=/nonexistent"
+  },
+  {
+   "id": "trace.aarch64.exe_no_subprocess",
+   "status": "PASS",
+   "detail": "1 execve (the compiler itself), 0 process spawns",
+   "trace": [
+    "2785401 execve(\"/tmp/ocorec-exe-check/target/debug/ocorec\", [\"/tmp/ocorec-exe-check/target/deb\"..., \"/tmp/ocorec-exe-check/tests/fixt\"..., \"/tmp/ocorec-exe-check/tests/fixt\"..., \"--target\", \"aarch64-unknown-none\", \"--emit\", \"exe\", \"-o\", \"/tmp/tmpcv_t3p_r/hello\"], 0x7ffdf25604a0 /* 55 vars */) = 0"
+   ]
+  },
+  {
+   "id": "trace.aarch64.obj_positive_control",
+   "status": "PASS",
+   "detail": "--emit obj starts 1 external program(s); the tracer observes them"
+  },
+  {
+   "id": "trace.aarch64.exe_empty_path",
+   "status": "PASS",
+   "detail": "identical with PATH=/nonexistent"
+  },
+  {
+   "id": "trace.rv64gc.exe_no_subprocess",
+   "status": "PASS",
+   "detail": "1 execve (the compiler itself), 0 process spawns",
+   "trace": [
+    "2785409 execve(\"/tmp/ocorec-exe-check/target/debug/ocorec\", [\"/tmp/ocorec-exe-check/target/deb\"..., \"/tmp/ocorec-exe-check/tests/fixt\"..., \"/tmp/ocorec-exe-check/tests/fixt\"..., \"--target\", \"riscv64-unknown-none\", \"--emit\", \"exe\", \"-o\", \"/tmp/tmpg6u4_v3s/hello\"], 0x7ffe5d0e3540 /* 55 vars */) = 0"
+   ]
+  },
+  {
+   "id": "trace.rv64gc.obj_positive_control",
+   "status": "PASS",
+   "detail": "--emit obj starts 1 external program(s); the tracer observes them"
+  },
+  {
+   "id": "trace.rv64gc.exe_empty_path",
+   "status": "PASS",
+   "detail": "identical with PATH=/nonexistent"
+  },
+  {
+   "id": "restricted.x86_64.exe_without_exec",
+   "status": "PASS",
+   "detail": "byte-identical executable while every further execve fails with EACCES"
+  },
+  {
+   "id": "restricted.x86_64.obj_positive_control",
+   "status": "PASS",
+   "detail": "--emit obj fails under the same launcher because its clang cannot start: cause: failed to run /usr/bin/clang: Permission denied (os error 13)"
+  },
+  {
+   "id": "restricted.aarch64.exe_without_exec",
+   "status": "PASS",
+   "detail": "byte-identical executable while every further execve fails with EACCES"
+  },
+  {
+   "id": "restricted.aarch64.obj_positive_control",
+   "status": "PASS",
+   "detail": "--emit obj fails under the same launcher because its clang cannot start: cause: failed to run /usr/bin/clang: Permission denied (os error 13)"
+  },
+  {
+   "id": "restricted.rv64gc.exe_without_exec",
+   "status": "PASS",
+   "detail": "byte-identical executable while every further execve fails with EACCES"
+  },
+  {
+   "id": "restricted.rv64gc.obj_positive_control",
+   "status": "PASS",
+   "detail": "--emit obj fails under the same launcher because its clang cannot start: cause: failed to run /usr/bin/clang: Permission denied (os error 13)"
+  },
+  {
+   "id": "cli.output_is_input",
+   "status": "PASS",
+   "detail": "ocorec: output would replace the input /tmp/tmp2m1qm13_/hello.oc; pass a different --output"
+  },
+  {
+   "id": "cli.output_symlink_to_input",
+   "status": "PASS",
+   "detail": "ocorec: output would replace the input /tmp/tmp2m1qm13_/hello.oc; pass a different --output"
+  },
+  {
+   "id": "cli.stdout_rejected",
+   "status": "PASS",
+   "detail": "ocorec: --emit exe requires a file path; binary executables cannot be written to stdout"
+  },
+  {
+   "id": "cli.failure_preserves_existing_output",
+   "status": "PASS",
+   "detail": "failed compilation left the existing file unchanged"
+  },
+  {
+   "id": "cli.success_replaces_output",
+   "status": "PASS",
+   "detail": "successful compilation replaces the named output (conventional)"
+  },
+  {
+   "id": "hash.all",
+   "status": "PASS",
+   "detail": "93 artifacts match the manifest"
+  },
+  {
+   "id": "run.aarch64.hello",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.arith",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.control",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.calls",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.static_data",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.aligned_frame",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.bounds_trap",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.exit_code",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.atomic_add",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.names",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.static_layout",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.world_identity",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.world_protocol",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.world_value",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "run.aarch64.world_receipt",
+   "status": "UNMET",
+   "detail": "no qemu-aarch64 and host is x86_64"
+  },
+  {
+   "id": "termination.aarch64.runtime",
+   "status": "UNMET",
+   "detail": "no runner for aarch64 on x86_64"
+  },
+  {
+   "id": "run.rv64gc.hello",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.arith",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.control",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.calls",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.static_data",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.aligned_frame",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.bounds_trap",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.exit_code",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.atomic_add",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.names",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.static_layout",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.world_identity",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.world_protocol",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.world_value",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "run.rv64gc.world_receipt",
+   "status": "UNMET",
+   "detail": "no qemu-riscv64 and host is x86_64"
+  },
+  {
+   "id": "termination.rv64gc.runtime",
+   "status": "UNMET",
+   "detail": "no runner for rv64gc on x86_64"
+  },
+  {
+   "id": "run.x86_64.hello.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.hello.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.arith.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.arith.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.control.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.control.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.calls.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.calls.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.static_data.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.static_data.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.aligned_frame.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.aligned_frame.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.bounds_trap.owned",
+   "status": "PASS",
+   "detail": "physical; rc -4, expected death by signal [4]",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.bounds_trap.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc -4, expected death by signal [4]",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.exit_code.owned",
+   "status": "PASS",
+   "detail": "physical; rc 42, expected 42",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.exit_code.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 42, expected 42",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.atomic_add.owned",
+   "status": "PASS",
+   "detail": "physical; rc 13, expected 13",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.atomic_add.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 13, expected 13",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.names.owned",
+   "status": "PASS",
+   "detail": "physical; rc 255, expected 255",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.names.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 255, expected 255",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.static_layout.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.static_layout.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_identity.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_identity.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_protocol.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_protocol.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_value.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_value.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_receipt.owned",
+   "status": "PASS",
+   "detail": "physical; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "run.x86_64.world_receipt.reference",
+   "status": "PASS",
+   "detail": "physical; clang+ld.lld from the same assembly; rc 0, expected 0",
+   "environment": "physical"
+  },
+  {
+   "id": "termination.x86_64.runtime",
+   "status": "PASS",
+   "detail": "physical; returning _start ended with exit 0"
+  }
+ ],
+ "measurements": {
+  "run_host": {
+   "machine": "x86_64",
+   "release": "7.0.0-56-generic",
+   "cpu": "Intel(R) Core(TM) i7-6800K CPU @ 3.40GHz"
+  },
+  "compile": {
+   "compile_latency.aarch64.control": {
+    "asm": {
+     "failed": 0,
+     "median_ms": 7.96,
+     "samples": 5
+    },
+    "exe": {
+     "failed": 0,
+     "median_ms": 7.97,
+     "samples": 5
+    },
+    "host": "x86_64",
+    "note": "includes process start; ocorec build profile as supplied",
+    "obj": {
+     "failed": 0,
+     "median_ms": 48.74,
+     "samples": 5
+    }
+   },
+   "compile_latency.rv64gc.control": {
+    "asm": {
+     "failed": 0,
+     "median_ms": 6.66,
+     "samples": 5
+    },
+    "exe": {
+     "failed": 0,
+     "median_ms": 8.61,
+     "samples": 5
+    },
+    "host": "x86_64",
+    "note": "includes process start; ocorec build profile as supplied",
+    "obj": {
+     "failed": 0,
+     "median_ms": 32.13,
+     "samples": 5
+    }
+   },
+   "compile_latency.x86_64.control": {
+    "asm": {
+     "failed": 0,
+     "median_ms": 7.57,
+     "samples": 5
+    },
+    "exe": {
+     "failed": 0,
+     "median_ms": 9.89,
+     "samples": 5
+    },
+    "host": "x86_64",
+    "note": "includes process start; ocorec build profile as supplied",
+    "obj": {
+     "failed": 0,
+     "median_ms": 31.05,
+     "samples": 5
+    }
+   }
+  }
+ }
+}

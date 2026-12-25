@@ -1,0 +1,9 @@
+x86_64: 12045 names as functions: all four print 7fb558c380aef5e5, status 0
+x86_64: 12045 names as statics: all four print bc6508ab88ed3c5a, status 0
+x86_64: 12045 names as a table: all four print 7fb558c380aef5e5, status 0
+aarch64: 12045 names as functions: all four print 7fb558c380aef5e5, status 0
+aarch64: 12045 names as statics: all four print bc6508ab88ed3c5a, status 0
+aarch64: 12045 names as a table: all four print 7fb558c380aef5e5, status 0
+riscv64: 12045 names as functions: all four print 7fb558c380aef5e5, status 0
+riscv64: 12045 names as statics: all four print bc6508ab88ed3c5a, status 0
+riscv64: 12045 names as a table: all four print 7fb558c380aef5e5, status 0

@@ -1,0 +1,409 @@
+{
+ "host": {
+  "machine": "arm64",
+  "system": "Darwin",
+  "release": "25.5.0"
+ },
+ "qemu": "QEMU emulator version 11.1.4",
+ "boots": [
+  {
+   "kernel": "Linux 4.4.0-210-generic aarch64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "CPU part\t: 0x000",
+   "package": "http://ports.ubuntu.com/ubuntu-ports/pool/main/l/linux/linux-image-4.4.0-210-generic_4.4.0-210.242_arm64.deb",
+   "package_sha256": "6a379a0d4d1d329a839c15c1656bb498301707d00dd35a227b58cb42b41392df",
+   "accelerator": "hvf",
+   "seconds": 0.3,
+   "programs": {
+    "hello": {
+     "sha256": "d3685b63ea37450824a8c38d38083a7dd2e670e9abad3df364d93994cdb56e1c",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "d5c0e681ae48b25c3523ca4504df923dfc06b9287a7c7786db7bb65a892c82ce",
+     "status": 0
+    },
+    "control": {
+     "sha256": "b14c0b6d22c4b705f60428f03f8538abb1a6c52a20864bf970a786730d7ceadd",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "9944369ec1ed09a08956cd563fe65b4fa7c0fc036b5868adcdf6a3a266f9736f",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "e15455c6da0b868c660e7b184384da2340f609948ff25c6dde19b20a2c10159c",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "b86b9dde3d240b53f097522446b66559528db619fb5f7d4c3bfa16257acf0ba3",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "fe04e55037fbbb0348740f12198a1f658b5a834df9a030af16921a8be13669b9",
+     "status": 133
+    },
+    "exit_code": {
+     "sha256": "d3cfa3e9d05e535ea7d2d7df3e62a6e8d69a35a00e94480d3ebaf21346ec14db",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "a39f25ad888d530f40acbefab3e257fe70ddc7bd367f607371691d3136c5283d",
+     "status": 13
+    },
+    "names": {
+     "sha256": "f8f88f3488a34f96e99bbfc4fc71cee39921d3bd137c89e7de446f79fe94d0a8",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "aabf058b249e34fe1867735294c66233ee764cc3df2ad72b64545e51829d2958",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "247a31237ffb9738aa72fb5b2a811f6d0768d0b76cef011d91f6a4b3ffcbd81e",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "db74327dd60a287e7f2479310db6e38d1b9c25afd368ee23e271cac2414c8ba2",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "4d3d4cf2add540485739fa6735839698571d056cd9ffe4c70ed1ec5535bf28b2",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "b77df69b759a45881cff430a808d7905c77e1139be59f5ea93362b365599833d",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 11                                 /maps",
+    "00410000-00411000 rwxp 00000000 00:02 11                                 /maps",
+    "00411000-00412000 rwxp 00000000 00:00 0 ",
+    "ffffb269c000-ffffb269d000 r--p 00000000 00:00 0                          [vvar]",
+    "ffffb269d000-ffffb269e000 r-xp 00000000 00:00 0                          [vdso]",
+    "ffffd2a02000-ffffd2a23000 rwxp 00000000 00:00 0                          [stack]"
+   ],
+   "problems": []
+  },
+  {
+   "kernel": "Linux 4.15.0-99-generic aarch64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "CPU part\t: 0x000",
+   "package": "http://ports.ubuntu.com/ubuntu-ports/pool/main/l/linux/linux-image-4.15.0-99-generic_4.15.0-99.100_arm64.deb",
+   "package_sha256": "84d171367bbd62763b08cd9abda24e04385e7e3e2e204a8193f1986e302eaeab",
+   "accelerator": "hvf",
+   "seconds": 0.3,
+   "programs": {
+    "hello": {
+     "sha256": "d3685b63ea37450824a8c38d38083a7dd2e670e9abad3df364d93994cdb56e1c",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "d5c0e681ae48b25c3523ca4504df923dfc06b9287a7c7786db7bb65a892c82ce",
+     "status": 0
+    },
+    "control": {
+     "sha256": "b14c0b6d22c4b705f60428f03f8538abb1a6c52a20864bf970a786730d7ceadd",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "9944369ec1ed09a08956cd563fe65b4fa7c0fc036b5868adcdf6a3a266f9736f",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "e15455c6da0b868c660e7b184384da2340f609948ff25c6dde19b20a2c10159c",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "b86b9dde3d240b53f097522446b66559528db619fb5f7d4c3bfa16257acf0ba3",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "fe04e55037fbbb0348740f12198a1f658b5a834df9a030af16921a8be13669b9",
+     "status": 133
+    },
+    "exit_code": {
+     "sha256": "d3cfa3e9d05e535ea7d2d7df3e62a6e8d69a35a00e94480d3ebaf21346ec14db",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "a39f25ad888d530f40acbefab3e257fe70ddc7bd367f607371691d3136c5283d",
+     "status": 13
+    },
+    "names": {
+     "sha256": "f8f88f3488a34f96e99bbfc4fc71cee39921d3bd137c89e7de446f79fe94d0a8",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "aabf058b249e34fe1867735294c66233ee764cc3df2ad72b64545e51829d2958",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "247a31237ffb9738aa72fb5b2a811f6d0768d0b76cef011d91f6a4b3ffcbd81e",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "db74327dd60a287e7f2479310db6e38d1b9c25afd368ee23e271cac2414c8ba2",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "4d3d4cf2add540485739fa6735839698571d056cd9ffe4c70ed1ec5535bf28b2",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "b77df69b759a45881cff430a808d7905c77e1139be59f5ea93362b365599833d",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 11                                 /maps",
+    "00410000-00411000 rwxp 00000000 00:02 11                                 /maps",
+    "00411000-00412000 rwxp 00000000 00:00 0 ",
+    "ffffa9a77000-ffffa9a78000 r--p 00000000 00:00 0                          [vvar]",
+    "ffffa9a78000-ffffa9a79000 r-xp 00000000 00:00 0                          [vdso]",
+    "ffffff413000-ffffff434000 rwxp 00000000 00:00 0                          [stack]"
+   ],
+   "problems": []
+  },
+  {
+   "kernel": "Linux 5.4.0-99-generic aarch64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "CPU part\t: 0x000",
+   "package": "http://ports.ubuntu.com/ubuntu-ports/pool/main/l/linux-signed/linux-image-5.4.0-99-generic_5.4.0-99.112_arm64.deb",
+   "package_sha256": "b12869c7f088a162288d77a1c4e5f00d870bb3fd10d58fbbddb68602921651a2",
+   "accelerator": "hvf",
+   "seconds": 0.8,
+   "programs": {
+    "hello": {
+     "sha256": "d3685b63ea37450824a8c38d38083a7dd2e670e9abad3df364d93994cdb56e1c",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "d5c0e681ae48b25c3523ca4504df923dfc06b9287a7c7786db7bb65a892c82ce",
+     "status": 0
+    },
+    "control": {
+     "sha256": "b14c0b6d22c4b705f60428f03f8538abb1a6c52a20864bf970a786730d7ceadd",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "9944369ec1ed09a08956cd563fe65b4fa7c0fc036b5868adcdf6a3a266f9736f",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "e15455c6da0b868c660e7b184384da2340f609948ff25c6dde19b20a2c10159c",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "b86b9dde3d240b53f097522446b66559528db619fb5f7d4c3bfa16257acf0ba3",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "fe04e55037fbbb0348740f12198a1f658b5a834df9a030af16921a8be13669b9",
+     "status": 133
+    },
+    "exit_code": {
+     "sha256": "d3cfa3e9d05e535ea7d2d7df3e62a6e8d69a35a00e94480d3ebaf21346ec14db",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "a39f25ad888d530f40acbefab3e257fe70ddc7bd367f607371691d3136c5283d",
+     "status": 13
+    },
+    "names": {
+     "sha256": "f8f88f3488a34f96e99bbfc4fc71cee39921d3bd137c89e7de446f79fe94d0a8",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "aabf058b249e34fe1867735294c66233ee764cc3df2ad72b64545e51829d2958",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "247a31237ffb9738aa72fb5b2a811f6d0768d0b76cef011d91f6a4b3ffcbd81e",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "db74327dd60a287e7f2479310db6e38d1b9c25afd368ee23e271cac2414c8ba2",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "4d3d4cf2add540485739fa6735839698571d056cd9ffe4c70ed1ec5535bf28b2",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "b77df69b759a45881cff430a808d7905c77e1139be59f5ea93362b365599833d",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 11                                 /maps",
+    "00410000-00411000 rwxp 00000000 00:02 11                                 /maps",
+    "00411000-00412000 rwxp 00000000 00:00 0 ",
+    "ffffa7fde000-ffffa7fdf000 r--p 00000000 00:00 0                          [vvar]",
+    "ffffa7fdf000-ffffa7fe0000 r-xp 00000000 00:00 0                          [vdso]",
+    "fffff1c20000-fffff1c41000 rwxp 00000000 00:00 0                          [stack]"
+   ],
+   "problems": []
+  },
+  {
+   "kernel": "Linux 6.12.117+deb13-arm64 aarch64",
+   "page": "KernelPageSize:        4 kB",
+   "cpu": "CPU part\t: 0x000",
+   "package": "https://deb.debian.org/debian/pool/main/l/linux/linux-image-6.12.117+deb13-arm64-unsigned_6.12.117-1_arm64.deb",
+   "package_sha256": "cc5be026b4113d670d4355f719b7a0103297a36e59717e45a89d0fbd985af041",
+   "accelerator": "hvf",
+   "seconds": 0.4,
+   "programs": {
+    "hello": {
+     "sha256": "d3685b63ea37450824a8c38d38083a7dd2e670e9abad3df364d93994cdb56e1c",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "d5c0e681ae48b25c3523ca4504df923dfc06b9287a7c7786db7bb65a892c82ce",
+     "status": 0
+    },
+    "control": {
+     "sha256": "b14c0b6d22c4b705f60428f03f8538abb1a6c52a20864bf970a786730d7ceadd",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "9944369ec1ed09a08956cd563fe65b4fa7c0fc036b5868adcdf6a3a266f9736f",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "e15455c6da0b868c660e7b184384da2340f609948ff25c6dde19b20a2c10159c",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "b86b9dde3d240b53f097522446b66559528db619fb5f7d4c3bfa16257acf0ba3",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "fe04e55037fbbb0348740f12198a1f658b5a834df9a030af16921a8be13669b9",
+     "status": 133
+    },
+    "exit_code": {
+     "sha256": "d3cfa3e9d05e535ea7d2d7df3e62a6e8d69a35a00e94480d3ebaf21346ec14db",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "a39f25ad888d530f40acbefab3e257fe70ddc7bd367f607371691d3136c5283d",
+     "status": 13
+    },
+    "names": {
+     "sha256": "f8f88f3488a34f96e99bbfc4fc71cee39921d3bd137c89e7de446f79fe94d0a8",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "aabf058b249e34fe1867735294c66233ee764cc3df2ad72b64545e51829d2958",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "247a31237ffb9738aa72fb5b2a811f6d0768d0b76cef011d91f6a4b3ffcbd81e",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "db74327dd60a287e7f2479310db6e38d1b9c25afd368ee23e271cac2414c8ba2",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "4d3d4cf2add540485739fa6735839698571d056cd9ffe4c70ed1ec5535bf28b2",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "b77df69b759a45881cff430a808d7905c77e1139be59f5ea93362b365599833d",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00401000 r-xp 00000000 00:02 10                                 /maps",
+    "00410000-00411000 rw-p 00000000 00:02 10                                 /maps",
+    "00411000-00412000 rw-p 00000000 00:00 0 ",
+    "ffff8641f000-ffff86421000 r--p 00000000 00:00 0                          [vvar]",
+    "ffff86421000-ffff86423000 r-xp 00000000 00:00 0                          [vdso]",
+    "ffffe65a5000-ffffe65c6000 rw-p 00000000 00:00 0                          [stack]"
+   ],
+   "problems": []
+  },
+  {
+   "kernel": "Linux 6.12.117+deb13-arm64-16k aarch64",
+   "page": "KernelPageSize:       16 kB",
+   "cpu": "CPU part\t: 0x000",
+   "package": "https://deb.debian.org/debian/pool/main/l/linux/linux-image-6.12.117+deb13-arm64-16k-unsigned_6.12.117-1_arm64.deb",
+   "package_sha256": "3126c5f52761d25cf6e34bf89a79780f55a86f9e37613dd39ff21a8cf73926d6",
+   "accelerator": "hvf",
+   "seconds": 0.4,
+   "programs": {
+    "hello": {
+     "sha256": "d3685b63ea37450824a8c38d38083a7dd2e670e9abad3df364d93994cdb56e1c",
+     "status": 0
+    },
+    "arith": {
+     "sha256": "d5c0e681ae48b25c3523ca4504df923dfc06b9287a7c7786db7bb65a892c82ce",
+     "status": 0
+    },
+    "control": {
+     "sha256": "b14c0b6d22c4b705f60428f03f8538abb1a6c52a20864bf970a786730d7ceadd",
+     "status": 0
+    },
+    "calls": {
+     "sha256": "9944369ec1ed09a08956cd563fe65b4fa7c0fc036b5868adcdf6a3a266f9736f",
+     "status": 0
+    },
+    "static_data": {
+     "sha256": "e15455c6da0b868c660e7b184384da2340f609948ff25c6dde19b20a2c10159c",
+     "status": 0
+    },
+    "aligned_frame": {
+     "sha256": "b86b9dde3d240b53f097522446b66559528db619fb5f7d4c3bfa16257acf0ba3",
+     "status": 0
+    },
+    "bounds_trap": {
+     "sha256": "fe04e55037fbbb0348740f12198a1f658b5a834df9a030af16921a8be13669b9",
+     "status": 133
+    },
+    "exit_code": {
+     "sha256": "d3cfa3e9d05e535ea7d2d7df3e62a6e8d69a35a00e94480d3ebaf21346ec14db",
+     "status": 42
+    },
+    "atomic_add": {
+     "sha256": "a39f25ad888d530f40acbefab3e257fe70ddc7bd367f607371691d3136c5283d",
+     "status": 13
+    },
+    "names": {
+     "sha256": "f8f88f3488a34f96e99bbfc4fc71cee39921d3bd137c89e7de446f79fe94d0a8",
+     "status": 255
+    },
+    "static_layout": {
+     "sha256": "aabf058b249e34fe1867735294c66233ee764cc3df2ad72b64545e51829d2958",
+     "status": 0
+    },
+    "world_identity": {
+     "sha256": "247a31237ffb9738aa72fb5b2a811f6d0768d0b76cef011d91f6a4b3ffcbd81e",
+     "status": 0
+    },
+    "world_protocol": {
+     "sha256": "db74327dd60a287e7f2479310db6e38d1b9c25afd368ee23e271cac2414c8ba2",
+     "status": 0
+    },
+    "world_value": {
+     "sha256": "4d3d4cf2add540485739fa6735839698571d056cd9ffe4c70ed1ec5535bf28b2",
+     "status": 0
+    },
+    "world_receipt": {
+     "sha256": "b77df69b759a45881cff430a808d7905c77e1139be59f5ea93362b365599833d",
+     "status": 0
+    }
+   },
+   "maps": [
+    "00400000-00404000 r-xp 00000000 00:02 10                                 /maps",
+    "00410000-00414000 rw-p 00000000 00:02 10                                 /maps",
+    "7fffac880000-7fffac888000 r--p 00000000 00:00 0                          [vvar]",
+    "7fffac888000-7fffac88c000 r-xp 00000000 00:00 0                          [vdso]",
+    "7ffffced4000-7ffffcef8000 rw-p 00000000 00:00 0                          [stack]"
+   ],
+   "problems": []
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+x86_64: 411 programs, 124774364 bytes identical, 1380 refused lines set aside
+   383  identical
+    25  data only
+     3  no code for this target: unknown value `...`: evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/final-source/ocore/runtime/aarch64/unified_world.oc, evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/source/ocore/runtime/aarch64/unified_world.oc, evidence/ocorec-native-exe-kernels-20261224/maps.oc
+riscv64: 411 programs, 53462893 bytes identical, 85 refused lines set aside
+   307  identical
+    57  no code for this target: extern "sysv64" is the AMD64 System V ABI and is unsupported on RISC-V; use extern "C" or extern "ocore"
+    25  data only
+    12  no code for this target: x86 port-I/O intrinsics are unsupported on RISC-V
+     4  PADDED: ocore/runtime/x86_64/m6_linux_supervisord.oc, ocore/runtime/x86_64/m6b_live_client.oc, ocore/runtime/x86_64/m6b_live_supervisord.oc, ocore/runtime/x86_64/m7_linux_supervisord.oc
+     3  no code for this target: unknown value `...`: evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/final-source/ocore/runtime/aarch64/unified_world.oc, evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/source/ocore/runtime/aarch64/unified_world.oc, evidence/ocorec-native-exe-kernels-20261224/maps.oc
+     1  no code for this target: unsupported RISC-V integer register `...`: ocore/runtime/x86_64/m2_user.oc
+     1  no code for this target: cannot take an AMD64 sysv64 function address on RISC-V RV64: ocore/runtime/x86_64/user.oc
+     1  no code for this target: foreign architecture register `...` in RISC-V assembly: tests/fixtures/ocore_native_exe/hello_minimal.oc
