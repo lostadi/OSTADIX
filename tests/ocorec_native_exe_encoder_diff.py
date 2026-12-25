@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Differential test of the `ocorec --emit exe` instruction encoders against LLVM.
 
-Devices under test: native_exe_x86_64.rs, native_exe_aarch64.rs and
-native_exe_rv64.rs in crates/ostadix-api/src/ocore, compiled standalone with
-rustc through tests/fixtures/ocorec_native_exe/encdiff_driver.rs. Reference:
+Devices under test: for each target the module that reads an instruction of
+inline assembly into a typed operation and prints it (assembly_*.rs in
+crates/ostadix-api/src/ocore), and the one that encodes the operation
+(native_exe_*.rs). They are compiled with rustc and little else through
+tests/fixtures/ocorec_native_exe/encdiff_driver.rs, which also checks that
+what an operation prints as reads back as the same operation. Reference:
 llvm-mc (assembler) and llvm-objdump (decoder), which share no code with them.
 
 Corpus per target: a systematic synthetic set, plus every distinct instruction
@@ -318,7 +321,9 @@ def synthetic_aarch64() -> list[str]:
             "ldr x0, [x0, :lo12:SYM];ret;ret x30;ret x1;nop;br x9;blr x11;blr w1;br sp;brk #0;brk #1;brk #65535;"
             "brk #65536;svc #0;svc #1;hlt #0;dmb ish;dmb sy;dmb ishld;dmb ishst;dsb sy;isb;clrex;wfi;yield;"
             "mrs x0, tpidr_el0;msr daifset, #2;eret;hvc #0;udf #0;fadd d0, d1, d2;ldr q0, [x0];ldr d0, [sp];"
-            "add x0, x1;add x0;ret x0, x1;mov x0, x1, x2;b;bl #4;cbz x0;add x0, x1, #0x1000000000000000").split(";")
+            "add x0, x1;add x0;ret x0, x1;mov x0, x1, x2;b;bl #4;cbz x0;add x0, x1, #0x1000000000000000;"
+            # An access adds its offset before or after, not both.
+            "ldr x0, [x1, #0], #8;ldrsh x0, [x1, #8], #8;str w0, [sp, #4]!, #4;stp x0, x1, [sp, #16], #16").split(";")
     return list(dict.fromkeys(out))
 
 
@@ -356,6 +361,16 @@ def synthetic_rv64gc() -> list[str]:
             "fence.i;fence.tso;fence x, y;wfi;csrr a0, cycle;csrci sstatus, 2;mret;sret;fadd.d fa0, fa1, fa2;"
             "flw fa0, 0(a0);add a0, a1;add a0;ret a0;mv a0;li a0;j;ld a0, a1;ld a0, SYM;sd a0, 8;"
             "c.addi a0, 1;addi a0, a1, SYM;vsetvli t0, a0, e8, m1, ta, ma").split(";")
+    # The same registers by number, and some numbers that do not exist.
+    numbers = "x0 x1 x2 x5 x8 x15 x31 x32 x05 x-1 x".split()
+    out += _cross(rng, ["add", "subw", "mulhu"], numbers, numbers, numbers, limits=(99, 4, 4))
+    out += _cross(rng, ["addi", "slli"], numbers, numbers, ["1", "63", "2048"], limits=(99, 99, 3))
+    out += _cross(rng, ["mv", "seqz"], numbers, numbers, limits=(99, 99))
+    out += _cross(rng, ["ld", "sb"], numbers, [f"-8({b})" for b in numbers], limits=(99, 99))
+    out += _cross(rng, ["amoadd.d.aqrl", "sc.w"], numbers, numbers, [f"({b})" for b in numbers], limits=(99, 4, 4))
+    out += _cross(rng, ["beq"], numbers, numbers, ["target_label"], limits=(99, 4, 1))
+    for r in numbers:
+        out += [f"beqz {r}, target_label", f"jal {r}, target_fn", f"jalr {r}", f"jalr {r}, 8(ra)", f"lui {r}, 1"]
     return list(dict.fromkeys(out))
 
 

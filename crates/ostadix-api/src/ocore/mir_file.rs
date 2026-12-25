@@ -1534,34 +1534,13 @@ unsafe fn spin() -> void { asm!("pause", options(nomem, nostack)); }
 
     fn all_assembly(hir: &HirProgram, mir: &MirProgram) -> Vec<String> {
         let mut out = Vec::new();
-        for (function_sections, data_sections) in [(false, false), (true, true)] {
-            out.push(
-                codegen::emit_assembly_with_object_sections(
-                    hir,
-                    mir,
-                    function_sections,
-                    data_sections,
-                )
-                .unwrap(),
-            );
-            out.push(
-                codegen_aarch64::emit_assembly_with_object_sections(
-                    hir,
-                    mir,
-                    function_sections,
-                    data_sections,
-                )
-                .unwrap(),
-            );
-            out.push(
-                codegen_riscv64::emit_assembly_with_object_sections(
-                    hir,
-                    mir,
-                    function_sections,
-                    data_sections,
-                )
-                .unwrap(),
-            );
+        for (functions, data) in [(false, false), (true, true)] {
+            let x86_64 = codegen::assembly(hir, mir, functions, data);
+            let aarch64 = codegen_aarch64::assembly(hir, mir, functions, data);
+            let riscv64 = codegen_riscv64::assembly(hir, mir, functions, data);
+            out.push(x86_64.unwrap().into_text());
+            out.push(aarch64.unwrap().into_text());
+            out.push(riscv64.unwrap().into_text());
         }
         out
     }

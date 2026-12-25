@@ -383,7 +383,7 @@ pub fn compile_native_module_via_mir(
         .map_err(failed)?;
     let abi = module.target.abi.as_deref();
     let (output, assembler_argv) = if options.emit == EmitKind::Assembly {
-        super::write_text(&options.output, &assembly).map_err(failed)?;
+        super::write_text(&options.output, assembly.text()).map_err(failed)?;
         (
             CompileOutput {
                 output: options.output.clone(),
@@ -394,7 +394,7 @@ pub fn compile_native_module_via_mir(
     } else {
         let argv = super::object_assembler_argv(options.target, abi, false).map_err(failed)?;
         (
-            super::emit_object(options, &assembly, abi, false).map_err(failed)?,
+            super::emit_object(options, assembly.text(), abi, false).map_err(failed)?,
             Some(argv),
         )
     };
@@ -402,7 +402,7 @@ pub fn compile_native_module_via_mir(
         let mut receipt =
             Receipt::new("mir", request, &input_sha256, Some(&module), options).map_err(failed)?;
         receipt
-            .bind_artifact(options, &assembly, assembler_argv)
+            .bind_artifact(options, assembly.text(), assembler_argv)
             .map_err(failed)?;
         receipt.mir_document = Some(document);
         receipt.mir_document_sha256 = Some(sha256(&lowered.document));

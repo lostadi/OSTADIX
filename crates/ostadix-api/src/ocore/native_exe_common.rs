@@ -1,7 +1,42 @@
-//! What the `--emit exe` linker and its instruction encoders share: fixups and
-//! the lexical rules of codegen assembly.
+//! What the `--emit exe` linker and its instruction encoders share.
 
 use std::ops::RangeInclusive;
+
+use super::assembly::{Instruction, Isa};
+
+/// What `_start` leaves to the code that called it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Returned {
+    /// It does not return.
+    Never,
+    Nothing,
+    /// The exit status of the process.
+    Status,
+}
+
+/// What an executable needs from an instruction set.
+pub(super) trait Machine: Isa {
+    const ELF_MACHINE: u16;
+    /// Segments with different permissions never share a page of this size.
+    const PAGE: u64;
+    /// The instruction that fills a gap between others.
+    const NOP: &'static [u8];
+
+    /// The code between the kernel and `_start`, which can take a pointer to
+    /// the initial process stack.
+    fn process_entry(takes_stack: bool, returned: Returned) -> Vec<Instruction<Self>>;
+
+    /// Append the machine code of `instruction` to `bytes`, and to `fixups`
+    /// what depends on final addresses, at offsets in `bytes`. `long` asks a
+    /// branch for its far form. An instruction outside the supported subset is
+    /// an error, and leaves nothing behind.
+    fn encode(
+        instruction: &Instruction<Self>,
+        long: bool,
+        bytes: &mut Vec<u8>,
+        fixups: &mut Vec<Fixup>,
+    ) -> Result<(), String>;
+}
 
 /// A field whose value depends on final addresses. `Fixup::at` is the offset
 /// of the field itself on x86-64 and of the instruction word elsewhere.
@@ -76,45 +111,4 @@ impl FixupKind {
 pub struct Fixup {
     pub at: usize,
     pub kind: FixupKind,
-}
-
-/// A decimal or 0x-hexadecimal literal in `i64::MIN..=u64::MAX`, kept at full
-/// precision so that each use can check it against its own field.
-pub(super) fn parse_int(text: &str) -> Option<i128> {
-    let (negative, digits) = match text.strip_prefix('-') {
-        Some(rest) => (true, rest),
-        None => (false, text),
-    };
-    if !digits.bytes().all(|digit| digit.is_ascii_alphanumeric()) {
-        return None;
-    }
-    let magnitude = match digits.strip_prefix("0x") {
-        // An assembler reads a leading zero as octal.
-        None if digits.len() > 1 && digits.starts_with('0') => return None,
-        Some(hex) => u64::from_str_radix(hex, 16),
-        None => digits.parse::<u64>(),
-    };
-    let magnitude = i128::from(magnitude.ok()?);
-    let value = if negative { -magnitude } else { magnitude };
-    (value >= i128::from(i64::MIN)).then_some(value)
-}
-
-/// A decimal number written the one usual way: no sign and no leading zero.
-pub(super) fn parse_decimal(text: &str) -> Option<u32> {
-    let digits = text.bytes().all(|digit| digit.is_ascii_digit());
-    let plain = digits && (text == "0" || !text.starts_with('0'));
-    text.parse().ok().filter(|_| plain)
-}
-
-pub(super) fn is_symbol(text: &str) -> bool {
-    let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$');
-    text.chars().all(named) && text.starts_with(|c: char| !c.is_ascii_digit())
-}
-
-/// Split an instruction or directive from its operands.
-pub(super) fn split_mnemonic(text: &str) -> (&str, &str) {
-    match text.split_once(char::is_whitespace) {
-        Some((mnemonic, rest)) => (mnemonic, rest.trim_start()),
-        None => (text, ""),
-    }
 }

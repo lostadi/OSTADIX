@@ -10,130 +10,11 @@
 //! pointer in a few. Operands keep the two apart, so every form below states
 //! which one it takes.
 
-use super::native_exe_common::{
-    is_symbol, parse_decimal, parse_int, split_mnemonic, Fixup, FixupKind,
-};
-
-const LSL: u32 = 0;
-const ROR: u32 = 3;
-/// The register number of both the zero register and the stack pointer.
-const R31: u32 = 31;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Operand<'a> {
-    /// A general register: 1 for `x` or 0 for `w`, then its number. The zero
-    /// register is 31; the stack pointer is not one of these.
-    R(u32, u32),
-    Sp,
-    Imm(i128),
-    /// `lsl #3` and the other shift kinds.
-    Shift(u32, i128),
-    /// `[base]`, `[base, #offset]`, or with writeback `[base, #offset]!`.
-    Mem {
-        base: u32,
-        offset: i128,
-        writeback: bool,
-    },
-    /// `:lo12:symbol`
-    Low12(&'a str),
-    /// A symbol, a condition or a barrier domain.
-    Name(&'a str),
-}
-use Operand::{Imm, Low12, Mem, Name, Shift, Sp, R};
-
-fn parse_register(text: &str) -> Option<Operand<'_>> {
-    if text == "sp" {
-        return Some(Sp);
-    }
-    let (wide, number) = match (text.strip_prefix('x'), text.strip_prefix('w')) {
-        (Some(number), _) => (1, number),
-        (_, Some(number)) => (0, number),
-        _ => return None,
-    };
-    if number == "zr" {
-        return Some(R(wide, R31));
-    }
-    let code = parse_decimal(number).filter(|code| *code < R31)?;
-    Some(R(wide, code))
-}
-
-fn parse_operand(text: &str) -> Option<Operand<'_>> {
-    let immediate = |text: &str| parse_int(text.trim().strip_prefix('#')?);
-    if let Some(memory) = text.strip_prefix('[') {
-        let (inside, writeback) = match memory.strip_suffix('!') {
-            Some(inside) => (inside, true),
-            None => (memory, false),
-        };
-        let inside = inside.strip_suffix(']')?;
-        let (base, offset) = match inside.split_once(',') {
-            Some((base, offset)) => (base, immediate(offset)?),
-            None => (inside, 0),
-        };
-        let base = match parse_register(base.trim())? {
-            Sp => R31,
-            R(1, code) if code != R31 => code,
-            _ => return None,
-        };
-        return Some(Mem {
-            base,
-            offset,
-            writeback,
-        });
-    }
-    if text.starts_with('#') {
-        return immediate(text).map(Imm);
-    }
-    if let Some(symbol) = text.strip_prefix(":lo12:") {
-        return is_symbol(symbol).then_some(Low12(symbol));
-    }
-    let (word, rest) = split_mnemonic(text);
-    let kinds = ["lsl", "lsr", "asr", "ror"];
-    if let Some(kind) = kinds.iter().position(|kind| *kind == word) {
-        return Some(Shift(kind as u32, immediate(rest)?));
-    }
-    parse_register(text).or(is_symbol(text).then_some(Name(text)))
-}
-
-/// Split operands on the commas outside brackets.
-fn parse_operands(mut text: &str) -> Option<Vec<Operand<'_>>> {
-    let mut operands = Vec::new();
-    if text.is_empty() {
-        return Some(operands);
-    }
-    loop {
-        let closed = if text.starts_with('[') {
-            text.find(']')?
-        } else {
-            0
-        };
-        let Some(comma) = text[closed..].find(',') else {
-            operands.push(parse_operand(text)?);
-            return Some(operands);
-        };
-        operands.push(parse_operand(text[..closed + comma].trim())?);
-        text = text[closed + comma + 1..].trim_start();
-    }
-}
-
-fn condition(name: &str) -> Option<u32> {
-    Some(match name {
-        "eq" => 0,
-        "ne" => 1,
-        "hs" | "cs" => 2,
-        "lo" | "cc" => 3,
-        "mi" => 4,
-        "pl" => 5,
-        "vs" => 6,
-        "vc" => 7,
-        "hi" => 8,
-        "ls" => 9,
-        "ge" => 10,
-        "lt" => 11,
-        "gt" => 12,
-        "le" => 13,
-        _ => return None,
-    })
-}
+use super::assembly::Instruction;
+use super::assembly_aarch64::Operand::{If, Imm, Low12, Mem, Name, Shifted, Sp, R};
+use super::assembly_aarch64::{unsupported, x, Aarch64, Operand, Operation, Part, Shift, R31, SP};
+use super::native_exe_common::{Fixup, FixupKind, Machine, Returned};
+use super::native_exe_elf as elf;
 
 /// The numbers of `N` registers that all have one width, after that width.
 fn registers<const N: usize>(operands: &[Operand]) -> Option<(u32, [u32; N])> {
@@ -153,8 +34,8 @@ fn registers<const N: usize>(operands: &[Operand]) -> Option<(u32, [u32; N])> {
 
 /// A register where number 31 means the stack pointer, so `xzr` has no
 /// encoding.
-fn register_or_sp(operand: Operand) -> Option<(u32, u32)> {
-    match operand {
+fn register_or_sp(operand: &Operand) -> Option<(u32, u32)> {
+    match *operand {
         Sp => Some((1, R31)),
         R(wide, code) if code != R31 => Some((wide, code)),
         _ => None,
@@ -162,8 +43,8 @@ fn register_or_sp(operand: Operand) -> Option<(u32, u32)> {
 }
 
 /// A register where number 31 means the zero register, so `sp` has none.
-fn register_or_zero(operand: Operand) -> Option<(u32, u32)> {
-    match operand {
+fn register_or_zero(operand: &Operand) -> Option<(u32, u32)> {
+    match *operand {
         R(wide, code) => Some((wide, code)),
         _ => None,
     }
@@ -225,16 +106,16 @@ fn add_sub(subtract: u32, flags: u32, operands: &[Operand]) -> Option<u32> {
     let operation = subtract << 30 | flags << 29;
     let with_sp = || {
         let (wide, d) = if flags == 1 {
-            register_or_zero(*destination)?
+            register_or_zero(destination)?
         } else {
-            register_or_sp(*destination)?
+            register_or_sp(destination)?
         };
-        let (width, n) = register_or_sp(*source)?;
+        let (width, n) = register_or_sp(source)?;
         (wide == width).then_some(wide << 31 | operation | n << 5 | d)
     };
     match rest {
         [Imm(value)] => Some(0x1100_0000 | with_sp()? | unsigned(*value, 12)? << 10),
-        [Imm(value), Shift(LSL, 12)] => {
+        [Imm(value), Shifted(Shift::Left, 12)] => {
             Some(0x1140_0000 | with_sp()? | unsigned(*value, 12)? << 10)
         }
         // The extended form with an unscaled 64-bit register.
@@ -244,7 +125,7 @@ fn add_sub(subtract: u32, flags: u32, operands: &[Operand]) -> Option<u32> {
         _ => {
             let (wide, [d, n, m], shift) = shifted(operands)?;
             // There is no rotated form of an addition.
-            (shift >> 22 != ROR)
+            (shift >> 22 != Shift::Rotate.code())
                 .then_some(0x0B00_0000 | wide << 31 | operation | shift | m << 16 | n << 5 | d)
         }
     }
@@ -254,15 +135,19 @@ fn add_sub(subtract: u32, flags: u32, operands: &[Operand]) -> Option<u32> {
 /// amount are returned in place.
 fn shifted(operands: &[Operand]) -> Option<(u32, [u32; 3], u32)> {
     let (kind, amount) = match operands.get(3) {
-        Some(Shift(kind, amount)) => (*kind, *amount),
-        None => (LSL, 0),
+        Some(Shifted(kind, amount)) => (*kind, *amount),
+        None => (Shift::Left, 0),
         _ => return None,
     };
     if operands.len() > 4 {
         return None;
     }
     let (wide, codes) = registers(operands.get(..3)?)?;
-    Some((wide, codes, kind << 22 | unsigned(amount, 5 + wide)? << 10))
+    Some((
+        wide,
+        codes,
+        kind.code() << 22 | unsigned(amount, 5 + wide)? << 10,
+    ))
 }
 
 /// `and`, `orr`, `eor` and `ands`, and with `invert` their complemented forms.
@@ -270,9 +155,9 @@ fn logical(operation: u32, invert: u32, operands: &[Operand]) -> Option<u32> {
     if let [destination, R(wide, n), Imm(value)] = operands {
         // Only the flag-setting form can discard its result.
         let (width, d) = if operation == 3 {
-            register_or_zero(*destination)?
+            register_or_zero(destination)?
         } else {
-            register_or_sp(*destination)?
+            register_or_sp(destination)?
         };
         let fields = wide << 31 | operation << 29 | bitmask(*value, *wide)? << 10;
         return (width == *wide && invert == 0).then_some(0x1200_0000 | fields | n << 5 | d);
@@ -289,17 +174,17 @@ fn bitfield(operation: u32, wide: u32, first: u32, last: u32, n: u32, d: u32) ->
     0x1300_0000 | fields | n << 5 | d
 }
 
-fn shift(kind: u32, operands: &[Operand]) -> Option<u32> {
+fn shift(kind: Shift, operands: &[Operand]) -> Option<u32> {
     let [register @ .., Imm(amount)] = operands else {
         let (wide, [d, n, m]) = registers(operands)?;
-        return Some(0x1AC0_2000 | wide << 31 | m << 16 | kind << 10 | n << 5 | d);
+        return Some(0x1AC0_2000 | wide << 31 | m << 16 | kind.code() << 10 | n << 5 | d);
     };
     let (wide, [d, n]) = registers(register)?;
     let amount = unsigned(*amount, 5 + wide)?;
     let top = (32 << wide) - 1;
     Some(match kind {
-        LSL => bitfield(2, wide, (top + 1 - amount) & top, top - amount, n, d),
-        kind => bitfield(4 - 2 * kind, wide, amount, top, n, d),
+        Shift::Left => bitfield(2, wide, (top + 1 - amount) & top, top - amount, n, d),
+        kind => bitfield(4 - 2 * kind.code(), wide, amount, top, n, d),
     })
 }
 
@@ -323,10 +208,10 @@ fn move_constant(wide: u32, d: u32, value: i128) -> Option<u32> {
 fn move_wide(operation: u32, operands: &[Operand]) -> Option<u32> {
     let (register, value, position) = match operands {
         [register, Imm(value)] => (register, value, 0),
-        [register, Imm(value), Shift(LSL, position)] => (register, value, *position),
+        [register, Imm(value), Shifted(Shift::Left, position)] => (register, value, *position),
         _ => return None,
     };
-    let (wide, d) = register_or_zero(*register)?;
+    let (wide, d) = register_or_zero(register)?;
     let part = unsigned(scaled(position, 4)?, 1 + wide)?;
     let fields = wide << 31 | operation << 29 | part << 21 | unsigned(*value, 16)? << 5;
     Some(0x1280_0000 | fields | d)
@@ -335,35 +220,29 @@ fn move_wide(operation: u32, operands: &[Operand]) -> Option<u32> {
 /// Resolve `[base, #offset]`, `[base, #offset]!` and `[base], #offset` into the
 /// base, the offset and an addressing mode: 1 after, 2 plain, 3 before.
 fn address(operands: &[Operand]) -> Option<(u32, i128, u32)> {
-    match *operands {
-        [Mem {
-            base,
-            offset,
-            writeback,
-        }] => Some((base, offset, 2 + u32::from(writeback))),
-        [Mem {
-            base,
-            offset: 0,
-            writeback: false,
-        }, Imm(step)] => Some((base, step, 1)),
+    match operands {
+        [Mem(mem)] => {
+            let mode = 2 + u32::from(mem.writeback);
+            Some((mem.base, mem.offset.unwrap_or(0), mode))
+        }
+        [Mem(mem), Imm(step)] if mem.offset.is_none() => Some((mem.base, *step, 1)),
         _ => None,
     }
 }
 
-fn load_store(mnemonic: &str, operands: &[Operand]) -> Option<u32> {
+/// `size` is the binary logarithm of the bytes accessed, unless `None` leaves
+/// it to the register. `operation` 0 stores, 1 loads, and 2 and 3 load and
+/// extend the sign to 64 and 32 bits.
+fn load_store(size: Option<u32>, operation: u32, operands: &[Operand]) -> Option<u32> {
     let [R(wide, t), location @ ..] = operands else {
         return None;
     };
-    let (size, operation) = match (mnemonic, wide) {
-        ("str", _) => (2 + wide, 0),
-        ("ldr", _) => (2 + wide, 1),
-        ("strb", 0) => (0, 0),
-        ("ldrb", 0) => (0, 1),
-        ("ldrsb", _) => (0, 3 - wide),
-        ("strh", 0) => (1, 0),
-        ("ldrh", 0) => (1, 1),
-        ("ldrsh", _) => (1, 3 - wide),
-        ("ldrsw", 1) => (2, 2),
+    let (size, operation) = match (size, operation) {
+        (None, _) => (2 + wide, operation),
+        // A narrower access without a sign takes a `w` register only.
+        (Some(size), 0 | 1) if *wide == 0 => (size, operation),
+        (Some(2), 2) if *wide == 0 => return None,
+        (Some(size), 2) => (size, 3 - wide),
         _ => return None,
     };
     let (base, offset, mode) = address(location)?;
@@ -383,40 +262,31 @@ fn load_store_pair(load: u32, operands: &[Operand]) -> Option<u32> {
     Some(0x2800_0000 | fields | base << 5 | t)
 }
 
+const LOAD: u32 = 1 << 22;
+const ORDERED: u32 = 1 << 15;
+const NOT_EXCLUSIVE: u32 = 1 << 23;
+
 /// Exclusive and acquire/release accesses, whose only address is `[base]`.
-fn ordered_access(mnemonic: &str, operands: &[Operand]) -> Option<u32> {
-    let (name, narrow) = match (mnemonic.strip_suffix('b'), mnemonic.strip_suffix('h')) {
-        (Some(name), _) => (name, Some(0)),
-        (_, Some(name)) => (name, Some(1)),
-        _ => (mnemonic, None),
-    };
-    const LOAD: u32 = 1 << 22;
-    const ORDERED: u32 = 1 << 15;
-    const NOT_EXCLUSIVE: u32 = 1 << 23;
-    let operation = match name {
-        "ldxr" => LOAD,
-        "ldaxr" => LOAD | ORDERED,
-        "stxr" => 0,
-        "stlxr" => ORDERED,
-        "ldar" => NOT_EXCLUSIVE | LOAD | ORDERED,
-        "stlr" => NOT_EXCLUSIVE | ORDERED,
-        _ => return None,
-    };
-    let (status, operands) = match operands {
-        // Only an exclusive store reports whether it happened.
-        [R(0, status), rest @ ..] if matches!(name, "stxr" | "stlxr") => (*status, rest),
-        _ if matches!(name, "stxr" | "stlxr") => return None,
-        _ => (R31, operands),
+fn ordered_access(operation: u32, part: Part, operands: &[Operand]) -> Option<u32> {
+    // Only an exclusive store reports whether it happened.
+    let (status, operands) = if operation & (LOAD | NOT_EXCLUSIVE) == 0 {
+        let [R(0, status), rest @ ..] = operands else {
+            return None;
+        };
+        (*status, rest)
+    } else {
+        (R31, operands)
     };
     let [R(wide, t), location] = operands else {
         return None;
     };
-    let (base, 0, 2) = address(&[*location])? else {
+    let (base, 0, 2) = address(std::slice::from_ref(location))? else {
         return None;
     };
-    let size = match narrow {
-        Some(size) if *wide == 0 => size,
-        None => 2 + wide,
+    let size = match part {
+        Part::Whole => 2 + wide,
+        Part::Byte if *wide == 0 => 0,
+        Part::Half if *wide == 0 => 1,
         _ => return None,
     };
     let fields = size << 30 | operation | status << 16 | R31 << 10;
@@ -425,7 +295,7 @@ fn ordered_access(mnemonic: &str, operands: &[Operand]) -> Option<u32> {
 
 /// `operands` with a zero register of the same width inserted at `at`, for the
 /// aliases that leave it out.
-fn with_zero<'a>(operands: &[Operand<'a>], at: usize) -> Vec<Operand<'a>> {
+fn with_zero(operands: &[Operand], at: usize) -> Vec<Operand> {
     let wide = match operands.first() {
         Some(R(wide, _)) => *wide,
         _ => 1,
@@ -436,132 +306,202 @@ fn with_zero<'a>(operands: &[Operand<'a>], at: usize) -> Vec<Operand<'a>> {
 }
 
 /// Instructions that refer to a symbol, whose address is filled in later.
-fn symbolic(mnemonic: &str, operands: &[Operand]) -> Option<(u32, FixupKind)> {
-    let name = |symbol: &str| symbol.to_string();
-    Some(match (mnemonic, operands) {
-        ("b", [Name(target)]) => (0x1400_0000, FixupKind::A64B26(name(target))),
-        ("bl", [Name(target)]) => (0x9400_0000, FixupKind::A64B26(name(target))),
-        ("cbz", [R(wide, t), Name(target)]) => (
+fn symbolic(operation: Operation, operands: &[Operand]) -> Option<(u32, FixupKind)> {
+    Some(match (operation, operands) {
+        (Operation::B, [Name(target)]) => (0x1400_0000, FixupKind::A64B26(target.clone())),
+        (Operation::Bl, [Name(target)]) => (0x9400_0000, FixupKind::A64B26(target.clone())),
+        (Operation::BIf(condition), [Name(target)]) => (
+            0x5400_0000 | condition.code(),
+            FixupKind::A64B19(target.clone()),
+        ),
+        (Operation::Cbz, [R(wide, t), Name(target)]) => (
             0x3400_0000 | wide << 31 | t,
-            FixupKind::A64B19(name(target)),
+            FixupKind::A64B19(target.clone()),
         ),
-        ("cbnz", [R(wide, t), Name(target)]) => (
+        (Operation::Cbnz, [R(wide, t), Name(target)]) => (
             0x3500_0000 | wide << 31 | t,
-            FixupKind::A64B19(name(target)),
+            FixupKind::A64B19(target.clone()),
         ),
-        ("tbz" | "tbnz", [R(wide, t), Imm(bit), Name(target)]) => {
+        (Operation::Tbz | Operation::Tbnz, [R(wide, t), Imm(bit), Name(target)]) => {
             let bit = unsigned(*bit, 5 + wide)?;
-            let when_set = u32::from(mnemonic == "tbnz");
+            let when_set = u32::from(operation == Operation::Tbnz);
             let fields = (bit >> 5) << 31 | when_set << 24 | (bit & 31) << 19;
-            (0x3600_0000 | fields | t, FixupKind::A64TB14(name(target)))
+            (0x3600_0000 | fields | t, FixupKind::A64TB14(target.clone()))
         }
-        ("adrp", [R(1, d), Name(symbol)]) => (0x9000_0000 | d, FixupKind::A64Adrp(name(symbol))),
-        ("adr", [R(1, d), Name(symbol)]) => (0x1000_0000 | d, FixupKind::A64Adr(name(symbol))),
-        ("add", [R(1, d), R(1, n), Low12(symbol)]) if *d != R31 && *n != R31 => (
+        (Operation::Adrp, [R(1, d), Name(symbol)]) => {
+            (0x9000_0000 | d, FixupKind::A64Adrp(symbol.clone()))
+        }
+        (Operation::Adr, [R(1, d), Name(symbol)]) => {
+            (0x1000_0000 | d, FixupKind::A64Adr(symbol.clone()))
+        }
+        (Operation::Add, [R(1, d), R(1, n), Low12(symbol)]) if *d != R31 && *n != R31 => (
             0x9100_0000 | n << 5 | d,
-            FixupKind::A64Lo12Abs(name(symbol)),
-        ),
-        (_, [Name(target)]) => (
-            0x5400_0000 | condition(mnemonic.strip_prefix("b.")?)?,
-            FixupKind::A64B19(name(target)),
+            FixupKind::A64Lo12Abs(symbol.clone()),
         ),
         _ => return None,
     })
 }
 
-fn encode(mnemonic: &str, operands: &[Operand]) -> Option<u32> {
-    match (mnemonic, operands) {
-        ("nop", []) => Some(0xD503_201F),
-        ("clrex", []) => Some(0xD503_3F5F),
-        ("dmb", [Name("ish")]) => Some(0xD503_3BBF),
-        ("svc", [Imm(value)]) => Some(0xD400_0001 | unsigned(*value, 16)? << 5),
-        ("brk", [Imm(value)]) => Some(0xD420_0000 | unsigned(*value, 16)? << 5),
-        ("ret", []) => Some(0xD65F_03C0),
-        ("ret", [R(1, n)]) => Some(0xD65F_0000 | n << 5),
-        ("br", [R(1, n)]) => Some(0xD61F_0000 | n << 5),
-        ("blr", [R(1, n)]) => Some(0xD63F_0000 | n << 5),
-        ("add", _) => add_sub(0, 0, operands),
-        ("adds", _) => add_sub(0, 1, operands),
-        ("sub", _) => add_sub(1, 0, operands),
-        ("subs", _) => add_sub(1, 1, operands),
-        ("cmn", _) => add_sub(0, 1, &with_zero(operands, 0)),
-        ("cmp", _) => add_sub(1, 1, &with_zero(operands, 0)),
-        ("neg", _) => add_sub(1, 0, &with_zero(operands, 1)),
-        ("and", _) => logical(0, 0, operands),
-        ("bic", _) => logical(0, 1, operands),
-        ("orr", _) => logical(1, 0, operands),
-        ("eor", _) => logical(2, 0, operands),
-        ("ands", _) => logical(3, 0, operands),
-        ("tst", _) => logical(3, 0, &with_zero(operands, 0)),
-        ("mvn", _) => logical(1, 1, &with_zero(operands, 1)),
-        ("mov", [R(wide, d), Imm(value)]) => move_constant(*wide, *d, *value),
-        ("mov", [Sp, _] | [_, Sp]) => add_sub(0, 0, &[operands[0], operands[1], Imm(0)]),
-        ("mov", [_, R(..)]) => logical(1, 0, &with_zero(operands, 1)),
-        ("movn", _) => move_wide(0, operands),
-        ("movz", _) => move_wide(2, operands),
-        ("movk", _) => move_wide(3, operands),
-        ("lsl", _) => shift(LSL, operands),
-        ("lsr", _) => shift(1, operands),
-        ("asr", _) => shift(2, operands),
-        ("sxtb", [R(wide, d), R(0, n)]) => Some(bitfield(0, *wide, 0, 7, *n, *d)),
-        ("sxth", [R(wide, d), R(0, n)]) => Some(bitfield(0, *wide, 0, 15, *n, *d)),
-        ("sxtw", [R(1, d), R(0, n)]) => Some(bitfield(0, 1, 0, 31, *n, *d)),
-        ("uxtb", [R(0, d), R(0, n)]) => Some(bitfield(2, 0, 0, 7, *n, *d)),
-        ("uxth", [R(0, d), R(0, n)]) => Some(bitfield(2, 0, 0, 15, *n, *d)),
-        ("mul" | "udiv" | "sdiv" | "umulh", _) => {
-            let (wide, [d, n, m]) = registers(operands)?;
-            let operation = match mnemonic {
-                "mul" => 0x1B00_7C00,
-                "udiv" => 0x1AC0_0800,
-                "sdiv" => 0x1AC0_0C00,
-                _ if wide == 1 => 0x1BC0_7C00,
-                _ => return None,
-            };
-            Some(operation | wide << 31 | m << 16 | n << 5 | d)
-        }
-        ("madd" | "msub", _) => {
-            let (wide, [d, n, m, a]) = registers(operands)?;
-            let subtract = u32::from(mnemonic == "msub") << 15;
-            Some(0x1B00_0000 | wide << 31 | subtract | m << 16 | a << 10 | n << 5 | d)
-        }
-        ("cset", [R(wide, d), Name(name)]) => {
-            Some(0x1A9F_07E0 | wide << 31 | (condition(name)? ^ 1) << 12 | d)
-        }
-        ("ldp", _) => load_store_pair(1, operands),
-        ("stp", _) => load_store_pair(0, operands),
-        _ => load_store(mnemonic, operands).or_else(|| ordered_access(mnemonic, operands)),
+fn encode(operation: Operation, operands: &[Operand]) -> Option<u32> {
+    use Operation::*;
+    let three_registers = |narrow: u32, wide_only: bool| {
+        let (wide, [d, n, m]) = registers(operands)?;
+        (wide == 1 || !wide_only).then_some(narrow | wide << 31 | m << 16 | n << 5 | d)
+    };
+    let four_registers = |subtract: u32| {
+        let (wide, [d, n, m, a]) = registers(operands)?;
+        let fields = wide << 31 | subtract << 15 | m << 16 | a << 10;
+        Some(0x1B00_0000 | fields | n << 5 | d)
+    };
+    // A narrow register extended into one that can be wider.
+    let extend = |signed: bool, last: u32| match operands {
+        [R(wide, d), R(0, n)] if signed => Some(bitfield(0, *wide, 0, last, *n, *d)),
+        [R(0, d), R(0, n)] => Some(bitfield(2, 0, 0, last, *n, *d)),
+        _ => None,
+    };
+    match operation {
+        Add => add_sub(0, 0, operands),
+        Adds => add_sub(0, 1, operands),
+        Sub => add_sub(1, 0, operands),
+        Subs => add_sub(1, 1, operands),
+        Cmn => add_sub(0, 1, &with_zero(operands, 0)),
+        Cmp => add_sub(1, 1, &with_zero(operands, 0)),
+        Neg => add_sub(1, 0, &with_zero(operands, 1)),
+        And => logical(0, 0, operands),
+        Bic => logical(0, 1, operands),
+        Orr => logical(1, 0, operands),
+        Eor => logical(2, 0, operands),
+        Ands => logical(3, 0, operands),
+        Tst => logical(3, 0, &with_zero(operands, 0)),
+        Mvn => logical(1, 1, &with_zero(operands, 1)),
+        Mov => match operands {
+            [R(wide, d), Imm(value)] => move_constant(*wide, *d, *value),
+            [Sp, _] | [_, Sp] => add_sub(0, 0, &[operands, &[Imm(0)]].concat()),
+            [_, R(..)] => logical(1, 0, &with_zero(operands, 1)),
+            _ => None,
+        },
+        Movn => move_wide(0, operands),
+        Movz => move_wide(2, operands),
+        Movk => move_wide(3, operands),
+        Lsl => shift(Shift::Left, operands),
+        Lsr => shift(Shift::Right, operands),
+        Asr => shift(Shift::SignedRight, operands),
+        Sxtb => extend(true, 7),
+        Sxth => extend(true, 15),
+        Sxtw => match operands {
+            [R(1, _), _] => extend(true, 31),
+            _ => None,
+        },
+        Uxtb => extend(false, 7),
+        Uxth => extend(false, 15),
+        Mul => three_registers(0x1B00_7C00, false),
+        Udiv => three_registers(0x1AC0_0800, false),
+        Sdiv => three_registers(0x1AC0_0C00, false),
+        Umulh => three_registers(0x1BC0_7C00, true),
+        Madd => four_registers(0),
+        Msub => four_registers(1),
+        Cset => match operands {
+            [R(wide, d), If(condition)] => {
+                Some(0x1A9F_07E0 | wide << 31 | (condition.code() ^ 1) << 12 | d)
+            }
+            _ => None,
+        },
+        Ldp => load_store_pair(1, operands),
+        Stp => load_store_pair(0, operands),
+        Ldr => load_store(None, 1, operands),
+        Str => load_store(None, 0, operands),
+        Ldrb => load_store(Some(0), 1, operands),
+        Strb => load_store(Some(0), 0, operands),
+        Ldrsb => load_store(Some(0), 2, operands),
+        Ldrh => load_store(Some(1), 1, operands),
+        Strh => load_store(Some(1), 0, operands),
+        Ldrsh => load_store(Some(1), 2, operands),
+        Ldrsw => load_store(Some(2), 2, operands),
+        Ldxr(part) => ordered_access(LOAD, part, operands),
+        Ldaxr(part) => ordered_access(LOAD | ORDERED, part, operands),
+        Stxr(part) => ordered_access(0, part, operands),
+        Stlxr(part) => ordered_access(ORDERED, part, operands),
+        Ldar(part) => ordered_access(NOT_EXCLUSIVE | LOAD | ORDERED, part, operands),
+        Stlr(part) => ordered_access(NOT_EXCLUSIVE | ORDERED, part, operands),
+        Br | Blr | Ret | Svc | Brk | Dmb | Nop | Clrex => match (operation, operands) {
+            (Br, [R(1, n)]) => Some(0xD61F_0000 | n << 5),
+            (Blr, [R(1, n)]) => Some(0xD63F_0000 | n << 5),
+            (Ret, [R(1, n)]) => Some(0xD65F_0000 | n << 5),
+            (Ret, []) => Some(0xD65F_03C0),
+            (Svc, [Imm(value)]) => Some(0xD400_0001 | unsigned(*value, 16)? << 5),
+            (Brk, [Imm(value)]) => Some(0xD420_0000 | unsigned(*value, 16)? << 5),
+            (Dmb, [Name(domain)]) if domain == "ish" => Some(0xD503_3BBF),
+            (Nop, []) => Some(0xD503_201F),
+            (Clrex, []) => Some(0xD503_3F5F),
+            _ => None,
+        },
+        // With other operands than `symbolic` takes.
+        B | Bl | BIf(_) | Cbz | Cbnz | Tbz | Tbnz | Adrp | Adr => None,
+        Msr | Isb | Wfi => None,
     }
 }
 
-/// Encode one instruction and record the symbol it refers to, if any.
-pub fn encode_instruction(
-    text: &str,
-    bytes: &mut Vec<u8>,
-    fixups: &mut Vec<Fixup>,
-) -> Result<(), String> {
-    let (mnemonic, rest) = split_mnemonic(text);
-    let encoded = parse_operands(rest).and_then(|operands| {
-        if let Some((word, kind)) = symbolic(mnemonic, &operands) {
-            let at = bytes.len();
-            fixups.push(Fixup { at, kind });
-            return Some(word);
+impl Machine for Aarch64 {
+    const ELF_MACHINE: u16 = elf::EM_AARCH64;
+    /// Kernels are built with pages of 4, 16 or 64 KiB.
+    const PAGE: u64 = 0x1_0000;
+    const NOP: &'static [u8] = &[0x1F, 0x20, 0x03, 0xD5];
+
+    fn process_entry(takes_stack: bool, returned: Returned) -> Vec<Instruction<Self>> {
+        use Operation::{Bl, Brk, Mov, Svc};
+        let mut code = Vec::new();
+        if takes_stack {
+            code.push(Instruction::new(Mov, [x(0), SP]));
         }
-        encode(mnemonic, &operands)
-    });
-    let word = encoded.ok_or_else(|| {
-        format!("unsupported AArch64 instruction for native exe emission: {text}")
-    })?;
-    bytes.extend_from_slice(&word.to_le_bytes());
-    Ok(())
+        code.push(Instruction::new(Bl, ["_start"]));
+        match returned {
+            Returned::Never => return code,
+            Returned::Nothing => code.push(Instruction::new(Mov, (x(0), 0))),
+            // A result already is where the system call takes its argument.
+            Returned::Status => {}
+        }
+        // exit_group, as libc uses: it ends every thread.
+        code.push(Instruction::new(Mov, (x(8), 94)));
+        code.push(Instruction::new(Svc, [0]));
+        code.push(Instruction::new(Brk, [0]));
+        code
+    }
+
+    /// Every instruction has one length, so there is no far form.
+    fn encode(
+        instruction: &Instruction<Self>,
+        _: bool,
+        bytes: &mut Vec<u8>,
+        fixups: &mut Vec<Fixup>,
+    ) -> Result<(), String> {
+        let (operation, operands) = (instruction.operation, &instruction.operands[..]);
+        let word = match symbolic(operation, operands) {
+            Some((word, kind)) => {
+                let at = bytes.len();
+                fixups.push(Fixup { at, kind });
+                word
+            }
+            None => encode(operation, operands).ok_or_else(|| unsupported(instruction))?,
+        };
+        bytes.extend_from_slice(&word.to_le_bytes());
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::assembly::Isa as _;
     use super::*;
 
     fn encoded(text: &str) -> Result<(u32, Vec<Fixup>), String> {
         let (mut bytes, mut fixups) = (Vec::new(), Vec::new());
-        encode_instruction(text, &mut bytes, &mut fixups)?;
+        let instruction = Aarch64::parse(text)?;
+        // What it prints as means the same.
+        assert_eq!(
+            Aarch64::parse(&instruction.to_string()),
+            Ok(instruction.clone())
+        );
+        Aarch64::encode(&instruction, false, &mut bytes, &mut fixups)?;
         let word = bytes.try_into().expect("one word per instruction");
         Ok((u32::from_le_bytes(word), fixups))
     }
@@ -727,6 +667,8 @@ mod tests {
     fn refuses_what_it_cannot_encode() {
         for text in [
             // GNU as knows none of these spellings.
+            "mov x0, x31",
+            "mov w0, w32",
             "add x015, x1, #1",
             "add x+5, x1, #1",
             "movz x1, #5,",
@@ -768,6 +710,8 @@ mod tests {
             "and w0, w0, #0x1ffffffff",
             "mov x9, #0x123456789",
             "movz x0, #65536",
+            "movz x0, #-1",
+            "ldr x0, [x1, #0], #8",
             "movz w0, #1, lsl #32",
             "movk x0, #1, lsl #8",
             "svc #65536",

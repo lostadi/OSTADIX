@@ -681,20 +681,34 @@ fn unsupported_operations_are_refused_by_name() {
             ),
         );
         assert!(error.contains("`COUNT` is mutable"), "{error}");
+        // Code is executable and not writable, whatever its section says.
+        let section = r#"@link_section(".text.mine,\"aw\"") @no_mangle"#;
+        let error = refusal(platform, &start("").replace("@no_mangle", section));
+        assert!(error.contains("unsupported section name"), "{error}");
     }
 }
 
-/// A directive in inline assembly can move the lines after it to another
-/// section, or hide one behind a separator. All of these ran and gave a wrong
-/// result before they were refused.
+/// In a file of assembly a directive can move the lines after it to another
+/// section, or hide them, and most of these once gave a wrong result. Here
+/// they are refused, unless nothing reaches the function they are in. Then
+/// they have no effect at all.
 #[test]
-fn inline_assembly_holds_instructions_labels_and_data_only() {
+fn inline_assembly_cannot_act_on_the_code_around_it() {
     let start = |template: &str| {
         format!(
             "module m;\n@no_mangle\npub unsafe fn _start() -> u64 {{ asm!(\"{template}\"); return 7; }}\n"
         )
     };
     for platform in &PLATFORMS {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        let built = |source: &str| {
+            fs::write(path("input.oc"), source).unwrap();
+            let compiled = compile(platform, &[path("input.oc")], &path("program"), &[]);
+            assert!(compiled.status.success(), "{source}: {compiled:?}");
+            fs::read(path("program")).unwrap()
+        };
+        let alone = built(&start("nop"));
         for template in [
             r"nop\n.globl marker; nop",
             r#".section .rodata.k,\"a\"\nk: .byte 1\n.section .text.mine # code again\nnop"#,
@@ -707,28 +721,54 @@ fn inline_assembly_holds_instructions_labels_and_data_only() {
             r"nop /*",
             r"x : .macro m",
             r#"\"x\": .macro m"#,
+            r".if 0",
+            r".rept 2",
             match platform.architecture {
                 "aarch64" => r"nop // note",
                 _ => r"nop # note",
             },
         ] {
             let error = refusal(platform, &start(template));
-            assert!(error.contains("inline assembly of `_start`"), "{error}");
-            // Code that nothing reaches could still change the code around it.
-            let hidden = start(template).replace("_start", "unused");
-            let error = refusal(platform, &hidden.replace("module m;", &start("nop")));
-            assert!(error.contains("inline assembly of `unused`"), "{error}");
+            assert!(error.contains("_start: inline assembly `"), "{error}");
+            let unused = start(template).replace("_start", "unused");
+            for (before, after) in [(&*unused, ""), ("module m;", &unused["module m;".len()..])] {
+                let used = start("nop").replace("module m;", before) + after;
+                assert_eq!(built(&used), alone, "{}: {used}", platform.target);
+            }
         }
         let nop = match platform.architecture {
             "x86_64" => "0x90909090",
             "aarch64" => "0xd503201f",
             _ => "0x13",
         };
+        fs::write(
+            path("input.oc"),
+            start(&format!(r"1: nop\n.balign 4\n.4byte {nop}")),
+        )
+        .unwrap();
+        if let Some(run) = build_and_run(platform, &[path("input.oc")], &[]) {
+            assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+        }
+    }
+}
+
+#[test]
+fn inline_assembly_reads_and_writes_the_registers_it_names() {
+    for (platform, [a, b], instruction) in [
+        (&PLATFORMS[0], ["rcx", "r8"], "sub rcx, r8"),
+        (&PLATFORMS[1], ["x3", "x4"], "sub x3, x3, x4"),
+        (&PLATFORMS[2], ["a4", "t3"], "sub a4, a4, t3"),
+        // The same registers by their numbers.
+        (&PLATFORMS[2], ["x14", "x28"], "sub x14, x14, x28"),
+    ] {
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("input.oc");
-        fs::write(&input, start(&format!(r"1: nop\n.balign 4\n.4byte {nop}"))).unwrap();
+        let source = format!(
+            "module m;\n@no_mangle\npub unsafe fn _start() -> u64 {{\n    let mut value: u64 = 50;\n    let less: u64 = 8;\n    asm!(\"{instruction}\", inout(\"{a}\") value -> value, in(\"{b}\") less);\n    return value;\n}}\n"
+        );
+        fs::write(&input, source).unwrap();
         if let Some(run) = build_and_run(platform, &[input], &[]) {
-            assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+            assert_eq!(run.status.code(), Some(42), "{instruction}");
         }
     }
 }
@@ -750,15 +790,28 @@ fn unresolved_symbols_and_a_missing_entry_are_refused_by_name() {
         );
         assert!(entry.contains("`_start`"), "{entry}");
     }
-    // `call rax` would be read as a call through the register.
-    let clash = refusal(
-        &PLATFORMS[0],
-        "module m;\n@no_mangle\npub fn rax() -> u64 { return 5; }\n@no_mangle\npub unsafe fn _start() -> u64 { return rax(); }\n",
-    );
+}
+
+/// In x86-64 assembly `call rax` goes through the register. The others cannot
+/// mean one where a symbol goes.
+#[test]
+fn a_symbol_can_have_the_name_of_a_register_where_that_is_not_ambiguous() {
+    let source = |name: &str| {
+        format!("module m;\n@no_mangle\npub fn {name}() -> u64 {{ return 5; }}\n@no_mangle\npub unsafe fn _start() -> u64 {{ return {name}(); }}\n")
+    };
+    let clash = refusal(&PLATFORMS[0], &source("rax"));
     assert!(
         clash.contains("has the name of an x86-64 register"),
         "{clash}"
     );
+    for (platform, name) in [(&PLATFORMS[1], "x0"), (&PLATFORMS[2], "a0")] {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("input.oc");
+        fs::write(&input, source(name)).unwrap();
+        if let Some(run) = build_and_run(platform, &[input], &[]) {
+            assert_eq!(run.status.code(), Some(5), "{name}");
+        }
+    }
 }
 
 /// A compilation that fails writes nothing. One that succeeds writes two

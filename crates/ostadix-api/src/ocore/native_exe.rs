@@ -1,29 +1,34 @@
 //! In-process executable emission for `--emit exe`.
 //!
-//! Codegen assembly is parsed into sections, the closure that the process
-//! entry reaches is encoded by the target's own encoder, and the result is
-//! laid out, resolved and serialized as ELF64 (native_exe_elf). No external
-//! assembler, linker, libc or runtime is ever invoked.
+//! Of the sections that code generation produced, those that the process entry
+//! reaches are encoded by the target's own encoder, laid out, resolved and
+//! serialized as ELF64 (native_exe_elf). No external assembler, linker, libc
+//! or runtime is ever invoked.
 //!
 //! The executable holds that closure and nothing else. A function or static
 //! that no reachable code refers to is neither encoded nor stored, so an
 //! operation or symbol only it needs does not have to be supported. Every
-//! line that is reachable, `asm!` templates included, is either encoded
+//! instruction that is reachable, `asm!` blocks included, is either encoded
 //! exactly or refused by name.
+//!
+//! An `asm!` block is the one thing that has to be read. Each of its lines
+//! becomes labels, data or an instruction of the function it is in, so
+//! nothing it says can move or hide the code around it.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, Write as _};
 use std::path::Path;
 use std::{fs, process};
 
+use super::assembly::{
+    is_symbol, numeric_reference, parse_decimal, parse_int, split_mnemonic, Assembly, Instruction,
+    Line, TargetAssembly,
+};
 use super::ast::Abi;
 use super::driver::{CompileOptions, CompileOutput};
 use super::hir::{HirProgram, Type};
-use super::native_exe_common::{
-    is_symbol, parse_decimal, parse_int, split_mnemonic, Fixup, FixupKind,
-};
+use super::native_exe_common::{Fixup, FixupKind, Machine, Returned};
 use super::native_exe_elf as elf;
-use super::{native_exe_aarch64, native_exe_rv64, native_exe_x86_64};
 use super::{Diagnostic, Span, Target};
 
 /// More memory than a process of any target can address.
@@ -44,7 +49,7 @@ fn exe_error(message: impl Into<String>) -> Diagnostic {
 }
 
 #[derive(Debug, Clone)]
-enum Item {
+enum Item<I: Machine> {
     Label(String),
     Align(usize),
     Zero(usize),
@@ -53,7 +58,10 @@ enum Item {
         /// Offsets in `bytes` that hold the address of a symbol.
         references: Vec<(usize, String)>,
     },
-    Instruction(String),
+    Instruction(Instruction<I>),
+    /// A line of inline assembly that no executable can have, and why. That
+    /// only matters if something reaches it.
+    Refused(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,16 +74,16 @@ enum Access {
 }
 
 #[derive(Debug)]
-struct Section {
+struct Section<I: Machine> {
     name: String,
     access: Access,
-    items: Vec<Item>,
+    items: Vec<Item<I>>,
 }
 
-impl Section {
+impl<I: Machine> Section<I> {
     /// Append an item. An array has one directive per element, so data joins
     /// the data before it, and a long run of zeros stays a count.
-    fn push(&mut self, item: Item) {
+    fn push(&mut self, item: Item<I>) {
         match (self.items.last_mut(), item) {
             (Some(Item::Zero(count)), Item::Zero(more)) => *count = count.saturating_add(more),
             (Some(Item::Data { bytes, .. }), Item::Zero(few @ 0..=16)) => {
@@ -97,12 +105,12 @@ impl Section {
     }
 }
 
-/// Emit a standalone static ELF executable for `hir` from its codegen
-/// assembly, which has one section per function and static.
-pub fn emit_executable(
+/// Emit a standalone static ELF executable for `hir` from its assembly, which
+/// has one section per function and static.
+pub(super) fn emit_executable(
     options: &CompileOptions,
     hir: &HirProgram,
-    assembly: &str,
+    assembly: &TargetAssembly,
 ) -> Result<CompileOutput, Diagnostic> {
     if options.output == Path::new("-") {
         return Err(exe_error(
@@ -113,7 +121,11 @@ pub fn emit_executable(
         .keep_assembly
         .then(|| options.output.with_extension("s"));
     // Nothing is written before the whole executable exists.
-    let image = executable(options.target, hir, assembly)?;
+    let image = match assembly {
+        TargetAssembly::X86_64(assembly) => executable(hir, assembly),
+        TargetAssembly::Aarch64(assembly) => executable(hir, assembly),
+        TargetAssembly::Riscv64(assembly) => executable(hir, assembly),
+    }?;
     if let Some(parent) = options.output.parent() {
         fs::create_dir_all(parent).map_err(|error| {
             exe_error(format!("failed to create {}: {error}", parent.display()))
@@ -124,7 +136,7 @@ pub fn emit_executable(
             .map_err(|error| exe_error(format!("failed to write {}: {error}", path.display())))
     };
     if let Some(path) = &kept {
-        write(path, assembly.as_bytes(), 0o666)?;
+        write(path, assembly.text().as_bytes(), 0o666)?;
     }
     write(&options.output, &image, 0o777)?;
     Ok(CompileOutput {
@@ -133,17 +145,25 @@ pub fn emit_executable(
     })
 }
 
-fn executable(target: Target, hir: &HirProgram, assembly: &str) -> Result<Vec<u8>, Diagnostic> {
+fn executable<I: Machine>(hir: &HirProgram, assembly: &Assembly<I>) -> Result<Vec<u8>, Diagnostic> {
     let used = hir.statics.iter().filter(|item| item.attrs.used);
     let retained: Vec<&str> = used.map(|item| item.symbol.as_str()).collect();
-    let stub = entry_stub(target, hir)?;
+    let mut sections = sections(assembly)?;
+    let stub = entry_stub::<I>(hir)?;
     let entry = if stub.is_empty() {
         "_start"
     } else {
         ENTRY_STUB
     };
-    let mut sections = parse_assembly(target, assembly)?;
-    sections.extend(parse_assembly(target, &stub)?);
+    if !stub.is_empty() {
+        let label = Item::Label(ENTRY_STUB.to_string());
+        let code = stub.into_iter().map(Item::Instruction);
+        sections.push(Section {
+            name: ".text.ocore_entry".to_string(),
+            access: Access::Code,
+            items: [label].into_iter().chain(code).collect(),
+        });
+    }
     let mutable = hir.statics.iter().filter(|item| item.mutable);
     let mutable: HashSet<&str> = mutable.map(|item| item.symbol.as_str()).collect();
     for section in sections.iter().filter(|s| s.access != Access::Writable) {
@@ -158,7 +178,7 @@ fn executable(target: Target, hir: &HirProgram, assembly: &str) -> Result<Vec<u8
             }
         }
     }
-    link(target, &sections, entry, &retained)
+    link(&sections, entry, &retained)
 }
 
 /// What tells the file that `path` leads to from any other, if it is a file.
@@ -226,7 +246,7 @@ fn publish(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
 /// boundary. AArch64 and RISC-V functions expect exactly that. An x86-64
 /// function expects a return address below the boundary, so `_start` must be
 /// called, not jumped to, or its 16-byte-aligned locals would be misaligned.
-fn entry_stub(target: Target, hir: &HirProgram) -> Result<String, Diagnostic> {
+fn entry_stub<I: Machine>(hir: &HirProgram) -> Result<Vec<Instruction<I>>, Diagnostic> {
     let start = hir.functions.iter().find(|f| f.symbol == "_start");
     let start = start.ok_or_else(|| {
         exe_error("no _start entry symbol: an executable needs a function `_start` declared with @no_mangle")
@@ -261,46 +281,18 @@ fn entry_stub(target: Target, hir: &HirProgram) -> Result<String, Diagnostic> {
                 "the kernel enters a @naked `_start` directly, so it can have no parameters or result",
             ))
         } else {
-            Ok(String::new())
+            Ok(Vec::new())
         };
     }
-    if never && !takes_stack && target != Target::X86_64UnknownNone {
-        return Ok(String::new());
+    if never && !takes_stack && I::TARGET != Target::X86_64UnknownNone {
+        return Ok(Vec::new());
     }
-    let (stack, call, success, failure, exit) = match target {
-        Target::X86_64UnknownNone => (
-            "mov rdi, rsp",
-            "call _start",
-            "xor edi, edi",
-            "mov edi, eax",
-            "mov eax, 231\nsyscall\nud2",
-        ),
-        Target::Aarch64UnknownNone => (
-            "mov x0, sp",
-            "bl _start",
-            "mov x0, #0",
-            "",
-            "mov x8, #94\nsvc #0\nbrk #0",
-        ),
-        Target::Riscv64UnknownNone => (
-            "mv a0, sp",
-            "call _start",
-            "li a0, 0",
-            "",
-            "li a7, 94\necall\nunimp",
-        ),
+    let returned = match (never, status) {
+        (true, _) => Returned::Never,
+        (_, true) => Returned::Status,
+        _ => Returned::Nothing,
     };
-    let stack = if takes_stack { stack } else { "" };
-    let status = if status { failure } else { success };
-    // exit_group, as libc uses: it ends every thread.
-    let end = if never {
-        String::new()
-    } else {
-        format!("{status}\n{exit}\n")
-    };
-    Ok(format!(
-        ".section .text.ocore_entry,\"ax\"\n{ENTRY_STUB}:\n{stack}\n{call}\n{end}"
-    ))
+    Ok(I::process_entry(takes_stack, returned))
 }
 
 /// Whether `name` is `base` or a subsection of it.
@@ -355,7 +347,8 @@ fn section_access(name: &str, flags: Option<&str>) -> Result<Access, String> {
     }
 }
 
-/// `NAME`, `NAME,"flags"` or `NAME,"flags",@type` behind `.section`.
+/// `NAME`, `NAME,"flags"` or `NAME,"flags",@type`, as `@link_section` can say
+/// it for a static.
 fn parse_section(text: &str) -> Option<(&str, Option<&str>)> {
     let mut parts = text.split(',').map(str::trim);
     let name = parts.next()?;
@@ -367,61 +360,6 @@ fn parse_section(text: &str) -> Option<(&str, Option<&str>)> {
     let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$' | '-');
     let named = !name.is_empty() && name.chars().all(named);
     (known && named && parts.next().is_none()).then_some((name, flags))
-}
-
-/// Directives that say nothing an executable needs, in the only forms that
-/// code generation gives them. `None` stands for any other directive.
-fn is_ignorable(target: Target, directive: &str, rest: &str) -> Option<bool> {
-    let pair = rest
-        .split_once(',')
-        .map(|(name, value)| (name, value.trim()));
-    let named = |value: fn(&str, &str) -> bool| {
-        pair.is_some_and(|(name, given)| is_symbol(name) && value(name, given))
-    };
-    Some(match directive {
-        "" => true,
-        ".globl" | ".local" => is_symbol(rest),
-        ".type" => named(|_, kind| {
-            let kind = kind.strip_prefix(['@', '%']);
-            matches!(kind, Some("function" | "object"))
-        }),
-        ".size" => named(|name, size| size.strip_prefix(".-") == Some(name)),
-        ".file" => rest
-            .strip_prefix('"')
-            .and_then(|rest| rest.strip_suffix('"'))
-            .is_some_and(|name| !name.contains(['"', '\\'])),
-        ".intel_syntax" if target == Target::X86_64UnknownNone => rest == "noprefix",
-        // Relaxation is a linker rewrite, and this linker does none.
-        ".option" if target == Target::Riscv64UnknownNone => {
-            matches!(rest, "push" | "pop" | "norelax")
-        }
-        _ => return None,
-    })
-}
-
-/// What in a line of inline assembly could act on the lines around it: a
-/// directive that is not data, or what one could hide behind. An executable
-/// has a section for every function, so not even `.text` leads back to the
-/// function it is in.
-pub(super) fn acting_syntax(target: Target, line: &str) -> Option<&str> {
-    let comment = match target {
-        Target::Aarch64UnknownNone => "//",
-        Target::X86_64UnknownNone | Target::Riscv64UnknownNone => "#",
-    };
-    let hiding = [";", "\"", "/*", comment];
-    if let Some(mark) = hiding.into_iter().find(|mark| line.contains(mark)) {
-        return Some(mark);
-    }
-    let mut line = line.trim();
-    while let Some((label, rest)) = line.split_once(':') {
-        if !is_label(label.trim()) {
-            break;
-        }
-        line = rest.trim();
-    }
-    let (directive, _) = split_mnemonic(line);
-    let data = data_width(target, directive).is_some() || is_space(directive);
-    (directive.starts_with('.') && !data).then_some(directive)
 }
 
 fn is_space(directive: &str) -> bool {
@@ -441,7 +379,7 @@ fn data_width(target: Target, directive: &str) -> Option<usize> {
     })
 }
 
-fn parse_data(width: usize, values: &str) -> Result<Item, String> {
+fn parse_data<I: Machine>(width: usize, values: &str) -> Result<Item<I>, String> {
     let (mut bytes, mut references) = (Vec::new(), Vec::new());
     for text in values.split(',').map(str::trim) {
         if let Some(value) = parse_int(text) {
@@ -457,11 +395,15 @@ fn parse_data(width: usize, values: &str) -> Result<Item, String> {
             return Err(format!("invalid {width}-byte value: {text}"));
         }
     }
-    Ok(if references.is_empty() && bytes.iter().all(|b| *b == 0) {
+    Ok(data(bytes, references))
+}
+
+fn data<I: Machine>(bytes: Vec<u8>, references: Vec<(usize, String)>) -> Item<I> {
+    if references.is_empty() && bytes.iter().all(|byte| *byte == 0) {
         Item::Zero(bytes.len())
     } else {
         Item::Data { bytes, references }
-    })
+    }
 }
 
 fn is_label(text: &str) -> bool {
@@ -491,102 +433,128 @@ impl NumericLabels {
         }
     }
 
-    /// Rewrite a numeric branch target, always an instruction's last operand.
-    fn refer(&self, instruction: &str) -> String {
-        let start = instruction
-            .rfind(|c: char| c == ',' || c.is_whitespace())
-            .map_or(0, |at| at + 1);
-        let (before, target) = instruction.split_at(start);
-        let numbered = |suffix: char| parse_decimal(target.strip_suffix(suffix)?);
-        let (number, ahead) = match (numbered('b'), numbered('f')) {
-            (Some(number), _) => (number, 0),
-            (_, Some(number)) => (number, 1),
-            _ => return instruction.to_string(),
-        };
-        let seen = self.0.get(&number).copied().unwrap_or(0) + ahead;
-        format!("{before}.Lnumeric_{number}_{seen}")
+    /// Give an instruction the unique names of the labels it refers to.
+    fn refer<I: Machine>(&self, mut instruction: Instruction<I>) -> Item<I> {
+        for operand in &mut instruction.operands {
+            let Some(name) = I::symbol(operand) else {
+                continue;
+            };
+            if let Some((number, ahead)) = numeric_reference(name) {
+                let seen = self.0.get(&number).copied().unwrap_or(0);
+                *name = format!(".Lnumeric_{number}_{}", seen + usize::from(ahead));
+            }
+        }
+        Item::Instruction(instruction)
     }
 }
 
-fn parse_assembly(target: Target, assembly: &str) -> Result<Vec<Section>, Diagnostic> {
-    let mut sections: Vec<Section> = Vec::new();
+/// What `.balign` and `.zero` can ask for.
+fn space<I: Machine>(directive: &str, amount: impl TryInto<usize>) -> Option<Item<I>> {
+    let amount = amount
+        .try_into()
+        .ok()
+        .filter(|amount| *amount <= MAX_MEMORY)?;
+    match directive {
+        ".zero" => Some(Item::Zero(amount)),
+        _ => amount.is_power_of_two().then_some(Item::Align(amount)),
+    }
+}
+
+/// Read one line of an `asm!` block: a label, data, an instruction, or a label
+/// and one of the others. Nothing else has a meaning for a single function.
+fn inline<I: Machine>(line: &str, numeric: &mut NumericLabels, items: &mut Vec<Item<I>>) {
+    let mut rest = line.trim();
+    let refused = |why| Item::Refused(format!("inline assembly `{}`: {why}", line.trim()));
+    // Rust takes some other characters for spaces, and an assembler does not.
+    if !line.bytes().all(|byte| matches!(byte, b'\t' | b' '..=b'~')) {
+        return items.push(refused("unsupported character".to_string()));
+    }
+    if let Some((label, after)) = split_label(rest) {
+        items.push(Item::Label(numeric.define(label)));
+        rest = after;
+    }
+    if !rest.is_empty() {
+        items.push(statement(rest, numeric).unwrap_or_else(refused));
+    }
+}
+
+fn statement<I: Machine>(text: &str, numeric: &NumericLabels) -> Result<Item<I>, String> {
+    let (directive, values) = split_mnemonic(text);
+    if let Some(width) = data_width(I::TARGET, directive) {
+        return parse_data(width, values);
+    }
+    if is_space(directive) {
+        let amount = parse_int(values).and_then(|amount| space(directive, amount));
+        return amount.ok_or_else(|| "unsupported amount".to_string());
+    }
+    // No instruction has any of these; comments and separators do.
+    let comment = I::TARGET != Target::Aarch64UnknownNone && text.contains('#');
+    if directive.starts_with('.') || comment || text.contains([';', '/', '"']) {
+        return Err(
+            "only instructions, labels and data are supported, one on each line".to_string(),
+        );
+    }
+    I::parse(text).map(|instruction| numeric.refer(instruction))
+}
+
+/// Sort what code generation produced into the sections it belongs to.
+fn sections<I: Machine>(assembly: &Assembly<I>) -> Result<Vec<Section<I>>, Diagnostic> {
+    let mut sections: Vec<Section<I>> = Vec::new();
     let mut known: HashMap<&str, usize> = HashMap::new();
     let mut current: Option<usize> = None;
     let mut numeric = NumericLabels::default();
-    for (index, raw) in assembly.lines().enumerate() {
-        let fail = |why: String| exe_error(format!("assembly line {}: {why}", index + 1));
-        let mut line = raw.trim();
-        let mut items = Vec::new();
-        if let Some((label, rest)) = split_label(line) {
-            items.push(Item::Label(numeric.define(label)));
-            line = rest;
-        }
-        let (directive, rest) = split_mnemonic(line);
-        let malformed = || fail(format!("unsupported form of {directive}: {line}"));
-        // Only a file's name can hold others. Rust takes some of them for
-        // spaces, and an assembler does not.
-        let plain = |byte: u8| matches!(byte, b'\t' | b' '..=b'~');
-        if directive != ".file" && !raw.bytes().all(plain) {
-            return Err(fail(format!("unsupported character in: {raw}")));
-        }
-        let selected = match directive {
-            ".section" => Some(parse_section(rest).ok_or_else(malformed)?),
-            ".text" | ".data" | ".bss" if rest.is_empty() => Some((directive, None)),
-            ".text" | ".data" | ".bss" => return Err(malformed()),
-            _ => None,
-        };
-        if let Some((name, flags)) = selected {
-            if !items.is_empty() {
-                return Err(malformed());
+    let mut items = Vec::new();
+    for line in assembly.lines() {
+        match line {
+            Line::Section { name, flags, .. } => {
+                let (name, own) = parse_section(name)
+                    .filter(|(_, own)| flags.is_none() || own.is_none())
+                    .ok_or_else(|| exe_error(format!("unsupported section name {name}")))?;
+                let access = section_access(name, flags.or(own)).map_err(exe_error)?;
+                let at = *known.entry(name).or_insert(sections.len());
+                if at == sections.len() {
+                    sections.push(Section {
+                        name: name.to_string(),
+                        access,
+                        items: Vec::new(),
+                    });
+                } else if sections[at].access != access {
+                    return Err(exe_error(format!("section {name} changes its flags")));
+                }
+                current = Some(at);
             }
-            let access = section_access(name, flags).map_err(fail)?;
-            let at = *known.entry(name).or_insert(sections.len());
-            if at == sections.len() {
-                sections.push(Section {
-                    name: name.to_string(),
-                    access,
-                    items: Vec::new(),
-                });
-            } else if sections[at].access != access {
-                return Err(fail(format!("section {name} changes its flags")));
+            Line::Label(name) => items.push(Item::Label(numeric.define(name))),
+            Line::Align(amount) => items.push(
+                space(".balign", *amount)
+                    .ok_or_else(|| exe_error(format!("unsupported alignment {amount}")))?,
+            ),
+            Line::Zero(amount) => items.push(
+                space(".zero", *amount)
+                    .ok_or_else(|| exe_error(format!("unsupported size {amount}")))?,
+            ),
+            Line::Bytes(bytes) => items.push(data(bytes.clone(), Vec::new())),
+            Line::Integer { size, value } => {
+                let bytes = value.to_le_bytes()[..usize::from(*size)].to_vec();
+                items.push(data(bytes, Vec::new()));
             }
-            current = Some(at);
-            continue;
-        }
-        if let Some(width) = data_width(target, directive) {
-            items.push(parse_data(width, rest).map_err(fail)?);
-        } else if is_space(directive) {
-            let amount = parse_int(rest).and_then(|amount| usize::try_from(amount).ok());
-            items.push(match amount.filter(|amount| *amount <= MAX_MEMORY) {
-                Some(amount) if directive == ".zero" => Item::Zero(amount),
-                Some(amount) if amount.is_power_of_two() => Item::Align(amount),
-                _ => return Err(fail(format!("unsupported amount in: {line}"))),
-            });
-        } else if let Some(understood) = is_ignorable(target, directive, rest) {
-            if !understood {
-                return Err(malformed());
-            }
-        } else if directive.starts_with('.') {
-            // It may change the meaning of other lines, so it is refused even
-            // where nothing reaches it.
-            return Err(fail(format!("unsupported directive: {line}")));
-        } else {
-            items.push(Item::Instruction(numeric.refer(line)));
+            Line::Address(symbol) => items.push(data(vec![0; 8], vec![(0, symbol.clone())])),
+            Line::Instruction(instruction) => items.push(numeric.refer(instruction.clone())),
+            Line::Inline(line) => inline(line, &mut numeric, &mut items),
+            Line::Note(_) => {}
         }
         if items.is_empty() {
             continue;
         }
-        let section = current.map(|at| &mut sections[at]).ok_or_else(|| {
-            fail("a directive or instruction requires an active section".to_string())
-        })?;
-        let executable = matches!(items.last(), Some(Item::Instruction(_)));
-        if executable && section.access != Access::Code {
-            return Err(fail(format!(
+        let section = current.map(|at| &mut sections[at]);
+        let section = section.ok_or_else(|| exe_error("code or data before any section"))?;
+        let instruction = matches!(items.last(), Some(Item::Instruction(_)));
+        if instruction && section.access != Access::Code {
+            return Err(exe_error(format!(
                 "instruction in non-executable section {}",
                 section.name
             )));
         }
-        items.into_iter().for_each(|item| section.push(item));
+        items.drain(..).for_each(|item| section.push(item));
     }
     Ok(sections)
 }
@@ -624,36 +592,12 @@ impl Encoded {
     }
 }
 
-/// Encode one instruction. `long` asks a branch for its far form.
-fn encode_instruction(
-    target: Target,
-    text: &str,
-    long: bool,
-    bytes: &mut Vec<u8>,
-    fixups: &mut Vec<Fixup>,
-) -> Result<(), String> {
-    match target {
-        Target::X86_64UnknownNone => {
-            native_exe_x86_64::encode_instruction(text, long, bytes, fixups)
-        }
-        // Every AArch64 instruction has one length.
-        Target::Aarch64UnknownNone => native_exe_aarch64::encode_instruction(text, bytes, fixups),
-        Target::Riscv64UnknownNone => {
-            native_exe_rv64::encode_instruction(text, long, bytes, fixups)
-        }
-    }
-}
-
 /// Encode a section, choosing the shortest form of every branch.
 ///
 /// Branches start compact, and one that cannot reach its label switches to the
 /// far form. Instructions only ever grow, so this ends.
-fn encode_section(target: Target, section: &Section) -> Result<Encoded, String> {
-    let nop: &[u8] = match target {
-        Target::X86_64UnknownNone => &[0x90],
-        Target::Aarch64UnknownNone => &[0x1F, 0x20, 0x03, 0xD5],
-        Target::Riscv64UnknownNone => &[0x13, 0, 0, 0],
-    };
+fn encode_section<I: Machine>(section: &Section<I>) -> Result<Encoded, String> {
+    let nop = I::NOP;
     let mut long = vec![false; section.items.len()];
     loop {
         let mut encoded = Encoded {
@@ -691,18 +635,14 @@ fn encode_section(target: Target, section: &Section) -> Result<Encoded, String> 
                     });
                     encoded.fixups.extend(addresses);
                 }
-                Item::Instruction(text) => {
+                Item::Refused(why) => return Err(why.clone()),
+                Item::Instruction(instruction) => {
                     if !encoded.store(16)?.len().is_multiple_of(nop.len()) {
-                        return Err(format!("misaligned instruction: {text}"));
+                        return Err(format!("misaligned instruction: {instruction}"));
                     }
                     let first = encoded.fixups.len();
-                    encode_instruction(
-                        target,
-                        text,
-                        long[index],
-                        &mut encoded.bytes,
-                        &mut encoded.fixups,
-                    )?;
+                    let (bytes, fixups) = (&mut encoded.bytes, &mut encoded.fixups);
+                    I::encode(instruction, long[index], bytes, fixups)?;
                     let branch = encoded.fixups[first..].iter().enumerate();
                     compact.extend(branch.filter_map(|(at, fixup)| {
                         Some((index, first + at, fixup.kind.compact_reach()?))
@@ -818,9 +758,8 @@ fn place(
 
 /// Encode everything `entry` and `retained` reach, place it, resolve every
 /// address and serialize the image. A pure function of its arguments.
-fn link(
-    target: Target,
-    sections: &[Section],
+fn link<I: Machine>(
+    sections: &[Section<I>],
     entry: &str,
     retained: &[&str],
 ) -> Result<Vec<u8>, Diagnostic> {
@@ -858,7 +797,7 @@ fn link(
             continue;
         }
         let name = &sections[index].name;
-        let encoded = encode_section(target, &sections[index])
+        let encoded = encode_section(&sections[index])
             .map_err(|error| exe_error(format!("section {name}: {error}")))?;
         for fixup in &encoded.fixups {
             let user = format!("section {name} at offset {}", fixup.at);
@@ -885,7 +824,7 @@ fn link(
     let text_end = place(&closure, &text, text_start, &mut address)? - elf::ELF_BASE;
     // Data continues the file without padding. In memory it takes the same
     // position within the next free page, because pages are mapped whole.
-    let page = segment_alignment(target);
+    let page = I::PAGE;
     let data_offset = stored.first().map_or(0, |index| {
         text_end.next_multiple_of(closure[index].align as u64)
     });
@@ -948,13 +887,8 @@ fn link(
             flags: elf::PF_R | elf::PF_W,
         });
     }
-    let machine = match target {
-        Target::X86_64UnknownNone => elf::EM_X86_64,
-        Target::Aarch64UnknownNone => elf::EM_AARCH64,
-        Target::Riscv64UnknownNone => elf::EM_RISCV,
-    };
     Ok(elf::write_elf64(
-        machine,
+        I::ELF_MACHINE,
         page,
         symbols[entry],
         &segments,
@@ -962,27 +896,43 @@ fn link(
     ))
 }
 
-/// AArch64 kernels are built with 4, 16 or 64 KiB pages, so its segments must
-/// not share a 64 KiB page. The other targets always use 4 KiB.
-fn segment_alignment(target: Target) -> u64 {
-    match target {
-        Target::Aarch64UnknownNone => 0x1_0000,
-        Target::X86_64UnknownNone | Target::Riscv64UnknownNone => elf::PAGE_SIZE,
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use super::super::assembly_aarch64::Aarch64;
+    use super::super::assembly_riscv64::Riscv64;
+    use super::super::assembly_x86_64::X86_64;
     use super::*;
 
     const X86: Target = Target::X86_64UnknownNone;
     const ARM: Target = Target::Aarch64UnknownNone;
     const RISCV: Target = Target::Riscv64UnknownNone;
 
-    fn image(target: Target, assembly: &str) -> Result<Vec<u8>, String> {
-        let sections = parse_assembly(target, assembly);
-        let linked = sections.and_then(|sections| link(target, &sections, "_start", &["keep"]));
-        linked.map_err(|error| error.message)
+    /// Lines of inline assembly in the sections that `.section` lines name.
+    fn read<I: Machine>(text: &str) -> Result<Vec<Section<I>>, Diagnostic> {
+        let mut assembly = Assembly::new();
+        for line in text.lines() {
+            assembly.push(match line.strip_prefix(".section ") {
+                Some(name) => Line::Section {
+                    name: name.to_string(),
+                    flags: None,
+                    kind: "",
+                },
+                None => Line::Inline(line.to_string()),
+            });
+        }
+        sections(&assembly)
+    }
+
+    fn image(target: Target, text: &str) -> Result<Vec<u8>, String> {
+        fn linked<I: Machine>(text: &str) -> Result<Vec<u8>, Diagnostic> {
+            link(&read::<I>(text)?, "_start", &["keep"])
+        }
+        let image = match target {
+            X86 => linked::<X86_64>(text),
+            ARM => linked::<Aarch64>(text),
+            RISCV => linked::<Riscv64>(text),
+        };
+        image.map_err(|error| error.message)
     }
 
     /// One code section that starts at `_start`, and an `@used` static.
@@ -1202,7 +1152,7 @@ mod tests {
             (RISCV, ".word 4294967295", "ffffffff"),
         ] {
             let kept = format!(".section .rodata.keep,\"a\"\nkeep:\n{directives}\n");
-            let image = image(target, &format!("{kept}.text\n_start: ret\n")).unwrap();
+            let image = image(target, &format!("{kept}.section .text\n_start: ret\n")).unwrap();
             // The constants follow the code, wherever the source has them.
             let data = &image[image.len() - expected.len() / 2..];
             assert_eq!(hex::encode(data), expected, "{target:?} {directives}");
@@ -1215,7 +1165,7 @@ mod tests {
         let zeros = ".byte 0\n".repeat(1000);
         let pairs = ".byte 0\n.byte 1\n".repeat(1000);
         let text = format!(".section .data.a,\"aw\"\na:\n{zeros}.byte 7\n{pairs}.quad a\n");
-        let sections = parse_assembly(X86, &text).unwrap();
+        let sections = read::<X86_64>(&text).unwrap();
         let [Item::Label(_), Item::Zero(1000), Item::Data { bytes, references }] =
             &sections[0].items[..]
         else {
@@ -1258,7 +1208,7 @@ mod tests {
     #[test]
     fn zeros_are_mapped_but_not_stored() {
         let assembly =
-            ".text\n_start:\nlea rax, [rip+A]\nlea rax, [rip+B]\nlea rax, [rip+C]\nret\n\
+            ".section .text\n_start:\nlea rax, [rip+A]\nlea rax, [rip+B]\nlea rax, [rip+C]\nret\n\
              .section .data.A,\"aw\"\n.balign 8\nA: .zero 1000000\n\
              .section .data.B,\"aw\"\n.balign 8\nB: .byte 7, 0, 0\n.zero 6\n\
              .section .bss.C,\"aw\"\n.balign 65536\nC: .zero 8\n\
@@ -1278,7 +1228,7 @@ mod tests {
 
     #[test]
     fn refuses_what_it_cannot_represent() {
-        let start = ".text\n_start: ret\n";
+        let start = ".section .text\n_start: ret\n";
         let kept = ".section .rodata.keep,\"a\"\nkeep: .byte 1\n";
         for (target, extra, expected) in [
             (X86, "_start: ret", "duplicate symbol _start"),
@@ -1316,35 +1266,19 @@ mod tests {
             (X86, "mov\u{b}eax, 5", "unsupported character"),
             (X86, "mov eax,\u{a0}5", "unsupported character"),
             (X86, ".byte 1,\u{2003}2", "unsupported character"),
-            // Every directive is read to its end.
-            (X86, ".globl f; ret", "unsupported form of .globl"),
-            (X86, ".local f g", "unsupported form of .local"),
-            (
-                X86,
-                ".type f, @gnu_unique_object",
-                "unsupported form of .type",
-            ),
-            (X86, ".size f, 8", "unsupported form of .size"),
-            (X86, ".size f, .-g", "unsupported form of .size"),
-            (X86, ".file \"a\" ; ret", "unsupported form of .file"),
-            (X86, ".intel_syntax", "unsupported form of .intel_syntax"),
-            (RISCV, ".option rvc", "unsupported form of .option"),
-            (X86, ".option push", "unsupported directive"),
-            (X86, ".text 1", "unsupported form of .text"),
-            (X86, ".section .text # x", "unsupported form of .section"),
+            (X86, "ret\u{b}", "unsupported character"),
+            (X86, "f:\u{a0}", "unsupported character"),
+            (X86, ".section .text # x", "unsupported section name"),
             (
                 X86,
                 ".section .text,\"ax\",@note",
-                "unsupported form of .section",
+                "unsupported section name",
             ),
             (
                 X86,
                 ".section .text,\"ax\"; ret",
-                "unsupported form of .section",
+                "unsupported section name",
             ),
-            (X86, "f: .section .text", "unsupported form of .section"),
-            (X86, "f: .text", "unsupported form of .text"),
-            (X86, ".previous", "unsupported directive"),
             (X86, ".balign 3", "unsupported amount"),
             (X86, ".zero -1", "unsupported amount"),
             (X86, ".zero 281474976710656", "unsupported amount"),
@@ -1372,7 +1306,8 @@ mod tests {
             (X86, ".word -32769", "does not fit 2 bytes"),
             (X86, ".long _start", "invalid 4-byte value"),
             (X86, ".quad 010", "invalid 8-byte value"),
-            (X86, ".align 4", "unsupported directive"),
+            // This means bytes to one assembler and a power of two to another.
+            (X86, ".align 4", "only instructions, labels and data"),
             (
                 X86,
                 "lea rax, [rip+NOTE]\n.section .comment,\"\"\nNOTE: .byte 1",
@@ -1395,7 +1330,7 @@ mod tests {
             assert!(error.contains(expected), "{extra}: {error}");
         }
         let stray = image(X86, &format!("ret\n{kept}{start}")).unwrap_err();
-        assert!(stray.contains("requires an active section"), "{stray}");
+        assert!(stray.contains("before any section"), "{stray}");
     }
 
     #[test]

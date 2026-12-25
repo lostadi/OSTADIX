@@ -10,8 +10,6 @@
 /// Base virtual address of the first PT_LOAD segment. File offset 0 maps here,
 /// so virtual address = ELF_BASE + file offset for every byte in the image.
 pub const ELF_BASE: u64 = 0x400000;
-/// Page alignment required by the Linux ELF loader.
-pub const PAGE_SIZE: u64 = 0x1000;
 
 pub const EM_X86_64: u16 = 62;
 pub const EM_AARCH64: u16 = 183;
@@ -125,6 +123,8 @@ pub fn write_elf64(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const PAGE_SIZE: u64 = 0x1000;
 
     fn u16_at(image: &[u8], at: usize) -> u16 {
         u16::from_le_bytes([image[at], image[at + 1]])

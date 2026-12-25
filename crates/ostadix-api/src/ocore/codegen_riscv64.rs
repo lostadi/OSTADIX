@@ -15,34 +15,32 @@
 //! References: RISC-V ELF psABI (integer calling convention), and the RISC-V
 //! Unprivileged/Privileged ISA specifications published by RISC-V International.
 
-use std::fmt::Write as _;
-
+use super::assembly::{Assembly, Line};
+use super::assembly_riscv64::{Mem, Operation::*, Ordering, Reg, Riscv64, Width};
+use super::assembly_riscv64::{
+    A0, A1, A2, A3, A7, RA, S0, S1, SP, T0, T1, T2, T3, T4, T5, T6, ZERO,
+};
 use super::ast::{Abi, BinaryOp, UnaryOp};
+use super::codegen_common::{begin_function, code_section, emit_statics, end, stack_note};
 use super::hir::*;
 use super::mir::*;
 use super::{Diagnostic, Span};
 
 pub fn emit_assembly(hir: &HirProgram, mir: &MirProgram) -> Result<String, Diagnostic> {
-    emit_assembly_with_function_sections(hir, mir, false)
+    Ok(assembly(hir, mir, false, false)?.into_text())
 }
 
-pub(crate) fn emit_assembly_with_function_sections(
-    hir: &HirProgram,
-    mir: &MirProgram,
-    function_sections: bool,
-) -> Result<String, Diagnostic> {
-    emit_assembly_with_object_sections(hir, mir, function_sections, false)
-}
-
-pub(crate) fn emit_assembly_with_object_sections(
+pub(super) fn assembly(
     hir: &HirProgram,
     mir: &MirProgram,
     function_sections: bool,
     data_sections: bool,
-) -> Result<String, Diagnostic> {
-    let mut out = String::new();
-    out.push_str(".file \"ocore\"\n.option push\n.option norelax\n");
-    emit_statics(hir, &mut out, data_sections)?;
+) -> Result<Assembly<Riscv64>, Diagnostic> {
+    let mut out = Assembly::new();
+    out.note(".file \"ocore\"");
+    out.note(".option push");
+    out.note(".option norelax");
+    emit_statics(hir, data_sections, &mut out)?;
     let mut array_helpers = std::collections::BTreeSet::new();
     for function in &mir.functions {
         let codegen = FunctionCodegen::new(hir, function)?;
@@ -52,187 +50,52 @@ pub(crate) fn emit_assembly_with_object_sections(
     if !array_helpers.is_empty() {
         emit_array_helpers(&array_helpers, &mut out);
     }
-    out.push_str(".option pop\n.section .note.GNU-stack,\"\",@progbits\n");
+    out.note(".option pop");
+    out.push(stack_note());
     Ok(out)
 }
 
-fn emit_statics(hir: &HirProgram, out: &mut String, data_sections: bool) -> Result<(), Diagnostic> {
-    for static_ in &hir.statics {
-        let layout = hir
-            .types
-            .checked_layout(static_.ty)
-            .map_err(codegen_error)?;
-        if let Some(section) = static_.attrs.link_section.as_deref() {
-            // An explicit section is part of the source's placement contract.
-            writeln!(out, ".section {section}").unwrap();
-        } else if data_sections {
-            let (section, flags) = if static_.mutable {
-                (".data", "aw")
-            } else {
-                (".rodata", "a")
-            };
-            writeln!(
-                out,
-                ".section {section}.ocore_static.{},\"{flags}\"",
-                static_.symbol
-            )
-            .unwrap();
-        } else {
-            let section = if static_.mutable { ".data" } else { ".rodata" };
-            writeln!(out, ".section {section}").unwrap();
-        }
-        let align = static_.attrs.align.unwrap_or(layout.align);
-        writeln!(out, ".balign {align}").unwrap();
-        if static_.attrs.export || static_.public {
-            writeln!(out, ".globl {}", static_.symbol).unwrap();
-        } else {
-            writeln!(out, ".local {}", static_.symbol).unwrap();
-        }
-        writeln!(out, ".type {}, @object", static_.symbol).unwrap();
-        writeln!(out, "{}:", static_.symbol).unwrap();
-        emit_const(hir, static_.ty, &static_.init, out)?;
-        writeln!(out, ".size {}, .-{}", static_.symbol, static_.symbol).unwrap();
-    }
-    Ok(())
-}
-
-fn emit_const(
-    hir: &HirProgram,
-    ty: TypeId,
-    value: &HirConstValue,
-    out: &mut String,
-) -> Result<(), Diagnostic> {
-    match (value, &hir.types.types[ty]) {
-        (HirConstValue::Function(id), Type::Function { abi, .. }) => {
-            if matches!(abi, Abi::SysV64 | Abi::Interrupt) {
-                return Err(codegen_error(
-                    "function-pointer constant uses an unsupported RISC-V ABI",
-                ));
-            }
-            let target = hir
-                .functions
-                .get(*id)
-                .ok_or_else(|| codegen_error("invalid function-pointer constant"))?;
-            writeln!(out, ".quad {}", target.symbol).unwrap();
-        }
-        (HirConstValue::Integer(value), Type::Int { .. } | Type::Usize | Type::Isize) => {
-            emit_integer(hir.types.layout(ty).size, *value, out)?;
-        }
-        (HirConstValue::Bool(value), Type::Bool) => {
-            emit_integer(hir.types.layout(ty).size, u64::from(*value), out)?;
-        }
-        (HirConstValue::Bytes(bytes), Type::Array { element, len })
-            if bytes.len() as u64 == *len
-                && matches!(
-                    hir.types.types[*element],
-                    Type::Int {
-                        signed: false,
-                        bits: 8
-                    }
-                ) =>
-        {
-            if bytes.is_empty() {
-                out.push_str(".zero 0\n");
-            } else {
-                out.push_str(".byte ");
-                for (index, byte) in bytes.iter().enumerate() {
-                    if index != 0 {
-                        out.push_str(", ");
-                    }
-                    write!(out, "{byte}").unwrap();
-                }
-                out.push('\n');
-            }
-        }
-        (HirConstValue::Array(values), Type::Array { element, len })
-            if values.len() as u64 == *len =>
-        {
-            for value in values {
-                emit_const(hir, *element, value, out)?;
-            }
-        }
-        (HirConstValue::Repeat(value, count), Type::Array { element, len }) if count == len => {
-            for _ in 0..*count {
-                emit_const(hir, *element, value, out)?;
-            }
-        }
-        (HirConstValue::Struct(id, values), Type::Struct(expected))
-            if id == expected && values.len() == hir.types.structs[*id].fields.len() =>
-        {
-            let def = &hir.types.structs[*id];
-            let mut cursor = 0u64;
-            for (field, value) in def.fields.iter().zip(values) {
-                if field.offset > cursor {
-                    writeln!(out, ".zero {}", field.offset - cursor).unwrap();
-                }
-                emit_const(hir, field.ty, value, out)?;
-                cursor = field.offset + hir.types.layout(field.ty).size;
-            }
-            if def.layout.size > cursor {
-                writeln!(out, ".zero {}", def.layout.size - cursor).unwrap();
-            }
-        }
-        (HirConstValue::Enum(id, variant, payload), Type::Enum(expected))
-            if id == expected
-                && hir.types.enums[*id]
-                    .variants
-                    .get(*variant)
-                    .is_some_and(|definition| definition.payload.len() == payload.len()) =>
-        {
-            let def = &hir.types.enums[*id];
-            emit_integer(def.tag_size, *variant as u64, out)?;
-            if def.payload_offset > def.tag_size {
-                writeln!(out, ".zero {}", def.payload_offset - def.tag_size).unwrap();
-            }
-            let variant_def = &def.variants[*variant];
-            let mut cursor = 0u64;
-            for (payload_ty, value) in variant_def.payload.iter().zip(payload) {
-                let layout = hir.types.layout(*payload_ty);
-                let next = align_up(cursor, layout.align);
-                if next > cursor {
-                    writeln!(out, ".zero {}", next - cursor).unwrap();
-                }
-                emit_const(hir, *payload_ty, value, out)?;
-                cursor = next + layout.size;
-            }
-            let used = def.payload_offset + cursor;
-            if def.layout.size > used {
-                writeln!(out, ".zero {}", def.layout.size - used).unwrap();
-            }
-        }
-        (HirConstValue::Zero, _) => {
-            writeln!(out, ".zero {}", hir.types.layout(ty).size).unwrap();
-        }
-        _ => return Err(codegen_error("constant/type mismatch during data emission")),
-    }
-    Ok(())
-}
-
-fn emit_integer(size: u64, value: u64, out: &mut String) -> Result<(), Diagnostic> {
-    match size {
-        1 => writeln!(out, ".byte {}", value as u8).unwrap(),
-        2 => writeln!(out, ".2byte {}", value as u16).unwrap(),
-        4 => writeln!(out, ".4byte {}", value as u32).unwrap(),
-        8 => writeln!(out, ".8byte {value}").unwrap(),
-        _ => return Err(codegen_error(format!("cannot emit {size}-byte scalar"))),
-    }
-    Ok(())
-}
-
-fn emit_array_helpers(shapes: &std::collections::BTreeSet<ArrayHelperShape>, out: &mut String) {
-    out.push_str(".section .text.ocore_fn.__array_bounds,\"ax\",@progbits\n.balign 16\n.type .L_ocore_array_bounds,@function\n.L_ocore_array_bounds:\n");
+fn emit_array_helpers(
+    shapes: &std::collections::BTreeSet<ArrayHelperShape>,
+    out: &mut Assembly<Riscv64>,
+) {
+    const HELPERS: &str = ".L_ocore_array_bounds";
+    const SIGNED: &str = ".L_ocore_array_bounds_signed";
+    const UNSIGNED: &str = ".L_ocore_array_bounds_unsigned";
+    const TRAP: &str = ".L_ocore_array_bounds_trap";
+    out.push(code_section(".text.ocore_fn.__array_bounds"));
+    out.push(Line::Align(16));
+    out.note(".type .L_ocore_array_bounds,@function");
+    out.label(HELPERS);
     for shape in shapes {
-        writeln!(out, "{}:", shape.label()).unwrap();
-        emit_u64("a2", shape.len, out);
-        emit_u64("a3", shape.size, out);
-        writeln!(
-            out,
-            "  jump .L_ocore_array_bounds_{}, t0",
-            if shape.signed { "signed" } else { "unsigned" }
-        )
-        .unwrap();
+        out.label(shape.label());
+        emit_u64(A2, shape.len, out);
+        emit_u64(A3, shape.size, out);
+        out.op(Jump, (if shape.signed { SIGNED } else { UNSIGNED }, T0));
     }
-    out.push_str(".L_ocore_array_bounds_signed:\n  bltz a1, .L_ocore_array_bounds_trap\n.L_ocore_array_bounds_unsigned:\n  bgeu a1, a2, .L_ocore_array_bounds_trap\n  mulhu t0, a1, a3\n  bnez t0, .L_ocore_array_bounds_trap\n  mul t0, a1, a3\n  add t1, a0, t0\n  bltu t1, a0, .L_ocore_array_bounds_trap\n  mv a0, t1\n  ret\n.L_ocore_array_bounds_trap:\n  unimp\n.size .L_ocore_array_bounds, .-.L_ocore_array_bounds\n");
+    out.label(SIGNED);
+    out.op(Bltz, (A1, TRAP));
+    out.label(UNSIGNED);
+    out.op(Bgeu, (A1, A2, TRAP));
+    out.op(Mulhu, [T0, A1, A3]);
+    out.op(Bnez, (T0, TRAP));
+    out.op(Mul, [T0, A1, A3]);
+    out.op(Add, [T1, A0, T0]);
+    out.op(Bltu, (T1, A0, TRAP));
+    out.op(Mv, [A0, T1]);
+    out.op(Ret, ());
+    out.label(TRAP);
+    out.op(Unimp, ());
+    end(HELPERS, out);
+}
+
+/// The bytes below the incoming stack pointer that hold `ra` and `s0` to
+/// `s11`, padded to 16.
+const SAVED: i32 = 112;
+
+/// The callee-saved registers `s0` to `s11`, and where a function keeps them.
+fn saved_registers() -> impl Iterator<Item = (usize, Mem)> {
+    (0..=11).map(|index| (index, Mem::at(SP).plus(SAVED - 16 - 8 * index as i32)))
 }
 
 struct FrameLayout {
@@ -301,59 +164,33 @@ impl<'a> FunctionCodegen<'a> {
         })
     }
 
-    fn emit(&self, out: &mut String, function_sections: bool) -> Result<(), Diagnostic> {
+    fn emit(&self, out: &mut Assembly<Riscv64>, function_sections: bool) -> Result<(), Diagnostic> {
         if self.source.attrs.interrupt || self.source.abi == Abi::Interrupt {
             return Err(codegen_error("RISC-V interrupt ABI requires an explicit trap-frame convention; use operand-free @naked assembly"));
         }
         self.require_native_abi(&self.source.abi)?;
-        let default_section =
-            function_sections.then(|| format!(".text.ocore_fn.{}", self.source.symbol));
-        let section = self
-            .source
-            .attrs
-            .link_section
-            .as_deref()
-            .or(default_section.as_deref())
-            .unwrap_or(".text");
-        writeln!(out, ".section {section},\"ax\",@progbits").unwrap();
-        writeln!(out, ".balign {}", self.source.attrs.align.unwrap_or(16)).unwrap();
-        writeln!(
-            out,
-            ".{} {}",
-            if self.source.attrs.export || self.source.public {
-                "globl"
-            } else {
-                "local"
-            },
-            self.source.symbol
-        )
-        .unwrap();
-        writeln!(
-            out,
-            ".type {}, @function\n{}:",
-            self.source.symbol, self.source.symbol
-        )
-        .unwrap();
+        begin_function(self.source, function_sections, out);
         if self.source.attrs.naked {
             self.emit_naked(out)?;
         } else {
-            out.push_str("  addi sp, sp, -112\n  sd ra, 104(sp)\n  sd s0, 96(sp)\n");
-            for index in 1..=11 {
-                writeln!(out, "  sd s{index}, {}(sp)", 96 - index * 8).unwrap();
+            out.op(Addi, (SP, SP, -SAVED));
+            out.op(Sd, (RA, Mem::at(SP).plus(SAVED - 8)));
+            for (index, slot) in saved_registers() {
+                out.op(Sd, (Reg::saved(index), slot));
             }
-            out.push_str("  addi s0, sp, 112\n");
+            out.op(Addi, (S0, SP, SAVED));
             if self.frame.align > 16 {
-                emit_u64("t6", self.frame.align.wrapping_neg(), out);
-                out.push_str("  and sp, sp, t6\n");
+                emit_u64(T6, self.frame.align.wrapping_neg(), out);
+                out.op(And, [SP, SP, T6]);
             }
-            out.push_str("  mv s1, sp\n");
+            out.op(Mv, [S1, SP]);
             self.reserve_stack(out);
             self.store_parameters(out)?;
             if self.mir.entry != 0 {
-                writeln!(out, "  jump {}_bb{}, t0", self.label_prefix, self.mir.entry).unwrap();
+                out.op(Jump, (self.block(self.mir.entry), T0));
             }
             for (block_id, block) in self.mir.blocks.iter().enumerate() {
-                writeln!(out, "{}_bb{}:", self.label_prefix, block_id).unwrap();
+                out.label(self.block(block_id));
                 for (instruction_index, instruction) in block.instructions.iter().enumerate() {
                     if !matches!(instruction, Instruction::Phi { .. }) {
                         self.emit_instruction(block_id, instruction_index, instruction, out)?;
@@ -362,13 +199,12 @@ impl<'a> FunctionCodegen<'a> {
                 self.emit_terminator(block_id, &block.terminator, out)?;
             }
         }
-        writeln!(
-            out,
-            ".size {}, .-{}",
-            self.source.symbol, self.source.symbol
-        )
-        .unwrap();
+        end(&self.source.symbol, out);
         Ok(())
+    }
+
+    fn block(&self, id: BlockId) -> String {
+        format!("{}_bb{id}", self.label_prefix)
     }
 
     fn require_native_abi(&self, abi: &Abi) -> Result<(), Diagnostic> {
@@ -383,7 +219,7 @@ impl<'a> FunctionCodegen<'a> {
         Ok(())
     }
 
-    fn emit_naked(&self, out: &mut String) -> Result<(), Diagnostic> {
+    fn emit_naked(&self, out: &mut Assembly<Riscv64>) -> Result<(), Diagnostic> {
         for block in &self.mir.blocks {
             for instruction in &block.instructions {
                 match instruction {
@@ -404,22 +240,22 @@ impl<'a> FunctionCodegen<'a> {
         Ok(())
     }
 
-    fn reserve_stack(&self, out: &mut String) {
+    fn reserve_stack(&self, out: &mut Assembly<Riscv64>) {
         emit_stack_adjust(self.frame.size, false, out);
     }
 
-    fn store_parameters(&self, out: &mut String) -> Result<(), Diagnostic> {
+    fn store_parameters(&self, out: &mut Assembly<Riscv64>) -> Result<(), Diagnostic> {
         for (index, local) in self.source.params.iter().enumerate() {
             let ty = self.source.locals[*local].ty;
             self.require_call_scalar_type(ty, self.source.abi, "function parameter")?;
             let register = if index < 8 {
-                format!("a{index}")
+                Reg::argument(index)
             } else {
-                emit_base_offset("t5", "s0", (index - 8) as u64 * 8, out);
-                out.push_str("  ld t0, 0(t5)\n");
-                "t0".into()
+                emit_base_offset(T5, S0, (index - 8) as u64 * 8, out);
+                out.op(Ld, (T0, Mem::at(T5).plus(0)));
+                T0
             };
-            self.store_reg_to_frame(&register, self.frame.locals[*local], ty, out)?;
+            self.store_reg_to_frame(register, self.frame.locals[*local], ty, out)?;
         }
         Ok(())
     }
@@ -427,8 +263,8 @@ impl<'a> FunctionCodegen<'a> {
     fn load_array_base(
         &self,
         base: ValueId,
-        register: &str,
-        out: &mut String,
+        register: Reg,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         if let Some(place) = &self.arrays.base_places[base] {
             self.place_address(place, register, out)
@@ -441,8 +277,8 @@ impl<'a> FunctionCodegen<'a> {
     fn store_array_result(
         &self,
         dst: ValueId,
-        address: &str,
-        out: &mut String,
+        address: Reg,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         if let Some((loaded, place)) = &self.arrays.adjacent_loads[dst] {
             validate_value_place(self.hir, self.mir, place).map_err(codegen_error)?;
@@ -452,8 +288,8 @@ impl<'a> FunctionCodegen<'a> {
                 "fused array load result",
             )?;
             self.require_value_scalar_type(place.ty, "fused array load")?;
-            self.load_place_memory("t0", address, place, out)?;
-            self.store_value(*loaded, "t0", out);
+            self.load_place_memory(T0, address, place, out)?;
+            self.store_value(*loaded, T0, out);
         } else {
             self.store_value(dst, address, out);
         }
@@ -465,7 +301,7 @@ impl<'a> FunctionCodegen<'a> {
         block_id: BlockId,
         instruction_index: usize,
         instruction: &Instruction,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         match instruction {
             Instruction::Const { dst, value } => {
@@ -483,14 +319,14 @@ impl<'a> FunctionCodegen<'a> {
                 if self.arrays.omit_constants[*dst] {
                     return Ok(());
                 }
-                emit_u64("t0", *value, out);
-                self.normalize_scalar("t0", self.mir.values[*dst], out)?;
-                self.store_value(*dst, "t0", out);
+                emit_u64(T0, *value, out);
+                self.normalize_scalar(T0, self.mir.values[*dst], out)?;
+                self.store_value(*dst, T0, out);
             }
             Instruction::FunctionAddress { dst, function } => {
                 self.validate_function_address(*dst, *function)?;
-                emit_symbol_address("t0", &self.hir.functions[*function].symbol, out);
-                self.store_value(*dst, "t0", out);
+                emit_symbol_address(T0, &self.hir.functions[*function].symbol, out);
+                self.store_value(*dst, T0, out);
             }
             Instruction::CheckedArrayElementAddress {
                 dst,
@@ -507,7 +343,8 @@ impl<'a> FunctionCodegen<'a> {
                     *array,
                 )
                 .map_err(codegen_error)?;
-                let label = format!("{}_array_{}", self.label_prefix, out.len());
+                let label = out.unique(format_args!("{}_array", self.label_prefix));
+                let (trap, done) = (format!("{label}_trap"), format!("{label}_done"));
                 let plan = array_index_plan(
                     &self.hir.types.types[self.mir.values[*index]],
                     local_constant_before(
@@ -521,22 +358,26 @@ impl<'a> FunctionCodegen<'a> {
                 );
                 match plan {
                     ArrayIndexPlan::Trap => {
-                        out.push_str("  unimp\n");
+                        out.op(Unimp, ());
                         return Ok(());
                     }
                     ArrayIndexPlan::Offset(offset) => {
-                        self.load_array_base(*base, "a0", out)?;
+                        self.load_array_base(*base, A0, out)?;
                         if offset != 0 {
-                            emit_u64("t0", offset, out);
-                            writeln!(out, "  add t1, a0, t0\n  bgeu t1, a0, {label}_done\n  unimp\n{label}_done:\n  mv a0, t1").unwrap();
+                            emit_u64(T0, offset, out);
+                            out.op(Add, [T1, A0, T0]);
+                            out.op(Bgeu, (T1, A0, &done));
+                            out.op(Unimp, ());
+                            out.label(done);
+                            out.op(Mv, [A0, T1]);
                         }
-                        self.store_array_result(*dst, "a0", out)?;
+                        self.store_array_result(*dst, A0, out)?;
                         return Ok(());
                     }
                     ArrayIndexPlan::Dynamic => {}
                 }
-                self.load_array_base(*base, "a0", out)?;
-                self.load_value(*index, "a1", out);
+                self.load_array_base(*base, A0, out)?;
+                self.load_value(*index, A1, out);
                 let shape = ArrayHelperShape {
                     signed: is_signed(&self.hir.types.types[self.mir.values[*index]]),
                     len,
@@ -544,16 +385,26 @@ impl<'a> FunctionCodegen<'a> {
                 };
                 if self.source.attrs.link_section.is_some() {
                     // Keep inserted checks in the source's executable domain.
-                    emit_u64("a2", shape.len, out);
-                    emit_u64("a3", shape.size, out);
+                    emit_u64(A2, shape.len, out);
+                    emit_u64(A3, shape.size, out);
                     if shape.signed {
-                        writeln!(out, "  bltz a1, {label}_trap").unwrap();
+                        out.op(Bltz, (A1, &trap));
                     }
-                    writeln!(out, "  bgeu a1, a2, {label}_trap\n  mulhu t0, a1, a3\n  bnez t0, {label}_trap\n  mul t0, a1, a3\n  add t1, a0, t0\n  bltu t1, a0, {label}_trap\n  mv a0, t1\n  j {label}_done\n{label}_trap:\n  unimp\n{label}_done:").unwrap();
+                    out.op(Bgeu, (A1, A2, &trap));
+                    out.op(Mulhu, [T0, A1, A3]);
+                    out.op(Bnez, (T0, &trap));
+                    out.op(Mul, [T0, A1, A3]);
+                    out.op(Add, [T1, A0, T0]);
+                    out.op(Bltu, (T1, A0, &trap));
+                    out.op(Mv, [A0, T1]);
+                    out.op(J, [&done]);
+                    out.label(trap);
+                    out.op(Unimp, ());
+                    out.label(done);
                 } else {
-                    writeln!(out, "  call {}", shape.label()).unwrap();
+                    out.op(Call, [shape.label()]);
                 }
-                self.store_array_result(*dst, "a0", out)?;
+                self.store_array_result(*dst, A0, out)?;
             }
             Instruction::AddressOf { dst, place } => {
                 let Type::Pointer { pointee, .. } = self.hir.types.types[self.mir.values[*dst]]
@@ -567,8 +418,8 @@ impl<'a> FunctionCodegen<'a> {
                     validate_value_place(self.hir, self.mir, place).map_err(codegen_error)?;
                     return Ok(());
                 }
-                self.place_address(place, "t1", out)?;
-                self.store_value(*dst, "t1", out);
+                self.place_address(place, T1, out)?;
+                self.store_value(*dst, T1, out);
             }
             Instruction::Load {
                 dst,
@@ -581,14 +432,14 @@ impl<'a> FunctionCodegen<'a> {
                     validate_value_place(self.hir, self.mir, place).map_err(codegen_error)?;
                     return Ok(());
                 }
-                self.place_address(place, "t1", out)?;
+                self.place_address(place, T1, out)?;
                 if *volatile {
-                    self.guard_volatile_alignment("t1", place, out);
-                    self.load_memory("t0", "t1", place.ty, out)?;
+                    self.guard_volatile_alignment(T1, place, out);
+                    self.load_memory(T0, T1, place.ty, out)?;
                 } else {
-                    self.load_place_memory("t0", "t1", place, out)?;
+                    self.load_place_memory(T0, T1, place, out)?;
                 }
-                self.store_value(*dst, "t0", out);
+                self.store_value(*dst, T0, out);
             }
             Instruction::Store {
                 place,
@@ -597,13 +448,13 @@ impl<'a> FunctionCodegen<'a> {
             } => {
                 self.require_same_type(self.mir.values[*value], place.ty, "store value")?;
                 self.require_value_scalar_type(place.ty, "store")?;
-                self.load_value(*value, "t0", out);
-                self.place_address(place, "t1", out)?;
+                self.load_value(*value, T0, out);
+                self.place_address(place, T1, out)?;
                 if *volatile {
-                    self.guard_volatile_alignment("t1", place, out);
-                    self.store_memory("t0", "t1", place.ty, out)?;
+                    self.guard_volatile_alignment(T1, place, out);
+                    self.store_memory(T0, T1, place.ty, out)?;
                 } else {
-                    self.store_place_memory("t0", "t1", place, out)?;
+                    self.store_place_memory(T0, T1, place, out)?;
                 }
             }
             Instruction::Copy {
@@ -621,33 +472,49 @@ impl<'a> FunctionCodegen<'a> {
                         "{}_bb{}_copy{}",
                         self.label_prefix, block_id, instruction_index
                     );
-                    self.place_address(destination, "t1", out)?;
-                    self.place_address(source, "t2", out)?;
-                    emit_u64("t3", *size, out);
-                    writeln!(out, "  bltu t1, t2, {label}_forward\n  add t4, t2, t3\n  bgeu t1, t4, {label}_forward\n  add t1, t1, t3\n  add t2, t2, t3\n{label}_backward:").unwrap();
-                    out.push_str("  addi t1, t1, -1\n  addi t2, t2, -1\n  lbu t0, 0(t2)\n  sb t0, 0(t1)\n  addi t3, t3, -1\n");
-                    writeln!(
-                        out,
-                        "  bnez t3, {label}_backward\n  j {label}_done\n{label}_forward:"
-                    )
-                    .unwrap();
-                    out.push_str("  lbu t0, 0(t2)\n  sb t0, 0(t1)\n  addi t1, t1, 1\n  addi t2, t2, 1\n  addi t3, t3, -1\n");
-                    writeln!(out, "  bnez t3, {label}_forward\n{label}_done:").unwrap();
+                    self.place_address(destination, T1, out)?;
+                    self.place_address(source, T2, out)?;
+                    emit_u64(T3, *size, out);
+                    let forward = format!("{label}_forward");
+                    let backward = format!("{label}_backward");
+                    let done = format!("{label}_done");
+                    let (to, from, left) = (T1, T2, T3);
+                    out.op(Bltu, (to, from, &forward));
+                    out.op(Add, [T4, from, left]);
+                    out.op(Bgeu, (to, T4, &forward));
+                    out.op(Add, [to, to, left]);
+                    out.op(Add, [from, from, left]);
+                    out.label(&backward);
+                    out.op(Addi, (to, to, -1));
+                    out.op(Addi, (from, from, -1));
+                    out.op(Lbu, (T0, Mem::at(from).plus(0)));
+                    out.op(Sb, (T0, Mem::at(to).plus(0)));
+                    out.op(Addi, (left, left, -1));
+                    out.op(Bnez, (left, backward));
+                    out.op(J, [&done]);
+                    out.label(&forward);
+                    out.op(Lbu, (T0, Mem::at(from).plus(0)));
+                    out.op(Sb, (T0, Mem::at(to).plus(0)));
+                    out.op(Addi, (to, to, 1));
+                    out.op(Addi, (from, from, 1));
+                    out.op(Addi, (left, left, -1));
+                    out.op(Bnez, (left, forward));
+                    out.label(done);
                 }
             }
             Instruction::Unary { dst, op, operand } => {
                 self.validate_unary(*dst, *op, *operand)?;
-                self.load_value(*operand, "t0", out);
+                self.load_value(*operand, T0, out);
                 match op {
-                    UnaryOp::Neg => out.push_str("  neg t0, t0\n"),
-                    UnaryOp::Not => out.push_str("  xori t0, t0, 1\n"),
-                    UnaryOp::BitNot => out.push_str("  not t0, t0\n"),
+                    UnaryOp::Neg => out.op(Neg, [T0, T0]),
+                    UnaryOp::Not => out.op(Xori, (T0, T0, 1)),
+                    UnaryOp::BitNot => out.op(Not, [T0, T0]),
                     UnaryOp::Deref | UnaryOp::AddressOf { .. } => {
                         return Err(codegen_error("place unary operation escaped MIR lowering"));
                     }
                 }
-                self.normalize_scalar("t0", self.mir.values[*dst], out)?;
-                self.store_value(*dst, "t0", out);
+                self.normalize_scalar(T0, self.mir.values[*dst], out)?;
+                self.store_value(*dst, T0, out);
             }
             Instruction::Binary { dst, op, lhs, rhs } => {
                 self.emit_binary(*dst, *op, *lhs, *rhs, out)?;
@@ -675,9 +542,9 @@ impl<'a> FunctionCodegen<'a> {
                     unwrap,
                 )
                 .map_err(codegen_error)?;
-                self.load_value(*value, "t0", out);
-                self.normalize_scalar("t0", *repr, out)?;
-                self.store_value(*dst, "t0", out);
+                self.load_value(*value, T0, out);
+                self.normalize_scalar(T0, *repr, out)?;
+                self.store_value(*dst, T0, out);
             }
             Instruction::Cast {
                 dst,
@@ -695,10 +562,10 @@ impl<'a> FunctionCodegen<'a> {
                         "floating-point cast escaped O-core type checking",
                     ));
                 }
-                self.load_value(*value, "t0", out);
-                self.normalize_scalar("t0", *from, out)?;
-                self.normalize_scalar("t0", *to, out)?;
-                self.store_value(*dst, "t0", out);
+                self.load_value(*value, T0, out);
+                self.normalize_scalar(T0, *from, out)?;
+                self.normalize_scalar(T0, *to, out)?;
+                self.store_value(*dst, T0, out);
             }
             Instruction::Call {
                 dst,
@@ -855,77 +722,65 @@ impl<'a> FunctionCodegen<'a> {
         op: BinaryOp,
         lhs: ValueId,
         rhs: ValueId,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         self.validate_binary(dst, op, lhs, rhs)?;
-        self.load_value(lhs, "t0", out);
-        self.load_value(rhs, "t1", out);
+        self.load_value(lhs, T0, out);
+        self.load_value(rhs, T1, out);
         let signed = is_signed(&self.hir.types.types[self.mir.values[lhs]]);
         match op {
             BinaryOp::Add | BinaryOp::Sub => {
                 if let Type::Pointer { pointee, .. } = self.hir.types.types[self.mir.values[lhs]] {
                     let scale = self.hir.types.layout(pointee).size;
                     if scale != 1 {
-                        emit_u64("t2", scale, out);
-                        out.push_str("  mul t1, t1, t2\n");
+                        emit_u64(T2, scale, out);
+                        out.op(Mul, [T1, T1, T2]);
                     }
                 }
-                writeln!(
-                    out,
-                    "  {} t0, t0, t1",
-                    if op == BinaryOp::Add { "add" } else { "sub" }
-                )
-                .unwrap();
+                out.op(if op == BinaryOp::Add { Add } else { Sub }, [T0, T0, T1]);
             }
-            BinaryOp::Mul => out.push_str("  mul t0, t0, t1\n"),
+            BinaryOp::Mul => out.op(Mul, [T0, T0, T1]),
             BinaryOp::Div | BinaryOp::Rem => {
                 // RV64 DIV/REM have defined nontrapping error values; retain
                 // O-core's existing arithmetic trap boundary explicitly.
-                out.push_str("  bnez t1, 1f\n  unimp\n1:\n");
+                out.op(Bnez, (T1, "1f"));
+                out.op(Unimp, ());
+                out.label("1");
                 if signed && self.hir.types.layout(self.mir.values[lhs]).size == 8 {
-                    emit_u64("t2", 0x8000_0000_0000_0000, out);
-                    out.push_str("  bne t0, t2, 2f\n  li t2, -1\n  bne t1, t2, 2f\n  unimp\n2:\n");
+                    emit_u64(T2, 0x8000_0000_0000_0000, out);
+                    out.op(Bne, (T0, T2, "2f"));
+                    out.op(Li, (T2, -1));
+                    out.op(Bne, (T1, T2, "2f"));
+                    out.op(Unimp, ());
+                    out.label("2");
                 }
-                let instruction = match (op, signed) {
-                    (BinaryOp::Div, true) => "div",
-                    (BinaryOp::Div, false) => "divu",
-                    (BinaryOp::Rem, true) => "rem",
-                    (BinaryOp::Rem, false) => "remu",
+                let operation = match (op, signed) {
+                    (BinaryOp::Div, true) => Div,
+                    (BinaryOp::Div, false) => Divu,
+                    (BinaryOp::Rem, true) => Rem,
+                    (BinaryOp::Rem, false) => Remu,
                     _ => unreachable!(),
                 };
-                writeln!(out, "  {instruction} t0, t0, t1").unwrap();
+                out.op(operation, [T0, T0, T1]);
             }
-            BinaryOp::BitAnd => out.push_str("  and t0, t0, t1\n"),
-            BinaryOp::BitOr => out.push_str("  or t0, t0, t1\n"),
-            BinaryOp::BitXor => out.push_str("  xor t0, t0, t1\n"),
-            BinaryOp::ShiftLeft => out.push_str("  sll t0, t0, t1\n"),
-            BinaryOp::ShiftRight => out.push_str(if signed {
-                "  sra t0, t0, t1\n"
-            } else {
-                "  srl t0, t0, t1\n"
-            }),
+            BinaryOp::BitAnd => out.op(And, [T0, T0, T1]),
+            BinaryOp::BitOr => out.op(Or, [T0, T0, T1]),
+            BinaryOp::BitXor => out.op(Xor, [T0, T0, T1]),
+            BinaryOp::ShiftLeft => out.op(Sll, [T0, T0, T1]),
+            BinaryOp::ShiftRight => out.op(if signed { Sra } else { Srl }, [T0, T0, T1]),
             BinaryOp::Eq | BinaryOp::NotEq => {
-                out.push_str("  xor t0, t0, t1\n");
-                out.push_str(if op == BinaryOp::Eq {
-                    "  seqz t0, t0\n"
-                } else {
-                    "  snez t0, t0\n"
-                });
+                out.op(Xor, [T0, T0, T1]);
+                out.op(if op == BinaryOp::Eq { Seqz } else { Snez }, [T0, T0]);
             }
             BinaryOp::Less | BinaryOp::Greater | BinaryOp::LessEq | BinaryOp::GreaterEq => {
                 let (left, right) = if matches!(op, BinaryOp::Greater | BinaryOp::LessEq) {
-                    ("t1", "t0")
+                    (T1, T0)
                 } else {
-                    ("t0", "t1")
+                    (T0, T1)
                 };
-                writeln!(
-                    out,
-                    "  {} t0, {left}, {right}",
-                    if signed { "slt" } else { "sltu" }
-                )
-                .unwrap();
+                out.op(if signed { Slt } else { Sltu }, [T0, left, right]);
                 if matches!(op, BinaryOp::LessEq | BinaryOp::GreaterEq) {
-                    out.push_str("  xori t0, t0, 1\n");
+                    out.op(Xori, (T0, T0, 1));
                 }
             }
             BinaryOp::LogicalAnd | BinaryOp::LogicalOr => {
@@ -934,8 +789,8 @@ impl<'a> FunctionCodegen<'a> {
                 ))
             }
         }
-        self.normalize_scalar("t0", self.mir.values[dst], out)?;
-        self.store_value(dst, "t0", out);
+        self.normalize_scalar(T0, self.mir.values[dst], out)?;
+        self.store_value(dst, T0, out);
         Ok(())
     }
 
@@ -983,19 +838,23 @@ impl<'a> FunctionCodegen<'a> {
         self.require_optional_result(dst, expected, "call result")
     }
 
-    fn setup_call_args(&self, args: &[ValueId], out: &mut String) -> Result<u64, Diagnostic> {
+    fn setup_call_args(
+        &self,
+        args: &[ValueId],
+        out: &mut Assembly<Riscv64>,
+    ) -> Result<u64, Diagnostic> {
         let stack_size = align_up(args.len().saturating_sub(8) as u64 * 8, 16);
         emit_stack_adjust(stack_size, false, out);
         for (index, value) in args.iter().enumerate().skip(8) {
-            self.load_value(*value, "t0", out);
-            self.normalize_abi("t0", self.mir.values[*value], out)?;
-            emit_base_offset("t5", "sp", (index - 8) as u64 * 8, out);
-            out.push_str("  sd t0, 0(t5)\n");
+            self.load_value(*value, T0, out);
+            self.normalize_abi(T0, self.mir.values[*value], out)?;
+            emit_base_offset(T5, SP, (index - 8) as u64 * 8, out);
+            out.op(Sd, (T0, Mem::at(T5).plus(0)));
         }
         for (index, value) in args.iter().take(8).enumerate() {
-            let register = format!("a{index}");
-            self.load_value(*value, &register, out);
-            self.normalize_abi(&register, self.mir.values[*value], out)?;
+            let register = Reg::argument(index);
+            self.load_value(*value, register, out);
+            self.normalize_abi(register, self.mir.values[*value], out)?;
         }
         Ok(stack_size)
     }
@@ -1004,7 +863,7 @@ impl<'a> FunctionCodegen<'a> {
         &self,
         dst: Option<ValueId>,
         stack_size: u64,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         emit_stack_adjust(stack_size, true, out);
         if let Some(dst) = dst {
@@ -1012,10 +871,10 @@ impl<'a> FunctionCodegen<'a> {
                 // Consume the boolean's byte-width representation before
                 // canonicalizing. This also tolerates unspecified upper return
                 // bits from low-level foreign entry points across supported ISAs.
-                out.push_str("  andi a0, a0, 255\n");
+                out.op(Andi, (A0, A0, 255));
             }
-            self.normalize_scalar("a0", self.mir.values[dst], out)?;
-            self.store_value(dst, "a0", out);
+            self.normalize_scalar(A0, self.mir.values[dst], out)?;
+            self.store_value(dst, A0, out);
         }
         Ok(())
     }
@@ -1025,7 +884,7 @@ impl<'a> FunctionCodegen<'a> {
         dst: Option<ValueId>,
         callee: ValueId,
         args: &[ValueId],
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         let Type::Function {
             params,
@@ -1038,8 +897,8 @@ impl<'a> FunctionCodegen<'a> {
         self.require_native_abi(abi)?;
         self.validate_call_signature(dst, params, *result, args, *abi)?;
         let stack_size = self.setup_call_args(args, out)?;
-        self.load_value(callee, "t0", out);
-        out.push_str("  jalr ra, 0(t0)\n");
+        self.load_value(callee, T0, out);
+        out.op(Jalr, (RA, Mem::at(T0).plus(0)));
         self.finish_call(dst, stack_size, out)
     }
 
@@ -1048,11 +907,11 @@ impl<'a> FunctionCodegen<'a> {
         dst: Option<ValueId>,
         function: FunctionId,
         args: &[ValueId],
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         self.validate_call(dst, function, args)?;
         let stack_size = self.setup_call_args(args, out)?;
-        writeln!(out, "  call {}", self.hir.functions[function].symbol).unwrap();
+        out.op(Call, [&self.hir.functions[function].symbol]);
         self.finish_call(dst, stack_size, out)
     }
 
@@ -1178,26 +1037,26 @@ impl<'a> FunctionCodegen<'a> {
         dst: Option<ValueId>,
         intrinsic: Intrinsic,
         args: &[ValueId],
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         self.validate_intrinsic(dst, intrinsic, args)?;
         match intrinsic {
-            Intrinsic::EnableInterrupts => out.push_str("  csrsi sstatus, 2\n"),
-            Intrinsic::DisableInterrupts => out.push_str("  csrci sstatus, 2\n"),
-            Intrinsic::Halt => out.push_str("  wfi\n"),
+            Intrinsic::EnableInterrupts => out.op(Csrsi, ("sstatus", 2)),
+            Intrinsic::DisableInterrupts => out.op(Csrci, ("sstatus", 2)),
+            Intrinsic::Halt => out.op(Wfi, ()),
             Intrinsic::InvalidatePage => {
-                self.load_value(args[0], "t0", out);
-                out.push_str("  sfence.vma t0, zero\n");
+                self.load_value(args[0], T0, out);
+                out.op(SfenceVma, [T0, ZERO]);
             }
             Intrinsic::Syscall(count) => {
-                self.load_value(args[0], "a7", out);
+                self.load_value(args[0], A7, out);
                 for (index, value) in args[1..].iter().take(count as usize).enumerate() {
-                    self.load_value(*value, &format!("a{index}"), out);
+                    self.load_value(*value, Reg::argument(index), out);
                 }
-                out.push_str("  ecall\n");
+                out.op(Ecall, ());
                 if let Some(dst) = dst {
-                    self.normalize_scalar("a0", self.mir.values[dst], out)?;
-                    self.store_value(dst, "a0", out);
+                    self.normalize_scalar(A0, self.mir.values[dst], out)?;
+                    self.store_value(dst, A0, out);
                 }
             }
             Intrinsic::AtomicLoad
@@ -1215,81 +1074,83 @@ impl<'a> FunctionCodegen<'a> {
         dst: Option<ValueId>,
         intrinsic: Intrinsic,
         args: &[ValueId],
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         let Type::Pointer { pointee, .. } = self.hir.types.types[self.mir.values[args[0]]] else {
             unreachable!()
         };
         let size = self.hir.types.layout(pointee).size;
-        self.load_value(args[0], "t1", out);
+        self.load_value(args[0], T1, out);
         if size > 1 {
-            writeln!(
-                out,
-                "  andi t0, t1, {}\n  beqz t0, 1f\n  unimp\n1:",
-                size - 1
-            )
-            .unwrap();
+            emit_alignment_check(T1, T0, size, out);
         }
-        out.push_str("  fence rw, rw\n");
+        out.op(Fence, ["rw", "rw"]);
         if intrinsic == Intrinsic::AtomicLoad {
-            self.load_memory("t0", "t1", pointee, out)?;
+            self.load_memory(T0, T1, pointee, out)?;
         } else if intrinsic == Intrinsic::AtomicStore {
-            self.load_value(args[1], "t0", out);
-            self.store_memory("t0", "t1", pointee, out)?;
+            self.load_value(args[1], T0, out);
+            self.store_memory(T0, T1, pointee, out)?;
         } else {
-            self.load_value(args[1], "t2", out);
-            normalize_bits("t2", size, out);
+            self.load_value(args[1], T2, out);
+            normalize_bits(T2, size, out);
             if intrinsic == Intrinsic::AtomicCompareExchange {
-                self.load_value(args[2], "t3", out);
-                normalize_bits("t3", size, out);
+                self.load_value(args[2], T3, out);
+                normalize_bits(T3, size, out);
             }
+            let width = if size == 8 { Width::D } else { Width::W };
             if size >= 4 && intrinsic != Intrinsic::AtomicCompareExchange {
-                writeln!(
-                    out,
-                    "  {}.{}.aqrl t0, t2, (t1)",
-                    if intrinsic == Intrinsic::AtomicExchange {
-                        "amoswap"
-                    } else {
-                        "amoadd"
-                    },
-                    if size == 4 { "w" } else { "d" }
-                )
-                .unwrap();
+                let operation = if intrinsic == Intrinsic::AtomicExchange {
+                    Amoswap(width, Ordering::Both)
+                } else {
+                    Amoadd(width, Ordering::Both)
+                };
+                out.op(operation, (T0, T2, Mem::at(T1)));
             } else if size >= 4 {
-                let width = if size == 4 { "w" } else { "d" };
-                writeln!(out, "1:\n  lr.{width}.aq t0, (t1)").unwrap();
-                normalize_bits("t0", size, out);
-                writeln!(
-                    out,
-                    "  bne t0, t2, 2f\n  sc.{width}.rl t4, t3, (t1)\n  bnez t4, 1b\n2:"
-                )
-                .unwrap();
+                out.label("1");
+                out.op(Lr(width, Ordering::Acquire), (T0, Mem::at(T1)));
+                normalize_bits(T0, size, out);
+                out.op(Bne, (T0, T2, "2f"));
+                out.op(Sc(width, Ordering::Release), (T4, T3, Mem::at(T1)));
+                out.op(Bnez, (T4, "1b"));
+                out.label("2");
             } else {
                 // A-extension only has word/doubleword RMWs. Update the selected
                 // byte/halfword within a naturally aligned containing word;
                 // failed reservations retry against a fresh neighbor snapshot.
-                out.push_str("  andi t4, t1, 3\n  slli t4, t4, 3\n  andi t1, t1, -4\n");
-                emit_u64("t5", (1u64 << (size * 8)) - 1, out);
-                out.push_str("  sll t5, t5, t4\n1:\n  lr.w.aq t6, (t1)\n  srl t0, t6, t4\n");
-                normalize_bits("t0", size, out);
+                out.op(Andi, (T4, T1, 3));
+                out.op(Slli, (T4, T4, 3));
+                out.op(Andi, (T1, T1, -4));
+                emit_u64(T5, (1u64 << (size * 8)) - 1, out);
+                out.op(Sll, [T5, T5, T4]);
+                out.label("1");
+                out.op(Lr(width, Ordering::Acquire), (T6, Mem::at(T1)));
+                out.op(Srl, [T0, T6, T4]);
+                normalize_bits(T0, size, out);
                 match intrinsic {
                     Intrinsic::AtomicCompareExchange => {
-                        out.push_str("  bne t0, t2, 2f\n  mv a0, t3\n")
+                        out.op(Bne, (T0, T2, "2f"));
+                        out.op(Mv, [A0, T3]);
                     }
                     Intrinsic::AtomicFetchAdd => {
-                        out.push_str("  add a0, t0, t2\n");
-                        normalize_bits("a0", size, out);
+                        out.op(Add, [A0, T0, T2]);
+                        normalize_bits(A0, size, out);
                     }
-                    Intrinsic::AtomicExchange => out.push_str("  mv a0, t2\n"),
+                    Intrinsic::AtomicExchange => out.op(Mv, [A0, T2]),
                     _ => unreachable!(),
                 }
-                out.push_str("  sll a0, a0, t4\n  not a1, t5\n  and a1, t6, a1\n  or a1, a1, a0\n  sc.w.rl a2, a1, (t1)\n  bnez a2, 1b\n2:\n");
+                out.op(Sll, [A0, A0, T4]);
+                out.op(Not, [A1, T5]);
+                out.op(And, [A1, T6, A1]);
+                out.op(Or, [A1, A1, A0]);
+                out.op(Sc(width, Ordering::Release), (A2, A1, Mem::at(T1)));
+                out.op(Bnez, (A2, "1b"));
+                out.label("2");
             }
         }
-        out.push_str("  fence rw, rw\n");
+        out.op(Fence, ["rw", "rw"]);
         if let Some(dst) = dst {
-            self.normalize_scalar("t0", pointee, out)?;
-            self.store_value(dst, "t0", out);
+            self.normalize_scalar(T0, pointee, out)?;
+            self.store_value(dst, T0, out);
         }
         Ok(())
     }
@@ -1298,11 +1159,11 @@ impl<'a> FunctionCodegen<'a> {
         &self,
         block_id: BlockId,
         terminator: &Terminator,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         match terminator {
             Terminator::Pending => return Err(codegen_error("MIR block has no terminator")),
-            Terminator::Unreachable => out.push_str("  unimp\n"),
+            Terminator::Unreachable => out.op(Unimp, ()),
             Terminator::Return(value) => {
                 let no_result = matches!(
                     self.hir.types.types[self.source.result],
@@ -1325,8 +1186,8 @@ impl<'a> FunctionCodegen<'a> {
                                 "floating-point returns are not implemented by the RISC-V RV64 backend",
                             ));
                         }
-                        self.load_value(*value, "a0", out);
-                        self.normalize_abi("a0", self.source.result, out)?;
+                        self.load_value(*value, A0, out);
+                        self.normalize_abi(A0, self.source.result, out)?;
                     }
                     (None, true) => {}
                     _ => return Err(codegen_error("return value shape mismatch")),
@@ -1336,7 +1197,7 @@ impl<'a> FunctionCodegen<'a> {
             Terminator::Jump(target) => {
                 self.emit_phi_moves(block_id, *target, out)?;
                 if *target != block_id + 1 {
-                    writeln!(out, "  jump {}_bb{target}, t0", self.label_prefix).unwrap();
+                    out.op(Jump, (self.block(*target), T0));
                 }
             }
             Terminator::Branch {
@@ -1346,8 +1207,8 @@ impl<'a> FunctionCodegen<'a> {
             } => {
                 let bool_ty = self.hir.types.primitive("bool").unwrap();
                 self.require_same_type(self.mir.values[*condition], bool_ty, "branch condition")?;
-                let then_edge = format!("{}_bb{}_then_edge", self.label_prefix, block_id);
-                self.load_value(*condition, "t0", out);
+                let then_edge = format!("{}_then_edge", self.block(block_id));
+                self.load_value(*condition, T0, out);
                 // A block transfer can span more than JAL's 1 MiB. Keep the
                 // conditional branch local even when the other edge has an
                 // arbitrarily large set of phi moves.
@@ -1356,16 +1217,18 @@ impl<'a> FunctionCodegen<'a> {
                     .iter()
                     .any(|instruction| matches!(instruction, Instruction::Phi { .. }))
                 {
-                    writeln!(out, "  beqz t0, 1f\n  jump {then_edge}, t0\n1:").unwrap();
+                    out.op(Beqz, (T0, "1f"));
+                    out.op(Jump, (&then_edge, T0));
+                    out.label("1");
                     self.emit_phi_moves(block_id, *else_block, out)?;
                 } else {
-                    writeln!(out, "  bnez t0, {then_edge}").unwrap();
+                    out.op(Bnez, (T0, &then_edge));
                 }
-                writeln!(out, "  jump {}_bb{else_block}, t0", self.label_prefix).unwrap();
-                writeln!(out, "{then_edge}:").unwrap();
+                out.op(Jump, (self.block(*else_block), T0));
+                out.label(then_edge);
                 self.emit_phi_moves(block_id, *then_block, out)?;
                 if *then_block != block_id + 1 {
-                    writeln!(out, "  jump {}_bb{then_block}, t0", self.label_prefix).unwrap();
+                    out.op(Jump, (self.block(*then_block), T0));
                 }
             }
         }
@@ -1376,7 +1239,7 @@ impl<'a> FunctionCodegen<'a> {
         &self,
         from: BlockId,
         to: BlockId,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         let mut moves = Vec::new();
         for instruction in &self.mir.blocks[to].instructions {
@@ -1397,34 +1260,36 @@ impl<'a> FunctionCodegen<'a> {
         let size = align_up(moves.len() as u64 * 8, 16);
         emit_stack_adjust(size, false, out);
         for (index, (_, value)) in moves.iter().enumerate() {
-            self.load_value(*value, "t0", out);
-            emit_base_offset("t5", "sp", index as u64 * 8, out);
-            out.push_str("  sd t0, 0(t5)\n");
+            self.load_value(*value, T0, out);
+            emit_base_offset(T5, SP, index as u64 * 8, out);
+            out.op(Sd, (T0, Mem::at(T5).plus(0)));
         }
         for (index, (dst, _)) in moves.iter().enumerate() {
-            emit_base_offset("t5", "sp", index as u64 * 8, out);
-            out.push_str("  ld t0, 0(t5)\n");
-            self.store_value(*dst, "t0", out);
+            emit_base_offset(T5, SP, index as u64 * 8, out);
+            out.op(Ld, (T0, Mem::at(T5).plus(0)));
+            self.store_value(*dst, T0, out);
         }
         emit_stack_adjust(size, true, out);
         Ok(())
     }
 
-    fn emit_epilogue(&self, out: &mut String) {
+    fn emit_epilogue(&self, out: &mut Assembly<Riscv64>) {
         // Keep the saved registers above sp until they have all been restored.
         // An asynchronously delivered signal may use the memory below sp.
-        out.push_str("  addi sp, s0, -112\n  ld ra, 104(sp)\n");
-        for index in 1..=11 {
-            writeln!(out, "  ld s{index}, {}(sp)", 96 - index * 8).unwrap();
+        out.op(Addi, (SP, S0, -SAVED));
+        out.op(Ld, (RA, Mem::at(SP).plus(SAVED - 8)));
+        for (index, slot) in saved_registers().skip(1).chain(saved_registers().take(1)) {
+            out.op(Ld, (Reg::saved(index), slot));
         }
-        out.push_str("  ld s0, 96(sp)\n  addi sp, sp, 112\n  ret\n");
+        out.op(Addi, (SP, SP, SAVED));
+        out.op(Ret, ());
     }
 
     fn place_address(
         &self,
         place: &Place,
-        register: &str,
-        out: &mut String,
+        register: Reg,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         validate_value_place(self.hir, self.mir, place).map_err(codegen_error)?;
         match place.base {
@@ -1446,8 +1311,8 @@ impl<'a> FunctionCodegen<'a> {
             match projection {
                 Projection::Field { offset } => {
                     if *offset != 0 {
-                        emit_u64("t6", *offset, out);
-                        writeln!(out, "  add {register}, {register}, t6").unwrap();
+                        emit_u64(T6, *offset, out);
+                        out.op(Add, [register, register, T6]);
                     }
                 }
                 Projection::Index {
@@ -1455,64 +1320,64 @@ impl<'a> FunctionCodegen<'a> {
                     element_size,
                 } => {
                     self.require_integer_type(self.mir.values[*index], "place index")?;
-                    self.load_value(*index, "t3", out);
+                    self.load_value(*index, T3, out);
                     if *element_size != 1 {
-                        emit_u64("t4", *element_size, out);
-                        out.push_str("  mul t3, t3, t4\n");
+                        emit_u64(T4, *element_size, out);
+                        out.op(Mul, [T3, T3, T4]);
                     }
-                    writeln!(out, "  add {register}, {register}, t3").unwrap();
+                    out.op(Add, [register, register, T3]);
                 }
             }
         }
         Ok(())
     }
 
-    fn load_value(&self, value: ValueId, register: &str, out: &mut String) {
-        emit_frame_address("t5", self.frame.values[value], out);
-        writeln!(out, "  ld {register}, 0(t5)").unwrap();
+    fn load_value(&self, value: ValueId, register: Reg, out: &mut Assembly<Riscv64>) {
+        emit_frame_address(T5, self.frame.values[value], out);
+        out.op(Ld, (register, Mem::at(T5).plus(0)));
     }
 
-    fn store_value(&self, value: ValueId, register: &str, out: &mut String) {
-        emit_frame_address("t5", self.frame.values[value], out);
-        writeln!(out, "  sd {register}, 0(t5)").unwrap();
+    fn store_value(&self, value: ValueId, register: Reg, out: &mut Assembly<Riscv64>) {
+        emit_frame_address(T5, self.frame.values[value], out);
+        out.op(Sd, (register, Mem::at(T5).plus(0)));
     }
 
     fn store_reg_to_frame(
         &self,
-        register: &str,
+        register: Reg,
         offset: u64,
         ty: TypeId,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
-        emit_frame_address("t5", offset, out);
-        self.store_memory(register, "t5", ty, out)
+        emit_frame_address(T5, offset, out);
+        self.store_memory(register, T5, ty, out)
     }
 
     fn load_memory(
         &self,
-        dst: &str,
-        address: &str,
+        dst: Reg,
+        address: Reg,
         ty: TypeId,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
-        let instruction = match (
+        let operation = match (
             self.hir.types.layout(ty).size,
             is_signed(&self.hir.types.types[self.hir.types.value_representation(ty)]),
         ) {
-            (1, false) => "lbu",
-            (1, true) => "lb",
-            (2, false) => "lhu",
-            (2, true) => "lh",
-            (4, false) => "lwu",
-            (4, true) => "lw",
-            (8, _) => "ld",
+            (1, false) => Lbu,
+            (1, true) => Lb,
+            (2, false) => Lhu,
+            (2, true) => Lh,
+            (4, false) => Lwu,
+            (4, true) => Lw,
+            (8, _) => Ld,
             (size, _) => return Err(codegen_error(format!("cannot scalar-load {size} bytes"))),
         };
-        writeln!(out, "  {instruction} {dst}, 0({address})").unwrap();
+        out.op(operation, (dst, Mem::at(address).plus(0)));
         if matches!(self.hir.types.types[ty], Type::Bool) {
             // O-core boolean memory is a byte: every nonzero byte is true,
             // while SSA booleans must be exactly zero or one for logical ops.
-            writeln!(out, "  snez {dst}, {dst}").unwrap();
+            out.op(Snez, [dst, dst]);
         }
         Ok(())
     }
@@ -1541,92 +1406,80 @@ impl<'a> FunctionCodegen<'a> {
         align
     }
 
-    fn guard_volatile_alignment(&self, address: &str, place: &Place, out: &mut String) {
+    fn guard_volatile_alignment(&self, address: Reg, place: &Place, out: &mut Assembly<Riscv64>) {
         let size = self.hir.types.layout(place.ty).size;
         if size > 1 && self.place_alignment(place) < size {
             // Volatile device accesses must retain their native width rather
             // than become several accesses. Unsupported alignment traps before
             // touching the device, independent of the execution environment.
-            writeln!(
-                out,
-                "  andi t4, {address}, {}\n  beqz t4, 1f\n  unimp\n1:",
-                size - 1
-            )
-            .unwrap();
+            emit_alignment_check(address, T4, size, out);
         }
     }
 
     fn load_place_memory(
         &self,
-        dst: &str,
-        address: &str,
+        dst: Reg,
+        address: Reg,
         place: &Place,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         let size = self.hir.types.layout(place.ty).size;
         if self.place_alignment(place) >= size {
             return self.load_memory(dst, address, place.ty, out);
         }
-        writeln!(out, "  li {dst}, 0").unwrap();
+        out.op(Li, (dst, 0));
         for index in 0..size {
-            writeln!(out, "  lbu t4, {index}({address})").unwrap();
+            out.op(Lbu, (T4, Mem::at(address).plus(index)));
             if index != 0 {
-                writeln!(out, "  slli t4, t4, {}", index * 8).unwrap();
+                out.op(Slli, (T4, T4, index * 8));
             }
-            writeln!(out, "  or {dst}, {dst}, t4").unwrap();
+            out.op(Or, [dst, dst, T4]);
         }
         self.normalize_scalar(dst, place.ty, out)
     }
 
     fn store_place_memory(
         &self,
-        src: &str,
-        address: &str,
+        src: Reg,
+        address: Reg,
         place: &Place,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         let size = self.hir.types.layout(place.ty).size;
         if self.place_alignment(place) >= size {
             return self.store_memory(src, address, place.ty, out);
         }
-        for index in 0..size {
-            if index == 0 {
-                writeln!(out, "  sb {src}, 0({address})").unwrap();
-            } else {
-                writeln!(
-                    out,
-                    "  srli t4, {src}, {}\n  sb t4, {index}({address})",
-                    index * 8
-                )
-                .unwrap();
-            }
+        out.op(Sb, (src, Mem::at(address).plus(0)));
+        for index in 1..size {
+            out.op(Srli, (T4, src, index * 8));
+            out.op(Sb, (T4, Mem::at(address).plus(index)));
         }
         Ok(())
     }
 
     fn store_memory(
         &self,
-        src: &str,
-        address: &str,
+        src: Reg,
+        address: Reg,
         ty: TypeId,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
-        let instruction = match self.hir.types.layout(ty).size {
-            1 => "sb",
-            2 => "sh",
-            4 => "sw",
-            8 => "sd",
+        let operation = match self.hir.types.layout(ty).size {
+            1 => Sb,
+            2 => Sh,
+            4 => Sw,
+            8 => Sd,
             size => return Err(codegen_error(format!("cannot scalar-store {size} bytes"))),
         };
-        writeln!(out, "  {instruction} {src}, 0({address})").unwrap();
+        out.op(operation, (src, Mem::at(address).plus(0)));
         Ok(())
     }
 
     fn normalize_scalar(
         &self,
-        register: &str,
+        register: Reg,
         ty: TypeId,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         // Effect-only and diverging MIR expressions have an unused Const0
         // placeholder, which occupies an SSA slot without a scalar language type.
@@ -1635,20 +1488,16 @@ impl<'a> FunctionCodegen<'a> {
         }
         let size = self.hir.types.layout(ty).size;
         if matches!(self.hir.types.types[ty], Type::Bool) {
-            writeln!(out, "  snez {register}, {register}").unwrap();
+            out.op(Snez, [register, register]);
         } else if matches!(size, 1 | 2 | 4) {
             let shift = 64 - size * 8;
-            writeln!(out, "  slli {register}, {register}, {shift}").unwrap();
-            writeln!(
-                out,
-                "  {} {register}, {register}, {shift}",
-                if is_signed(&self.hir.types.types[self.hir.types.value_representation(ty)]) {
-                    "srai"
-                } else {
-                    "srli"
-                }
-            )
-            .unwrap();
+            let representation = self.hir.types.value_representation(ty);
+            let signed = is_signed(&self.hir.types.types[representation]);
+            out.op(Slli, (register, register, shift));
+            out.op(
+                if signed { Srai } else { Srli },
+                (register, register, shift),
+            );
         } else if size != 8 {
             return Err(codegen_error(format!(
                 "cannot normalize {size}-byte scalar"
@@ -1659,13 +1508,13 @@ impl<'a> FunctionCodegen<'a> {
 
     fn normalize_abi(
         &self,
-        register: &str,
+        register: Reg,
         ty: TypeId,
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         self.normalize_scalar(register, ty, out)?;
         if self.hir.types.layout(ty).size == 4 {
-            writeln!(out, "  addiw {register}, {register}, 0").unwrap();
+            out.op(Addiw, (register, register, 0));
         }
         Ok(())
     }
@@ -1675,7 +1524,7 @@ impl<'a> FunctionCodegen<'a> {
         template: &str,
         operands: &[MirAsmOperand],
         options: &[String],
-        out: &mut String,
+        out: &mut Assembly<Riscv64>,
     ) -> Result<(), Diagnostic> {
         let mut seen_options = std::collections::HashSet::new();
         for option in options {
@@ -1699,14 +1548,14 @@ impl<'a> FunctionCodegen<'a> {
                 | MirAsmOperand::Out { register, .. }
                 | MirAsmOperand::InOut { register, .. } => register,
             };
-            let canonical = validate_register(register)?;
-            if !registers.insert(canonical) {
+            if !registers.insert(asm_register(register)?.code) {
                 return Err(codegen_error(
                     "duplicate/aliased RISC-V inline assembly register",
                 ));
             }
         }
         let size = align_up(operands.len() as u64 * 8, 16);
+        let slot = |index: usize| Mem::at(SP).plus(index as u64 * 8);
         emit_stack_adjust(size, false, out);
         for (index, operand) in operands.iter().enumerate() {
             let value = match operand {
@@ -1723,15 +1572,15 @@ impl<'a> FunctionCodegen<'a> {
             };
             if let Some(value) = value {
                 self.require_scalar_type(self.mir.values[value], "inline assembly operand")?;
-                self.load_value(value, "t0", out);
-                writeln!(out, "  sd t0, {}(sp)", index * 8).unwrap();
+                self.load_value(value, T0, out);
+                out.op(Sd, (T0, slot(index)));
             }
         }
         for (index, operand) in operands.iter().enumerate() {
             if let MirAsmOperand::In { register, .. } | MirAsmOperand::InOut { register, .. } =
                 operand
             {
-                writeln!(out, "  ld {register}, {}(sp)", index * 8).unwrap();
+                out.op(Ld, (asm_register(register)?, slot(index)));
             }
         }
         emit_asm_template(template, out)?;
@@ -1741,7 +1590,7 @@ impl<'a> FunctionCodegen<'a> {
             if let MirAsmOperand::Out { register, .. } | MirAsmOperand::InOut { register, .. } =
                 operand
             {
-                writeln!(out, "  sd {register}, {}(sp)", index * 8).unwrap();
+                out.op(Sd, (asm_register(register)?, slot(index)));
             }
         }
         for (index, operand) in operands.iter().enumerate() {
@@ -1752,10 +1601,10 @@ impl<'a> FunctionCodegen<'a> {
             };
             if let Some(target) = target {
                 self.require_scalar_type(target.ty, "inline assembly output")?;
-                writeln!(out, "  ld t0, {}(sp)", index * 8).unwrap();
-                self.normalize_scalar("t0", target.ty, out)?;
-                self.place_address(target, "t1", out)?;
-                self.store_place_memory("t0", "t1", target, out)?;
+                out.op(Ld, (T0, slot(index)));
+                self.normalize_scalar(T0, target.ty, out)?;
+                self.place_address(target, T1, out)?;
+                self.store_place_memory(T0, T1, target, out)?;
             }
         }
         emit_stack_adjust(size, true, out);
@@ -1828,107 +1677,76 @@ impl<'a> FunctionCodegen<'a> {
     }
 }
 
-fn emit_u64(register: &str, value: u64, out: &mut String) {
+fn emit_u64(register: Reg, value: u64, out: &mut Assembly<Riscv64>) {
     // GNU/LLVM LI expands to a full-width sequence; signed formatting preserves
     // all 64 bits, including addresses and values above i64::MAX.
-    writeln!(out, "  li {register}, {}", value as i64).unwrap();
+    out.op(Li, (register, value as i64));
 }
 
-fn emit_symbol_address(register: &str, symbol: &str, out: &mut String) {
-    writeln!(out, "  lla {register}, {symbol}").unwrap();
+fn emit_symbol_address(register: Reg, symbol: &str, out: &mut Assembly<Riscv64>) {
+    out.op(Lla, (register, symbol));
 }
 
-fn emit_frame_address(register: &str, offset: u64, out: &mut String) {
+fn emit_frame_address(register: Reg, offset: u64, out: &mut Assembly<Riscv64>) {
     if offset <= 2048 {
-        writeln!(out, "  addi {register}, s1, -{offset}").unwrap();
+        out.op(Addi, (register, S1, -(offset as i64)));
     } else {
-        emit_u64("t6", offset, out);
-        writeln!(out, "  sub {register}, s1, t6").unwrap();
+        emit_u64(T6, offset, out);
+        out.op(Sub, [register, S1, T6]);
     }
 }
 
-fn emit_base_offset(register: &str, base: &str, offset: u64, out: &mut String) {
+fn emit_base_offset(register: Reg, base: Reg, offset: u64, out: &mut Assembly<Riscv64>) {
     if offset <= 2047 {
-        writeln!(out, "  addi {register}, {base}, {offset}").unwrap();
+        out.op(Addi, (register, base, offset));
     } else {
-        emit_u64("t6", offset, out);
-        writeln!(out, "  add {register}, {base}, t6").unwrap();
+        emit_u64(T6, offset, out);
+        out.op(Add, [register, base, T6]);
     }
 }
 
-fn emit_stack_adjust(size: u64, release: bool, out: &mut String) {
+fn emit_stack_adjust(size: u64, release: bool, out: &mut Assembly<Riscv64>) {
     if size == 0 {
         return;
     }
     if size <= if release { 2047 } else { 2048 } {
-        writeln!(
-            out,
-            "  addi sp, sp, {}{size}",
-            if release { "" } else { "-" }
-        )
-        .unwrap();
+        let change = if release { size as i64 } else { -(size as i64) };
+        out.op(Addi, (SP, SP, change));
     } else {
-        emit_u64("t6", size, out);
-        writeln!(out, "  {} sp, sp, t6", if release { "add" } else { "sub" }).unwrap();
+        emit_u64(T6, size, out);
+        out.op(if release { Add } else { Sub }, [SP, SP, T6]);
     }
 }
 
-fn normalize_bits(register: &str, size: u64, out: &mut String) {
+/// Trap unless `address` is a multiple of `size`, a power of two.
+fn emit_alignment_check(address: Reg, scratch: Reg, size: u64, out: &mut Assembly<Riscv64>) {
+    out.op(Andi, (scratch, address, size - 1));
+    out.op(Beqz, (scratch, "1f"));
+    out.op(Unimp, ());
+    out.label("1");
+}
+
+fn normalize_bits(register: Reg, size: u64, out: &mut Assembly<Riscv64>) {
     if size < 8 {
         let shift = 64 - size * 8;
-        writeln!(
-            out,
-            "  slli {register}, {register}, {shift}\n  srli {register}, {register}, {shift}"
-        )
-        .unwrap();
+        out.op(Slli, (register, register, shift));
+        out.op(Srli, (register, register, shift));
     }
 }
 
-fn validate_register(register: &str) -> Result<u8, Diagnostic> {
-    let number = match register {
-        "ra" => 1,
-        "t0" => 5,
-        "t1" => 6,
-        "t2" => 7,
-        "a0" => 10,
-        "a1" => 11,
-        "a2" => 12,
-        "a3" => 13,
-        "a4" => 14,
-        "a5" => 15,
-        "a6" => 16,
-        "a7" => 17,
-        "s2" => 18,
-        "s3" => 19,
-        "s4" => 20,
-        "s5" => 21,
-        "s6" => 22,
-        "s7" => 23,
-        "s8" => 24,
-        "s9" => 25,
-        "s10" => 26,
-        "s11" => 27,
-        "t3" => 28,
-        "t4" => 29,
-        "t5" => 30,
-        "t6" => 31,
-        _ => register
-            .strip_prefix('x')
-            .and_then(|number| number.parse::<u8>().ok())
-            .filter(|number| register == format!("x{number}"))
-            .ok_or_else(|| {
-                codegen_error(format!("unsupported RISC-V integer register `{register}`"))
-            })?,
-    };
-    if !matches!(number, 1 | 5..=7 | 10..=31) {
+/// The register that an `asm!` operand names.
+fn asm_register(name: &str) -> Result<Reg, Diagnostic> {
+    let register = Reg::parse(name)
+        .ok_or_else(|| codegen_error(format!("unsupported RISC-V integer register `{name}`")))?;
+    if !matches!(register.code, 1 | 5..=7 | 10..=31) {
         return Err(codegen_error(format!(
-            "RISC-V register `{register}` is fixed or reserved by the frame ABI"
+            "RISC-V register `{name}` is fixed or reserved by the frame ABI"
         )));
     }
-    Ok(number)
+    Ok(register)
 }
 
-fn emit_asm_template(template: &str, out: &mut String) -> Result<(), Diagnostic> {
+fn emit_asm_template(template: &str, out: &mut Assembly<Riscv64>) -> Result<(), Diagnostic> {
     // Templates remain native assembler source; the target assembler validates
     // opcodes. Catch conventional foreign-register spellings early so asm-only
     // emission cannot present AMD64/AArch64 register-bound code as RV64 code.
@@ -1947,9 +1765,7 @@ fn emit_asm_template(template: &str, out: &mut String) -> Result<(), Diagnostic>
             )));
         }
     }
-    for line in template.lines() {
-        writeln!(out, "  {line}").unwrap();
-    }
+    out.inline(template);
     Ok(())
 }
 
@@ -2401,13 +2217,13 @@ unsafe fn exercise() -> u64 {
             "zero", "sp", "gp", "tp", "s0", "s1", "x0", "x2", "x8", "x9", "x32",
         ] {
             assert!(
-                validate_register(register).is_err(),
+                asm_register(register).is_err(),
                 "{register} must be reserved"
             );
         }
         assert_eq!(
-            validate_register("t5").unwrap(),
-            validate_register("x30").unwrap()
+            asm_register("t5").unwrap().code,
+            asm_register("x30").unwrap().code
         );
         let error = assembly(r#"module asm_alias; unsafe fn invoke(value: u64) -> void { let mut output: u64 = 0; asm!("nop", in("t0") value, out("x5") output); }"#).unwrap_err();
         assert!(error.message.contains("aliased"));
