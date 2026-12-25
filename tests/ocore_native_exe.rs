@@ -626,11 +626,12 @@ fn serialized_mir_compiles_to_the_same_executable_as_its_source() {
 #[test]
 fn repeated_compilation_in_other_directories_is_byte_identical() {
     for platform in &PLATFORMS {
-        let images = [(); 3].map(|()| {
+        // Asking for the assembly as well does not change the executable.
+        let images = [&[][..], &[], &["--keep-asm"]].map(|extra| {
             let directory = tempfile::tempdir().unwrap();
             let output = directory.path().join("program");
             let sources = program(platform, &["io.oc", "data.oc"]);
-            let compiled = compile(platform, &sources, &output, &[]);
+            let compiled = compile(platform, &sources, &output, extra);
             assert!(compiled.status.success(), "{compiled:?}");
             fs::read(output).unwrap()
         });

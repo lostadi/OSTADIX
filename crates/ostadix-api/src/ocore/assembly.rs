@@ -1,10 +1,10 @@
 //! What a code generator produces: sections, symbols, data and machine
 //! instructions as typed values.
 //!
-//! `--emit asm` and `--emit obj` use the text that prints from these values,
-//! and `--emit exe` links the values themselves, so nothing a generator says
-//! has to be read back. The one exception is inline assembly, which is text to
-//! begin with: its lines are kept as their author wrote them.
+//! `--emit asm` and `--emit obj` use the text that these values print as, and
+//! `--emit exe` links the values themselves, so nothing a generator says has to
+//! be read back. The one exception is inline assembly, which is text to begin
+//! with: its lines are kept as their author wrote them.
 
 use std::fmt::{self, Debug, Display, Write as _};
 
@@ -50,7 +50,7 @@ impl<I: Isa> Instruction<I> {
 
 impl<I: Isa> Display for Instruction<I> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.operation)?;
+        Display::fmt(&self.operation, f)?;
         for (index, operand) in self.operands.iter().enumerate() {
             f.write_str(if index == 0 { " " } else { ", " })?;
             I::write(self.operation, operand, f)?;
@@ -120,11 +120,6 @@ pub(super) enum Line<I: Isa> {
     Align(u64),
     Zero(u64),
     Bytes(Vec<u8>),
-    /// An integer of 1, 2, 4 or 8 bytes.
-    Integer {
-        size: u8,
-        value: u64,
-    },
     /// The 64-bit address of a symbol.
     Address(String),
     Instruction(Instruction<I>),
@@ -153,7 +148,10 @@ impl<I: Isa> Display for Line<I> {
                     None => Ok(()),
                 }
             }
-            Self::Label(name) => write!(f, "{name}:"),
+            Self::Label(name) => {
+                f.write_str(name)?;
+                f.write_str(":")
+            }
             Self::Align(bytes) => write!(f, ".balign {bytes}"),
             Self::Zero(bytes) => write!(f, ".zero {bytes}"),
             Self::Bytes(bytes) => {
@@ -162,15 +160,15 @@ impl<I: Isa> Display for Line<I> {
                 }
                 Ok(())
             }
-            Self::Integer { size, value } => {
-                write!(f, "{} {value}", data_directive(I::TARGET, *size))
-            }
             // The RISC-V generator has always used the x86-64 name here.
             Self::Address(symbol) => match I::TARGET {
                 Target::Aarch64UnknownNone => write!(f, ".xword {symbol}"),
                 _ => write!(f, ".quad {symbol}"),
             },
-            Self::Instruction(instruction) => write!(f, "  {instruction}"),
+            Self::Instruction(instruction) => {
+                f.write_str("  ")?;
+                Display::fmt(instruction, f)
+            }
             Self::Inline(line) => write!(f, "  {line}"),
             Self::Note(note) => match note {
                 Note::Directive(directive) => f.write_str(directive),
@@ -183,31 +181,51 @@ impl<I: Isa> Display for Line<I> {
     }
 }
 
-/// The lines of one compilation, together with the text they print as.
+/// What an assembly is for.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Wanted {
+    /// A section of its own for every function, and for every static, that
+    /// does not name one.
+    pub function_sections: bool,
+    pub data_sections: bool,
+    /// Text to print or to give to an assembler.
+    pub text: bool,
+    /// Lines to link.
+    pub lines: bool,
+}
+
+impl Wanted {
+    pub const TEXT: Self = Self {
+        function_sections: false,
+        data_sections: false,
+        text: true,
+        lines: false,
+    };
+}
+
+/// The lines of one compilation, the text they print as, or both.
 #[derive(Debug, Clone)]
 pub(super) struct Assembly<I: Isa> {
+    pub wanted: Wanted,
     lines: Vec<Line<I>>,
     text: String,
 }
 
 impl<I: Isa> Assembly<I> {
-    pub fn new() -> Self {
+    pub fn new(wanted: Wanted) -> Self {
         Self {
+            wanted,
             lines: Vec::new(),
             text: String::new(),
         }
-    }
-
-    pub fn lines(&self) -> &[Line<I>] {
-        &self.lines
     }
 
     pub fn text(&self) -> &str {
         &self.text
     }
 
-    pub fn into_text(self) -> String {
-        self.text
+    pub fn into_parts(self) -> (Vec<Line<I>>, String) {
+        (self.lines, self.text)
     }
 
     pub fn push(&mut self, line: Line<I>) {
@@ -217,8 +235,38 @@ impl<I: Isa> Assembly<I> {
             let text = instruction.to_string();
             assert_eq!(I::parse(&text).as_ref(), Ok(instruction), "{text}");
         }
-        writeln!(self.text, "{line}").expect("a string takes any text");
-        self.lines.push(line);
+        if self.wanted.text {
+            writeln!(self.text, "{line}").expect("a string takes any text");
+        }
+        self.keep(line);
+    }
+
+    /// Keep a line to link. Data joins the data before it, because an array has
+    /// one line per element, and those take far more memory than the array.
+    fn keep(&mut self, line: Line<I>) {
+        if !self.wanted.lines {
+            return;
+        }
+        match (self.lines.last_mut(), line) {
+            (Some(Line::Zero(count)), Line::Zero(more)) => *count = count.saturating_add(more),
+            (Some(Line::Bytes(bytes)), Line::Zero(few @ 0..=16)) => {
+                bytes.resize(bytes.len() + few as usize, 0);
+            }
+            (Some(Line::Bytes(bytes)), Line::Bytes(more)) => bytes.extend(more),
+            (_, line) => self.lines.push(line),
+        }
+    }
+
+    /// An integer of 1, 2, 4 or 8 bytes.
+    pub fn integer(&mut self, size: u8, value: u64) {
+        if self.wanted.text {
+            let directive = data_directive(I::TARGET, size);
+            writeln!(self.text, "{directive} {value}").expect("a string takes any text");
+        }
+        self.keep(match value {
+            0 => Line::Zero(size.into()),
+            _ => Line::Bytes(value.to_le_bytes()[..size.into()].to_vec()),
+        });
     }
 
     pub fn op(&mut self, operation: I::Operation, operands: impl Operands<I::Operand>) {
@@ -240,10 +288,15 @@ impl<I: Isa> Assembly<I> {
         }
     }
 
-    /// A label that nothing else in this compilation has: how much text comes
-    /// before it is part of its name.
+    /// A label that nothing else in this compilation has: how much comes before
+    /// it is part of its name.
     pub fn unique(&self, prefix: impl Display) -> String {
-        format!("{prefix}_{}", self.text.len())
+        let before = if self.wanted.text {
+            self.text.len()
+        } else {
+            self.lines.len()
+        };
+        format!("{prefix}_{before}")
     }
 }
 
@@ -261,6 +314,14 @@ impl TargetAssembly {
             Self::Aarch64(assembly) => assembly.text(),
             Self::Riscv64(assembly) => assembly.text(),
         }
+    }
+}
+
+/// Print `value`. Nearly all fit 64 bits, which take less time to print.
+pub(super) fn write_integer(value: i128, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match i64::try_from(value) {
+        Ok(value) => Display::fmt(&value, f),
+        Err(_) => Display::fmt(&value, f),
     }
 }
 
@@ -317,5 +378,33 @@ pub(super) fn split_mnemonic(text: &str) -> (&str, &str) {
     match text.split_once(char::is_whitespace) {
         Some((mnemonic, rest)) => (mnemonic, rest.trim_start()),
         None => (text, ""),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::assembly_x86_64::X86_64;
+    use super::*;
+
+    #[test]
+    fn an_array_is_printed_by_element_and_kept_as_one() {
+        let mut out = Assembly::<X86_64>::new(Wanted {
+            lines: true,
+            ..Wanted::TEXT
+        });
+        out.label("a");
+        (0..1000).for_each(|_| out.integer(1, 0));
+        out.integer(2, 0x0107);
+        (0..1000).for_each(|value| out.integer(1, value % 2));
+        out.push(Line::Address("a".to_string()));
+        let (lines, text) = out.into_parts();
+        let [Line::Label(_), Line::Zero(1000), Line::Bytes(bytes), Line::Address(_)] = &lines[..]
+        else {
+            panic!("{} lines", lines.len());
+        };
+        assert_eq!((bytes.len(), &bytes[..5]), (1002, &[7, 1, 0, 1, 0][..]));
+        assert_eq!(text.lines().count(), 2003);
+        assert!(text.ends_with(".byte 0\n.byte 1\n.quad a\n"), "{text}");
+        assert!(text.contains(".byte 0\n.word 263\n.byte 0\n"), "{text}");
     }
 }

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::assembly::TargetAssembly;
+use super::assembly::{TargetAssembly, Wanted};
 use super::hir::{HirProgram, Type};
 use super::native_abi::MachineAbi;
 use super::{codegen, codegen_aarch64, codegen_riscv64};
@@ -546,15 +546,14 @@ fn emit_from_mir(
     }
 
     // An executable keeps only the sections its entry point reaches.
-    let closed = options.emit == EmitKind::Executable;
-    let assembly = planned_assembly(
-        hir,
-        mir,
-        options.target,
-        function_sections || closed,
-        data_sections || closed,
-        planner,
-    )?;
+    let executable = options.emit == EmitKind::Executable;
+    let wanted = Wanted {
+        function_sections: function_sections || executable,
+        data_sections: data_sections || executable,
+        text: !executable || options.keep_assembly,
+        lines: executable,
+    };
+    let assembly = planned_assembly(hir, mir, options.target, wanted, planner)?;
     if options.emit == EmitKind::Assembly {
         write_text(&options.output, assembly.text())?;
         return Ok(CompileOutput {
@@ -562,11 +561,11 @@ fn emit_from_mir(
             assembly: Some(options.output.clone()),
         });
     }
-    if options.emit == EmitKind::Executable {
+    if executable {
         reject_exe_returning_entry(hir, mir)?;
         reject_exe_register_named_symbols(hir, options.target)?;
         reject_exe_shared_output(options)?;
-        return super::native_exe::emit_executable(options, hir, &assembly);
+        return super::native_exe::emit_executable(options, hir, assembly);
     }
 
     emit_object(options, assembly.text(), None, false)
@@ -637,15 +636,12 @@ fn planned_assembly(
     hir: &HirProgram,
     mir: &mir::MirProgram,
     target: Target,
-    function_sections: bool,
-    data_sections: bool,
+    wanted: Wanted,
     planner: Option<BytePlanner>,
 ) -> Result<TargetAssembly, Diagnostic> {
     // Retain original diagnostics even for malformed serialized inputs.
     // If the replacement cannot be verified or emitted, use that same output.
-    let emit = |h: &HirProgram, m: &mir::MirProgram| {
-        mir_assembly(h, m, target, function_sections, data_sections)
-    };
+    let emit = |h: &HirProgram, m: &mir::MirProgram| mir_assembly(h, m, target, wanted);
     let original = emit(hir, mir)?;
     if let Some((h, m)) = planner.and_then(|plan| super::finite_lower::lower(hir, mir, plan)) {
         if let Ok(replacement) = emit(&h, &m) {
@@ -661,28 +657,16 @@ fn mir_assembly(
     hir: &HirProgram,
     mir: &mir::MirProgram,
     target: Target,
-    function_sections: bool,
-    data_sections: bool,
+    wanted: Wanted,
 ) -> Result<TargetAssembly, Diagnostic> {
     Ok(match target {
-        Target::X86_64UnknownNone => TargetAssembly::X86_64(codegen::assembly(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        )?),
-        Target::Aarch64UnknownNone => TargetAssembly::Aarch64(codegen_aarch64::assembly(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        )?),
-        Target::Riscv64UnknownNone => TargetAssembly::Riscv64(codegen_riscv64::assembly(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        )?),
+        Target::X86_64UnknownNone => TargetAssembly::X86_64(codegen::assembly(hir, mir, wanted)?),
+        Target::Aarch64UnknownNone => {
+            TargetAssembly::Aarch64(codegen_aarch64::assembly(hir, mir, wanted)?)
+        }
+        Target::Riscv64UnknownNone => {
+            TargetAssembly::Riscv64(codegen_riscv64::assembly(hir, mir, wanted)?)
+        }
     })
 }
 

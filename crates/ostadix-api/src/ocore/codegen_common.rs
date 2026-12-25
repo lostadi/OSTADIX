@@ -39,14 +39,10 @@ pub(super) fn end<I: Isa>(symbol: &str, out: &mut Assembly<I>) {
     out.push(Line::Note(Note::Size(symbol.to_string())));
 }
 
-pub(super) fn begin_function<I: Isa>(
-    function: &HirFunction,
-    function_sections: bool,
-    out: &mut Assembly<I>,
-) {
+pub(super) fn begin_function<I: Isa>(function: &HirFunction, out: &mut Assembly<I>) {
     let name = match &function.attrs.link_section {
         Some(section) => section.clone(),
-        None if function_sections => format!(".text.ocore_fn.{}", function.symbol),
+        None if out.wanted.function_sections => format!(".text.ocore_fn.{}", function.symbol),
         None => ".text".to_string(),
     };
     begin(
@@ -78,7 +74,6 @@ pub(super) fn stack_note<I: Isa>() -> Line<I> {
 
 pub(super) fn emit_statics<I: Isa>(
     hir: &HirProgram,
-    data_sections: bool,
     out: &mut Assembly<I>,
 ) -> Result<(), Diagnostic> {
     for static_ in &hir.statics {
@@ -94,7 +89,7 @@ pub(super) fn emit_statics<I: Isa>(
         let (name, flags) = match &static_.attrs.link_section {
             // An explicit section is part of the source's placement contract.
             Some(section) => (section.clone(), None),
-            None if data_sections => (
+            None if out.wanted.data_sections => (
                 format!("{section}.ocore_static.{}", static_.symbol),
                 Some(flags),
             ),
@@ -232,9 +227,6 @@ fn emit_integer<I: Isa>(size: u64, value: u64, out: &mut Assembly<I>) -> Result<
             "cannot emit {size}-byte scalar"
         )));
     }
-    out.push(Line::Integer {
-        size: size as u8,
-        value: value & u64::MAX >> (64 - 8 * size),
-    });
+    out.integer(size as u8, value & u64::MAX >> (64 - 8 * size));
     Ok(())
 }

@@ -6,7 +6,8 @@
 use std::fmt::{self, Display};
 
 use super::assembly::{
-    is_reference, is_symbol, parse_decimal, parse_int, split_mnemonic, Instruction, Isa,
+    is_reference, is_symbol, parse_decimal, parse_int, split_mnemonic, write_integer, Instruction,
+    Isa,
 };
 use super::Target;
 
@@ -198,13 +199,17 @@ impl Display for Operand {
         match self {
             Self::R(wide, number) => Reg::R(*wide, *number).fmt(f),
             Self::Sp => Reg::Sp.fmt(f),
-            Self::Imm(value) => write!(f, "#{value}"),
+            Self::Imm(value) => {
+                f.write_str("#")?;
+                write_integer(*value, f)
+            }
             Self::Shifted(shift, amount) => write!(f, "{shift} #{amount}"),
             Self::Mem(mem) => {
-                let base = if mem.base == R31 { SP } else { x(mem.base) };
-                write!(f, "[{base}")?;
+                f.write_str("[")?;
+                (if mem.base == R31 { SP } else { x(mem.base) }).fmt(f)?;
                 if let Some(offset) = mem.offset {
-                    write!(f, ", #{offset}")?;
+                    f.write_str(", #")?;
+                    write_integer(offset, f)?;
                 }
                 f.write_str(if mem.writeback { "]!" } else { "]" })
             }

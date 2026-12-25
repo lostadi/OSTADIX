@@ -1,6 +1,6 @@
 //! x86_64 freestanding assembly generation from typed SSA MIR.
 
-use super::assembly::{Assembly, Line};
+use super::assembly::{Assembly, Line, Wanted};
 use super::assembly_x86_64::{Condition::*, Mem, Operation::*, Reg, X86_64};
 use super::assembly_x86_64::{R10, R11, R12, R8, R9, RAX, RBP, RCX, RDI, RDX, RSI, RSP};
 use super::ast::{Abi, BinaryOp, UnaryOp};
@@ -10,24 +10,23 @@ use super::mir::*;
 use super::{Diagnostic, Span};
 
 pub fn emit_assembly(hir: &HirProgram, mir: &MirProgram) -> Result<String, Diagnostic> {
-    Ok(assembly(hir, mir, false, false)?.into_text())
+    Ok(assembly(hir, mir, Wanted::TEXT)?.into_parts().1)
 }
 
 pub(super) fn assembly(
     hir: &HirProgram,
     mir: &MirProgram,
-    function_sections: bool,
-    data_sections: bool,
+    wanted: Wanted,
 ) -> Result<Assembly<X86_64>, Diagnostic> {
-    let mut out = Assembly::new();
+    let mut out = Assembly::new(wanted);
     out.note(".intel_syntax noprefix");
     out.note(".file \"ocore\"");
-    emit_statics(hir, data_sections, &mut out)?;
+    emit_statics(hir, &mut out)?;
     let mut array_helpers = std::collections::BTreeSet::new();
     for function in &mir.functions {
         let codegen = FunctionCodegen::new(hir, function)?;
         array_helpers.extend(codegen.arrays.helper_shapes.iter().copied());
-        codegen.emit(&mut out, function_sections)?;
+        codegen.emit(&mut out)?;
     }
     if !array_helpers.is_empty() {
         emit_array_helpers(&array_helpers, &mut out);
@@ -156,8 +155,8 @@ impl<'a> FunctionCodegen<'a> {
         })
     }
 
-    fn emit(&self, out: &mut Assembly<X86_64>, function_sections: bool) -> Result<(), Diagnostic> {
-        begin_function(self.source, function_sections, out);
+    fn emit(&self, out: &mut Assembly<X86_64>) -> Result<(), Diagnostic> {
+        begin_function(self.source, out);
         if self.source.attrs.naked {
             self.emit_naked(out)?;
             end(&self.source.symbol, out);
@@ -2059,10 +2058,14 @@ unsafe fn add_and_out(a: u64, b: u64) -> u64 {
         assert!(asm.contains("add_and_out:"));
         assert!(asm.contains("out dx, al"));
         assert!(asm.contains("ret"));
-        let sectioned = super::assembly(&hir, &mir, true, false)
-            .unwrap()
-            .into_text();
-        assert!(sectioned.contains(".section .text.ocore_fn.add_and_out"));
+        let wanted = Wanted {
+            function_sections: true,
+            ..Wanted::TEXT
+        };
+        let sectioned = super::assembly(&hir, &mir, wanted).unwrap();
+        assert!(sectioned
+            .text()
+            .contains(".section .text.ocore_fn.add_and_out"));
     }
 
     #[test]

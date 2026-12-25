@@ -2,7 +2,9 @@
 
 use std::fmt::{self, Display};
 
-use super::assembly::{is_reference, is_symbol, parse_int, split_mnemonic, Instruction, Isa};
+use super::assembly::{
+    is_reference, is_symbol, parse_int, split_mnemonic, write_integer, Instruction, Isa,
+};
 use super::Target;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -175,23 +177,30 @@ const SIZES: [(u8, &str); 4] = [
 
 impl Display for Mem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let named = SIZES.iter().find(|(size, _)| Some(*size) == self.size);
-        f.write_str(named.map_or("", |(_, name)| name))?;
+        if let Some((_, name)) = SIZES.iter().find(|(size, _)| Some(*size) == self.size) {
+            f.write_str(name)?;
+        }
         if let Some(symbol) = &self.sym {
             return write!(f, "[rip+{symbol}]");
         }
-        let base = self.base.map(|base| base.to_string());
-        let index = self.index.map(|index| match (self.scale, self.base) {
-            (1, Some(_)) => index.to_string(),
-            // A register alone, without a factor, is a base.
-            (scale, _) => format!("{index}*{scale}"),
-        });
-        let registers = base.into_iter().chain(index).collect::<Vec<_>>().join("+");
-        match self.disp {
-            0 if !registers.is_empty() => write!(f, "[{registers}]"),
-            disp if disp < 0 || registers.is_empty() => write!(f, "[{registers}{disp}]"),
-            disp => write!(f, "[{registers}+{disp}]"),
+        f.write_str("[")?;
+        if let Some(base) = self.base {
+            base.fmt(f)?;
         }
+        if let Some(index) = self.index {
+            f.write_str(if self.base.is_some() { "+" } else { "" })?;
+            index.fmt(f)?;
+            // A register alone, without a factor, is a base.
+            if self.scale != 1 || self.base.is_none() {
+                write!(f, "*{}", self.scale)?;
+            }
+        }
+        let alone = self.base.is_none() && self.index.is_none();
+        if self.disp != 0 || alone {
+            f.write_str(if self.disp < 0 || alone { "" } else { "+" })?;
+            write_integer(self.disp, f)?;
+        }
+        f.write_str("]")
     }
 }
 
@@ -208,7 +217,7 @@ impl Display for Operand {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Reg(reg) => reg.fmt(f),
-            Self::Imm(value) => value.fmt(f),
+            Self::Imm(value) => write_integer(*value, f),
             Self::Mem(mem) => mem.fmt(f),
             Self::Symbol(name) => name.fmt(f),
         }

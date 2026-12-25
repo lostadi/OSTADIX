@@ -80,37 +80,12 @@ struct Section<I: Machine> {
     items: Vec<Item<I>>,
 }
 
-impl<I: Machine> Section<I> {
-    /// Append an item. An array has one directive per element, so data joins
-    /// the data before it, and a long run of zeros stays a count.
-    fn push(&mut self, item: Item<I>) {
-        match (self.items.last_mut(), item) {
-            (Some(Item::Zero(count)), Item::Zero(more)) => *count = count.saturating_add(more),
-            (Some(Item::Data { bytes, .. }), Item::Zero(few @ 0..=16)) => {
-                bytes.resize(bytes.len() + few, 0);
-            }
-            (
-                Some(Item::Data { bytes, references }),
-                Item::Data {
-                    bytes: more,
-                    references: named,
-                },
-            ) => {
-                let base = bytes.len();
-                bytes.extend(more);
-                references.extend(named.into_iter().map(|(at, name)| (base + at, name)));
-            }
-            (_, item) => self.items.push(item),
-        }
-    }
-}
-
-/// Emit a standalone static ELF executable for `hir` from its assembly, which
-/// has one section per function and static.
+/// Emit a standalone static ELF executable for `hir` from the lines of its
+/// assembly, which has one section per function and static.
 pub(super) fn emit_executable(
     options: &CompileOptions,
     hir: &HirProgram,
-    assembly: &TargetAssembly,
+    assembly: TargetAssembly,
 ) -> Result<CompileOutput, Diagnostic> {
     if options.output == Path::new("-") {
         return Err(exe_error(
@@ -121,7 +96,7 @@ pub(super) fn emit_executable(
         .keep_assembly
         .then(|| options.output.with_extension("s"));
     // Nothing is written before the whole executable exists.
-    let image = match assembly {
+    let (image, text) = match assembly {
         TargetAssembly::X86_64(assembly) => executable(hir, assembly),
         TargetAssembly::Aarch64(assembly) => executable(hir, assembly),
         TargetAssembly::Riscv64(assembly) => executable(hir, assembly),
@@ -136,7 +111,7 @@ pub(super) fn emit_executable(
             .map_err(|error| exe_error(format!("failed to write {}: {error}", path.display())))
     };
     if let Some(path) = &kept {
-        write(path, assembly.text().as_bytes(), 0o666)?;
+        write(path, text.as_bytes(), 0o666)?;
     }
     write(&options.output, &image, 0o777)?;
     Ok(CompileOutput {
@@ -145,10 +120,15 @@ pub(super) fn emit_executable(
     })
 }
 
-fn executable<I: Machine>(hir: &HirProgram, assembly: &Assembly<I>) -> Result<Vec<u8>, Diagnostic> {
+/// The image of an executable, and the text of its assembly if that is wanted.
+fn executable<I: Machine>(
+    hir: &HirProgram,
+    assembly: Assembly<I>,
+) -> Result<(Vec<u8>, String), Diagnostic> {
+    let (lines, text) = assembly.into_parts();
     let used = hir.statics.iter().filter(|item| item.attrs.used);
     let retained: Vec<&str> = used.map(|item| item.symbol.as_str()).collect();
-    let mut sections = sections(assembly)?;
+    let mut sections = sections(lines)?;
     let stub = entry_stub::<I>(hir)?;
     let entry = if stub.is_empty() {
         "_start"
@@ -178,7 +158,7 @@ fn executable<I: Machine>(hir: &HirProgram, assembly: &Assembly<I>) -> Result<Ve
             }
         }
     }
-    link(&sections, entry, &retained)
+    Ok((link(&sections, entry, &retained)?, text))
 }
 
 /// What tells the file that `path` leads to from any other, if it is a file.
@@ -498,20 +478,20 @@ fn statement<I: Machine>(text: &str, numeric: &NumericLabels) -> Result<Item<I>,
 }
 
 /// Sort what code generation produced into the sections it belongs to.
-fn sections<I: Machine>(assembly: &Assembly<I>) -> Result<Vec<Section<I>>, Diagnostic> {
+fn sections<I: Machine>(lines: Vec<Line<I>>) -> Result<Vec<Section<I>>, Diagnostic> {
     let mut sections: Vec<Section<I>> = Vec::new();
-    let mut known: HashMap<&str, usize> = HashMap::new();
+    let mut known: HashMap<String, usize> = HashMap::new();
     let mut current: Option<usize> = None;
     let mut numeric = NumericLabels::default();
     let mut items = Vec::new();
-    for line in assembly.lines() {
+    for line in lines {
         match line {
             Line::Section { name, flags, .. } => {
-                let (name, own) = parse_section(name)
+                let (name, own) = parse_section(&name)
                     .filter(|(_, own)| flags.is_none() || own.is_none())
                     .ok_or_else(|| exe_error(format!("unsupported section name {name}")))?;
                 let access = section_access(name, flags.or(own)).map_err(exe_error)?;
-                let at = *known.entry(name).or_insert(sections.len());
+                let at = *known.entry(name.to_string()).or_insert(sections.len());
                 if at == sections.len() {
                     sections.push(Section {
                         name: name.to_string(),
@@ -523,23 +503,19 @@ fn sections<I: Machine>(assembly: &Assembly<I>) -> Result<Vec<Section<I>>, Diagn
                 }
                 current = Some(at);
             }
-            Line::Label(name) => items.push(Item::Label(numeric.define(name))),
+            Line::Label(name) => items.push(Item::Label(numeric.define(&name))),
             Line::Align(amount) => items.push(
-                space(".balign", *amount)
+                space(".balign", amount)
                     .ok_or_else(|| exe_error(format!("unsupported alignment {amount}")))?,
             ),
             Line::Zero(amount) => items.push(
-                space(".zero", *amount)
+                space(".zero", amount)
                     .ok_or_else(|| exe_error(format!("unsupported size {amount}")))?,
             ),
-            Line::Bytes(bytes) => items.push(data(bytes.clone(), Vec::new())),
-            Line::Integer { size, value } => {
-                let bytes = value.to_le_bytes()[..usize::from(*size)].to_vec();
-                items.push(data(bytes, Vec::new()));
-            }
-            Line::Address(symbol) => items.push(data(vec![0; 8], vec![(0, symbol.clone())])),
-            Line::Instruction(instruction) => items.push(numeric.refer(instruction.clone())),
-            Line::Inline(line) => inline(line, &mut numeric, &mut items),
+            Line::Bytes(bytes) => items.push(data(bytes, Vec::new())),
+            Line::Address(symbol) => items.push(data(vec![0; 8], vec![(0, symbol)])),
+            Line::Instruction(instruction) => items.push(numeric.refer(instruction)),
+            Line::Inline(line) => inline(&line, &mut numeric, &mut items),
             Line::Note(_) => {}
         }
         if items.is_empty() {
@@ -554,7 +530,7 @@ fn sections<I: Machine>(assembly: &Assembly<I>) -> Result<Vec<Section<I>>, Diagn
                 section.name
             )));
         }
-        items.drain(..).for_each(|item| section.push(item));
+        section.items.append(&mut items);
     }
     Ok(sections)
 }
@@ -909,18 +885,15 @@ mod tests {
 
     /// Lines of inline assembly in the sections that `.section` lines name.
     fn read<I: Machine>(text: &str) -> Result<Vec<Section<I>>, Diagnostic> {
-        let mut assembly = Assembly::new();
-        for line in text.lines() {
-            assembly.push(match line.strip_prefix(".section ") {
-                Some(name) => Line::Section {
-                    name: name.to_string(),
-                    flags: None,
-                    kind: "",
-                },
-                None => Line::Inline(line.to_string()),
-            });
-        }
-        sections(&assembly)
+        let line = |line: &str| match line.strip_prefix(".section ") {
+            Some(name) => Line::Section {
+                name: name.to_string(),
+                flags: None,
+                kind: "",
+            },
+            None => Line::Inline(line.to_string()),
+        };
+        sections(text.lines().map(line).collect())
     }
 
     fn image(target: Target, text: &str) -> Result<Vec<u8>, String> {
@@ -1157,22 +1130,6 @@ mod tests {
             let data = &image[image.len() - expected.len() / 2..];
             assert_eq!(hex::encode(data), expected, "{target:?} {directives}");
         }
-    }
-
-    /// Code generation writes an array one element per line.
-    #[test]
-    fn the_elements_of_an_array_become_one_item() {
-        let zeros = ".byte 0\n".repeat(1000);
-        let pairs = ".byte 0\n.byte 1\n".repeat(1000);
-        let text = format!(".section .data.a,\"aw\"\na:\n{zeros}.byte 7\n{pairs}.quad a\n");
-        let sections = read::<X86_64>(&text).unwrap();
-        let [Item::Label(_), Item::Zero(1000), Item::Data { bytes, references }] =
-            &sections[0].items[..]
-        else {
-            panic!("{} items", sections[0].items.len());
-        };
-        assert_eq!((bytes.len(), bytes[0], bytes[2]), (2009, 7, 1));
-        assert_eq!(references[..], [(2001, "a".to_string())]);
     }
 
     /// What no reachable code refers to is not stored, and does not have to be

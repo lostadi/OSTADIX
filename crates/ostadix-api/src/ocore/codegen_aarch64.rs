@@ -9,7 +9,7 @@
 //! Explicit assembly operands are staged together so they may safely use these
 //! registers. Phi edge copies are simultaneous, including cyclic copies.
 
-use super::assembly::{Assembly, Line};
+use super::assembly::{Assembly, Line, Wanted};
 use super::assembly_aarch64::{
     w, x, Aarch64, Condition::*, Mem, Operand::Low12, Operand::Shifted, Operation, Operation::*,
     Part, Reg, Shift, SP, XZR,
@@ -21,23 +21,22 @@ use super::mir::*;
 use super::{Diagnostic, Span};
 
 pub fn emit_assembly(hir: &HirProgram, mir: &MirProgram) -> Result<String, Diagnostic> {
-    Ok(assembly(hir, mir, false, false)?.into_text())
+    Ok(assembly(hir, mir, Wanted::TEXT)?.into_parts().1)
 }
 
 pub(super) fn assembly(
     hir: &HirProgram,
     mir: &MirProgram,
-    function_sections: bool,
-    data_sections: bool,
+    wanted: Wanted,
 ) -> Result<Assembly<Aarch64>, Diagnostic> {
-    let mut out = Assembly::new();
+    let mut out = Assembly::new(wanted);
     out.note(".file \"ocore\"");
-    emit_statics(hir, data_sections, &mut out)?;
+    emit_statics(hir, &mut out)?;
     let mut array_helpers = std::collections::BTreeSet::new();
     for function in &mir.functions {
         let codegen = FunctionCodegen::new(hir, function)?;
         array_helpers.extend(codegen.arrays.helper_shapes.iter().copied());
-        codegen.emit(&mut out, function_sections)?;
+        codegen.emit(&mut out)?;
     }
     if !array_helpers.is_empty() {
         emit_array_helpers(&array_helpers, &mut out);
@@ -182,7 +181,7 @@ impl<'a> FunctionCodegen<'a> {
         })
     }
 
-    fn emit(&self, out: &mut Assembly<Aarch64>, function_sections: bool) -> Result<(), Diagnostic> {
+    fn emit(&self, out: &mut Assembly<Aarch64>) -> Result<(), Diagnostic> {
         if self.source.attrs.interrupt || self.source.abi == Abi::Interrupt {
             return Err(codegen_error(
                 "interrupt ABI functions are not implemented by the AArch64 backend",
@@ -194,7 +193,7 @@ impl<'a> FunctionCodegen<'a> {
             ));
         }
 
-        begin_function(self.source, function_sections, out);
+        begin_function(self.source, out);
         if self.source.attrs.naked {
             self.emit_naked(out)?;
             end(&self.source.symbol, out);
@@ -1912,7 +1911,11 @@ mod tests {
         let ast = parser::parse("aarch64-test.oc", source)?;
         let hir = typeck::check(&[("aarch64-test.oc".into(), ast)])?;
         let mir = mir::lower(&hir)?;
-        super::assembly(&hir, &mir, true, false).map(Assembly::into_text)
+        let wanted = Wanted {
+            function_sections: true,
+            ..Wanted::TEXT
+        };
+        Ok(super::assembly(&hir, &mir, wanted)?.into_parts().1)
     }
 
     #[test]

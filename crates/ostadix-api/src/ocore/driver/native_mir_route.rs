@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::super::assembly::Wanted;
 use super::super::native_ir::NativeModule;
 use super::super::native_mir_lower::{
     self, ledger, LowerError, Refusal, Site, SymbolRecord, LOWERING_ID, PROFILE,
@@ -379,7 +380,7 @@ pub fn compile_native_module_via_mir(
     let failed = NativeRouteError::Failed;
     let document = std::str::from_utf8(&lowered.document)
         .map_err(|error| failed(driver_error(format!("O-core MIR is not UTF-8: {error}"))))?;
-    let assembly = super::mir_assembly(&lowered.hir, &lowered.mir, options.target, false, false)
+    let assembly = super::mir_assembly(&lowered.hir, &lowered.mir, options.target, Wanted::TEXT)
         .map_err(failed)?;
     let abi = module.target.abi.as_deref();
     let (output, assembler_argv) = if options.emit == EmitKind::Assembly {

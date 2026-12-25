@@ -2,7 +2,9 @@
 
 use std::fmt::{self, Display};
 
-use super::assembly::{is_reference, parse_decimal, parse_int, split_mnemonic, Instruction, Isa};
+use super::assembly::{
+    is_reference, parse_decimal, parse_int, split_mnemonic, write_integer, Instruction, Isa,
+};
 use super::Target;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -115,11 +117,15 @@ impl Display for Operand {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::R(reg) => reg.fmt(f),
-            Self::Imm(value) => value.fmt(f),
-            Self::Mem(mem) => match mem.offset {
-                Some(offset) => write!(f, "{offset}({})", mem.base),
-                None => write!(f, "({})", mem.base),
-            },
+            Self::Imm(value) => write_integer(*value, f),
+            Self::Mem(mem) => {
+                if let Some(offset) = mem.offset {
+                    write_integer(offset, f)?;
+                }
+                f.write_str("(")?;
+                mem.base.fmt(f)?;
+                f.write_str(")")
+            }
             Self::Name(name) => name.fmt(f),
         }
     }

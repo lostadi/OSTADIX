@@ -15,7 +15,7 @@
 //! References: RISC-V ELF psABI (integer calling convention), and the RISC-V
 //! Unprivileged/Privileged ISA specifications published by RISC-V International.
 
-use super::assembly::{Assembly, Line};
+use super::assembly::{Assembly, Line, Wanted};
 use super::assembly_riscv64::{Mem, Operation::*, Ordering, Reg, Riscv64, Width};
 use super::assembly_riscv64::{
     A0, A1, A2, A3, A7, RA, S0, S1, SP, T0, T1, T2, T3, T4, T5, T6, ZERO,
@@ -27,25 +27,24 @@ use super::mir::*;
 use super::{Diagnostic, Span};
 
 pub fn emit_assembly(hir: &HirProgram, mir: &MirProgram) -> Result<String, Diagnostic> {
-    Ok(assembly(hir, mir, false, false)?.into_text())
+    Ok(assembly(hir, mir, Wanted::TEXT)?.into_parts().1)
 }
 
 pub(super) fn assembly(
     hir: &HirProgram,
     mir: &MirProgram,
-    function_sections: bool,
-    data_sections: bool,
+    wanted: Wanted,
 ) -> Result<Assembly<Riscv64>, Diagnostic> {
-    let mut out = Assembly::new();
+    let mut out = Assembly::new(wanted);
     out.note(".file \"ocore\"");
     out.note(".option push");
     out.note(".option norelax");
-    emit_statics(hir, data_sections, &mut out)?;
+    emit_statics(hir, &mut out)?;
     let mut array_helpers = std::collections::BTreeSet::new();
     for function in &mir.functions {
         let codegen = FunctionCodegen::new(hir, function)?;
         array_helpers.extend(codegen.arrays.helper_shapes.iter().copied());
-        codegen.emit(&mut out, function_sections)?;
+        codegen.emit(&mut out)?;
     }
     if !array_helpers.is_empty() {
         emit_array_helpers(&array_helpers, &mut out);
@@ -164,12 +163,12 @@ impl<'a> FunctionCodegen<'a> {
         })
     }
 
-    fn emit(&self, out: &mut Assembly<Riscv64>, function_sections: bool) -> Result<(), Diagnostic> {
+    fn emit(&self, out: &mut Assembly<Riscv64>) -> Result<(), Diagnostic> {
         if self.source.attrs.interrupt || self.source.abi == Abi::Interrupt {
             return Err(codegen_error("RISC-V interrupt ABI requires an explicit trap-frame convention; use operand-free @naked assembly"));
         }
         self.require_native_abi(&self.source.abi)?;
-        begin_function(self.source, function_sections, out);
+        begin_function(self.source, out);
         if self.source.attrs.naked {
             self.emit_naked(out)?;
         } else {
