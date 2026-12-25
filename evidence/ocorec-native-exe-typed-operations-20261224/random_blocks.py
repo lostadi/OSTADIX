@@ -9,7 +9,8 @@ typed lines. A block has one to five lines: instructions from the corpus of
 ocorec_native_exe_encoder_diff.py, jumps to symbols and to numeric labels, data,
 alignment, labels and directives, a third of them damaged. Prints how many
 blocks gave the same bytes or were refused by both, and SHOWN of every kind that
-did not.
+did not. Fails if a block gives other bytes, a panic, or an error where it gave
+none.
 """
 
 import collections
@@ -26,6 +27,8 @@ OCORE = "crates/ostadix-api/src/ocore"
 sys.path.insert(0, str(ROOT / "tests"))
 import ocorec_native_exe_encoder_diff as corpus  # noqa: E402
 
+# a9402c27 took this one, which is no instruction.
+REFUSED_NOW = "ldr x0, [x1, #0], #8"
 LAYER = ("native_exe", "native_exe_common", "native_exe_elf", "native_exe_x86_64", "native_exe_aarch64", "native_exe_rv64")
 MAIN = r'''
 #![allow(dead_code)]
@@ -170,8 +173,12 @@ fn main() {
     let a: Vec<String> = std::env::args().collect();
     let target = Target::from_architecture(&a[1]).unwrap();
     let lines = std::fs::read_to_string(&a[2]).unwrap();
-    let base = lines.lines().filter(|line| new::image(target, &[line.to_string()]).is_ok());
-    let base: Vec<String> = base.map(str::to_string).collect();
+    // What either of the two accepts: a line that only one of them knows has to turn up.
+    let accepted = |line: &&str| {
+        let block = [line.to_string()];
+        old::image(target, &block).is_ok() || new::image(target, &block).is_ok()
+    };
+    let base: Vec<String> = lines.lines().filter(accepted).map(str::to_string).collect();
     let (count, seed): (u64, u64) = (a[3].parse().unwrap(), a[4].parse().unwrap());
     let mut r = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let (mut same, mut refused) = (0u64, 0u64);
@@ -204,6 +211,8 @@ fn main() {
         println!("  {}  {kind}", counts[kind]);
         for item in list.iter().take(a[5].parse().unwrap()) { println!("    {item}"); }
     }
+    // Accepting more than before is allowed.
+    if differ.keys().any(|kind| *kind != "only the current one accepts") { std::process::exit(1); }
 }
 '''
 
@@ -244,16 +253,18 @@ def main():
     commit, blocks, seed, shown = [*sys.argv[1:], "3"][:4]
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        program = build(work, commit)
+        program, failed = build(work, commit), False
         for isa, key in (("x86_64", "x86_64"), ("aarch64", "aarch64"), ("riscv64", "rv64gc")):
             kinds = collections.defaultdict(list)
             for line in corpus.TARGETS[key]["synthetic"]():
-                kinds[line.split()[0]].append(line)
+                if line != REFUSED_NOW:
+                    kinds[line.split()[0]].append(line)
             pick = random.Random(int(seed))
             lines = [line for kind in kinds.values() for line in pick.sample(kind, min(400, len(kind)))]
             (work / isa).write_text("\n".join(lines) + "\n")
-            subprocess.run([program, isa, work / isa, blocks, seed, shown], check=True)
+            failed |= subprocess.run([program, isa, work / isa, blocks, seed, shown]).returncode != 0
+    return failed
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

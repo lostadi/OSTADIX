@@ -24,6 +24,9 @@ What GNU as may write differently, and how it is treated:
 - RV64: `jump sym, reg` is this compiler's pseudo-instruction. Where the
   compiler chose the short form, GNU as gets `j sym`.
 - RV64: GNU pads the end of a code section to 4 bytes (`PADDED`).
+
+Everything else that differs, and a program that one of the two does not take,
+is a failure. NO_CODE has the reasons for which a program has no code at all.
 """
 
 import collections
@@ -265,18 +268,27 @@ def programs():
         yield name, [ROOT / f for f in found]
 
 
+# Why a program can have no code for a target: it uses something that only
+# another one has, or this repository does not hold all of its modules.
+NO_CODE = ("AMD64 System V ABI", "sysv64 function address", "port-I/O intrinsics", "requires an explicit xN/wN register",
+           "unsupported RISC-V integer register", "foreign architecture register", "unknown value")
+
+
 def compare(ocorec, harness, isa, name, sources, d):
     prefix, flags, emulation = GNU[isa]
     made = run([ocorec, *sources, "--target", f"{isa}-unknown-none", "--emit", "asm", "--function-sections",
                 "--data-sections", "-o", d / "p.s"])
     if made.returncode:
-        return "no code generation for this target", 0, 0
+        cause = re.search(r"^cause: (.*)", made.stderr, re.M)
+        if made.returncode != 1 or not cause or not any(reason in cause[1] for reason in NO_CODE):
+            return f"FAILED to compile: {cause[1] if cause else made.stderr[-200:]}", 0, 0
+        return "no code for this target: " + re.sub("`[^`]*`", "`...`", cause[1]), 0, 0
     linked = run([harness, isa, d / "ours", *sources])
     report = [line.split() for line in linked.stdout.splitlines()]
     refused = {int(n[0]) for kind, *n in report if kind == "REFUSED"}
     constants = {int(n): words for kind, n, words in (r for r in report if r[0] == "LI")}
     if linked.returncode:
-        return f"the linker layer refuses: {linked.stderr.strip()}", len(refused), 0
+        return f"FAILED to link: {linked.stderr.strip()}", len(refused), 0
     if ["NOCODE"] in report:
         return "data only", len(refused), 0
     published = (d / "p.s").read_text().split("\n")[:-1]
@@ -296,7 +308,7 @@ def compare(ocorec, harness, isa, name, sources, d):
         lines = for_gnu_riscv(lines, constants, jumps)
     (d / "g.s").write_text("\n".join(lines) + "\n")
     if run([f"{prefix}as", *flags, "-o", d / "g.o", d / "g.s"]).returncode:
-        return "GNU as refuses the assembly", len(refused), 0
+        return "FAILED: GNU as refuses the assembly", len(refused), 0
     where.sort(key=lambda m: m[1])
     (d / "g.ld").write_text("SECTIONS {\n" + "".join(
         f"  .s{k} {at:#x} : {{ *({section}) }} =0\n" for k, (section, at, size) in enumerate(where) if size)
@@ -310,18 +322,19 @@ def compare(ocorec, harness, isa, name, sources, d):
         if m:
             at, offset, size = (int(x, 16) for x in m.groups()[2:])
             theirs[int(m[1])] = (at, bytes(size) if m[2] == "NOBITS" else gnu[offset:offset + size])
+    verdict = "identical"
     for k, (section, at, size) in enumerate(where):
         if not size:
             continue
         have, (gnu_at, want) = at_address(ours, at, size), theirs[k]
         if isa == "riscv64" and len(want) - size in (1, 2, 3) and want.startswith(have):
-            return "PADDED", len(refused), 0
+            verdict, want = "PADDED", want[:size]
         if isa == "x86_64" and have != want:
             want = short_nops(want, have)
         if (gnu_at, want) != (at, have):
-            return f"DIFFERENT in {section}", len(refused), 0
+            return f"FAILED: different in {section}", len(refused), 0
         total += size
-    return "identical", len(refused), total
+    return verdict, len(refused), total
 
 
 def for_gnu_riscv(lines, constants, jumps):
@@ -388,7 +401,7 @@ def main():
                     total += size
             print(f"{isa}: {len(every)} programs, {total} bytes identical, {refused} refused lines set aside")
             for verdict, names in sorted(results.items(), key=lambda r: -len(r[1])):
-                bad = verdict.startswith(("DIFFERENT", "the linker"))
+                bad = verdict.startswith("FAILED")
                 failed |= bad
                 shown = f": {', '.join(names)}" if bad or len(names) < 6 else ""
                 print(f"  {len(names):4d}  {verdict}{shown}")

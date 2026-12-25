@@ -5,7 +5,7 @@
 
 Each program goes through `--emit asm` (plain, with function sections, and with
 function and data sections) and `--emit exe`, for all three targets. Prints how
-many outputs are the same, and every other one.
+many outputs are the same, and every other one, and fails if there is one.
 """
 
 import collections
@@ -57,7 +57,8 @@ def main():
     for (mode, verdict), count in sorted(counts.items()):
         print(f"  {count:5d}  {mode}: {verdict}")
     print(f"  {len(different):5d}  different", *different, sep="\n  ")
+    return bool(different)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

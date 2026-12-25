@@ -56,6 +56,7 @@ def main():
                 for emit in ("asm", "exe"):
                     turns = [[cost(c, sources, isa, emit, f"{work}/out") for c in compilers] for _ in range(rounds)]
                     if None in turns[0]:
+                        print(f"{name}, {isa}, {emit}: refused", file=sys.stderr)
                         continue
                     (old_ms, old_mb), (new_ms, new_mb) = ([round(statistics.median(turn[k][x] for turn in turns), 2)
                                                            for x in (0, 1)] for k in (0, 1))
