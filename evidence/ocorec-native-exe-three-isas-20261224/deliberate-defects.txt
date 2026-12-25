@@ -1,0 +1,105 @@
+Changes made to the writer on purpose, one at a time, and the tests that noticed.
+
+Unit tests of the linker layer and the encoders:
+
+native_exe_common: 'Self::Rel8(_) => Some(-127..=128)' -> 'Self::Rel8(_) => Some(-126..=128)'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe_common: 'Self::Rel8(_) => Some(-127..=128)' -> 'Self::Rel8(_) => Some(-127..=127)'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe_common: 'Self::RvBranch(_) => Some(-4096..=4094)' -> 'Self::RvBranch(_) => Some(-4096..=4090)'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe_common: 'Self::RvJump(_) => Some(-0x10_0000..=0xF_FFFE)' -> 'Self::RvJump(_) => Some(-0xF_FFFC..=0xF_FFFE)'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches
+native_exe_common: "None if digits.len() > 1 && digits.starts_with('0') => retur" -> ''
+    caught by native_exe::tests::refuses_what_it_cannot_represent, native_exe_aarch64::tests::refuses_what_it_cannot_encode, native_exe_rv64::tests::refuses_what_it
+native_exe: '".word" if target == Target::X86_64UnknownNone => 2,' -> ''
+    caught by native_exe::tests::a_data_directive_has_the_width_its_target_gives_it, native_exe::tests::refuses_what_it_cannot_represent
+native_exe: '(Some(number), _) => (number, 0),' -> '(Some(number), _) => (number, 1),'
+    caught by native_exe::tests::a_numeric_label_is_the_nearest_one_in_its_direction
+native_exe: 'encoded.zeros += encoded.bytes.len() - content;' -> ''
+    caught by native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: 'data.sort_by_key(|index| closure[index].is_zero());' -> ''
+    caught by native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: '+ data_offset % page;' -> ';'
+    caught by native_exe::tests::places_and_resolves_sections_like_gnu_ld, native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: 'field((from(at) + 0x800) >> 12, 20, 1)?' -> 'field(from(at) >> 12, 20, 1)?'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe: '(symbol >> 12) as i64 - ((base + at as u64) >> 12) as i64' -> 'from(at) >> 12'
+    caught by native_exe::tests::a_page_distance_ignores_the_place_within_the_page
+native_exe: 'if value % unit != 0 || ' -> 'if '
+    caught by native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'if closure.contains_key(&index) {\n            continue;' -> 'if closure.contains_key(&index) {\n            brea'
+    caught by native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe: 'fixup.kind.symbol(), &user)?);\n        }' -> 'fixup.kind.symbol(), &user)?);\n            break;\n'
+    caught by native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe: 'drop(file);\n    let published = written.and_then(|()| fs::re' -> 'drop(file);\n    let published = written.and_then(|'
+    caught by native_exe::tests::publishing_replaces_the_name_and_leaves_nothing_else_behind
+native_exe: 'let _ = fs::remove_file(&staged);' -> ''
+    not caught by a unit test; caught by a_failed_write_leaves_nothing_behind below
+native_exe: 'if !near && !long[index] {' -> 'if !near && !long[index] && !grew {'
+    not caught, and harmless: branches grow one per round instead of all at once, to the same result
+native_exe: 'Target::Aarch64UnknownNone => 0x1_0000,' -> 'Target::Aarch64UnknownNone => 0x1000,'
+    caught by native_exe::tests::places_and_resolves_sections_like_gnu_ld
+native_exe_elf: 'push_u64(&mut header[p + 40..], seg.memsz)' -> 'push_u64(&mut header[p + 40..], seg.filesz)'
+    caught by native_exe::tests::zeros_are_mapped_but_not_stored
+native_exe_aarch64: '[R(1, m)] if *destination == Sp || *source == Sp =>' -> '[R(1, m)] if *destination == Sp =>'
+    caught by native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: '(shift >> 22 != ROR)' -> '(shift >> 22 != 9)'
+    caught by native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_aarch64: 'let (width, d) = if operation == 3 {' -> 'let (width, d) = if operation != 9 {'
+    caught by native_exe_aarch64::tests::matches_gnu_as, native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_aarch64: 'return (width == *wide && invert == 0)' -> 'return (width == *wide)'
+    caught by native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_aarch64: 'let repeats = |size: u32| value == value.rotate_right(size);' -> 'let repeats = |size: u32| size == 64 && value == v'
+    caught by native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: 'LSL => bitfield(2, wide, (top + 1 - amount) & top, top - amo' -> 'LSL => bitfield(2, wide, top + 1 - amount, top - a'
+    caught by native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: '("ldrsb", _) => (0, 3 - wide),' -> '("ldrsb", _) => (0, 2 + wide),'
+    caught by native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: '"ldaxr" => LOAD | ORDERED,' -> '"ldaxr" => LOAD,'
+    caught by native_exe_aarch64::tests::matches_gnu_as
+native_exe_aarch64: 'let bit = unsigned(*bit, 5 + wide)?;' -> 'let bit = unsigned(*bit, 6)?;'
+    caught by native_exe_aarch64::tests::refuses_what_it_cannot_encode
+native_exe_rv64: 'if low != 0 {\n                self.push(i_type(OP_IMM_32, 0,' -> 'if low != 0 {\n                self.push(i_type(OP_'
+    caught by native_exe_rv64::tests::li_builds_every_constant_from_any_register_state
+native_exe_rv64: 'if high == 0 {' -> 'if high == 0 && low >= 0 {'
+    caught by native_exe_rv64::tests::matches_gnu_as
+native_exe_rv64: 'self.push(compare(funct3 ^ 1) | 8 << 7);' -> 'self.push(compare(funct3) | 8 << 7);'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe_rv64::tests::a_branch_or_jump_has_a_form_that_reaches_further
+native_exe_rv64: 'Some("aq") => 2,' -> 'Some("aq") => 1,'
+    caught by native_exe_rv64::tests::matches_gnu_as
+native_exe_rv64: 'self.refer(low | scratch << 15, low_half);' -> 'self.refer(low | RA << 15, low_half);'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe::tests::places_and_resolves_sections_like_gnu_ld, native_exe_rv64::tests:
+native_exe_x86_64: 'enc_relative(enc, long, 0x70 + cc,' -> 'enc_relative(enc, long, 0x70,'
+    caught by native_exe::tests::a_branch_takes_its_shortest_form_that_reaches, native_exe::tests::places_and_resolves_sections_like_gnu_ld, native_exe_x86_64::test
+native_exe_x86_64: 'Op::Reg(a) if a.code == 0 && opcode != 0x83 =>' -> 'Op::Reg(a) if a.code & 7 == 0 && opcode != 0x83 =>'
+    caught by native_exe_x86_64::tests::matches_gnu_as_on_forms_that_need_care
+native_exe: 'text.sort_by_key(|index| (*index != first, sections[*index].' -> 'let _ = first; text.sort_by_key(|index| sections[*'
+    caught by native_exe::tests::the_entry_comes_first_and_the_constants_last
+native_exe: 'text.sort_by_key(|index| (*index != first, sections[*index].' -> 'text.sort_by_key(|index| *index != first);'
+    caught by native_exe::tests::the_entry_comes_first_and_the_constants_last
+native_exe: 'same(real).is_some_and(|(named, led)| named == led)' -> 'same(real).is_some()'
+    caught by native_exe::tests::publishing_replaces_the_name_and_leaves_nothing_else_behind
+native_exe: 'if directive != ".file" && !raw.bytes().all(plain) {' -> 'if false && !raw.bytes().all(plain) {'
+    caught by native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'if !items.is_empty() {\n                return Err(malformed(' -> 'if false {\n                return Err(malformed())'
+    caught by native_exe::tests::refuses_what_it_cannot_represent
+native_exe: '!"awx".contains(*flag)' -> '!"awxMS".contains(*flag)'
+    caught by native_exe::tests::refuses_what_it_cannot_represent
+native_exe: 'let fill = nop.iter().cycle().take(padding);' -> 'let fill =
+    caught by 0u8].iter().cycle().take(padding);'  [native_exe::tests::alignment_in_code_can_be_run_through
+native_exe: 'align: if section.access == Access::Code {\n                n' -> 'align: if section.access == Access::Code {\n       '
+    caught by native_exe::tests::alignment_in_code_can_be_run_through
+native_exe_x86_64: '"pause" => &[0xF3, 0x90],' -> '"pause" => &[0x90],'
+    caught by native_exe_x86_64::tests::encodes_register_and_memory_forms
+
+tests/ocore_native_exe.rs, several changes per build, each noticed by a test of its own:
+
+- exit for exit_group, x86-64; status of void not cleared, AArch64; outputs that are one file by a link; a link to an existing file is replaced; what a directive hides behind is ignored
+    caught by a_failed_compilation_leaves_every_file_as_it_was, an_output_link_is_followed_and_stays_a_link, inline_assembly_holds_instructions_labels_and_data_only, returning_from_start_ends_every_thread, the_entry_signature_decides_what_start_receives_and_returns
+- exit for exit_group, AArch64; status of void not cleared, x86-64; a link to nothing is replaced; program.s and program.S
+    caught by a_failed_compilation_leaves_every_file_as_it_was, an_output_link_is_followed_and_stays_a_link, returning_from_start_ends_every_thread, the_entry_signature_decides_what_start_receives_and_returns
+- exit for exit_group, RV64; status of void not cleared, RV64; a staged file is left behind; a space before the colon hides a directive
+    caught by a_failed_write_leaves_nothing_behind, inline_assembly_holds_instructions_labels_and_data_only, returning_from_start_ends_every_thread, the_entry_signature_decides_what_start_receives_and_returns
+- an interrupt handler as entry; written before it is linked
+    caught by a_failed_compilation_leaves_every_file_as_it_was, the_entry_signature_decides_what_start_receives_and_returns

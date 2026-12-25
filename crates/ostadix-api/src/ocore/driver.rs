@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::assembly::{TargetAssembly, Wanted};
 use super::hir::{HirProgram, Type};
 use super::native_abi::MachineAbi;
 use super::{codegen, codegen_aarch64, codegen_riscv64};
@@ -545,31 +546,28 @@ fn emit_from_mir(
     }
 
     // An executable keeps only the sections its entry point reaches.
-    let closed = options.emit == EmitKind::Executable;
-    let assembly = planned_assembly(
-        hir,
-        mir,
-        options.target,
-        function_sections || closed,
-        data_sections || closed,
-        planner,
-    )?;
+    let executable = options.emit == EmitKind::Executable;
+    let wanted = Wanted {
+        function_sections: function_sections || executable,
+        data_sections: data_sections || executable,
+        text: !executable || options.keep_assembly,
+        lines: executable,
+    };
+    let assembly = planned_assembly(hir, mir, options.target, wanted, planner)?;
     if options.emit == EmitKind::Assembly {
-        write_text(&options.output, &assembly)?;
+        write_text(&options.output, assembly.text())?;
         return Ok(CompileOutput {
             output: options.output.clone(),
             assembly: Some(options.output.clone()),
         });
     }
-    if options.emit == EmitKind::Executable {
-        reject_exe_asm_syntax(hir, mir, options.target)?;
+    if executable {
         reject_exe_returning_entry(hir, mir)?;
-        reject_exe_register_named_symbols(hir, options.target)?;
         reject_exe_shared_output(options)?;
-        return super::native_exe::emit_executable(options, hir, &assembly);
+        return super::native_exe::emit_executable(options, hir, assembly);
     }
 
-    emit_object(options, &assembly, None, false)
+    emit_object(options, assembly.text(), None, false)
 }
 
 /// The executable must not take the place of the assembly retained beside it.
@@ -584,32 +582,6 @@ fn reject_exe_shared_output(options: &CompileOptions) -> Result<(), Diagnostic> 
         return Err(driver_error(
             "executable output and retained assembly must be distinct files",
         ));
-    }
-    Ok(())
-}
-
-/// The inline assembly of an executable holds instructions, labels and data,
-/// one on each line. Anything else could move or hide the lines around it, so
-/// it is refused even where nothing reaches it.
-fn reject_exe_asm_syntax(
-    hir: &HirProgram,
-    mir: &mir::MirProgram,
-    target: Target,
-) -> Result<(), Diagnostic> {
-    for function in &mir.functions {
-        let instructions = function.blocks.iter().flat_map(|block| &block.instructions);
-        for instruction in instructions {
-            let mir::Instruction::Asm { template, .. } = instruction else {
-                continue;
-            };
-            let acting = |line| super::native_exe::acting_syntax(target, line);
-            if let Some(found) = template.lines().find_map(acting) {
-                return Err(driver_error(format!(
-                    "native executable emission refuses `{found}` in the inline assembly of `{}`: only instructions, labels and data are supported there, one on each line",
-                    hir.functions[function.source].symbol
-                )));
-            }
-        }
     }
     Ok(())
 }
@@ -635,43 +607,16 @@ fn reject_exe_returning_entry(hir: &HirProgram, mir: &mir::MirProgram) -> Result
     Ok(())
 }
 
-/// The x86-64 exe path re-reads codegen assembly text, where a direct call is
-/// spelled `call {symbol}`. A symbol spelled like a register (a `@no_mangle`
-/// function named `rcx`, for example) would be read back as a register and
-/// encoded as an indirect call, so the exe path refuses such symbols.
-fn reject_exe_register_named_symbols(hir: &HirProgram, target: Target) -> Result<(), Diagnostic> {
-    if !matches!(target, Target::X86_64UnknownNone) {
-        return Ok(());
-    }
-    let symbols = hir
-        .functions
-        .iter()
-        .map(|function| function.symbol.as_str())
-        .chain(hir.statics.iter().map(|item| item.symbol.as_str()));
-    for symbol in symbols {
-        if super::native_exe_x86_64::parse_reg(symbol).is_some() {
-            return Err(driver_error(format!(
-                "native executable emission refuses the symbol `{}`: it has the name of an x86-64 register, so the generated assembly would read it as a register (for example `call {}`); rename it",
-                symbol, symbol
-            )));
-        }
-    }
-    Ok(())
-}
-
 fn planned_assembly(
     hir: &HirProgram,
     mir: &mir::MirProgram,
     target: Target,
-    function_sections: bool,
-    data_sections: bool,
+    wanted: Wanted,
     planner: Option<BytePlanner>,
-) -> Result<String, Diagnostic> {
+) -> Result<TargetAssembly, Diagnostic> {
     // Retain original diagnostics even for malformed serialized inputs.
     // If the replacement cannot be verified or emitted, use that same output.
-    let emit = |h: &HirProgram, m: &mir::MirProgram| {
-        mir_assembly(h, m, target, function_sections, data_sections)
-    };
+    let emit = |h: &HirProgram, m: &mir::MirProgram| mir_assembly(h, m, target, wanted);
     let original = emit(hir, mir)?;
     if let Some((h, m)) = planner.and_then(|plan| super::finite_lower::lower(hir, mir, plan)) {
         if let Ok(replacement) = emit(&h, &m) {
@@ -687,26 +632,17 @@ fn mir_assembly(
     hir: &HirProgram,
     mir: &mir::MirProgram,
     target: Target,
-    function_sections: bool,
-    data_sections: bool,
-) -> Result<String, Diagnostic> {
-    match target {
-        Target::X86_64UnknownNone => {
-            codegen::emit_assembly_with_object_sections(hir, mir, function_sections, data_sections)
+    wanted: Wanted,
+) -> Result<TargetAssembly, Diagnostic> {
+    Ok(match target {
+        Target::X86_64UnknownNone => TargetAssembly::X86_64(codegen::assembly(hir, mir, wanted)?),
+        Target::Aarch64UnknownNone => {
+            TargetAssembly::Aarch64(codegen_aarch64::assembly(hir, mir, wanted)?)
         }
-        Target::Aarch64UnknownNone => codegen_aarch64::emit_assembly_with_object_sections(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        ),
-        Target::Riscv64UnknownNone => codegen_riscv64::emit_assembly_with_object_sections(
-            hir,
-            mir,
-            function_sections,
-            data_sections,
-        ),
-    }
+        Target::Riscv64UnknownNone => {
+            TargetAssembly::Riscv64(codegen_riscv64::assembly(hir, mir, wanted)?)
+        }
+    })
 }
 
 fn native_block_labels_required(module: &super::native_ir::NativeModule) -> bool {

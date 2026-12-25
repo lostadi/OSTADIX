@@ -6,52 +6,23 @@
 //! field is refused rather than truncated. Every instruction takes its 32-bit
 //! form, so the result also runs where the compressed extension is missing.
 
-use super::native_exe_common::{is_symbol, parse_int, split_mnemonic, Fixup, FixupKind};
+use super::assembly::Instruction;
+use super::assembly_riscv64::Operand::{Imm, Mem, Name, R};
+use super::assembly_riscv64::{unsupported, Operand, Operation, Ordering, Reg, Riscv64, Width};
+use super::assembly_riscv64::{A0, A7, RA, SP, ZERO};
+use super::native_exe_common::{Fixup, FixupKind, Machine, Returned};
+use super::native_exe_elf as elf;
 
-const ZERO: u32 = 0;
-const RA: u32 = 1;
-
+const LOAD: u32 = 0x03;
+const STORE: u32 = 0x23;
+const OP: u32 = 0x33;
+const OP_32: u32 = 0x3B;
 const OP_IMM: u32 = 0x13;
 const OP_IMM_32: u32 = 0x1B;
 const AUIPC: u32 = 0x17;
 const LUI: u32 = 0x37;
 const JALR: u32 = 0x67;
 const JAL: u32 = 0x6F;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Operand<'a> {
-    R(u32),
-    Imm(i128),
-    /// `offset(base)`
-    Mem(i128, u32),
-    Name(&'a str),
-}
-use Operand::{Imm, Mem, Name, R};
-
-fn parse_register(name: &str) -> Option<u32> {
-    const NAMES: [&str; 32] = [
-        "zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4",
-        "a5", "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t3", "t4",
-        "t5", "t6",
-    ];
-    let code = NAMES.iter().position(|known| *known == name)?;
-    Some(code as u32)
-}
-
-fn parse_operand(text: &str) -> Option<Operand<'_>> {
-    if let Some((offset, base)) = text.split_once('(') {
-        let offset = if offset.is_empty() {
-            0
-        } else {
-            parse_int(offset)?
-        };
-        return Some(Mem(offset, parse_register(base.strip_suffix(')')?)?));
-    }
-    parse_register(text)
-        .map(R)
-        .or_else(|| parse_int(text).map(Imm))
-        .or(is_symbol(text).then_some(Name(text)))
-}
 
 /// `value` as a signed 12-bit immediate in the top of an instruction word.
 fn imm12(value: i128) -> Option<u32> {
@@ -60,91 +31,31 @@ fn imm12(value: i128) -> Option<u32> {
         .then_some((value as u32) << 20)
 }
 
-fn i_type(opcode: u32, funct3: u32, d: u32, a: u32, value: i128) -> Option<u32> {
-    Some(imm12(value)? | a << 15 | funct3 << 12 | d << 7 | opcode)
+fn r_type(funct7: u32, funct3: u32, opcode: u32, d: Reg, a: Reg, b: Reg) -> u32 {
+    let sources = funct7 << 25 | b.code << 20 | a.code << 15;
+    sources | funct3 << 12 | d.code << 7 | opcode
 }
 
-/// Three-register operations: funct7, funct3 and opcode.
-fn register_operation(mnemonic: &str) -> Option<(u32, u32, u32)> {
-    let (name, opcode) = match mnemonic.strip_suffix('w') {
-        Some(name) => (name, 0x3B),
-        None => (mnemonic, 0x33),
-    };
-    let (funct7, funct3) = match name {
-        "add" => (0, 0),
-        "sub" => (0x20, 0),
-        "sll" => (0, 1),
-        "srl" => (0, 5),
-        "sra" => (0x20, 5),
-        "mul" => (1, 0),
-        "div" => (1, 4),
-        "divu" => (1, 5),
-        "rem" => (1, 6),
-        "remu" => (1, 7),
-        // The rest have no 32-bit form.
-        _ if opcode == 0x3B => return None,
-        "slt" => (0, 2),
-        "sltu" => (0, 3),
-        "xor" => (0, 4),
-        "or" => (0, 6),
-        "and" => (0, 7),
-        "mulhu" => (1, 3),
-        _ => return None,
-    };
-    Some((funct7, funct3, opcode))
-}
-
-/// Conditional branches: funct3, both sources and the target.
-fn branch<'a>(mnemonic: &str, operands: &[Operand<'a>]) -> Option<(u32, u32, u32, &'a str)> {
-    let (compared, [a, b, target]) = match (mnemonic.strip_suffix('z'), operands) {
-        (Some(name @ ("beq" | "bne" | "blt" | "bge")), [a, target]) => {
-            (name, [*a, R(ZERO), *target])
-        }
-        (None, [a, b, target]) => (mnemonic, [*a, *b, *target]),
-        _ => return None,
-    };
-    let funct3 = match compared {
-        "beq" => 0,
-        "bne" => 1,
-        "blt" => 4,
-        "bge" => 5,
-        "bltu" => 6,
-        "bgeu" => 7,
-        _ => return None,
-    };
-    match (a, b, target) {
-        (R(a), R(b), Name(target)) => Some((funct3, a, b, target)),
-        _ => None,
-    }
+fn i_type(opcode: u32, funct3: u32, d: Reg, a: Reg, value: i128) -> Option<u32> {
+    Some(imm12(value)? | a.code << 15 | funct3 << 12 | d.code << 7 | opcode)
 }
 
 /// `lr`, `sc` and `amo` instructions: everything above their registers.
-fn atomic(mnemonic: &str) -> Option<u32> {
-    let mut parts = mnemonic.split('.');
-    let operation = match parts.next()? {
-        "amoadd" => 0,
-        "amoswap" => 1,
-        "lr" => 2,
-        "sc" => 3,
-        _ => return None,
+fn atomic(operation: u32, width: Width, ordering: Ordering) -> u32 {
+    let width = match width {
+        Width::W => 2,
+        Width::D => 3,
     };
-    let width = match parts.next()? {
-        "w" => 2,
-        "d" => 3,
-        _ => return None,
+    let ordering = match ordering {
+        Ordering::Relaxed => 0,
+        Ordering::Release => 1,
+        Ordering::Acquire => 2,
+        Ordering::Both => 3,
     };
-    let ordering = match parts.next() {
-        None => 0,
-        Some("rl") => 1,
-        Some("aq") => 2,
-        Some("aqrl") => 3,
-        _ => return None,
-    };
-    let fields = operation << 27 | ordering << 25 | width << 12;
-    parts.next().is_none().then_some(fields | 0x2F)
+    operation << 27 | ordering << 25 | width << 12 | 0x2F
 }
 
-/// The instruction words of one line, and what they refer to.
+/// The words of one instruction, and what they refer to.
 struct Words<'a> {
     bytes: &'a mut Vec<u8>,
     fixups: &'a mut Vec<Fixup>,
@@ -164,16 +75,16 @@ impl Words<'_> {
 
     /// Reach `symbol` from anywhere: `auipc scratch` and the instruction that
     /// adds the low half of the distance to it.
-    fn pair(&mut self, scratch: u32, low: u32, symbol: &str) {
+    fn pair(&mut self, scratch: Reg, low: u32, symbol: &str) {
         let at = self.bytes.len();
         let high = FixupKind::RvAuipcPcRel(symbol.to_string());
-        self.refer(scratch << 7 | AUIPC, high);
+        self.refer(scratch.code << 7 | AUIPC, high);
         let low_half = FixupKind::RvLo12PcRel(symbol.to_string(), at);
-        self.refer(low | scratch << 15, low_half);
+        self.refer(low | scratch.code << 15, low_half);
     }
 
     /// Build a constant from its high part down, twelve bits at a time.
-    fn constant(&mut self, d: u32, value: i64) -> Option<()> {
+    fn constant(&mut self, d: Reg, value: i64) -> Option<()> {
         let low = value << 52 >> 52;
         if let Ok(value) = i32::try_from(value) {
             let high = value.wrapping_add(0x800) as u32 & 0xFFFF_F000;
@@ -181,7 +92,7 @@ impl Words<'_> {
                 self.push(i_type(OP_IMM, 0, d, ZERO, low.into())?);
                 return Some(());
             }
-            self.push(high | d << 7 | LUI);
+            self.push(high | d.code << 7 | LUI);
             // addiw, because lui sign-extends and the sum must wrap in 32 bits.
             if low != 0 {
                 self.push(i_type(OP_IMM_32, 0, d, d, low.into())?);
@@ -198,129 +109,249 @@ impl Words<'_> {
         Some(())
     }
 
-    fn encode(&mut self, mnemonic: &str, operands: &[Operand], long: bool) -> Option<()> {
-        if let Some((funct3, a, b, target)) = branch(mnemonic, operands) {
-            let compare = |funct3: u32| b << 20 | a << 15 | funct3 << 12 | 0x63;
-            let target = target.to_string();
-            if long {
-                // The opposite branch skips a jump that reaches further.
-                self.push(compare(funct3 ^ 1) | 8 << 7);
-                self.refer(ZERO << 7 | JAL, FixupKind::RvJal(target));
-            } else {
-                self.refer(compare(funct3), FixupKind::RvBranch(target));
-            }
-            return Some(());
+    /// Compare `a` with `b` and branch. In the far form the opposite branch
+    /// skips a jump that reaches further.
+    fn branch(&mut self, funct3: u32, a: Reg, b: Reg, target: &str, long: bool) {
+        let compare = |funct3: u32| b.code << 20 | a.code << 15 | funct3 << 12 | 0x63;
+        let target = target.to_string();
+        if long {
+            self.push(compare(funct3 ^ 1) | 8 << 7);
+            self.refer(JAL, FixupKind::RvJal(target));
+        } else {
+            self.refer(compare(funct3), FixupKind::RvBranch(target));
         }
-        let word = match (mnemonic, operands) {
-            ("j", [Name(target)]) => {
-                self.refer(ZERO << 7 | JAL, FixupKind::RvJal(target.to_string()));
-                return Some(());
+    }
+
+    fn encode(&mut self, operation: Operation, operands: &[Operand], long: bool) -> Option<()> {
+        let word = match (format(operation), operands) {
+            (Format::Registers(funct7, funct3, opcode), [R(d), R(a), R(b)]) => {
+                r_type(funct7, funct3, opcode, *d, *a, *b)
             }
-            // A jump that may use `scratch` to reach further than `j`.
-            ("jump", [Name(target), R(scratch)]) => {
-                if long {
-                    self.pair(*scratch, ZERO << 7 | JALR, target);
-                } else {
-                    self.refer(ZERO << 7 | JAL, FixupKind::RvJump(target.to_string()));
-                }
-                return Some(());
+            (Format::FromZero(funct7, funct3), [R(d), R(b)]) => {
+                r_type(funct7, funct3, OP, *d, ZERO, *b)
             }
-            ("call", [Name(target)]) => {
-                self.pair(RA, RA << 7 | JALR, target);
-                return Some(());
+            (Format::Immediate(funct3, opcode), [R(d), R(a), Imm(value)]) => {
+                i_type(opcode, funct3, *d, *a, *value)?
             }
-            ("lla", [R(d), Name(symbol)]) => {
-                self.pair(*d, d << 7 | OP_IMM, symbol);
-                return Some(());
+            (Format::Shift(funct3, kind), [R(d), R(a), Imm(count @ 0..=63)]) => {
+                i_type(OP_IMM, funct3, *d, *a, kind | count)?
             }
-            ("li", [R(d), Imm(value)]) => return self.constant(*d, *value as i64),
-            ("nop", []) => i_type(OP_IMM, 0, ZERO, ZERO, 0)?,
-            ("ecall", []) => 0x0000_0073,
-            ("unimp", []) => 0xC000_1073,
-            ("fence", [Name("rw"), Name("rw")]) => 0x0330_000F,
-            ("ret", []) => i_type(JALR, 0, ZERO, RA, 0)?,
-            ("jalr", [R(d), Mem(offset, a)]) => i_type(JALR, 0, *d, *a, *offset)?,
-            ("mv", [R(d), R(a)]) => i_type(OP_IMM, 0, *d, *a, 0)?,
-            ("not", [R(d), R(a)]) => i_type(OP_IMM, 4, *d, *a, -1)?,
-            ("seqz", [R(d), R(a)]) => i_type(OP_IMM, 3, *d, *a, 1)?,
-            ("neg", [R(d), R(b)]) => return self.encode("sub", &[R(*d), R(ZERO), R(*b)], long),
-            ("snez", [R(d), R(b)]) => return self.encode("sltu", &[R(*d), R(ZERO), R(*b)], long),
-            ("addi", [R(d), R(a), Imm(value)]) => i_type(OP_IMM, 0, *d, *a, *value)?,
-            ("addiw", [R(d), R(a), Imm(value)]) => i_type(OP_IMM_32, 0, *d, *a, *value)?,
-            ("xori", [R(d), R(a), Imm(value)]) => i_type(OP_IMM, 4, *d, *a, *value)?,
-            ("ori", [R(d), R(a), Imm(value)]) => i_type(OP_IMM, 6, *d, *a, *value)?,
-            ("andi", [R(d), R(a), Imm(value)]) => i_type(OP_IMM, 7, *d, *a, *value)?,
-            ("slli" | "srli" | "srai", [R(d), R(a), Imm(count @ 0..=63)]) => {
-                let (funct3, arithmetic) = match mnemonic {
-                    "slli" => (1, 0),
-                    "srli" => (5, 0),
-                    _ => (5, 0x400),
-                };
-                i_type(OP_IMM, funct3, *d, *a, count | arithmetic)?
+            (Format::Copy(funct3, value), [R(d), R(a)]) => i_type(OP_IMM, funct3, *d, *a, value)?,
+            (Format::Load(funct3), [R(d), Mem(from)]) => {
+                i_type(LOAD, funct3, *d, from.base, from.offset.unwrap_or(0))?
             }
-            ("lb", [R(d), Mem(offset, a)]) => i_type(0x03, 0, *d, *a, *offset)?,
-            ("lh", [R(d), Mem(offset, a)]) => i_type(0x03, 1, *d, *a, *offset)?,
-            ("lw", [R(d), Mem(offset, a)]) => i_type(0x03, 2, *d, *a, *offset)?,
-            ("ld", [R(d), Mem(offset, a)]) => i_type(0x03, 3, *d, *a, *offset)?,
-            ("lbu", [R(d), Mem(offset, a)]) => i_type(0x03, 4, *d, *a, *offset)?,
-            ("lhu", [R(d), Mem(offset, a)]) => i_type(0x03, 5, *d, *a, *offset)?,
-            ("lwu", [R(d), Mem(offset, a)]) => i_type(0x03, 6, *d, *a, *offset)?,
-            ("sb" | "sh" | "sw" | "sd", [R(source), Mem(offset, a)]) => {
-                let funct3 = match mnemonic {
-                    "sb" => 0,
-                    "sh" => 1,
-                    "sw" => 2,
-                    _ => 3,
-                };
-                let offset = imm12(*offset)? >> 20;
+            (Format::Store(funct3), [R(source), Mem(to)]) => {
+                let offset = imm12(to.offset.unwrap_or(0))? >> 20;
                 let split = (offset >> 5) << 25 | (offset & 31) << 7;
-                split | source << 20 | a << 15 | funct3 << 12 | 0x23
+                split | source.code << 20 | to.base.code << 15 | funct3 << 12 | STORE
             }
-            (_, [R(d), Mem(0, a)]) if mnemonic.starts_with("lr.") => {
-                atomic(mnemonic)? | a << 15 | d << 7
+            (Format::Atomic(fields), [R(d), R(source), Mem(at)]) if at.offset.unwrap_or(0) == 0 => {
+                fields | source.code << 20 | at.base.code << 15 | d.code << 7
             }
-            (_, [R(d), R(source), Mem(0, a)]) if !mnemonic.starts_with("lr.") => {
-                atomic(mnemonic)? | source << 20 | a << 15 | d << 7
+            (Format::Reserve(fields), [R(d), Mem(at)]) if at.offset.unwrap_or(0) == 0 => {
+                fields | at.base.code << 15 | d.code << 7
             }
-            (_, [R(d), R(a), R(b)]) => {
-                let (funct7, funct3, opcode) = register_operation(mnemonic)?;
-                funct7 << 25 | b << 20 | a << 15 | funct3 << 12 | d << 7 | opcode
+            (Format::Branch(funct3), [R(a), R(b), Name(target)]) => {
+                self.branch(funct3, *a, *b, target, long);
+                return Some(());
             }
+            (Format::BranchZero(funct3), [R(a), Name(target)]) => {
+                self.branch(funct3, *a, ZERO, target, long);
+                return Some(());
+            }
+            (Format::Word(word), []) => word,
+            (Format::Other, _) => return self.other(operation, operands, long),
             _ => return None,
         };
         self.push(word);
         Some(())
     }
+
+    fn other(&mut self, operation: Operation, operands: &[Operand], long: bool) -> Option<()> {
+        match (operation, operands) {
+            (Operation::J, [Name(target)]) => self.refer(JAL, FixupKind::RvJal(target.clone())),
+            // This may use `scratch` to reach further than `j`.
+            (Operation::Jump, [Name(target), R(scratch)]) if long => {
+                self.pair(*scratch, JALR, target);
+            }
+            (Operation::Jump, [Name(target), R(_)]) => {
+                self.refer(JAL, FixupKind::RvJump(target.clone()));
+            }
+            (Operation::Call, [Name(target)]) => self.pair(RA, RA.code << 7 | JALR, target),
+            (Operation::Lla, [R(d), Name(symbol)]) => {
+                self.pair(*d, d.code << 7 | OP_IMM, symbol);
+            }
+            (Operation::Li, [R(d), Imm(value)]) => self.constant(*d, *value as i64)?,
+            (Operation::Jalr, [R(d), Mem(to)]) => {
+                self.push(i_type(JALR, 0, *d, to.base, to.offset.unwrap_or(0))?);
+            }
+            (Operation::Fence, [Name(before), Name(after)]) if before == "rw" && after == "rw" => {
+                self.push(0x0330_000F);
+            }
+            _ => return None,
+        }
+        Some(())
+    }
 }
 
-/// Encode one line and record what it refers to. `long` asks a branch or
-/// `jump` for the form that reaches further.
-pub fn encode_instruction(
-    text: &str,
-    long: bool,
-    bytes: &mut Vec<u8>,
-    fixups: &mut Vec<Fixup>,
-) -> Result<(), String> {
-    let (mnemonic, rest) = split_mnemonic(text);
-    let operands: Option<Vec<_>> = match rest {
-        "" => Some(Vec::new()),
-        _ => rest
-            .split(',')
-            .map(|text| parse_operand(text.trim()))
-            .collect(),
-    };
-    operands
-        .and_then(|operands| Words { bytes, fixups }.encode(mnemonic, &operands, long))
-        .ok_or_else(|| format!("unsupported RV64 instruction for native exe emission: {text}"))
+/// How an operation is encoded, and which operands it takes.
+enum Format {
+    /// `d, a, b`: funct7, funct3 and opcode.
+    Registers(u32, u32, u32),
+    /// `d, b`, where the first source is zero: funct7 and funct3.
+    FromZero(u32, u32),
+    /// `d, a, value`: funct3 and opcode.
+    Immediate(u32, u32),
+    /// `d, a, count`: funct3 and what tells an arithmetic shift.
+    Shift(u32, i128),
+    /// `d, a`: funct3 and the value.
+    Copy(u32, i128),
+    /// `d, offset(a)`
+    Load(u32),
+    /// `source, offset(a)`
+    Store(u32),
+    /// `d, source, (a)`
+    Atomic(u32),
+    /// `d, (a)`
+    Reserve(u32),
+    /// `a, b, target`
+    Branch(u32),
+    /// `a, target`
+    BranchZero(u32),
+    /// No operands.
+    Word(u32),
+    Other,
+    /// Not in a process.
+    Privileged,
+}
+
+fn format(operation: Operation) -> Format {
+    use Operation::*;
+    match operation {
+        Add => Format::Registers(0, 0, OP),
+        Addw => Format::Registers(0, 0, OP_32),
+        Sub => Format::Registers(0x20, 0, OP),
+        Subw => Format::Registers(0x20, 0, OP_32),
+        Sll => Format::Registers(0, 1, OP),
+        Sllw => Format::Registers(0, 1, OP_32),
+        Srl => Format::Registers(0, 5, OP),
+        Srlw => Format::Registers(0, 5, OP_32),
+        Sra => Format::Registers(0x20, 5, OP),
+        Sraw => Format::Registers(0x20, 5, OP_32),
+        Slt => Format::Registers(0, 2, OP),
+        Sltu => Format::Registers(0, 3, OP),
+        Xor => Format::Registers(0, 4, OP),
+        Or => Format::Registers(0, 6, OP),
+        And => Format::Registers(0, 7, OP),
+        Mul => Format::Registers(1, 0, OP),
+        Mulw => Format::Registers(1, 0, OP_32),
+        Mulhu => Format::Registers(1, 3, OP),
+        Div => Format::Registers(1, 4, OP),
+        Divw => Format::Registers(1, 4, OP_32),
+        Divu => Format::Registers(1, 5, OP),
+        Divuw => Format::Registers(1, 5, OP_32),
+        Rem => Format::Registers(1, 6, OP),
+        Remw => Format::Registers(1, 6, OP_32),
+        Remu => Format::Registers(1, 7, OP),
+        Remuw => Format::Registers(1, 7, OP_32),
+        Neg => Format::FromZero(0x20, 0),
+        Snez => Format::FromZero(0, 3),
+        Addi => Format::Immediate(0, OP_IMM),
+        Addiw => Format::Immediate(0, OP_IMM_32),
+        Xori => Format::Immediate(4, OP_IMM),
+        Ori => Format::Immediate(6, OP_IMM),
+        Andi => Format::Immediate(7, OP_IMM),
+        Slli => Format::Shift(1, 0),
+        Srli => Format::Shift(5, 0),
+        Srai => Format::Shift(5, 0x400),
+        Mv => Format::Copy(0, 0),
+        Not => Format::Copy(4, -1),
+        Seqz => Format::Copy(3, 1),
+        Lb => Format::Load(0),
+        Lh => Format::Load(1),
+        Lw => Format::Load(2),
+        Ld => Format::Load(3),
+        Lbu => Format::Load(4),
+        Lhu => Format::Load(5),
+        Lwu => Format::Load(6),
+        Sb => Format::Store(0),
+        Sh => Format::Store(1),
+        Sw => Format::Store(2),
+        Sd => Format::Store(3),
+        Amoadd(width, ordering) => Format::Atomic(atomic(0, width, ordering)),
+        Amoswap(width, ordering) => Format::Atomic(atomic(1, width, ordering)),
+        Lr(width, ordering) => Format::Reserve(atomic(2, width, ordering)),
+        Sc(width, ordering) => Format::Atomic(atomic(3, width, ordering)),
+        Beq => Format::Branch(0),
+        Bne => Format::Branch(1),
+        Blt => Format::Branch(4),
+        Bge => Format::Branch(5),
+        Bltu => Format::Branch(6),
+        Bgeu => Format::Branch(7),
+        Beqz => Format::BranchZero(0),
+        Bnez => Format::BranchZero(1),
+        Bltz => Format::BranchZero(4),
+        Bgez => Format::BranchZero(5),
+        Nop => Format::Word(OP_IMM),
+        Ret => Format::Word(RA.code << 15 | JALR),
+        Ecall => Format::Word(0x0000_0073),
+        Unimp => Format::Word(0xC000_1073),
+        J | Jump | Call | Jalr | Li | Lla | Fence => Format::Other,
+        Csrsi | Csrci | SfenceVma | Wfi => Format::Privileged,
+    }
+}
+
+impl Machine for Riscv64 {
+    const ELF_MACHINE: u16 = elf::EM_RISCV;
+    const PAGE: u64 = 0x1000;
+    const NOP: &'static [u8] = &[0x13, 0, 0, 0];
+
+    fn process_entry(takes_stack: bool, returned: Returned) -> Vec<Instruction<Self>> {
+        use Operation::{Call, Ecall, Li, Mv, Unimp};
+        let mut code = Vec::new();
+        if takes_stack {
+            code.push(Instruction::new(Mv, [A0, SP]));
+        }
+        code.push(Instruction::new(Call, ["_start"]));
+        match returned {
+            Returned::Never => return code,
+            Returned::Nothing => code.push(Instruction::new(Li, (A0, 0))),
+            // A result already is where the system call takes its argument.
+            Returned::Status => {}
+        }
+        // exit_group, as libc uses: it ends every thread.
+        code.push(Instruction::new(Li, (A7, 94)));
+        code.push(Instruction::new(Ecall, ()));
+        code.push(Instruction::new(Unimp, ()));
+        code
+    }
+
+    fn encode(
+        instruction: &Instruction<Self>,
+        long: bool,
+        bytes: &mut Vec<u8>,
+        fixups: &mut Vec<Fixup>,
+    ) -> Result<(), String> {
+        Words { bytes, fixups }
+            .encode(instruction.operation, &instruction.operands, long)
+            .ok_or_else(|| unsupported(instruction))
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::assembly::Isa as _;
     use super::*;
 
     fn encoded(text: &str, long: bool) -> Result<(Vec<u32>, Vec<Fixup>), String> {
         let (mut bytes, mut fixups) = (Vec::new(), Vec::new());
-        encode_instruction(text, long, &mut bytes, &mut fixups)?;
+        let instruction = Riscv64::parse(text)?;
+        // What it prints as means the same.
+        assert_eq!(
+            Riscv64::parse(&instruction.to_string()),
+            Ok(instruction.clone())
+        );
+        Riscv64::encode(&instruction, long, &mut bytes, &mut fixups)?;
         let words = bytes.chunks(4);
         let words = words.map(|word| u32::from_le_bytes(word.try_into().unwrap()));
         Ok((words.collect(), fixups))
@@ -348,6 +379,9 @@ mod tests {
             ("rem t0, t0, t1", 0x0262_E2B3),
             ("remu t0, t0, t1", 0x0262_F2B3),
             ("addw t0, t0, t1", 0x0062_82BB),
+            // The same registers have numbers as well.
+            ("add x10, x11, x31", 0x01F5_8533),
+            ("ld x1, -8(x2)", 0xFF81_3083),
             ("sraw t0, t0, t1", 0x4062_D2BB),
             ("remuw t0, t0, t1", 0x0262_F2BB),
             ("addi sp, sp, -112", 0xF901_0113),
@@ -517,9 +551,12 @@ mod tests {
             "slli t0, t0, 64",
             "slli t0, t0, -1",
             "li t0, 18446744073709551616",
+            "li t0, -9223372036854775809",
             "li t0, 010",
             "add t0, t0",
             "add t0, t0, 5",
+            "add t0, t0, x32",
+            "add t0, t0, x05",
             "sltw t0, t0, t1",
             "bltuz t0, S",
             "lr.w t0, 4(t1)",

@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+use super::super::assembly::Wanted;
 use super::super::native_ir::NativeModule;
 use super::super::native_mir_lower::{
     self, ledger, LowerError, Refusal, Site, SymbolRecord, LOWERING_ID, PROFILE,
@@ -379,11 +380,11 @@ pub fn compile_native_module_via_mir(
     let failed = NativeRouteError::Failed;
     let document = std::str::from_utf8(&lowered.document)
         .map_err(|error| failed(driver_error(format!("O-core MIR is not UTF-8: {error}"))))?;
-    let assembly = super::mir_assembly(&lowered.hir, &lowered.mir, options.target, false, false)
+    let assembly = super::mir_assembly(&lowered.hir, &lowered.mir, options.target, Wanted::TEXT)
         .map_err(failed)?;
     let abi = module.target.abi.as_deref();
     let (output, assembler_argv) = if options.emit == EmitKind::Assembly {
-        super::write_text(&options.output, &assembly).map_err(failed)?;
+        super::write_text(&options.output, assembly.text()).map_err(failed)?;
         (
             CompileOutput {
                 output: options.output.clone(),
@@ -394,7 +395,7 @@ pub fn compile_native_module_via_mir(
     } else {
         let argv = super::object_assembler_argv(options.target, abi, false).map_err(failed)?;
         (
-            super::emit_object(options, &assembly, abi, false).map_err(failed)?,
+            super::emit_object(options, assembly.text(), abi, false).map_err(failed)?,
             Some(argv),
         )
     };
@@ -402,7 +403,7 @@ pub fn compile_native_module_via_mir(
         let mut receipt =
             Receipt::new("mir", request, &input_sha256, Some(&module), options).map_err(failed)?;
         receipt
-            .bind_artifact(options, &assembly, assembler_argv)
+            .bind_artifact(options, assembly.text(), assembler_argv)
             .map_err(failed)?;
         receipt.mir_document = Some(document);
         receipt.mir_document_sha256 = Some(sha256(&lowered.document));

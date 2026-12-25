@@ -1,0 +1,14 @@
+module acceptance::world_serial;
+
+use acceptance::sys::SYS_WRITE;
+use acceptance::sys::SYS_EXIT;
+
+// World's self-checks print through the kernel's serial line. As a Linux
+// process they print to standard output, and end where the kernel would halt.
+pub unsafe fn write(data: *const u8, len: usize) -> void {
+    syscall3(SYS_WRITE, 1, data as u64, len as u64);
+}
+
+pub unsafe fn leave() -> void {
+    syscall1(SYS_EXIT, 0);
+}

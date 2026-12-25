@@ -1440,6 +1440,7 @@ fn verify_body(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ocore::assembly::Wanted;
     use crate::ocore::{codegen, codegen_aarch64, codegen_riscv64, mir, parser, typeck};
 
     const SOURCE: &str = r#"
@@ -1534,34 +1535,16 @@ unsafe fn spin() -> void { asm!("pause", options(nomem, nostack)); }
 
     fn all_assembly(hir: &HirProgram, mir: &MirProgram) -> Vec<String> {
         let mut out = Vec::new();
-        for (function_sections, data_sections) in [(false, false), (true, true)] {
-            out.push(
-                codegen::emit_assembly_with_object_sections(
-                    hir,
-                    mir,
-                    function_sections,
-                    data_sections,
-                )
-                .unwrap(),
-            );
-            out.push(
-                codegen_aarch64::emit_assembly_with_object_sections(
-                    hir,
-                    mir,
-                    function_sections,
-                    data_sections,
-                )
-                .unwrap(),
-            );
-            out.push(
-                codegen_riscv64::emit_assembly_with_object_sections(
-                    hir,
-                    mir,
-                    function_sections,
-                    data_sections,
-                )
-                .unwrap(),
-            );
+        for sections in [false, true] {
+            let wanted = Wanted {
+                function_sections: sections,
+                data_sections: sections,
+                ..Wanted::TEXT
+            };
+            let x86_64 = codegen::assembly(hir, mir, wanted).unwrap();
+            let aarch64 = codegen_aarch64::assembly(hir, mir, wanted).unwrap();
+            let riscv64 = codegen_riscv64::assembly(hir, mir, wanted).unwrap();
+            out.extend([x86_64.text(), aarch64.text(), riscv64.text()].map(str::to_string));
         }
         out
     }

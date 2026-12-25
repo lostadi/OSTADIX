@@ -1,0 +1,42 @@
+module acceptance::static_layout;
+
+use acceptance::sys::SYS_WRITE;
+use acceptance::sys::SYS_EXIT;
+
+// Static data byte by byte, as it lies in memory. Fields and elements of every
+// width have padding in front of them, between them and behind them, so one
+// that is too short or too long moves all that follow.
+struct Mixed { tag: u8, wide: u64, half: i16, word: u32 }
+struct Tail { wide: u64, last: u8 }
+enum Mode { idle, code(u32), busy, full }
+
+static MIXED: [Mixed; 2] = [
+    Mixed { tag: 1, wide: 18446744073709551614, half: -3, word: 4 },
+    Mixed { tag: 5, wide: 6, half: 32767, word: 4294967288 }
+];
+static mut TAILS: [Tail; 3] = [
+    Tail { wide: 9, last: 10 }, Tail { wide: 11, last: 12 }, Tail { wide: 0, last: 0 }
+];
+static MODES: [Mode; 4] = [Mode::full, Mode::idle, Mode::busy, Mode::busy];
+static FLAGS: [bool; 3] = [true, false, true];
+static HALVES: [u16; 5] = [513, 0, 1027, 65534, 255];
+static WORDS: [i32; 3] = [-2, 0, 2147483647];
+static NESTED: [[u8; 3]; 2] = [[14, 15, 16], [17, 0, 0]];
+
+unsafe fn show(address: u64, bytes: u64) -> void {
+    syscall3(SYS_WRITE, 1, address, bytes);
+}
+
+@export
+@no_mangle
+pub unsafe fn _start() -> never {
+    show((&MIXED[0]) as u64, 48);
+    show((&TAILS[0]) as u64, 48);
+    show((&MODES[0]) as u64, 32);
+    show((&FLAGS[0]) as u64, 3);
+    show((&HALVES[0]) as u64, 10);
+    show((&WORDS[0]) as u64, 12);
+    show((&NESTED[0][0]) as u64, 6);
+    syscall1(SYS_EXIT, 0);
+    loop {}
+}

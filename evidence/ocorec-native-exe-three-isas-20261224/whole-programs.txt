@@ -1,0 +1,14 @@
+x86_64: 407 programs, 124772616 bytes identical, 1380 refused lines set aside
+   379  identical
+    25  data only
+     2  no code generation for this target: evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/final-source/ocore/runtime/aarch64/unified_world.oc, evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/source/ocore/runtime/aarch64/unified_world.oc
+     1  GNU as refuses the assembly: tests/fixtures/ocorec_native_exe/reject_register_symbol.oc
+aarch64: 407 programs, 46494505 bytes identical, 108 refused lines set aside
+   309  identical
+    73  no code generation for this target
+    25  data only
+riscv64: 407 programs, 53420834 bytes identical, 85 refused lines set aside
+   304  identical
+    74  no code generation for this target
+    25  data only
+     4  PADDED: ocore/runtime/x86_64/m6_linux_supervisord.oc, ocore/runtime/x86_64/m6b_live_client.oc, ocore/runtime/x86_64/m6b_live_supervisord.oc, ocore/runtime/x86_64/m7_linux_supervisord.oc

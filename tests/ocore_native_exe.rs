@@ -360,6 +360,49 @@ fn branches_loops_recursion_and_indirect_calls_match_an_independent_model() {
     expect_run(&["io.oc", "control.oc"], &hex_lines(expected), 7);
 }
 
+/// Static data byte by byte, padding included. The program is one of
+/// ocorec_native_exe_acceptance.py, which also runs it as an assembler and a
+/// linker make it from the assembly.
+#[test]
+fn static_data_has_the_bytes_of_its_layout() {
+    let mut expected = Vec::new();
+    let mut field = |value: i64, width: usize, padding: usize| {
+        expected.extend_from_slice(&value.to_le_bytes()[..width]);
+        expected.resize(expected.len() + padding, 0);
+    };
+    for (tag, wide, half, word) in [(1, -2, -3, 4), (5, 6, 32767, -8)] {
+        field(tag, 1, 7);
+        field(wide, 8, 0);
+        field(half, 2, 2);
+        field(word, 4, 0);
+    }
+    for (wide, last) in [(9, 10), (11, 12), (0, 0)] {
+        field(wide, 8, 0);
+        field(last, 1, 7);
+    }
+    for (values, width, padding) in [
+        // The number of a variant, and room for the payload of another one.
+        (&[3, 0, 2, 2][..], 1, 7),
+        (&[1, 0, 1], 1, 0),
+        (&[513, 0, 1027, 65534, 255], 2, 0),
+        (&[-2, 0, 2147483647], 4, 0),
+        (&[14, 15, 16, 17, 0, 0], 1, 0),
+    ] {
+        values
+            .iter()
+            .for_each(|value| field(*value, width, padding));
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ocorec_native_exe");
+    for platform in &PLATFORMS {
+        let system = format!("sys_{}.oc", platform.architecture);
+        let sources = [fixtures.join("static_layout.oc"), fixtures.join(system)];
+        if let Some(run) = build_and_run(platform, &sources, &[]) {
+            assert_eq!(run.stdout, expected, "{}", platform.target);
+            assert_eq!(run.status.code(), Some(0), "{}", platform.target);
+        }
+    }
+}
+
 #[test]
 fn static_data_and_over_aligned_frames_keep_their_values() {
     const WIDE: u64 = 0xcbf2_9ce4_8422_2325;
@@ -626,11 +669,12 @@ fn serialized_mir_compiles_to_the_same_executable_as_its_source() {
 #[test]
 fn repeated_compilation_in_other_directories_is_byte_identical() {
     for platform in &PLATFORMS {
-        let images = [(); 3].map(|()| {
+        // Asking for the assembly as well does not change the executable.
+        let images = [&[][..], &[], &["--keep-asm"]].map(|extra| {
             let directory = tempfile::tempdir().unwrap();
             let output = directory.path().join("program");
             let sources = program(platform, &["io.oc", "data.oc"]);
-            let compiled = compile(platform, &sources, &output, &[]);
+            let compiled = compile(platform, &sources, &output, extra);
             assert!(compiled.status.success(), "{compiled:?}");
             fs::read(output).unwrap()
         });
@@ -681,20 +725,34 @@ fn unsupported_operations_are_refused_by_name() {
             ),
         );
         assert!(error.contains("`COUNT` is mutable"), "{error}");
+        // Code is executable and not writable, whatever its section says.
+        let section = r#"@link_section(".text.mine,\"aw\"") @no_mangle"#;
+        let error = refusal(platform, &start("").replace("@no_mangle", section));
+        assert!(error.contains("unsupported section name"), "{error}");
     }
 }
 
-/// A directive in inline assembly can move the lines after it to another
-/// section, or hide one behind a separator. All of these ran and gave a wrong
-/// result before they were refused.
+/// In a file of assembly a directive can move the lines after it to another
+/// section, or hide them, and most of these once gave a wrong result. Here
+/// they are refused, unless nothing reaches the function they are in. Then
+/// they have no effect at all.
 #[test]
-fn inline_assembly_holds_instructions_labels_and_data_only() {
+fn inline_assembly_cannot_act_on_the_code_around_it() {
     let start = |template: &str| {
         format!(
             "module m;\n@no_mangle\npub unsafe fn _start() -> u64 {{ asm!(\"{template}\"); return 7; }}\n"
         )
     };
     for platform in &PLATFORMS {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| directory.path().join(name);
+        let built = |source: &str| {
+            fs::write(path("input.oc"), source).unwrap();
+            let compiled = compile(platform, &[path("input.oc")], &path("program"), &[]);
+            assert!(compiled.status.success(), "{source}: {compiled:?}");
+            fs::read(path("program")).unwrap()
+        };
+        let alone = built(&start("nop"));
         for template in [
             r"nop\n.globl marker; nop",
             r#".section .rodata.k,\"a\"\nk: .byte 1\n.section .text.mine # code again\nnop"#,
@@ -707,28 +765,54 @@ fn inline_assembly_holds_instructions_labels_and_data_only() {
             r"nop /*",
             r"x : .macro m",
             r#"\"x\": .macro m"#,
+            r".if 0",
+            r".rept 2",
             match platform.architecture {
                 "aarch64" => r"nop // note",
                 _ => r"nop # note",
             },
         ] {
             let error = refusal(platform, &start(template));
-            assert!(error.contains("inline assembly of `_start`"), "{error}");
-            // Code that nothing reaches could still change the code around it.
-            let hidden = start(template).replace("_start", "unused");
-            let error = refusal(platform, &hidden.replace("module m;", &start("nop")));
-            assert!(error.contains("inline assembly of `unused`"), "{error}");
+            assert!(error.contains("_start: inline assembly `"), "{error}");
+            let unused = start(template).replace("_start", "unused");
+            for (before, after) in [(&*unused, ""), ("module m;", &unused["module m;".len()..])] {
+                let used = start("nop").replace("module m;", before) + after;
+                assert_eq!(built(&used), alone, "{}: {used}", platform.target);
+            }
         }
         let nop = match platform.architecture {
             "x86_64" => "0x90909090",
             "aarch64" => "0xd503201f",
             _ => "0x13",
         };
+        fs::write(
+            path("input.oc"),
+            start(&format!(r"1: nop\n.balign 4\n.4byte {nop}")),
+        )
+        .unwrap();
+        if let Some(run) = build_and_run(platform, &[path("input.oc")], &[]) {
+            assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+        }
+    }
+}
+
+#[test]
+fn inline_assembly_reads_and_writes_the_registers_it_names() {
+    for (platform, [a, b], instruction) in [
+        (&PLATFORMS[0], ["rcx", "r8"], "sub rcx, r8"),
+        (&PLATFORMS[1], ["x3", "x4"], "sub x3, x3, x4"),
+        (&PLATFORMS[2], ["a4", "t3"], "sub a4, a4, t3"),
+        // The same registers by their numbers.
+        (&PLATFORMS[2], ["x14", "x28"], "sub x14, x14, x28"),
+    ] {
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("input.oc");
-        fs::write(&input, start(&format!(r"1: nop\n.balign 4\n.4byte {nop}"))).unwrap();
+        let source = format!(
+            "module m;\n@no_mangle\npub unsafe fn _start() -> u64 {{\n    let mut value: u64 = 50;\n    let less: u64 = 8;\n    asm!(\"{instruction}\", inout(\"{a}\") value -> value, in(\"{b}\") less);\n    return value;\n}}\n"
+        );
+        fs::write(&input, source).unwrap();
         if let Some(run) = build_and_run(platform, &[input], &[]) {
-            assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+            assert_eq!(run.status.code(), Some(42), "{instruction}");
         }
     }
 }
@@ -750,15 +834,107 @@ fn unresolved_symbols_and_a_missing_entry_are_refused_by_name() {
         );
         assert!(entry.contains("`_start`"), "{entry}");
     }
-    // `call rax` would be read as a call through the register.
-    let clash = refusal(
-        &PLATFORMS[0],
-        "module m;\n@no_mangle\npub fn rax() -> u64 { return 5; }\n@no_mangle\npub unsafe fn _start() -> u64 { return rax(); }\n",
-    );
-    assert!(
-        clash.contains("has the name of an x86-64 register"),
-        "{clash}"
-    );
+}
+
+/// Registers and keywords, in small letters and in capitals. An executable is
+/// linked without its names being read by anyone.
+#[test]
+fn a_symbol_can_have_the_name_of_a_register() {
+    let source = r#"
+module m;
+@no_mangle static cs: u64 = 1;
+@no_mangle static mut XMM7: [u64; 2] = [0, 2];
+@no_mangle static offset: [fn(u64) -> u64; 2] = [rcx, RAX];
+@no_mangle fn rcx(value: u64) -> u64 { return value + 4; }
+@no_mangle fn RAX(value: u64) -> u64 { return value + 8; }
+@no_mangle fn x0(value: u64) -> u64 { return value + 16; }
+@no_mangle fn a0(value: u64) -> u64 { return value + 32; }
+@no_mangle
+pub unsafe fn _start() -> u64 { return a0(x0(offset[1](rcx(cs + XMM7[1])))); }
+"#;
+    run_inline(source, &[], |platform, run| {
+        assert_eq!(run.status.code(), Some(63), "{}", platform.target);
+    });
+}
+
+/// `2b` and `2f` find their label in the same function. A line of inline
+/// assembly that no executable can hold may hide one, and nobody would notice
+/// if it is in a function that nothing reaches.
+#[test]
+fn a_numeric_label_belongs_to_its_function() {
+    for platform in &PLATFORMS {
+        let (jump, seven) = match platform.architecture {
+            "x86_64" => ("jmp", "mov eax, 7"),
+            "aarch64" => ("b", "mov x0, #7"),
+            _ => ("j", "li a0, 7"),
+        };
+        let program = |hidden: &str, answer: &str| {
+            let functions = [
+                ("first", "2: ret"),
+                ("unused", hidden),
+                ("answer", answer),
+                ("last", "2: ret"),
+            ]
+            .map(|(name, body)| {
+                let body = body.replace("JUMP", jump).replace("SEVEN", seven);
+                format!("@naked @no_mangle unsafe fn {name}() -> u64 {{ asm!(\"{body}\"); loop {{}} }}\n")
+            });
+            format!(
+                "module m;\n{}@no_mangle\npub unsafe fn _start() -> u64 {{ return answer(); }}\n",
+                functions.concat()
+            )
+        };
+        for hidden in [
+            r"2: ret",
+            r"1: 2: ret",
+            r"2 : ret",
+            r"nop; 2: ret",
+            r"/* x */ 2: ret",
+            r".macro lab n\n\\n: ret\n.endm\nlab 2",
+        ] {
+            for answer in ["JUMP 2b", "JUMP 2f"] {
+                let error = refusal(platform, &program(hidden, answer));
+                assert!(error.contains("numeric label 2"), "{hidden}: {error}");
+            }
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("input.oc");
+        for inside in [
+            r"JUMP 3f\n2: SEVEN\nret\n3: JUMP 2b",
+            r"JUMP .Lthere\nJUMP first\n.Lthere: SEVEN\nret",
+        ] {
+            fs::write(&input, program("2: ret", inside)).unwrap();
+            if let Some(run) = build_and_run(platform, std::slice::from_ref(&input), &[]) {
+                assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+            }
+        }
+    }
+}
+
+/// The names that the compiler gives to labels of its own mean nothing in
+/// inline assembly.
+#[test]
+fn inline_assembly_cannot_name_the_labels_of_the_linker() {
+    for platform in &PLATFORMS {
+        let jump = match platform.architecture {
+            "x86_64" => "jmp",
+            "aarch64" => "b",
+            _ => "j",
+        };
+        for name in [
+            ".Lnumeric_1_1",
+            ".L_ocore_process_entry",
+            "1:1:1",
+            "process entry",
+        ] {
+            let source = format!("module m;\n@no_mangle\npub unsafe fn _start() -> u64 {{ asm!(\"1: {jump} {name}\"); return 7; }}\n");
+            let error = refusal(platform, &source);
+            assert!(
+                error.contains("unresolved symbol") || error.contains("inline assembly"),
+                "{name}: {error}"
+            );
+        }
+    }
 }
 
 /// A compilation that fails writes nothing. One that succeeds writes two

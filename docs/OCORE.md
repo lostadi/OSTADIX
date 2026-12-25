@@ -170,10 +170,14 @@ needs no assembler, linker, libc or language runtime. What it cannot encode is
 an error. It never falls back to an external tool.
 
 ```text
-O-core source -> AST -> typed HIR -> SSA MIR -> owned target assembly
+O-core source -> AST -> typed HIR -> SSA MIR -> typed machine operations
              -> sections reachable from _start -> encoded instructions
              -> addresses -> ELF64 executable
 ```
+
+The machine operations are the ones that `--emit asm` prints and `--emit obj`
+hands to an assembler as text. An executable is made from the operations
+themselves. Only inline assembly has to be read.
 
 The program needs a function with the symbol `_start`. Its signature decides
 how the process starts and ends:
@@ -197,16 +201,17 @@ or undefined symbols that an executable could not have. Items with the same
 be `.text`, `.rodata`, `.data`, `.bss` or a name below one of them, such as
 `.data.hot`, because that tells whether it can be written to. A mutable static
 needs one of the last two. Sections that do nothing without startup code or a
-loader, such as `.init_array` and `.tdata`, are refused. On x86-64 no function
-or static can have the name of a register.
+loader, such as `.init_array` and `.tdata`, are refused.
 
 The image is loaded at 0x400000. One segment holds the ELF headers, the code
 and the constants and is readable and executable. A second one, present only
 if the program has mutable statics, is readable and writable. Mutable storage
 that starts as zero is mapped but not stored. There are no section headers,
-symbols, interpreter or dynamic section, and no `PT_GNU_STACK`, without which
-Linux 5.8 and later give a 64-bit process a stack that is not executable. The
-same input and target always give the same bytes.
+symbols, interpreter or dynamic section. There is no `PT_GNU_STACK` either.
+Linux before 5.8 therefore makes everything that an x86-64 or AArch64 process
+can read executable as well, its data and stack included. Later versions do
+not, and Linux on RV64 did not in 5.4. The same input and target always give
+the same bytes.
 
 Every branch takes its shortest form that reaches. Privileged, floating-point
 and vector instructions are refused by name. Debug information and imported
@@ -214,9 +219,12 @@ native modules are not supported.
 
 Inline assembly may contain labels, data, and the instructions that the
 compiler itself could write, and on x86-64 also `pause`, one on each line.
-Anything else is refused by name. Comments, `;` and directives such as
-`.section` or `.globl` are refused even in a function that `_start` does not
-reach, because they could move or hide the code around them.
+Anything else is refused by name, comments, `;` and directives such as
+`.section` or `.globl` included, unless it is in a function that `_start` does
+not reach. No line of inline assembly acts on the code around it. A label with
+a name has to be the only one of that name in the program. A numeric label such
+as `1:` belongs to the function it is in, so `1b` and `1f` do not find one in
+another function, as they would in a file of assembly.
 
 Nothing is written before the executable is complete, and then it replaces a
 file of that name as a whole. If the name is a link, the file it leads to is

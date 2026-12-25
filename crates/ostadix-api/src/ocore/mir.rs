@@ -3048,6 +3048,11 @@ fn exchange(a:W,b:W,count:u64)->W{return a;}
             "codegen.rs",
             "codegen_aarch64.rs",
             "codegen_riscv64.rs",
+            "codegen_common.rs",
+            "assembly.rs",
+            "assembly_x86_64.rs",
+            "assembly_aarch64.rs",
+            "assembly_riscv64.rs",
         ]
         .map(|name| identity(&repo.join("crates/ostadix-api/src/ocore").join(name)));
         let test_executable = std::env::current_exe().unwrap();
