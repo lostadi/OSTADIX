@@ -198,6 +198,8 @@ def main():
             want = expected[fixture]
             codes = [128 + int(s) for s in suite.TARGETS[target]["trap"]] if want.get("trap") else [want["exit"]]
             code, digest, errors = runs.get(fixture, (-1, "", 0))
+            if want.get("trap"):
+                errors = 0  # the shell says there which signal ended the program
             if code not in codes or digest != hashlib.sha256(want["stdout"]).hexdigest() or errors:
                 failed.append(f"{fixture}: status {code}, output {digest[:12] or 'missing'}, {errors} bytes on stderr")
         maps = [s[4:] for s in said if s.startswith("map ")]

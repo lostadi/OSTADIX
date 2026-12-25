@@ -10,9 +10,13 @@ Package SemVer is only one of the independent coordinates documented in
 ### Fixed
 
 - `ocorec --emit asm` and `--emit obj` put quotes around a symbol that an
-  x86-64 assembler would take for a register or a keyword, in small letters or
-  in capitals. A program with a function called `rcx` or `byte` did not
-  assemble, and one called `RCX` was called through the register.
+  assembler would take for a register or a keyword, in small letters or in
+  capitals. On x86-64, a program with a function called `rcx` or `byte` did not
+  assemble, and one called `RCX` was called through the register. On AArch64,
+  LLVM refused to call a function called `x0` or `lsl`.
+- `@align(N)` on an O-core static no longer lowers the alignment that its type
+  asks for. A static of an `@align(64)` structure with `@align(32)` was placed
+  on a 32-byte boundary.
 - A JSON object that a hosted block prints is now always data. The lifting of
   guest stdout read any object with a string member `"t"` as a tagged OValue,
   so the output chose its own type. A JavaScript block that printed

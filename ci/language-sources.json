@@ -657,6 +657,7 @@
         "tests/fixtures/ocorec_native_exe/reject_unresolved.oc",
         "tests/fixtures/ocorec_native_exe/start_returns.oc",
         "tests/fixtures/ocorec_native_exe/static_data.oc",
+        "tests/fixtures/ocorec_native_exe/static_layout.oc",
         "tests/fixtures/ocorec_native_exe/sys_aarch64.oc",
         "tests/fixtures/ocorec_native_exe/sys_riscv64.oc",
         "tests/fixtures/ocorec_native_exe/sys_x86_64.oc",

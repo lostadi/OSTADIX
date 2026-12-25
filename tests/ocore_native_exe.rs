@@ -360,6 +360,49 @@ fn branches_loops_recursion_and_indirect_calls_match_an_independent_model() {
     expect_run(&["io.oc", "control.oc"], &hex_lines(expected), 7);
 }
 
+/// Static data byte by byte, padding included. The program is one of
+/// ocorec_native_exe_acceptance.py, which also runs it as an assembler and a
+/// linker make it from the assembly.
+#[test]
+fn static_data_has_the_bytes_of_its_layout() {
+    let mut expected = Vec::new();
+    let mut field = |value: i64, width: usize, padding: usize| {
+        expected.extend_from_slice(&value.to_le_bytes()[..width]);
+        expected.resize(expected.len() + padding, 0);
+    };
+    for (tag, wide, half, word) in [(1, -2, -3, 4), (5, 6, 32767, -8)] {
+        field(tag, 1, 7);
+        field(wide, 8, 0);
+        field(half, 2, 2);
+        field(word, 4, 0);
+    }
+    for (wide, last) in [(9, 10), (11, 12), (0, 0)] {
+        field(wide, 8, 0);
+        field(last, 1, 7);
+    }
+    for (values, width, padding) in [
+        // The number of a variant, and room for the payload of another one.
+        (&[3, 0, 2, 2][..], 1, 7),
+        (&[1, 0, 1], 1, 0),
+        (&[513, 0, 1027, 65534, 255], 2, 0),
+        (&[-2, 0, 2147483647], 4, 0),
+        (&[14, 15, 16, 17, 0, 0], 1, 0),
+    ] {
+        values
+            .iter()
+            .for_each(|value| field(*value, width, padding));
+    }
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ocorec_native_exe");
+    for platform in &PLATFORMS {
+        let system = format!("sys_{}.oc", platform.architecture);
+        let sources = [fixtures.join("static_layout.oc"), fixtures.join(system)];
+        if let Some(run) = build_and_run(platform, &sources, &[]) {
+            assert_eq!(run.stdout, expected, "{}", platform.target);
+            assert_eq!(run.status.code(), Some(0), "{}", platform.target);
+        }
+    }
+}
+
 #[test]
 fn static_data_and_over_aligned_frames_keep_their_values() {
     const WIDE: u64 = 0xcbf2_9ce4_8422_2325;
@@ -856,10 +899,14 @@ fn a_numeric_label_belongs_to_its_function() {
         }
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("input.oc");
-        let inside = r"JUMP 3f\n2: SEVEN\nret\n3: JUMP 2b";
-        fs::write(&input, program("2: ret", inside)).unwrap();
-        if let Some(run) = build_and_run(platform, &[input], &[]) {
-            assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+        for inside in [
+            r"JUMP 3f\n2: SEVEN\nret\n3: JUMP 2b",
+            r"JUMP .Lthere\nJUMP first\n.Lthere: SEVEN\nret",
+        ] {
+            fs::write(&input, program("2: ret", inside)).unwrap();
+            if let Some(run) = build_and_run(platform, std::slice::from_ref(&input), &[]) {
+                assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+            }
         }
     }
 }

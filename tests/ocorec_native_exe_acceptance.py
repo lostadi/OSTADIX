@@ -168,7 +168,12 @@ def oracle() -> dict:
         "bounds_trap": {"stdout": _lines(40), "trap": True},
         "exit_code": {"stdout": b"", "exit": 42},
         "atomic_add": {"stdout": b"", "exit": 1 * 10 + 3},
-        "names": {"stdout": b"", "exit": 1 + 2 + 4 + 8 + 16 + 32},
+        "names": {"stdout": b"", "exit": 1 + 2 + 4 + 8 + 16 + 32 + 64 + 128},
+        "static_layout": {"stdout": struct.pack("<B7xQh2xIB7xQh2xI", 1, 2**64 - 2, -3, 4, 5, 6, 32767, 2**32 - 8)
+                          + struct.pack("<QB7xQB7xQB7x", 9, 10, 11, 12, 0, 0)
+                          + struct.pack("<B7xB7xB7xB7x", 3, 0, 2, 2) + bytes([1, 0, 1])
+                          + struct.pack("<5H3i6B", 513, 0, 1027, 65534, 255, -2, 0, 2**31 - 1, 14, 15, 16, 17, 0, 0),
+                          "exit": 0},
         **{f"world_{name}": {"stdout": world_transcript(name), "exit": 0} for name in WORLD},
     }
 
@@ -218,14 +223,16 @@ _ported = tempfile.TemporaryDirectory(prefix="ocorec-world-")
 
 def world_self_check(name: str) -> str:
     """The kernel's test program with its three privileged intrinsics replaced:
-    a process cannot mask interrupts, and where the kernel halts it exits."""
+    a process cannot mask interrupts, and where the kernel halts it exits. Its
+    serial line and its timer are fixtures of this suite."""
     path = Path(_ported.name) / f"world_{name}_semantics.oc"
     if not path.exists():
         text = (ROOT / "ocore" / "kernel" / path.name).read_text()
         for old, new, count in (("halt();", "leave();", 3), ("disable_interrupts();", "", 2),
                                 ("enable_interrupts();", "", 1),
-                                ("use runtime::serial::write;\n",
-                                 "use runtime::serial::write;\nuse runtime::serial::leave;\n", 1)):
+                                ("use runtime::interrupts::", "use acceptance::world_ticks::", 1),
+                                ("use runtime::serial::write;\n", "use acceptance::world_serial::write;\n"
+                                 "use acceptance::world_serial::leave;\n", 1)):
             assert text.count(old) == count, f"{path.name}: {text.count(old)} times {old!r}, expected {count}"
             text = text.replace(old, new)
         path.write_text(text)
@@ -248,7 +255,7 @@ def sources(fixture: str, sys_module: str) -> list[str]:
 
 
 POSITIVE = ["hello", "arith", "control", "calls", "static_data", "aligned_frame", "bounds_trap", "exit_code",
-            "atomic_add", "names", *(f"world_{name}" for name in WORLD)]
+            "atomic_add", "names", "static_layout", *(f"world_{name}" for name in WORLD)]
 # Negative controls: fixture -> required diagnostic, for every target or one each.
 NEGATIVE = {
     "reject_unresolved": "unresolved symbol 'missing_provider'",
@@ -488,14 +495,14 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
                 alt = Path(tmp) / name
                 proc2 = compile_exe(ocorec, triple, fixture, spec["sys"], alt, cwd=tmp, env=env)
                 alt_digests.append(sha256(alt) if proc2.returncode == 0 and alt.exists() else "compile-failed")
-            # The reference is built from the retained assembly, so it has to be
-            # the text that the executable was made from.
+            # The reference is built from this assembly, so it has to be the text
+            # of the operations that the executable was made from.
             kept = Path(tmp) / "kept"
             compile_exe(ocorec, triple, fixture, spec["sys"], kept, extra=["--keep-asm"])
             texts = list(Path(tmp).glob("*.s"))
             same_text = len(texts) == 1 and asm.exists() and texts[0].read_bytes() == asm.read_bytes()
             report.add(f"assembly.{tid}.{fixture}", "PASS" if same_text else "FAIL",
-                       "the retained assembly is the text the executable was linked from")
+                       "the assembly kept beside the executable is what --emit asm prints")
         if all(d == digest for d in alt_digests):
             report.add(f"determinism.{tid}.{fixture}", "PASS", "identical across cwd, env, output name")
         else:

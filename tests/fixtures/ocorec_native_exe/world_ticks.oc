@@ -1,4 +1,4 @@
-module runtime::interrupts;
+module acceptance::world_ticks;
 
 // The self-checks end by waiting for the kernel's next timer tick. A process
 // has no timer interrupt, so here every reading is one tick later.
