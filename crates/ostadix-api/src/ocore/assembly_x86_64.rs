@@ -1,9 +1,11 @@
 //! x86-64 instructions as typed values, in Intel syntax when printed.
 
 use std::fmt::{self, Display};
+use std::marker::PhantomData;
 
 use super::assembly::{
-    is_reference, is_symbol, parse_int, split_mnemonic, write_integer, Instruction, Isa,
+    is_reference, is_symbol, parse_decimal, parse_int, split_mnemonic, write_integer, Instruction,
+    Isa, Symbol,
 };
 use super::Target;
 
@@ -180,8 +182,8 @@ impl Display for Mem {
         if let Some((_, name)) = SIZES.iter().find(|(size, _)| Some(*size) == self.size) {
             f.write_str(name)?;
         }
-        if let Some(symbol) = &self.sym {
-            return write!(f, "[rip+{symbol}]");
+        if let Some(name) = &self.sym {
+            return write!(f, "[rip+{}]", Symbol(name, PhantomData::<X86_64>));
         }
         f.write_str("[")?;
         if let Some(base) = self.base {
@@ -219,7 +221,7 @@ impl Display for Operand {
             Self::Reg(reg) => reg.fmt(f),
             Self::Imm(value) => write_integer(*value, f),
             Self::Mem(mem) => mem.fmt(f),
-            Self::Symbol(name) => name.fmt(f),
+            Self::Symbol(name) => Symbol(name, PhantomData::<X86_64>).fmt(f),
         }
     }
 }
@@ -396,6 +398,31 @@ operations! {
     Iretq "iretq"
 }
 
+/// Names that GNU as 2.42 or LLVM 18 takes for a register or a keyword of Intel
+/// syntax, beside those that `Reg` knows.
+const RESERVED: [&str; 57] = [
+    "axl", "bxl", "cxl", "dxl", "ip", "eip", "rip", "eiz", "riz", "cs", "ds", "es", "fs", "gs",
+    "ss", "ssp", "st", "flags", "eflags", "rflags", "dirflag", "mxcsr", "fpcr", "fpsr", "tmmcfg",
+    "byte", "word", "dword", "fword", "qword", "tbyte", "oword", "mmword", "xmmword", "ymmword",
+    "zmmword", "long", "float", "double", "offset", "short", "near", "far", "flat", "and", "or",
+    "not", "xor", "mod", "shl", "shr", "eq", "ne", "lt", "le", "gt", "ge",
+];
+
+/// The same with a number behind the name, which has to be below this one.
+const NUMBERED: [(&str, u32); 11] = [
+    ("mm", 8),
+    ("xmm", 32),
+    ("ymm", 32),
+    ("zmm", 32),
+    ("k", 8),
+    ("cr", 16),
+    ("dr", 16),
+    ("db", 16),
+    ("bnd", 4),
+    ("tmm", 8),
+    ("fp", 8),
+];
+
 /// What a kernel can use as well, but this compiler does not.
 const PRIVILEGED: [&str; 16] = [
     "int", "lgdt", "lidt", "ltr", "lldt", "smsw", "lmsw", "swapgs", "sysenter", "sysexit",
@@ -423,6 +450,14 @@ fn signed_terms(inner: &str) -> Option<Vec<(bool, &str)>> {
         }
     }
     Some(terms)
+}
+
+/// The name in quotes, or `text` as it is.
+fn unquoted(text: &str) -> &str {
+    let inside = text
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'));
+    inside.unwrap_or(text)
 }
 
 fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
@@ -471,8 +506,8 @@ fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
             mem.disp += if negative { -value } else { value };
         } else if name == "rip" && !negative && !rip {
             rip = true;
-        } else if is_symbol(name) && !negative && mem.sym.is_none() {
-            mem.sym = Some(name.to_string());
+        } else if is_symbol(unquoted(name)) && !negative && mem.sym.is_none() {
+            mem.sym = Some(unquoted(name).to_string());
         } else {
             return fail("unsupported term");
         }
@@ -511,8 +546,8 @@ fn parse_operand(text: &str) -> Result<Operand, String> {
     if let Some(value) = parse_int(s) {
         return Ok(Operand::Imm(value));
     }
-    if is_reference(s) {
-        return Ok(Operand::Symbol(s.to_string()));
+    if is_reference(unquoted(s)) {
+        return Ok(Operand::Symbol(unquoted(s).to_string()));
     }
     Err(format!("unsupported operand: {text}"))
 }
@@ -525,9 +560,9 @@ fn is_vector_register(token: &str) -> bool {
 }
 
 fn parse(text: &str) -> Result<Instruction<X86_64>, String> {
-    // Whole names only: save_xmm0 is a symbol.
+    // Whole names only: save_xmm0 is a symbol, and so is "xmm0" in quotes.
     let mut tokens =
-        text.split(|c| !matches!(c, 'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '.' | '$'));
+        text.split(|c| !matches!(c, 'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '.' | '$' | '"'));
     if tokens.any(is_vector_register) {
         return Err(
             "floating-point/vector instruction is not supported by native exe emission".to_string(),
@@ -580,6 +615,54 @@ impl Isa for X86_64 {
         match operand {
             Operand::Symbol(name) => Some(name),
             _ => None,
+        }
+    }
+
+    /// In Intel syntax nothing marks a register, and capitals do not matter.
+    fn is_reserved(name: &str) -> bool {
+        // No longer name is one, and most symbols are longer.
+        if name.len() > 7 || name.starts_with('.') {
+            return false;
+        }
+        let name = name.to_ascii_lowercase();
+        let numbered = |(prefix, count): &(&str, u32)| {
+            let number = name.strip_prefix(prefix).and_then(parse_decimal);
+            number.is_some_and(|number| number < *count)
+        };
+        let extended = name
+            .strip_prefix('r')
+            .and_then(|rest| parse_decimal(rest.strip_suffix(['b', 'w', 'd']).unwrap_or(rest)));
+        Reg::parse(&name).is_some()
+            || RESERVED.contains(&name.as_str())
+            || NUMBERED.iter().any(numbered)
+            || extended.is_some_and(|number| (16..32).contains(&number))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Quotes make `call "rcx"` a call of that function for GNU as and LLVM.
+    #[test]
+    fn a_name_that_means_something_to_an_assembler_is_quoted() {
+        for name in [
+            "rax", "RCX", "Eax", "ax", "ah", "sil", "r8", "R15d", "r16", "r31w", "rip", "cs", "st",
+            "k7", "cr3", "xmm31", "ZMM0", "fp7", "byte", "Offset", "xmmword", "long", "and", "ge",
+        ] {
+            let call = Instruction::<X86_64>::new(Operation::Call, [name]);
+            assert_eq!(call.to_string(), format!("call \"{name}\""));
+            assert_eq!(X86_64::parse(&call.to_string()), Ok(call));
+            let load = Instruction::<X86_64>::new(Operation::Lea, (RAX, Mem::symbol(name)));
+            assert_eq!(load.to_string(), format!("lea rax, [rip+\"{name}\"]"));
+            assert_eq!(X86_64::parse(&load.to_string()), Ok(load));
+        }
+        for name in [
+            "r1", "r7", "r32", "r08", "k8", "k", "st0", "mm8", "tr0", "xmm32", "size", "length",
+            "ptr", "type", "mov", "main", "rax_", "_rax", ".rax", "ocore",
+        ] {
+            let call = Instruction::<X86_64>::new(Operation::Call, [name]);
+            assert_eq!(call.to_string(), format!("call {name}"));
         }
     }
 }

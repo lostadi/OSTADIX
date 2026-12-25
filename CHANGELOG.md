@@ -9,6 +9,10 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- `ocorec --emit asm` and `--emit obj` put quotes around a symbol that an
+  x86-64 assembler would take for a register or a keyword, in small letters or
+  in capitals. A program with a function called `rcx` or `byte` did not
+  assemble, and one called `RCX` was called through the register.
 - A JSON object that a hosted block prints is now always data. The lifting of
   guest stdout read any object with a string member `"t"` as a tagged OValue,
   so the output chose its own type. A JavaScript block that printed

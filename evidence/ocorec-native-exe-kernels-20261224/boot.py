@@ -47,7 +47,7 @@ KERNELS = {
     "riscv64-5.4": ("riscv64", 4, "rv64", f"{PORTS}/linux-riscv/linux-image-5.4.0-40-generic_5.4.0-40.45_riscv64.deb",
                     "6b9a9d377ec78cd3d3f5e7c487b18d8a7c28f8e430b90f899a2b11068ee35efe"),
 }
-BUSYBOX = {"x86_64": "amd64", "aarch64": "arm64", "riscv64": "riscv64"}  # filled from the Debian package index
+BUSYBOX = {"x86_64": "amd64", "aarch64": "arm64", "riscv64": "riscv64"}  # Debian's names; its index has the SHA-256 sums
 CATALOG = {"x86_64": "x86_64", "aarch64": "aarch64", "riscv64": "rv64gc"}
 NUMBERS = {"x86_64": (257, 0, 1, 60), "aarch64": (56, 63, 64, 93), "riscv64": (56, 63, 64, 93)}
 INIT = """#!/bin/busybox sh
@@ -146,6 +146,22 @@ def boot(name, accel, image, initrd, work):
     return lines, time.monotonic() - started
 
 
+def unexpected(isa, version, page, facts, maps):
+    """What differs from the kernel that was meant to run, and from the memory it should give a process."""
+    problems = []
+    if not re.match(rf"Linux {re.escape(version)}\.", facts["kernel"]):
+        problems.append(f"kernel: {facts['kernel']!r}, expected {version}")
+    if facts["page"].split()[1:] != [str(page), "kB"]:
+        problems.append(f"page size: {facts['page']!r}, expected {page} kB")
+    # Without PT_GNU_STACK, x86-64 and AArch64 kernels before 5.8 make all readable memory executable.
+    old = isa != "riscv64" and [int(n) for n in version.split(".")] < [5, 8]
+    data = "rwxp" if old else "rw-p"
+    given = [line.split()[1] for line in maps if line.endswith("/maps") or line.endswith("[stack]")]
+    if given != ["r-xp", data, data]:
+        problems.append(f"code, data and stack are {given}, expected ['r-xp', '{data}', '{data}']")
+    return problems
+
+
 def main():
     arguments = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for option in ("--ocorec", "--bundle", "--work", "--report"):
@@ -172,24 +188,27 @@ def main():
         initrd = cpio([*folder, ("dev/console", 0o20600, b"", (5, 1)), *((n, 0o100755, c, (0, 0)) for n, c in files)])
         lines, seconds = boot(name, args.accel, kernel_image(fetch(url, sha, work)), initrd, work)
         said = [line.split("@@ ", 1)[1] for line in lines if "@@ " in line]
-        runs = {f[1]: f[2:] for f in (s.split() for s in said) if f[0] == "run"}
-        problems = []
+        runs, facts = {}, {key: next((s[len(key) + 1:] for s in said if s.startswith(key + " ")), "") for key in ("kernel", "page", "cpu")}
+        for line in said:
+            # A message of the kernel can end up in the middle of a line.
+            if found := re.fullmatch(r"run (\w+) (\d+) ([0-9a-f]{64}) (\d+)", line):
+                runs[found[1]] = int(found[2]), found[3], int(found[4])
+        failed = []
         for fixture in suite.POSITIVE:
             want = expected[fixture]
             codes = [128 + int(s) for s in suite.TARGETS[target]["trap"]] if want.get("trap") else [want["exit"]]
-            code, digest, _ = runs.get(fixture, ("-1", "", ""))
-            if int(code) not in codes or digest != hashlib.sha256(want["stdout"]).hexdigest():
-                problems.append(f"{fixture}: status {code}, output {digest[:12] or 'missing'}")
-        facts = {key: next((s[len(key) + 1:] for s in said if s.startswith(key + " ")), "") for key in ("kernel", "page", "cpu")}
-        if f"{page} kB" not in facts["page"]:
-            problems.append(f"page size: {facts['page']!r}, expected {page} kB")
+            code, digest, errors = runs.get(fixture, (-1, "", 0))
+            if code not in codes or digest != hashlib.sha256(want["stdout"]).hexdigest() or errors:
+                failed.append(f"{fixture}: status {code}, output {digest[:12] or 'missing'}, {errors} bytes on stderr")
         maps = [s[4:] for s in said if s.startswith("map ")]
+        version = name.split("-")[1]
+        problems = failed + unexpected(isa, version, page, facts, maps)
         failures += bool(problems)
         reports.append({"kernel": name, **facts, "package": url, "package_sha256": sha, "accelerator": args.accel, "seconds": round(seconds, 1),
-                        "programs": {f: {"sha256": hashlib.sha256(c).hexdigest(), "status": int(runs[f][0]) if f in runs else None} for f, c in programs.items()},
+                        "programs": {f: {"sha256": hashlib.sha256(c).hexdigest(), "status": runs[f][0] if f in runs else None} for f, c in programs.items()},
                         "maps": maps, "problems": problems})
         print(f"{'FAIL' if problems else 'PASS'} {name}: {facts['kernel']}, {' '.join(facts['page'].split()[1:])} pages, {args.accel}, "
-              f"{len(suite.POSITIVE) - len([p for p in problems if ':' in p])} of {len(suite.POSITIVE)} programs, {seconds:.0f} s", *problems, sep="\n  ", flush=True)
+              f"{len(suite.POSITIVE) - len(failed)} of {len(suite.POSITIVE)} programs, {seconds:.0f} s", *problems, sep="\n  ", flush=True)
         for line in maps:
             print("    " + line, flush=True)
         if problems and not runs:

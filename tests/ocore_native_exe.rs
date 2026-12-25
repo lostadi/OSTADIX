@@ -793,24 +793,99 @@ fn unresolved_symbols_and_a_missing_entry_are_refused_by_name() {
     }
 }
 
-/// In x86-64 assembly `call rax` goes through the register. The others cannot
-/// mean one where a symbol goes.
+/// Registers and keywords, in small letters and in capitals. An executable is
+/// linked without its names being read by anyone.
 #[test]
-fn a_symbol_can_have_the_name_of_a_register_where_that_is_not_ambiguous() {
-    let source = |name: &str| {
-        format!("module m;\n@no_mangle\npub fn {name}() -> u64 {{ return 5; }}\n@no_mangle\npub unsafe fn _start() -> u64 {{ return {name}(); }}\n")
-    };
-    let clash = refusal(&PLATFORMS[0], &source("rax"));
-    assert!(
-        clash.contains("has the name of an x86-64 register"),
-        "{clash}"
-    );
-    for (platform, name) in [(&PLATFORMS[1], "x0"), (&PLATFORMS[2], "a0")] {
+fn a_symbol_can_have_the_name_of_a_register() {
+    let source = r#"
+module m;
+@no_mangle static cs: u64 = 1;
+@no_mangle static mut XMM7: [u64; 2] = [0, 2];
+@no_mangle static offset: [fn(u64) -> u64; 2] = [rcx, RAX];
+@no_mangle fn rcx(value: u64) -> u64 { return value + 4; }
+@no_mangle fn RAX(value: u64) -> u64 { return value + 8; }
+@no_mangle fn x0(value: u64) -> u64 { return value + 16; }
+@no_mangle fn a0(value: u64) -> u64 { return value + 32; }
+@no_mangle
+pub unsafe fn _start() -> u64 { return a0(x0(offset[1](rcx(cs + XMM7[1])))); }
+"#;
+    run_inline(source, &[], |platform, run| {
+        assert_eq!(run.status.code(), Some(63), "{}", platform.target);
+    });
+}
+
+/// `2b` and `2f` find their label in the same function. A line of inline
+/// assembly that no executable can hold may hide one, and nobody would notice
+/// if it is in a function that nothing reaches.
+#[test]
+fn a_numeric_label_belongs_to_its_function() {
+    for platform in &PLATFORMS {
+        let (jump, seven) = match platform.architecture {
+            "x86_64" => ("jmp", "mov eax, 7"),
+            "aarch64" => ("b", "mov x0, #7"),
+            _ => ("j", "li a0, 7"),
+        };
+        let program = |hidden: &str, answer: &str| {
+            let functions = [
+                ("first", "2: ret"),
+                ("unused", hidden),
+                ("answer", answer),
+                ("last", "2: ret"),
+            ]
+            .map(|(name, body)| {
+                let body = body.replace("JUMP", jump).replace("SEVEN", seven);
+                format!("@naked @no_mangle unsafe fn {name}() -> u64 {{ asm!(\"{body}\"); loop {{}} }}\n")
+            });
+            format!(
+                "module m;\n{}@no_mangle\npub unsafe fn _start() -> u64 {{ return answer(); }}\n",
+                functions.concat()
+            )
+        };
+        for hidden in [
+            r"2: ret",
+            r"1: 2: ret",
+            r"2 : ret",
+            r"nop; 2: ret",
+            r"/* x */ 2: ret",
+            r".macro lab n\n\\n: ret\n.endm\nlab 2",
+        ] {
+            for answer in ["JUMP 2b", "JUMP 2f"] {
+                let error = refusal(platform, &program(hidden, answer));
+                assert!(error.contains("numeric label 2"), "{hidden}: {error}");
+            }
+        }
         let directory = tempfile::tempdir().unwrap();
         let input = directory.path().join("input.oc");
-        fs::write(&input, source(name)).unwrap();
+        let inside = r"JUMP 3f\n2: SEVEN\nret\n3: JUMP 2b";
+        fs::write(&input, program("2: ret", inside)).unwrap();
         if let Some(run) = build_and_run(platform, &[input], &[]) {
-            assert_eq!(run.status.code(), Some(5), "{name}");
+            assert_eq!(run.status.code(), Some(7), "{}", platform.target);
+        }
+    }
+}
+
+/// The names that the compiler gives to labels of its own mean nothing in
+/// inline assembly.
+#[test]
+fn inline_assembly_cannot_name_the_labels_of_the_linker() {
+    for platform in &PLATFORMS {
+        let jump = match platform.architecture {
+            "x86_64" => "jmp",
+            "aarch64" => "b",
+            _ => "j",
+        };
+        for name in [
+            ".Lnumeric_1_1",
+            ".L_ocore_process_entry",
+            "1:1:1",
+            "process entry",
+        ] {
+            let source = format!("module m;\n@no_mangle\npub unsafe fn _start() -> u64 {{ asm!(\"1: {jump} {name}\"); return 7; }}\n");
+            let error = refusal(platform, &source);
+            assert!(
+                error.contains("unresolved symbol") || error.contains("inline assembly"),
+                "{name}: {error}"
+            );
         }
     }
 }

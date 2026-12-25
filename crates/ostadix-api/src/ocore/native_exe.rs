@@ -37,8 +37,9 @@ const MAX_MEMORY: usize = 1 << 47;
 /// The most an executable can store: a code reference spans 2 GiB at most.
 const MAX_STORED: usize = 1 << 31;
 
-/// The label of the generated process entry, when `_start` needs one.
-const ENTRY_STUB: &str = ".L_ocore_process_entry";
+/// The label of the generated process entry, when `_start` needs one. No symbol
+/// can have a space in its name.
+const ENTRY_STUB: &str = "process entry";
 
 fn exe_error(message: impl Into<String>) -> Diagnostic {
     Diagnostic {
@@ -396,18 +397,35 @@ fn split_label(line: &str) -> Option<(&str, &str)> {
     is_label(label).then_some((label, rest.trim_start()))
 }
 
-/// Turns numeric local labels, which may repeat, into unique ones. `1:` is
-/// the next definition of 1, `1b` the last one so far and `1f` the next.
+/// Turns numeric local labels, which may repeat, into unique names that no
+/// symbol can have. `1:` is the next definition of 1, `1b` the last one so far
+/// and `1f` the next.
+///
+/// An assembler counts through the whole file. Here a label belongs to its
+/// function, because another function may have some in lines that were refused.
 #[derive(Default)]
-struct NumericLabels(HashMap<u32, usize>);
+struct NumericLabels {
+    function: usize,
+    seen: HashMap<u32, usize>,
+}
 
 impl NumericLabels {
+    fn begin_function(&mut self) {
+        self.function += 1;
+        self.seen.clear();
+    }
+
+    fn name(&self, number: u32, count: usize) -> String {
+        format!("{number}:{}:{count}", self.function)
+    }
+
     fn define(&mut self, label: &str) -> String {
         match parse_decimal(label) {
             Some(number) => {
-                let seen = self.0.entry(number).or_default();
+                let seen = self.seen.entry(number).or_default();
                 *seen += 1;
-                format!(".Lnumeric_{number}_{seen}")
+                let count = *seen;
+                self.name(number, count)
             }
             None => label.to_string(),
         }
@@ -420,8 +438,8 @@ impl NumericLabels {
                 continue;
             };
             if let Some((number, ahead)) = numeric_reference(name) {
-                let seen = self.0.get(&number).copied().unwrap_or(0);
-                *name = format!(".Lnumeric_{number}_{}", seen + usize::from(ahead));
+                let seen = self.seen.get(&number).copied().unwrap_or(0);
+                *name = self.name(number, seen + usize::from(ahead));
             }
         }
         Item::Instruction(instruction)
@@ -502,6 +520,8 @@ fn sections<I: Machine>(lines: Vec<Line<I>>) -> Result<Vec<Section<I>>, Diagnost
                     return Err(exe_error(format!("section {name} changes its flags")));
                 }
                 current = Some(at);
+                // Every function begins with its section.
+                numeric.begin_function();
             }
             Line::Label(name) => items.push(Item::Label(numeric.define(&name))),
             Line::Align(amount) => items.push(
@@ -755,9 +775,12 @@ fn link<I: Machine>(
             sections[*index].name
         ))),
         Some(index) => Ok(*index),
-        None => Err(exe_error(format!(
-            "unresolved symbol '{symbol}' referenced in {user}"
-        ))),
+        None => Err(exe_error(match symbol.split_once(':') {
+            Some((number, _)) => {
+                format!("numeric label {number} referenced in {user} is not in the same function")
+            }
+            None => format!("unresolved symbol '{symbol}' referenced in {user}"),
+        })),
     };
 
     let mut pending = vec![locate(entry, "the process entry")?];

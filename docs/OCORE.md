@@ -201,8 +201,7 @@ or undefined symbols that an executable could not have. Items with the same
 be `.text`, `.rodata`, `.data`, `.bss` or a name below one of them, such as
 `.data.hot`, because that tells whether it can be written to. A mutable static
 needs one of the last two. Sections that do nothing without startup code or a
-loader, such as `.init_array` and `.tdata`, are refused. On x86-64 no function
-or static can have the name of a register.
+loader, such as `.init_array` and `.tdata`, are refused.
 
 The image is loaded at 0x400000. One segment holds the ELF headers, the code
 and the constants and is readable and executable. A second one, present only
@@ -222,7 +221,9 @@ Inline assembly may contain labels, data, and the instructions that the
 compiler itself could write, and on x86-64 also `pause`, one on each line.
 Anything else is refused by name, comments, `;` and directives such as
 `.section` or `.globl` included. In a function that `_start` does not reach,
-none of it matters: no line of inline assembly acts on the code around it.
+none of it matters: no line of inline assembly acts on the code around it. A
+numeric label such as `1:` belongs to the function it is in, so `1b` and `1f`
+do not find one in another function, as they would in a file of assembly.
 
 Nothing is written before the executable is complete, and then it replaces a
 file of that name as a whole. If the name is a link, the file it leads to is

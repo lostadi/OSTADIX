@@ -650,16 +650,33 @@
         "tests/fixtures/ocorec_native_exe/control.oc",
         "tests/fixtures/ocorec_native_exe/exit_code.oc",
         "tests/fixtures/ocorec_native_exe/hello.oc",
+        "tests/fixtures/ocorec_native_exe/names.oc",
         "tests/fixtures/ocorec_native_exe/reject_inline_asm.oc",
         "tests/fixtures/ocorec_native_exe/reject_no_start.oc",
         "tests/fixtures/ocorec_native_exe/reject_privileged.oc",
-        "tests/fixtures/ocorec_native_exe/reject_register_symbol.oc",
         "tests/fixtures/ocorec_native_exe/reject_unresolved.oc",
         "tests/fixtures/ocorec_native_exe/start_returns.oc",
         "tests/fixtures/ocorec_native_exe/static_data.oc",
         "tests/fixtures/ocorec_native_exe/sys_aarch64.oc",
         "tests/fixtures/ocorec_native_exe/sys_riscv64.oc",
-        "tests/fixtures/ocorec_native_exe/sys_x86_64.oc"
+        "tests/fixtures/ocorec_native_exe/sys_x86_64.oc",
+        "tests/fixtures/ocorec_native_exe/world_serial.oc",
+        "tests/fixtures/ocorec_native_exe/world_ticks.oc"
+      ]
+    },
+    {
+      "id": "ocorec-native-exe-kernels",
+      "category": "fixture",
+      "reason": "Prints the memory map that a kernel gives an executable of ocorec --emit exe. boot.py compiles it and runs it, beside the acceptance corpus, on kernels that no test host has.",
+      "coverage": [
+        {
+          "path": "evidence/ocorec-native-exe-kernels-20261224/boot.py",
+          "kind": "runtime",
+          "conditions": "Needs QEMU system emulators, zstd and the package mirrors of Debian and Ubuntu, so CI does not run it."
+        }
+      ],
+      "sources": [
+        "evidence/ocorec-native-exe-kernels-20261224/maps.oc"
       ]
     },
     {

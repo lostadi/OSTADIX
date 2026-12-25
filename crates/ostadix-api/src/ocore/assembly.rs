@@ -7,6 +7,7 @@
 //! with: its lines are kept as their author wrote them.
 
 use std::fmt::{self, Debug, Display, Write as _};
+use std::marker::PhantomData;
 
 use super::Target;
 
@@ -31,6 +32,12 @@ pub(super) trait Isa: Copy + Debug + PartialEq + 'static {
 
     /// The name in an operand that is a symbol or a label by itself.
     fn symbol(operand: &mut Self::Operand) -> Option<&mut String>;
+
+    /// Whether an assembler would take a symbol of this name for a register or
+    /// a keyword.
+    fn is_reserved(_: &str) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -138,8 +145,22 @@ fn data_directive(target: Target, size: u8) -> &'static str {
     names[size.trailing_zeros() as usize]
 }
 
+/// A symbol as an assembler has to see it: some names need quotes.
+pub(super) struct Symbol<'a, I: Isa>(pub &'a str, pub PhantomData<I>);
+
+impl<I: Isa> Display for Symbol<'_, I> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if I::is_reserved(self.0) {
+            write!(f, "\"{}\"", self.0)
+        } else {
+            f.write_str(self.0)
+        }
+    }
+}
+
 impl<I: Isa> Display for Line<I> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let symbol = |name| Symbol(name, PhantomData::<I>);
         match self {
             Self::Section { name, flags, kind } => {
                 write!(f, ".section {name}")?;
@@ -149,7 +170,7 @@ impl<I: Isa> Display for Line<I> {
                 }
             }
             Self::Label(name) => {
-                f.write_str(name)?;
+                symbol(name).fmt(f)?;
                 f.write_str(":")
             }
             Self::Align(bytes) => write!(f, ".balign {bytes}"),
@@ -161,9 +182,9 @@ impl<I: Isa> Display for Line<I> {
                 Ok(())
             }
             // The RISC-V generator has always used the x86-64 name here.
-            Self::Address(symbol) => match I::TARGET {
-                Target::Aarch64UnknownNone => write!(f, ".xword {symbol}"),
-                _ => write!(f, ".quad {symbol}"),
+            Self::Address(name) => match I::TARGET {
+                Target::Aarch64UnknownNone => write!(f, ".xword {}", symbol(name)),
+                _ => write!(f, ".quad {}", symbol(name)),
             },
             Self::Instruction(instruction) => {
                 f.write_str("  ")?;
@@ -172,10 +193,10 @@ impl<I: Isa> Display for Line<I> {
             Self::Inline(line) => write!(f, "  {line}"),
             Self::Note(note) => match note {
                 Note::Directive(directive) => f.write_str(directive),
-                Note::Global(symbol) => write!(f, ".globl {symbol}"),
-                Note::Local(symbol) => write!(f, ".local {symbol}"),
-                Note::Type(symbol, kind) => write!(f, ".type {symbol}, {kind}"),
-                Note::Size(symbol) => write!(f, ".size {symbol}, .-{symbol}"),
+                Note::Global(name) => write!(f, ".globl {}", symbol(name)),
+                Note::Local(name) => write!(f, ".local {}", symbol(name)),
+                Note::Type(name, kind) => write!(f, ".type {}, {kind}", symbol(name)),
+                Note::Size(name) => write!(f, ".size {0}, .-{0}", symbol(name)),
             },
         }
     }

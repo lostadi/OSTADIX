@@ -168,6 +168,7 @@ def oracle() -> dict:
         "bounds_trap": {"stdout": _lines(40), "trap": True},
         "exit_code": {"stdout": b"", "exit": 42},
         "atomic_add": {"stdout": b"", "exit": 1 * 10 + 3},
+        "names": {"stdout": b"", "exit": 1 + 2 + 4 + 8 + 16 + 32},
         **{f"world_{name}": {"stdout": world_transcript(name), "exit": 0} for name in WORLD},
     }
 
@@ -247,16 +248,14 @@ def sources(fixture: str, sys_module: str) -> list[str]:
 
 
 POSITIVE = ["hello", "arith", "control", "calls", "static_data", "aligned_frame", "bounds_trap", "exit_code",
-            "atomic_add", *(f"world_{name}" for name in WORLD)]
-# Negative controls: fixture -> (required diagnostic, one for every target or
-# one per target; targets it applies to, None meaning every implemented one).
+            "atomic_add", "names", *(f"world_{name}" for name in WORLD)]
+# Negative controls: fixture -> required diagnostic, for every target or one each.
 NEGATIVE = {
-    "reject_unresolved": ("unresolved symbol 'missing_provider'", None),
-    "reject_inline_asm": ("frobnicate", None),
-    "reject_privileged": ({"x86_64": "privileged instruction 'hlt'", "aarch64": "emission: wfi",
-                           "rv64gc": "emission: wfi"}, None),
-    "reject_no_start": ("no _start entry symbol", None),
-    "reject_register_symbol": ("has the name of an x86-64 register", ("x86_64",)),
+    "reject_unresolved": "unresolved symbol 'missing_provider'",
+    "reject_inline_asm": "frobnicate",
+    "reject_privileged": {"x86_64": "privileged instruction 'hlt'", "aarch64": "emission: wfi",
+                          "rv64gc": "emission: wfi"},
+    "reject_no_start": "no _start entry symbol",
 }
 
 # --------------------------------------------------------------------------
@@ -509,9 +508,7 @@ def build_target(args, report, manifest, tid, triple, spec, tdir, ocorec):
                        sizes=size_breakdown(elf), observations=notes)
         except ValueError as e:
             report.add(f"elf.{tid}.{fixture}", "FAIL", str(e))
-    for fixture, (needle, applies) in NEGATIVE.items():
-        if applies is not None and tid not in applies:
-            continue
+    for fixture, needle in NEGATIVE.items():
         out = tdir / fixture
         proc = compile_exe(ocorec, triple, fixture, spec["sys"], out)
         msg = proc.stderr.decode(errors="replace")
