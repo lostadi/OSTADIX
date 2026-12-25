@@ -869,6 +869,25 @@ the programs they generate on all three ISAs. The scalar Rust fixtures are
 backend QA; they do not replace this unfinished compiler acceptance target.</p>
 <p>The current <a href="EMBEDDED_RUNTIME_BUNDLES.md">runtime bundle feature</a> embeds supplied
 runtime files. It does not implement this source-to-O-core compilation path.</p>
+<h3>One WebAssembly file for a program and its runtimes</h3>
+<p>This is an objective. None of it is implemented.</p>
+<p>Once a runtime compiles in full, <code>olangc</code> must also be able to put that
+runtime, its libraries and the <code>.O</code> program into one WebAssembly file. The same
+file must run on x86-64, AArch64 and RV64GC machines that have a suitable
+WebAssembly engine, without the original runtime installed.</p>
+<p>The file keeps only what the program can reach. <code>olangc</code> records every
+function, module and data file that it leaves out, as a language crossing
+records what a value loses. A failure can then be traced to a missing piece.</p>
+<p>The whole runtime comes first, in one configuration, with all its dependencies
+and modules lowered and verified. Leaving parts out is a later step on that
+complete build. It does not make a partial import acceptable.</p>
+<p>Acceptance uses one file, built once, from a <code>.O</code> program with a Python block.
+It must give the original runtime&#39;s result on an x86-64, an AArch64 and an
+RV64GC machine from which Python has been removed.</p>
+<p>O-core has no WebAssembly output yet, and no complete external runtime has been
+lowered. The <a href="OLANGC_WASM.md">two existing Wasm routes</a> do something else. The
+direct route accepts only inline programs and refuses a Python block. The image
+route packages supplied runtimes with an emulated Linux.</p>
 <h3>Implemented native import boundary</h3>
 <p><code>ocore-native-module-v1</code> is a serializable, self-contained typed module with
 frontend target layout, functions, globals, direct aliases, initializers, symbol relocations,

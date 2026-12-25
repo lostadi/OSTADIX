@@ -3,6 +3,10 @@
 `olangc` has two distinct Wasm routes. Neither converts arbitrary foreign
 language source directly into Wasm instructions.
 
+The objective of [one WebAssembly file for a program and its
+runtimes](OCORE.md#one-webassembly-file-for-a-program-and-its-runtimes) is
+separate from both routes and is not implemented.
+
 | Route | Execution model | Current boundary |
 | --- | --- | --- |
 | `--target wasm` | Compile the generated O runtime to `wasm32-wasip1`. | Standalone modules require an inline-only plan. The compiler rejects unbound host operations before invoking Cargo. |

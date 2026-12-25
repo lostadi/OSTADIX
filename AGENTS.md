@@ -54,6 +54,16 @@ x86-64, AArch64, and RV64GC remain mandatory minimum targets.
 In this objective, "bundling runtimes with scripts" means this compiled whole
 program, not merely embedding supplied executable files.
 
+A complete runtime must also be deliverable as one WebAssembly file, together
+with the `.O` program and the libraries it needs. The file keeps only what the
+program can reach, and `olangc` records everything it leaves out. Lower and
+verify the whole runtime first. Leaving parts out of a complete build does not
+excuse a partial import. Acceptance is one file, built once, that gives the
+original runtime's result on x86-64, AArch64 and RV64GC machines without that
+runtime installed. This is a required direction, not a present feature. The
+[full statement](docs/OCORE.md#one-webassembly-file-for-a-program-and-its-runtimes)
+is in the O-core reference.
+
 Completeness includes required functions, globals, initializers, relocations,
 ABI features, libraries, compiler helpers, modules, and explicit platform
 interfaces. Partial imports and feature-census percentages do not establish

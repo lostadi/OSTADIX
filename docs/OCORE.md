@@ -808,6 +808,32 @@ backend QA; they do not replace this unfinished compiler acceptance target.
 The current [runtime bundle feature](EMBEDDED_RUNTIME_BUNDLES.md) embeds supplied
 runtime files. It does not implement this source-to-O-core compilation path.
 
+### One WebAssembly file for a program and its runtimes
+
+This is an objective. None of it is implemented.
+
+Once a runtime compiles in full, `olangc` must also be able to put that
+runtime, its libraries and the `.O` program into one WebAssembly file. The same
+file must run on x86-64, AArch64 and RV64GC machines that have a suitable
+WebAssembly engine, without the original runtime installed.
+
+The file keeps only what the program can reach. `olangc` records every
+function, module and data file that it leaves out, as a language crossing
+records what a value loses. A failure can then be traced to a missing piece.
+
+The whole runtime comes first, in one configuration, with all its dependencies
+and modules lowered and verified. Leaving parts out is a later step on that
+complete build. It does not make a partial import acceptable.
+
+Acceptance uses one file, built once, from a `.O` program with a Python block.
+It must give the original runtime's result on an x86-64, an AArch64 and an
+RV64GC machine from which Python has been removed.
+
+O-core has no WebAssembly output yet, and no complete external runtime has been
+lowered. The [two existing Wasm routes](OLANGC_WASM.md) do something else. The
+direct route accepts only inline programs and refuses a Python block. The image
+route packages supplied runtimes with an emulated Linux.
+
 ### Implemented native import boundary
 
 `ocore-native-module-v1` is a serializable, self-contained typed module with
