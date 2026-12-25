@@ -85,8 +85,14 @@ pub(super) fn emit_executable(
     }
 }
 
+/// The text of an element of static data. The linker layer gets them joined.
+fn is_data(text: &str) -> bool {
+    let value = text.strip_prefix('.').and_then(|rest| rest.split_once(' '));
+    value.is_some_and(|(name, value)| name != "balign" && value.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Link every loaded section, whatever refers to it, and write the text of the
-/// same lines beside the image.
+/// assembly beside the image.
 fn everything<I: Machine>(
     options: &CompileOptions,
     assembly: Assembly<I>,
@@ -95,9 +101,16 @@ fn everything<I: Machine>(
         let mut bytes = Vec::new();
         I::encode(instruction, false, &mut bytes, &mut Vec::new()).map(|()| bytes)
     };
-    let mut lines = Assembly::new(assembly.wanted);
-    let (published, _) = assembly.into_parts();
-    for (number, line) in published.into_iter().enumerate() {
+    let (published, text) = assembly.into_parts();
+    let (mut text, mut lines, mut out) = (text.lines(), Vec::new(), Vec::new());
+    for line in published {
+        if matches!(line, Line::Zero(_) | Line::Bytes(_)) {
+            lines.push(line);
+            continue;
+        }
+        let printed = text.by_ref().inspect(|text| out.push(text.to_string())).find(|text| !is_data(text));
+        assert_eq!(printed, Some(&*line.to_string()));
+        let number = out.len() - 1;
         let mut items = Vec::new();
         match &line {
             Line::Instruction(instruction) => items.push(Item::Instruction(instruction.clone())),
@@ -117,6 +130,7 @@ fn everything<I: Machine>(
             };
             let label = label.map_or(String::new(), |label| format!("{label}: "));
             lines.push(Line::Inline(format!("{label}nop")));
+            out[number] = lines[lines.len() - 1].to_string();
             continue;
         }
         for item in &items {
@@ -130,10 +144,11 @@ fn everything<I: Machine>(
         }
         lines.push(line);
     }
+    out.extend(text.map(str::to_string));
     // What another object would have to define.
     let mut wanted = std::collections::BTreeSet::new();
     let mut found = HashSet::new();
-    let first = sections(lines.clone().into_parts().0)?;
+    let first = sections(lines.clone())?;
     for section in first.iter().filter(|s| s.access != Access::Unloaded) {
         let encoded = encode_section(section).map_err(exe_error)?;
         found.extend(encoded.labels.into_keys());
@@ -141,11 +156,11 @@ fn everything<I: Machine>(
     }
     for symbol in wanted.iter().filter(|symbol| !found.contains(*symbol)) {
         let name = format!(".text.zz.{symbol}");
-        lines.push(Line::Section { name, flags: Some("ax"), kind: "" });
-        lines.label(symbol);
-        lines.push(Line::Instruction(I::parse("ret").unwrap()));
+        let section = Line::Section { name, flags: Some("ax"), kind: "" };
+        let more = [section, Line::Label(symbol.clone()), Line::Instruction(I::parse("ret").unwrap())];
+        out.extend(more.iter().map(Line::to_string));
+        lines.extend(more);
     }
-    let (lines, text) = lines.into_parts();
     let sections = sections(lines)?;
     let (mut keep, mut entry) = (Vec::new(), None);
     for section in sections.iter().filter(|s| s.access != Access::Unloaded) {
@@ -167,7 +182,7 @@ fn everything<I: Machine>(
     REPORT.store(true, std::sync::atomic::Ordering::Relaxed);
     let image = link(&sections, entry, &keep)?;
     fs::write(&options.output, image).unwrap();
-    fs::write(options.output.with_extension("s"), text).unwrap();
+    fs::write(options.output.with_extension("s"), out.join("\n") + "\n").unwrap();
     Ok(output)
 }
 
