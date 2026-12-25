@@ -3,8 +3,8 @@
 //!
 //! `--emit asm` and `--emit obj` use the text that these values print as, and
 //! `--emit exe` links the values themselves, so nothing a generator says has to
-//! be read back. The one exception is inline assembly, which is text to begin
-//! with: its lines are kept as their author wrote them.
+//! be read back. Only what is text in the source stays text: the lines of
+//! inline assembly and the name in `@link_section`.
 
 use std::fmt::{self, Debug, Display, Write as _};
 use std::marker::PhantomData;
@@ -39,6 +39,18 @@ pub(super) trait Isa: Copy + Debug + PartialEq + 'static {
         false
     }
 }
+
+/// What an instruction set's `Operand` can be made from.
+macro_rules! operand_from {
+    ($($from:ty => |$value:ident| $into:expr,)*) => {
+        $(impl From<$from> for Operand {
+            fn from($value: $from) -> Self {
+                $into
+            }
+        })*
+    };
+}
+pub(super) use operand_from;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Instruction<I: Isa> {
@@ -377,6 +389,14 @@ pub(super) fn parse_decimal(text: &str) -> Option<u32> {
 pub(super) fn is_symbol(text: &str) -> bool {
     let named = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$');
     text.chars().all(named) && text.starts_with(|c: char| !c.is_ascii_digit())
+}
+
+/// The name in quotes, or `text` as it is.
+pub(super) fn unquoted(text: &str) -> &str {
+    let inside = text
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'));
+    inside.unwrap_or(text)
 }
 
 /// A numeric label, which can have many definitions, and which of them is

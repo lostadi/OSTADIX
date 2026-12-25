@@ -3,7 +3,8 @@
 use std::fmt::{self, Display};
 
 use super::assembly::{
-    is_reference, parse_decimal, parse_int, split_mnemonic, write_integer, Instruction, Isa,
+    is_reference, operand_from, parse_decimal, parse_int, split_mnemonic, write_integer,
+    Instruction, Isa,
 };
 use super::Target;
 
@@ -129,16 +130,6 @@ impl Display for Operand {
             Self::Name(name) => name.fmt(f),
         }
     }
-}
-
-macro_rules! operand_from {
-    ($($from:ty => |$value:ident| $into:expr,)*) => {
-        $(impl From<$from> for Operand {
-            fn from($value: $from) -> Self {
-                $into
-            }
-        })*
-    };
 }
 
 operand_from! {

@@ -198,10 +198,11 @@ native modules are not supported.</p>
 <p>Inline assembly may contain labels, data, and the instructions that the
 compiler itself could write, and on x86-64 also <code>pause</code>, one on each line.
 Anything else is refused by name, comments, <code>;</code> and directives such as
-<code>.section</code> or <code>.globl</code> included. In a function that <code>_start</code> does not reach,
-none of it matters: no line of inline assembly acts on the code around it. A
-numeric label such as <code>1:</code> belongs to the function it is in, so <code>1b</code> and <code>1f</code>
-do not find one in another function, as they would in a file of assembly.</p>
+<code>.section</code> or <code>.globl</code> included, unless it is in a function that <code>_start</code> does
+not reach. No line of inline assembly acts on the code around it. A label with
+a name has to be the only one of that name in the program. A numeric label such
+as <code>1:</code> belongs to the function it is in, so <code>1b</code> and <code>1f</code> do not find one in
+another function, as they would in a file of assembly.</p>
 <p>Nothing is written before the executable is complete, and then it replaces a
 file of that name as a whole. If the name is a link, the file it leads to is
 replaced. The same holds for the assembly that <code>--keep-asm</code> writes beside it.</p>

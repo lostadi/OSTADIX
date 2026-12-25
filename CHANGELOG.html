@@ -7,9 +7,10 @@ Package SemVer is only one of the independent coordinates documented in
 <h3>Fixed</h3>
 <ul>
 <li><code>ocorec --emit asm</code> and <code>--emit obj</code> put quotes around a symbol that an
-x86-64 assembler would take for a register or a keyword, in small letters or
-in capitals. A program with a function called <code>rcx</code> or <code>byte</code> did not
-assemble, and one called <code>RCX</code> was called through the register.</li>
+assembler would take for a register or a keyword, in small letters or in
+capitals. On x86-64, a program with a function called <code>rcx</code> or <code>byte</code> did not
+assemble, and one called <code>RCX</code> was called through the register. On AArch64,
+LLVM refused to call a function called <code>x0</code> or <code>lsl</code>.</li>
 <li>A JSON object that a hosted block prints is now always data. The lifting of
 guest stdout read any object with a string member <code>&quot;t&quot;</code> as a tagged OValue,
 so the output chose its own type. A JavaScript block that printed

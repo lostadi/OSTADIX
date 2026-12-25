@@ -4,8 +4,8 @@ use std::fmt::{self, Display};
 use std::marker::PhantomData;
 
 use super::assembly::{
-    is_reference, is_symbol, parse_decimal, parse_int, split_mnemonic, write_integer, Instruction,
-    Isa, Symbol,
+    is_reference, is_symbol, operand_from, parse_decimal, parse_int, split_mnemonic, unquoted,
+    write_integer, Instruction, Isa, Symbol,
 };
 use super::Target;
 
@@ -226,16 +226,6 @@ impl Display for Operand {
     }
 }
 
-macro_rules! operand_from {
-    ($($from:ty => |$value:ident| $into:expr,)*) => {
-        $(impl From<$from> for Operand {
-            fn from($value: $from) -> Self {
-                $into
-            }
-        })*
-    };
-}
-
 operand_from! {
     Reg => |reg| Self::Reg(reg),
     Mem => |mem| Self::Mem(mem),
@@ -400,12 +390,12 @@ operations! {
 
 /// Names that GNU as 2.42 or LLVM 18 takes for a register or a keyword of Intel
 /// syntax, beside those that `Reg` knows.
-const RESERVED: [&str; 57] = [
+const RESERVED: [&str; 58] = [
     "axl", "bxl", "cxl", "dxl", "ip", "eip", "rip", "eiz", "riz", "cs", "ds", "es", "fs", "gs",
     "ss", "ssp", "st", "flags", "eflags", "rflags", "dirflag", "mxcsr", "fpcr", "fpsr", "tmmcfg",
-    "byte", "word", "dword", "fword", "qword", "tbyte", "oword", "mmword", "xmmword", "ymmword",
-    "zmmword", "long", "float", "double", "offset", "short", "near", "far", "flat", "and", "or",
-    "not", "xor", "mod", "shl", "shr", "eq", "ne", "lt", "le", "gt", "ge",
+    "byte", "word", "dword", "fword", "qword", "tbyte", "xword", "oword", "mmword", "xmmword",
+    "ymmword", "zmmword", "long", "float", "double", "offset", "short", "near", "far", "flat",
+    "and", "or", "not", "xor", "mod", "shl", "shr", "eq", "ne", "lt", "le", "gt", "ge",
 ];
 
 /// The same with a number behind the name, which has to be below this one.
@@ -450,14 +440,6 @@ fn signed_terms(inner: &str) -> Option<Vec<(bool, &str)>> {
         }
     }
     Some(terms)
-}
-
-/// The name in quotes, or `text` as it is.
-fn unquoted(text: &str) -> &str {
-    let inside = text
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'));
-    inside.unwrap_or(text)
 }
 
 fn parse_mem(inner: &str, size: Option<u8>) -> Result<Mem, String> {
@@ -648,7 +630,8 @@ mod tests {
     fn a_name_that_means_something_to_an_assembler_is_quoted() {
         for name in [
             "rax", "RCX", "Eax", "ax", "ah", "sil", "r8", "R15d", "r16", "r31w", "rip", "cs", "st",
-            "k7", "cr3", "xmm31", "ZMM0", "fp7", "byte", "Offset", "xmmword", "long", "and", "ge",
+            "k7", "cr3", "xmm31", "ZMM0", "fp7", "byte", "Offset", "xword", "xmmword", "long",
+            "and", "ge",
         ] {
             let call = Instruction::<X86_64>::new(Operation::Call, [name]);
             assert_eq!(call.to_string(), format!("call \"{name}\""));

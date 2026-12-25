@@ -2,11 +2,12 @@ module acceptance::names;
 
 use acceptance::sys::SYS_EXIT;
 
-// Every symbol but `_start` has the name of a register or keyword of x86-64
-// assembly, in small letters or in capitals. The executable is linked without
-// its names being read. In the assembly they need quotes, because `call rcx`
-// is a call through the register.
+// Every symbol but `_start` has the name of a register or keyword of x86-64 or
+// AArch64 assembly, in small letters or in capitals. The executable is linked
+// without its names being read. In the assembly they need quotes, because
+// `call rcx` is a call through the register.
 @no_mangle static cs: u64 = 1;
+@no_mangle static lsl: u64 = 128;
 @no_mangle static mut XMM7: [u64; 2] = [0, 2];
 @no_mangle static offset: [fn(u64) -> u64; 2] = [rcx, RAX];
 
@@ -30,9 +31,14 @@ fn r8d(value: u64) -> u64 {
     return value + 32;
 }
 
+@no_mangle
+fn x0(value: u64) -> u64 {
+    return value + 64;
+}
+
 @export
 @no_mangle
 pub unsafe fn _start() -> never {
-    syscall1(SYS_EXIT, r8d(byte(offset[1](rcx(cs + XMM7[1])))));
+    syscall1(SYS_EXIT, x0(r8d(byte(offset[1](rcx(cs + XMM7[1]))))) + lsl);
     loop {}
 }

@@ -2502,6 +2502,8 @@ fn measured_assembler_names_are_refused_on_their_isa_only() {
 /// with symbol-name for the one name the linker defines.
 #[test]
 fn every_measured_failing_name_is_refused_on_its_isa() {
+    use super::super::assembly::Isa as _;
+    use super::super::{assembly_aarch64::Aarch64, assembly_x86_64::X86_64};
     use super::measured_names as measured;
     let code = |name: &str, target: Target, triple: &str| -> Vec<&'static str> {
         let mut function = binary_function(name, BinaryOp::Add, 32);
@@ -2547,6 +2549,19 @@ fn every_measured_failing_name_is_refused_on_its_isa() {
         for name in names {
             assert_eq!(code(name, target, triple), [expected], "{name} on {triple}");
         }
+    }
+    // The MIR backends put them in quotes, which makes them symbols.
+    for name in [
+        measured::X86_64_DOES_NOT_ASSEMBLE,
+        measured::X86_64_NO_RELOCATION,
+    ]
+    .iter()
+    .flat_map(|names| names.split_whitespace())
+    {
+        assert!(X86_64::is_reserved(name), "{name}");
+    }
+    for name in measured::AARCH64_DOES_NOT_ASSEMBLE.split_whitespace() {
+        assert!(Aarch64::is_reserved(name), "{name}");
     }
     // The linker was tried with the name it refuses and with 92 others.
     let tried: BTreeSet<&str> = measured::LINKER_TRIED.split_whitespace().collect();

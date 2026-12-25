@@ -1,4 +1,4 @@
-module runtime::serial;
+module acceptance::world_serial;
 
 use acceptance::sys::SYS_WRITE;
 use acceptance::sys::SYS_EXIT;

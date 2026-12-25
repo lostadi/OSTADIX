@@ -230,3 +230,50 @@ fn emit_integer<I: Isa>(size: u64, value: u64, out: &mut Assembly<I>) -> Result<
     out.integer(size as u8, value & u64::MAX >> (64 - 8 * size));
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::{codegen, codegen_aarch64, codegen_riscv64, mir, parser, typeck};
+    use super::*;
+
+    /// A payload in a static has no syntax in a source, but a MIR document can
+    /// have one.
+    #[test]
+    fn a_definition_says_what_it_is_and_keeps_its_padding() {
+        let source = "module m; enum E { none, some(u8, u32, u16) }
+            @no_mangle static S: E = E::none;
+            @no_mangle pub fn f() -> void {}";
+        let ast = parser::parse("m.oc", source).unwrap();
+        let mut hir = typeck::check(&[("m.oc".into(), ast)]).unwrap();
+        let payload = [7, 8, 9].map(HirConstValue::Integer).to_vec();
+        hir.statics[0].init = HirConstValue::Enum(0, 1, payload);
+        let mir = mir::lower(&hir).unwrap();
+        for (text, half, word) in [
+            (codegen::emit_assembly(&hir, &mir), ".word", ".long"),
+            (
+                codegen_aarch64::emit_assembly(&hir, &mir),
+                ".hword",
+                ".word",
+            ),
+            (
+                codegen_riscv64::emit_assembly(&hir, &mir),
+                ".2byte",
+                ".4byte",
+            ),
+        ] {
+            let text = text.unwrap();
+            let from = text.find(".section .rodata").unwrap();
+            let (data, code) = text[from..].split_once(".section .text,").unwrap();
+            assert_eq!(
+                data,
+                format!(
+                    ".section .rodata\n.balign 4\n.local S\n.type S, @object\nS:\n.byte 1\n.zero 3\n\
+                     .byte 7\n.zero 3\n{word} 8\n{half} 9\n.zero 2\n.size S, .-S\n"
+                )
+            );
+            let begin = "\"ax\",@progbits\n.balign 16\n.globl f\n.type f, @function\nf:\n";
+            assert!(code.starts_with(begin), "{text}");
+            assert!(code.contains("\n.size f, .-f\n"), "{text}");
+        }
+    }
+}

@@ -220,10 +220,11 @@ native modules are not supported.
 Inline assembly may contain labels, data, and the instructions that the
 compiler itself could write, and on x86-64 also `pause`, one on each line.
 Anything else is refused by name, comments, `;` and directives such as
-`.section` or `.globl` included. In a function that `_start` does not reach,
-none of it matters: no line of inline assembly acts on the code around it. A
-numeric label such as `1:` belongs to the function it is in, so `1b` and `1f`
-do not find one in another function, as they would in a file of assembly.
+`.section` or `.globl` included, unless it is in a function that `_start` does
+not reach. No line of inline assembly acts on the code around it. A label with
+a name has to be the only one of that name in the program. A numeric label such
+as `1:` belongs to the function it is in, so `1b` and `1f` do not find one in
+another function, as they would in a file of assembly.
 
 Nothing is written before the executable is complete, and then it replaces a
 file of that name as a whole. If the name is a link, the file it leads to is

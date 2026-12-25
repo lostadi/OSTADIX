@@ -4,10 +4,11 @@
 //! pointer in a few. Operands keep the two apart.
 
 use std::fmt::{self, Display};
+use std::marker::PhantomData;
 
 use super::assembly::{
-    is_reference, is_symbol, parse_decimal, parse_int, split_mnemonic, write_integer, Instruction,
-    Isa,
+    is_reference, is_symbol, operand_from, parse_decimal, parse_int, split_mnemonic, unquoted,
+    write_integer, Instruction, Isa, Symbol,
 };
 use super::Target;
 
@@ -196,6 +197,7 @@ pub(super) enum Operand {
 
 impl Display for Operand {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let symbol = |name| Symbol(name, PhantomData::<Aarch64>);
         match self {
             Self::R(wide, number) => Reg::R(*wide, *number).fmt(f),
             Self::Sp => Reg::Sp.fmt(f),
@@ -213,21 +215,11 @@ impl Display for Operand {
                 }
                 f.write_str(if mem.writeback { "]!" } else { "]" })
             }
-            Self::Low12(symbol) => write!(f, ":lo12:{symbol}"),
+            Self::Low12(name) => write!(f, ":lo12:{}", symbol(name)),
             Self::If(condition) => condition.fmt(f),
-            Self::Name(name) => name.fmt(f),
+            Self::Name(name) => symbol(name).fmt(f),
         }
     }
-}
-
-macro_rules! operand_from {
-    ($($from:ty => |$value:ident| $into:expr,)*) => {
-        $(impl From<$from> for Operand {
-            fn from($value: $from) -> Self {
-                $into
-            }
-        })*
-    };
 }
 
 operand_from! {
@@ -358,6 +350,14 @@ operations! {
     Stlr "stlr"
 }
 
+/// Names that LLVM 18 or 21 takes for something else than a symbol in a branch,
+/// beside those of a letter and a number. GNU as 2.42 does not.
+const RESERVED: [&str; 30] = [
+    "sp", "wsp", "wsp_hi", "xzr", "wzr", "wzr_hi", "fp", "lr", "nzcv", "fpcr", "fpsr", "fpmr",
+    "ffr", "vg", "vgx2", "vgx4", "zt0", "lsl", "lsr", "asr", "ror", "msl", "uxtb", "uxth", "uxtw",
+    "uxtx", "sxtb", "sxth", "sxtw", "sxtx",
+];
+
 fn parse_operand(text: &str) -> Option<Operand> {
     let immediate = |text: &str| parse_int(text.trim().strip_prefix('#')?);
     if let Some(memory) = text.strip_prefix('[') {
@@ -384,7 +384,7 @@ fn parse_operand(text: &str) -> Option<Operand> {
     if text.starts_with('#') {
         return immediate(text).map(Operand::Imm);
     }
-    if let Some(symbol) = text.strip_prefix(":lo12:") {
+    if let Some(symbol) = text.strip_prefix(":lo12:").map(unquoted) {
         return is_symbol(symbol).then(|| Operand::Low12(symbol.to_string()));
     }
     let (word, rest) = split_mnemonic(text);
@@ -394,7 +394,8 @@ fn parse_operand(text: &str) -> Option<Operand> {
     if let Some(reg) = Reg::parse(text) {
         return Some(reg.into());
     }
-    is_reference(text).then(|| Operand::Name(text.to_string()))
+    let name = unquoted(text);
+    is_reference(name).then(|| Operand::Name(name.to_string()))
 }
 
 /// Split operands on the commas outside brackets.
@@ -453,6 +454,8 @@ impl Isa for Aarch64 {
             (Operation::Movz | Operation::Movk, Operand::Imm(part @ 0..)) => {
                 write!(f, "#{part:#x}")
             }
+            // A barrier's domain or a system register.
+            (Operation::Dmb | Operation::Isb | Operation::Msr, Operand::Name(name)) => name.fmt(f),
             _ => operand.fmt(f),
         }
     }
@@ -462,5 +465,53 @@ impl Isa for Aarch64 {
             Operand::Name(name) => Some(name),
             _ => None,
         }
+    }
+
+    /// Capitals do not matter.
+    fn is_reserved(name: &str) -> bool {
+        // No longer name is one, and most symbols are longer.
+        if name.len() > 6 || name.starts_with('.') {
+            return false;
+        }
+        let name = name.to_ascii_lowercase();
+        let number = name
+            .strip_prefix(['x', 'w', 'b', 'h', 's', 'd', 'q', 'v'])
+            .and_then(|rest| parse_decimal(rest.strip_suffix("_hi").unwrap_or(rest)));
+        number.is_some_and(|number| number < 32) || RESERVED.contains(&name.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Quotes make `bl "x0"` a call of that function for LLVM too.
+    #[test]
+    fn a_name_that_means_something_to_an_assembler_is_quoted() {
+        let uses = |name: &str| {
+            let low = Operand::Low12(name.to_string());
+            [
+                Instruction::<Aarch64>::new(Operation::Bl, [name]),
+                Instruction::new(Operation::Adrp, (x(1), name)),
+                Instruction::new(Operation::Add, (x(1), x(1), low)),
+            ]
+        };
+        for name in [
+            "x0", "W30", "x31", "sp", "LR", "v7", "b0_hi", "lsl", "uxtw", "zt0", "vgx2",
+        ] {
+            let [call, page, low] = uses(name).map(|instruction| instruction.to_string());
+            assert_eq!(call, format!("bl \"{name}\""));
+            assert_eq!(page, format!("adrp x1, \"{name}\""));
+            assert_eq!(low, format!("add x1, x1, :lo12:\"{name}\""));
+            for (text, instruction) in [call, page, low].iter().zip(uses(name)) {
+                assert_eq!(Aarch64::parse(text), Ok(instruction));
+            }
+        }
+        for name in ["x32", "x01", "x", "r0", "p0", "eq", "add", "sp_", "main"] {
+            let [call, ..] = uses(name);
+            assert_eq!(call.to_string(), format!("bl {name}"));
+        }
+        let flags = Instruction::<Aarch64>::new(Operation::Msr, (Operand::from("nzcv"), x(1)));
+        assert_eq!(flags.to_string(), "msr nzcv, x1");
     }
 }
