@@ -38,6 +38,7 @@ jobs:
           cargo test --locked --test ocore_native_exe -- --nocapture
       - name: Python acceptance suite, AArch64 native
         run: |
+          mkdir -p "$RUNNER_TEMP/out"
           python3 tests/ocorec_native_exe_acceptance.py all --ocorec "$PWD/target/debug/ocorec" \
             --bundle "$RUNNER_TEMP/out/bundle" --trace --report "$RUNNER_TEMP/out/report.json" > "$RUNNER_TEMP/out/log.txt" || echo "exit $?"
           tail -1 "$RUNNER_TEMP/out/log.txt"; grep -E "^(FAIL|UNMET)" "$RUNNER_TEMP/out/log.txt" || true
