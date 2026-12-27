@@ -5,6 +5,7 @@
 use super::{
     EdgeId, ExecutableOp, HEdge, HEdgeKind, HGraph, HNode, NodeId, OpKind, Port, PortRole,
 };
+use crate::environment::EPHEMERAL_ENV_ID;
 use crate::ir::{ExecutionPlan, OIrProgram};
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -254,7 +255,7 @@ impl HGraph {
         let edge = &self.exec_edges[&info.edge];
         ensure!(
             matches!(&edge.op,HEdgeKind::Execute(ExecutableOp::EvalBackend{lang,env}) if
-            lang=="python" && *env==crate::environment::EPHEMERAL_ENV_ID),
+            lang=="python" && *env==EPHEMERAL_ENV_ID),
             "unsupported evaluator"
         );
         let mut code = String::new();
