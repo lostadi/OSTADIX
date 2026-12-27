@@ -1,0 +1,4 @@
+javascript^( (python^( [(x * x) % 31 for x in (javascript^( (python^(
+import os
+list(bytes.fromhex(os.environ["OSTADIX_INPUT_HEX"]))
+)_python).map(x => (73 * x + 19) % 256) )_javascript)] )_python).map(x => x > 7) )_javascript

@@ -352,6 +352,7 @@ pub const RUNTIME_HGRAPH_REUSE_RS: &str = include_str!("../hgraph/reuse.rs");
 pub const RUNTIME_HGRAPH_SCHEDULE_RS: &str = include_str!("../hgraph/schedule.rs");
 pub const RUNTIME_HGRAPH_SEMANTICS_RS: &str = include_str!("../hgraph/semantics.rs");
 pub const RUNTIME_HGRAPH_RETENTION_RS: &str = include_str!("../hgraph/semantics/retention.rs");
+pub const RUNTIME_HGRAPH_BOUNDARY_RS: &str = include_str!("../hgraph/semantics/boundary.rs");
 pub const RUNTIME_HGRAPH_SOLVE_RS: &str = include_str!("../hgraph/solve.rs");
 
 // executor: the readiness-driven graph coordinator used by eval.rs as the

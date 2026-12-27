@@ -1,0 +1,4 @@
+javascript^( (python^(
+import os
+list(bytes.fromhex(os.environ["OSTADIX_INPUT_HEX"]))
+)_python).map(x => x % 16) )_javascript

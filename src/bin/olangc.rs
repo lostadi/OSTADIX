@@ -119,6 +119,8 @@ mod native_runtime;
 mod runtime_bundle;
 #[path = "olangc/wasm_cache.rs"]
 mod wasm_cache;
+#[path = "olangc/boundary_retention.rs"]
+mod boundary_retention;
 #[path = "olangc/tensor_retention.rs"]
 mod tensor_retention;
 #[path = "olangc/wasm_container.rs"]
@@ -438,6 +440,17 @@ struct Cli {
     ])]
     tensor_retention: bool,
 
+    /// Derive packed byte crossings along a closed HGraph path. Emit an
+    /// ordinary .O program and the corresponding JSON plan on stderr.
+    #[arg(long, conflicts_with_all = [
+        "tensor_retention", "native_runtime", "target", "output", "materialize_only", "browser_bundle",
+        "browser_guix", "wasm_runtime_image", "wasm_builder_image", "shim_dir",
+        "runtime_bundle", "keep_build_dir", "backend_grants", "route", "routes_policy",
+        "project_trace_out", "grounding", "explain_schedule", "format",
+        "execution_intent_json", "why", "workers", "world_id", "world_epoch"
+    ])]
+    boundary_retention: bool,
+
     /// Compilation target
     #[arg(long, value_enum, default_value_t = CompileTarget::Binary)]
     target: CompileTarget,
@@ -692,6 +705,13 @@ fn run_cli() -> Result<()> {
 
     if cli.tensor_retention {
         let (generated, report) = tensor_retention::compile(&source)?;
+        eprintln!("{report}");
+        print!("{generated}");
+        return Ok(());
+    }
+
+    if cli.boundary_retention {
+        let (generated, report) = boundary_retention::compile(&source)?;
         eprintln!("{report}");
         print!("{generated}");
         return Ok(());
@@ -2629,6 +2649,10 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
     fs::write(
         hgraph_dir.join("semantics/retention.rs"),
         RUNTIME_HGRAPH_RETENTION_RS,
+    )?;
+    fs::write(
+        hgraph_dir.join("semantics/boundary.rs"),
+        RUNTIME_HGRAPH_BOUNDARY_RS,
     )?;
     fs::write(hgraph_dir.join("solve.rs"), RUNTIME_HGRAPH_SOLVE_RS)?;
 
@@ -5507,6 +5531,7 @@ mod tests {
             "hgraph/from_oir.rs",
             "hgraph/reuse.rs",
             "hgraph/schedule.rs",
+            "hgraph/semantics/boundary.rs",
             "hgraph/solve.rs",
             "executor/mod.rs",
             "executor/actor.rs",

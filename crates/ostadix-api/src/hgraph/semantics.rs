@@ -10,6 +10,7 @@ use super::{HGraph, ReadyInputPolicy, ReadySchedule};
 use crate::ir::PlanNodeId;
 
 pub mod retention;
+pub mod boundary;
 
 /// A deterministic total transition table for every executable operation.
 /// State indices are 0..observations.len(); class labels define equivalence R.
