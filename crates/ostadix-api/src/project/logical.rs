@@ -335,6 +335,7 @@ impl LogicalRouteKindV1 {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LogicalRouteGuardV1 {
     PlatformOs { value: String },
+    PlatformArch { value: String },
     CommandAvailable { command: String },
     EnvVarSet { name: String },
 }
@@ -343,6 +344,9 @@ impl From<&RouteGuard> for LogicalRouteGuardV1 {
     fn from(guard: &RouteGuard) -> Self {
         match guard {
             RouteGuard::PlatformOs(value) => Self::PlatformOs {
+                value: value.clone(),
+            },
+            RouteGuard::PlatformArch(value) => Self::PlatformArch {
                 value: value.clone(),
             },
             RouteGuard::CommandAvailable(command) => Self::CommandAvailable {
@@ -357,6 +361,7 @@ impl LogicalRouteGuardV1 {
     fn to_project(&self) -> RouteGuard {
         match self {
             Self::PlatformOs { value } => RouteGuard::PlatformOs(value.clone()),
+            Self::PlatformArch { value } => RouteGuard::PlatformArch(value.clone()),
             Self::CommandAvailable { command } => RouteGuard::CommandAvailable(command.clone()),
             Self::EnvVarSet { name } => RouteGuard::EnvVarSet(name.clone()),
         }
@@ -1400,6 +1405,9 @@ fn validate_route_facts(facts: &LogicalRouteFactsV1) -> Result<(), LogicalHGraph
     for guard in &facts.guards {
         match guard {
             LogicalRouteGuardV1::PlatformOs { value } => validate_text(value, "guard OS")?,
+            LogicalRouteGuardV1::PlatformArch { value } => {
+                validate_text(value, "guard architecture")?
+            }
             LogicalRouteGuardV1::CommandAvailable { command } => {
                 validate_text(command, "guard command")?
             }

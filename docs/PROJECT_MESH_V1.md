@@ -80,9 +80,37 @@ Hosted V2, and mesh V1 are separate protocols; a frozen V2 one-shim placement
 record does not itself authorize a project-mesh actor.
 
 For multi-alternative policies, ready route actors can execute concurrently on
-different nodes. Target ordering is capacity first, then observed latency and
-stable tie-breakers. Advertised slots bound the initial assignment; each node
-still performs live admission against its own actor limit.
+different nodes. Target ordering is capacity first, then a verified full-bundle CAS hit among
+equally capacious peers, observed latency and stable tie-breakers. Unknown CAS
+presence is not a hit and does not grant eligibility. An exact hit avoids bundle
+upload payload (RPC/manifest traffic still exists); a miss may require up to
+the bundle byte length. These observations are placement hints, not a measured
+bandwidth or execution-time prediction.
+
+Platform constraints apply to the **entire** source-closed route island,
+including transitive prerequisites. For example:
+
+```toml
+[[routes]]
+id = "rv64-native"
+command = ["sh", "-c", "cc -O2 main.c -o main && ./main"]
+guards = { os = "linux", arch = "riscv64", requires_command = "cc" }
+```
+
+`arch` is the exact Rust target architecture token (e.g. `x86_64`,
+`aarch64`, `riscv64`), not a CPU-feature or physical-hardware attestation.
+Manifest, logical graph, local guard evaluation, authenticated profile
+placement and destination admission retain the requirement. A coordinator
+excludes mismatching profiles before a bundle upload or retry; the destination
+independently checks the exact bound route contract. Routes with fewer
+compatible peers receive their initial assignments first before unrestricted
+routes consume those slots. Advertised slots bound the initial assignment;
+each node still performs live admission against its own actor limit.
+
+Use a coordinator and worker version that both support the architecture guard:
+an older manifest parser may ignore the new field, while an older worker cannot
+decode the new logical guard. Do not claim mixed-version native-architecture
+qualification until both endpoints are upgraded and checked.
 
 ## Discovery and peer trust
 

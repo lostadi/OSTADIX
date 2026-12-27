@@ -32,7 +32,7 @@ use crate::hosted_remote::{
 
 use crate::project::executor::ConfiguredProjectExecution;
 use crate::project::model::{
-    OExecutionResult, ProjectBundle, RouteFailureContinuation, RoutePolicy, RouteSpec,
+    OExecutionResult, ProjectBundle, RouteFailureContinuation, RouteGuard, RoutePolicy, RouteSpec,
 };
 use crate::project::runtime::{
     benchmark_validate_and_select, ensure_request_active, is_cancellation_error,
@@ -973,12 +973,28 @@ fn may_fallback_locally(
 /// order. A candidate contributes at most its advertised free slots; when
 /// there are more ready actors than observed slots, the ordered pool repeats
 /// so live admission can refresh capacity before each actual submission.
-fn target_assignment(candidates: &[MeshTargetCandidateV1], actors: usize) -> Vec<usize> {
+fn target_assignment(
+    candidates: &[MeshTargetCandidateV1],
+    cached_bundles: &[Option<bool>],
+    compatible: &[Vec<usize>],
+) -> Vec<usize> {
+    let actors = compatible.len();
     if candidates.is_empty() || actors == 0 {
         return Vec::new();
     }
     let mut ordered = (0..candidates.len()).collect::<Vec<_>>();
-    ordered.sort_by_key(|index| mesh_target_rank(&candidates[*index]));
+    // A verified CAS hit avoids upload payload; unknown is not evidence of a hit.
+    // Preserve the existing capacity-first contract and spread each wave.
+    ordered.sort_by_key(|index| {
+        let (capacity, latency, local, node) = mesh_target_rank(&candidates[*index]);
+        (
+            capacity,
+            cached_bundles.get(*index).copied().flatten() != Some(true),
+            latency,
+            local,
+            node,
+        )
+    });
     let mut slots = Vec::new();
     let maximum_slots = ordered
         .iter()
@@ -992,9 +1008,42 @@ fn target_assignment(candidates: &[MeshTargetCandidateV1], actors: usize) -> Vec
             }
         }
     }
-    (0..actors)
-        .map(|actor| slots[actor % slots.len()])
-        .collect()
+    // Allocate scarce routes first so an unconstrained actor cannot consume
+    // the only slot compatible with a native-ISA branch. Preserve original
+    // actor order in the returned assignment and prefer rank/wave order.
+    let mut order = (0..actors).collect::<Vec<_>>();
+    order.sort_by_key(|actor| (compatible[*actor].len(), *actor));
+    let mut assigned = vec![usize::MAX; actors];
+    let mut used = vec![false; slots.len()];
+    for actor in order {
+        let eligible = &compatible[actor];
+        if eligible.is_empty() {
+            continue;
+        }
+        let find_slot = |used: &[bool]| {
+            slots
+                .iter()
+                .enumerate()
+                .find(|(i, candidate)| !used[*i] && eligible.contains(candidate))
+                .map(|(i, _)| i)
+        };
+        let selected = find_slot(&used).or_else(|| {
+            // Existing over-capacity behavior: enter another wave. Reset only
+            // compatible slots; constraints on other providers retain their
+            // current-wave reservations.
+            for (i, candidate) in slots.iter().enumerate() {
+                if eligible.contains(candidate) {
+                    used[i] = false;
+                }
+            }
+            find_slot(&used)
+        });
+        if let Some(index) = selected {
+            used[index] = true;
+            assigned[actor] = slots[index];
+        }
+    }
+    assigned
 }
 
 impl BranchReplayContract {
@@ -2020,6 +2069,59 @@ fn execute_remote_attempt(
     }
 }
 
+/// Check every route in the source-closed actor against the authenticated
+/// profile before spending a retry or uploading a bundle. The destination
+/// independently repeats these checks and remains the admission authority.
+fn branch_platform_mismatches(
+    bundle: &ProjectBundle,
+    route_id: &str,
+    os: &str,
+    arch: &str,
+) -> Result<Vec<String>> {
+    fn visit(
+        bundle: &ProjectBundle,
+        id: &str,
+        os: &str,
+        arch: &str,
+        seen: &mut BTreeSet<String>,
+        missing: &mut Vec<String>,
+    ) -> Result<()> {
+        if !seen.insert(id.to_owned()) {
+            return Ok(());
+        }
+        let route = bundle
+            .route(id)
+            .with_context(|| format!("unknown mesh route `{id}`"))?;
+        for guard in &route.guards {
+            match guard {
+                RouteGuard::PlatformOs(expected) if !os.eq_ignore_ascii_case(expected) => {
+                    missing.push(format!("{id}:platform-os:{expected}"))
+                }
+                RouteGuard::PlatformArch(expected) if arch != expected => {
+                    missing.push(format!("{id}:platform-arch:{expected}"))
+                }
+                _ => {}
+            }
+        }
+        for prerequisite in &route.prerequisites {
+            visit(bundle, prerequisite, os, arch, seen, missing)?;
+        }
+        Ok(())
+    }
+    let mut missing = Vec::new();
+    visit(
+        bundle,
+        route_id,
+        os,
+        arch,
+        &mut BTreeSet::new(),
+        &mut missing,
+    )?;
+    missing.sort();
+    missing.dedup();
+    Ok(missing)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn dispatch_route_actor(
     bundle: &ProjectBundle,
@@ -2048,6 +2150,34 @@ fn dispatch_route_actor(
     let mut last_node: Option<String> = None;
     let mut last_settled_failure: Option<OExecutionResult> = None;
     let mut attempted_generations = 0_u32;
+    let mut compatible_peers = Vec::new();
+    let mut rejected = Vec::new();
+    for offset in 0..peers.len() {
+        let peer = &peers[(preferred_peer + offset) % peers.len()];
+        let missing = branch_platform_mismatches(
+            bundle,
+            route_id,
+            &peer.profile.platform_os,
+            &peer.profile.architecture,
+        )?;
+        if missing.is_empty() {
+            compatible_peers.push(peer);
+        } else {
+            rejected.push(format!("{}: {}", peer.node_id, missing.join(", ")));
+        }
+    }
+    if !rejected.is_empty() && config.explain {
+        eprintln!(
+            "o-link mesh: route {route_id} platform exclusions: {}",
+            rejected.join("; ")
+        );
+    }
+    if compatible_peers.is_empty() && !rejected.is_empty() {
+        last_failure = format!(
+            "no compatible peer for route {route_id}: {}",
+            rejected.join("; ")
+        );
+    }
 
     for offset in 0..attempts {
         if cancel.is_cancelled() {
@@ -2057,7 +2187,7 @@ fn dispatch_route_actor(
                 &last_failure,
             ));
         }
-        if peers.is_empty() {
+        if compatible_peers.is_empty() {
             break;
         }
         if offset > 0 && !may_migrate_after(last_delivery, replay) {
@@ -2080,7 +2210,7 @@ fn dispatch_route_actor(
             );
             break;
         }
-        let peer = &peers[(preferred_peer + offset as usize) % peers.len()];
+        let peer = compatible_peers[offset as usize % compatible_peers.len()];
         let generation = u64::from(offset) + 1;
         let actor = MeshActorIdV1::new(actor_id.clone(), generation);
         let generation_u32 = u32::try_from(generation).unwrap_or(u32::MAX);
@@ -2486,8 +2616,60 @@ fn execute_mesh_policy(
         .iter()
         .map(ResolvedMeshPeer::candidate)
         .collect::<Vec<_>>();
-    let assignments = target_assignment(&candidates, alternatives.len());
-    let preferred = |index: usize| assignments.get(index).copied().unwrap_or(0);
+    // Query the exact immutable bundle using the already-authenticated profile.
+    // This is a placement hint, not a reservation or an authority to execute.
+    let cached_bundles = peers
+        .iter()
+        .map(|peer| {
+            peer.connect_for_protocol(HOSTED_MESH_PROTOCOL_V1)
+                .and_then(|(_, mut connection)| connection.has_artifact(upload.artifact.clone()))
+                .ok()
+        })
+        .collect::<Vec<_>>();
+    for (peer, cached) in peers.iter().zip(&cached_bundles) {
+        if let Some(candidate) = trace
+            .candidates
+            .iter_mut()
+            .find(|candidate| candidate.node_id == peer.node_id)
+        {
+            let cache_detail = match cached {
+                Some(true) => "bundle CAS hit (zero upload payload)".to_owned(),
+                Some(false) => format!("bundle CAS miss (up to {bundle_bytes_len} payload bytes)"),
+                None => "bundle CAS presence unknown".to_owned(),
+            };
+            candidate.detail.push_str("; ");
+            candidate.detail.push_str(&cache_detail);
+        }
+    }
+    let compatible = alternatives
+        .iter()
+        .map(|route_id| {
+            peers
+                .iter()
+                .enumerate()
+                .filter_map(|(index, peer)| {
+                    match branch_platform_mismatches(
+                        bundle,
+                        route_id,
+                        &peer.profile.platform_os,
+                        &peer.profile.architecture,
+                    ) {
+                        Ok(missing) if missing.is_empty() => Some(Ok(index)),
+                        Ok(_) => None,
+                        Err(error) => Some(Err(error)),
+                    }
+                })
+                .collect::<Result<Vec<_>>>()
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let assignments = target_assignment(&candidates, &cached_bundles, &compatible);
+    let preferred = |index: usize| {
+        assignments
+            .get(index)
+            .copied()
+            .filter(|index| *index != usize::MAX)
+            .unwrap_or(0)
+    };
 
     let dispatch_one = |index: usize, route_id: &str, cancel: CancellationToken| {
         dispatch_route_actor(
@@ -2868,6 +3050,68 @@ mod tests {
         run.failure_continuation = RouteFailureContinuation::DeclaredIdempotent;
         bundle.routes = vec![build, run];
         bundle
+    }
+
+    #[test]
+    fn architecture_guard_covers_the_entire_actor_island() {
+        let mut bundle = bundle_with_chain();
+        bundle.routes[0]
+            .guards
+            .push(RouteGuard::PlatformArch("riscv64".into()));
+        bundle.routes[1]
+            .guards
+            .push(RouteGuard::PlatformOs("linux".into()));
+        assert!(
+            branch_platform_mismatches(&bundle, "run", "linux", "riscv64")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            branch_platform_mismatches(&bundle, "run", "linux", "x86_64").unwrap(),
+            ["build:platform-arch:riscv64"]
+        );
+        assert_eq!(
+            branch_platform_mismatches(&bundle, "run", "macos", "riscv64").unwrap(),
+            ["run:platform-os:linux"]
+        );
+    }
+
+    #[test]
+    fn constrained_assignment_reserves_scarce_isa_and_prefers_proven_cache() {
+        let candidates = vec![
+            MeshTargetCandidateV1 {
+                node_id: "fast".into(),
+                is_local: false,
+                available_slots: 1,
+                observed_latency_micros: 10,
+            },
+            MeshTargetCandidateV1 {
+                node_id: "cached".into(),
+                is_local: false,
+                available_slots: 1,
+                observed_latency_micros: 20,
+            },
+        ];
+        assert_eq!(
+            target_assignment(&candidates, &[Some(false), Some(true)], &[vec![0, 1]]),
+            [1]
+        );
+        assert_eq!(
+            target_assignment(&candidates, &[Some(false), None], &[vec![0, 1]]),
+            [0]
+        );
+        assert_eq!(
+            target_assignment(
+                &candidates,
+                &[Some(false), Some(true)],
+                &[vec![0, 1], vec![1]]
+            ),
+            [0, 1]
+        );
+        assert_eq!(
+            target_assignment(&candidates, &[], &[vec![], vec![1]]),
+            [usize::MAX, 1]
+        );
     }
 
     #[test]
@@ -3333,7 +3577,14 @@ mod tests {
                 observed_latency_micros: 1,
             },
         ];
-        assert_eq!(target_assignment(&candidates, 5), [0, 1, 0, 0, 1]);
+        assert_eq!(
+            target_assignment(
+                &candidates,
+                &[],
+                &[vec![0, 1], vec![0, 1], vec![0, 1], vec![0, 1], vec![0, 1]]
+            ),
+            [0, 1, 0, 0, 1]
+        );
     }
 
     #[test]

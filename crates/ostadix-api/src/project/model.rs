@@ -148,6 +148,8 @@ impl ResultCodec {
 pub enum RouteGuard {
     /// The host OS (`std::env::consts::OS`) must equal this value.
     PlatformOs(String),
+    /// Runtime target architecture (Rust target architecture, not hardware attestation).
+    PlatformArch(String),
     /// The named command must be resolvable on `PATH`.
     CommandAvailable(String),
     /// The named environment variable must be set (non-empty).

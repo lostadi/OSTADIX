@@ -4081,6 +4081,9 @@ fn collect_missing_runtime_requirements(
                 {
                     missing.push(format!("platform-os:{expected}"));
                 }
+                RouteGuard::PlatformArch(expected) if std::env::consts::ARCH != expected => {
+                    missing.push(format!("platform-arch:{expected}"));
+                }
                 RouteGuard::CommandAvailable(command)
                     if command_requirement_missing(command, route, environment_policy) =>
                 {
@@ -4418,6 +4421,46 @@ mod tests {
                 .already_present
         );
         assert!(runtime.has_artifact(&upload.artifact).unwrap());
+    }
+
+    #[test]
+    fn architecture_is_checked_at_node_admission_before_effects() {
+        let temp = tempfile::tempdir().unwrap();
+        let runtime = MeshNodeRuntime::open(MeshNodeRuntimeConfig::new(
+            "mesh-node",
+            temp.path().join("state"),
+        ))
+        .unwrap();
+        let side_effect = temp.path().join("must-not-run");
+        let mut bundle = fixture_bundle(&side_effect);
+        let foreign = if std::env::consts::ARCH == "riscv64" {
+            "x86_64"
+        } else {
+            "riscv64"
+        };
+        bundle.routes[0]
+            .guards
+            .push(RouteGuard::PlatformArch(foreign.into()));
+        let (_, requirements) = stage_bundle(&runtime, &bundle);
+        let probe = runtime.probe_route(requirements.clone()).unwrap();
+        assert!(!probe.eligible);
+        assert!(probe.missing.contains(&format!("platform-arch:{foreign}")));
+        let spec = MeshActorSpecV1::new(
+            MeshActorIdV1::new("wrong-isa", 1),
+            requirements,
+            "mesh-node",
+        );
+        assert_eq!(
+            runtime.execute_actor(spec).unwrap_err().code,
+            "route-ineligible"
+        );
+        assert!(!side_effect.exists());
+        assert_eq!(runtime.capacity().unwrap().active_actors, 0);
+        assert!(crate::project::runtime::unmet_guard(&bundle.routes[0]).is_some());
+        bundle.routes[0].guards = vec![RouteGuard::PlatformArch(std::env::consts::ARCH.into())];
+        let (_, requirements) = stage_bundle(&runtime, &bundle);
+        assert!(runtime.probe_route(requirements).unwrap().eligible);
+        assert!(crate::project::runtime::unmet_guard(&bundle.routes[0]).is_none());
     }
 
     #[test]

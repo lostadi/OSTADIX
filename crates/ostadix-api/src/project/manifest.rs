@@ -70,6 +70,7 @@ struct ManifestRoute {
 #[derive(Debug, Deserialize)]
 struct ManifestGuards {
     os: Option<String>,
+    arch: Option<String>,
     requires_command: Option<String>,
     requires_env: Option<String>,
 }
@@ -113,6 +114,9 @@ fn guards_from_manifest(guards: &ManifestGuards) -> Vec<RouteGuard> {
     if let Some(os) = &guards.os {
         out.push(RouteGuard::PlatformOs(os.clone()));
     }
+    if let Some(arch) = &guards.arch {
+        out.push(RouteGuard::PlatformArch(arch.clone()));
+    }
     if let Some(cmd) = &guards.requires_command {
         out.push(RouteGuard::CommandAvailable(cmd.clone()));
     }
@@ -150,6 +154,14 @@ fn route_from_manifest(route: ManifestRoute, manifest_path: &str) -> Result<Rout
     spec.priority = route.priority.unwrap_or(0);
     spec.is_default = route.default.unwrap_or(false);
     if let Some(guards) = &route.guards {
+        if guards.arch.as_ref().is_some_and(|arch| {
+            arch.is_empty()
+                || !arch
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+        }) {
+            bail!("route architecture guard must be a nonempty Rust target architecture token");
+        }
         spec.guards = guards_from_manifest(guards);
     }
     if let Some(is_pure) = route.pure {
@@ -375,4 +387,32 @@ fn split_list(value: &str) -> Vec<String> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect()
+}
+
+#[cfg(test)]
+mod architecture_tests {
+    use super::*;
+
+    #[test]
+    fn manifest_binds_architecture_guard_and_rejects_empty_token() {
+        let mut bundle = ProjectBundle::empty("native");
+        let source = r#"
+[[routes]]
+id = "run"
+command = ["sh", "-c", "echo ok"]
+guards = { os = "linux", arch = "riscv64" }
+"#;
+        apply_manifest(&mut bundle, source, MANIFEST_FILENAME).unwrap();
+        assert_eq!(
+            bundle.route("run").unwrap().guards,
+            vec![
+                RouteGuard::PlatformOs("linux".into()),
+                RouteGuard::PlatformArch("riscv64".into())
+            ]
+        );
+        let mut bad = ProjectBundle::empty("invalid");
+        assert!(
+            apply_manifest(&mut bad, &source.replace("riscv64", ""), MANIFEST_FILENAME).is_err()
+        );
+    }
 }

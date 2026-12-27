@@ -1499,6 +1499,7 @@ fn effect_label(summary: &EffectSummary) -> String {
 fn guard_label(guard: &RouteGuard) -> String {
     match guard {
         RouteGuard::PlatformOs(os) => format!("os:{os}"),
+        RouteGuard::PlatformArch(arch) => format!("arch:{arch}"),
         RouteGuard::CommandAvailable(command) => format!("command:{command}"),
         RouteGuard::EnvVarSet(name) => format!("env:{name}"),
     }

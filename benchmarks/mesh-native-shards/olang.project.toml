@@ -1,0 +1,23 @@
+[project]
+name = "native-mesh-shards"
+
+[[routes]]
+id = "shard-0"
+command = ["sh", "-c", "cc -O2 shard.c -o shard && ./shard 0 && uname -m"]
+
+[[routes]]
+id = "shard-1"
+command = ["sh", "-c", "cc -O2 shard.c -o shard && ./shard 1 && uname -m"]
+
+[[routes]]
+id = "shard-2"
+command = ["sh", "-c", "cc -O2 shard.c -o shard && ./shard 2 && uname -m"]
+
+[[routes]]
+id = "shard-3"
+command = ["sh", "-c", "cc -O2 shard.c -o shard && ./shard 3 && uname -m"]
+
+[[route_sets]]
+provides = "all-shards"
+alternatives = ["shard-0", "shard-1", "shard-2", "shard-3"]
+policy = "all"

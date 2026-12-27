@@ -645,6 +645,7 @@ fn requirements_from_operation(
     let mut executables = BTreeSet::new();
     let mut evaluators = BTreeSet::new();
     let mut platform_os = BTreeSet::new();
+    let mut platform_arch = BTreeSet::new();
     let mut environment_overlay_keys = BTreeSet::new();
     let mut environment_keys = BTreeSet::new();
     let is_run_route = matches!(&operation.kind, LogicalOperationKindV1::RunRoute { .. });
@@ -676,6 +677,9 @@ fn requirements_from_operation(
                 LogicalRouteGuardV1::PlatformOs { value } => {
                     platform_os.insert(value.clone());
                 }
+                LogicalRouteGuardV1::PlatformArch { value } => {
+                    platform_arch.insert(value.clone());
+                }
                 LogicalRouteGuardV1::CommandAvailable { command } => {
                     executables.insert(command.clone());
                 }
@@ -695,9 +699,17 @@ fn requirements_from_operation(
     locality.sort();
     locality.dedup();
 
+    // Contradictory architecture guards can never license a provider match.
+    runtime_contract_complete &= platform_arch.len() <= 1;
     DeploymentOperationRequirementsV1 {
         project_bundle: project_bundle.clone(),
-        architecture: DeploymentArchitectureRequirementV1::Unspecified,
+        architecture: if platform_arch.len() == 1 {
+            DeploymentArchitectureRequirementV1::Exact {
+                architecture: platform_arch.into_iter().next().expect("one architecture"),
+            }
+        } else {
+            DeploymentArchitectureRequirementV1::Unspecified
+        },
         runtime_classes: runtime_classes.into_iter().collect(),
         executables: executables.into_iter().collect(),
         evaluators: evaluators.into_iter().collect(),

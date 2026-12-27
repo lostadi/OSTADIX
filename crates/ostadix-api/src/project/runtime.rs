@@ -512,6 +512,14 @@ fn unmet_guard_with_environment(
                     ));
                 }
             }
+            RouteGuard::PlatformArch(arch) => {
+                if std::env::consts::ARCH != arch {
+                    return Some(format!(
+                        "requires architecture `{arch}` (host is `{}`)",
+                        std::env::consts::ARCH
+                    ));
+                }
+            }
             RouteGuard::CommandAvailable(cmd) => {
                 if !command_on_path(cmd, route, environment_policy) {
                     return Some(format!("requires command `{cmd}` on PATH"));
