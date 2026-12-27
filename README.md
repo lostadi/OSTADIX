@@ -1,15 +1,12 @@
-<p>
-  <img src="assets/website-mark.svg" alt="Lee Ostadi website mark" width="72" />
-  <img src="Olang_Mascot_little-o/little-o/qa/previews/idle.gif" alt="little-o, the OSTADIX mascot" width="90" />
-</p>
-
-# OSTADIX
+# <img src="assets/website-mark.svg" alt="Lee Ostadi’s spectrum-eye mark" width="50" align="middle" /> OSTADIX <img src="Olang_Mascot_little-o/little-o/qa/previews/idle.gif" alt="A little-o at idle" width="44" align="middle" />
 
 *By Lee Daghlar Ostadi and hopefully many others*
 
+<img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers in space wire C, Python and Rust together. Their visors show a dependency tree, a question, a waveform, 42 and a check mark." />
+
 ## Setup
 
-From a Linux or macOS terminal with Git and Bash, clone the repository and run the minimal hosted installer. The installer can install system build dependencies and configure supported editors; add `--dry-run` to preview its plan without changes.
+On Linux or macOS, start with Git and Bash. Add `--dry-run` to preview dependency and editor changes.
 
 ```sh
 git clone https://github.com/lostadi/OSTADIX.git
@@ -20,7 +17,7 @@ cd OSTADIX
 
 ### Run a document
 
-Check, plan and execute the included literate report (requires Python 3):
+The [sample report](examples/literate_report.O) embeds Python in Markdown. It requires Python 3.
 
 ```sh
 o check examples/literate_report.O
@@ -28,7 +25,7 @@ o plan examples/literate_report.O --json
 O examples/literate_report.O "$PWD/backends" > report.md
 ```
 
-The last command writes `report.md`. Checking parses; planning inspects; execution runs the document.
+The first two commands check syntax and show the execution plan. The last runs the document and writes `report.md`. Look for **285**, the sum of the squares from 0 through 9.
 
 ### Other installation profiles
 
@@ -39,88 +36,75 @@ The last command writes `report.md`. Checking parses; planning inspects; executi
 | Full host-supported installation | `./install full` |
 | Preview without making changes | `./install full --dry-run` |
 
-Add `--prefix DIR` to install commands in `DIR/bin`, `--no-editor-support` to skip editor changes, or `--persist-env` to source the managed environment from your shell configuration. `make install PROFILE=minimal` is equivalent, and `./setup.sh` accepts the same options, including `./setup.sh -y --minimal`. Run `./install --help` for the complete list. See the [developer guide](DEVELOPMENT.md#install-location-and-the-make-wrapper) and [full reference](docs/REFERENCE.md#quickstart).
-
-Use `o capabilities` and `o guide` for the compiled command catalog; an advertised command or installed executable is not proof of runtime health or execution admission.
-
-The [complete preserved reference](docs/REFERENCE.md) retains the former guide and its dated evidence. The current contract distinguishes present behavior.
+Use `--prefix DIR` for commands in `DIR/bin`, `--no-editor-support` to skip editor changes or `--persist-env` to activate the environment from your shell configuration. `make install PROFILE=minimal` selects the same profile. `./setup.sh` accepts the same options, including `./setup.sh -y --minimal` for unattended setup. See `./install --help`, the [developer guide](DEVELOPMENT.md#install-location-and-the-make-wrapper) and the [full setup reference](docs/REFERENCE.md#quickstart).
 
 ## What OSTADIX does
 
-**A polyglot expression names its evaluator in its syntax; every crossing still needs a value and source-rendering contract.**
+OSTADIX is a research system for composing computations across languages, kernels and machines. Each little-o in the illustration represents a worker. A cable connects a result to the worker that needs it.
+
+### What crosses a language boundary?
 
 ```O
 html^(<p>Sum: python^(__oval_result__ = sum(range(10)))_python</p>)_html
 ```
 
-The Python expression produces an `OValue`; the HTML receiver presents it. An evaluator tag selects a language implementation. It does **not** prove a foreign expression's result type or make arbitrary source interpolation safe.
+The inner tag selects Python as the **evaluator**, the engine that runs the expression. Python returns the integer `45` as an `OValue`, the runtime’s tagged representation of a value. The outer HTML expression presents it as `<p>Sum: 45</p>`. The tag alone says nothing about the type Python will return.
 
-| Boundary witness | What survives | What changes |
-|---|---|---|
-| Python `1.0` → JavaScript stdout → Python | Both CBOR controls are exact; numeric equality survives. | Float becomes integer; downstream type dispatch changes. |
-| Python `9007199254740993` → JavaScript stdout → Python | Both CBOR controls preserve the original integer. | JavaScript Number rounds it; odd becomes even. |
-| A value rendered into another language's source | Its bytes may arrive intact. | Without a literal contract, data can acquire the receiver's grammar. |
+The Rust engine lowers nested expressions to **OIR**, its intermediate representation for orchestration. An `ExecutionPlan` records dependencies. The **HGraph** connects operations to the values, completions and resource versions they need. [Admission](ARCHITECTURE.md#evidence-bound-admission) checks the graph before execution. The coordinator runs some operations itself and dispatches eligible work to evaluator workers.
 
-The first two are [recorded semantic witnesses](benchmarks/fidelity/README.md), with [dated results](benchmarks/fidelity/RESULTS.md). The third has [seven recorded baseline controls/failures](evidence/public-contract-20261111/README.md) and a separate source-confinement obligation, addressed in the [current contract](docs/CURRENT_CONTRACT.md) and [focused research note](docs/research/fidelity-boundaries.md). The [fidelity interval proof](docs/fidelity-domain.md) establishes its stated abstraction algebra; it does not prove every backend or guest lexer correct.
+![Nested .O expressions pass through OIR, ExecutionPlan and an admitted HGraph to workers. Python’s odd integer survives source rendering but returns even through JavaScript stdout.](assets/execution.svg)
 
-| Read or do | Entry point |
-|---|---|
-| Know exactly what is supported | [Current contract and capability matrix](docs/CURRENT_CONTRACT.md), [claim/evidence inventory](docs/CLAIMS.md) |
-| Run a composed document | [Minimal setup and full reference](docs/REFERENCE.md#quickstart), [literate report](examples/literate_report.O) |
-| Understand execution authority | [Architecture](ARCHITECTURE.md), [language specification](SPEC.md), [semantic custody](docs/SEMANTIC_CUSTODY.md) |
-| Inspect the World research contract | [Constitution](docs/OSTADIX_WORLD.md), [non-qualifying hosted reference](docs/HOSTED_WORLD_REFERENCE_PROFILE.md), [G0–G13 registry](evidence/world_alpha_gates.toml) |
-| Inspect original-source native work | [Runtime/component recipes](tools/ocore-runtime/README.md), [u9fs/musl integration](tools/ocore-runtime/u9fs/NATIVE_PEER.md) |
-| Boot the development system | [Boot guide](boot/README.md), [qualified package profile](docs/OKERNEL_PACKAGE_BOOT.md) |
-| Inspect validation | [CI posture](docs/CI_POSTURE.md), [test/reference guide](docs/REFERENCE.md#running-the-tests), [historical results](docs/REFERENCE.md#validation-at-the-historical-audited-master) |
-| Evaluate the research | [New focused note](docs/research/fidelity-boundaries.md), [existing technical whitepaper](Ostadix-lang_Technical_Whitepaper.pdf), [whitepaper source](docs/Ostadix-lang_Technical_Whitepaper.tex) |
+In the [integer example](benchmarks/fidelity/integer_precision.O), the renderer inserts all 16 digits into `console.log($original)`. JavaScript’s `Number` rounds `9007199254740993` to `9007199254740992`. Back in Python, the same oddness test changes from true to false. By default the runtime warns on standard error and lets the example finish.
+
+Both control tests preserve the integer exactly using CBOR, the binary format that carries values between components. The [second example](benchmarks/fidelity/type_tag.O) preserves numeric equality but turns a float into an integer. See the [reproduction steps](benchmarks/fidelity/README.md) and [measured results](benchmarks/fidelity/RESULTS.md).
+
+### Who can still use a resource after a restart?
+
+**O10 controls the lifetime of a guest and its access to resources. 9P carries file operations.** Linux and Plan 9 see a shared namespace, a tree of named resources, through separate sessions. Each 9P file handle, called a *fid*, belongs to a session.
+
+![A host Governor sends O10 requests to the O-core monitor. Linux and Plan 9 use separate 9P sessions. Withdrawal revokes one session and a restored generation needs a fresh bind.](assets/o10-9p.svg)
+
+The resident [O-core monitor](ocore/runtime/aarch64/unified_world.oc) revokes a guest’s session on withdrawal or fault containment. Restore creates a new generation of the guest. It waits until the monitor checks the current grant and domain generations and binds a fresh session. The session has its own version, independent of the guest generation.
+
+In the [O10 M2 restart test](evidence/o10-m2-20261113/current-restart/linux-restart-r8/result.json), the host injected a Linux fault. All five old Linux fids returned `ESTALE` (116). All six Plan 9 handles survived, and its counter kept advancing. The [qualification record](evidence/o10-m2-20261113/README.md) covers AArch64 emulated by QEMU on x86-64 at `72e90d76`, with the host runner acting as Governor. A native Governor is a later [O10 milestone](docs/O10.md). Replicating it across machines belongs to the [World roadmap](docs/OSTADIX_WORLD.md) (G5).
+
+### Which machine runs the work?
+
+[Project mesh V1](docs/PROJECT_MESH_V1.md) assigns a **route**, a named project task, together with all its prerequisites to one workspace on one authenticated peer. Independent routes can overlap when policy, available runtimes and free worker slots permit. The assignments below are illustrative.
+
+![Example mesh placement. An x86-64 worker builds then tests, an AArch64 worker parses then analyzes, and an RV64 worker renders then packages. The client checks each result.](assets/project-mesh.svg)
+
+The peer verifies the bundle’s hash and length, then recomputes the hashes of the route contract and project graph. Each attempt names a destination and generation. To settle the result, the client checks the returned manifest, content hashes, decoded exit status and success flag. These checks establish which result arrived. They cannot prove an arbitrary program computed the right answer.
+
+The [mesh test](tests/project_mesh_cli.rs) runs two peers on one host. Both routes must reach a barrier before either can proceed. The [three-architecture receipts](evidence/ocorec-native-exe-three-isas-20261224/README.md) cover separate [O-core compiler runs](docs/OCOREC_NATIVE_EXE_QUALIFICATION.md). Scheduling a whole HGraph across physical nodes is a [World goal](evidence/world_alpha_gates.toml) (G10).
+
+Each peer owns its memory. A permitted [retry](docs/PROJECT_MESH_V1.md#migration-boundary) starts a new attempt from the bundle. It never transfers a running process.
 
 ## Current boundaries
 
-O orchestration (`.O`) lowers evaluator composition to OIR, an ExecutionPlan, and an admitted graph. O-core (`.oc`) compiles machine computation through a separate typed MIR. The active ordinary Rust path uses **Graph V2 / Evidence and Admission V6**; Request scheduling and `ProjectCoordinator` retain separate execution authorities. Original-source binding is an additional gate where supplied, and caller initial scope is not universally included in ordinary lowered-OIR admission identity.
-
-Hosted blocks written as ordinary statements run one at a time: an unknown block is assumed to touch the host, so its successor waits. Independent hosted work overlaps across languages when the source opts in as direct members of `autonomous(batch(...))`. That opt-in accepts unordered external effects; it is not an effect-independence proof. The worker pool defaults to the smaller of the host's cores and the widest admitted worker wave, and `--workers N` overrides it.
-
-The JavaScript profile is stateless: a persistent proxy does not imply a persistent Node.js environment. Hosted original engines, selected original components lowered through O-core, and complete original-runtime/compiler lowering are separate milestones. Full cross-ISA semantic equivalence remains incomplete. The integrated boot profile uses original Linux as guest code under an O-core monitor; emulated boots do not qualify physical hardware or establish full Linux/Plan 9 kernel lowering.
-
-Public validation claims are scoped to named commands, source identities, environments, prerequisites and retained results. [Historical logs](docs/REFERENCE.md#validation-at-the-historical-audited-master) are dated observations; a workflow badge or source inventory does not establish that every current gate passes. See [current claims](docs/CLAIMS.md) and the [matrix](docs/CURRENT_CONTRACT.md#capability-matrix) before relying on an advanced surface.
-
-The canonical repository is [lostadi/OSTADIX](https://github.com/lostadi/OSTADIX); [lostadi/ostadix-BM](https://github.com/lostadi/ostadix-BM) is another development line of the same system. Identify artifacts by repository and exact commit, not package version alone. Maintainer: Lee Daghlar Ostadi.
+- **Parallelism.** Ordinary hosted statements run in order because they may affect the same host. Inside `autonomous(batch(...))`, eligible direct members can overlap if they are independent and use temporary environments. Explicit dependencies still hold, and external effects can race. `--workers N` sets the local worker limit. [Local graph execution](ARCHITECTURE.md#directed-hgraph-execution) and [project placement](docs/UNIFIED_INTENT_FRONT_DOOR_V1.md) have different scheduling rules. [Single-peer execution](docs/REFERENCE.md#zero-configuration-lan-execution) sends the entire ordinary document to one node.
+- **Evidence.** The ordinary Rust path uses Graph V2 with Evidence and Admission V6. Requests and project routes have separate schedulers. Original source checks are an additional gate, and the caller’s full initial scope is outside some admission identities. The trace records hashes of prepared fragments separately from execution and completion events. See the [current contract](docs/CURRENT_CONTRACT.md) and [semantic custody](docs/SEMANTIC_CUSTODY.md).
+- **Foreign code.** JavaScript starts a fresh Node.js process per step. A value inserted into source needs a rule for the receiving language’s grammar. See the [seven baseline cases](evidence/public-contract-20261111/README.md), [source rendering analysis](docs/research/fidelity-boundaries.md) and [fidelity interval proof](docs/fidelity-domain.md) for the scope of those guarantees.
 
 ## Typed identities in O-core
 
-O-core can distinguish values that share the same integer representation.
-`@transparent` lets a one-field integer structure pass through internal calls;
-`@opaque` keeps construction and field access in its defining module. The
-structure retains its identity through copies, storage and callbacks. External
-C, syscall, assembly and wire adapters keep primitive signatures. Runtime
-checks still decide whether an object is live, belongs to the caller and grants
-the requested rights.
+While `.O` coordinates evaluators, [O-core](docs/OCORE.md) compiles `.oc` source to machine code through its own typed intermediate representation (MIR). Two handles can contain the same integer and still represent different things, such as a domain generation and a namespace session. `@transparent` lets a single-field integer structure pass through internal calls. `@opaque` confines construction and field access to its defining module. The runtime still checks ownership, rights and liveness.
 
-The compiler corpus runs x86-64 code on Linux and executes AArch64 and RV64GC
-code through user-mode QEMU. The
-[language reference](docs/OCORE.md) defines the rules; the
-[implementation guide](docs/OCORE_TYPED_LIFECYCLE_PLAN.md) tracks the O10,
-capability and memory-view migrations, their execution evidence and remaining
-guest qualification. Array-bounds checking is a separate language change.
+Ordinary array indexing checks bounds before access and before evaluating an assignment’s right-hand side. Unsafe raw pointers have separate rules. The [array tests](evidence/ocore-typed-lifecycle-20261118/arrays/README.md), [runtime tests](evidence/ocore-typed-lifecycle-20261118/runtime/README.md) and [implementation guide](docs/OCORE_TYPED_LIFECYCLE_PLAN.md) distinguish native runs, emulation and changes still awaiting fresh guest qualification.
 
-Ordinary array indexing now checks bounds before access. It also checks an
-assignment target before evaluating the right-hand side, and evaluates the
-base and index once. Negative indices, address overflow and one-past array
-addresses trap. Unsafe raw-pointer indexing keeps its existing behavior. The
-[array receipts](evidence/ocore-typed-lifecycle-20261118/arrays/README.md)
-separate native checks from kernel and guest qualification.
+## Explore the project
 
-Checks in explicitly placed functions stay in that function's executable
-section. The native gate maps the shared helper without execute permission
-and requires the placed function to return or take its own bounds trap.
+| Question | Start here |
+|---|---|
+| What works today? | [Capability matrix](docs/CURRENT_CONTRACT.md#capability-matrix) · [Claims and evidence](docs/CLAIMS.md) · [CI coverage](docs/CI_POSTURE.md) |
+| How do I write and run programs? | [Language specification](SPEC.md) · [Architecture](ARCHITECTURE.md) · [Full reference](docs/REFERENCE.md) |
+| How far does native compilation go? | [Original runtime sources](tools/ocore-runtime/README.md) · [u9fs and musl components](tools/ocore-runtime/u9fs/NATIVE_PEER.md) |
+| How do I boot the development system? | [Boot guide](boot/README.md) · [Qualified package profile](docs/OKERNEL_PACKAGE_BOOT.md) · [Hosted World reference](docs/HOSTED_WORLD_REFERENCE_PROFILE.md) |
+| How do I verify a claim? | [Test guide](docs/REFERENCE.md#running-the-tests) · [Historical audit](docs/REFERENCE.md#validation-at-the-historical-audited-master) · [Whitepaper](Ostadix-lang_Technical_Whitepaper.pdf) and [source](docs/Ostadix-lang_Technical_Whitepaper.tex) |
 
-The runtime pilot separates O10 domain generations from namespace transport
-and session epochs. Capability transfer and request-bound memory views use
-owner-defined handle types at internal operation boundaries. The independent
-O10/namespace corpus executes production policy on all three ISAs; transfer
-and view gates run in the x86-64 QEMU kernel. Fresh AArch64 guest acceptance
-still needs its private fixtures. The [runtime receipts](evidence/ocore-typed-lifecycle-20261118/runtime/README.md)
-record that distinction and the tested source identities.
+Use `o capabilities` and `o guide` to discover commands. Check the relevant runtime and its evidence before relying on it. Running an installed engine, compiling selected components and compiling the entire original runtime are separate milestones. Full equivalence across processor architectures remains open.
+
+The canonical repository is [lostadi/OSTADIX](https://github.com/lostadi/OSTADIX). The separate [lostadi/ostadix-BM](https://github.com/lostadi/ostadix-BM) development line requires repository access. Identify an artifact by repository and exact commit.
 
 ## License and citation
 

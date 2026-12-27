@@ -350,7 +350,7 @@ done
 # cannot silently shorten the author while leaving the other files unchanged.
 # ROOT_README_CLAIMS_BEGIN
 require_line README.md \
-    '*By Lee Daghlar Ostadi*' \
+    '*By Lee Daghlar Ostadi and hopefully many others*' \
     'the README byline does not use the full release author name'
 for target in \
     docs/CURRENT_CONTRACT.md \

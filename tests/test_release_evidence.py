@@ -272,8 +272,8 @@ class RootReadmeClaimGuardTests(unittest.TestCase):
                 self.assertNotEqual(changed, self.readme)
                 result = self.run_guard(changed)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        changed = self.readme.replace("*By Lee Daghlar Ostadi*",
-                                      "Maintainer note: *By Lee Daghlar Ostadi*")
+        changed = self.readme.replace("*By Lee Daghlar Ostadi and hopefully many others*",
+                                      "Maintainer note: *By Lee Daghlar Ostadi and hopefully many others*")
         self.assertNotEqual(changed, self.readme)
         result = self.run_guard(changed)
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="340" viewBox="0 0 840 340" role="img" aria-labelledby="title desc">
+  <title id="title">From nested expressions to evaluator workers</title>
+  <desc id="desc">The Rust engine lowers .O to OIR and an ExecutionPlan, then admits an HGraph before dispatch. In the integer witness the digits survive rendering. JavaScript rounds the number, and Python receives an even integer. Runtime observations are separate from admission.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #f8f3e6; font-size: 20px }
+    .stage { font-weight: 650; text-anchor: middle }
+    .value { font-family: ui-monospace, 'DejaVu Sans Mono', monospace; font-size: 21px }
+    .mint { fill: #7ce7ce }
+    .gold { fill: #ffd482 }
+    .dim { fill: #beccdf; font-size: 18px }
+  </style>
+  <rect width="840" height="340" rx="16" fill="#0e1529"/>
+  <!-- The upper path ends at dispatch. Each icon denotes a different representation. -->
+  <g fill="none" stroke="#8c9cc3" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M112 48H189l-7 -6m7 6-7 6 M261 48H354l-7-6m7 6-7 6 M428 48H551l-7-6m7 6-7 6 M626 48H716l-7-6m7 6-7 6"/>
+  </g>
+  <g stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#7ce7ce" d="M67 30H56V66H67 M87 30H98V66H87 M70 42l-6 6 6 6m14-12 6 6-6 6m-5-15-4 18"/>
+    <path stroke="#7ce7ce" d="M208 34h8m8 0h18m-34 14h8m8 0h10m-26 14h8m8 0h18"/>
+    <g stroke="#bca9ff">
+      <path d="M375 35h32m-32 13h32m-32 13h32"/>
+      <path stroke-width="7" d="M375 35h12m-3 13h13m-1 13h11"/>
+    </g>
+    <g stroke="#bca9ff">
+      <path d="M572 48l16-15 16 15-16 15z M572 48h32"/>
+      <g fill="#0e1529"><circle cx="572" cy="48" r="5"/><circle cx="588" cy="33" r="5"/><circle cx="604" cy="48" r="5"/><circle cx="588" cy="63" r="5"/></g>
+    </g>
+    <g stroke="#ffd482">
+      <rect x="744" y="30" width="34" height="25" rx="4"/>
+      <rect x="732" y="40" width="34" height="25" rx="4" fill="#0e1529"/>
+      <path d="m741 48 5 5-5 5m10 0h6"/>
+    </g>
+  </g>
+  <g class="stage">
+    <text x="77" y="101">Nested .O</text><text x="225" y="101">OIR</text>
+    <text x="391" y="101">ExecutionPlan</text><text x="588" y="101">Admitted HGraph</text><text x="755" y="101">Workers</text>
+  </g>
+  <!-- The crossing below is an example, not the contents of a trace record. -->
+  <rect x="20" y="125" width="800" height="148" rx="10" fill="#19243e"/>
+  <path d="M49 155V242" stroke="#7787a9" stroke-width="3"/>
+  <g stroke="#19243e" stroke-width="4">
+    <circle cx="49" cy="155" r="9" fill="#7ce7ce"/>
+    <circle cx="49" cy="199" r="9" fill="#bca9ff"/>
+    <circle cx="49" cy="243" r="9" fill="#ffd482"/>
+  </g>
+  <text x="73" y="162">Python OValue (int)</text>
+  <text x="73" y="206">Rendered JS source</text>
+  <text x="73" y="250">Result via stdout</text>
+  <text x="290" y="162" class="value mint">9007199254740993</text>
+  <text x="290" y="206" class="value">console.log(<tspan class="mint">9007199254740993</tspan>);</text>
+  <text x="290" y="250" class="value gold">9007199254740992</text>
+  <g text-anchor="end">
+    <text x="790" y="162" class="mint">odd</text>
+    <text x="790" y="250" class="gold">even</text>
+  </g>
+  <path d="M38 307h9l6-11 8 22 7-11h9" fill="none" stroke="#7ce7ce" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="93" y="314" font-weight="650">Execution trace</text>
+  <text x="290" y="314" class="dim">Fragment hashes · worker events · published outputs</text>
+</svg>

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="377" viewBox="0 0 840 377" role="img" aria-labelledby="title desc">
+  <title id="title">Host-controlled O10 lifecycle and separate 9P sessions</title>
+  <desc id="desc">The host acts as Governor and the resident O-core monitor enforces its grants. Linux and Plan 9 share a namespace through distinct 9P sessions. Withdrawal or containment revokes one session. A restored generation waits for a valid bind. In M2 the old Linux handles failed while the Plan 9 session survived.</desc>
+  <style>
+    text { font-family: system-ui, sans-serif; fill: #f8f3e6; font-size: 21px; text-anchor: middle; font-weight: 650 }
+    .note { font-size: 18px; font-weight: 450; fill: #beccdf }
+    .mint { fill: #7ce7ce }
+    .gold { fill: #ffd482 }
+    .violet { fill: #c7b8ff }
+  </style>
+  <rect width="840" height="377" rx="16" fill="#0e1529"/>
+  <!-- O10 controls the domains. Only 9P carries namespace requests. -->
+  <rect x="23" y="21" width="244" height="73" rx="10" fill="#19243e"/>
+  <text x="145" y="52">Governor</text>
+  <text x="145" y="78" class="note">QEMU host runner</text>
+  <text x="335" y="47" class="violet">O10</text>
+  <path d="M267 61H399l-9-7m9 7-9 7" stroke="#bca9ff" fill="none" stroke-width="3"/>
+  <rect x="403" y="21" width="414" height="73" rx="10" fill="#272644" stroke="#887bc4" stroke-width="1.5"/>
+  <text x="610" y="52">O-core monitor</text>
+  <text x="610" y="78" class="note">Checks grants and generations</text>
+  <g fill="none" stroke="#bca9ff" stroke-width="2.5">
+    <path d="M610 94v18H120q-10 0-10 10v16m-6-7 6 7 6-7 M610 112h110q10 0 10 10v16m-6-7 6 7 6-7"/>
+  </g>
+  <g fill="#19243e">
+    <rect x="23" y="142" width="174" height="72" rx="10"/>
+    <rect x="643" y="142" width="174" height="72" rx="10"/>
+    <rect x="303" y="142" width="234" height="72" rx="10" fill="#15343f" stroke="#449b96" stroke-width="1.5"/>
+  </g>
+  <text x="110" y="172">Linux</text>
+  <text x="110" y="198" class="note">9P2000.u</text>
+  <text x="730" y="172">Plan 9</text>
+  <text x="730" y="198" class="note">9P2000</text>
+  <text x="420" y="172" class="mint">Shared namespace</text>
+  <text x="420" y="198" class="note">Separate sessions</text>
+  <path d="M203 187h94m-8-6 8 6-8 6m-78 0-8-6 8-6 M543 187h94m-8-6 8 6-8 6m-78 0-8-6 8-6" fill="none" stroke="#7ce7ce" stroke-width="2.5"/>
+  <text x="250" y="173" class="note mint">virtio</text>
+  <text x="590" y="173" class="note mint">UART</text>
+  <!-- A lifecycle transition for one domain, with the M2 fault outcome below. -->
+  <path d="M23 235H817" stroke="#34425f" stroke-width="1.5"/>
+  <text x="147" y="268" class="gold">Withdraw or fault</text>
+  <text x="147" y="295" class="note">Revoke the session</text>
+  <text x="420" y="268" class="gold">Restore</text>
+  <text x="420" y="295" class="note">New generation waits</text>
+  <text x="693" y="268" class="gold">Bind</text>
+  <text x="693" y="295" class="note">Open a fresh session</text>
+  <path d="M263 266h42l-8-6m8 6-8 6 M535 266h42l-8-6m8 6-8 6" fill="none" stroke="#ffd482" stroke-width="2.5"/>
+  <rect x="23" y="316" width="794" height="43" rx="8" fill="#19243e"/>
+  <text x="222" y="344" class="gold">5 old Linux fids → ESTALE</text>
+  <text x="620" y="344" class="mint">6 Plan 9 fids still valid</text>
+</svg>
