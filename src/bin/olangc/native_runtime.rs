@@ -22,6 +22,8 @@ mod artifact;
 
 #[path = "native_runtime/source_recipe.rs"]
 mod source_recipe;
+#[path = "native_runtime/source_selector.rs"]
+mod source_selector;
 
 #[path = "native_runtime/provider_membership.rs"]
 mod provider_membership;
@@ -129,7 +131,7 @@ fn checked_evidence(record: &Value) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// Construct both evidence subprocesses from the explicitly selected interpreter.
+/// Construct evidence subprocesses from the explicitly selected interpreter.
 fn python_command(python: &Path) -> Command {
     let mut command = Command::new(python);
     command.arg("-I");
@@ -137,7 +139,7 @@ fn python_command(python: &Path) -> Command {
 }
 
 /// Independently recheck the exact runtime/probe partition before skipping units.
-fn lowering_partition(capture: &Value, python: &Path) -> Result<BTreeSet<String>> {
+fn lowering_partition(capture: &Value) -> Result<BTreeSet<String>> {
     if capture["unit_roles_complete"] != true
         || !array(capture, "unclassified_unit_ids")?.is_empty()
     {
@@ -189,7 +191,8 @@ fn lowering_partition(capture: &Value, python: &Path) -> Result<BTreeSet<String>
         }
     }
     let mut assigned = selected.clone();
-    let mut glob_checks = Vec::new();
+    let mut selectors = BTreeMap::new();
+    let mut sources_match = true;
     let mut checked_files = BTreeSet::new();
     let mut recheck = |record: &Value| -> Result<()> {
         let key = (
@@ -299,35 +302,23 @@ fn lowering_partition(capture: &Value, python: &Path) -> Result<BTreeSet<String>
                 .unwrap_or(path)
                 .to_str()
                 .context("non-UTF8 unit path")?;
-            glob_checks.push(json!([source, string(rule, "source")?]));
+            let pattern = string(rule, "source")?;
+            let selector = selectors
+                .entry(pattern)
+                .or_insert_with(|| source_selector::Selector::new(pattern));
+            sources_match &= selector.matches(source);
         }
     }
     if assigned != known {
         bail!("unit role partition does not cover the complete captured inventory");
     }
-    if !glob_checks.is_empty() {
-        use std::io::Write;
-        let mut child = python_command(python).args(["-c",
-            "import fnmatch,json,sys; pairs=json.load(sys.stdin); sys.exit(0 if all(fnmatch.fnmatchcase(s,p) for s,p in pairs) else 1)"])
-            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn()?;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(&serde_json::to_vec(&glob_checks)?)?;
-        if !child.wait()?.success() {
-            bail!("non-lowering source selectors do not match their units");
-        }
+    if !sources_match {
+        bail!("non-lowering source selectors do not match their units");
     }
     Ok(selected)
 }
 
-#[cfg(test)]
 fn capture_admission(capture: &Value) -> Result<BTreeSet<String>> {
-    capture_admission_with_python(capture, Path::new("python3"))
-}
-
-fn capture_admission_with_python(capture: &Value, python: &Path) -> Result<BTreeSet<String>> {
     if capture.get("schema").and_then(Value::as_str) != Some(CAPTURE_FORMAT) {
         bail!("expected {CAPTURE_FORMAT}");
     }
@@ -406,7 +397,7 @@ fn capture_admission_with_python(capture: &Value, python: &Path) -> Result<BTree
     {
         bail!("capture unit list does not match the complete compiler invocation inventory");
     }
-    lowering_partition(capture, python)
+    lowering_partition(capture)
 }
 
 /// Reconstruct the partition from the original journal and hashed build artifacts.
@@ -3523,10 +3514,7 @@ fn lower_held_capture_with_compiler(
         )?;
         bail!("mixed representation staging cannot become legacy capture admission");
     }
-    let (selected, mut issues) = match capture_admission_with_python(
-        &capture,
-        selected_python.unwrap_or_else(|| Path::new("python3")),
-    ) {
+    let (selected, mut issues) = match capture_admission(&capture) {
         Ok(selected) => (selected, Vec::new()),
         Err(error) => (BTreeSet::new(), vec![error.to_string()]),
     };
@@ -5293,6 +5281,70 @@ mod tests {
         let (symbols, blocks) = function_dependencies(&function);
         assert_eq!(symbols, BTreeSet::from(["required_or_optional".into()]));
         assert_eq!(blocks, BTreeSet::from([("code_owner".into(), 7)]));
+    }
+
+    #[test]
+    fn native_source_selector_checks_every_excluded_probe_against_the_pinned_inventory() {
+        let temp = tempfile::tempdir().unwrap();
+        let pin = |name: &str, bytes: &[u8]| {
+            let path = temp.path().join(name);
+            fs::write(&path, bytes).unwrap();
+            json!({"path":path,"bytes":bytes.len(),"sha256":digest(bytes)})
+        };
+        let log = pin("configure.log", b"configured");
+        let artifact = pin("configure.out", b"probe result");
+        let inventory = json!({
+            "schema":"ocore-runtime-unit-inventory-v1","complete":true,"units":[{"id":"lib"}],
+            "non_lowering_units":[{
+                "id":"config","kind":"clang","role":"configure_probe","build_step":"configure",
+                "source":"generated/*/probe[0-9].c",
+                "evidence":{"reason":"configure only","artifacts":[artifact]}
+            }]
+        });
+        let inventory_pin = pin("inventory.json", &serde_json::to_vec(&inventory).unwrap());
+        let step = json!({"index":0,"name":"configure","argv":["configure"],
+            "cwd":"/src","exit_code":0,"log":log});
+        let mut build = step.clone();
+        build["log"] = log["path"].clone();
+        build["started_ns"] = json!(1);
+        build["finished_ns"] = json!(4);
+        let mut capture = json!({
+            "source":{"path":"/src"},"unit_roles_complete":true,"unclassified_unit_ids":[],
+            "unit_inventory":{"file":inventory_pin,"definition":inventory},
+            "lowering_unit_ids":["lib"],"required_units":[{"captured_unit_ids":["lib"]}],
+            "build_steps":[build],"units":[{"id":"lib"}],"non_lowering_units":[],
+            "invocations":[{"started_ns":2,"finished_ns":3,"units":[]}]
+        });
+        for id in ["probe1", "probe2"] {
+            capture["units"].as_array_mut().unwrap().push(json!({
+                "id":id,"kind":"clang","source":{"path":format!("/src/generated/a/b/{id}.c")}
+            }));
+            capture["invocations"][0]["units"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"id":id}));
+            capture["non_lowering_units"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({
+                    "unit_id":id,"role":"configure_probe","rule_id":"config",
+                    "evidence":{"reason":"configure only","inventory":inventory_pin,
+                        "artifacts":[artifact],"build_step":step}
+                }));
+        }
+        assert_eq!(
+            lowering_partition(&capture).unwrap(),
+            BTreeSet::from(["lib".to_owned()])
+        );
+        for index in [1, 2] {
+            let mut altered = capture.clone();
+            altered["units"][index]["source"]["path"] = json!("/src/generated/a/b/runtime.c");
+            let err = lowering_partition(&altered).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "non-lowering source selectors do not match their units"
+            );
+        }
     }
 
     #[test]

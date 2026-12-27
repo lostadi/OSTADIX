@@ -133,9 +133,18 @@ run_cases c 9 delay-late wide
 run_cases inline 24 inline-join
 ```
 
+The candidate runs [the O planner](../variance_scheduler.O) once before
+timing starts. It builds the branch dependencies, expected values and policy
+orders. The [Python driver](../variance_scheduler.py) checks every case against
+[the original source hashes, expected outputs and worker counts](reference.json)
+and independently reproduces the seeded order before launching any timed work.
+It runs each sample in a separate process and writes one JSON record per measured sample.
+Check all nine workloads against the original generator with
+`O_BIN=target/release/O python3 benchmarks/test_variance_scheduler.py`.
+
 The shell example uses Bash. Each block starts a new seeded shuffle (27).
 Each case warms each policy once, then randomizes policy order within rounds.
-[The runner](../variance_scheduler.py) records subprocess wall time, operation
+The driver records subprocess wall time, operation
 starts, endpoint times, variance and result digest. The combined samples add
 a block label to each record. Timing variability includes machine load and
 interpreter startup. This is a small controlled workload suite on one host.

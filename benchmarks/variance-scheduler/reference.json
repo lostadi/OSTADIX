@@ -1,0 +1,11 @@
+{
+  "cpu-late": ["ee9e06d0a41717052d934ab0173acd92fc4f10d3014d1acebe3fbecc49822b82", [1, 1, 1, 1, 4], 2],
+  "cpu-early": ["939a71f5dc32a5336c8f01d19e42ef3c11c1d34ad9d1c8416317ed5cb758437e", [4, 1, 1, 1, 1], 2],
+  "compile-late": ["14e8b063f1746efd6797ec34c4875cbaadd3cda20da57b1fd9ab628b9eec9f85", [1, 1, 1, 1, 4], 2],
+  "join": ["2d2ae51c5b75cc9043bf00206e5acd38b4a89c7b1e6e65974e649e1535518287", [1, 1, 1, 1, 3, 6], 2],
+  "balanced": ["b61cc23dd8c1f37b3bd0d24b26581798448a186bedf5895a1e26847cdcf1687c", [1, 1, 1, 1, 1, 1], 2],
+  "serial": ["36c2acd2f37190ee98a6800b1e7495ca5488597408fa651c2a4c183da5843bfb", [4], 2],
+  "delay-late": ["56864ae114fbb6a9f1137c891bab474eb1726c4cae314de7ad1f74db65a5b48b", [1, 1, 1, 1, 4], 2],
+  "inline-join": ["153ce2e7eafb3fdc2984e78ba090d563fa9e7d2d2b17d838071bdd2066cde4a7", [], 2],
+  "wide": ["f96bc6c00cd89d7e24ebdcd44cc23db5ac4872a6c5e0f8b60c8ed2be20868254", [1, 1, 1, 1, 1, 1, 1, 1, 4], 4]
+}

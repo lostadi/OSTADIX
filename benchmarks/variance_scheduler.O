@@ -1,0 +1,88 @@
+# Build the measured programs as data. Never execute a timed node in
+# the planner. The Python CLI starts one isolated O process per sample.
+O^(
+let cpu = text^(checksum = sum((i * 17 + 3) % 997 for i in range(400000))
+if checksum != 199192834:
+    raise RuntimeError("wrong checksum"))_text
+let compile_work = text^(src = "v0 = 0\n" + "".join(f"v{i+1} = v{i} + 1\n" for i in range(10000))
+code = compile(src, "generated", "exec")
+if len(code.co_names) != 10001:
+    raise RuntimeError("wrong symbol count"))_text
+let delay = text^(time.sleep(0.03))_text
+
+# Only the outer node of each branch publishes a timestamp.
+let head = text^(\python^(
+import os, time
+prev = )_text
+let body = text^(
+{work}
+__oval_result__ = prev + 1)_text
+let tail = text^(
+)_python)_text
+let stamp = text^(
+with open(os.path.join(os.environ["O_VPS_DIR"], "{index}"), "w") as f:
+    f.write(str(time.monotonic_ns()))$tail)_text
+
+let zero = text^(0)_text
+let one = text^($head$zero$body$tail)_text
+let two = text^($head$one$body$tail)_text
+let three = text^($head$two$body$tail)_text
+let four = text^($head$three$body$tail)_text
+let leaf = text^($head$zero$body$stamp)_text
+let depth_three = text^($head$two$body$stamp)_text
+let depth_four = text^($head$three$body$stamp)_text
+let joined = text^($head$four + $one$body$stamp)_text
+
+let late = now(all($leaf, $leaf, $leaf, $leaf, $depth_four))
+let early = now(all($depth_four, $leaf, $leaf, $leaf, $leaf))
+let join = now(all($leaf, $leaf, $leaf, $leaf, $depth_three, $joined))
+let balanced = now(all($leaf, $leaf, $leaf, $leaf, $leaf, $leaf))
+let serial = now(all($depth_four))
+let wide = now(all($leaf, $leaf, $leaf, $leaf, $leaf, $leaf, $leaf, $leaf, $depth_four))
+
+let inline = quote^(text^(a)_text
+text^(a)_text
+text^(a)_text
+text^(a)_text
+text^(text^(text^(b)_text)_text)_text
+text^(text^(text^(text^(text^(text^(text^(c)_text)_text)_text)_text)_text)_text-text^(d)_text)_text
+)_quote
+
+# Expected branch counts are independent of the generated program.
+let workloads = python^(
+def hosted(work, branches, expected, workers=2):
+    nodes = [s.format(index=i, work=work) for i, s in enumerate(branches)]
+    return ["autonomous(batch(\n" + ",\n".join(nodes) + "\n))\n", expected, workers]
+
+__oval_result__ = {
+    "cpu-late": hosted($cpu, $late, [1, 1, 1, 1, 4]),
+    "cpu-early": hosted($cpu, $early, [4, 1, 1, 1, 1]),
+    "compile-late": hosted($compile_work, $late, [1, 1, 1, 1, 4]),
+    "join": hosted($cpu, $join, [1, 1, 1, 1, 3, 6]),
+    "balanced": hosted($cpu, $balanced, [1, 1, 1, 1, 1, 1]),
+    "serial": hosted($cpu, $serial, [4]),
+    "delay-late": hosted($delay, $late, [1, 1, 1, 1, 4]),
+    "inline-join": [str($inline), [], 2],
+    "wide": hosted($cpu, $wide, [1, 1, 1, 1, 1, 1, 1, 1, 4], 4),
+}
+)_python
+
+# Keep Python's seeded permutation stream, including repeated case names.
+let policies = now(all(text^(stock)_text, text^(ordinal)_text, text^(critical)_text, text^(variance)_text))
+let schedule = python^(
+import itertools, json, os, random
+request = json.loads(os.environ['O_VPS_REQUEST'])
+rng = random.Random(request['seed'])
+orders = []
+for case in request['cases']:
+    permutations = list(itertools.permutations($policies))
+    rng.shuffle(permutations)
+    orders.append([case, permutations])
+__oval_result__ = orders
+)_python
+
+python^(
+import json
+__oval_result__ = json.dumps([[$workloads[name], orders] for name, orders in $schedule])
+)_python
+)_O

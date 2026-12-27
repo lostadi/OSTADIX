@@ -105,6 +105,21 @@
       ]
     },
     {
+      "id": "benchmark-variance-scheduler",
+      "category": "benchmark",
+      "reason": "Compose the scheduler workloads and seeded policy orders before timed runs.",
+      "coverage": [
+        {
+          "path": "benchmarks/variance_scheduler.py",
+          "kind": "runtime",
+          "conditions": "Requires the stock and candidate O binaries and working Python shims."
+        }
+      ],
+      "sources": [
+        "benchmarks/variance_scheduler.O"
+      ]
+    },
+    {
       "id": "embedding-fixtures",
       "category": "fixture",
       "reason": "Embedding harness supplies required bindings and context; these are not standalone programs.",

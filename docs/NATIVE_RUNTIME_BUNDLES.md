@@ -26,6 +26,23 @@ Inspect selection without building or changing the machine:
 ./setup.sh --runtime-only --dry-run --no-env
 ```
 
+## Compiler tools that still use Python
+
+For LLVM input, `ocorec` starts an isolated Python worker to load the pinned
+LLVM library, parse and verify the module, and translate supported operations.
+The worker sends the verified module's serialized bitcode to the
+[Rust auditor](../src/bin/ocorec/llvm_bitcode.rs). This lets the compiler
+check fields the LLVM C API can lose, including very large alignments.
+The [standalone Python reader](../scripts/ocore_llvm_bitcode.py) remains
+available for independent comparisons. Ordinary O-core source compilation
+does not need this LLVM import worker.
+
+During runtime source capture, `olangc` checks the paths of excluded build
+probes against the declared inventory using a
+[native matcher](../src/bin/olangc/native_runtime/source_selector.rs).
+It still runs the separate capture verifier with the selected Python
+interpreter. The matcher alone cannot authorize dropping a captured unit.
+
 ## Build on a RISC-V Linux board
 
 On a 64-bit Linux board with the RV64GC instruction set and glibc, run

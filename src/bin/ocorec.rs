@@ -1,3 +1,6 @@
+#[path = "ocorec/llvm_bitcode.rs"]
+mod llvm_bitcode;
+
 use std::path::PathBuf;
 
 use clap::{Parser, ValueEnum};
@@ -923,18 +926,10 @@ fn import_llvm(cli: &Cli) -> anyhow::Result<ImportedFile> {
     let temporary = ImportedFile(
         std::env::temp_dir().join(format!("ocore-import-{}.json", hex::encode(nonce))),
     );
-    // Compile each embedded worker separately so their future imports remain
-    // legal; share globals without relying on files next to an installed CLI.
-    let script = format!(
-        "exec({}); exec({})",
-        serde_json::to_string(include_str!("../../scripts/ocore_llvm_bitcode.py"))?,
-        serde_json::to_string(include_str!("../../scripts/ocore_llvm_import.py"))?
-    );
+    let script = include_bytes!("../../scripts/ocore_llvm_import.py");
     let mut command = std::process::Command::new("python3");
     command
-        // The combined embedded workers can exceed the OS limit for ONE argv
-        // string. Stream their exact source independently of the input path.
-        .args(["-I", "-"])
+        .args(["-I", "-c", llvm_bitcode::BOOTSTRAP])
         .arg(&cli.inputs[0])
         .arg("--output")
         .arg(&temporary.0);
@@ -965,11 +960,17 @@ fn import_llvm(cli: &Cli) -> anyhow::Result<ImportedFile> {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .context("launch version-pinned LLVM import worker")?;
-    let write = child
+    let mut stdin = child
         .stdin
         .take()
-        .context("LLVM import worker stdin missing")?
-        .write_all(script.as_bytes());
+        .context("LLVM import worker stdin missing")?;
+    let stdout = child
+        .stdout
+        .take()
+        .context("LLVM import worker stdout missing")?;
+    let write = stdin
+        .write_all(&(script.len() as u64).to_be_bytes())
+        .and_then(|()| stdin.write_all(script));
     if let Err(error) = write {
         let _ = child.kill();
         let diagnostic = child
@@ -984,15 +985,25 @@ fn import_llvm(cli: &Cli) -> anyhow::Result<ImportedFile> {
             .unwrap_or_else(|error| format!("cannot read child result: {error}"));
         return Err(error).context(format!("stream embedded LLVM import worker; {diagnostic}"));
     }
-    let result = child
-        .wait_with_output()
-        .context("read LLVM import worker result")?;
+    // Drain stderr concurrently: a long LLVM diagnostic must never block
+    // the worker while the audit channel waits for another frame or EOF.
+    let (result, audits) = std::thread::scope(|scope| {
+        let reader = scope.spawn(move || llvm_bitcode::serve(stdout, stdin));
+        (child.wait_with_output(), reader.join())
+    });
+    let result = result.context("read LLVM import worker result")?;
     if !result.status.success() {
         bail!(
             "LLVM import failed: child {}; {}",
             result.status,
             String::from_utf8_lossy(&result.stderr)
         );
+    }
+    let count = audits
+        .map_err(|_| anyhow::anyhow!("native LLVM bitcode audit thread failed"))?
+        .context("native LLVM bitcode audit transport")?;
+    if count == 0 {
+        bail!("LLVM import did not complete the native bitcode audit");
     }
     if cli.native_map.is_some() {
         // Use the same reloadable bytes that `--emit mir` publishes. The
@@ -1190,6 +1201,66 @@ mod tests {
         );
     }
 
+    /// Both the original and the normalized module must cross the native
+    /// boundary. A custom scope exercises non-UTF-8 and embedded NUL bytes.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn native_audit_round_trips_normalization_scopes_and_diagnostics() {
+        let directory = tempfile::tempdir().unwrap();
+        let input = directory.path().join("audit.ll");
+        let diagnostics = directory.path().join("metadata.json");
+        let cli = Cli::try_parse_from([
+            std::ffi::OsString::from("ocorec"),
+            input.as_os_str().into(),
+            "--input-kind".into(),
+            "llvm-ir".into(),
+            "--emit".into(),
+            "mir".into(),
+            "--llvm-metadata-diagnostics".into(),
+            diagnostics.as_os_str().into(),
+        ])
+        .unwrap();
+        let header = "target triple = \"x86_64-unknown-linux-gnu\"\ntarget datalayout = \"e-p:64:64-i64:64\"\n";
+        let body = r#"
+declare void @llvm.lifetime.start.p0(i64 immarg, ptr captures(none))
+define i64 @entry(i64 %value) {
+  %local = alloca i64, align 8
+  call void @llvm.lifetime.start.p0(i64 8, ptr %local)
+  store atomic i64 %value, ptr %local syncscope("\FF\00\61") release, align 8
+  ret i64 %value
+}
+"#;
+        std::fs::write(&input, format!("{header}{body}")).unwrap();
+        let imported = import_llvm(&cli).unwrap();
+        let json = |path: &std::path::Path| -> serde_json::Value {
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        };
+        let module = json(&imported.0);
+        assert_eq!(
+            module["atomic_sync_scopes"][2]["name"],
+            serde_json::json!([255, 0, 97])
+        );
+        assert!(module["provenance"]["refinements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| note.as_str().unwrap().contains("LLVM PR204601")));
+        assert_eq!(json(&diagnostics)["import_complete"], true);
+
+        std::fs::write(
+            &input,
+            format!("{header}@g = global i32 0, partition \"other\"\n"),
+        )
+        .unwrap();
+        let error = import_llvm(&cli).err().expect("partition must fail audit");
+        assert!(
+            error.to_string().contains("unsupported global partition"),
+            "{error}"
+        );
+        let failed = json(&diagnostics);
+        assert_eq!(failed["import_complete"], false);
+        assert_eq!(failed["error"]["stage"], "bitcode-audit");
+    }
     // Successful parsing requires the pinned ELF LLVM library; the companion
     // test above retains real embedded-worker transport coverage on other hosts.
     #[cfg(target_os = "linux")]

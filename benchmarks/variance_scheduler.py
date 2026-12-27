@@ -21,54 +21,31 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-# integer = chain depth. A tuple is a nested join over its child chains.
-CASES = {
-    "cpu-late": ("cpu", [1, 1, 1, 1, 4], 2),
-    "cpu-early": ("cpu", [4, 1, 1, 1, 1], 2),
-    "compile-late": ("compile", [1, 1, 1, 1, 4], 2),
-    "join": ("cpu", [1, 1, 1, 1, 3, (4, 1)], 2),
-    "balanced": ("cpu", [1, 1, 1, 1, 1, 1], 2),
-    "serial": ("cpu", [4], 2),
-    "delay-late": ("wait", [1, 1, 1, 1, 4], 2),
-    "inline-join": ("inline", [], 2),
-    "wide": ("cpu", [1, 1, 1, 1, 1, 1, 1, 1, 4], 4),
-}
-WORK = {
-    "cpu": """checksum = sum((i * 17 + 3) % 997 for i in range(400000))
-if checksum != 199192834:
-    raise RuntimeError("wrong checksum")""",
-    "compile": """src = "v0 = 0\\n" + "".join(f"v{i+1} = v{i} + 1\\n" for i in range(10000))
-code = compile(src, "generated", "exec")
-if len(code.co_names) != 10001:
-    raise RuntimeError("wrong symbol count")""",
-    "wait": "time.sleep(0.03)",
-}
+# Source SHA-256, independent expected outputs and worker count from d7f073cc.
+CASES = json.loads((ROOT / "benchmarks/variance-scheduler/reference.json").read_text())
 
 
-def program(kind, shape):
-    def node(depth, endpoint=None):
-        if isinstance(depth, tuple):
-            value = " + ".join(node(d) for d in depth)
-        else:
-            value = node(depth - 1) if depth > 1 else "0"
-        stamp = ""
-        if endpoint is not None:
-            stamp = (f'\nwith open(os.path.join(os.environ["O_VPS_DIR"], "{endpoint}"), "w") as f:'
-                     '\n    f.write(str(time.monotonic_ns()))')
-        return (f"python^(\nimport os, time\nprev = {value}\n{WORK[kind]}"
-                f"\n__oval_result__ = prev + 1{stamp}\n)_python")
-    body = ",\n".join(node(depth, i) for i, depth in enumerate(shape))
-    return "autonomous(batch(\n" + body + "\n))\n"
+def plan(binary, cases, seed):
+    """Resolve the O graph once, outside every timed interval."""
+    request = json.dumps(dict(cases=cases, seed=seed))
+    env = dict(os.environ, O_VPS_REQUEST=request, O_LANG_ROOT=str(ROOT),
+               O_BACKENDS_DIR=str(ROOT / "backends"), PYTHONDONTWRITEBYTECODE="1")
+    output = subprocess.check_output(
+        [binary, "--quiet", "--executor", "graph", Path(__file__).with_suffix(".O"),
+         ROOT / "backends"], env=env, text=True, timeout=60)
+    # The candidate cannot choose its own oracle, drop trials or reorder cases.
+    plans = json.loads(output)
+    rng = random.Random(seed)
+    for name, ((source, expected, workers), orders) in zip(cases, plans, strict=True):
+        identity = [hashlib.sha256(source.encode()).hexdigest(), expected, workers]
+        if json.dumps(identity) != json.dumps(CASES[name]):
+            raise ValueError(f"wrong workload for {name}")
+        reference = list(map(list, itertools.permutations(("stock", "ordinal", "critical", "variance"))))
+        rng.shuffle(reference)
+        if orders != reference:
+            raise ValueError(f"wrong schedule for {name}")
+    return plans
 
-
-
-def inline_program():
-    def wrap(text, depth):
-        for _ in range(depth):
-            text = "text^(" + text + ")_text"
-        return text
-    roots = [wrap("a", 1)] * 4 + [wrap("b", 3), wrap(wrap("c", 6) + "-" + wrap("d", 1), 1)]
-    return "\n".join(roots) + "\n"
 
 def measure(binary, policy, workers, path, expected):
     env = {k: v for k, v in os.environ.items()
@@ -118,20 +95,16 @@ def benchmark(args):
     bins = {"stock": args.stock.resolve(), "ordinal": args.candidate.resolve(),
             "critical": args.candidate.resolve(), "variance": args.candidate.resolve()}
     hashes = {k: hashlib.sha256(v.read_bytes()).hexdigest() for k, v in bins.items()}
-    rng = random.Random(args.seed)
+    plans = plan(args.candidate.resolve(), args.cases, args.seed)
     with tempfile.TemporaryDirectory() as td, args.out.open("x") as output:
         path = Path(td) / "bench.O"
         print(json.dumps(dict(binary_sha256=hashes, seed=args.seed, rounds=args.rounds,
                               system=platform.system(), arch=platform.machine(),
                               python=platform.python_version())), file=output, flush=True)
-        for case in args.cases:
-            kind, shape, workers = CASES[case]
-            path.write_text(inline_program() if kind == "inline" else program(kind, shape))
-            expected = [sum(d) + 1 if isinstance(d, tuple) else d for d in shape]
+        for case, ((source, expected, workers), orders) in zip(args.cases, plans, strict=True):
+            path.write_text(source)
             digests = set()
             measured = {k: [] for k in bins}
-            orders = list(itertools.permutations(bins))
-            rng.shuffle(orders)
             for i in range(-1, args.rounds):
                 for policy in orders[i % len(orders)]:
                     row = measure(bins[policy], policy, workers, path, expected)

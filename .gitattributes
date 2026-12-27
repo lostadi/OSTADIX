@@ -22,3 +22,6 @@ tools/ocore-runtime/gnu-providers/glibc-2.41-clang.patch -whitespace
 
 # Keep the native optimization patch hashes stable across checkouts.
 scripts/ostadix_tune/*.patch -text
+
+# O10 captures include LF, CRLF and binary logs covered by the original receipt.
+evidence/o10-m2-20261113/** -text
