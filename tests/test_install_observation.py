@@ -169,7 +169,7 @@ class InstallObservationTests(unittest.TestCase):
         obj = cls.output / (name + '.o')
         visible = cls.output / (name + '-visible.o')
         cls.run_command(name + '-compile', [cls.compiler, cls.output / 'provider.oc', *cls.sources[:-1], f, '--target', 'x86_64-unknown-none', '--emit', 'obj', '-o', obj])
-        required = {'ocore_current_cr3', 'ocore_management_cr3', 'ocore_kernel_p1_address', 'fixture_object_length', 'fixture_read', 'fixture_release'}
+        required = {'ocore_current_cr3', 'ocore_management_cr3', 'ocore_kernel_p1_address', 'ocore_framebuffer_p3_entry', 'fixture_object_length', 'fixture_read', 'fixture_release'}
         if staged:
             required.add('ocore_process_kernel_stack_top')
         if instrument:

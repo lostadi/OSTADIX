@@ -1982,7 +1982,8 @@ class McpServiceInstallerTests(unittest.TestCase):
     maxDiff = None
 
     def setUp(self) -> None:
-        temporary = tempfile.TemporaryDirectory(prefix="mcp-service-")
+        # Exercise literal underscores in a valid installation path.
+        temporary = tempfile.TemporaryDirectory(prefix="mcp-service-__")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         self.home = self.root / "home"
@@ -2374,7 +2375,10 @@ class McpServiceInstallerTests(unittest.TestCase):
                     "--service-name", "com.ostadix.mcp-http",
                     "--health-url", "http://127.0.0.1:8787/healthz"])
                 self.assertEqual(server["WorkingDirectory"], str(self.base))
-                self.assertNotIn("__", json.dumps([server, update]))
+                # Reject unexpanded template markers, not ordinary path characters.
+                rendered = json.dumps([server, update])
+                for marker in ("__BASE__", "__HOME__", "__HOST__", "__PATH__", "__PYTHON__"):
+                    self.assertNotIn(marker, rendered)
                 self.assertEqual(self.recorded(), [
                     "launchctl print gui/1000",
                     "launchctl print gui/1000/com.ostadix.mcp-http",

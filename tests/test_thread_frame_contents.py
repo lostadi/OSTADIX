@@ -1,8 +1,8 @@
 """Compare original/refactored frame validation with actual native registries.
 
 The private content helper is not lifecycle authority. C exposes only test
-views of real process/thread fields, supplies three privileged architecture
-hooks and delivers one authored ELF fixture through the loader's image API.
+views of real process/thread fields, supplies four address-space architecture
+hooks and a stack-top hook and delivers one authored ELF fixture through the loader's image API.
 It does not implement registries or claim closed INSTALL/FP/CPU admission.
 """
 
@@ -81,6 +81,8 @@ uintptr_t ocore_process_kernel_stack_top(size_t slot){return slot<4?0x7000+slot*
 uintptr_t ocore_current_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_management_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_kernel_p1_address(void){return (uintptr_t)kernel_tables;}
+/* This host carrier supplies no boot framebuffer; the shared P3 entry is absent. */
+uint64_t ocore_framebuffer_p3_entry(void){return 0;}
 static unsigned checks,observations,image_calls,refs;
 static uint64_t digest=UINT64_C(1469598103934665603);
 static unsigned char *image;static size_t image_size;
@@ -340,6 +342,7 @@ class ThreadFrameContentTests(unittest.TestCase):
         undefined = cls.command(name + "-undefined", [cls.nm, "-u", obj]).stdout.decode()
         if {line.split()[-1] for line in undefined.splitlines()} != {
             "ocore_current_cr3", "ocore_management_cr3", "ocore_kernel_p1_address", "ocore_process_kernel_stack_top",
+            "ocore_framebuffer_p3_entry",
             "fixture_object_length", "fixture_read", "fixture_release",
         }:
             raise AssertionError("unexpected architecture or registry implementation")

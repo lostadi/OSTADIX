@@ -1,6 +1,6 @@
 """Execute the production current-PCB identity query and real registry lifetimes.
 
-The C carrier supplies three privileged CR3/table hooks and an unavailable
+The C carrier supplies four privileged CR3/table hooks and an unavailable
 image provider whose use is forbidden by the oracle. It does not implement a
 process, domain, CSpace or address-space registry. Private process fields are
 visible only in a copied test ELF; allocated bytes must remain unchanged.
@@ -81,6 +81,8 @@ static uint64_t root_table[512] __attribute__((aligned(4096)));
 uintptr_t ocore_current_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_management_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_kernel_p1_address(void){return (uintptr_t)kernel_tables;}
+/* This host carrier supplies no boot framebuffer; the shared P3 entry is absent. */
+uint64_t ocore_framebuffer_p3_entry(void){return 0;}
 static unsigned checks,image_calls;
 static void check(int ok,unsigned line){checks++;if(!ok){fprintf(stderr,"check failed at line %u\n",line);exit(92);}}
 #define CHECK(x) check(!!(x),__LINE__)
@@ -305,6 +307,7 @@ class ProcessCurrentIdentityTests(unittest.TestCase):
         undefined = cls.run_command(label + "-undefined", [cls.nm, "-u", obj]).stdout.decode()
         if {line.split()[-1] for line in undefined.splitlines()} != {
             "ocore_current_cr3", "ocore_management_cr3", "ocore_kernel_p1_address",
+            "ocore_framebuffer_p3_entry",
             "unavailable_image_length", "unavailable_image_read", "unavailable_image_release",
         }:
             raise AssertionError("unexpected external implementation in registry closure")

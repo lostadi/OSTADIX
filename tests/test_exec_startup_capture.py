@@ -1,6 +1,6 @@
 """Run production process/mapping/ELF/startup-copy code in a native carrier.
 
-Only immutable image delivery and five privileged architectural hooks are
+Only immutable image delivery and six privileged architectural hooks are
 replaced. This does not claim a kernel execve trap, original libc admission,
 hardware copy-fault recovery, or a complete process-replacement transaction.
 """
@@ -44,6 +44,8 @@ static uint64_t root_table[512] __attribute__((aligned(4096)));
 uintptr_t ocore_current_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_management_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_kernel_p1_address(void){return (uintptr_t)kernel_tables;}
+/* This host carrier supplies no boot framebuffer; the shared P3 entry is absent. */
+uint64_t ocore_framebuffer_p3_entry(void){return 0;}
 static size_t from_calls,fail_from;
 static int reenter;
 static uint64_t active_plan;

@@ -1,6 +1,6 @@
 """Execute the opt-in file syscall component with real native kernel registries.
 
-The carrier replaces only the five architectural CR3/user-copy entry points.
+The carrier replaces only the six architectural page-table/user-copy entry points.
 It does not enter EL0, switch hardware page tables, or prove trap integration.
 Process, address-space, capability, frame, mapping, file and codec behavior is
 the production O-core implementation. Fault-copy failures are injected at the
@@ -27,7 +27,7 @@ MODULES = [
 ]
 ARCH_SYMBOLS = {
     "ocore_copy_from_user", "ocore_copy_to_user", "ocore_current_cr3",
-    "ocore_kernel_p1_address", "ocore_management_cr3",
+    "ocore_kernel_p1_address", "ocore_management_cr3", "ocore_framebuffer_p3_entry",
 }
 HARNESS = BASE.HARNESS.split("int main(void){", 1)[0] + r'''
 #define K(n) _O_runtime__posix_file_syscalls__##n
@@ -56,6 +56,8 @@ static uint64_t root_table[512] __attribute__((aligned(4096)));
 uintptr_t ocore_current_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_management_cr3(void){return (uintptr_t)root_table;}
 uintptr_t ocore_kernel_p1_address(void){return (uintptr_t)kernel_tables;}
+/* This host carrier supplies no boot framebuffer; the shared P3 entry is absent. */
+uint64_t ocore_framebuffer_p3_entry(void){return 0;}
 static size_t from_calls,to_calls,fail_from,fail_to,partial_fault;
 uint64_t ocore_copy_from_user(void *dst,const void *src,size_t size){
  from_calls++;if(fail_from==from_calls)return 1;
