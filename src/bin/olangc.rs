@@ -111,6 +111,8 @@ use o_lang::world::{GroundingReport, WorldEpoch, WorldId, WorldIdentity};
 
 #[path = "olangc/browser_guix.rs"]
 mod browser_guix;
+#[path = "olangc/inference_retention.rs"]
+mod inference_retention;
 #[path = "olangc/native_runtime.rs"]
 mod native_runtime;
 #[path = "olangc/runtime_bundle.rs"]
@@ -401,6 +403,17 @@ struct Cli {
     #[arg(long, requires = "native_runtime", value_parser = ["linux-user-raw-v1"])]
     linux_syscall_profile: Option<String>,
 
+    /// Compile a closed greedy inference function into guarded backend plans.
+    /// Probe metadata must come from the exact tokenizer and worker being used.
+    #[arg(long, value_name = "PROBE.json", conflicts_with_all = [
+        "tensor_retention", "native_runtime", "target", "output", "materialize_only",
+        "browser_bundle", "browser_guix", "wasm_runtime_image", "wasm_builder_image",
+        "shim_dir", "runtime_bundle", "keep_build_dir", "backend_grants", "route",
+        "routes_policy", "project_trace_out", "grounding", "explain_schedule",
+        "format", "execution_intent_json", "why", "workers", "world_id", "world_epoch"
+    ])]
+    inference_retention: Option<PathBuf>,
+
     /// Emit an optimized .O kernel on stdout and a tensor retention report
     /// on stderr. Requires one straight-line NumPy function, Python >=3.10.
     #[arg(long, conflicts_with_all = [
@@ -649,6 +662,13 @@ fn run_cli() -> Result<()> {
         fs::read_to_string(&cli.input)
             .with_context(|| format!("failed to read {}", cli.input.display()))?
     };
+
+    if let Some(path) = &cli.inference_retention {
+        let facts = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let plan = inference_retention::compile(&source, &facts)?;
+        println!("{}", serde_json::to_string_pretty(&plan)?);
+        return Ok(());
+    }
 
     if cli.tensor_retention {
         let (generated, report) = tensor_retention::compile(&source)?;
