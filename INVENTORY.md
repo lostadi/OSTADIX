@@ -135,7 +135,7 @@ Later than that `o_doctor` snapshot: `voice` speaks a trimmed literal body throu
   Root crate exposes all 14 bins. `ostadix-api` = the "independent runtime engine" (v0.4.0,
   default feature `graph_executor`; see commit `e74cda5a` "make ostadix-api the independent
   runtime engine" and `e20fe0f4` "freeze M2 execution fabric loopback").
-- `backends/` — 23 `*_shim.py` files + `manifest.json`, etc (the shim set for `O` AOT execution). `voice_shim.py` is the speech adapter.
+- `backends/` — 27 `*_shim.py` files + `manifest.json`, etc (the shim set for `O` AOT execution). `voice_shim.py` is the speech adapter.
 - `examples/` — 52 top-level entries; 42 are `.O` programs + fixtures (`computed_plot.html`,
   `hello.html`, `t.html`, `manifest.json`, `literate_report.md`, `group_pipeline/`,
   `docker_literal/`, `plan9/`, `plan9_test.html`, `plan9.html`) + a bunch of single-topic demos

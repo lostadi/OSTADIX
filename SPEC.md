@@ -1181,6 +1181,10 @@ output is one rendering of that tree.
 | `java`       |         | Compiles with javac and runs with java. |
 | `javascript` |         | Executes with Node.js. |
 | `ocaml`      |         | Interprets or compiles with the OCaml toolchain. |
+| `go`         |         | `backends/go_shim.py`. Builds a whole `package main` program with `go build`, runs it, and returns stdout. |
+| `erlang`     |         | `backends/erlang_shim.py`. Runs the block as an escript with a `main/1` and returns stdout. |
+| `kotlin`     |         | `backends/kotlin_shim.py`. Compiles with kotlinc to a runnable jar, runs it with java, and returns stdout. |
+| `typescript` |         | `backends/typescript_shim.py`. Type-checks and compiles with tsc, runs the result with Node.js, and returns stdout. A type error fails the block. |
 
 ### Python reference implementation (`o_lang/`)
 

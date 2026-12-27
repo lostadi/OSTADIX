@@ -1505,6 +1505,26 @@ output is one rendering of that tree.</p>
 <td></td>
 <td>Interprets or compiles with the OCaml toolchain.</td>
 </tr>
+<tr>
+<td><code>go</code></td>
+<td></td>
+<td><code>backends/go_shim.py</code>. Builds a whole <code>package main</code> program with <code>go build</code>, runs it, and returns stdout.</td>
+</tr>
+<tr>
+<td><code>erlang</code></td>
+<td></td>
+<td><code>backends/erlang_shim.py</code>. Runs the block as an escript with a <code>main/1</code> and returns stdout.</td>
+</tr>
+<tr>
+<td><code>kotlin</code></td>
+<td></td>
+<td><code>backends/kotlin_shim.py</code>. Compiles with kotlinc to a runnable jar, runs it with java, and returns stdout.</td>
+</tr>
+<tr>
+<td><code>typescript</code></td>
+<td></td>
+<td><code>backends/typescript_shim.py</code>. Type-checks and compiles with tsc, runs the result with Node.js, and returns stdout. A type error fails the block.</td>
+</tr>
 </tbody></table>
 <h3>Python reference implementation (<code>o_lang/</code>)</h3>
 <p>Same core tag set minus Rust-only orchestration extensions.
