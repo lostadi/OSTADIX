@@ -117,6 +117,8 @@ mod native_runtime;
 mod runtime_bundle;
 #[path = "olangc/wasm_cache.rs"]
 mod wasm_cache;
+#[path = "olangc/tensor_retention.rs"]
+mod tensor_retention;
 #[path = "olangc/wasm_container.rs"]
 mod wasm_container;
 
@@ -399,6 +401,17 @@ struct Cli {
     #[arg(long, requires = "native_runtime", value_parser = ["linux-user-raw-v1"])]
     linux_syscall_profile: Option<String>,
 
+    /// Emit an optimized .O kernel on stdout and a tensor retention report
+    /// on stderr. Requires one straight-line NumPy function, Python >=3.10.
+    #[arg(long, conflicts_with_all = [
+        "native_runtime", "target", "output", "materialize_only", "browser_bundle",
+        "browser_guix", "wasm_runtime_image", "wasm_builder_image", "shim_dir",
+        "runtime_bundle", "keep_build_dir", "backend_grants", "route", "routes_policy",
+        "project_trace_out", "grounding", "explain_schedule", "format",
+        "execution_intent_json", "why", "workers", "world_id", "world_epoch"
+    ])]
+    tensor_retention: bool,
+
     /// Compilation target
     #[arg(long, value_enum, default_value_t = CompileTarget::Binary)]
     target: CompileTarget,
@@ -636,6 +649,13 @@ fn run_cli() -> Result<()> {
         fs::read_to_string(&cli.input)
             .with_context(|| format!("failed to read {}", cli.input.display()))?
     };
+
+    if cli.tensor_retention {
+        let (generated, report) = tensor_retention::compile(&source)?;
+        eprintln!("{report}");
+        print!("{generated}");
+        return Ok(());
+    }
 
     // A project input is either a directory or a lifted .O file carrying an
     // embedded project bundle. Projects compile into a native binary that
@@ -2565,6 +2585,11 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
     fs::write(hgraph_dir.join("reuse.rs"), RUNTIME_HGRAPH_REUSE_RS)?;
     fs::write(hgraph_dir.join("schedule.rs"), RUNTIME_HGRAPH_SCHEDULE_RS)?;
     fs::write(hgraph_dir.join("semantics.rs"), RUNTIME_HGRAPH_SEMANTICS_RS)?;
+    fs::create_dir_all(hgraph_dir.join("semantics"))?;
+    fs::write(
+        hgraph_dir.join("semantics/retention.rs"),
+        RUNTIME_HGRAPH_RETENTION_RS,
+    )?;
     fs::write(hgraph_dir.join("solve.rs"), RUNTIME_HGRAPH_SOLVE_RS)?;
 
     // ── executor: state-complete graph coordinator ──────────────────────────
