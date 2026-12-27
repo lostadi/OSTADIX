@@ -273,9 +273,13 @@ fn engine_owns_the_full_runtime_without_a_compatibility_dependency() {
         assert!(source.contains(owned_module), "missing {owned_module}");
     }
     assert!(!source.contains("pub use o_lang"));
-    assert!(!manifest
-        .lines()
-        .any(|line| line.trim_start().starts_with("o-lang")));
+    // The former package name stays refused: anyone may register it.
+    assert!(!manifest.lines().any(|line| {
+        matches!(
+            line.split(['=', '.']).next().map(str::trim),
+            Some("ostadix" | "o-lang")
+        )
+    }));
 
     assert_public::<ostadix_api::eval::Evaluator>();
     assert_public::<ostadix_api::evidence::ExecutionAdmissionV6>();

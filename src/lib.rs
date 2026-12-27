@@ -1,4 +1,4 @@
-//! Compatibility library surface for the `o-lang` package.
+//! Compatibility library surface for the `ostadix` package.
 //!
 //! The runtime implementation lives in the independently packageable
 //! `ostadix-api` engine.  This crate deliberately re-exports the historical

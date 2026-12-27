@@ -24,18 +24,18 @@
         in
         {
           default = pkgs.rustPlatform.buildRustPackage {
-            pname   = "ostadix";
+            pname   = "ostadix-shell";
             version = "0.1.0";
             src     = ./.;
 
             cargoLock.lockFile = ./Cargo.lock;
 
             # makeWrapper injects runtime tool paths into the compiled binary
-            # so ostadix works regardless of what is installed on the host OS.
+            # so ostadix-shell works regardless of what is installed on the host OS.
             nativeBuildInputs = [ pkgs.makeWrapper ];
 
             postInstall = ''
-              wrapProgram $out/bin/ostadix \
+              wrapProgram $out/bin/ostadix-shell \
                 --prefix PATH : ${pkgs.lib.makeBinPath [
                   pkgs.sbcl
                   pkgs.nix
@@ -52,7 +52,7 @@
       apps = forAllSystems (system: {
         default = {
           type    = "app";
-          program = "${self.packages.${system}.default}/bin/ostadix";
+          program = "${self.packages.${system}.default}/bin/ostadix-shell";
         };
       });
     };

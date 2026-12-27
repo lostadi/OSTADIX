@@ -2,7 +2,7 @@
 // Ostadix independent runtime engine
 //
 // This crate owns the parser, IR, evaluator, admission compiler, scheduler,
-// hosted execution machinery, values, and runtime assets. The root `o-lang`
+// hosted execution machinery, values, and runtime assets. The root `ostadix`
 // package is a compatibility and CLI shell over these exact type identities.
 // ─────────────────────────────────────────────────────────────────────────────
 

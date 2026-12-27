@@ -22,7 +22,7 @@ trap 'rm -rf -- "$work_dir"' EXIT HUP INT TERM
 test_name=two_real_o_nodes_execute_provisional_pure_candidates_without_graph_authority
 test_log="$work_dir/two-node.log"
 if ! env CARGO_TERM_COLOR=never OSTADIX_TEST_RUNTIME_POLICY=required \
-    cargo test --locked --package o-lang \
+    cargo test --locked --package ostadix \
     --test execution_fabric_two_node "$test_name" -- \
     --exact --nocapture --test-threads=1 >"$test_log" 2>&1; then
     sed -n '1,320p' "$test_log" >&2

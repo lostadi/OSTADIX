@@ -336,7 +336,7 @@ def build(repo, destination):
     # uname reports riscv64 while rustc names the target riscv64gc.
     host = check_host(TARGETS[target])
     build_dir = repo / "target/native-runtime-bundle"
-    commands = [["cargo", "build", "--release", "--locked", "--package", "o-lang", "--target", target,
+    commands = [["cargo", "build", "--release", "--locked", "--package", "ostadix", "--target", target,
                  "--target-dir", str(build_dir / "root"), *[arg for name in native_install.RUNTIME_TOOLS for arg in ("--bin", name)]],
                 ["cargo", "build", "--release", "--locked", "--manifest-path", str(repo / "mcp/ostadix_lang_mcp_server/Cargo.toml"),
                  "--target", target, "--target-dir", str(build_dir / "mcp")]]
@@ -549,7 +549,7 @@ def _install_verified(archive, destination, bin_directory, expected_sha256):
     destination, bin_directory = Path(destination).expanduser().absolute(), Path(bin_directory).expanduser().absolute()
     require(not destination.exists(), "Permanent bundle destination already exists; choose a new path.")
     require(not bin_directory.exists() or bin_directory.is_dir(), "Command directory is not a directory.")
-    for name in [*TOOLS, "o", "ostadix-evaluator", "ostadix-mcp-client", "ostadix-install.json"]:
+    for name in [*TOOLS, "o", "ostadix", "ostadix-evaluator", "ostadix-mcp-client", "ostadix-install.json"]:
         require(not (bin_directory / name).is_dir(), "Installation target is a directory: " + name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix=".ostadix-runtime-", dir=destination.parent))

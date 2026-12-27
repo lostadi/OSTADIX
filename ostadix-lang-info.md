@@ -20,7 +20,7 @@ work. Execution observations and receipts record results; they do not substitute
 for admission or establish broader execution guarantees.
 
 The independently packageable runtime engine lives in `crates/ostadix-api/`.
-The root `o-lang` package supplies compatibility exports and command-line
+The root `ostadix` package supplies compatibility exports and command-line
 programs. The canonical backend catalog and embedded shim assets belong to the
 engine; the root `backends/` directory provides compatibility shim paths.
 

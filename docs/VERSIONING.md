@@ -51,9 +51,10 @@ runtime and its explicit archival entry points while changing crate ownership.
 At the v0.3.0 tag,
 `ostadix-api` was an owned narrow `Runtime` wrapper over the root package. The
 post-tag 0.4 tree reverses that ownership: `ostadix-api` owns the complete
-runtime graph and the root `o-lang` crate explicitly reexports its historical
-module paths. Future package publication must therefore publish and verify the
-engine first, then publish the exact-version CLI/compatibility shell.
+runtime graph and the root `ostadix` crate (then named `o-lang`) explicitly
+reexports its historical module paths. Future package publication must therefore
+publish and verify the engine first, then publish the exact-version
+CLI/compatibility shell.
 
 The preceding `0.2.0` package exposed the V6 path additively without changing
 dispatch. Package `0.3.0` atomically makes these coordinates current:
@@ -407,15 +408,33 @@ coordinate and never silently upgrades, relabels, or rewrites V1 atoms.
 After the immutable v0.3.0 tag, runtime ownership moves atomically into
 `ostadix-api`. The engine package owns the implementation sources, direct
 runtime dependencies, embedded shim assets, benchmark/native test assets, and
-the AOT source bundle. The root `o-lang` package owns the binaries and explicitly
+the AOT source bundle. The root `ostadix` package owns the binaries and explicitly
 reexports the historical public module set through one exact-version dependency.
 
 This preserves nominal type identity and source imports such as
 `o_lang::value::OValue`, but it changes the defining crate visible in reflected
 diagnostics such as `std::any::type_name` and rustdoc links. It also reverses
-registry publication order to `ostadix-api` first and `o-lang` second. These
+registry publication order to `ostadix-api` first and `ostadix` second. These
 source-contract changes use the synchronized Unreleased `0.4.0` package
 coordinate and must never be published by moving or replacing the v0.3.0 tag.
+
+## Unreleased root package name
+
+The root package is named `ostadix`; through v0.3.0 it was `o-lang`. Neither
+name had been published to a registry, so no published coordinate changes. The
+rename covers the Cargo package only:
+
+- The library keeps the name `o_lang`, so `use o_lang::...` is unchanged.
+- `VERSION_REPORT_PACKAGE_NAME_V1` stays `o-lang`. That field is frozen in the
+  V1 report, and a new value needs a new report schema.
+- Cache directories stay under `o-lang`, so existing caches remain valid.
+- Commands that selected the root package with `--package o-lang` now use
+  `--package ostadix`.
+- The workspace member in `ostadix-core/` was named `ostadix`. It is now
+  `ostadix-shell`, and so is its command.
+
+The engine must not depend on either name. `o-lang` is no longer ours to rely
+on, because anyone may register it.
 
 ## Changing a coordinate
 

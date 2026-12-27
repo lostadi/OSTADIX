@@ -32,7 +32,8 @@ class NativeInstallTests(unittest.TestCase):
         for name in installer.RUST_TOOLS:
             expected = "o-cli" if name == "O" and (self.destination / "O").samefile(self.destination / "o") else name
             self.assertEqual((self.destination / name).read_bytes(), (self.build / expected).read_bytes())
-        self.assertEqual((self.destination / "o").read_bytes(), (self.build / "o-cli").read_bytes())
+        for alias in ("o", "ostadix"):
+            self.assertEqual((self.destination / alias).read_bytes(), (self.build / "o-cli").read_bytes())
         self.assertEqual((self.destination / "ostadix-evaluator").read_bytes(), (self.build / "O").read_bytes())
         self.assertEqual(json.loads((self.destination / "ostadix-install.json").read_text()),
                          {"schema": 1, "repo_root": str(self.repo.resolve()), "backends_dir": str((self.repo / "backends").resolve())})
@@ -51,11 +52,22 @@ class NativeInstallTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "compiled executable missing"):
             installer.install(self.repo, self.build, self.destination, include_workspace_tools=True)
         self.assertFalse(self.destination.exists())
-        source = self.build / "ostadix"
+        source = self.build / "ostadix-shell"
         source.write_bytes(b"\x7fELFworkspace")
         source.chmod(0o755)
         installer.install(self.repo, self.build, self.destination, include_workspace_tools=True)
-        self.assertEqual((self.destination / "ostadix").read_bytes(), source.read_bytes())
+        self.assertEqual((self.destination / "ostadix-shell").read_bytes(), source.read_bytes())
+
+    def test_front_door_replaces_the_former_workspace_command_of_the_same_name(self):
+        self.destination.mkdir()
+        former = self.destination / "ostadix"
+        former.write_bytes(b"\x7fELFformer Lisp and Nix shell")
+        # A build tree from before the rename can still hold the old program.
+        stale = self.build / "ostadix"
+        stale.write_bytes(b"\x7fELFstale"); stale.chmod(0o755)
+        installer.install(self.repo, self.build, self.destination)
+        self.assertEqual(former.read_bytes(), (self.build / "o-cli").read_bytes())
+        self.assertFalse((self.destination / "ostadix-shell").exists())
 
     def test_windows_pe_sources_keep_exe_suffix_for_tools_and_aliases(self):
         for name in installer.RUST_TOOLS:
@@ -66,7 +78,8 @@ class NativeInstallTests(unittest.TestCase):
         installer.install(self.repo, self.build, self.destination)
         for name in installer.RUST_TOOLS:
             self.assertEqual((self.destination / f"{name}.exe").read_bytes(), (self.build / f"{name}.exe").read_bytes())
-        self.assertEqual((self.destination / "o.exe").read_bytes(), (self.build / "o-cli.exe").read_bytes())
+        for alias in ("o.exe", "ostadix.exe"):
+            self.assertEqual((self.destination / alias).read_bytes(), (self.build / "o-cli.exe").read_bytes())
         self.assertEqual((self.destination / "ostadix-evaluator.exe").read_bytes(), (self.build / "O.exe").read_bytes())
         self.assertFalse((self.destination / "o-cli").exists())
 

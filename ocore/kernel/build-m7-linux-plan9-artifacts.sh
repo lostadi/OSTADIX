@@ -97,7 +97,7 @@ python3 "$ORACLE"
 if [[ -n "${OCOREC_BIN:-}" ]]; then
   OCOREC="$OCOREC_BIN"
 else
-  cargo build --quiet --locked --manifest-path "$ROOT/Cargo.toml" --package o-lang --bin ocorec
+  cargo build --quiet --locked --manifest-path "$ROOT/Cargo.toml" --package ostadix --bin ocorec
   case "${CARGO_TARGET_DIR:-$ROOT/target}" in
     /*) OCOREC="${CARGO_TARGET_DIR:-$ROOT/target}/debug/ocorec" ;;
     *) OCOREC="$PWD/$CARGO_TARGET_DIR/debug/ocorec" ;;

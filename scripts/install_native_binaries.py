@@ -83,14 +83,17 @@ def install(repo: Path, build: Path, destination: Path, *, front_door_only: bool
     if not front_door_only and not runtime_only and (include_notebook or executable(build, "o-notebook").is_file()):
         copies.append(copy_pair(build, "o-notebook"))
     if not front_door_only and include_workspace_tools:
-        copies.append(copy_pair(build, "ostadix"))
+        copies.append(copy_pair(build, "ostadix-shell"))
     if include_c:
         c_build = c_build_dir.resolve() if c_build_dir else repo / "c_cpp"
         copies.extend(copy_pair(c_build, name, alias)
                       for name, alias in (("O", "o-c"), ("olangc", "olangc-c")))
     # Copy the evaluator before installing o; on case-insensitive filesystems
     # the last replacement also becomes uppercase O, without losing raw O.
+    # `ostadix` is a copy of the front door as well: a runtime bundle carries
+    # only the core executables, so it has no `ostadix` launcher to install.
     copies.extend((copy_pair(build, "O", "ostadix-evaluator"),
+                   copy_pair(build, "o-cli", "ostadix"),
                    copy_pair(build, "o-cli", "o")))
     plan = [f"replace {target} from {source}" for source, target in copies]
     metadata = destination / "ostadix-install.json"

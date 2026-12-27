@@ -103,15 +103,15 @@ class GovernanceSurfaceTests(unittest.TestCase):
 
     def test_ci_builds_the_independent_engine_and_shell_publish_artifacts(self) -> None:
         workflow = read(".github/workflows/ci.yml")
+        # A cached registry would supply an engine unpacked from another commit.
         self.assertIn(
-            "cargo +1.97.1 package --locked --package ostadix-api",
+            'export CARGO_HOME="$RUNNER_TEMP/package-home" '
+            'CARGO_TARGET_DIR="$RUNNER_TEMP/package-target"\n'
+            "          cargo +1.97.1 package --locked --package ostadix-api --package ostadix\n",
             workflow,
         )
-        self.assertIn(
-            "cargo +1.97.1 package --locked --no-verify --package "
-            "ostadix-api --package o-lang",
-            workflow,
-        )
+        self.assertNotIn("--no-verify", workflow)
+        self.assertIn("-name '*.crate' -size +10000000c", workflow)
 
     def test_versioning_document_tracks_source_coordinates(self) -> None:
         versioning = read("docs/VERSIONING.md")

@@ -1354,9 +1354,9 @@ This spec accompanies the Unreleased package v0.4.0 line. The immutable v0.3
 tag added the
 publishable explicit-shim `ostadix-api` embedding facade while retaining the
 root `o-lang` implementation package. The post-tag Unreleased tree moves that
-same runtime implementation into `ostadix-api` and retains `o-lang` as its
-compatibility/CLI shell; this ownership change does not alter the language
-semantics below and is represented by the synchronized 0.4.0 engine/shell
+same runtime implementation into `ostadix-api` and retains the root package,
+now named `ostadix`, as its compatibility/CLI shell; neither change alters the
+language semantics below and is represented by the synchronized 0.4.0 engine/shell
 package coordinate before publication.
 Protocol and evidence coordinates remain independently versioned. The earlier
 v0.2 bump reflected:

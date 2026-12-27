@@ -599,7 +599,7 @@ note](../docs/M3_AUTHENTICATED_PURE_REMOTE_EXECUTION_DESIGN.md).
 The current development tree makes `ostadix-api` the independently packageable
 runtime engine. It owns the parser, IR, evaluator, HGraph, evidence/admission,
 scheduler, hosted/project/World machinery, bundled backend shims, and generated
-runtime source bundle. The root `o-lang` package is now a compatibility and CLI
+runtime source bundle. The root `ostadix` package is now a compatibility and CLI
 shell with a one-way exact-version dependency on that engine.
 
 The concise owned entry point requires an explicit backend-shim directory and
@@ -623,7 +623,7 @@ when code imports the compatibility path. Eight additional engine modules remain
 crate-private implementation structure.
 
 Registry publication order is now `ostadix-api` first, verify that exact version
-is available, then publish its `o-lang` shell dependent. This dependency
+is available, then publish its `ostadix` shell dependent. This dependency
 inversion is an unreleased source-contract change and must not be published by
 moving or replacing the immutable `v0.3.0` tag. Ordinary workspace checks
 include both packages; fuzz and MCP keep their independent roots and lockfiles.
@@ -1367,7 +1367,7 @@ For a build without the rest of setup, build the Ostadix commands used by
 the server and then the server itself:
 
 ```bash
-cargo build --release --locked --package o-lang --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
+cargo build --release --locked --package ostadix --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
 cargo build --release --locked \
   --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml
 ```
@@ -2053,9 +2053,9 @@ WASM, notebook state, and user work go to `/workspace`, volatile `/tmp`, or the
 tmpfs overlay; this is an enforced initial live-system posture, not a claim
 that privileged root could never deliberately change mounts.
 
-The workstation separately builds and installs all 15 declared root binaries:
-`O`, `o-cli`, `olangc`, `ocorec`, `o-link`, `o-unlink`, `o-notebook`, `ogit`,
-`o-live-host`, `o-node`, `octl`, `o-registry`, `o-info`,
+The workstation separately builds and installs all 16 declared root binaries:
+`O`, `o-cli`, `ostadix`, `olangc`, `ocorec`, `o-link`, `o-unlink`,
+`o-notebook`, `ogit`, `o-live-host`, `o-node`, `octl`, `o-registry`, `o-info`,
 `ostadix-device`, and `ocore-kernel-world-record`. `ostadix-mcp` is built from
 its separately locked MCP crate and installed alongside them. Their sizes and SHA-256 identities are
 receipt-bound. Source inclusion and runnable-product admission remain separate,
@@ -3128,15 +3128,18 @@ device-local APK tuned to the current SoC.
 
 ### What gets built
 
-The root Cargo package declares 15 binaries. The table also shows the installed
-native `o` alias, the independently locked MCP executable, and the two C17
-products so every public command surface has an explicit home.
+The root Cargo package declares 16 binaries. The table also shows the installed
+native `o` alias, the workspace shell tool, the independently locked MCP
+executable, and the two C17 products so every public command surface has an
+explicit home.
 
 | Binary | Location | What it does |
 |--------|----------|--------------|
 | `O` | `target/release/O` | Runs `.O` documents and provides the interactive REPL. |
 | `o-cli` | `target/release/o-cli` | Compiled intent orchestrator for validated `run`, read-only `routes`, evidence-gated `optimize`, static/live `plan`, verified `explain`, strict JSON `inspect`, typed read-only boot-CAS `object`, and experimental referential-only `operation` inspection and verification. |
 | `o` | Native copy of `o-cli` in the installation directory | Handles intent commands, evaluator/compiler aliases, node, registry, information, device, live, receipt, kernel and capacity workflows; retains evaluator compatibility for unknown command forms. |
+| `ostadix` | `target/release/ostadix`; `setup.sh` installs a native copy of `o-cli` under this name | The same front door as `o`. `cargo install` and system packages provide this name, because `o` can collide with `O` or with another distribution package. |
+| `ostadix-shell` | `target/release/ostadix-shell` | Opens the separate Lisp and Nix shell from `ostadix-core/`; earlier installs called it `ostadix`. |
 | `olangc` | `target/release/olangc` | Produces native hosted binaries, WASI modules, script execution, OIR dumps, or Graphviz DOT hypergraph export. |
 | `ocorec` | `target/release/ocorec` | Compiles `.oc` modules through AST, typed HIR, and SSA MIR to freestanding ELF64 objects for x86_64, AArch64 and RV64GC, and with `--emit exe` to standalone Linux executables for the same three targets. |
 | `o-link` | `target/release/o-link` | Recursively literal-links and runs a bare single directory; `--project` creates an inert route-preserving bundle. |
@@ -5110,7 +5113,7 @@ Ostadix-lang/
 ├── src/
 │   ├── lib.rs                  # 42 public compatibility reexports
 │   ├── main.rs                 # O interpreter and REPL
-│   └── bin/                    # the other 14 declared root binaries
+│   └── bin/                    # the other 15 declared root binaries
 ├── mcp/ostadix_lang_mcp_server/ # separate locked MCP crate with 24 tools
 ├── backends/                   # compatibility hosted-language adapters
 ├── ocore/                      # freestanding runtime and kernel proof
@@ -5925,7 +5928,7 @@ cross-node authority rejection, no local fallback, and Hosted/Mesh ALPN
 compatibility:
 
 ```bash
-cargo test --locked --package o-lang --test execution_fabric_two_node -- --nocapture --test-threads=1
+cargo test --locked --package ostadix --test execution_fabric_two_node -- --nocapture --test-threads=1
 ```
 
 Run Cargo gates in the isolated Linux checkout described above. This gate does
@@ -6078,7 +6081,7 @@ type-checked scaffolding.
 ## Status
 
 **v0.4.0 (Unreleased)**, with `ostadix-api` as the independent Rust runtime
-engine, `o-lang` as its compatibility/CLI shell, the C17 edition as the
+engine, `ostadix` as its compatibility/CLI shell, the C17 edition as the
 standalone native port, the Python edition as the semantic reference, and
 O-core as the freestanding systems language.
 

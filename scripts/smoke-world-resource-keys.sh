@@ -45,7 +45,7 @@ mark() {
 
 resource_tests="$work_dir/world-resource-keys-tests.log"
 run_logged "$resource_tests" env CARGO_TERM_COLOR=never \
-    cargo test --locked --package o-lang --test world_resource_keys
+    cargo test --locked --package ostadix --test world_resource_keys
 require_test_count "$resource_tests" 5
 require_test "$resource_tests" roadmap_vocabulary_has_one_typed_classification_and_stable_display
 require_test "$resource_tests" device_and_accelerator_views_share_the_generic_resource_dependency
@@ -74,7 +74,7 @@ require_test_count "$grounding_test" 1
 require_test "$grounding_test" "$grounding_name"
 mark 'World ResourceKey governed/ambient grounding projection: PASS'
 
-run cargo build --locked --package o-lang --bin olangc
+run cargo build --locked --package ostadix --bin olangc
 cli_log="$work_dir/world-resource-keys-cli.log"
 run_logged "$cli_log" "$ROOT/target/debug/olangc" \
     "$smoke_source" \

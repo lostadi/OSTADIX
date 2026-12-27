@@ -1682,9 +1682,9 @@ harness. The Rust runtime is the authoritative implementation.</li>
 tag added the
 publishable explicit-shim <code>ostadix-api</code> embedding facade while retaining the
 root <code>o-lang</code> implementation package. The post-tag Unreleased tree moves that
-same runtime implementation into <code>ostadix-api</code> and retains <code>o-lang</code> as its
-compatibility/CLI shell; this ownership change does not alter the language
-semantics below and is represented by the synchronized 0.4.0 engine/shell
+same runtime implementation into <code>ostadix-api</code> and retains the root package,
+now named <code>ostadix</code>, as its compatibility/CLI shell; neither change alters the
+language semantics below and is represented by the synchronized 0.4.0 engine/shell
 package coordinate before publication.
 Protocol and evidence coordinates remain independently versioned. The earlier
 v0.2 bump reflected:</p>

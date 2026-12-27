@@ -8,11 +8,11 @@ The Rust workspace has two packages at version `0.4.0`:
   the parser, IR, evaluator, OValue, backend catalog/state, HGraph, evidence,
   admission, executor, projects, placement, hosted remote protocols,
   Information, World records, live system, and O-core compiler modules.
-- root package `o-lang` is the compatibility and CLI shell. Its library
+- root package `ostadix` is the compatibility and CLI shell. Its library
   reexports the engine's historical module paths and its binaries expose user
   entry points.
 
-The dependency direction is frozen: `o-lang -> ostadix-api`. The engine must
+The dependency direction is frozen: `ostadix -> ostadix-api`. The engine must
 not depend on the shell. The reexports preserve the same nominal Rust types;
 there is not a second evaluator, registry, OValue, or admission compiler in the
 root crate.

@@ -48,7 +48,7 @@ COPY apps/olang-browser-wasi ./apps/olang-browser-wasi
 
 # olangc embeds the runtime sources, Cargo.lock, and shim scripts at compile
 # time (include_str!/include_bytes!), so everything above must be present.
-RUN cargo build --release --locked --package o-lang \
+RUN cargo build --release --locked --package ostadix \
     --bin O --bin o-cli --bin olangc --bin o-link
 
 # ── Stage 2: runtime ─────────────────────────────────────────────────────────

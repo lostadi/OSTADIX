@@ -154,7 +154,7 @@ class AggregateOwnershipTests(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertEqual(root_source, mirror_source)
-        self.assertNotIn("--package o-lang --lib", root_source)
+        self.assertNotIn("--package ostadix --lib", root_source)
         self.assertEqual(root_source.count("--package ostadix-api --lib"), 1)
         self.assertEqual(
             root_source.count(

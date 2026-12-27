@@ -209,10 +209,10 @@ pub(super) fn run_catalog_command(id: &str, args: &[OsString]) -> Result<()> {
     };
     let (program, prefix) =
         super::command_catalog::resolve_command(&root, id).map_err(anyhow::Error::msg)?;
-    // Explicit o/o-cli dispatch removes the `tool COMMAND` prefix and is safe.
+    // Explicit o/o-cli/ostadix dispatch removes the `tool COMMAND` prefix and is safe.
     // Other identities must not masquerade as this front door and recurse via
     // its historical evaluator/specialist fallback behavior.
-    if !matches!(id, "o" | "o-cli") && same_file(&program, &env::current_exe()?) {
+    if !matches!(id, "o" | "o-cli" | "ostadix") && same_file(&program, &env::current_exe()?) {
         bail!("catalog command `{id}` resolves to the native front door; refusing recursive execution");
     }
     let argv = prefix

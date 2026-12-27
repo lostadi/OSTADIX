@@ -10,7 +10,7 @@ syntactically declares which language it is written in.</p>
 │   │                 #   scheduler, hosted/project/World, information, O-core
 │   ├── backends/     #   Authoritative embedded backend shim assets
 │   └── test-assets/  #   Package-local benchmark and native ABI fixtures
-├── src/              # `o-lang` compatibility and CLI shell
+├── src/              # `ostadix` compatibility and CLI shell
 │   ├── lib.rs        #   Explicit historical-module reexports from the engine
 │   ├── main.rs       #   O interpreter entry point
 │   └── bin/          #   Additional binaries (olangc, ocorec, o-link, …)
@@ -30,7 +30,7 @@ syntactically declares which language it is written in.</p>
 └── README.md         # Project overview
 </code></pre>
 <h2>Frozen dependency direction</h2>
-<p>Runtime dependency flow is one-way: the root <code>o-lang</code> package depends on
+<p>Runtime dependency flow is one-way: the root <code>ostadix</code> package depends on
 <code>ostadix-api</code>; the engine never depends on the shell. Historical
 <code>o_lang::&lt;module&gt;</code> paths are explicit reexports of the engine&#39;s same nominal
 types, so the extraction creates no second evaluator, registry, value model, or
@@ -97,7 +97,7 @@ child declarations nested inside inline modules or block items are rejected
 because that physical module stack is not part of the manifest model. The
 exclusion set is closed to the engine library entrypoint and declared compiled
 fragments; it contains no shell binary or directory exclusion. The checker also
-enforces the package direction: <code>ostadix-api</code> cannot depend on <code>o-lang</code>, while
+enforces the package direction: <code>ostadix-api</code> cannot depend on <code>ostadix</code>, while
 the root compatibility shell must use the exact same package version and exact
 path dependency, re-export every public engine module, and contain no duplicate
 runtime implementation outside its CLI entrypoints.

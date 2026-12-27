@@ -71,7 +71,7 @@ root_cargo() {
 
 build_hosted() {
     root_cargo build --frozen --release --locked \
-        --manifest-path "$SOURCE_ROOT/Cargo.toml" --package o-lang \
+        --manifest-path "$SOURCE_ROOT/Cargo.toml" --package ostadix \
         --all-features --bins
 }
 

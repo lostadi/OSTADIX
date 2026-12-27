@@ -43,6 +43,7 @@ STANDARD_BINARIES = (
 DECLARED_ROOT_BINARIES = (
     "O",
     "o-cli",
+    "ostadix",
     "olangc",
     "ocorec",
     "o-link",

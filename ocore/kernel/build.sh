@@ -60,7 +60,7 @@ fi
 mkdir -p "$BUILD_DIR"
 
 if [[ "$OCOREC_PREBUILT" == false ]]; then
-  cargo build --locked --manifest-path "$ROOT/Cargo.toml" --package o-lang --bin ocorec
+  cargo build --locked --manifest-path "$ROOT/Cargo.toml" --package ostadix --bin ocorec
 fi
 if [[ -L "$OCOREC_BIN" || ! -f "$OCOREC_BIN" || ! -x "$OCOREC_BIN" ]]; then
   echo "error: expected a regular executable ocorec binary: $OCOREC_BIN" >&2
@@ -203,7 +203,7 @@ if (( PROBE_MODE == 31 )); then
 fi
 
 if (( PROBE_MODE == 20 || PROBE_MODE == 21 || PROBE_MODE == 22 || PROBE_MODE == 23 )); then
-  cargo build --quiet --manifest-path "$ROOT/Cargo.toml" --package o-lang \
+  cargo build --quiet --manifest-path "$ROOT/Cargo.toml" --package ostadix \
     --bin ocore-kernel-world-record
   RECORD_BUILD_DIR="$BUILD_DIR/kernel-world-record"
   mkdir -p "$RECORD_BUILD_DIR"

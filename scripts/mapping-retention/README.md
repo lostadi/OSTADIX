@@ -39,7 +39,7 @@ The group is the statistical unit. The target is a one-sided 95% lower bound of 
 Use the pinned checkout and patch in the accompanying source package. The portable path requires rustc with wasm32-wasip1 installed. The native trace path does not require WebAssembly. From the source root use
 
 ```sh
-cargo build --locked -p o-lang --bin olangc
+cargo build --locked -p ostadix --bin olangc
 python3 scripts/mapping-retention/test_compiler.py
 python3 scripts/mapping-retention/pack.py
 ```

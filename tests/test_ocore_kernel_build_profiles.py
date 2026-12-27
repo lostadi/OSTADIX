@@ -31,7 +31,7 @@ role = Path(sys.argv[0]).name
 with Path(os.environ["OCORE_BUILD_TEST_CALLS"]).open("a", encoding="utf-8") as stream:
     stream.write(json.dumps({"role": role, "args": sys.argv[1:]}) + "\n")
 if role == "cargo":
-    if os.environ.get("OCORE_BUILD_TEST_RECORD_PRODUCER") != "1" or sys.argv[-4:] != ["--package", "o-lang", "--bin", "ocore-kernel-world-record"]:
+    if os.environ.get("OCORE_BUILD_TEST_RECORD_PRODUCER") != "1" or sys.argv[-4:] != ["--package", "ostadix", "--bin", "ocore-kernel-world-record"]:
         raise SystemExit("the recipe test must never rebuild the O-core compiler")
     raise SystemExit(0)
 if role == "ocore-kernel-world-record":

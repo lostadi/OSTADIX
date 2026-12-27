@@ -574,7 +574,7 @@ OSTADIX_API_ROOT_MODULE_PATHS = {
     "wire": f"{OSTADIX_API_SOURCE_ROOT}/wire.rs",
     "world": f"{OSTADIX_API_SOURCE_ROOT}/world/mod.rs",
 }
-# Public engine APIs introduced after the historical o-lang compatibility
+# Public engine APIs introduced after the historical o_lang compatibility
 # facade need not expand that facade's reexports. They remain release inputs.
 OSTADIX_API_ENGINE_ONLY_PUBLIC_MODULES = frozenset({"native_leaf"})
 # Both front doors compile the shared catalog, and operation dispatch depends
@@ -2765,8 +2765,8 @@ def _validate_workspace_facade_release_surface(files: dict[str, bytes]) -> None:
     root = _strict_toml(files["Cargo.toml"], "Cargo.toml")
     package = root.get("package")
     workspace = root.get("workspace")
-    if not isinstance(package, dict) or package.get("name") != "o-lang":
-        raise ReleaseError("Cargo.toml package.name must remain 'o-lang'")
+    if not isinstance(package, dict) or package.get("name") != "ostadix":
+        raise ReleaseError("Cargo.toml package.name must remain 'ostadix'")
     if not isinstance(workspace, dict):
         raise ReleaseError("Cargo.toml must contain a workspace table")
     expected_workspace = {
@@ -2848,10 +2848,13 @@ def _validate_workspace_facade_release_surface(files: dict[str, bytes]) -> None:
                 f"{engine_path} package.{field} must equal {expected!r}"
             )
     _required_string(engine_package.get("description"), f"{engine_path} package.description")
-    reverse_dependencies = dependency_occurrences(engine, "o-lang")
+    # The former name is refused too: anyone may register it on crates.io.
+    reverse_dependencies = dependency_occurrences(
+        engine, "ostadix"
+    ) + dependency_occurrences(engine, "o-lang")
     if reverse_dependencies:
         raise ReleaseError(
-            f"{engine_path} must not depend on the o-lang compatibility shell"
+            f"{engine_path} must not depend on the ostadix compatibility shell"
         )
     dependencies = engine.get("dependencies")
     if not isinstance(dependencies, dict) or not dependencies:
@@ -2939,7 +2942,7 @@ def _validate_workspace_facade_release_surface(files: dict[str, bytes]) -> None:
     api_source_path = f"{OSTADIX_API_SOURCE_ROOT}/api.rs"
     api_source = _utf8_text(files[api_source_path], api_source_path)
     if "o_lang::" in api_source:
-        raise ReleaseError(f"{api_source_path} must not depend on o-lang source paths")
+        raise ReleaseError(f"{api_source_path} must not depend on ostadix source paths")
     for declaration in (
         "pub struct Runtime",
         "pub struct RuntimeError",

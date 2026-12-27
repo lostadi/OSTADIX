@@ -5,7 +5,7 @@
 | Path | Role |
 |---|---|
 | `crates/ostadix-api/` | Authoritative Rust runtime engine and native compiler library. |
-| `src/` | Root `o-lang` compatibility library and CLI binaries. |
+| `src/` | Root `ostadix` compatibility library and CLI binaries. |
 | `backends/` | Checkout-facing compatibility mirror of hosted backend shims. |
 | `examples/` | Manifest-classified hosted `.O` programs and fixtures. |
 | `ocore/` | Freestanding `.oc` runtime, kernel, user images, World codecs, build scripts, and gates. |
@@ -91,12 +91,13 @@ contract. They are not source-of-truth architecture inputs.
 
 ## Binary source map
 
-Current root manifest declares 15 binaries:
+Current root manifest declares 16 binaries:
 
 | Binary | Source | Main role |
 |---|---|---|
 | `O` | `src/main.rs` | Hosted interpreter and REPL. |
 | `o-cli` | `src/bin/o-cli.rs` | Compiled run/route/plan/evidence/operation front door. |
+| `ostadix` | `src/bin/ostadix.rs` | Launcher for the `o-cli` beside it; the name `cargo install` provides. |
 | `olangc` | `src/bin/olangc.rs` | Hosted AOT, WASI, script execution, IR, and DOT. |
 | `ocorec` | `src/bin/ocorec.rs` | Freestanding O-core compiler. |
 | `o-link` | `src/bin/olink.rs` | Literal/project composition and optional execution. |

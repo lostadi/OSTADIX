@@ -785,7 +785,7 @@ require_fixed AGENTS.md \
     'the canonical PATH order lets the case-insensitive raw O binary shadow lowercase o'
 # INSTALLED_CLI_SMOKE_CLAIMS_BEGIN
 require_fixed scripts/smoke-project-hgraph.sh \
-    'run cargo build --locked --package o-lang --bin O --bin olangc --bin o-cli' \
+    'run cargo build --locked --package ostadix --bin O --bin olangc --bin o-cli' \
     'the installed o smoke must build every required debug executable'
 require_fixed scripts/smoke-project-hgraph.sh \
     '--repo-root "$ROOT" --build-dir "$ROOT/target/debug"' \

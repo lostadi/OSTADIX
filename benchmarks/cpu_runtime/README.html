@@ -38,7 +38,7 @@ also retained for evaluator samples. The tiny control makes startup cost
 visible; the runner never subtracts it from another measurement.</p>
 <h2>Run</h2>
 <p>Build a release runtime, keep the device idle and thermally stable, and run:</p>
-<pre><code class="language-bash">cargo build --release --locked --package o-lang --bin O
+<pre><code class="language-bash">cargo build --release --locked --package ostadix --bin O
 python3 benchmarks/cpu_runtime/run.py \
   --warmups 2 \
   --repetitions 7 \

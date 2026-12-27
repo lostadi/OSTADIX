@@ -67,8 +67,8 @@ GUESTS_DIR="${OSTADIX_GUESTS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/ostadix/g
 PYTHON_ENV="${OSTADIX_PYTHON_ENV:-${XDG_DATA_HOME:-$HOME/.local/share}/ostadix/python}"
 
 EVALUATOR_ALIAS=ostadix-evaluator
-RUST_BIN_TARGETS=(O o-cli olangc ocorec o-link o-unlink ogit o-live-host o-node octl o-registry o-info ostadix-device ocore-kernel-world-record)
-RUST_STALE_BINARIES=(O o o-cli olangc ocorec o-link olink o-unlink ogit o-live-host o-node octl o-registry o-info ostadix-device ocore-kernel-world-record o-notebook ostadix "$EVALUATOR_ALIAS")
+RUST_BIN_TARGETS=(O o-cli ostadix olangc ocorec o-link o-unlink ogit o-live-host o-node octl o-registry o-info ostadix-device ocore-kernel-world-record)
+RUST_STALE_BINARIES=(O o o-cli olangc ocorec o-link olink o-unlink ogit o-live-host o-node octl o-registry o-info ostadix-device ocore-kernel-world-record o-notebook ostadix ostadix-shell "$EVALUATOR_ALIAS")
 CARGO_BIN_DIR="${CARGO_HOME:-$HOME/.cargo}/bin"
 
 # --- Arg parsing ---
@@ -438,7 +438,7 @@ fi
 # ostadix-core uses Unix permissions and its injector requires a Unix shell.
 if [[ "$PLATFORM" == "windows" ]]; then
   BUILD_WORKSPACE_TOOLS=false
-  echo "  [skip] workspace ostadix command: Unix-only source; use WSL for this component"
+  echo "  [skip] workspace ostadix-shell command: Unix-only source; use WSL for this component"
 fi
 
 echo "Options: minimal=$MINIMAL runtime_only=$RUNTIME_ONLY full=$FULL yes=$YES verify=$VERIFY nix=$WITH_NIX ocore=$WITH_OCORE ocore_media=$WITH_OCORE_MEDIA hosted_runtimes=$WITH_HOSTED_RUNTIMES linux_kernel_tools=$WITH_LINUX_KERNEL_TOOLS guest_tools=$WITH_GUEST_TOOLS ubuntu_vm=$WITH_UBUNTU_VM verify_ocore=$VERIFY_OCORE check=$CHECK_ONLY deps_only=$DEPS_ONLY env=$WRITE_ENV persist_env=$PERSIST_ENV local_bins=$INSTALL_LOCAL_BINS mcp=$INSTALL_MCP mcp_service=$INSTALL_MCP_SERVICE editor_support=$INSTALL_EDITOR_SUPPORT notebook=$INSTALL_NOTEBOOK apps=$INSTALL_APPS jni=$INSTALL_JNI dry_run=$DRY_RUN${INSTALL_PREFIX:+ prefix=$INSTALL_PREFIX}"
@@ -1174,7 +1174,7 @@ install_ubuntu_vm_tools() {
 build_rust() {
   echo ">>> Building Rust edition (--release)..."
   clean_rust_release_binaries
-  local cargo_args=(build --release --locked --package o-lang --target-dir "$PROJECT_ROOT/target")
+  local cargo_args=(build --release --locked --package ostadix --target-dir "$PROJECT_ROOT/target")
   if $INSTALL_NOTEBOOK; then
     cargo_args+=(--features notebook --bin o-notebook)
   fi
@@ -1183,7 +1183,7 @@ build_rust() {
   done
   run_cmd cargo "${cargo_args[@]}"
   if $BUILD_WORKSPACE_TOOLS; then
-    run_cmd cargo build --release --locked --package ostadix --bins --target-dir "$PROJECT_ROOT/target"
+    run_cmd cargo build --release --locked --package ostadix-shell --bins --target-dir "$PROJECT_ROOT/target"
   fi
   create_rust_alias_binaries
   refresh_cargo_bin_binaries
@@ -2130,7 +2130,7 @@ echo "Quick starts:"
 echo "  o examples/hello.O                    # native Rust command"
 if ! $RUNTIME_ONLY; then
   echo "  o-c examples/hello.O                  # C edition"
-  echo "  cargo run --package o-lang -- examples/hello.O"
+  echo "  cargo run --package ostadix -- examples/hello.O"
   echo "  ./c_cpp/O examples/hello.O ./backends"
   echo "  ./c_cpp/olangc examples/hello.O -o /tmp/h && /tmp/h"
   echo "  python3 -m o_lang examples/hello.O"

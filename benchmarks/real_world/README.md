@@ -39,7 +39,7 @@ found hidden parallelism inside an opaque executable.
 Build the release evaluator and schedule analyzer first:
 
 ```bash
-cargo build --release --locked --package o-lang --bin O --bin olangc
+cargo build --release --locked --package ostadix --bin O --bin olangc
 ```
 
 A quick descriptive run uses the runner defaults of one paired warmup, four

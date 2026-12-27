@@ -29,7 +29,7 @@ HOSTED_STANDARD_BINARIES=(
   o-registry o-info ostadix-device
 )
 HOSTED_ROOT_BINARIES=(
-  O o-cli olangc ocorec o-link o-unlink o-notebook ogit o-live-host o-node
+  O o-cli ostadix olangc ocorec o-link o-unlink o-notebook ogit o-live-host o-node
   octl o-registry o-info ostadix-device ocore-kernel-world-record
 )
 HOSTED_BINARIES=("${HOSTED_ROOT_BINARIES[@]}" ostadix-mcp)
@@ -437,7 +437,7 @@ env \
   SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" \
   rustup run "$RUST_TOOLCHAIN" cargo build \
     --manifest-path "$SOURCE_ROOT/Cargo.toml" \
-    --locked --release --target "$RUST_TARGET" --package o-lang \
+    --locked --release --target "$RUST_TARGET" --package ostadix \
     --features notebook \
     "${CARGO_BIN_ARGS[@]}"
 
@@ -893,7 +893,7 @@ payload = {
     "binaries": {
         name: identity(binaries / name)
         for name in (
-            "O", "o-cli", "olangc", "ocorec", "o-link", "o-unlink", "o-notebook",
+            "O", "o-cli", "ostadix", "olangc", "ocorec", "o-link", "o-unlink", "o-notebook",
             "ogit", "o-live-host", "o-node", "octl", "o-registry", "o-info",
             "ostadix-device",
             "ocore-kernel-world-record", "ostadix-mcp",

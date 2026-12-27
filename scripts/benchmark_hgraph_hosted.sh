@@ -177,12 +177,12 @@ PY
 
 if [[ ! -x "$o_bin" ]]; then
     printf 'release O binary is missing or not executable: %s\n' "$o_bin" >&2
-    printf 'build it with: cargo build --release --locked --package o-lang --bin O\n' >&2
+    printf 'build it with: cargo build --release --locked --package ostadix --bin O\n' >&2
     exit 1
 fi
 if [[ ! -x "$olangc_bin" ]]; then
     printf 'release olangc binary is missing or not executable: %s\n' "$olangc_bin" >&2
-    printf 'build it with: cargo build --release --locked --package o-lang --bin olangc\n' >&2
+    printf 'build it with: cargo build --release --locked --package ostadix --bin olangc\n' >&2
     exit 1
 fi
 if [[ ! -d "$backends_dir" ]]; then

@@ -188,7 +188,7 @@ def write_minimal_tree(root: Path) -> None:
         encoding="utf-8",
     )
     (root / "Cargo.toml").write_text(
-        '[package]\nname = "o-lang"\nversion = "0.0.0"\n'
+        '[package]\nname = "ostadix"\nversion = "0.0.0"\n'
         '\n[dependencies]\nostadix-api = { path = "crates/ostadix-api", '
         'version = "=0.0.0" }\n',
         encoding="utf-8",
@@ -1485,6 +1485,9 @@ class ArchitectureBoundaryTests(unittest.TestCase):
 
     def test_engine_cannot_depend_on_the_compatibility_shell_in_any_scope(self) -> None:
         dependency_cases = (
+            '\n[dependencies]\nostadix = "0.0.0"\n',
+            '\n[dev-dependencies]\nshell = { package = "ostadix", version = "0" }\n',
+            # The former package name: a stranger could register it.
             '\n[dependencies]\no-lang = "0.0.0"\n',
             '\n[dev-dependencies]\nshell = { package = "o-lang", version = "0" }\n',
             (
@@ -1505,7 +1508,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                 result = run_checker(root)
             self.assertEqual(result.returncode, 1)
             self.assertIn(
-                "must not depend on the `o-lang` compatibility shell",
+                "must not depend on the `ostadix` compatibility shell",
                 result.stderr,
             )
 
@@ -1528,7 +1531,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             result = run_checker(root)
         self.assertEqual(result.returncode, 1)
         self.assertIn(
-            "must not depend on the `o-lang` compatibility shell",
+            "must not depend on the `ostadix` compatibility shell",
             result.stderr,
         )
 

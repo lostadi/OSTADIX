@@ -2505,8 +2505,8 @@ def _engine_shell_direction_findings(
     if not isinstance(root_package, dict) or not isinstance(engine_package, dict):
         failures.append("root and governed engine manifests must each declare a package")
         return failures
-    if root_package.get("name") != "o-lang":
-        failures.append("Cargo.toml: compatibility shell package must be named `o-lang`")
+    if root_package.get("name") != "ostadix":
+        failures.append("Cargo.toml: compatibility shell package must be named `ostadix`")
     if engine_package.get("name") != "ostadix-api":
         failures.append(
             f"{engine_manifest_relative}: governed engine package must be named `ostadix-api`"
@@ -2515,7 +2515,7 @@ def _engine_shell_direction_findings(
     engine_version = engine_package.get("version")
     if not isinstance(root_version, str) or root_version != engine_version:
         failures.append(
-            "Cargo.toml: `o-lang` and `ostadix-api` package versions must match exactly"
+            "Cargo.toml: `ostadix` and `ostadix-api` package versions must match exactly"
         )
 
     root_autolib = root_package.get("autolib", True)
@@ -2571,10 +2571,11 @@ def _engine_shell_direction_findings(
                 f"{manifest_parent}/{spec['path']}"
             )
             points_to_root = dependency_path == "."
-        if identity == "o-lang" or points_to_root:
+        # The former name is refused too: anyone may register it on crates.io.
+        if identity in {"ostadix", "o-lang"} or points_to_root:
             failures.append(
                 f"{engine_manifest_relative}: {scope}.{key} must not depend on the "
-                "`o-lang` compatibility shell"
+                "`ostadix` compatibility shell"
             )
 
     dependencies = root_cargo.get("dependencies")

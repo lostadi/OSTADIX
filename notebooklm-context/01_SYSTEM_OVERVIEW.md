@@ -44,7 +44,7 @@ These names are related but not interchangeable:
 | Name | Meaning |
 |---|---|
 | O / hosted O | The `.O` orchestration language, parser, evaluator, OIR, HGraph, backend runtime, and CLI behavior. |
-| Ostadix-lang / O-lang | The project and hosted language/runtime as a whole. The Cargo root package is named `o-lang`. |
+| Ostadix-lang / O-lang | The project and hosted language/runtime as a whole. The Cargo root package is named `ostadix`. |
 | OValue | The canonical, tagged value family exchanged between hosted evaluators and used at runtime boundaries. |
 | O-core | The separate statically typed `.oc` systems language compiled to freestanding object code. It does not use hosted OIR. |
 | OKernel | The capability-oriented kernel built through O-core and tested in bounded native/QEMU gates. |
@@ -129,7 +129,7 @@ Primary sources: `README.md` “How to read Ostadix-lang,” `SPEC.md` section
 ## Implementations and authority
 
 The authoritative hosted implementation is Rust. The independent engine is
-the `ostadix-api` crate; the root `o-lang` crate is an exact-version
+the `ostadix-api` crate; the root `ostadix` crate is an exact-version
 compatibility and CLI shell that reexports historical module paths. Dependency
 direction is one-way: the shell depends on the engine, and the engine does not
 depend on the shell.

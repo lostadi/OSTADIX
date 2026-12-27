@@ -57,7 +57,7 @@ supplied `RequirementFootprintV1`; it is not a new authority or evidence type.
 
 The implementation is in
 `crates/ostadix-api/src/computation/realization_plan.rs` and is exported through
-`ostadix_api::computation::realization_plan`. The `o-lang` compatibility package
+`ostadix_api::computation::realization_plan`. The `ostadix` compatibility package
 reexports that same implementation; it does not maintain a second schema.
 
 ## Canonical bytes, identities, and bounds

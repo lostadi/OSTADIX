@@ -105,9 +105,9 @@ phase_hosted() (
   }
   # Authoritative Rust interpreter. default-run is the `O` binary.
   # Select graph explicitly so an inherited O_EXECUTOR cannot run serial twice.
-  O_EXECUTOR=graph hosted_run graph cargo run -q --package o-lang -- examples/hello.O \
+  O_EXECUTOR=graph hosted_run graph cargo run -q --package ostadix -- examples/hello.O \
     || die "hosted hello.O failed"
-  O_EXECUTOR=graph hosted_run graph_backends cargo run -q --package o-lang -- examples/hello.O backends \
+  O_EXECUTOR=graph hosted_run graph_backends cargo run -q --package ostadix -- examples/hello.O backends \
     || die "hosted hello.O (backends) failed"
   cmp -s "$transcript_dir/graph" "$transcript_dir/graph_backends" \
     || die "graph output differs with explicit backends"
@@ -115,7 +115,7 @@ phase_hosted() (
 
   # Differential conformance: the serial topological OIR interpreter is the
   # reference oracle. Its output must agree with the default graph coordinator.
-  O_EXECUTOR=serial hosted_run serial cargo run -q --package o-lang -- examples/hello.O \
+  O_EXECUTOR=serial hosted_run serial cargo run -q --package ostadix -- examples/hello.O \
     || die "serial oracle failed"
   cmp -s "$transcript_dir/graph" "$transcript_dir/serial" \
     || die "serial oracle output differs from graph executor"
@@ -144,7 +144,7 @@ phase_hosted() (
 phase_ocore() {
   say "Layer 2 — O-core compiler (ocorec)"
   need cargo
-  cargo build -q --package o-lang --bin ocorec || die "ocorec build failed"
+  cargo build -q --package ostadix --bin ocorec || die "ocorec build failed"
   local OCOREC=target/debug/ocorec
   # Inspect the typed pipeline on the minimal example: AST -> HIR -> MIR -> ELF obj.
   "$OCOREC" ocore/examples/minimal.oc --emit hir -o - >/dev/null && ok "typed HIR emitted"
@@ -266,7 +266,7 @@ phase_tests() {
   local -x CARGO_PROFILE_TEST_DEBUG="${CARGO_PROFILE_TEST_DEBUG:-$CARGO_PROFILE_DEV_DEBUG}"
   local -x CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
   cargo test -q --workspace --all-targets --all-features || die "cargo test failed"
-  cargo test -q --package o-lang --test parser_proptest        || die "parser proptest failed"
+  cargo test -q --package ostadix --test parser_proptest        || die "parser proptest failed"
   # Byte-reproducibility of ocore object emission across source dirs (CI gate).
   local ocore_repro_output
   if ! ocore_repro_output="$(cargo test -q --package ostadix-api --lib \

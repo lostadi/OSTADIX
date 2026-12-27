@@ -301,7 +301,7 @@ case "$okernel_action" in
                     ;;
                 verify)
                     mkdir -p "$okernel_state"
-                    cargo build --locked --package o-lang --bin ocorec
+                    cargo build --locked --package ostadix --bin ocorec
                     okernel_output="${1:-$okernel_state/verification-$(date -u +%Y%m%dT%H%M%S%N)}"
                     exec python3 scripts/verify_okernel_repro.py --source "$okernel_root" \
                         --output "$okernel_output" --ocorec "$CARGO_TARGET_DIR/debug/ocorec" --qemu "$OCORE_QEMU_BIN"

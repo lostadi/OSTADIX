@@ -152,6 +152,14 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Changed
 
+- The root Cargo package is named `ostadix` instead of `o-lang`. Commands that
+  select it use `--package ostadix`. The Rust library keeps the name `o_lang`,
+  cache directories stay valid, and the V1 version report keeps its frozen
+  `o-lang` value; see
+  [the package rename](docs/VERSIONING.md#unreleased-root-package-name).
+- The command `ostadix` is the same front door as `o`. It used to open the Lisp
+  and Nix shell from `ostadix-core/`, which is now `ostadix-shell`. Running
+  setup replaces an installed copy of the old program.
 - On Unix, a JavaScript block that is a one-line expression evaluates to that
   expression's value when it prints nothing, as a final bare Python
   expression does. `javascript^( 6 * 7 )_javascript` used to return the empty
@@ -213,6 +221,9 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- `cargo install --path .` installs an `ostadix` command. The root crate lists
+  the files it carries, so it stays under the 10 MB that crates.io accepts, and
+  CI compiles both crates from their packaged files alone.
 - `ocorec --emit exe` writes a standalone Linux executable from `.oc` sources
   or a serialized MIR document, for x86-64, AArch64 or RV64, on any host. The
   compiler encodes the instructions and writes the ELF file itself. It starts

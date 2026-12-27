@@ -327,10 +327,10 @@ Primary source: `mcp/ostadix_lang_mcp_server/README.md` and `AGENTS.md`.
 
 ## Current binary surface
 
-The current root `Cargo.toml` declares 15 binaries:
+The current root `Cargo.toml` declares 16 binaries:
 
 ```text
-O, o-cli, olangc, ocorec, o-link, o-unlink, o-notebook,
+O, o-cli, ostadix, olangc, ocorec, o-link, o-unlink, o-notebook,
 ogit, o-live-host, o-node, octl, o-registry, o-info,
 ostadix-device, ocore-kernel-world-record
 ```

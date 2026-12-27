@@ -118,20 +118,20 @@ fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
 
     match args.first().map(String::as_str) {
-        // ostadix shell [extra-pkgs...]
+        // ostadix-shell shell [extra-pkgs...]
         // Drops into an ostadix-enriched shell with optional extra Nix packages
         Some("shell") => {
             let extra = args[1..].to_vec();
             run_shell_inject(&extra);
         }
 
-        // ostadix run <command> [args...]
+        // ostadix-shell run <command> [args...]
         // Auto-resolves Python ModuleNotFoundErrors via Nix
         Some("run") if args.len() > 1 => {
             run_auto_resolve(&args[1..]);
         }
 
-        // ostadix (no args) — boot a bare ostadix shell
+        // ostadix-shell (no args) — boot a bare ostadix shell
         None => {
             run_shell_inject(&[]);
         }
@@ -139,9 +139,9 @@ fn main() {
         _ => {
             eprintln!("Ostadix Shell Engine");
             eprintln!("Usage:");
-            eprintln!("  ostadix                         Launch ostadix shell");
-            eprintln!("  ostadix shell [pkg1 pkg2 ...]  Launch with extra Nix packages");
-            eprintln!("  ostadix run <cmd> [args...]    Auto-resolve Python deps and run");
+            eprintln!("  ostadix-shell                        Launch ostadix shell");
+            eprintln!("  ostadix-shell shell [pkg1 pkg2 ...]  Launch with extra Nix packages");
+            eprintln!("  ostadix-shell run <cmd> [args...]    Auto-resolve Python deps and run");
             std::process::exit(1);
         }
     }

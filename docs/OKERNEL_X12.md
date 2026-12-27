@@ -263,7 +263,7 @@ tools. From the repository root:
 ```bash
 source scripts/bm-dev-env.sh
 export CARGO_BUILD_JOBS=2
-cargo build --locked --package o-lang --bin ocorec
+cargo build --locked --package ostadix --bin ocorec
 python3 scripts/verify_okernel_repro.py --help
 ```
 

@@ -121,6 +121,7 @@ REQUIRED_HOSTED_BINARIES = frozenset(
     {
         "O",
         "o-cli",
+        "ostadix",
         "olangc",
         "ocorec",
         "o-link",

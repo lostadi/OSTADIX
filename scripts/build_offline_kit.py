@@ -112,7 +112,7 @@ PROFILE_COMMANDS: dict[str, list[list[str]]] = {
             "--release",
             "--locked",
             "--package",
-            "o-lang",
+            "ostadix",
             "--all-features",
             "--bins",
         ]
@@ -136,7 +136,7 @@ PROFILE_COMMANDS: dict[str, list[list[str]]] = {
             "--release",
             "--locked",
             "--package",
-            "o-lang",
+            "ostadix",
             "--all-features",
             "--bins",
         ],

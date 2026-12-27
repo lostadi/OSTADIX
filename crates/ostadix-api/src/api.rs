@@ -3,7 +3,7 @@
 //! [`Runtime`] is the smallest owned parse-and-evaluate entry point. Advanced
 //! embedders may instead use the engine's public parser, IR, HGraph, evidence,
 //! admission, scheduler, evaluator, hosted, project, World, and information
-//! modules directly; none of those implementations live in the `o-lang`
+//! modules directly; none of those implementations live in the `ostadix`
 //! compatibility shell.
 
 use std::collections::{HashMap, HashSet};

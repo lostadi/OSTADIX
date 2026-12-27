@@ -59,7 +59,7 @@ HOSTED_STANDARD_BINARIES=(
   o-registry o-info ostadix-device
 )
 HOSTED_ROOT_BINARIES=(
-  O o-cli olangc ocorec o-link o-unlink o-notebook ogit o-live-host o-node
+  O o-cli ostadix olangc ocorec o-link o-unlink o-notebook ogit o-live-host o-node
   octl o-registry o-info ostadix-device ocore-kernel-world-record
 )
 HOSTED_BINARIES=("${HOSTED_ROOT_BINARIES[@]}" ostadix-mcp)
@@ -1253,8 +1253,8 @@ PY
   fi
   missing_declared=
   for binary in \
-    O o-cli olangc ocorec o-link o-unlink o-notebook ogit o-live-host o-node \
-    octl o-registry o-info ostadix-device ocore-kernel-world-record; do
+    O o-cli ostadix olangc ocorec o-link o-unlink o-notebook ogit o-live-host \
+    o-node octl o-registry o-info ostadix-device ocore-kernel-world-record; do
     command -v "$binary" >/dev/null 2>&1 \
       || missing_declared="$missing_declared $binary"
   done

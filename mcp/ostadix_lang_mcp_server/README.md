@@ -483,7 +483,7 @@ source snapshot at `$OSTADIX_GUEST_SOURCE` inside that VM:
 
 ```bash
 cd "$OSTADIX_GUEST_SOURCE"
-cargo build --release --locked --package o-lang --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
+cargo build --release --locked --package ostadix --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
 cd "$OSTADIX_GUEST_SOURCE/mcp/ostadix_lang_mcp_server"
 cargo build --release --locked
 cp -f target/release/ostadix-mcp ~/.local/bin/ostadix-mcp
@@ -572,7 +572,7 @@ the admitted module and `examples/webassembly_hello.O` under Wasmtime;
 outside the normal boot path.
 
 The root runtime remains an independent child: the MCP crate does not link
-`o-lang`. The fixed inspector does not write Information logical state;
+`ostadix`. The fixed inspector does not write Information logical state;
 `o-info head` uses
 `InformationStoreReaderV1`, which creates no directory/lock, repairs no mode,
 and updates no head. The sanitized result is descriptive metadata only.

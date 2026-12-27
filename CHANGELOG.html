@@ -149,6 +149,14 @@ diagnostics are retained; initial-PC relocations remain a separate concern.</li>
 </ul>
 <h3>Changed</h3>
 <ul>
+<li>The root Cargo package is named <code>ostadix</code> instead of <code>o-lang</code>. Commands that
+select it use <code>--package ostadix</code>. The Rust library keeps the name <code>o_lang</code>,
+cache directories stay valid, and the V1 version report keeps its frozen
+<code>o-lang</code> value; see
+<a href="docs/VERSIONING.md#unreleased-root-package-name">the package rename</a>.</li>
+<li>The command <code>ostadix</code> is the same front door as <code>o</code>. It used to open the Lisp
+and Nix shell from <code>ostadix-core/</code>, which is now <code>ostadix-shell</code>. Running
+setup replaces an installed copy of the old program.</li>
 <li>On Unix, a JavaScript block that is a one-line expression evaluates to that
 expression&#39;s value when it prints nothing, as a final bare Python
 expression does. <code>javascript^( 6 * 7 )_javascript</code> used to return the empty
@@ -210,6 +218,10 @@ retained under <code>audits/</code> with byte identities.</li>
 </ul>
 <h3>Added</h3>
 <ul>
+<li><p><code>cargo install --path .</code> installs an <code>ostadix</code> command. The root crate lists
+the files it carries, so it stays under the 10 MB that crates.io accepts, and
+CI compiles both crates from their packaged files alone.</p>
+</li>
 <li><p><code>ocorec --emit exe</code> writes a standalone Linux executable from <code>.oc</code> sources
 or a serialized MIR document, for x86-64, AArch64 or RV64, on any host. The
 compiler encodes the instructions and writes the ELF file itself. It starts

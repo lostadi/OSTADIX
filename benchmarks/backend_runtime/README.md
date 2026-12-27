@@ -41,7 +41,7 @@ benchmark result JSON; only its expected length and digest are retained.
 Build the release evaluator, keep the host idle and thermally stable, then run:
 
 ```bash
-cargo build --release --locked --package o-lang --bin O
+cargo build --release --locked --package ostadix --bin O
 python3 benchmarks/backend_runtime/run.py \
   --warmups 2 \
   --repetitions 9 \

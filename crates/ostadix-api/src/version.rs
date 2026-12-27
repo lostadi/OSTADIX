@@ -17,7 +17,8 @@ use crate::world::{
 };
 
 pub const VERSION_REPORT_SCHEMA_V1: &str = "ostadix.version-report/v1";
-/// Package coordinate frozen into the V1 compatibility report.
+/// Package coordinate frozen into the V1 compatibility report. The package
+/// itself is now named `ostadix`; a V1 reader still matches this value.
 pub const VERSION_REPORT_PACKAGE_NAME_V1: &str = "o-lang";
 /// The crate that now owns the runtime implementation.
 pub const ENGINE_PACKAGE_NAME: &str = "ostadix-api";

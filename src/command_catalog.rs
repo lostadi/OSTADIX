@@ -52,6 +52,7 @@ static COMMANDS: &[Capability] = &[
     },
     binary!("O", "runtime", "Evaluate or parse O source; inline expressions, JSON, REPL, graph workers, morphism contracts and crossing evidence.", true, "runtime", "src/main.rs", "README.md"),
     binary!("o-cli", "projects", "Full intent CLI: run, routes, optimize, plan, explain, inspect, computation, objects, operation, realizations, observe and replan.", true, "projects", "src/bin/o-cli.rs", "docs/OPERATION_PLANNING_V1.md"),
+    binary!("ostadix", "front-door", "The o front door under the name that cargo install and system packages provide.", true, "all", "src/bin/ostadix.rs", "README.md"),
     binary!("olangc", "compiler", "Native AOT, WASI, browser bundles, generated-project materialization, runtime bundles, script execution, IR/DOT and schedule analysis.", true, "compiler", "src/bin/olangc.rs", "docs/EMBEDDED_RUNTIME_BUNDLES.md", "docs/LINUX_RUNTIME_ROOTFS.md"),
     binary!("ocorec", "core", "Compile O-core modules to AST, HIR, MIR, assembly or objects for x86_64, aarch64 and riscv64 freestanding targets, or to a standalone Linux executable with --emit exe.", true, "core", "src/bin/ocorec.rs", "docs/OCORE.md"),
     binary!("o-link", "projects", "Literal linking, inert project lifting, route discovery and policies, parallel groups, mesh execution and trace/selection receipts.", true, "projects", "src/bin/olink.rs", "docs/PROJECT_MESH_V1.md"),
@@ -462,7 +463,7 @@ mod tests {
             .map(|entry| entry.id)
             .collect();
         assert_eq!(listed, binaries);
-        assert_eq!(listed.len(), 15);
+        assert_eq!(listed.len(), 16);
     }
 
     #[test]

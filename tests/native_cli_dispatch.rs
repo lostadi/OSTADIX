@@ -219,7 +219,7 @@ fn catalog_tool_rejects_unknown_ids_and_recursive_aliases_but_allows_native_o() 
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("target/release");
     fs::create_dir_all(&bin).unwrap();
-    for name in ["o-cli", "olangc"] {
+    for name in ["o-cli", "ostadix", "olangc"] {
         std::os::unix::fs::symlink(FRONT, bin.join(name)).unwrap();
     }
     let run = |args: &[&str]| {
@@ -235,13 +235,16 @@ fn catalog_tool_rejects_unknown_ids_and_recursive_aliases_but_allows_native_o() 
     let recursive = run(&["tool", "olangc", "--help"]);
     assert!(!recursive.status.success());
     assert!(String::from_utf8_lossy(&recursive.stderr).contains("refusing recursive execution"));
-    let native = run(&["tool", "o", "--help"]);
-    assert!(
-        native.status.success(),
-        "{}",
-        String::from_utf8_lossy(&native.stderr)
-    );
-    assert!(String::from_utf8_lossy(&native.stdout).contains("capabilities"));
+    // Installers copy the front door to `ostadix`, so that name is safe too.
+    for name in ["o", "ostadix"] {
+        let native = run(&["tool", name, "--help"]);
+        assert!(
+            native.status.success(),
+            "{}",
+            String::from_utf8_lossy(&native.stderr)
+        );
+        assert!(String::from_utf8_lossy(&native.stdout).contains("capabilities"));
+    }
     let own_help = run(&["tool", "--help"]);
     assert!(own_help.status.success());
     assert!(String::from_utf8_lossy(&own_help.stdout).contains("o tool COMMAND [ARGS]..."));
@@ -457,6 +460,42 @@ fn copied_frontdoor_resolves_installed_siblings_and_metadata() {
         String::from_utf8_lossy(&result.stderr)
     );
     assert_eq!(result.stdout, b"--eval\x001\x00");
+}
+
+#[test]
+fn ostadix_command_hands_over_to_the_front_door_beside_it() {
+    let version = |program: &str| Command::new(program).arg("--version").output().unwrap();
+    let launched = version(env!("CARGO_BIN_EXE_ostadix"));
+    assert!(launched.status.success());
+    assert_eq!(launched.stdout, version(FRONT).stdout);
+
+    let dir = tempfile::tempdir().unwrap();
+    let launcher = dir.path().join("ostadix");
+    fs::copy(env!("CARGO_BIN_EXE_ostadix"), &launcher).unwrap();
+    let alone =
+        support::output_private_executable(Command::new(&launcher).arg("--version")).unwrap();
+    assert_eq!(alone.status.code(), Some(1));
+    assert!(alone.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&alone.stderr).contains("o-cli is not installed beside"));
+
+    // The handover keeps every argument byte and the front door's exit status,
+    // also when a package manager exposes only a link to the launcher.
+    executable(
+        &dir.path().join("o-cli"),
+        "#!/bin/sh\nprintf '%s\\0' \"$@\"\nexit 23\n",
+    );
+    let elsewhere = tempfile::tempdir().unwrap();
+    let link = elsewhere.path().join("ostadix");
+    std::os::unix::fs::symlink(&launcher, &link).unwrap();
+    let raw = OsString::from_vec(b"name with space-\xff".to_vec());
+    for program in [&launcher, &link] {
+        let output = support::output_private_executable(
+            Command::new(program).arg("run").arg(&raw).arg("--json"),
+        )
+        .unwrap();
+        assert_eq!(output.status.code(), Some(23));
+        assert_eq!(output.stdout, b"run\0name with space-\xff\0--json\0");
+    }
 }
 
 #[test]

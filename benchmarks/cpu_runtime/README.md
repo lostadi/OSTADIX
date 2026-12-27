@@ -29,7 +29,7 @@ visible; the runner never subtracts it from another measurement.
 Build a release runtime, keep the device idle and thermally stable, and run:
 
 ```bash
-cargo build --release --locked --package o-lang --bin O
+cargo build --release --locked --package ostadix --bin O
 python3 benchmarks/cpu_runtime/run.py \
   --warmups 2 \
   --repetitions 7 \

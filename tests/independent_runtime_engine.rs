@@ -155,7 +155,9 @@ fn dependency_direction_is_shell_to_engine_only() {
             engine_dependency["path"].as_str(),
             Some("crates/ostadix-api")
         );
-        assert!(engine_manifest["dependencies"].get("o-lang").is_none());
+        for shell in ["ostadix", "o-lang"] {
+            assert!(engine_manifest["dependencies"].get(shell).is_none());
+        }
     } else {
         // Cargo normalizes a published shell manifest to the registry
         // dependency; package consumers must not require a sibling workspace.

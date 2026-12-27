@@ -191,7 +191,7 @@ class SetupScriptTests(unittest.TestCase):
             home = Path(directory)
             result = self.run_setup("--runtime-only", "--dry-run", "--no-env", "--verify", home=home)
             self.assertEqual(result.returncode, 0, self.combined_output(result))
-            cargo = next(line for line in result.stdout.splitlines() if line.startswith("[DRY] cargo build") and "--package o-lang" in line)
+            cargo = next(line for line in result.stdout.splitlines() if line.startswith("[DRY] cargo build") and "--package ostadix " in line)
             words = shlex.split(cargo)
             self.assertEqual([words[i + 1] for i, word in enumerate(words) if word == "--bin"], ["O", "o-cli", "olangc", "ocorec"])
             self.assertIn("Building ostadix-mcp", result.stdout)
@@ -467,7 +467,7 @@ class SetupScriptTests(unittest.TestCase):
         self.assertNotIn("apt-get", planned_commands)
         self.assertNotIn("snap install", planned_commands)
         self.assertIn("capability checks remain enabled", output)
-        self.assertIn("--package o-lang", output)
+        self.assertIn("--package ostadix ", output)
         self.assertIn("Building ostadix-mcp", output)
         self.assertIn("Building C17 edition", output)
 
@@ -1450,7 +1450,8 @@ class SetupScriptTests(unittest.TestCase):
             result = subprocess.run([str(BASH), "-c", script], cwd=root, env=environment, text=True,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
             self.assertEqual(result.returncode, 0, self.combined_output(result))
-            expected = {"O", "o-cli", "olangc", "ocorec", "o", "ostadix-evaluator", "ostadix-install.json"}
+            expected = {"O", "o-cli", "olangc", "ocorec", "o", "ostadix", "ostadix-evaluator",
+                        "ostadix-install.json"}
             for directory in (prefix / "bin", home / "cargo-bin"):
                 self.assert_runtime_install(directory, release, expected)
             self.assertEqual(sorted(path.name for path in home.iterdir()), ["cargo-bin"])
@@ -1463,7 +1464,8 @@ class SetupScriptTests(unittest.TestCase):
         self.assertEqual({path.name for path in directory.iterdir()}, expected - {"O"} if shared else expected)
         self.assertEqual((directory / "ostadix-evaluator").read_bytes(), (release / "O").read_bytes())
         self.assertEqual((directory / "O").read_bytes(), (release / ("o-cli" if shared else "O")).read_bytes())
-        self.assertEqual((directory / "o").read_bytes(), (release / "o-cli").read_bytes())
+        for front_door in ("o", "ostadix"):
+            self.assertEqual((directory / front_door).read_bytes(), (release / "o-cli").read_bytes())
 
     def test_real_prefix_install_writes_the_prefix_and_the_cargo_bin_copy_under_an_isolated_home(self) -> None:
         # Run the real installer, not --dry-run and not extracted functions, in a
@@ -1498,7 +1500,8 @@ class SetupScriptTests(unittest.TestCase):
                 (tools / name).chmod(0o755)
             flags = ["-y", "--no-system-packages", "--no-nix", "--no-env", "--no-mcp", "--no-editor-support",
                      "--no-apps", "--no-jni", "--no-notebook"]
-            expected = {"O", "o-cli", "olangc", "ocorec", "o", "ostadix-evaluator", "ostadix-install.json"}
+            expected = {"O", "o-cli", "olangc", "ocorec", "o", "ostadix", "ostadix-evaluator",
+                        "ostadix-install.json"}
             for label, extra in (("prefix", ["--prefix", None]), ("default", [])):
                 with self.subTest(install=label):
                     home, project = root / label / "home", root / label / "project"
@@ -1611,6 +1614,7 @@ class SetupScriptTests(unittest.TestCase):
             for binary in (
                 "O",
                 "o-cli",
+                "ostadix",
                 "olangc",
                 "ocorec",
                 "o-link",
@@ -1671,7 +1675,7 @@ class SetupScriptTests(unittest.TestCase):
         manifest = tomllib.loads((PROJECT_ROOT / "Cargo.toml").read_text())
         for target in manifest["bin"]:
             self.assertIn(f"--bin {target['name']}", result.stdout)
-        self.assertIn("--package ostadix --bins", result.stdout)
+        self.assertIn("--package ostadix-shell --bins", result.stdout)
         self.assertIn("--features notebook", result.stdout)
         self.assertIn("default-jdk-headless", result.stdout)
         self.assertIn("[DRY]", result.stdout)

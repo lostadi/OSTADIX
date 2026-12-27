@@ -498,7 +498,7 @@ the user account, with no network listener or cross-machine protocol.</p>
 <code>moral-gaur</code> Multipass VM, not in the mounted macOS checkout. With an exact
 source snapshot at <code>$OSTADIX_GUEST_SOURCE</code> inside that VM:</p>
 <pre><code class="language-bash">cd &quot;$OSTADIX_GUEST_SOURCE&quot;
-cargo build --release --locked --package o-lang --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
+cargo build --release --locked --package ostadix --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
 cd &quot;$OSTADIX_GUEST_SOURCE/mcp/ostadix_lang_mcp_server&quot;
 cargo build --release --locked
 cp -f target/release/ostadix-mcp ~/.local/bin/ostadix-mcp
@@ -574,7 +574,7 @@ the admitted module and <code>examples/webassembly_hello.O</code> under Wasmtime
 <code>--require-wasm</code> remains available as a slower focused cold-compilation test
 outside the normal boot path.</p>
 <p>The root runtime remains an independent child: the MCP crate does not link
-<code>o-lang</code>. The fixed inspector does not write Information logical state;
+<code>ostadix</code>. The fixed inspector does not write Information logical state;
 <code>o-info head</code> uses
 <code>InformationStoreReaderV1</code>, which creates no directory/lock, repairs no mode,
 and updates no head. The sanitized result is descriptive metadata only.

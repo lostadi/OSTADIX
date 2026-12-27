@@ -38,8 +38,8 @@ target eligibility or placement, execute or recover work, or grant admission,
 capability, lease, or World authority. The complete boundary is documented in
 the [operation-realization V1 contract](https://github.com/lostadi/OSTADIX/blob/master/docs/OPERATION_REALIZATION_V1.md).
 
-The repository-root `o-lang` package is the compatibility and CLI shell. It
+The repository-root `ostadix` package is the compatibility and CLI shell. It
 depends one-way on this engine and explicitly reexports the historical module
-paths. Engine implementation code does not depend on `o-lang`.
+paths. Engine implementation code does not depend on `ostadix`.
 
 License: LGPL-2.1-only. See `LICENSE` and `NOTICE` in this package.

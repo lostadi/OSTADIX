@@ -32,8 +32,8 @@ nix run github:nix-community/home-manager -- \
     switch --flake "github:YourUsername/ostadix-core#$HM_TARGET"
 
 echo ""
-echo "  ╔═══════════════════════════════════════════╗"
-echo "  ║   Ostadix Shell Engine is now installed   ║"
-echo "  ║   Type: ostadix                           ║"
-echo "  ║   Or:   ostadix shell '(python3 rustc)'   ║"
-echo "  ╚═══════════════════════════════════════════╝"
+echo "  ╔═════════════════════════════════════════════════╗"
+echo "  ║   Ostadix Shell Engine is now installed         ║"
+echo "  ║   Type: ostadix-shell                           ║"
+echo "  ║   Or:   ostadix-shell shell '(python3 rustc)'   ║"
+echo "  ╚═════════════════════════════════════════════════╝"

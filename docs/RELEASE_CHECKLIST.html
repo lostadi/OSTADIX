@@ -29,15 +29,15 @@ cargo build --workspace --all-targets --all-features --verbose
 bash scripts/check_declared_bins.sh
 cargo test --workspace --all-targets --all-features --verbose
 cargo test --package ostadix-api
-cargo test --locked --package o-lang --test execution_fabric_two_node -- --nocapture --test-threads=1
+cargo test --locked --package ostadix --test execution_fabric_two_node -- --nocapture --test-threads=1
 bash scripts/smoke-hosted-live-reference.sh
 bash scripts/smoke-world-resource-keys.sh
 bash scripts/smoke-project-hgraph.sh
 bash scripts/smoke-project-hgraph-exec.sh
-cargo test --package o-lang --test parser_proptest
+cargo test --package ostadix --test parser_proptest
 cargo test --package ostadix-api --lib ocore::driver::tests::ocore_object_is_byte_reproducible_across_source_directories -- --exact
 cargo check --manifest-path fuzz/Cargo.toml
-cargo build --release --locked --package o-lang --bin O --bin o-cli --bin olangc --bin o-info
+cargo build --release --locked --package ostadix --bin O --bin o-cli --bin olangc --bin o-info
 cargo test --locked --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml
 cargo clippy --locked --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml -- -D warnings
 cargo build --release --locked --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml
@@ -45,10 +45,10 @@ python3 scripts/smoke_ostadix_mcp.py
 python3 scripts/release_evidence.py validate
 python3 scripts/check_architecture_boundaries.py
 python3 scripts/contract_surfaces.py validate
-cargo test --package o-lang --test world_identity_wire
+cargo test --package ostadix --test world_identity_wire
 ./ocore/kernel/smoke-world-identity-qemu.sh
 ./ocore/kernel/smoke-world-value-qemu.sh
-cargo test --package o-lang --test world_receipt
+cargo test --package ostadix --test world_receipt
 ./ocore/kernel/smoke-world-receipt-qemu.sh
 ./ocore/kernel/smoke-world-project-runtime-qemu.sh
 python3 scripts/world_alpha_evidence.py
@@ -502,7 +502,7 @@ and CI do not start it.</p>
 <p>Before tagging, verify all public version references agree:</p>
 <ul>
 <li><code>Cargo.toml</code> <code>[package].version</code>.</li>
-<li><code>crates/ostadix-api/Cargo.toml</code> package version and the root <code>o-lang</code>
+<li><code>crates/ostadix-api/Cargo.toml</code> package version and the root <code>ostadix</code>
 manifest&#39;s exact <code>=VERSION</code> dependency on that engine package.</li>
 <li>The root, fuzz, and isolated MCP lockfile entries for repository-owned
 packages.</li>
@@ -521,10 +521,10 @@ never retarget the v0.3.0 tag.</p>
 <h2>Registry publication order</h2>
 <p>The root compatibility/CLI package intentionally has one exact dependency on
 the independent engine package. Publish and verify <code>ostadix-api VERSION</code> first,
-then publish <code>o-lang VERSION</code>. A local path makes workspace development atomic,
+then publish <code>ostadix VERSION</code>. A local path makes workspace development atomic,
 while the exact version makes the registry dependency deterministic. Never
 publish the shell first, relax the exact version to work around registry
-propagation, or add an engine dependency back to <code>o-lang</code>; that would recreate
+propagation, or add an engine dependency back to <code>ostadix</code>; that would recreate
 the cycle this extraction removes. The isolated MCP package remains
 <code>publish = false</code> and is built from its own lockfile.</p>
 <h2>Git tag and GitHub release</h2>

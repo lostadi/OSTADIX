@@ -115,7 +115,7 @@ PY
     runtime_bins=(O o-cli olangc ocorec o-link o-unlink ogit o-live-host o-node octl
       o-registry o-info ostadix-device ocore-kernel-world-record)
     cargo_args=(build --release --locked --manifest-path "$repo_root/Cargo.toml"
-      --package o-lang --target-dir "$runtime_build_target")
+      --package ostadix --target-dir "$runtime_build_target")
     for runtime_bin in "${runtime_bins[@]}"; do cargo_args+=(--bin "$runtime_bin"); done
     "${cargo_command[@]}" "${cargo_args[@]}"
     if [[ -n "$build_cache" ]]; then

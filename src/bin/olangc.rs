@@ -3839,7 +3839,7 @@ fn generate_cargo_lock_from(workspace_lock: &str, include_project: bool) -> Resu
 
         let shell_index = package_index(env!("CARGO_PKG_NAME"), true)?;
         // A workspace lock records this package without a source, while a
-        // published o-lang shell resolves it from the registry. Both describe
+        // published ostadix shell resolves it from the registry. Both describe
         // the same exact-version engine dependency and are valid AOT inputs.
         let engine_index = package_index("ostadix-api", false)?;
         let mut dependencies = Vec::new();
@@ -6264,7 +6264,7 @@ dependencies = ["const-oid", "ctutils"]
             .to_owned();
         let mut missing = original.clone();
         for package in missing["package"].as_array_mut().unwrap() {
-            if matches!(package["name"].as_str(), Some("o-lang" | "ostadix-api")) {
+            if matches!(package["name"].as_str(), Some("ostadix" | "ostadix-api")) {
                 let dependencies = package["dependencies"].as_array_mut().unwrap();
                 dependencies.retain(|dependency| {
                     dependency.as_str().unwrap().split_whitespace().next() != Some("sha2")
@@ -6308,7 +6308,7 @@ dependencies = ["const-oid", "ctutils"]
         packages.push(duplicate);
         packages
             .iter_mut()
-            .find(|package| package["name"].as_str() == Some("o-lang"))
+            .find(|package| package["name"].as_str() == Some("ostadix"))
             .unwrap()["dependencies"]
             .as_array_mut()
             .unwrap()

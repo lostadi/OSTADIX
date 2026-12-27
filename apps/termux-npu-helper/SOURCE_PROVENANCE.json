@@ -871,6 +871,12 @@
         "tests/test_pixelforge_chat.py"
       ],
       "reason": "Update stale offline fixtures to explicit OSTADIX update, generic missing-model label and registered-model identity validation; preserve malformed-identity rejection."
+    },
+    {
+      "paths": [
+        "ostadix_pair.py"
+      ],
+      "reason": "Build the paired checkout's root binaries without naming their package, so revisions from before and after the o-lang to ostadix package rename both build."
     }
   ]
 }

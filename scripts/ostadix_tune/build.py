@@ -146,7 +146,7 @@ def run(root, out, report, thermal_check):
     require(build['native_target'], 'rustc has no native CPU for this host')
     common = ['--locked', '-j', str(jobs), '--target', host]
     api = ['cargo', 'test', *common, '-p', 'ostadix-api', '--lib', '--']
-    codegen = ['cargo', 'test', *common, '-p', 'o-lang', '--bin', 'olangc', '--']
+    codegen = ['cargo', 'test', *common, '-p', 'ostadix', '--bin', 'olangc', '--']
     for name in [*CHECKS, 'tests::generated_runtime_includes_hgraph_modules']:
         command = codegen if name.startswith('tests::') else api
         result = execute(*command, '--exact', name, '--test-threads=1')
@@ -165,7 +165,7 @@ def run(root, out, report, thermal_check):
         first, second = [median(t[k] for t in trials) for k in ('reference_s', 'optimized_s')]
         build['benchmarks'][which].update(reference_s=first, optimized_s=second, ratio=first / second)
         lines.append(f'{which} debug test: {first*1e3:.3f} -> {second*1e3:.3f} ms ({first/second:.2f}x)')
-    execute('cargo', 'build', *common, '--release', '-p', 'o-lang',
+    execute('cargo', 'build', *common, '--release', '-p', 'ostadix',
             '--bin', 'O', '--bin', 'olangc', '--bin', 'ocorec')
     binaries = target / host / 'release'
     build['executables'] = {name: digest(binaries / name) for name in ('O', 'olangc', 'ocorec')}

@@ -344,8 +344,9 @@ def update_pair(progress=None):
         log = PAIR_HOME / ('build-' + revision[:12] + '.log')
         report(f'Building matched OSTADIX runtime and MCP {revision[:12]}; log: {log}')
         commands = [
+            # No package name: a paired revision may predate or follow its rename.
             ['cargo', 'build', '--release', '--locked', '--target-dir', str(root / 'target'),
-             '--package', 'o-lang', '--bins'],
+             '--bins'],
             ['cargo', 'build', '--release', '--locked', '--manifest-path',
              'mcp/ostadix_lang_mcp_server/Cargo.toml', '--target-dir',
              str(root / 'mcp/ostadix_lang_mcp_server/target')],

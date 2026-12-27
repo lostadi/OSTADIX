@@ -311,12 +311,12 @@ jobs:
           sudo apt-get install --yes --no-install-recommends build-essential nix-bin sqlite3
           python3 scripts/contract_surfaces.py probe-runtimes --suite boundary-contract
       - name: Build the actual evaluator and analyzer
-        run: cargo +1.97.1 build --locked --package o-lang --bin O --bin olangc
+        run: cargo +1.97.1 build --locked --package ostadix --bin O --bin olangc
       - name: Verify hosted value/code separation and SQL protocol
         run: |
           set -euo pipefail
           mkdir -p target/boundary-contract-logs
-          cargo +1.97.1 test --locked --package o-lang --test foreign_splice_contract -- --test-threads=1 2>&1 | tee target/boundary-contract-logs/foreign-splice.log
+          cargo +1.97.1 test --locked --package ostadix --test foreign_splice_contract -- --test-threads=1 2>&1 | tee target/boundary-contract-logs/foreign-splice.log
           cargo +1.97.1 test --locked --package ostadix-api --lib -- --list > target/boundary-contract-logs/sql-test-list.log 2>&1
           python3 - <<'PY'
           from pathlib import Path
@@ -421,8 +421,14 @@ jobs:
         run: cargo +1.97.1 doc --locked --workspace --all-features --no-deps
       - name: Verify independent engine and compatibility shell packages
         run: |
-          cargo +1.97.1 package --locked --package ostadix-api
-          cargo +1.97.1 package --locked --no-verify --package ostadix-api --package o-lang
+          # Compile each crate from its packaged files alone, as cargo install
+          # does, so a file missing from `include` fails here. Cargo assumes that
+          # a version never changes, so the cached directories would supply the
+          # engine of an earlier commit. Fresh ones cannot.
+          export CARGO_HOME="$RUNNER_TEMP/package-home" CARGO_TARGET_DIR="$RUNNER_TEMP/package-target"
+          cargo +1.97.1 package --locked --package ostadix-api --package ostadix
+          # crates.io refuses an upload over 10 MB.
+          test -z "$(find "$CARGO_TARGET_DIR/package" -maxdepth 1 -name '*.crate' -size +10000000c)"
       - name: Verify every declared binary target
         run: bash scripts/check_declared_bins.sh
       - name: Check parser fuzz target
@@ -515,7 +521,7 @@ jobs:
       - name: Run broad Rust test suite
         run: cargo +1.97.1 test --locked --workspace --all-targets --all-features --no-fail-fast
       - name: Run deterministic parser properties
-        run: cargo +1.97.1 test --locked --package o-lang --test parser_proptest
+        run: cargo +1.97.1 test --locked --package ostadix --test parser_proptest
       - name: Verify byte-reproducible O-core objects
         run: cargo +1.97.1 test --locked --package ostadix-api --lib ocore::driver::tests::ocore_object_is_byte_reproducible_across_source_directories -- --exact
       - name: Run manifest-selected Rust example semantics
@@ -595,7 +601,7 @@ jobs:
         timeout-minutes: 10
         env:
           OSTADIX_ROOTFS_TEST_SUDO: "1"
-        run: cargo +1.97.1 test --locked --package o-lang --all-features --test linux_runtime_rootfs one_binary_runs_python_bash_and_multicall_inside_immutable_private_root -- --ignored --exact --nocapture --test-threads=1
+        run: cargo +1.97.1 test --locked --package ostadix --all-features --test linux_runtime_rootfs one_binary_runs_python_bash_and_multicall_inside_immutable_private_root -- --ignored --exact --nocapture --test-threads=1
       - name: Prove zero-config non-loopback LAN path
         timeout-minutes: 2
         run: bash scripts/smoke-zero-config-lan-netns.sh
@@ -616,27 +622,27 @@ jobs:
             autonomous_worker_nested_hosted_callback_inherits_deadline \
             autonomous_nonresponsive_backend_fails_within_configured_bound
           do
-            cargo +1.97.1 test --locked --package o-lang --test autonomous_hosted_parallel "$test_name" -- --exact --nocapture --test-threads=1
+            cargo +1.97.1 test --locked --package ostadix --test autonomous_hosted_parallel "$test_name" -- --exact --nocapture --test-threads=1
           done
       - name: Prove descendant quiescence
         timeout-minutes: 2
         env:
           O_LIFECYCLE_TRACE: ${{ runner.temp }}/ostadix-lifecycle/backend-descendant.log
-        run: cargo +1.97.1 test --locked --package o-lang --test autonomous_hosted_parallel autonomous_lingering_same_group_descendant_fails_and_group_becomes_quiescent -- --exact --nocapture --test-threads=1
+        run: cargo +1.97.1 test --locked --package ostadix --test autonomous_hosted_parallel autonomous_lingering_same_group_descendant_fails_and_group_becomes_quiescent -- --exact --nocapture --test-threads=1
       - name: Run production backend-proxy lifecycle gate
         timeout-minutes: 2
         env:
           O_LIFECYCLE_TRACE: ${{ runner.temp }}/ostadix-lifecycle/backend-proxy.log
-        run: cargo +1.97.1 test --locked --package o-lang --test autonomous_hosted_parallel production_python_backend_proxy_shutdown_reaps_shim -- --exact --nocapture --test-threads=1
+        run: cargo +1.97.1 test --locked --package ostadix --test autonomous_hosted_parallel production_python_backend_proxy_shutdown_reaps_shim -- --exact --nocapture --test-threads=1
       - name: Run hosted transport and session tests
         env:
           OSTADIX_MCP_TEST_BIN: ${{ github.workspace }}/mcp/ostadix_lang_mcp_server/target/release/ostadix-mcp
         run: |
-          cargo +1.97.1 test --locked --package o-lang --test hosted_remote_cli
-          cargo +1.97.1 test --locked --package o-lang --test project_mesh_cli -- --test-threads=1
-          cargo +1.97.1 test --locked --package o-lang --test hosted_remote_v2
-          cargo +1.97.1 test --locked --package o-lang --test placement_v6
-          cargo +1.97.1 test --locked --package o-lang --test registry_v1
+          cargo +1.97.1 test --locked --package ostadix --test hosted_remote_cli
+          cargo +1.97.1 test --locked --package ostadix --test project_mesh_cli -- --test-threads=1
+          cargo +1.97.1 test --locked --package ostadix --test hosted_remote_v2
+          cargo +1.97.1 test --locked --package ostadix --test placement_v6
+          cargo +1.97.1 test --locked --package ostadix --test registry_v1
       - name: Prove authenticated two-o-node Fabric boundary
         timeout-minutes: 3
         run: bash scripts/smoke-execution-fabric-v1.sh
@@ -718,7 +724,7 @@ jobs:
           components: clippy
       - name: Build and validate MCP
         run: |
-          cargo +1.97.1 build --release --locked --package o-lang --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
+          cargo +1.97.1 build --release --locked --package ostadix --bin O --bin o-cli --bin olangc --bin o-info --bin o-link --bin o-node --bin octl
           cargo +1.97.1 test --locked --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml
           python3 -m unittest -v tests.test_mcp_smoke tests.test_mcp_client tests.test_configure_gemini_mcp
           cargo +1.97.1 clippy --locked --manifest-path mcp/ostadix_lang_mcp_server/Cargo.toml -- -D warnings
@@ -980,7 +986,7 @@ jobs:
       - name: Build the O-core compiler for lifecycle conformance
         run: |
           set -euo pipefail
-          cargo build --locked --jobs 1 --package o-lang --bin ocorec 2>&1 \
+          cargo build --locked --jobs 1 --package ostadix --bin ocorec 2>&1 \
             | tee target/ocore-lifecycle-logs/build.log
       - name: Verify lifecycle runner failure and provenance controls
         run: |
@@ -1040,7 +1046,7 @@ jobs:
       - name: Build the O-core compiler and the reference interpreter command
         run: |
           set -euo pipefail
-          cargo build --locked --package o-lang --bin ocorec 2>&1 \
+          cargo build --locked --package ostadix --bin ocorec 2>&1 \
             | tee target/ocore-native-mir-route-logs/build.log
           cargo build --locked --package ostadix-api --example ocore_native_interpret_vectors 2>&1 \
             | tee -a target/ocore-native-mir-route-logs/build.log
@@ -1050,7 +1056,7 @@ jobs:
           OCORE_TEST_QEMU_AARCH64="$(command -v qemu-aarch64)"
           OCORE_TEST_QEMU_RISCV64="$(command -v qemu-riscv64)"
           export OCORE_TEST_QEMU_AARCH64 OCORE_TEST_QEMU_RISCV64
-          cargo test --locked --package o-lang --test ocore_native_exe
+          cargo test --locked --package ostadix --test ocore_native_exe
           python3 tests/ocorec_native_exe_acceptance.py all --ocorec "$PWD/target/debug/ocorec" \
             --bundle "$RUNNER_TEMP/ocorec-native-exe" --trace
           python3 tests/ocorec_native_exe_encoder_diff.py

@@ -88,7 +88,7 @@ FIXTURE_EVIDENCE_GATE_COUNT = (
 )
 FIXTURE_CARGO = f"""\
 [package]
-name = "o-lang"
+name = "ostadix"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.93.1"
@@ -248,7 +248,7 @@ def fixture_setup_sources() -> dict[str, bytes]:
         return (json.dumps(value, sort_keys=True) + "\n").encode()
 
     files["ostadix-core/Cargo.toml"] = (
-        b'[package]\nname = "ostadix"\nversion = "0.1.0"\nedition = "2021"\n'
+        b'[package]\nname = "ostadix-shell"\nversion = "0.1.0"\nedition = "2021"\n'
     )
     files["ostadix-core/src/main.rs"] = (
         b'fn main() { let _ = include_str!("injector.sh"); }\n'
@@ -728,8 +728,19 @@ class WorkspaceFacadeReleaseValidationTests(unittest.TestCase):
             "engine reverse dependency": (
                 "crates/ostadix-api/Cargo.toml",
                 FIXTURE_API_CARGO
+                + '\n[dev-dependencies]\nostadix = { path = "../.." }\n',
+                r"must not depend on the ostadix compatibility shell",
+            ),
+            "engine dependency on the former shell name": (
+                "crates/ostadix-api/Cargo.toml",
+                FIXTURE_API_CARGO
                 + '\n[dev-dependencies]\no-lang = { path = "../.." }\n',
-                r"must not depend on the o-lang compatibility shell",
+                r"must not depend on the ostadix compatibility shell",
+            ),
+            "former shell name": (
+                "Cargo.toml",
+                FIXTURE_CARGO.replace('name = "ostadix"', 'name = "o-lang"', 1),
+                r"package\.name must remain 'ostadix'",
             ),
             "not publishable": (
                 "crates/ostadix-api/Cargo.toml",
@@ -769,7 +780,7 @@ class WorkspaceFacadeReleaseValidationTests(unittest.TestCase):
             "API reverse source path": (
                 "crates/ostadix-api/src/api.rs",
                 FIXTURE_ENGINE_API_SOURCE + "\nuse o_lang::value::OValue;\n",
-                r"must not depend on o-lang source paths",
+                r"must not depend on ostadix source paths",
             ),
             "registry seam": (
                 "crates/ostadix-api/src/api.rs",
@@ -1005,7 +1016,7 @@ class SetupSourceClosureTests(unittest.TestCase):
             "tools/nano-factory-reader/build/classes.jar",
             "tools/nano-local-loader/build/dex/classes.dex",
             "tools/ocore-runtime/target/debug/fixture",
-            "ostadix-core/target/release/ostadix",
+            "ostadix-core/target/release/ostadix-shell",
             "apps/olang-browser-wasi/build/program.wasm",
         ]
         for path in included:
@@ -5314,7 +5325,7 @@ class SourceReleaseTests(unittest.TestCase):
         )
         self.assertEqual(metadata.returncode, 0, metadata.stderr)
         packages = json.loads(metadata.stdout)["packages"]
-        self.assertEqual({package["name"] for package in packages}, {"o-lang", "ostadix-api", "ostadix"})
+        self.assertEqual({package["name"] for package in packages}, {"ostadix", "ostadix-api", "ostadix-shell"})
         home = self.root / "dry-run-home"
         home.mkdir()
         environment = os.environ.copy()
