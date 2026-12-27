@@ -194,9 +194,9 @@ adjacent identifiers are rejected before evaluation. SQL templates use
 uses the explicit <code>$!name</code> code splice; this records reinterpretation and
 grants no additional authority. The current contract and edition limits are
 in <a href="docs/CURRENT_CONTRACT.md">docs/CURRENT_CONTRACT.md</a>.</li>
-<li>Rust backend steps now have a 120-second default limit.
+<li>Rust backend steps have no default limit.
 <code>O_BACKEND_STEP_TIMEOUT_MS</code> accepts 1 through 604800000 milliseconds; the exact value <code>disabled</code> explicitly
-selects an unbounded step. Operation and heartbeat deadlines remain separate.</li>
+selects an unbounded step, which is also the default. Operation and heartbeat deadlines remain separate.</li>
 <li>SQLite requests use independent input files and completion framing. Malformed
 literals fail promptly, and the Python shim splits complete SQL statements
 without splitting semicolons inside strings or trigger bodies.</li>

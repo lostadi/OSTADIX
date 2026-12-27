@@ -170,8 +170,11 @@ Hosted V2 placement authorizer restrictive: that authorizer still accepts a
 self-consistent, unexpired lease signed by any key when its exact command
 fields match the live request.</li>
 <li>Pairing does not create a persistent background connection, replicated
-membership service, scheduler, or node mesh. An ordinary command opens a
-connection when work or inspection is requested.</li>
+membership service, scheduler, or standing node mesh. An ordinary command
+opens a connection when work or inspection is requested. The paired records
+are also the peer pool of the separate <a href="PROJECT_MESH_V1.md">project mesh</a>: a
+<code>--mesh</code> run chooses among paired peers. That is placement on request, not a
+standing node overlay.</li>
 </ul>
 <h2>Explicit legacy LAN-open compatibility</h2>
 <p>The former reachability-is-authorization behavior remains available only by

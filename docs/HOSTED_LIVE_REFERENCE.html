@@ -1,8 +1,10 @@
 <h1>Hosted Live-World Reference (Stage 1)</h1>
 <p>Status: executable hosted semantic oracle. This is deliberately <strong>not</strong> the
 O-core native live-system milestone.</p>
-<p>The reference closes the control-plane loop before O-core gains a public
-blocking IPC ABI, a native ELF loader, and a VFS. It lets the package, service,
+<p>The reference closed the control-plane loop before O-core had a public
+blocking IPC ABI, a native ELF loader, and a VFS. Bounded native slices of the
+first two now have their own QEMU gates (see the native handoff below), over a
+read-only OVFS image that is not a general filesystem. It lets the package, service,
 activation, rollback, restart, and cross-world value semantics be exercised in
 ordinary local processes without pretending those processes already run inside
 booted O-core.</p>
@@ -149,8 +151,13 @@ crash withdrawal, restart, and teardown. The remaining handoff is:</p>
 endpoint-RPC daemons and supervise personality services through that path;</li>
 <li>carry native structural OValues and capsule composition across those
 service boundaries, including durable reboot reconstruction; and</li>
-<li>only after those substrate properties hold, begin a Linux personality as a
-package-managed runtime rather than as a kernel-wide compatibility mode.</li>
+<li>only after those substrate properties hold, grow a Linux personality as a
+package-managed runtime rather than as a kernel-wide compatibility mode. A
+bounded start exists: Mode 25 runs one pinned static Linux x86-64 ELF through
+the bounded personality path for <code>write</code> to fd 1 and fd 2, <code>-ENOSYS</code>, and
+<code>exit_group(42)</code>; see
+<a href="MINIMAL_LINUX_PERSONALITY.md">Minimal Linux write/exit personality</a>. It is
+not a Linux boot, a distribution, or a general Linux ABI.</li>
 </ol>
 <p>The hosted reference therefore supports one precise claim:</p>
 <blockquote>

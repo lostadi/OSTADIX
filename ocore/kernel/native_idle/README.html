@@ -73,7 +73,8 @@ configuration and no-policy idle consumption. Admission rejection must preserve
 all measured hardware state and keep policy disabled. Case 16 performs a real syscall from an invalid user RSP and requires containment plus surviving CPL3 timer progress; case 17 performs a real user MOVGS and requires rejection before that syscall is dispatched. Case 18 constructs prior-dispatch history and requires effect-free admission rejection. Cases 19–20 supply a wrong live CR3 or TSS/entry stack to actual entry, requiring rejection before frame capture or a follow-on dispatcher effect.</p>
 <p>Only the declared serialized one-CPU x86-64 PIT wake path is qualified here.
 Async user MOVGS followed by IRQ/context switch does not yet have isolated GS-selector preservation; that lane remains unmet, separately from syscall-entry rejection. General fault cleanup, NMI/SMI policy, SMP, other ISAs, arbitrary management
-relaunch, Linux60/231 cleanup/status policy, shared-mm/futex, complete drivers,
-original libc/application admission and final interactive OS acceptance remain
-separate work. Native resource retirement remains generation-aware and must
+relaunch, shared-mm/futex, complete drivers,
+complete original libc/application admission and final interactive OS acceptance remain
+separate work. Sole-task Linux exit 60/231 is provided by the separate
+<a href="../native_linux_exit/README.md"><code>native_linux_exit</code></a> profile. Native resource retirement remains generation-aware and must
 not be replaced by global store/service reset.</p>

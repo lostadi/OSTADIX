@@ -153,10 +153,13 @@ engine (<code>crates/ostadix-api/</code>) with its root CLI/compatibility shell
 <code>c_cpp/CMakeLists.txt</code>, both using C17), and the Python reference edition
 (<code>o_lang/</code>). It also contains O-core freestanding x86_64 ELF object emission
 through <code>ocorec</code> (<code>README.md</code>, <code>src/bin/ocorec.rs</code>, <code>crates/ostadix-api/src/ocore/driver.rs</code>).
-<code>ocorec</code> now also emits a conservative freestanding AArch64 scalar subset
-through <code>crates/ostadix-api/src/ocore/codegen_aarch64.rs</code>; unsupported atomics, inline assembly,
-interrupt/naked functions, floating point, and calls exceeding eight integer
-arguments fail closed.</p>
+<code>ocorec</code> now also emits freestanding AArch64 and RV64GC code
+through <code>crates/ostadix-api/src/ocore/codegen_aarch64.rs</code> and
+<code>crates/ostadix-api/src/ocore/codegen_riscv64.rs</code>, including atomics, inline
+assembly, operand-free naked functions and stack-passed arguments;
+x86 interrupt-entry functions and floating point fail closed there.
+<code>ocorec --emit exe</code> writes standalone Linux executables for the three targets
+(<code>docs/OCOREC_NATIVE_EXE_QUALIFICATION.md</code>).</p>
 </li>
 <li><p><code>examples/manifest.json</code> completely classifies the checked-in <code>.O</code> example
 tree by supported edition, unit/integration/manual status, runtime and
@@ -755,7 +758,10 @@ heterogeneous hardware.</p>
 WorldFS, G1 or G10 evidence, a physical-machine or hardware-isolation proof,
 a global exactly-once protocol, arbitrary project/HGraph-island placement,
 cross-session global-effect isolation, persistent-actor migration, safepoint
-migration, cancellation, or rematerialization. The Hosted Placement core
+migration, cancellation, or rematerialization. Checkpoint migration of an
+idle <code>CheckpointRestore</code> session is the separate Hosted V2 library protocol
+in <code>docs/HOSTED_ACTOR_MIGRATION.md</code>, shown with two node processes on one
+host. The Hosted Placement core
 contains no network registry/discovery service, automatic scheduler,
 production authority enrollment, multi-key placement chain, automatic GC,
 retry, or fallback. The separate pairing/discovery projection is routing and

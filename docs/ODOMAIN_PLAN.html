@@ -174,8 +174,9 @@ destroy operation. The scheduler counted yield requests but had no runnable
 queue or switch operation. Capability copy retained its stable native ABI
 number but returned <code>ERR_NOT_IMPLEMENTED</code>. Memory-object capabilities were not
 mappings, and no public page-table editing or user virtual-address selection
-existed. Milestones 1 and 2 supersede those process and scheduler limits below;
-the general user mapping and capability-copy ABI limits remain. This historical
+existed. Milestones 1 and 2 supersede those process and scheduler limits below,
+and Milestone 3 replaces the capability-copy stub with an attenuation-only
+transfer ticket; the general user mapping limit remains. This historical
 boundary is retained so later milestone names are not projected backward into
 the earlier evidence.</p>
 <h2>3. Milestone 0.1: native[0] CPL3 and SYSCALL proof</h2>
@@ -1071,7 +1072,7 @@ Live handles are never restored as authority from serialized bits alone.</li>
 <tbody><tr>
 <td>CPU/privilege</td>
 <td>x86-64 ring-0 boot</td>
-<td>one CPU, canonical CPL3 frames, timer/SYSCALL switching</td>
+<td>one CPU for every process, scheduler and IPC gate, canonical CPL3 frames, timer/SYSCALL switching; separately, a bounded four-vCPU x2APIC bring-up to one barrier (Mode 34, APs then park) and a one-vCPU AArch64 EL2/EL1/EL0 gate (G2)</td>
 <td>isolated x86-64 processes</td>
 <td>SMP and hardened entry</td>
 </tr>
@@ -1155,7 +1156,7 @@ Live handles are never restored as authority from serialized bits alone.</li>
 <tr>
 <td>Crossings</td>
 <td>hosted OValue and broker only</td>
-<td>bounded scalar IPC/capability transfer plus request views, one exact four-byte native path, two exact Linux input views, and one bounded Linux-result-to-9P path; no native OValue codec or general foreign ABI</td>
+<td>bounded scalar IPC/capability transfer plus request views, one exact four-byte native path, two exact Linux input views, and one bounded Linux-result-to-9P path; a bounded native <code>OWVALUE</code> v1 codec exists only as the offline Mode 29 oracle and no live crossing carries it; no general foreign ABI</td>
 <td>OValue, capability, capsule channels</td>
 <td>common contract across all modes</td>
 </tr>

@@ -353,6 +353,12 @@ the G7 guest ABI and does not authorize carrying <code>MachineHandle</code> valu
 guest. G7 health, service, and error transport instead use standard virtio
 queues whose doorbells trap as MMIO/PCI device activity.</p>
 <h2>Next native slices</h2>
+<p>A separate AArch64 EL2 profile already covers part of steps 2 to 4 for one
+pinned Linux guest and one virtio block endpoint (see
+<a href="NATIVE_DISTRIBUTED_LINUX_STATUS.md"><code>NATIVE_DISTRIBUTED_LINUX_STATUS.md</code></a>).
+The steps below remain open for the governed path: timed health, a virtio
+guest-agent transport, request and export contracts over the queue, a separate
+host-EL1 broker with a composite acknowledgment, and quarantine scrubbing.</p>
 <p>The remaining dependency order is:</p>
 <ol>
 <li>extend Mode 24&#39;s exact four-byte CPL3 bounded-RPC integration with pinned
@@ -387,7 +393,7 @@ exports the service, unrelated worlds survive provider failure, old generation
 handles fail closed, DMA and interrupts are revoked, and a health-gated
 replacement can be rebound.</p>
 <h2>Explicit non-claims</h2>
-<p>The current native slices do not:</p>
+<p>The x86-64 Modes 20--23 do not:</p>
 <ul>
 <li>load executable provider artifacts, enforce a health deadline, or detect
 provider failure from a process, trap, scheduler, or asynchronous vCPU-exit
@@ -414,6 +420,13 @@ guest-presentable machine handle, or implement a handle MAC/key lifecycle;</li>
 into ambient authority; or</li>
 <li>establish source-integrated or binary-contained isolation.</li>
 </ul>
+<p>A separate AArch64 profile, described in
+<a href="NATIVE_DISTRIBUTED_LINUX_STATUS.md"><code>NATIVE_DISTRIBUTED_LINUX_STATUS.md</code></a>,
+boots one pinned unmodified Linux guest under an O-core EL2 monitor with
+guest-only stage-2 memory and a virtio-MMIO block device, and has Linux consume
+<code>EIO</code> from a begin/query withdrawal before its RAM mappings are removed. Its
+broker runs at EL2, it is not bound to the Mode 20/22 admission and publication
+path, and it is not G7, a <code>HostResourceAck</code>, or physical-device evidence.</p>
 <p><code>KernelWorldInstance</code> is an executable semantic oracle for later native state
 machines. Mode 20 establishes the bounded native record, admission, and
 nonexecuting object claims. Hardware-only Mode 21 enters a real AMD SVM vCPU

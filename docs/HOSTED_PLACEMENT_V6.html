@@ -71,7 +71,12 @@ V5 rollover itself is not projected into <code>BackendInterface</code>, does not
 production <code>BackendCrossing</code> fidelity, does not change solved-graph hashing or
 evidence/admission schemas, and does not alter dispatch. Separately, the
 explicit local Graph V2/Evidence V6 API binds the complete solver assessment;
-it does not enforce the catalog morphism profile. Both V5 and V6 evidence paths
+by default it does not enforce the catalog morphism profile. The opt-in
+contract <code>O --morphism-contract python-plain-data-lossless</code> enforces the Python
+plain-data profile at each foreign dispatch and refuses other foreign backends
+while it is active; see
+<a href="BACKEND_MORPHISM_ENFORCEMENT_V1.md">Executable backend crossing contract V1</a>.
+The JavaScript and Rust profile labels are not enforced. Both V5 and V6 evidence paths
 bind the process&#39;s current Catalog V6 projection.</p>
 <p>The schema string participates in the digest of the complete ordered catalog
 and in every canonical backend-specification digest. Moving from V5 to V6 thus
@@ -177,7 +182,10 @@ python[7]^(...)_python[7]    # explicit persistent logical environment
 logical state-affinity constraint, not a physical process identifier or a
 placement target. A verified stateless inline renderer does not acquire false
 actor-state affinity merely because its source was indexed. A persistent shim
-does retain its state dependency and is not remotely migrated by this profile.</p>
+does retain its state dependency and is not remotely migrated by this profile.
+Its state moves to another node only through the explicit Hosted V2 checkpoint
+migration described in <a href="HOSTED_ACTOR_MIGRATION.md">Hosted actor migration</a>,
+never implicitly.</p>
 <p>Literal <code>o-link</code> output uses <code>[*]</code> for each wrapped input instead of synthesizing
 numeric environment indices. That preserves per-file isolation while leaving
 physical evaluator identity available to the runtime. Existing authored
@@ -855,8 +863,12 @@ octl node run examples/hello.O
 <code>o run examples/hello.O</code>; a failed remote operation is never retried locally
 without a new command.</p>
 <p>Use each command&#39;s <code>--help</code> for certificate, endpoint, timeout, limit, and
-output options. The uppercase <code>O</code>, existing MCP tools, and <code>o-link</code> do not
-contact a node implicitly.</p>
+output options. The uppercase <code>O</code> and <code>o-link</code> contact a node only when a node
+or mesh option is given. The MCP <code>o_execute</code> tool is different for projects:
+its default <code>placement: auto</code> runs a project directory or bundle in mesh-prefer
+mode, so an eligible paired peer may execute the route; <code>placement: local</code>
+keeps it on this machine. <code>o_run</code> contacts a node only with <code>placement: node</code>
+or <code>project_mesh</code>. No form starts a node.</p>
 <p>On Unix, a V2-enabled <code>o-node serve</code> registers SIGINT/SIGTERM before acquiring
 the durable state-root lock. The first signal stops new connection admission,
 drains the explicit <code>HostedV2RuntimeOwner::shutdown()</code> barrier, joins accepted
@@ -904,13 +916,17 @@ or maintains a cross-router link. Duplicate discovery replies can impair
 routing availability but cannot replace paired identity pins;</li>
 <li>physical-machine, Secure Boot, measured-boot, device-assignment, DMA/IOMMU,
 or O-core hardware-isolation evidence;</li>
-<li>coherent cross-node memory, transparent pointers, persistent-actor
-migration, mid-operation migration, safepoints, rematerialization, or
+<li>coherent cross-node memory, transparent pointers, live-process or
+mid-operation migration, safepoints, rematerialization, or
 holonomy-flat target-neutral semantics;</li>
 <li>arbitrary HGraph-island, multi-backend project, accelerator, foreign-kernel,
 or operating-system placement; or</li>
-<li>a general replay/publication adapter for <code>ReplayReconstructible</code>, cross-node
-migration for <code>CheckpointRestore</code>, or recovery of lost <code>LiveActorOnly</code> state.</li>
+<li>a general replay/publication adapter for <code>ReplayReconstructible</code>, or recovery
+of lost <code>LiveActorOnly</code> state. Checkpoint migration of an idle
+<code>CheckpointRestore</code> session between two authenticated nodes is a separate
+Hosted V2 library protocol with its own limits; see
+<a href="HOSTED_ACTOR_MIGRATION.md">Hosted actor migration</a>. It has no <code>octl</code> command,
+and its evidence is two node processes on one host.</li>
 </ul>
 <p>The current 26-gate portable QEMU component manifest remains separate evidence
 for its exact O-core and bounded World-codec scenarios. An older sealed Alpha

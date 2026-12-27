@@ -493,7 +493,9 @@ unbound: for the policies implemented by <code>ProjectCoordinator</code>, it lab
 <code>HostedCoordinator</code>, labels <code>MaterializeProject</code> and <code>RunRoute</code> as
 <code>AmbientHost</code>, and carries no World, task, provider, or placement identity.
 Unsupported hosted policies remain explicitly <code>Unresolved</code>; the deployment
-record does not silently promote them to executable placements.</p>
+record does not silently promote them to executable placements. All ten current
+policies are supported; the <code>Unresolved</code> binding is kept for a policy the
+coordinator does not implement.</p>
 <p>Requirements are copied or derived from the exact project bundle: the bundle
 digest and bundle-scoped role/path declarations, runtime classes,
 executable/evaluator facts, platform and ambient-environment guards, explicit
@@ -507,7 +509,7 @@ caller-supplied exact <code>PlacementSnapshotV1</code> and one caller-supplied e
 <code>TaskIdentity</code> per logical operation. That result is a descriptive proposal,
 not current inventory, Governor admission, authority, dispatch, reservation,
 or execution. <code>require_current_world</code> checks only the referenced World identity
-and epoch. The ordinary opt-in executor still uses the hosted-unbound plan. The
+and epoch. The ordinary executor still uses the hosted-unbound plan. The
 separate World-bound entry point consumes the exact snapshot-derived plan and a
 <code>HostedWorldLaunchV1</code>/<code>HostedWorldCurrentV1</code> pair before any workspace or child
 exists. The launch carries a caller-supplied coordinator observer and a
@@ -523,9 +525,11 @@ membership, Governor admission or commit, capability/lease issuance,
 reservation, remote dispatch, recovery, exactly-once effects, native project
 execution, native Ed25519 verification, physical-hardware evidence, G1, or
 Workstream A acceptance. G1 remains defined and unpassed.</p>
-<p>ProjectExec-A adds an opt-in <code>ProjectCoordinator</code> path for one resolved
-<code>Explicit</code> or <code>Default</code> alternative. ProjectExec-B extends that path to serial
-ordered <code>Fallback</code> and <code>AnySuccess</code>: <code>ReadySchedule</code> marks their <code>SelectRoute</code> input relation as
+<p>ProjectExec-A added a <code>ProjectCoordinator</code> path for one resolved
+<code>Explicit</code> or <code>Default</code> alternative. ProjectExec-B extended that path to serial
+ordered <code>Fallback</code> and <code>AnySuccess</code>, and the coordinator now implements all ten
+route policies and is the default project executor. For the ordered policies,
+<code>ReadySchedule</code> marks their <code>SelectRoute</code> input relation as
 <code>OrderedFirstSuccess</code>, the coordinator retains each attempted alternative
 result, and a first success prevents later branches from materializing. With
 <code>O_PROJECT_EXECUTOR=hgraph</code>, the Project HGraph governs isolated
@@ -540,19 +544,23 @@ including successful prerequisites, carries the bundle-bound
 verified effect safety, fencing, journaling, compensation, or exactly-once
 evidence. The default <code>unproven</code> route contract yields <code>unproven_effects</code>
 evidence and denies continuation; a failed prerequisite or infrastructure abort
-hard-stops. The unsigned trace v5 records this decision and binds both the
+hard-stops. The unsigned trace v7 records this decision and binds both the
 canonical <code>LogicalHGraphV1</code> schema/digest and the exact canonical
 deployment schema/digest. Ordinary plan-aware replay reconstructs the
 hosted-unbound deployment artifact; World-bound replay compares the explicitly
 supplied snapshot-derived artifact. Both reject substitution. The trace itself
-is not an <code>OWRECEIPT</code> or attestation. The
-compatibility project runtime remains the default when the opt-in is absent.</p>
+is not an <code>OWRECEIPT</code> or attestation. With <code>O_PROJECT_EXECUTOR</code> unset, the
+Project HGraph runs under a canonical <code>LegacyCompatibility</code> continuation
+contract. <code>O_PROJECT_EXECUTOR=hgraph</code> keeps the strict contract above, and
+<code>O_PROJECT_EXECUTOR=legacy</code> explicitly selects the previous runtime.</p>
 <p>Materialization and command operations stay fallible and conservatively
 read/write <code>HostWorld</code>, regardless of untrusted manifest <code>pure=true</code> metadata.
 The logical alternative branches therefore share conservative ambient/resource
 state chains and may be serialized. The ordinary executor remains distinct from
-the explicit World-bound hosted-reference adapter. Neither path proves parallel
-races or cancellation, retry, independently mediated host worlds, actual remote
+the explicit World-bound hosted-reference adapter. Race, equivalence and
+benchmark policies dispatch graph-ready alternatives concurrently, and races
+request cooperative cancellation of the losers. Neither path proves
+retry, independently mediated host worlds, actual remote
 placement, Governor authority or commit, capability/lease enforcement,
 reservation, recovery, exactly-once effects, native project execution, native
 Ed25519 verification, physical hardware, G1, or Workstream A acceptance.
@@ -789,11 +797,12 @@ live bearer to one backend language and a subset of <code>fs_read</code>, <code>
 evaluator validates their union before dispatch and before deferred force.
 The process registry key includes the full sandbox policy, which prevents a
 wider persistent environment from serving a narrower block.</p>
-<p>Unprivileged <code>activate(path[, profile])</code> constructs a dry activation request.
-Mutating <code>activate(capability, path[, profile])</code> requires a live
-<code>system_activation</code> bearer and is checked both at construction and at force
-time. Real activation stays on the evaluator thread rather than entering the
-autonomous disk-cached scheduler.</p>
+<p><code>activate(path[, profile])</code> requests a real switch using the ambient host
+authority of the current process; <code>dry_activate(path[, profile])</code> constructs a
+dry activation request. <code>activate(capability, path[, profile])</code> is an
+embedding-specific profile guard: the live <code>system_activation</code> bearer is
+checked both at construction and at force time. Real activation stays on the
+evaluator thread rather than entering the autonomous disk-cached scheduler.</p>
 <h2>Backend Shims</h2>
 <p>Each supported language has a shim script in <code>backends/</code> that:</p>
 <ul>
@@ -804,8 +813,10 @@ autonomous disk-cached scheduler.</p>
 <p>Python shims run under an audit policy derived from the validated capability.
 On macOS the shim also runs under an operating-system sandbox profile. Bash,
 compiled-language, and Nix adapters declare the rights inherent in invoking
-their target tool, so those blocks require an explicit host capability even
-when the source lists no additional right.</p>
+their target tool. The evaluator&#39;s default wildcard backend authority satisfies
+those rights, so ordinary source needs no host-injected grant; the older
+<code>cap=...</code> and <code>--backend-grant</code> forms remain accepted for compatibility and
+embedding.</p>
 <p>Shims exist for Python, Bash, Shell, Nix, <code>nix_store</code>, <code>nixos_test</code>, Racket,
 Rust, C#, C++, Haskell, Lisp, Common Lisp, SQL, Ruby, MATLAB, Mathematica,
 WebAssembly, Java, JavaScript, and OCaml. These are executing adapters for

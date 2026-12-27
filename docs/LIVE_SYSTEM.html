@@ -132,9 +132,9 @@ state machine into a user-space daemon is a remaining boundary.</p>
 <pre><code class="language-text">o&gt; install &lt;64-lowercase-hex-sha256&gt; 5 1
 o&gt; activate &lt;the-same-64-lowercase-hex-sha256&gt;
 </code></pre>
-<p>The 192-byte bounded parser also recognizes canonical <code>status</code>, <code>resolve</code>, and
-<code>upgrade</code> forms, but the QEMU interaction gate sends only malformed input,
-<code>install</code>, and <code>activate</code>. Both serial byte reads and control submission require
+<p>The 192-byte bounded parser also recognizes canonical <code>resolve</code> and
+<code>upgrade</code> forms, but the QEMU interaction gate sends only <code>status</code>, malformed
+input, <code>install</code>, and <code>activate</code>. Both serial byte reads and control submission require
 the exact <code>OBJECT_CONTROL</code>/<code>RIGHT_CONTROL</code> capability installed only in the
 REPL CSpace. The command buffer crosses through fault-aware bounded user copy;
 text and digest bytes never choose a capability slot.</p>

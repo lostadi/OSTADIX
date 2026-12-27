@@ -21,8 +21,9 @@ programs. The canonical backend catalog and embedded shim assets belong to the
 engine; the root <code>backends/</code> directory provides compatibility shim paths.</p>
 <h2>Native systems components</h2>
 <p>O-core compiles <code>.oc</code> source through a typed HIR and SSA MIR to target object
-files. It is separate from hosted <code>.O</code> orchestration. The primary freestanding
-target is x86_64, with a bounded AArch64 scalar target.</p>
+files and, with <code>ocorec --emit exe</code>, to standalone Linux executables. It is
+separate from hosted <code>.O</code> orchestration. The freestanding targets are x86_64,
+AArch64 and RV64GC.</p>
 <p>The <code>ocore/</code> tree contains the native runtime, kernel, and associated validation
 harnesses. Kernel, guest, device, network, and physical-hardware claims depend on
 their specific evidence and do not follow from a successful hosted example.</p>

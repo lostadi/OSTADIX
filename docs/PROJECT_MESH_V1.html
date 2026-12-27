@@ -5,7 +5,11 @@ codebases: the original files remain ordinary Rust, C, Python, shell, or other
 foreign-language sources and do not need to be rewritten as Ostadix-lang.</p>
 <p>This document describes the implemented boundary. The protocol is
 <code>ostadix.mesh-transport/v1</code>, negotiated over TLS 1.3 mutual authentication with
-the <code>ostadix-mesh/1</code> ALPN.</p>
+the <code>ostadix-mesh/1</code> ALPN. It carries routes that have a finite wall-clock
+limit. A second wire version, <code>ostadix.mesh-transport/v2</code> with the
+<code>ostadix-mesh/2</code> ALPN, makes that limit optional so a route may run unbounded;
+a node whose own limits are finite never admits such a route. Every other limit
+and policy keeps its V1 meaning.</p>
 <h2>Quick start</h2>
 <p>On every participating Unix-like host (including WSL), build Ostadix and start
 a node:</p>

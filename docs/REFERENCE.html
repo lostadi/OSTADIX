@@ -2856,7 +2856,7 @@ products so every public command surface has an explicit home.</p>
 <tr>
 <td><code>ocorec</code></td>
 <td><code>target/release/ocorec</code></td>
-<td>Compiles <code>.oc</code> modules through AST, typed HIR, and SSA MIR to freestanding ELF64 objects for the primary x86_64 and bounded AArch64 targets.</td>
+<td>Compiles <code>.oc</code> modules through AST, typed HIR, and SSA MIR to freestanding ELF64 objects for x86_64, AArch64 and RV64GC, and with <code>--emit exe</code> to standalone Linux executables for the same three targets.</td>
 </tr>
 <tr>
 <td><code>o-link</code></td>
@@ -3238,8 +3238,9 @@ derives, validates, analyzes, and executes a directed state-complete HGraph.
 Arbitrary hosted effects remain conservative: ordinary unknown operations are
 serialized through <code>HostWorld</code>, persistent evaluator state is carried by
 actor-state tokens, and strict-equivalent worker dispatch is restricted to
-compiler-verified O-scope loads plus source-proven-preparable trees of four
-trusted pure inline renderers (<code>html</code>, <code>markdown</code>, <code>text</code>, and <code>latex</code>). Direct
+compiler-verified O-scope loads, source-proven-preparable trees of four
+trusted pure inline renderers (<code>html</code>, <code>markdown</code>, <code>text</code>, and <code>latex</code>), and
+admitted <code>ocore_i64</code> scalar native leaves. Direct
 ephemeral members of an explicitly autonomous group may separately opt into
 non-strict, unordered host effects. Evidence schema V6 binds those choices,
 their dispatch semantics, and the plan-referenced canonical backend-catalog
@@ -3264,8 +3265,9 @@ and its dependencies.</p>
 The repository contains the parser, evaluator, OValue protocol, persistent
 process registry, OIR and execution planner, scheduler and disk cache, real
 hosted backends, native and WASI packaging, linker and unlinker, notebook,
-static O-core front end, SSA lowering, primary x86_64 and bounded AArch64 object
-generation, freestanding runtime, and bounded QEMU boot evidence. The current
+static O-core front end, SSA lowering, x86_64, AArch64 and RV64GC object
+generation, standalone Linux executables for those targets, freestanding
+runtime, and bounded QEMU boot evidence. The current
 boundaries are documented at the end of this README as concrete engineering
 scope, not as placeholders for features that already exist.</p>
 <hr>
@@ -3678,9 +3680,9 @@ not by itself establish that a new VM booted during this invocation.</p>
 <p>Inside <code>autonomous(...)</code>, schedulable Nix requests and dry activations are
 buffered. At a force point, the scheduler constructs their dependency graph,
 executes ready work concurrently up to its parallelism limit, and writes safe
-results to memory and disk caches. Eval requests and real activation stay on
-the evaluator thread because they require live process state or mutate the host
-profile.</p>
+results to memory and disk caches. Persistent Eval requests and real activation
+stay on the evaluator thread because they require live process state or mutate
+the host profile.</p>
 <pre><code class="language-O">let result = autonomous(
   batch(
     realise(instantiate($one)),
@@ -3688,15 +3690,19 @@ profile.</p>
   )
 )
 </code></pre>
-<p>Eval requests remain on the evaluator thread because the live process
+<p>Persistent Eval requests remain on the evaluator thread because the live process
 registry is not Send. This preserves persistent backend state while still
 parallelizing the Nix operations that can safely run on worker threads.</p>
-<p>The main graph executor follows the same ownership boundary. It represents
+<p>The main graph executor keeps the same ownership boundary for persistent
+environments and for ordinary hosted blocks. It represents
 unknown host effects with <code>HostWorld</code> state and persistent environments with
-actor-state versions, but executes shim operations on the evaluator owner
-thread. Its local pool accepts only compiler-verified O-scope loads through
-<code>o-scope-load/v1</code> and source-closed <code>html</code>, <code>markdown</code>, <code>text</code>, and <code>latex</code>
-renderers through <code>trusted-inline-renderer/v1</code>; <code>coordinator/v1</code> retains every
+actor-state versions, and executes those shim operations on the evaluator owner
+thread. Its local pool accepts compiler-verified O-scope loads through
+<code>o-scope-load/v1</code>, source-closed <code>html</code>, <code>markdown</code>, <code>text</code>, and <code>latex</code>
+renderers through <code>trusted-inline-renderer/v1</code>, admitted <code>ocore_i64</code> native
+leaves through <code>ocore-native-i64/v1</code>, and direct attribute-free ephemeral
+members of an explicitly <code>autonomous(...)</code> group through
+<code>autonomous-ephemeral-shim/v1</code>; <code>coordinator/v1</code> retains every
 other operation. These IDs are evidence-bound adapter selections, not names
 rediscovered by the scheduler at dispatch time.</p>
 <h3>Coordination groups</h3>
@@ -5350,7 +5356,9 @@ belong to O-core MIR.</p>
 Its first target is <code>x86_64-unknown-none</code>, using ELF64, the LP64 data model,
 and the System V AMD64 calling convention. <code>ocorec --target</code> accepts both
 <code>x86_64-unknown-none</code> and <code>x86_64-unknown-none-elf</code>; the bounded AArch64 target
-likewise accepts <code>aarch64-unknown-none</code> and <code>aarch64-unknown-none-elf</code>.</p>
+likewise accepts <code>aarch64-unknown-none</code> and <code>aarch64-unknown-none-elf</code>. The
+RV64GC target accepts <code>riscv64-unknown-none</code>, <code>riscv64-unknown-none-elf</code> and
+<code>riscv64gc-unknown-none-elf</code>.</p>
 <p>The compiler and evidence ladder form one continuous native path:</p>
 <pre><code class="language-mermaid">flowchart TD
     S[&quot;.oc modules&quot;] --&gt; A[&quot;AST and name resolution&quot;]
@@ -6563,8 +6571,9 @@ script execution, OIR dumps, <code>o-link</code>, and <code>o-unlink</code>.</li
 <li>C17 interpreter and C17 hosted AOT compiler.</li>
 <li>O-core modules, functions, control flow, static checking, arrays, pointers,
 structs, enums, unsafe, volatile and atomic operations, assembly, hardware
-intrinsics, ABI layout, linker attributes, typed HIR, SSA MIR, x86_64
-assembly, and ELF relocatable objects.</li>
+intrinsics, ABI layout, linker attributes, typed HIR, SSA MIR, x86_64,
+AArch64 and RV64GC assembly, ELF relocatable objects, and standalone Linux
+executables through <code>ocorec --emit exe</code>.</li>
 <li>Freestanding Multiboot2 and Xen PVH kernel image with long-mode bootstrap,
 serial output, physical page allocation, IDT, PIC, PIT, timer interrupt,
 atomic tick, and <code>iretq</code>.</li>
@@ -6829,8 +6838,11 @@ backend environments. A callback cannot recursively execute the same persistent
 backend environment that is currently waiting for its result; use a
 different environment index for that nested block.</p>
 </li>
-<li><p>Concurrent group dispatch currently applies to threadable Nix-family
-requests. Eval requests preserve the single evaluator thread. Race selects a
+<li><p>When <code>now(group)</code> resolves a group, concurrent dispatch applies to threadable
+Nix-family requests and persistent Eval requests preserve the single
+evaluator thread. Separately, direct attribute-free ephemeral members of a
+group under <code>autonomous(...)</code> run concurrently on the graph executor&#39;s local
+pool as a source-level opt-in to unordered external effects. Race selects a
 winner but does not cancel already-running loser work.</p>
 </li>
 <li><p><code>olangc</code> bundles the core compatibility adapters by default. Rust-native
@@ -6852,12 +6864,15 @@ feature-identical to the authoritative Rust runtime. The C17 native port
 keeps activation dry-only; ambient real activation is implemented in the Rust
 evaluator.</p>
 </li>
-<li><p>O-core&#39;s broad compiler/kernel target remains x86_64; G2 adds a bounded,
-conservative AArch64 scalar stack-spill backend. Neither backend has
-optimization or general register allocation.</p>
+<li><p>O-core compiles for x86_64, AArch64 and RV64GC. All three backends use
+stack-spill storage; none has a general optimizer or general register
+allocation. The kernel profiles remain x86_64 and AArch64; the RV64GC backend
+does not by itself qualify a kernel port.</p>
 </li>
-<li><p>O-core direct calls are implemented. Function-pointer types are represented,
-while indirect calls are not yet lowered.</p>
+<li><p>O-core direct calls and indirect calls through function pointers are
+implemented. An indirect call requires an <code>unsafe</code> context and takes
+non-floating scalar arguments and results; aggregates are passed through
+pointers.</p>
 </li>
 <li><p>O-core aggregates support deterministic layout, construction, indexing,
 fields, locals, statics, and copying. Aggregate parameters and returns use
@@ -6931,8 +6946,11 @@ syscall, and <code>exit_group(42)</code>.</p>
 <li><p>Outside the bounded Mode 34 AP-startup/barrier probe, O-core&#39;s general
 scheduler, process, IPC, and syscall paths remain fixed-capacity and
 single-CPU; Mode 34 does not establish SMP locking or subsystem-wide SMP
-safety. O-core provides no general Linux ABI, foreign root filesystem,
-native compiler/self-hosting, framebuffer, or nested-kernel execution. The
+safety. The native x86_64 kernel provides no general Linux ABI, foreign root
+filesystem, framebuffer, or nested-kernel execution, and O-core has no native
+compiler or self-hosting. The separate AArch64 monitor profile runs original
+Linux as a guest under QEMU/TCG; that guest keeps its original Linux ABI and
+is not Linux lowering or physical-hardware evidence. The
 hosted capability bridge remains a tested transport boundary, not a live
 connection to this QEMU kernel.</p>
 </li>

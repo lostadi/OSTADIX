@@ -112,7 +112,7 @@ directory retain independent backend assets.</p>
 <code>OScope</code> callback transport is not implemented. The full <code>meta_eval.O</code>
 round-trip is therefore not a supported C17 example and is excluded from
 the C17 manifest corpus.</li>
-<li>Stub shims (bash, rust, racket, shell) return the code text as a string (same as other editions).</li>
+<li>The bash, shell, rust and racket adapters execute their blocks through the shipped shims; the target runtime must be installed.</li>
 <li>Some advanced scheduler / concurrent Nix behaviour is serial in this port.</li>
 <li>See root <code>SPEC.md</code> and <code>README.md</code> for the full feature set and known limitations.</li>
 </ul>
