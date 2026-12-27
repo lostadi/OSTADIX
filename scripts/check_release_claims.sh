@@ -583,7 +583,7 @@ require_fixed docs/HGRAPH_EXECUTOR_PLAN.md \
     'the executor plan still describes an obsolete project trace version'
 require_fixed docs/HGRAPH_EXECUTOR_PLAN.md \
     'reconstructs the ordinary hosted-unbound deployment' \
-    'trace v5 is missing its ordinary hosted-unbound deployment-artifact binding'
+    'the trace is missing its ordinary hosted-unbound deployment-artifact binding'
 require_fixed docs/HGRAPH_EXECUTOR_PLAN.md \
     'The trace itself remains unsigned' \
     'the trace could be misread as the signed World receipt'
@@ -1132,5 +1132,22 @@ done
 
 check 'M7.?M11[^.]*(are|remain)[^.]*(all )?planned|next PR[^.]*M7[^.]*slice.?1|Mode (23|24|25|26|27|28|29) is the next[^.]*slice' \
     "Modes 24-29 and KernelWorld Mode 23 are bounded implemented gates, not wholly planned next slices"
+
+# The 2026-12-25 documentation pass corrected statements that said Ostadix
+# lacked something it implements. Reject the older wording so it cannot return.
+check 'indirect calls are not yet lowered' \
+    "O-core lowers unsafe indirect calls through function pointers on all three ISAs"
+check 'primary x86_64 (target )?and bounded(, conservative)? AArch64' \
+    "ocorec targets x86_64, AArch64 and RV64GC and writes standalone Linux executables with --emit exe"
+check 'Stub shims \(bash, rust, racket, shell\) return the code text' \
+    "the C17 edition executes bash, shell, rust and racket blocks through the shipped shims"
+check 'opt-in HGraph coordinator|ordinary opt-in executor|opt-in [`]ProjectCoordinator[`]|compatibility project runtime remains the default' \
+    "the Project HGraph coordinator is the default project executor"
+check 'trace v5 (records|binds)|logical digest used by trace v5' \
+    "the project attempt trace is version 7"
+check '[`]activate\(path\[, profile\]\)[`] constructs a dry activation request' \
+    "activate(path[, profile]) requests a real switch; dry_activate is the dry run"
+check 'Rust backend steps now have a 120-second default limit' \
+    "backend steps have no default time limit"
 
 exit $fail
