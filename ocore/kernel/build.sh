@@ -97,8 +97,10 @@ if (( PROBE_MODE == 34 )); then
 fi
 
 BOOT_INFO_SOURCE="$KERNEL_DIR/x86_64/boot_info_stub.oc"
+FRAMEBUFFER_SOURCE="$ROOT/ocore/runtime/x86_64/framebuffer_stub.oc"
 if (( BOOT_INFO_ENABLED == 1 )); then
   BOOT_INFO_SOURCE="$KERNEL_DIR/x86_64/boot_info.oc"
+  FRAMEBUFFER_SOURCE="$ROOT/ocore/runtime/x86_64/framebuffer.oc"
 fi
 
 if (( PROBE_MODE == 16 )); then
@@ -451,6 +453,7 @@ fi
   ${WORLD_VALUE_SOURCES[@]+"${WORLD_VALUE_SOURCES[@]}"} \
   ${WORLD_RECEIPT_SOURCES[@]+"${WORLD_RECEIPT_SOURCES[@]}"} \
   ${WORLD_NATIVE_SCALAR_SOURCES[@]+"${WORLD_NATIVE_SCALAR_SOURCES[@]}"} \
+  "$FRAMEBUFFER_SOURCE" \
   "$ROOT/ocore/runtime/x86_64/serial.oc" \
   "$BOOT_INFO_SOURCE" \
   "$ROOT/ocore/runtime/x86_64/pages.oc" \

@@ -1,6 +1,9 @@
 module kernel::boot_info;
 
 use runtime::serial::write;
+use runtime::framebuffer::init as framebuffer_init;
+
+extern "sysv64" fn ocore_framebuffer_map(physical: u64, length: usize) -> usize;
 
 // This is a deliberately bounded freestanding projection of Multiboot2. It
 // selects one fully covered subwindow inside the existing bootstrap aperture;
@@ -24,6 +27,7 @@ const TAG_END: u64 = 0;
 const TAG_COMMAND_LINE: u64 = 1;
 const TAG_MODULE: u64 = 3;
 const TAG_MEMORY_MAP: u64 = 6;
+const TAG_FRAMEBUFFER: u64 = 8;
 const TAG_EFI32_SYSTEM_TABLE: u64 = 11;
 const TAG_EFI64_SYSTEM_TABLE: u64 = 12;
 const TAG_ACPI_OLD: u64 = 14;
@@ -82,6 +86,10 @@ static mut SOURCE_COMMIT_PRESENT: u8 = 0;
 static mut SOURCE_COMMIT: [u8; 40] = [0; 40];
 static mut INSPECTION_RELEASED: u8 = 0;
 static mut DECIMAL_BUFFER: [u8; 20] = [0; 20];
+// Physical address, pitch, dimensions, bpp, RGB position/width pairs and span.
+// These are copied values; the bootloader-owned tag is never retained.
+static mut FRAMEBUFFER_PRESENT: u8 = 0;
+static mut FRAMEBUFFER: [u64; 12] = [0; 12];
 
 unsafe fn clear() -> void {
     SOURCE = 0;
@@ -104,6 +112,12 @@ unsafe fn clear() -> void {
     CHALLENGE_PRESENT = 0;
     SOURCE_COMMIT_PRESENT = 0;
     INSPECTION_RELEASED = 0;
+    FRAMEBUFFER_PRESENT = 0;
+    let mut fb_index: usize = 0;
+    while fb_index < 12 {
+        FRAMEBUFFER[fb_index] = 0;
+        fb_index += 1;
+    }
     let mut index: usize = 0;
     while index < 64 {
         CHALLENGE[index] = 0;
@@ -381,6 +395,68 @@ unsafe fn parse_memory_map(offset: usize, tag_size: usize) -> bool {
     return true;
 }
 
+// A framebuffer is optional. Indexed/text modes remain serial-only; malformed
+// direct-RGB descriptors cannot become writable mappings. This bounded console
+// uses physical video memory above the complete 128 MiB boot inspection range,
+// keeping it disjoint from the kernel, allocator, user pages and source record.
+unsafe fn parse_framebuffer(offset: usize, tag_size: usize) -> bool {
+    if tag_size < 32 { return false; }
+    if byte(offset + 30) != 0 || byte(offset + 31) != 0 { return false; }
+    if byte(offset + 29) != 1 { return true; }
+    if tag_size != 38 { return false; }
+    let address: u64 = u64_at(offset + 8);
+    let pitch: u64 = u32_at(offset + 16);
+    let width: u64 = u32_at(offset + 20);
+    let height: u64 = u32_at(offset + 24);
+    let bpp: u64 = byte(offset + 28);
+    if bpp != 24 && bpp != 32 { return true; }
+    if address == 0 || width < 8 || height < 16
+        || width > 8192 || height > 8192
+        || pitch < width * (bpp / 8) || pitch > 65536 {
+        return false;
+    }
+    let span: u64 = pitch * height;
+    if span == 0 || span > 0x0200_0000
+        || address > 0x000f_ffff_ffff_ffff - span {
+        return false;
+    }
+    let red_pos: u64 = byte(offset + 32);
+    let red_size: u64 = byte(offset + 33);
+    let green_pos: u64 = byte(offset + 34);
+    let green_size: u64 = byte(offset + 35);
+    let blue_pos: u64 = byte(offset + 36);
+    let blue_size: u64 = byte(offset + 37);
+    if red_size == 0 || red_size > 8 || green_size == 0 || green_size > 8
+        || blue_size == 0 || blue_size > 8
+        || red_pos + red_size > bpp
+        || green_pos + green_size > bpp
+        || blue_pos + blue_size > bpp {
+        return false;
+    }
+    let red_mask: u64 = (((1 as u64) << red_size) - 1) << red_pos;
+    let green_mask: u64 = (((1 as u64) << green_size) - 1) << green_pos;
+    let blue_mask: u64 = (((1 as u64) << blue_size) - 1) << blue_pos;
+    if (red_mask & green_mask) != 0 || (red_mask & blue_mask) != 0
+        || (green_mask & blue_mask) != 0 {
+        return false;
+    }
+    if address < INSPECTION_WINDOW_END as u64 { return true; }
+    FRAMEBUFFER[0] = address;
+    FRAMEBUFFER[1] = pitch;
+    FRAMEBUFFER[2] = width;
+    FRAMEBUFFER[3] = height;
+    FRAMEBUFFER[4] = bpp;
+    FRAMEBUFFER[5] = red_pos;
+    FRAMEBUFFER[6] = red_size;
+    FRAMEBUFFER[7] = green_pos;
+    FRAMEBUFFER[8] = green_size;
+    FRAMEBUFFER[9] = blue_pos;
+    FRAMEBUFFER[10] = blue_size;
+    FRAMEBUFFER[11] = span;
+    FRAMEBUFFER_PRESENT = 1;
+    return FAILED == 0;
+}
+
 unsafe fn parse_acpi_old(offset: usize, tag_size: usize) -> bool {
     return tag_size == 28
         && rsdp_signature(offset + 8)
@@ -444,6 +520,7 @@ pub unsafe fn normalize(
 
     let mut offset: usize = 8;
     let mut memory_map_seen: u8 = 0;
+    let mut framebuffer_seen: u8 = 0;
     let mut command_line_seen: u8 = 0;
     let mut acpi_old_seen: u8 = 0;
     let mut acpi_new_seen: u8 = 0;
@@ -482,6 +559,12 @@ pub unsafe fn normalize(
                     return reject(8);
                 }
                 memory_map_seen = 1;
+            }
+            if tag_type == TAG_FRAMEBUFFER {
+                if framebuffer_seen != 0 || !parse_framebuffer(offset, tag_size) {
+                    return reject(23);
+                }
+                framebuffer_seen = 1;
             }
             // This v1 handoff has no initrd consumer. Reject rather than let
             // a module occupy memory later offered to the frame allocator.
@@ -615,6 +698,21 @@ pub unsafe fn rejection_self_test() -> u64 {
         return 0;
     }
     return 1;
+}
+
+// Called only after complete handoff admission. The mapper publishes exact
+// supervisor RW/NX pages; a missing/unsupported display keeps serial working.
+pub unsafe fn initialize_framebuffer_console() -> u64 {
+    if VALID == 0 || FRAMEBUFFER_PRESENT == 0 { return 0; }
+    let mapped: usize = ocore_framebuffer_map(FRAMEBUFFER[0], FRAMEBUFFER[11] as usize);
+    if mapped == 0 { return 0; }
+    return framebuffer_init(
+        mapped, FRAMEBUFFER[11] as usize, FRAMEBUFFER[1] as usize,
+        FRAMEBUFFER[2] as usize, FRAMEBUFFER[3] as usize, FRAMEBUFFER[4] as u32,
+        FRAMEBUFFER[5] as u32, FRAMEBUFFER[6] as u32,
+        FRAMEBUFFER[7] as u32, FRAMEBUFFER[8] as u32,
+        FRAMEBUFFER[9] as u32, FRAMEBUFFER[10] as u32
+    );
 }
 
 pub unsafe fn is_valid() -> bool { return VALID != 0; }

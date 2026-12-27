@@ -175,6 +175,7 @@ static mut LOADED_STACK_POINTERS: [usize; 4] = [0; 4];
 
 extern "sysv64" fn ocore_current_cr3() -> usize;
 extern "sysv64" fn ocore_kernel_p1_address() -> usize;
+extern "sysv64" fn ocore_framebuffer_p3_entry() -> u64;
 extern "sysv64" fn ocore_management_cr3() -> usize;
 
 fn region_index(slot: usize, region: usize) -> usize {
@@ -859,6 +860,8 @@ unsafe fn build_page_tables(slot: usize) -> u64 {
     // leaves. Kernel entries below remain supervisor-only.
     volatile_store(root_entries, (level3 as u64) | PTE_PRESENT | PTE_WRITE | PTE_USER);
     volatile_store(level3_entries, (level2 as u64) | PTE_PRESENT | PTE_WRITE | PTE_USER);
+    // Shared display MMIO stays supervisor-only and NX across CR3 changes.
+    volatile_store(level3_entries + 1, ocore_framebuffer_p3_entry());
     volatile_store(level2_entries, (kernel_p1 as u64) | PTE_PRESENT | PTE_WRITE);
     volatile_store(
         level2_entries + 1,
@@ -975,6 +978,7 @@ unsafe fn build_loaded_page_tables(slot: usize) -> u64 {
         level3_entries,
         (level2 as u64) | PTE_PRESENT | PTE_WRITE | PTE_USER
     );
+    volatile_store(level3_entries + 1, ocore_framebuffer_p3_entry());
     volatile_store(
         level2_entries,
         (kernel_p1 as u64) | PTE_PRESENT | PTE_WRITE
@@ -1325,6 +1329,10 @@ unsafe fn loaded_mapping_protections_hold_for_slot(slot: usize) -> bool {
         || !present_pte_matches(
             volatile_load(level3_entries),
             (level2 as u64) | PTE_PRESENT | PTE_WRITE | PTE_USER
+        )
+        || !present_pte_matches(
+            volatile_load(level3_entries + 1),
+            ocore_framebuffer_p3_entry()
         )
         || !present_pte_matches(
             volatile_load(level2_entries),
@@ -2171,6 +2179,10 @@ pub unsafe fn dynamic_protections_hold(handle: u64) -> bool {
         || !present_pte_matches(
             volatile_load(level3_entries),
             (level2 as u64) | PTE_PRESENT | PTE_WRITE | PTE_USER
+        )
+        || !present_pte_matches(
+            volatile_load(level3_entries + 1),
+            ocore_framebuffer_p3_entry()
         )
         || !present_pte_matches(
             volatile_load(level2_entries),

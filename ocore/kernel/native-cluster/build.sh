@@ -11,6 +11,7 @@ LINKER="${OCORE_LLD:-$(command -v ld.lld || true)}"
 }
 mkdir -p "$BUILD"
 "$COMPILER" \
+  "$ROOT/ocore/runtime/x86_64/framebuffer_stub.oc" \
   "$ROOT/ocore/runtime/x86_64/serial.oc" \
   "$ROOT/ocore/runtime/x86_64/rtl8139.oc" \
   "$ROOT/ocore/world/sha256.oc" \

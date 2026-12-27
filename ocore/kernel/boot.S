@@ -25,6 +25,17 @@ multiboot_header:
   .long 0
   .long multiboot_header_end - multiboot_header
   .long -(0xe85250d6 + 0 + (multiboot_header_end - multiboot_header))
+#if OCORE_BOOT_INFO_ENABLED == 1
+  // Optional graphics request: accept any firmware dimensions at 32 bpp.
+  // The kernel validates the actual framebuffer information before mapping it.
+  .short 5
+  .short 1
+  .long 20
+  .long 0
+  .long 0
+  .long 32
+  .balign 8
+#endif
   .short 0
   .short 0
   .long 8
@@ -294,6 +305,25 @@ p1_user_image_table:
   .skip 4096
 p1_user_stack_table:
   .skip 4096
+
+#if OCORE_BOOT_INFO_ENABLED == 1
+// A separate supervisor branch at P3[1] maps only the admitted framebuffer.
+// Seventeen leaf tables cover a 32 MiB extent plus an initial page offset.
+// Keep the two kernel P1 tables above adjacent: runtime cloning relies on it.
+.balign 4096
+p2_framebuffer_table:
+  .skip 4096
+p1_framebuffer_tables:
+  .skip 17 * 4096
+framebuffer_physical:
+  .quad 0
+framebuffer_length:
+  .quad 0
+framebuffer_page_count:
+  .quad 0
+framebuffer_console_lock:
+  .byte 0
+#endif
 
 // Every privileged stack has an unmapped lower guard page. The bootstrap
 // page-table builder recognizes these page-aligned symbols and leaves their
@@ -659,6 +689,295 @@ long_mode_start:
   hlt
   jmp .halt_forever
 .size _start, .-_start
+
+
+// Map a single admitted direct-color framebuffer at VA 0x40000000. The
+// bootstrap root's P3[1] was unused; process roots copy this supervisor-only
+// branch. Exact 4 KiB leaves avoid exposing neighboring device apertures.
+// This one-time bootstrap operation does not allocate or free RAM frames.
+.globl ocore_framebuffer_map
+.type ocore_framebuffer_map, @function
+ocore_framebuffer_map:
+#if OCORE_BOOT_INFO_ENABLED == 1
+  pushfq
+  cli
+  push rbx
+  push r12
+  push r13
+  push r14
+  push r15
+  mov r12, rdi
+  mov r13, rsi
+  test r13, r13
+  jz .framebuffer_map_failed
+  cmp r13, 0x02000000
+  ja .framebuffer_map_failed
+  // Never alias the kernel, allocator, userspace or boot inspection window.
+  cmp r12, 0x08000000
+  jb .framebuffer_map_failed
+  mov r10, r12
+  add r10, r13
+  jc .framebuffer_map_failed
+  dec r10
+  cmp qword ptr [rip + framebuffer_length], 0
+  jne .framebuffer_map_existing
+  mov rax, cr3
+  and rax, -4096
+  lea rdx, [rip + p4_table]
+  cmp rax, rdx
+  jne .framebuffer_map_failed
+  cmp qword ptr [rip + p3_table + 8], 0
+  jne .framebuffer_map_failed
+  // Mapping is admitted only after the temporary BootInfo alias is closed.
+  cmp qword ptr [rip + p2_table + 64 * 8], 0
+  jne .framebuffer_map_failed
+
+  // Reject physical addresses the processor cannot encode in a leaf PTE.
+  mov eax, 0x80000000
+  cpuid
+  mov ecx, 36
+  cmp eax, 0x80000008
+  jb .framebuffer_physical_bits_ready
+  mov eax, 0x80000008
+  cpuid
+  movzx ecx, al
+  cmp ecx, 32
+  jb .framebuffer_map_failed
+  cmp ecx, 52
+  jbe .framebuffer_physical_bits_ready
+  mov ecx, 52
+.framebuffer_physical_bits_ready:
+  shr r10, cl
+  test r10, r10
+  jnz .framebuffer_map_failed
+
+  // PCD=1/PWT=1 selects UC in the legacy encoding and PAT slot 3. Require
+  // that slot to remain UC on PAT CPUs; never change global cache policy.
+  mov eax, 1
+  cpuid
+  test edx, 1 << 16
+  jz .framebuffer_cache_ready
+  mov ecx, 0x277
+  rdmsr
+  shr eax, 24
+  test al, al
+  jnz .framebuffer_map_failed
+.framebuffer_cache_ready:
+  mov r14, r12
+  and r14d, 4095
+  lea r15, [r13 + r14 + 4095]
+  shr r15, 12
+  cmp r15, 8193
+  ja .framebuffer_map_failed
+
+  mov rax, r12
+  and rax, -4096
+  or rax, 0x1b
+  bts rax, 63
+  lea rdx, [rip + p1_framebuffer_tables]
+  xor ecx, ecx
+.framebuffer_map_leaf:
+  mov qword ptr [rdx + rcx * 8], rax
+  add rax, 4096
+  inc ecx
+  cmp rcx, r15
+  jb .framebuffer_map_leaf
+
+  lea r10, [r15 + 511]
+  shr r10, 9
+  lea rax, [rip + p1_framebuffer_tables]
+  or rax, 3
+  bts rax, 63
+  lea rdx, [rip + p2_framebuffer_table]
+  xor ecx, ecx
+.framebuffer_map_directory:
+  mov qword ptr [rdx + rcx * 8], rax
+  add rax, 4096
+  inc ecx
+  cmp rcx, r10
+  jb .framebuffer_map_directory
+
+  mov qword ptr [rip + framebuffer_physical], r12
+  mov qword ptr [rip + framebuffer_page_count], r15
+  // Publish the branch only after every leaf is ready; IRQs remain disabled.
+  lea rax, [rip + p2_framebuffer_table]
+  or rax, 3
+  bts rax, 63
+  mov qword ptr [rip + p3_table + 8], rax
+  mov rax, cr3
+  mov cr3, rax
+  mov qword ptr [rip + framebuffer_length], r13
+  lea rax, [r14 + 0x40000000]
+  jmp .framebuffer_map_return
+.framebuffer_map_existing:
+  cmp qword ptr [rip + framebuffer_physical], r12
+  jne .framebuffer_map_failed
+  cmp qword ptr [rip + framebuffer_length], r13
+  jne .framebuffer_map_failed
+  mov rax, r12
+  and eax, 4095
+  add rax, 0x40000000
+  jmp .framebuffer_map_return
+.framebuffer_map_failed:
+  xor eax, eax
+.framebuffer_map_return:
+  pop r15
+  pop r14
+  pop r13
+  pop r12
+  pop rbx
+  popfq
+  ret
+#else
+  xor eax, eax
+  ret
+#endif
+.size ocore_framebuffer_map, .-ocore_framebuffer_map
+
+// Return a canonical entry, excluding hardware Accessed/Dirty bits, for
+// both process-root constructors and their independent protection checks.
+.globl ocore_framebuffer_p3_entry
+.type ocore_framebuffer_p3_entry, @function
+ocore_framebuffer_p3_entry:
+  xor eax, eax
+#if OCORE_BOOT_INFO_ENABLED == 1
+  cmp qword ptr [rip + framebuffer_length], 0
+  je .framebuffer_p3_entry_return
+  lea rax, [rip + p2_framebuffer_table]
+  or rax, 3
+  bts rax, 63
+.framebuffer_p3_entry_return:
+#endif
+  ret
+.size ocore_framebuffer_p3_entry, .-ocore_framebuffer_p3_entry
+
+// Verify the complete bounded mapping, including every unused directory and
+// leaf slot. Ignore only hardware Accessed/Dirty bits in present entries.
+.globl ocore_framebuffer_mapping_valid
+.type ocore_framebuffer_mapping_valid, @function
+ocore_framebuffer_mapping_valid:
+#if OCORE_BOOT_INFO_ENABLED == 1
+  mov rax, qword ptr [rip + framebuffer_length]
+  test rax, rax
+  jz .framebuffer_check_absent
+  cmp rax, 0x02000000
+  ja .framebuffer_check_failed
+  mov r10, qword ptr [rip + framebuffer_physical]
+  cmp r10, 0x08000000
+  jb .framebuffer_check_failed
+  mov rdx, r10
+  add rdx, rax
+  jc .framebuffer_check_failed
+  mov edx, r10d
+  and edx, 4095
+  lea r9, [rax + rdx + 4095]
+  shr r9, 12
+  cmp r9, qword ptr [rip + framebuffer_page_count]
+  jne .framebuffer_check_failed
+  and r10, -4096
+  lea rax, [rip + p2_framebuffer_table]
+  or rax, 3
+  bts rax, 63
+  xor rax, qword ptr [rip + p3_table + 8]
+  and rax, -97
+  jne .framebuffer_check_failed
+
+  lea r8, [r9 + 511]
+  shr r8, 9
+  lea rdx, [rip + p2_framebuffer_table]
+  lea r11, [rip + p1_framebuffer_tables]
+  or r11, 3
+  bts r11, 63
+  xor ecx, ecx
+.framebuffer_check_directory:
+  mov rax, qword ptr [rdx + rcx * 8]
+  cmp rcx, r8
+  jae .framebuffer_check_unused_directory
+  xor rax, r11
+  and rax, -97
+  jne .framebuffer_check_failed
+  add r11, 4096
+  jmp .framebuffer_check_next_directory
+.framebuffer_check_unused_directory:
+  test rax, rax
+  jnz .framebuffer_check_failed
+.framebuffer_check_next_directory:
+  inc ecx
+  cmp ecx, 512
+  jb .framebuffer_check_directory
+
+  lea rdx, [rip + p1_framebuffer_tables]
+  or r10, 0x1b
+  bts r10, 63
+  xor ecx, ecx
+.framebuffer_check_leaf:
+  mov rax, qword ptr [rdx + rcx * 8]
+  cmp rcx, r9
+  jae .framebuffer_check_unused_leaf
+  xor rax, r10
+  and rax, -97
+  jne .framebuffer_check_failed
+  add r10, 4096
+  jmp .framebuffer_check_next_leaf
+.framebuffer_check_unused_leaf:
+  test rax, rax
+  jnz .framebuffer_check_failed
+.framebuffer_check_next_leaf:
+  inc ecx
+  cmp ecx, 17 * 512
+  jb .framebuffer_check_leaf
+  mov eax, 1
+  ret
+.framebuffer_check_absent:
+  cmp qword ptr [rip + p3_table + 8], 0
+  jne .framebuffer_check_failed
+#endif
+  mov eax, 1
+  ret
+#if OCORE_BOOT_INFO_ENABLED == 1
+.framebuffer_check_failed:
+  xor eax, eax
+  ret
+#endif
+.size ocore_framebuffer_mapping_valid, .-ocore_framebuffer_mapping_valid
+
+// Do not spin if an interrupt or another CPU finds the renderer occupied.
+// Success returns the complete saved RFLAGS (bit 1 is always set); zero means
+// the caller must drop this screen byte. Serial output remains independent.
+.globl ocore_framebuffer_enter
+.type ocore_framebuffer_enter, @function
+ocore_framebuffer_enter:
+#if OCORE_BOOT_INFO_ENABLED == 1
+  pushfq
+  pop rdx
+  cli
+  mov eax, 1
+  xchg al, byte ptr [rip + framebuffer_console_lock]
+  test al, al
+  jnz .framebuffer_enter_busy
+  mov rax, rdx
+  ret
+.framebuffer_enter_busy:
+  xor eax, eax
+  push rdx
+  popfq
+  ret
+#else
+  mov eax, 2
+  ret
+#endif
+.size ocore_framebuffer_enter, .-ocore_framebuffer_enter
+
+.globl ocore_framebuffer_leave
+.type ocore_framebuffer_leave, @function
+ocore_framebuffer_leave:
+#if OCORE_BOOT_INFO_ENABLED == 1
+  mov byte ptr [rip + framebuffer_console_lock], 0
+  push rdi
+  popfq
+#endif
+  ret
+.size ocore_framebuffer_leave, .-ocore_framebuffer_leave
 
 // Close the bounded boot-information inspection mappings after normalization.
 // Entries 10..63 are the temporary physical identity tail needed by Mode 34's
@@ -1875,8 +2194,12 @@ ocore_boot_protection_check:
   cmp qword ptr [rip + p2_table + 127 * 8], 0
   jne .protection_check_failed
 #endif
+#if OCORE_BOOT_INFO_ENABLED == 1
+  jmp ocore_framebuffer_mapping_valid
+#else
   mov eax, 1
   ret
+#endif
 .protection_check_failed:
   xor eax, eax
   ret

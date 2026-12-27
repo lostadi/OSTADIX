@@ -326,6 +326,8 @@
         "ocore/runtime/x86_64/elf_loader.oc",
         "ocore/runtime/x86_64/endpoint.oc",
         "ocore/runtime/x86_64/endpoint_probe_stub.oc",
+        "ocore/runtime/x86_64/framebuffer.oc",
+        "ocore/runtime/x86_64/framebuffer_stub.oc",
         "ocore/runtime/x86_64/image_vfs.oc",
         "ocore/runtime/x86_64/image_vfs_storage.oc",
         "ocore/runtime/x86_64/image_vfs_storage_m7.oc",

@@ -1,0 +1,8 @@
+module runtime::framebuffer;
+
+// Direct/PVH probes do not request a framebuffer. Keep their historical
+// footprint while serial output uses the same optional mirror interface.
+pub unsafe fn write_byte(byte: u8) -> void {
+    let ignored: u8 = byte;
+    if ignored == 0 { return; }
+}

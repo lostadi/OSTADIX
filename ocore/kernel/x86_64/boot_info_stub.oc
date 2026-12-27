@@ -47,3 +47,5 @@ pub unsafe fn emit_normalized_summary() -> void { return; }
 pub unsafe fn emit_allocator_admission() -> void { return; }
 pub unsafe fn emit_challenge() -> void { return; }
 pub unsafe fn emit_handoff_pass() -> void { return; }
+
+pub unsafe fn initialize_framebuffer_console() -> u64 { return 0; }

@@ -1,8 +1,21 @@
 module runtime::serial;
 
+use runtime::framebuffer::write_byte as framebuffer_write_byte;
+
 const COM1: u16 = 0x3f8;
+const TRANSMIT_SPIN_LIMIT: usize = 1000000;
+static mut AVAILABLE: u8 = 0;
 
 pub unsafe fn init() -> void {
+    AVAILABLE = 0;
+    // An absent legacy UART commonly reads as an unclaimed I/O port. Verify
+    // the scratch register before relying on transmit/receive status.
+    if inb(COM1 + 5) == 0xff { return; }
+    let saved_scratch: u8 = inb(COM1 + 7);
+    outb(COM1 + 7, 0x5a);
+    let scratch_readback: u8 = inb(COM1 + 7);
+    outb(COM1 + 7, saved_scratch);
+    if scratch_readback != 0x5a { return; }
     outb(COM1 + 1, 0x00);
     outb(COM1 + 3, 0x80);
     outb(COM1 + 0, 0x03);
@@ -10,11 +23,26 @@ pub unsafe fn init() -> void {
     outb(COM1 + 3, 0x03);
     outb(COM1 + 2, 0xc7);
     outb(COM1 + 4, 0x0b);
+    AVAILABLE = 1;
 }
 
 pub unsafe fn write_byte(byte: u8) -> void {
-    while (inb(COM1 + 5) & 0x20) == 0 {
+    framebuffer_write_byte(byte);
+    if AVAILABLE == 0 { return; }
+    let mut spins: usize = 0;
+    let mut status: u8 = inb(COM1 + 5);
+    while (status & 0x20) == 0 {
+        if status == 0xff || spins >= TRANSMIT_SPIN_LIMIT {
+            AVAILABLE = 0;
+            return;
+        }
         asm!("pause", options(nomem, nostack));
+        spins += 1;
+        status = inb(COM1 + 5);
+    }
+    if status == 0xff {
+        AVAILABLE = 0;
+        return;
     }
     outb(COM1, byte);
 }
@@ -30,7 +58,8 @@ pub unsafe fn write(data: *const u8, len: usize) -> void {
 // Bounded nonblocking receive for the native control plane. A zero result
 // means no byte is pending; callers retain no user pointer while waiting.
 pub unsafe fn try_read_byte(result: *mut u8) -> u64 {
-    if result as usize == 0 || (inb(COM1 + 5) & 0x01) == 0 {
+    if AVAILABLE == 0 || result as usize == 0
+        || (inb(COM1 + 5) & 0x01) == 0 {
         return 0;
     }
     volatile_store(result, inb(COM1));

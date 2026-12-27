@@ -1,0 +1,221 @@
+module runtime::framebuffer;
+
+extern "sysv64" fn ocore_framebuffer_enter() -> u64;
+extern "sysv64" fn ocore_framebuffer_leave(flags: u64) -> void;
+
+// Font bitmap: ASCII U+0020..U+007E from Daniel Hepper's public-domain
+// font8x8_basic.h, based on Marcel Sondaar / IBM public-domain VGA fonts.
+// https://github.com/dhepper/font8x8/blob/master/font8x8_basic.h
+// Source blob 125cf165c93f0bcf954d570aa6e3c84d9b6bacf4. LSB is the left pixel.
+// Rendering doubles each source row to an 8x16 character cell.
+// init runs once on the boot CPU with an already mapped supervisor-only,
+// writable, non-executable framebuffer aperture; this module maps no memory.
+// write_byte uses an IRQ-save trylock. Contention drops the screen byte so
+// reentrant or concurrent console output cannot deadlock the kernel.
+static mut FONT: [u8; 760] = [0,0,0,0,0,0,0,0,24,60,60,24,24,0,24,0,54,54,0,0,0,0,0,0,54,54,127,54,127,54,54,0,12,62,3,30,48,31,12,0,0,99,51,24,12,102,99,0,28,54,28,110,59,51,110,0,6,6,3,0,0,0,0,0,24,12,6,6,6,12,24,0,6,12,24,24,24,12,6,0,0,102,60,255,60,102,0,0,0,12,12,63,12,12,0,0,0,0,0,0,0,12,12,6,0,0,0,63,0,0,0,0,0,0,0,0,0,12,12,0,96,48,24,12,6,3,1,0,62,99,115,123,111,103,62,0,12,14,12,12,12,12,63,0,30,51,48,28,6,51,63,0,30,51,48,28,48,51,30,0,56,60,54,51,127,48,120,0,63,3,31,48,48,51,30,0,28,6,3,31,51,51,30,0,63,51,48,24,12,12,12,0,30,51,51,30,51,51,30,0,30,51,51,62,48,24,14,0,0,12,12,0,0,12,12,0,0,12,12,0,0,12,12,6,24,12,6,3,6,12,24,0,0,0,63,0,0,63,0,0,6,12,24,48,24,12,6,0,30,51,48,24,12,0,12,0,62,99,123,123,123,3,30,0,12,30,51,51,63,51,51,0,63,102,102,62,102,102,63,0,60,102,3,3,3,102,60,0,31,54,102,102,102,54,31,0,127,70,22,30,22,70,127,0,127,70,22,30,22,6,15,0,60,102,3,3,115,102,124,0,51,51,51,63,51,51,51,0,30,12,12,12,12,12,30,0,120,48,48,48,51,51,30,0,103,102,54,30,54,102,103,0,15,6,6,6,70,102,127,0,99,119,127,127,107,99,99,0,99,103,111,123,115,99,99,0,28,54,99,99,99,54,28,0,63,102,102,62,6,6,15,0,30,51,51,51,59,30,56,0,63,102,102,62,54,102,103,0,30,51,7,14,56,51,30,0,63,45,12,12,12,12,30,0,51,51,51,51,51,51,63,0,51,51,51,51,51,30,12,0,99,99,99,107,127,119,99,0,99,99,54,28,28,54,99,0,51,51,51,30,12,12,30,0,127,99,49,24,76,102,127,0,30,6,6,6,6,6,30,0,3,6,12,24,48,96,64,0,30,24,24,24,24,24,30,0,8,28,54,99,0,0,0,0,0,0,0,0,0,0,0,255,12,12,24,0,0,0,0,0,0,0,30,48,62,51,110,0,7,6,6,62,102,102,59,0,0,0,30,51,3,51,30,0,56,48,48,62,51,51,110,0,0,0,30,51,63,3,30,0,28,54,6,15,6,6,15,0,0,0,110,51,51,62,48,31,7,6,54,110,102,102,103,0,12,0,14,12,12,12,30,0,48,0,48,48,48,51,51,30,7,6,102,54,30,54,103,0,14,12,12,12,12,12,30,0,0,0,51,127,127,107,99,0,0,0,31,51,51,51,51,0,0,0,30,51,51,51,30,0,0,0,59,102,102,62,6,15,0,0,110,51,51,62,48,120,0,0,59,110,102,6,15,0,0,0,62,3,30,48,31,0,8,12,62,12,12,44,24,0,0,0,51,51,51,51,110,0,0,0,51,51,51,30,12,0,0,0,99,107,127,127,54,0,0,0,99,54,28,54,99,0,0,0,51,51,51,62,48,31,0,0,63,25,12,38,63,0,56,12,12,7,12,12,56,0,24,24,24,0,24,24,24,0,7,12,12,56,12,12,7,0,110,59,0,0,0,0,0,0];
+
+const CELL_WIDTH: usize = 8;
+const CELL_HEIGHT: usize = 16;
+const MAX_SPAN: usize = 33554432;
+const MAX_DIMENSION: usize = 16384;
+const ADDRESS_MAX: usize = 0xffffffffffffffff;
+
+static mut READY: u8 = 0;
+static mut BASE: usize = 0;
+static mut PITCH: usize = 0;
+static mut WIDTH: usize = 0;
+static mut HEIGHT: usize = 0;
+static mut PIXEL_BYTES: usize = 0;
+static mut COLUMNS: usize = 0;
+static mut ROWS: usize = 0;
+static mut CURSOR_COLUMN: usize = 0;
+static mut CURSOR_ROW: usize = 0;
+static mut FOREGROUND: u32 = 0;
+
+pub unsafe fn is_ready() -> bool {
+    return READY != 0;
+}
+
+unsafe fn clear_pixel_rows(first: usize, count: usize) -> void {
+    let mut y: usize = first;
+    let end: usize = first + count;
+    let row_bytes: usize = WIDTH * PIXEL_BYTES;
+    while y < end {
+        let row: *mut u8 = (BASE + y * PITCH) as *mut u8;
+        let mut x: usize = 0;
+        while x < row_bytes {
+            volatile_store(row + x, 0 as u8);
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+pub unsafe fn init(address: usize, span: usize, pitch: usize, width: usize, height: usize, bpp: u32, red_position: u32, red_size: u32, green_position: u32, green_size: u32, blue_position: u32, blue_size: u32) -> u64 {
+    READY = 0;
+    if address == 0 || span == 0 || span > MAX_SPAN {
+        return 0;
+    }
+    if address > ADDRESS_MAX - span {
+        return 0;
+    }
+    if width < CELL_WIDTH || height < CELL_HEIGHT || width > MAX_DIMENSION || height > MAX_DIMENSION {
+        return 0;
+    }
+    if bpp != 24 && bpp != 32 {
+        return 0;
+    }
+    let pixel_bytes: usize = (bpp / 8) as usize;
+    if pitch < width * pixel_bytes || pitch == 0 {
+        return 0;
+    }
+    if height > span / pitch {
+        return 0;
+    }
+    // A white foreground only needs the advertised RGB masks. Validate before
+    // shifts, rejecting empty, overlapping, oversized, or out-of-pixel masks.
+    if red_size == 0 || red_size > 8 || green_size == 0 || green_size > 8 || blue_size == 0 || blue_size > 8 {
+        return 0;
+    }
+    if red_position >= bpp || green_position >= bpp || blue_position >= bpp {
+        return 0;
+    }
+    if red_size > bpp - red_position || green_size > bpp - green_position || blue_size > bpp - blue_position {
+        return 0;
+    }
+    let red_mask: u32 = ((1 as u32 << red_size) - 1) << red_position;
+    let green_mask: u32 = ((1 as u32 << green_size) - 1) << green_position;
+    let blue_mask: u32 = ((1 as u32 << blue_size) - 1) << blue_position;
+    if (red_mask & green_mask) != 0 || (red_mask & blue_mask) != 0 || (green_mask & blue_mask) != 0 {
+        return 0;
+    }
+    BASE = address;
+    PITCH = pitch;
+    WIDTH = width;
+    HEIGHT = height;
+    PIXEL_BYTES = pixel_bytes;
+    COLUMNS = width / CELL_WIDTH;
+    ROWS = height / CELL_HEIGHT;
+    CURSOR_COLUMN = 0;
+    CURSOR_ROW = 0;
+    FOREGROUND = red_mask | green_mask | blue_mask;
+    clear_pixel_rows(0, HEIGHT);
+    READY = 1;
+    return 1;
+}
+
+unsafe fn put_pixel(x: usize, y: usize, color: u32) -> void {
+    let pixel: *mut u8 = (BASE + y * PITCH + x * PIXEL_BYTES) as *mut u8;
+    volatile_store(pixel, (color & 255) as u8);
+    volatile_store(pixel + 1, ((color >> 8) & 255) as u8);
+    volatile_store(pixel + 2, ((color >> 16) & 255) as u8);
+    if PIXEL_BYTES == 4 {
+        volatile_store(pixel + 3, ((color >> 24) & 255) as u8);
+    }
+}
+
+unsafe fn draw_character(byte: u8) -> void {
+    let glyph: usize = (byte - 32) as usize * 8;
+    let origin_x: usize = CURSOR_COLUMN * CELL_WIDTH;
+    let origin_y: usize = CURSOR_ROW * CELL_HEIGHT;
+    let mut y: usize = 0;
+    while y < CELL_HEIGHT {
+        let bits: u8 = FONT[glyph + y / 2];
+        let mut x: usize = 0;
+        while x < CELL_WIDTH {
+            let mut color: u32 = 0;
+            if ((bits as u32 >> x) & 1) != 0 {
+                color = FOREGROUND;
+            }
+            put_pixel(origin_x + x, origin_y + y, color);
+            x += 1;
+        }
+        y += 1;
+    }
+}
+
+unsafe fn scroll() -> void {
+    let text_height: usize = ROWS * CELL_HEIGHT;
+    let row_bytes: usize = WIDTH * PIXEL_BYTES;
+    let copy_rows: usize = text_height - CELL_HEIGHT;
+    let mut y: usize = 0;
+    // Ascending copies are safe because the destination precedes the source.
+    // Never touch firmware scanline padding or memory outside the visible rows.
+    while y < copy_rows {
+        let destination: *mut u8 = (BASE + y * PITCH) as *mut u8;
+        let source: *const u8 = (BASE + (y + CELL_HEIGHT) * PITCH) as *const u8;
+        let mut x: usize = 0;
+        while x < row_bytes {
+            volatile_store(destination + x, volatile_load(source + x));
+            x += 1;
+        }
+        y += 1;
+    }
+    clear_pixel_rows(copy_rows, CELL_HEIGHT);
+}
+
+unsafe fn newline() -> void {
+    CURSOR_COLUMN = 0;
+    CURSOR_ROW += 1;
+    if CURSOR_ROW >= ROWS {
+        scroll();
+        CURSOR_ROW = ROWS - 1;
+    }
+}
+
+unsafe fn write_printable(byte: u8) -> void {
+    if CURSOR_COLUMN >= COLUMNS {
+        newline();
+    }
+    draw_character(byte);
+    CURSOR_COLUMN += 1;
+}
+
+unsafe fn write_byte_unlocked(byte: u8) -> void {
+    if READY == 0 {
+        return;
+    }
+    if byte == 10 {
+        newline();
+        return;
+    }
+    if byte == 13 {
+        CURSOR_COLUMN = 0;
+        return;
+    }
+    if byte == 9 {
+        let spaces: usize = 8 - (CURSOR_COLUMN % 8);
+        let mut index: usize = 0;
+        while index < spaces {
+            write_printable(32);
+            index += 1;
+        }
+        return;
+    }
+    if byte == 8 {
+        if CURSOR_COLUMN > 0 {
+            CURSOR_COLUMN -= 1;
+            draw_character(32);
+        }
+        return;
+    }
+    if byte >= 32 && byte <= 126 {
+        write_printable(byte);
+        return;
+    }
+    if byte >= 127 {
+        write_printable(63);
+    }
+}
+
+pub unsafe fn write_byte(byte: u8) -> void {
+    if READY == 0 {
+        return;
+    }
+    let flags: u64 = ocore_framebuffer_enter();
+    if flags == 0 {
+        return;
+    }
+    write_byte_unlocked(byte);
+    ocore_framebuffer_leave(flags);
+}

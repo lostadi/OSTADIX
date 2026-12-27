@@ -13,6 +13,7 @@ use kernel::boot_info::emit_normalized_summary;
 use kernel::boot_info::emit_rejection as emit_boot_info_rejection;
 use kernel::boot_info::emit_self_test_pass as emit_boot_info_self_test_pass;
 use kernel::boot_info::is_valid as boot_info_valid;
+use kernel::boot_info::initialize_framebuffer_console;
 use kernel::boot_info::normalize as normalize_boot_info;
 use kernel::boot_info::rejection_self_test as boot_info_rejection_self_test;
 use kernel::boot_info::source_commit_present as boot_source_commit_present;
@@ -107,6 +108,7 @@ extern "sysv64" fn ocore_enter_user(
 ) -> never;
 
 static START_MESSAGE: [u8; 29] = b"O-core kernel: serial online\n";
+static FRAMEBUFFER_MESSAGE: [u8; 34] = b"O-core kernel: framebuffer online\n";
 static PAGE_MESSAGE: [u8; 23] = b"page allocator: online\n";
 static CAP_MESSAGE: [u8; 19] = b"capability: online\n";
 static ADDRESS_SPACE_MESSAGE: [u8; 22] = b"address space: online\n";
@@ -233,6 +235,9 @@ pub unsafe fn kernel_main(boot_magic: u32, multiboot_info: usize) -> never {
     // every true Multiboot2 path must pass the stricter firmware admission.
     ocore_boot_info_close_window();
     if multiboot_admitted {
+        if initialize_framebuffer_console() != 0 {
+            write((&FRAMEBUFFER_MESSAGE[0]), 34);
+        }
         emit_normalized_summary();
     }
     if (probe_mode == 33 && !multiboot_admitted)
