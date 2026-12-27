@@ -603,6 +603,7 @@ HUMAN_LLM_INTERFACE_RELEASE_PATHS = frozenset(
         "tests/fixtures/watcher-snapshot-v1.json",
         ".github/workflows/native-runtime-release.yml",
         "scripts/setup_ostadix_mcp_http.sh",
+        "scripts/install_ostadix_mcp_service.sh",
         "scripts/mcp_http_runtime_aliases.py",
         "scripts/smoke_ostadix_mcp_http.py",
         "scripts/smoke_ostadix_mcp_oauth.py",
@@ -619,6 +620,11 @@ HUMAN_LLM_INTERFACE_RELEASE_PATHS = frozenset(
         "deployment/mcp/ostadix-mcp-http-update.timer",
         "deployment/mcp/com.ostadix.mcp-http.plist",
         "deployment/mcp/com.ostadix.mcp-http-update.plist",
+        "deployment/mcp/ostadix-mcp-http-launch.sh",
+        "deployment/mcp/ostadix-mcp-http.openrc",
+        "deployment/mcp/ostadix-mcp-http-update.openrc",
+        "deployment/mcp/ostadix-mcp-http.runit",
+        "deployment/mcp/ostadix-mcp-http-update.runit",
     }
 )
 ALLOWED_EXACT_PATHS = frozenset(

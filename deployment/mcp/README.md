@@ -470,7 +470,9 @@ python3 "$MCP_BASE/state/current/scripts/update_ostadix_mcp_http.py" \
 A plain `update` changes the selected release; an already-running process
 continues using its old release until restarted. With a registered service,
 pass `--restart systemd-user --service-name ostadix-mcp-http` or
-`--restart launchd --service-name com.ostadix.mcp-http`. To roll back, invoke
+`--restart launchd --service-name com.ostadix.mcp-http`; OpenRC user services
+and runit (Termux included) use `--restart openrc-user` and `--restart runit`
+with `--service-name ostadix-mcp-http`. To roll back, invoke
 `rollback` with the same restart options. Keep sufficient disk space for
 source trees, compiled artifacts and the previous working release.
 
@@ -594,6 +596,83 @@ off. A second run refuses to start while one is active. Stopping
 `ostadix-rebuild.service` is safe: the next run continues from the same
 checkouts.
 
+### Let the full install register the service
+
+`./install full` (the same as `./setup.sh --full`) ends with an optional step
+that does the work of the sections below for you: it creates the token if
+there is none, prepares the controller checkout and the first release, then
+registers the server and its daily updater with the per-user service manager
+it finds. The step never needs root and never stops the install. On a machine
+that cannot host the service it prints one `[skip] MCP service: ...` line that
+says why, and the install carries on.
+
+```bash
+./install full                                    # the service step runs last
+./install full --dry-run                          # print what it would do, change nothing
+./install full --no-mcp-service                   # leave the step out
+OSTADIX_MCP_HOST=mcp.example.com ./install full   # also set the public host name
+bash scripts/install_ostadix_mcp_service.sh --help
+```
+
+The step can also run alone, at any time, with
+`bash scripts/install_ostadix_mcp_service.sh`. It picks the service manager in
+this order:
+
+| Host | Used when | What is installed |
+| --- | --- | --- |
+| macOS | the account has a launchd GUI session | the two launchd agents described below |
+| Termux | `termux-services` is installed | two service directories linked into `$PREFIX/var/service` |
+| Linux with systemd | `systemctl --user` answers for this account | the three user units described below, plus a `10-install.conf` drop-in for each service |
+| Linux with OpenRC | user services are available (OpenRC 0.62 or newer, `XDG_RUNTIME_DIR` set) | two scripts in `~/.config/rc/init.d`, added to the user `default` runlevel |
+| Linux with runit | `sv` is installed and `$SVDIR`, `~/service` or `~/.config/service` is a writable service directory | two service directories under `$MCP_BASE/sv`, linked into that directory |
+
+`--init systemd-user|launchd|openrc-user|runit|termux` (or `OSTADIX_MCP_INIT`)
+picks one yourself, and `--init none` turns the step off. Anything else, such
+as a root shell, a system without a per-user service manager, no Python 3.10
+or newer, or a first release that cannot be built because Git or Cargo is
+absent, is a skip with a note. The OpenRC, runit and Termux paths have been
+exercised with stand-in service managers only; they have not yet been
+qualified on those systems.
+
+What the step leaves alone and what it assumes:
+
+- **An existing install is never changed.** If a unit, a drop-in folder, a
+  plist or a service directory for the connector is already there, the step
+  reports it and exits. Your overrides, port and host name stay as they are.
+  To let the step install again, remove those files yourself first.
+- **Local by default.** Without `--host NAME` (or `OSTADIX_MCP_HOST`) the
+  service listens on `127.0.0.1:8787` with the bearer token and no public host
+  name. With it, the step adds the `--allowed-host` and OAuth arguments for
+  that name; the HTTPS front end is still yours to set up, as described above.
+  `--bind ADDR:PORT` (or `OSTADIX_MCP_BIND`) changes the listen address.
+- **The updater follows this checkout's origin**, or
+  `https://github.com/lostadi/OSTADIX.git` when the origin is a local path or
+  carries credentials. `OSTADIX_MCP_REPO` and `OSTADIX_MCP_BRANCH` override it
+  for the first release; after that the updater's own state decides.
+- **The first release is a build of its own** under
+  `~/.local/share/ostadix-mcp` (`OSTADIX_MCP_BASE`), separate from the checkout
+  you ran the install in, so a first run includes a second build and takes
+  correspondingly longer.
+- **A `--prefix` install skips the step**, because the service lives in your
+  account rather than in the prefix. Run the script yourself if you want both.
+
+systemd values for this machine (the interpreter, `PATH`, listen address and
+host name) go into `10-install.conf` drop-ins beside the stock units, so the
+unit files stay identical to the templates and a later drop-in of your own,
+such as `20-local.conf`, wins.
+
+OpenRC, runit and Termux have no timer, so the daily updater is a second small
+service that sleeps between checks. Both services run
+`$MCP_BASE/bin/ostadix-mcp-http-launch`, which reads `$MCP_BASE/service.env`;
+edit that file and restart the service to change the listen address, host name
+or update interval. Logs are `server.log` and `update.log` under `$MCP_BASE`.
+
+```bash
+rc-service --user ostadix-mcp-http status        # OpenRC
+sv status ~/service/ostadix-mcp-http             # runit
+sv status "$PREFIX/var/service/ostadix-mcp-http" # Termux
+```
+
 ### Linux: systemd user service and daily updates
 
 Create the token and initial release first. Copy the three unit templates,
@@ -688,6 +767,21 @@ On macOS:
 ```bash
 launchctl bootout "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.ostadix.mcp-http-update.plist"
 ```
+
+With OpenRC user services, runit or Termux the updater is a service of its
+own, so stop that one and leave the server running:
+
+```bash
+rc-service --user ostadix-mcp-http-update stop                 # OpenRC
+rc-update --user del ostadix-mcp-http-update default
+sv down ~/service/ostadix-mcp-http-update                      # runit
+rm ~/service/ostadix-mcp-http-update
+sv down "$PREFIX/var/service/ostadix-mcp-http-update"          # Termux
+rm "$PREFIX/var/service/ostadix-mcp-http-update"
+```
+
+`rm` removes only the link; the service directory stays under `$MCP_BASE/sv`,
+and linking it back turns the updater on again.
 
 Leave the server service loaded if you want to keep using its current
 release. Manual update, status and rollback commands remain available.

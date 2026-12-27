@@ -35,6 +35,7 @@ LOCAL_BIN_LABEL="~/.local/bin"
 INSTALL_PREFIX=""
 USER_INSTALL=false
 INSTALL_MCP=true
+INSTALL_MCP_SERVICE=true
 INSTALL_EDITOR_SUPPORT=true
 INSTALL_APPS=true
 INSTALL_JNI=true
@@ -119,6 +120,7 @@ Options:
   --no-local-bins             Do not install native commands in ~/.local/bin
   --no-wrappers               Compatibility alias for --no-local-bins
   --no-mcp                    Do not build the ostadix-mcp server
+  --no-mcp-service            With --full: do not set up the MCP HTTP service and its daily updater
   --no-editor-support         Skip syntax support for installed editors (alias: --no-syntax)
   --no-apps                   Skip standalone mobile/browser/Android app and Java tool builds
   --no-jni                    Skip the independent JNI runtime library
@@ -190,6 +192,7 @@ while [[ $# -gt 0 ]]; do
     --user) USER_INSTALL=true; shift ;;
     --no-local-bins|--no-wrappers) INSTALL_LOCAL_BINS=false; shift ;;
     --no-mcp) INSTALL_MCP=false; shift ;;
+    --no-mcp-service) INSTALL_MCP_SERVICE=false; shift ;;
     --no-editor-support|--no-syntax) INSTALL_EDITOR_SUPPORT=false; shift ;;
     --no-apps) INSTALL_APPS=false; shift ;;
     --no-jni) INSTALL_JNI=false; shift ;;
@@ -438,7 +441,7 @@ if [[ "$PLATFORM" == "windows" ]]; then
   echo "  [skip] workspace ostadix command: Unix-only source; use WSL for this component"
 fi
 
-echo "Options: minimal=$MINIMAL runtime_only=$RUNTIME_ONLY full=$FULL yes=$YES verify=$VERIFY nix=$WITH_NIX ocore=$WITH_OCORE ocore_media=$WITH_OCORE_MEDIA hosted_runtimes=$WITH_HOSTED_RUNTIMES linux_kernel_tools=$WITH_LINUX_KERNEL_TOOLS guest_tools=$WITH_GUEST_TOOLS ubuntu_vm=$WITH_UBUNTU_VM verify_ocore=$VERIFY_OCORE check=$CHECK_ONLY deps_only=$DEPS_ONLY env=$WRITE_ENV persist_env=$PERSIST_ENV local_bins=$INSTALL_LOCAL_BINS mcp=$INSTALL_MCP editor_support=$INSTALL_EDITOR_SUPPORT notebook=$INSTALL_NOTEBOOK apps=$INSTALL_APPS jni=$INSTALL_JNI dry_run=$DRY_RUN${INSTALL_PREFIX:+ prefix=$INSTALL_PREFIX}"
+echo "Options: minimal=$MINIMAL runtime_only=$RUNTIME_ONLY full=$FULL yes=$YES verify=$VERIFY nix=$WITH_NIX ocore=$WITH_OCORE ocore_media=$WITH_OCORE_MEDIA hosted_runtimes=$WITH_HOSTED_RUNTIMES linux_kernel_tools=$WITH_LINUX_KERNEL_TOOLS guest_tools=$WITH_GUEST_TOOLS ubuntu_vm=$WITH_UBUNTU_VM verify_ocore=$VERIFY_OCORE check=$CHECK_ONLY deps_only=$DEPS_ONLY env=$WRITE_ENV persist_env=$PERSIST_ENV local_bins=$INSTALL_LOCAL_BINS mcp=$INSTALL_MCP mcp_service=$INSTALL_MCP_SERVICE editor_support=$INSTALL_EDITOR_SUPPORT notebook=$INSTALL_NOTEBOOK apps=$INSTALL_APPS jni=$INSTALL_JNI dry_run=$DRY_RUN${INSTALL_PREFIX:+ prefix=$INSTALL_PREFIX}"
 
 if $WITH_NIX && [[ "$PLATFORM" != "macos" && "$PLATFORM" != "linux" ]]; then
   if $FULL && ! $NIX_EXPLICIT; then
@@ -1255,6 +1258,25 @@ build_mcp_server() {
     echo "  Gemini MCP registration skipped (python3 or server binary unavailable)"
   fi
   echo "MCP build done → $mcp_dir/target/release/$mcp_native_name"
+}
+
+install_mcp_service() {
+  if ! $FULL || ! $INSTALL_MCP || ! $INSTALL_MCP_SERVICE; then return; fi
+  local installer="$PROJECT_ROOT/scripts/install_ostadix_mcp_service.sh"
+  echo ">>> Setting up the MCP HTTP service and its daily updater (optional, --full)..."
+  if [[ -n "${INSTALL_PREFIX:-}" ]]; then
+    echo "  [skip] MCP service: not set up for a --prefix install; run $installer yourself if you want it"
+    return
+  fi
+  if [[ ! -f "$installer" ]]; then
+    echo "  [skip] MCP service: $installer is missing"
+    return
+  fi
+  local -a service_args=(--platform "$PLATFORM")
+  if $DRY_RUN; then service_args+=(--dry-run); fi
+  if ! "${BASH:-bash}" "$installer" "${service_args[@]}"; then
+    echo "  Warning: MCP service setup did not finish; the rest of the install is unaffected" >&2
+  fi
 }
 
 install_editor_support() {
@@ -2090,6 +2112,7 @@ if ! $DEPS_ONLY; then
   setup_host_components
   verify_runnable
   verify_ocore
+  install_mcp_service
 fi
 
 if $DEPS_ONLY; then setup_host_components; fi

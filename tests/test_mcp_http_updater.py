@@ -816,5 +816,38 @@ class HealthTests(unittest.TestCase):
                 updater.health_timeout(timeout)
 
 
+class RestartCommandTests(unittest.TestCase):
+    def test_each_restart_mode_runs_its_own_service_manager(self) -> None:
+        cases = (
+            ("systemd-user", None, ["systemctl", "--user", "restart", "ostadix-mcp-http.service"]),
+            ("systemd", None, ["systemctl", "restart", "ostadix-mcp-http.service"]),
+            ("launchd", None, ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/com.ostadix.mcp-http"]),
+            ("openrc-user", None, ["rc-service", "--user", "ostadix-mcp-http", "restart"]),
+            ("openrc-user", "connector", ["rc-service", "--user", "connector", "restart"]),
+            ("runit", None, ["sv", "-w", "30", "restart", "ostadix-mcp-http"]),
+            ("runit", "connector", ["sv", "-w", "30", "restart", "connector"]),
+        )
+        for mode, name, expected in cases:
+            with self.subTest(mode=mode, name=name), patch.object(updater, "command") as command:
+                updater.restart_service(mode, name)
+                command.assert_called_once_with(expected)
+        with patch.object(updater, "command") as command:
+            updater.restart_service("none", None)
+            # A service name is a name, never a path, for every manager.
+            for mode in ("systemd-user", "launchd", "openrc-user", "runit"):
+                with self.subTest(mode=mode), self.assertRaisesRegex(updater.UpdateError, "invalid service name"):
+                    updater.restart_service(mode, "../elsewhere")
+            command.assert_not_called()
+
+    def test_update_and_rollback_accept_openrc_and_runit_restarts(self) -> None:
+        for action in ("update", "rollback"):
+            for mode in ("openrc-user", "runit"):
+                with self.subTest(action=action, mode=mode):
+                    args = updater.parse_args(["--state-dir", "state", action, "--restart", mode,
+                                               "--service-name", "ostadix-mcp-http"])
+                    self.assertEqual((args.action, args.restart, args.service_name),
+                                     (action, mode, "ostadix-mcp-http"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import shlex
 import shutil
 import subprocess
@@ -323,6 +324,75 @@ class SetupScriptTests(unittest.TestCase):
                 self.assertFalse((home / ".vim").exists())
                 self.assertFalse((home / ".config").exists())
                 self.assertFalse((home / "data").exists())
+
+    def test_full_profile_plans_the_optional_mcp_service_step(self) -> None:
+        heading = ">>> Setting up the MCP HTTP service and its daily updater"
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            result = self.run_setup("--full", "--dry-run", "--no-env", home=home)
+            self.assertEqual(result.returncode, 0, self.combined_output(result))
+            self.assertIn("mcp_service=true", result.stdout)
+            self.assertIn(heading, result.stdout)
+            self.assertLess(result.stdout.index(heading), result.stdout.index("=== Dry run complete."))
+            # Planning the step registers nothing and writes nothing.
+            for created in (".config/systemd", ".config/rc", ".config/ostadix-mcp", ".config/service",
+                            ".local/share/ostadix-mcp", "Library", "service"):
+                self.assertFalse((home / created).exists(), created)
+            for arguments, option in (
+                (("--full", "--no-mcp-service"), "mcp_service=false"),
+                (("--full", "--no-mcp"), "mcp=false"),
+                (("--full", "--deps-only"), "deps_only=true"),
+                ((), "full=false"),
+                (("--runtime-only",), "full=false"),
+                (("--minimal",), "full=false"),
+            ):
+                with self.subTest(arguments=arguments):
+                    result = self.run_setup(*arguments, "--dry-run", "--no-env", home=home)
+                    self.assertEqual(result.returncode, 0, self.combined_output(result))
+                    self.assertIn(option, result.stdout)
+                    self.assertNotIn(heading, result.stdout)
+            usage = self.run_setup("--help", home=home)
+            self.assertEqual(usage.returncode, 0, self.combined_output(usage))
+            self.assertIn("--no-mcp-service", usage.stdout)
+
+    def test_mcp_service_step_is_a_skip_note_for_a_prefix_install(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            prefix = home / "prefix"
+            prefix.mkdir()
+            result = self.run_setup("--full", "--dry-run", "--no-env", "--prefix", str(prefix), home=home)
+            self.assertEqual(result.returncode, 0, self.combined_output(result))
+            self.assertIn("  [skip] MCP service: not set up for a --prefix install", result.stdout)
+            self.assertNotIn("MCP service: setting up", result.stdout)
+
+    def test_mcp_service_step_cannot_fail_the_install(self) -> None:
+        # The step is optional: whatever the service installer reports, setup
+        # prints a warning and still finishes.
+        source = SETUP.read_text()
+        start = source.index("install_mcp_service() {\n")
+        body = source[start:source.index("\n}\n", start)]
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            script = home / "step.sh"
+            script.write_text(
+                "set -euo pipefail\n"
+                "FULL=true INSTALL_MCP=true INSTALL_MCP_SERVICE=true DRY_RUN=false INSTALL_PREFIX=''\n"
+                f"PLATFORM=linux PROJECT_ROOT={shlex.quote(str(home))}\n"
+                f"{body}\n}}\n"
+                "install_mcp_service\n"
+                "echo reached-the-end\n"
+            )
+            (home / "scripts").mkdir()
+            installer = home / "scripts/install_ostadix_mcp_service.sh"
+            for status, warned in ((0, False), (1, True), (7, True)):
+                with self.subTest(status=status):
+                    installer.write_text(f'printf "%s\\n" "arguments: $*"\nexit {status}\n')
+                    result = subprocess.run([str(BASH), str(script)], cwd=home, text=True, capture_output=True,
+                                            env={"HOME": str(home), "PATH": SYSTEM_PATH}, timeout=30, check=False)
+                    self.assertEqual(result.returncode, 0, self.combined_output(result))
+                    self.assertIn("arguments: --platform linux\n", result.stdout)
+                    self.assertTrue(result.stdout.endswith("reached-the-end\n"), result.stdout)
+                    self.assertEqual("MCP service setup did not finish" in result.stderr, warned)
 
     def run_setup(
         self,
@@ -1895,6 +1965,438 @@ exec python3 -c "$3"
     def test_command_exit_status_is_preserved(self) -> None:
         result = self.run_helper("/bin/bash", "-c", "exit 17")
         self.assertEqual(result.returncode, 17, result.stdout + result.stderr)
+
+
+MCP_SERVICE_INSTALLER = PROJECT_ROOT / "scripts" / "install_ostadix_mcp_service.sh"
+MCP_TEMPLATES = PROJECT_ROOT / "deployment" / "mcp"
+
+
+class McpServiceInstallerTests(unittest.TestCase):
+    """scripts/install_ostadix_mcp_service.sh against stand-in service managers.
+
+    HOME is a temporary directory and every service manager is a recording
+    stand-in placed first on PATH, so no test registers, starts or stops
+    anything on the machine that runs it.
+    """
+
+    maxDiff = None
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory(prefix="mcp-service-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.home = self.root / "home"
+        self.tools = self.root / "tools"
+        self.calls = self.root / "calls.log"
+        self.home.mkdir()
+        self.tools.mkdir()
+        self.calls.write_text("")
+        self.base = self.home / ".local/share/ostadix-mcp"
+        self.token = self.home / ".config/ostadix-mcp/token"
+        # A release that is already selected keeps Git, Cargo and the network
+        # out of these tests; only the service registration is under test.
+        (self.base / "state/current").mkdir(parents=True)
+        self.python = self.tool(
+            "python3",
+            'case "$*" in\n'
+            '  --version) echo "Python ${FAKE_PYTHON_VERSION:-3.12.0}"; exit 0 ;;\n'
+            '  *" update --help")\n'
+            '    echo "--restart {none,systemd-user,systemd,launchd${FAKE_NEW_RESTART_MODES:+,openrc-user,runit}}"\n'
+            "    exit 0 ;;\n"
+            "esac\n"
+            'printf \'%s\\n\' "python3 $*" >> "$MCP_TEST_CALLS"\n',
+            record=False,
+        )
+        self.tool("id", 'case "${1:-}" in -u) echo "${FAKE_UID:-1000}" ;; -un) echo tester ;; *) echo "uid=1000(tester)" ;; esac\n',
+                  record=False)
+        self.tool("curl", "echo 'ostadix-mcp ok'\n", record=False)
+
+    def tool(self, name: str, body: str = "", *, record: bool = True) -> Path:
+        path = self.tools / name
+        log = f'printf \'%s\\n\' "{name} $*" >> "$MCP_TEST_CALLS"\n' if record else ""
+        path.write_text("#!/bin/bash\n" + log + body)
+        path.chmod(0o755)
+        return path
+
+    def systemd_tools(self) -> None:
+        self.tool(
+            "systemctl",
+            'case "$*" in\n'
+            '  "--user show-environment") exit "${FAKE_USER_MANAGER_STATUS:-0}" ;;\n'
+            '  "--user cat "*) exit "${FAKE_UNIT_KNOWN_STATUS:-1}" ;;\n'
+            "esac\n",
+        )
+        self.tool("loginctl", "echo Linger=no\n")
+
+    def environment(self, extra_env: dict[str, str] | None = None) -> dict[str, str]:
+        env = {
+            "HOME": str(self.home),
+            "PATH": f"{self.tools}:{SYSTEM_PATH}",
+            "LANG": "C",
+            "LC_ALL": "C",
+            "TMPDIR": str(self.root),
+            "MCP_TEST_CALLS": str(self.calls),
+            "OSTADIX_MCP_PYTHON": str(self.python),
+        }
+        if extra_env:
+            env.update(extra_env)
+        return env
+
+    def run_installer(self, *arguments: str,
+                      extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [str(BASH), str(MCP_SERVICE_INSTALLER), *arguments],
+            cwd=self.root, env=self.environment(extra_env), text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60, check=False,
+        )
+
+    def recorded(self) -> list[str]:
+        return self.calls.read_text().splitlines()
+
+    def tree(self) -> dict[str, object]:
+        """Everything under HOME: file contents, link targets and directories."""
+        found: dict[str, object] = {}
+        for path in sorted(self.home.rglob("*")):
+            name = str(path.relative_to(self.home))
+            if path.is_symlink():
+                found[name] = ("link", os.readlink(path))
+            elif path.is_dir():
+                found[name] = "directory"
+            else:
+                found[name] = (path.stat().st_mode & 0o777, path.read_bytes())
+        return found
+
+    @staticmethod
+    def output(result: subprocess.CompletedProcess[str]) -> str:
+        return result.stdout + result.stderr
+
+    def test_systemd_user_install_keeps_stock_units_and_writes_this_machines_drop_ins(self) -> None:
+        self.systemd_tools()
+        result = self.run_installer("--init", "systemd-user")
+        self.assertEqual(result.returncode, 0, self.output(result))
+        units = self.home / ".config/systemd/user"
+        for name in ("ostadix-mcp-http.service", "ostadix-mcp-http-update.service",
+                     "ostadix-mcp-http-update.timer"):
+            self.assertEqual((units / name).read_bytes(), (MCP_TEMPLATES / name).read_bytes(), name)
+        drop_in = (units / "ostadix-mcp-http.service.d/10-install.conf").read_text()
+        self.assertIn(
+            "\nExecStart=\n"
+            f"ExecStart={self.python} {self.base}/controller/scripts/update_ostadix_mcp_http.py "
+            f"--state-dir {self.base}/state run -- --transport http --bind 127.0.0.1:8787 "
+            f"--token-file {self.token}\n",
+            drop_in,
+        )
+        # Local only until a host name is given: the template's placeholder
+        # host must not reach the command line.
+        self.assertNotIn("mcp.example.com", drop_in)
+        self.assertNotIn("--allowed-host", drop_in)
+        update_drop_in = (units / "ostadix-mcp-http-update.service.d/10-install.conf").read_text()
+        self.assertIn(
+            "\nExecStart=\n"
+            f"ExecStart={self.python} {self.base}/state/current/scripts/update_ostadix_mcp_http.py "
+            f"--state-dir {self.base}/state update --restart systemd-user "
+            "--service-name ostadix-mcp-http --health-url http://127.0.0.1:8787/healthz\n",
+            update_drop_in,
+        )
+        self.assertEqual(self.token.stat().st_mode & 0o777, 0o600)
+        secret = self.token.read_text().strip()
+        self.assertGreaterEqual(len(secret), 43)
+        self.assertNotIn(secret, self.output(result))
+        self.assertEqual(self.recorded(), [
+            "systemctl --user show-environment",
+            "systemctl --user cat ostadix-mcp-http.service",
+            "systemctl --user daemon-reload",
+            "systemctl --user enable --now ostadix-mcp-http.service",
+            "systemctl --user enable --now ostadix-mcp-http-update.timer",
+            "loginctl show-user tester --property=Linger",
+        ])
+        self.assertIn("MCP service: installed", result.stdout)
+        self.assertIn("sudo loginctl enable-linger tester", result.stdout)
+
+    def test_host_bind_and_no_updater_options_shape_the_systemd_install(self) -> None:
+        self.systemd_tools()
+        result = self.run_installer("--init", "systemd-user", "--host", "mcp.example.org",
+                                    "--bind", "127.0.0.1:9000", "--no-updater")
+        self.assertEqual(result.returncode, 0, self.output(result))
+        units = self.home / ".config/systemd/user"
+        drop_in = (units / "ostadix-mcp-http.service.d/10-install.conf").read_text()
+        self.assertIn(
+            f"--bind 127.0.0.1:9000 --token-file {self.token} --allowed-host mcp.example.org "
+            f"--oauth-public-url https://mcp.example.org/mcp --oauth-state-dir {self.base}/oauth\n",
+            drop_in,
+        )
+        self.assertEqual(sorted(path.name for path in units.iterdir()),
+                         ["ostadix-mcp-http.service", "ostadix-mcp-http.service.d"])
+        self.assertNotIn("systemctl --user enable --now ostadix-mcp-http-update.timer", self.recorded())
+        self.assertIn("connector: https://mcp.example.org/mcp", result.stdout)
+
+    def test_dry_run_prints_the_plan_and_changes_nothing(self) -> None:
+        self.systemd_tools()
+        before = self.tree()
+        result = self.run_installer("--init", "systemd-user", "--dry-run")
+        self.assertEqual(result.returncode, 0, self.output(result))
+        self.assertEqual(self.tree(), before)
+        self.assertEqual([call for call in self.recorded() if call.startswith("systemctl")],
+                         ["systemctl --user show-environment", "systemctl --user cat ostadix-mcp-http.service"])
+        for line in (
+            f"[DRY] write {self.token} (mode 600, a new random bearer token)",
+            f"[DRY] write {self.home}/.config/systemd/user/ostadix-mcp-http.service (mode 644)",
+            "[DRY] systemctl --user daemon-reload",
+            "[DRY] systemctl --user enable --now ostadix-mcp-http.service",
+            "[DRY] systemctl --user enable --now ostadix-mcp-http-update.timer",
+            "  MCP service: dry run, nothing was changed",
+        ):
+            self.assertIn(line + "\n", result.stdout)
+
+    def test_existing_install_and_its_overrides_are_left_exactly_as_they_are(self) -> None:
+        self.systemd_tools()
+        override = self.home / ".config/systemd/user/ostadix-mcp-http.service.d/20-oauth.conf"
+        override.parent.mkdir(parents=True)
+        override.write_text("[Service]\nExecStart=\nExecStart=/opt/custom/server --bind 127.0.0.1:8790\n")
+        before = self.tree()
+        for arguments in ((), ("--dry-run",), ("--host", "mcp.example.org", "--bind", "127.0.0.1:9000")):
+            with self.subTest(arguments=arguments):
+                result = self.run_installer("--init", "systemd-user", *arguments)
+                self.assertEqual(result.returncode, 0, self.output(result))
+                self.assertIn(f"MCP service: already installed ({override.parent}). Left as it is.\n",
+                              result.stdout)
+                self.assertEqual(self.tree(), before)
+        # Only the read-only reachability question was ever asked.
+        self.assertEqual(set(self.recorded()), {"systemctl --user show-environment"})
+
+    def test_a_unit_systemd_already_knows_counts_as_an_existing_install(self) -> None:
+        self.systemd_tools()
+        before = self.tree()
+        result = self.run_installer("--init", "systemd-user", extra_env={"FAKE_UNIT_KNOWN_STATUS": "0"})
+        self.assertEqual(result.returncode, 0, self.output(result))
+        self.assertIn("MCP service: already installed (the ostadix-mcp-http.service unit that "
+                      "systemctl --user already knows). Left as it is.\n", result.stdout)
+        self.assertEqual(self.tree(), before)
+        self.assertEqual(self.recorded(), ["systemctl --user show-environment",
+                                           "systemctl --user cat ostadix-mcp-http.service"])
+
+    def test_machines_that_cannot_host_the_service_get_one_note_and_status_zero(self) -> None:
+        self.systemd_tools()
+        for name in ("rc-service", "rc-update", "rc-status"):
+            self.tool(name)
+        termux_prefix = self.root / "data/data/com.termux/files/usr"
+        termux_prefix.mkdir(parents=True)
+        cases = (
+            ("root", (), {"FAKE_UID": "0"}, "running as root"),
+            ("turned off", ("--init", "none"), {}, "turned off (--init none)"),
+            ("other platform", ("--platform", "windows"), {}, "Linux, macOS and Termux only (this is windows)"),
+            ("no user manager", ("--init", "systemd-user"), {"FAKE_USER_MANAGER_STATUS": "1"},
+             "cannot reach your user service manager"),
+            ("openrc without a session", ("--init", "openrc-user"), {}, "OpenRC user services need XDG_RUNTIME_DIR"),
+            ("runit without a service directory", ("--init", "runit"), {}, ""),
+            ("not termux", ("--init", "termux"), {}, "this is not a Termux environment"),
+            ("termux without termux-services", (), {"PREFIX": str(termux_prefix)},
+             "termux-services is not installed"),
+            ("old python", ("--init", "systemd-user"), {"FAKE_PYTHON_VERSION": "3.9.6"},
+             "needs Python 3.10 or newer"),
+        )
+        before = self.tree()
+        changing = ("daemon-reload", "enable", "start", "add", "bootstrap")
+        for name, arguments, extra_env, note in cases:
+            with self.subTest(case=name):
+                self.calls.write_text("")
+                result = self.run_installer(*arguments, extra_env=extra_env)
+                self.assertEqual(result.returncode, 0, self.output(result))
+                notes = [line for line in result.stdout.splitlines() if line.startswith("  [skip] MCP service: ")]
+                self.assertEqual(len(notes), 1, result.stdout)
+                self.assertIn(note, notes[0])
+                self.assertEqual(self.tree(), before)
+                self.assertFalse([call for call in self.recorded() if set(call.split()) & set(changing)],
+                                 self.recorded())
+
+    def test_bad_arguments_stop_with_status_two_before_anything_is_written(self) -> None:
+        self.systemd_tools()
+        before = self.tree()
+        for arguments in (("--bind", "nonsense"), ("--host", "bad host"), ("--host", "https://mcp.example.org"),
+                          ("--init", "sysvinit"), ("--init",), ("--unknown",)):
+            with self.subTest(arguments=arguments):
+                result = self.run_installer("--init", "systemd-user", *arguments)
+                self.assertEqual(result.returncode, 2, self.output(result))
+                self.assertIn("Error: ", result.stderr)
+                self.assertEqual(self.tree(), before)
+        self.assertFalse([call for call in self.recorded() if "enable" in call])
+        usage = self.run_installer("--help")
+        self.assertEqual((usage.returncode, usage.stderr), (0, ""))
+        for text in ("--dry-run", "--init KIND", "--host NAME", "--bind ADDR:PORT", "--no-updater"):
+            self.assertIn(text, usage.stdout)
+
+    def test_a_first_release_that_cannot_be_fetched_stops_before_anything_is_registered(self) -> None:
+        self.systemd_tools()
+        (self.base / "state/current").rmdir()
+        repository = "https://git.invalid/ostadix.git"
+        updater = (f"python3 {self.base}/controller/scripts/update_ostadix_mcp_http.py "
+                   f"--state-dir {self.base}/state update --repo {repository} --branch master")
+        self.tool("cargo")
+        self.tool("git", "exit 1\n")
+        result = self.run_installer("--init", "systemd-user", extra_env={"OSTADIX_MCP_REPO": repository})
+        self.assertEqual(result.returncode, 0, self.output(result))
+        self.assertIn(f"  [skip] MCP service: could not clone {repository}", result.stdout)
+        self.assertEqual([call for call in self.recorded() if not call.startswith("systemctl --user show")],
+                         ["systemctl --user cat ostadix-mcp-http.service",
+                          f"git clone {repository} {self.base}/controller"])
+        self.assertFalse(self.token.exists())
+        self.assertFalse((self.home / ".config").exists())
+        # Once the clone works, the updater builds the first release from the
+        # chosen repository before the service is registered.
+        self.calls.write_text("")
+        self.tool("git")
+        result = self.run_installer("--init", "systemd-user", extra_env={"OSTADIX_MCP_REPO": repository})
+        self.assertEqual(result.returncode, 0, self.output(result))
+        calls = self.recorded()
+        self.assertIn(updater, calls)
+        self.assertLess(calls.index(updater), calls.index("systemctl --user daemon-reload"))
+        self.assertIn("MCP service: installed", result.stdout)
+
+    def test_runit_install_links_two_supervised_services(self) -> None:
+        self.tool("sv")
+        service_directory = self.home / "service"
+        service_directory.mkdir()
+        result = self.run_installer("--init", "runit")
+        self.assertEqual(result.returncode, 0, self.output(result))
+        for name, action in (("ostadix-mcp-http", "serve"), ("ostadix-mcp-http-update", "update-loop")):
+            link = service_directory / name
+            self.assertTrue(link.is_symlink(), name)
+            self.assertEqual(Path(os.readlink(link)), self.base / "sv" / name)
+            run = self.base / "sv" / name / "run"
+            self.assertTrue(os.access(run, os.X_OK), name)
+            text = run.read_text()
+            self.assertTrue(text.startswith("#!/"), text)
+            self.assertIn(f'\nexec "{self.base}/bin/ostadix-mcp-http-launch" "{self.base}" {action}\n', text)
+            self.assertNotIn("__BASE__", text)
+        launcher = self.base / "bin/ostadix-mcp-http-launch"
+        self.assertTrue(os.access(launcher, os.X_OK))
+        self.assertEqual(launcher.read_text().split("\n", 1)[1],
+                         (MCP_TEMPLATES / "ostadix-mcp-http-launch.sh").read_text().split("\n", 1)[1])
+        settings = self.base / "service.env"
+        self.assertEqual(settings.stat().st_mode & 0o777, 0o600)
+        text = settings.read_text()
+        for line in ("OSTADIX_MCP_RESTART='runit'", f"OSTADIX_MCP_SVDIR='{service_directory}'",
+                     "OSTADIX_MCP_BIND='127.0.0.1:8787'", "OSTADIX_MCP_HOST=''",
+                     f"OSTADIX_MCP_PYTHON='{self.python}'", f"OSTADIX_MCP_TOKEN_FILE='{self.token}'"):
+            self.assertIn(line + "\n", text)
+        self.assertTrue((self.base / "update.stamp").read_text().strip().isdigit())
+        # The supervisor picks the new links up by itself; nothing is started here.
+        self.assertEqual(self.recorded(), [])
+        after = self.tree()
+        again = self.run_installer("--init", "runit", "--bind", "127.0.0.1:9000")
+        self.assertEqual(again.returncode, 0, self.output(again))
+        self.assertIn(f"MCP service: already installed ({service_directory}/ostadix-mcp-http). Left as it is.\n",
+                      again.stdout)
+        self.assertEqual(self.tree(), after)
+
+    def test_launcher_serves_and_passes_a_restart_mode_only_to_a_release_that_knows_it(self) -> None:
+        self.tool("sv")
+        (self.home / "service").mkdir()
+        result = self.run_installer("--init", "runit")
+        self.assertEqual(result.returncode, 0, self.output(result))
+        launcher = self.base / "bin/ostadix-mcp-http-launch"
+        updater = f"python3 {self.base}/state/current/scripts/update_ostadix_mcp_http.py --state-dir {self.base}/state update"
+        for known, expected in (
+            ({}, f"{updater} --restart none --health-url http://127.0.0.1:8787/healthz"),
+            ({"FAKE_NEW_RESTART_MODES": "1"},
+             f"{updater} --restart runit --service-name ostadix-mcp-http --health-url http://127.0.0.1:8787/healthz"),
+        ):
+            with self.subTest(release_knows_runit=bool(known)):
+                self.calls.write_text("")
+                update = subprocess.run([str(launcher), str(self.base), "update-once"], cwd=self.root,
+                                        env=self.environment(known), text=True, capture_output=True, timeout=30)
+                self.assertEqual(update.returncode, 0, self.output(update))
+                self.assertEqual(self.recorded(), [expected])
+                self.assertEqual("promoting without a restart" in update.stdout, not known)
+        self.calls.write_text("")
+        serve = subprocess.run([str(launcher), str(self.base), "serve"], cwd=self.root,
+                               env=self.environment(), text=True, capture_output=True, timeout=30)
+        self.assertEqual(serve.returncode, 0, self.output(serve))
+        self.assertEqual(self.recorded(), [
+            f"python3 {self.base}/controller/scripts/update_ostadix_mcp_http.py --state-dir {self.base}/state "
+            f"run -- --transport http --bind 127.0.0.1:8787 --token-file {self.token}"
+        ])
+        for arguments in ((str(self.base),), (str(self.base), "restart")):
+            bad = subprocess.run([str(launcher), *arguments], cwd=self.root, env=self.environment(),
+                                 text=True, capture_output=True, timeout=30)
+            self.assertEqual(bad.returncode, 2, self.output(bad))
+
+    def test_openrc_user_install_adds_two_user_services(self) -> None:
+        for name in ("rc-service", "rc-update", "rc-status"):
+            self.tool(name)
+        runtime = self.root / "runtime"
+        runtime.mkdir()
+        result = self.run_installer("--init", "openrc-user", extra_env={"XDG_RUNTIME_DIR": str(runtime)})
+        self.assertEqual(result.returncode, 0, self.output(result))
+        for name, action in (("ostadix-mcp-http", "serve"), ("ostadix-mcp-http-update", "update-loop")):
+            script = self.home / ".config/rc/init.d" / name
+            self.assertTrue(os.access(script, os.X_OK), name)
+            text = script.read_text()
+            first = text.split("\n", 1)[0]
+            self.assertTrue(first.startswith("#!/") and first.endswith("openrc-run"), first)
+            self.assertIn(f'\ncommand="{self.base}/bin/ostadix-mcp-http-launch"\n', text)
+            self.assertIn(f'\ncommand_args="{self.base} {action}"\n', text)
+            self.assertNotIn("__BASE__", text)
+        self.assertIn("OSTADIX_MCP_RESTART='openrc-user'\n", (self.base / "service.env").read_text())
+        self.assertEqual(self.recorded(), [
+            "rc-status --user",
+            "rc-update --user add ostadix-mcp-http default",
+            "rc-service --user ostadix-mcp-http start",
+            "rc-update --user add ostadix-mcp-http-update default",
+            "rc-service --user ostadix-mcp-http-update start",
+        ])
+
+    def test_macos_install_fills_and_loads_two_launchd_agents(self) -> None:
+        self.tool("launchctl", 'case "$*" in "print gui/1000") exit 0 ;; "print gui/1000/"*) exit 1 ;; esac\n')
+        agents = self.home / "Library/LaunchAgents"
+        for host in ("", "mcp.example.org"):
+            with self.subTest(host=host):
+                if agents.exists():
+                    shutil.rmtree(agents)
+                self.calls.write_text("")
+                arguments = ("--host", host) if host else ()
+                result = self.run_installer("--platform", "macos", *arguments)
+                self.assertEqual(result.returncode, 0, self.output(result))
+                with (agents / "com.ostadix.mcp-http.plist").open("rb") as stream:
+                    server = plistlib.load(stream)
+                with (agents / "com.ostadix.mcp-http-update.plist").open("rb") as stream:
+                    update = plistlib.load(stream)
+                expected = [str(self.python), f"{self.base}/controller/scripts/update_ostadix_mcp_http.py",
+                            "--state-dir", f"{self.base}/state", "run", "--", "--transport", "http",
+                            "--bind", "127.0.0.1:8787", "--token-file", str(self.token)]
+                if host:
+                    expected += ["--allowed-host", host, "--oauth-public-url", f"https://{host}/mcp",
+                                 "--oauth-state-dir", f"{self.base}/oauth"]
+                self.assertEqual(server["ProgramArguments"], expected)
+                self.assertEqual(update["ProgramArguments"], [
+                    str(self.python), f"{self.base}/state/current/scripts/update_ostadix_mcp_http.py",
+                    "--state-dir", f"{self.base}/state", "update", "--restart", "launchd",
+                    "--service-name", "com.ostadix.mcp-http",
+                    "--health-url", "http://127.0.0.1:8787/healthz"])
+                self.assertEqual(server["WorkingDirectory"], str(self.base))
+                self.assertNotIn("__", json.dumps([server, update]))
+                self.assertEqual(self.recorded(), [
+                    "launchctl print gui/1000",
+                    "launchctl print gui/1000/com.ostadix.mcp-http",
+                    f"launchctl bootstrap gui/1000 {agents}/com.ostadix.mcp-http.plist",
+                    f"launchctl bootstrap gui/1000 {agents}/com.ostadix.mcp-http-update.plist",
+                ])
+
+    def test_termux_is_detected_and_uses_the_termux_services_directory(self) -> None:
+        self.tool("sv")
+        prefix = self.root / "data/data/com.termux/files/usr"
+        service_directory = prefix / "var/service"
+        service_directory.mkdir(parents=True)
+        result = self.run_installer(extra_env={"PREFIX": str(prefix)})
+        self.assertEqual(result.returncode, 0, self.output(result))
+        self.assertIn("MCP service: setting up with termux ", result.stdout)
+        for name in ("ostadix-mcp-http", "ostadix-mcp-http-update"):
+            self.assertEqual(Path(os.readlink(service_directory / name)), self.base / "sv" / name)
+        settings = (self.base / "service.env").read_text()
+        self.assertIn(f"OSTADIX_MCP_SVDIR='{service_directory}'\n", settings)
+        self.assertIn("OSTADIX_MCP_RESTART='runit'\n", settings)
+        path = next(line for line in settings.splitlines() if line.startswith("OSTADIX_MCP_PATH="))
+        self.assertIn(f"{prefix}/bin", path.split("'")[1].split(":"))
 
 
 if __name__ == "__main__":

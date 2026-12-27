@@ -1,0 +1,6 @@
+#!/bin/sh
+# runit run file: SERVICE_DIR/ostadix-mcp-http-update/run
+# A supervised loop that checks for a new release once a day and restarts
+# ostadix-mcp-http only after a verified promotion. The installer fills in
+# the install base.
+exec "__BASE__/bin/ostadix-mcp-http-launch" "__BASE__" update-loop

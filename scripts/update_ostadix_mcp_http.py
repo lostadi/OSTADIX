@@ -354,13 +354,24 @@ def set_link(state: Path, name: str, release: Path | None) -> None:
 def restart_service(mode: str, name: str | None) -> None:
     if mode == "none":
         return
-    service = name or ("com.ostadix.mcp-http" if mode == "launchd" else "ostadix-mcp-http.service")
+    if mode == "launchd":
+        default = "com.ostadix.mcp-http"
+    elif mode in ("openrc-user", "runit"):
+        default = "ostadix-mcp-http"
+    else:
+        default = "ostadix-mcp-http.service"
+    service = name or default
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]*", service):
         raise UpdateError("invalid service name")
     if mode == "launchd":
         command(["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{service}"])
     elif mode == "systemd-user":
         command(["systemctl", "--user", "restart", service])
+    elif mode == "openrc-user":
+        command(["rc-service", "--user", service, "restart"])
+    elif mode == "runit":
+        # sv finds the service through SVDIR, which is also how Termux runs services.
+        command(["sv", "-w", "30", "restart", service])
     else:
         command(["systemctl", "restart", service])
 
@@ -775,9 +786,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def add_restart_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--restart", choices=("none", "systemd-user", "systemd", "launchd"), default="none",
+    parser.add_argument("--restart",
+                        choices=("none", "systemd-user", "systemd", "launchd", "openrc-user", "runit"),
+                        default="none",
                         help="explicit restart ends MCP sessions/jobs; default leaves the running process alone")
-    parser.add_argument("--service-name", help="systemd unit or launchd label")
+    parser.add_argument("--service-name", help="systemd unit, launchd label, or OpenRC/runit service name")
     parser.add_argument("--health-url", type=health_url, default=DEFAULT_HEALTH_URL,
                         help="public healthz URL to verify after an explicit service restart")
     parser.add_argument("--health-timeout", type=health_timeout, default=15.0,

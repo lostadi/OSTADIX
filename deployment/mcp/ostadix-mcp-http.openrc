@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+# OpenRC USER service (OpenRC 0.62 or newer):
+#   ${XDG_CONFIG_HOME:-~/.config}/rc/init.d/ostadix-mcp-http
+# scripts/install_ostadix_mcp_service.sh installs this file and fills in the
+# install base. Settings live in service.env under that base; see README.md.
+
+description="Ostadix MCP Streamable HTTP connector"
+supervisor=supervise-daemon
+command="__BASE__/bin/ostadix-mcp-http-launch"
+command_args="__BASE__ serve"
+pidfile="${XDG_RUNTIME_DIR}/ostadix-mcp-http.pid"
+respawn_delay=5

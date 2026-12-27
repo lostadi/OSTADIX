@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+# OpenRC USER service (OpenRC 0.62 or newer):
+#   ${XDG_CONFIG_HOME:-~/.config}/rc/init.d/ostadix-mcp-http-update
+# A supervised loop that checks for a new release once a day and restarts
+# ostadix-mcp-http only after a verified promotion. The installer fills in
+# the install base.
+
+description="Daily check for an Ostadix MCP update"
+supervisor=supervise-daemon
+command="__BASE__/bin/ostadix-mcp-http-launch"
+command_args="__BASE__ update-loop"
+pidfile="${XDG_RUNTIME_DIR}/ostadix-mcp-http-update.pid"
+respawn_delay=60

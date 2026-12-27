@@ -1,0 +1,7 @@
+#!/bin/sh
+# runit run file: SERVICE_DIR/ostadix-mcp-http/run
+# For a per-user runsvdir (Void: ~/service) and for Termux (termux-services:
+# $PREFIX/var/service). scripts/install_ostadix_mcp_service.sh installs it and
+# fills in the install base. Settings live in service.env under that base; see
+# README.md.
+exec "__BASE__/bin/ostadix-mcp-http-launch" "__BASE__" serve
