@@ -860,6 +860,13 @@ OKERNEL_PACKAGE_BOOT_RELEASE_PATHS = frozenset(
 # travel with the u9fs build and Termux lifecycle reconstruction recipes.
 ALLOWED_SOURCE_PATCH_PATHS = frozenset(
     {
+        # The pinned O10 receipt covers these six historical patches.
+        "evidence/o10-m2-20261113/installer-fix/installer-fix-review-r1/reviewed.patch",
+        "evidence/o10-m2-20261113/mode17-review/o10-m2-mode17-input-review-20261113/mode17-37961f95.patch",
+        "evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/final-eight-paths.patch",
+        "evidence/o10-m2-20261113/namespace-epoch-fix/namespace-generation-fix-r1/native-test.patch",
+        "evidence/o10-m2-20261113/native-store-witness/witness-source-freeze/staged.patch",
+        "evidence/o10-m2-20261113/native-store-witness/witness-source-freeze/working.patch",
         "ocore/guest/linux/package-domain/u9fs-path-hardening.patch",
         "tools/termux-npu-lifecycle/lifecycle.patch",
     }

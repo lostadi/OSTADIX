@@ -1145,6 +1145,17 @@ class SourceReleaseTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(release.is_allowed_release_path(path))
 
+    def test_o10_packet_retains_all_six_receipted_patches(self) -> None:
+        root = "evidence/o10-m2-20261113"
+        receipt = json.loads((PROJECT_ROOT / root / "copy-receipt.json").read_bytes())
+        paths = {entry["package_relative_path"] for entry in receipt["files"]}
+        paths.update(receipt["existing_tracked_files_unchanged"])
+        patches = [p for p in paths if p.endswith(".patch")]
+        self.assertEqual(len(patches), 6)
+        for path in patches:
+            self.assertTrue(release.is_allowed_release_path(f"{root}/{path}"), path)
+        self.assertFalse(release.is_allowed_release_path(f"{root}/unreviewed.patch"))
+
     def test_variance_scheduler_packages_only_the_declared_benchmark(self) -> None:
         for name in ("variance_scheduler.O", "variance_scheduler.py", "test_variance_scheduler.py",
                      "variance-scheduler/reference.json", "variance-scheduler/samples.jsonl",
