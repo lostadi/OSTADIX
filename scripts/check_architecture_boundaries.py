@@ -53,6 +53,7 @@ EXECUTOR_RUNTIME_PATHS = (
     "src/executor/mod.rs",
     "src/executor/parallel.rs",
     "src/executor/pool.rs",
+    "src/executor/coordinator/priority.rs",
     "src/executor/task.rs",
     "src/executor/trace.rs",
 )

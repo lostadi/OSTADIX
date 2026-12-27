@@ -362,6 +362,7 @@ pub const RUNTIME_EXECUTOR_COORDINATOR_RS: &str = include_str!("../executor/coor
 pub const RUNTIME_EXECUTOR_DRIVER_RS: &str = include_str!("../executor/driver.rs");
 pub const RUNTIME_EXECUTOR_EFFECTS_RS: &str = include_str!("../executor/effects.rs");
 pub const RUNTIME_EXECUTOR_PARALLEL_RS: &str = include_str!("../executor/parallel.rs");
+pub const RUNTIME_EXECUTOR_PRIORITY_RS: &str = include_str!("../executor/coordinator/priority.rs");
 pub const RUNTIME_EXECUTOR_POOL_RS: &str = include_str!("../executor/pool.rs");
 pub const RUNTIME_EXECUTOR_TASK_RS: &str = include_str!("../executor/task.rs");
 pub const RUNTIME_EXECUTOR_TRACE_RS: &str = include_str!("../executor/trace.rs");

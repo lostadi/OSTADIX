@@ -179,8 +179,14 @@ pub fn plan_admitted_oir_physical_v1(
     )?;
     let value_rep = representation(true)?;
     let token_rep = representation(false)?;
-    let coordinator_implementation =
-        artifact_id_for_bytes(include_bytes!("../executor/coordinator.rs"));
+    let coordinator_implementation = artifact_id_for_bytes(
+        concat!(
+            include_str!("../executor/coordinator.rs"),
+            "\0",
+            include_str!("../executor/coordinator/priority.rs")
+        )
+        .as_bytes(),
+    );
     let transfer_implementation =
         artifact_id_for_bytes(include_bytes!("oir_physical_execution.rs"));
     let rep = |node: NodeId| -> &PhysicalRepresentationV1 {

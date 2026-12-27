@@ -41,6 +41,8 @@ use super::task::{
 };
 use super::trace::TraceSink;
 
+mod priority;
+
 #[cfg(all(test, target_os = "linux", feature = "graph_executor"))]
 #[path = "native_leaf_graph_tests.rs"]
 mod native_leaf_graph_tests;
@@ -112,6 +114,7 @@ pub struct Coordinator<'a> {
     plan: &'a ExecutionPlan,
     flat: Vec<&'a OIr>,
     ops: Vec<OpState>,
+    priority: Option<priority::Priority>,
     materialized: HashSet<NodeId>,
     provisional_groups: HashMap<NodeId, PlanNodeId>,
     failed_outputs: HashMap<NodeId, String>,
@@ -213,6 +216,7 @@ impl<'a> Coordinator<'a> {
             admitted,
             program,
             plan,
+            priority: priority::Priority::new(&schedule, plan, &frame.plan_index, &flat, &ops),
             flat,
             ops,
             materialized,
@@ -668,6 +672,23 @@ impl<'a> Coordinator<'a> {
         }
     }
 
+    fn take_workers(
+        &self,
+        workers: impl Iterator<Item = usize>,
+        slots: usize,
+        group: Option<PlanNodeId>,
+    ) -> Vec<usize> {
+        let Some(priority) = &self.priority else {
+            return workers.take(slots).collect();
+        };
+        let mut candidates = workers.collect::<Vec<_>>();
+        if candidates.len() > slots {
+            priority.rank(&self.ops, &mut candidates, group);
+            candidates.truncate(slots);
+        }
+        candidates
+    }
+
     fn worker_dispatch_candidates(&self, ready: &[usize], slots: usize) -> Vec<usize> {
         if slots == 0 {
             return Vec::new();
@@ -716,13 +737,15 @@ impl<'a> Coordinator<'a> {
                         .is_some_and(|(candidate_group, _)| candidate_group == group))
             });
             if boundary_clear {
-                return autonomous_ready
-                    .into_iter()
-                    .filter_map(|(index, candidate_group)| {
-                        (candidate_group == group).then_some(index)
-                    })
-                    .take(slots)
-                    .collect();
+                return self.take_workers(
+                    autonomous_ready
+                        .into_iter()
+                        .filter_map(|(index, candidate_group)| {
+                            (candidate_group == group).then_some(index)
+                        }),
+                    slots,
+                    Some(group),
+                );
             }
         }
 
@@ -763,16 +786,15 @@ impl<'a> Coordinator<'a> {
             return selected;
         }
 
-        selected.extend(
-            ready
-                .iter()
-                .copied()
-                .filter(|&index| {
-                    self.is_worker_safe(index)
-                        && self.ops[index].failure_class == FailureClassV1::Infallible
-                })
-                .take(slots - selected.len()),
-        );
+        let speculative = ready.iter().copied().filter(|&index| {
+            self.is_worker_safe(index)
+                && self.ops[index].failure_class == FailureClassV1::Infallible
+        });
+        if self.priority.is_some() {
+            selected.extend(self.take_workers(speculative, slots - selected.len(), None));
+        } else {
+            selected.extend(speculative.take(slots - selected.len()));
+        }
         selected
     }
 
@@ -917,6 +939,9 @@ impl<'a> Coordinator<'a> {
         for (index, id, submission) in prepared {
             let crossing = self.prepare_crossing_observation(id)?;
             driver.submit(submission)?;
+            if let Some(priority) = &mut self.priority {
+                priority.submitted(index);
+            }
             if let Some(physical) = &self.physical {
                 physical.started(index);
             }
@@ -1046,6 +1071,13 @@ impl<'a> Coordinator<'a> {
                 "local worker returned task token {} in invalid state {:?}",
                 index,
                 op.state
+            );
+        }
+
+        if let Some(priority) = &mut self.priority {
+            priority.finished(
+                index,
+                matches!(&completion.outcome, TaskOutcome::Completed(Ok(_))),
             );
         }
 
@@ -1580,6 +1612,9 @@ impl<'a> Coordinator<'a> {
     }
 
     fn publish_outputs(&mut self, index: usize) {
+        if let Some(priority) = &mut self.priority {
+            priority.finished(index, true);
+        }
         debug_assert!(self.ops[index]
             .outputs
             .contains(&self.ops[index].value_output));

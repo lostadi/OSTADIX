@@ -2586,6 +2586,11 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
         executor_dir.join("parallel.rs"),
         RUNTIME_EXECUTOR_PARALLEL_RS,
     )?;
+    fs::create_dir_all(executor_dir.join("coordinator"))?;
+    fs::write(
+        executor_dir.join("coordinator/priority.rs"),
+        RUNTIME_EXECUTOR_PRIORITY_RS,
+    )?;
     fs::write(executor_dir.join("pool.rs"), RUNTIME_EXECUTOR_POOL_RS)?;
     fs::write(executor_dir.join("task.rs"), RUNTIME_EXECUTOR_TASK_RS)?;
     fs::write(executor_dir.join("trace.rs"), RUNTIME_EXECUTOR_TRACE_RS)?;
@@ -5445,6 +5450,7 @@ mod tests {
             "executor/driver.rs",
             "executor/effects.rs",
             "executor/parallel.rs",
+            "executor/coordinator/priority.rs",
             "executor/pool.rs",
             "executor/task.rs",
             "executor/trace.rs",
@@ -5557,6 +5563,11 @@ mod tests {
             fs::read_to_string(src_dir.join("evidence/admit.rs")).unwrap(),
             RUNTIME_EVIDENCE_ADMIT_RS,
             "generated runtimes must receive the admission compiler verbatim"
+        );
+        assert_eq!(
+            fs::read_to_string(src_dir.join("executor/coordinator/priority.rs")).unwrap(),
+            RUNTIME_EXECUTOR_PRIORITY_RS,
+            "generated runtimes must receive the worker priority policy verbatim"
         );
         assert_eq!(
             fs::read_to_string(src_dir.join("executor/pool.rs")).unwrap(),

@@ -1043,3 +1043,67 @@ fn production_python_backend_proxy_shutdown_with_inherited_heartbeat() {
         "the nested lifecycle case did not execute: {stdout}"
     );
 }
+
+// A trace assertion avoids treating a noisy wall-clock threshold as proof of
+// either scheduling or correctness.
+#[test]
+fn variance_dispatches_the_deep_branch_without_reordering_results() {
+    if !support::require_runtimes(&["python3"]) {
+        return;
+    }
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let work = tempfile::tempdir().unwrap();
+    let program = work.path().join("depth.O");
+    fs::write(
+        &program,
+        r#"autonomous(batch(
+python^(1)_python,
+python^(2)_python,
+python^(3)_python,
+python^(python^(python^(4)_python + 1)_python + 1)_python
+))
+"#,
+    )
+    .unwrap();
+    let run = |policy: &str| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_O"));
+        cmd.current_dir(work.path())
+            .env("O_GRAPH_SCHEDULER", policy)
+            .env_remove("O_EXECUTOR")
+            .args(["--executor", "graph", "--workers", "2", "--json"])
+            .arg(&program)
+            .arg(root.join("backends"));
+        let output = support::output_private_executable(&mut cmd).unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let data: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let events = data["execution_evidence"]["trace"]["events"]
+            .as_array()
+            .unwrap();
+        let starts = events
+            .iter()
+            .filter(|e| {
+                e["event"] == "started"
+                    && events.iter().any(|f| {
+                        f["event"] == "finished"
+                            && f["value_type"] == "number"
+                            && f["plan_node"] == e["plan_node"]
+                    })
+            })
+            .map(|e| e["plan_node"].as_u64().unwrap())
+            .collect::<Vec<_>>();
+        (starts, data["value"].clone())
+    };
+    let (stock, expected) = run("ordinal");
+    let (priority, actual) = run("variance");
+    assert_eq!(actual, expected);
+    assert_eq!(actual["v"][3]["v"]["v"], "6");
+    assert_eq!(stock.len(), 6);
+    assert_eq!(priority.len(), stock.len());
+    // The fourth ready task in ordinal order is the innermost nested call.
+    assert_eq!(priority[0], stock[3]);
+    assert_eq!(priority[1], stock[0]);
+}

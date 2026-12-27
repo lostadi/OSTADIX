@@ -66,6 +66,7 @@ def write_minimal_tree(root: Path) -> None:
         "crates/ostadix-api/src/executor/mod.rs",
         "crates/ostadix-api/src/executor/parallel.rs",
         "crates/ostadix-api/src/executor/pool.rs",
+        "crates/ostadix-api/src/executor/coordinator/priority.rs",
         "crates/ostadix-api/src/executor/task.rs",
         "crates/ostadix-api/src/executor/trace.rs",
         "crates/ostadix-api/src/runtime_exec.rs",
@@ -2696,6 +2697,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             "crates/ostadix-api/src/executor/mod.rs",
             "crates/ostadix-api/src/executor/parallel.rs",
             "crates/ostadix-api/src/executor/pool.rs",
+            "crates/ostadix-api/src/executor/coordinator/priority.rs",
             "crates/ostadix-api/src/executor/task.rs",
             "crates/ostadix-api/src/executor/trace.rs",
         ):

@@ -1228,6 +1228,7 @@ REQUIRED_RELEASE_PATHS = frozenset(
         "crates/ostadix-api/src/executor/mod.rs",
         "crates/ostadix-api/src/executor/driver.rs",
         "crates/ostadix-api/src/executor/pool.rs",
+        "crates/ostadix-api/src/executor/coordinator/priority.rs",
         "crates/ostadix-api/src/executor/task.rs",
         "crates/ostadix-api/src/hgraph/graph.rs",
         "crates/ostadix-api/src/hgraph/kinds.rs",
