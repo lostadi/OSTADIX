@@ -2,9 +2,7 @@
 
 *By Lee Daghlar Ostadi and hopefully many others*
 
-<img src="assets/little-o-walk.gif" alt="Two little-o workers exchange a data module; one delivers it to a machine and returns for the next" width="840" />
-
-<img src="assets/little-o-workers-lisp.webp" width="840" alt="Little-o workers connect C, Python and Rust; another carries a Lisp code module. Their visors display different symbols and states." />
+<img src="assets/little-o-walk.gif" alt="Two little-o workers cooperate: one carries a bay-sized module with both hands, the other inserts it and operates the server, then the cycle repeats" width="840" />
 
 ## Setup
 
