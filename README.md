@@ -1,6 +1,51 @@
+<p>
+  <img src="assets/website-mark.svg" alt="Lee Ostadi website mark" width="72" />
+  <img src="Olang_Mascot_little-o/little-o/qa/previews/idle.gif" alt="little-o, the OSTADIX mascot" width="90" />
+</p>
+
 # OSTADIX
 
 *By Lee Daghlar Ostadi and hopefully many others*
+
+## Setup
+
+From a Linux or macOS terminal with Git and Bash, clone the repository and run the minimal hosted installer. The installer can install system build dependencies and configure supported editors; add `--dry-run` to preview its plan without changes.
+
+```sh
+git clone https://github.com/lostadi/OSTADIX.git
+cd OSTADIX
+./install minimal
+. "$HOME/.config/ostadix/env.sh"
+```
+
+### Run a document
+
+Check, plan and execute the included literate report (requires Python 3):
+
+```sh
+o check examples/literate_report.O
+o plan examples/literate_report.O --json
+O examples/literate_report.O "$PWD/backends" > report.md
+```
+
+The last command writes `report.md`. Checking parses; planning inspects; execution runs the document.
+
+### Other installation profiles
+
+| Profile | Command |
+|---|---|
+| Minimal hosted tools | `./install minimal` |
+| Core commands and MCP server | `./install runtime --verify` |
+| Full host-supported installation | `./install full` |
+| Preview without making changes | `./install full --dry-run` |
+
+Add `--prefix DIR` to install commands in `DIR/bin`, `--no-editor-support` to skip editor changes, or `--persist-env` to source the managed environment from your shell configuration. `make install PROFILE=minimal` is equivalent, and `./setup.sh` accepts the same options, including `./setup.sh -y --minimal`. Run `./install --help` for the complete list. See the [developer guide](DEVELOPMENT.md#install-location-and-the-make-wrapper) and [full reference](docs/REFERENCE.md#quickstart).
+
+Use `o capabilities` and `o guide` for the compiled command catalog; an advertised command or installed executable is not proof of runtime health or execution admission.
+
+The [complete preserved reference](docs/REFERENCE.md) retains the former guide and its dated evidence. The current contract distinguishes present behavior.
+
+## What OSTADIX does
 
 **A polyglot expression names its evaluator in its syntax; every crossing still needs a value and source-rendering contract.**
 
@@ -28,33 +73,6 @@ The first two are [recorded semantic witnesses](benchmarks/fidelity/README.md), 
 | Boot the development system | [Boot guide](boot/README.md), [qualified package profile](docs/OKERNEL_PACKAGE_BOOT.md) |
 | Inspect validation | [CI posture](docs/CI_POSTURE.md), [test/reference guide](docs/REFERENCE.md#running-the-tests), [historical results](docs/REFERENCE.md#validation-at-the-historical-audited-master) |
 | Evaluate the research | [New focused note](docs/research/fidelity-boundaries.md), [existing technical whitepaper](Ostadix-lang_Technical_Whitepaper.pdf), [whitepaper source](docs/Ostadix-lang_Technical_Whitepaper.tex) |
-
-## Run a document
-
-From the checkout, install the minimal hosted tools and run the example.
-
-In one line:
-
-```sh
-git clone https://github.com/lostadi/OSTADIX.git && cd OSTADIX && ./install minimal
-```
-
-Add `--dry-run` to any `./install` form to preview it, or `--prefix DIR` to place the commands in `DIR/bin`. `make install PROFILE=minimal` is equivalent, and `./setup.sh` accepts every option too. The [developer guide](DEVELOPMENT.md#install-location-and-the-make-wrapper) covers install locations and the make wrapper.
-
-```sh
-./install minimal
-. "$HOME/.config/ostadix/env.sh"
-o check examples/literate_report.O
-o plan examples/literate_report.O --json
-O examples/literate_report.O "$PWD/backends" > report.md
-```
-
-Use `./install runtime --verify` for the four core commands and the MCP server. Preview the full installation with `./install full --dry-run`. Both entry points accept the existing flags, including `./setup.sh -y --minimal`. Run `./install --help` for the complete list.
-
-Checking parses; planning inspects; the final command executes. The example requires Python 3. Use `o capabilities` and `o guide` for the compiled command catalog; an advertised command or installed executable is not proof of runtime health or execution admission.
-
-The [complete preserved reference](docs/REFERENCE.md) retains the former guide
-and its dated evidence. The current contract distinguishes present behavior.
 
 ## Current boundaries
 

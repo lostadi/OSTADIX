@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="lee-spectrum" x1="5" y1="22" x2="59" y2="42" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ff286f"/>
+      <stop offset=".19" stop-color="#ff781b"/>
+      <stop offset=".36" stop-color="#f5c800"/>
+      <stop offset=".53" stop-color="#12d87e"/>
+      <stop offset=".7" stop-color="#00bcef"/>
+      <stop offset=".86" stop-color="#6470ff"/>
+      <stop offset="1" stop-color="#c43dff"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#lee-spectrum)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 33C18 14 43 13 59 31C46 51 22 52 9 37" stroke-width="2.6"/>
+    <path d="M43 32C43 38.1 38.8 43 33 43C27.2 43 23 38.1 23 32C23 25.9 27.2 21 33 21C38.8 21 43 25.9 43 32Z" stroke-width="2.5"/>
+    <path d="M36.5 23.5C33.4 22.2 30.7 24.2 30.7 27C30.7 30 33.6 31.7 36.5 30.2C34.2 30.1 32.8 28.8 32.8 27C32.8 25.3 34.2 24 36.5 23.5Z" fill="url(#lee-spectrum)" stroke="none"/>
+    <path d="m25.5 37.5 5.5-5.5 9.5 5.5" stroke-width="1.45"/>
+  </g>
+  <circle cx="5" cy="33" r="2" fill="#ff286f"/>
+  <circle cx="59" cy="31" r="2" fill="url(#lee-spectrum)"/>
+</svg>
