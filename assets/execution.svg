@@ -1,15 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="840" height="340" viewBox="0 0 840 340" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="424" viewBox="0 0 840 424" role="img" aria-labelledby="title desc">
   <title id="title">From nested expressions to evaluator workers</title>
-  <desc id="desc">The Rust engine lowers .O to OIR and an ExecutionPlan, then admits an HGraph before dispatch. In the integer witness the digits survive rendering. JavaScript rounds the number, and Python receives an even integer. Runtime observations are separate from admission.</desc>
+  <desc id="desc">The coordinator runs an admitted graph and dispatches eligible work to workers. The renderer substitutes the Python integer 9007199254740993 into console.log. JavaScript Number rounds it to 9007199254740992 before printing, so the oddness test in Python returns false. The execution trace records observations separately from admission.</desc>
   <style>
     text { font-family: system-ui, sans-serif; fill: #f8f3e6; font-size: 20px }
     .stage { font-weight: 650; text-anchor: middle }
-    .value { font-family: ui-monospace, 'DejaVu Sans Mono', monospace; font-size: 21px }
+    .value { font-family: ui-monospace, 'DejaVu Sans Mono', monospace; font-size: 20px }
     .mint { fill: #7ce7ce }
     .gold { fill: #ffd482 }
     .dim { fill: #beccdf; font-size: 18px }
   </style>
-  <rect width="840" height="340" rx="16" fill="#0e1529"/>
+  <rect width="840" height="424" rx="16" fill="#0e1529"/>
   <!-- The upper path ends at dispatch. Each icon denotes a different representation. -->
   <g fill="none" stroke="#8c9cc3" stroke-width="2.5" stroke-linejoin="round">
     <path d="M112 48H189l-7 -6m7 6-7 6 M261 48H354l-7-6m7 6-7 6 M428 48H551l-7-6m7 6-7 6 M626 48H716l-7-6m7 6-7 6"/>
@@ -33,27 +33,36 @@
   </g>
   <g class="stage">
     <text x="77" y="101">Nested .O</text><text x="225" y="101">OIR</text>
-    <text x="391" y="101">ExecutionPlan</text><text x="588" y="101">Admitted HGraph</text><text x="755" y="101">Workers</text>
+    <text x="391" y="101">ExecutionPlan</text><text x="588" y="101">Admitted HGraph</text>
+    <text x="755" y="90" font-size="18">Coordinator</text>
+    <text x="755" y="113" class="dim">+ workers</text>
   </g>
-  <!-- The crossing below is an example, not the contents of a trace record. -->
-  <rect x="20" y="125" width="800" height="148" rx="10" fill="#19243e"/>
-  <path d="M49 155V242" stroke="#7787a9" stroke-width="3"/>
+  <!-- The crossing is an example. Trace records store hashes of the prepared fragments. -->
+  <rect x="20" y="131" width="800" height="228" rx="10" fill="#19243e"/>
+  <path d="M49 160V330" stroke="#7787a9" stroke-width="3"/>
   <g stroke="#19243e" stroke-width="4">
-    <circle cx="49" cy="155" r="9" fill="#7ce7ce"/>
-    <circle cx="49" cy="199" r="9" fill="#bca9ff"/>
-    <circle cx="49" cy="243" r="9" fill="#ffd482"/>
+    <circle cx="49" cy="160" r="9" fill="#beccdf"/>
+    <circle cx="49" cy="202" r="9" fill="#7ce7ce"/>
+    <circle cx="49" cy="244" r="9" fill="#bca9ff"/>
+    <circle cx="49" cy="286" r="9" fill="#ffd482"/>
+    <circle cx="49" cy="328" r="9" fill="#ffd482"/>
   </g>
-  <text x="73" y="162">Python OValue (int)</text>
-  <text x="73" y="206">Rendered JS source</text>
-  <text x="73" y="250">Result via stdout</text>
-  <text x="290" y="162" class="value mint">9007199254740993</text>
-  <text x="290" y="206" class="value">console.log(<tspan class="mint">9007199254740993</tspan>);</text>
-  <text x="290" y="250" class="value gold">9007199254740992</text>
+  <text x="73" y="167">.O expression</text>
+  <text x="73" y="209">Python OValue (int)</text>
+  <text x="73" y="251">Rendered source</text>
+  <text x="73" y="293">JavaScript Number</text>
+  <text x="73" y="335">Python via stdout</text>
+  <text x="288" y="167" class="value" style="font-size:17px">javascript^(console.log(<tspan class="mint">$original</tspan>);)_javascript</text>
+  <text x="288" y="209" class="value mint">9007199254740993</text>
+  <text x="288" y="251" class="value">console.log(<tspan class="mint">9007199254740993</tspan>);</text>
+  <text x="288" y="293" class="value gold">9007199254740992</text>
+  <text x="288" y="335" class="value"><tspan class="gold">9007199254740992</tspan> % 2 == 1</text>
   <g text-anchor="end">
-    <text x="790" y="162" class="mint">odd</text>
-    <text x="790" y="250" class="gold">even</text>
+    <text x="790" y="209" class="mint">odd</text>
+    <text x="790" y="293" class="gold">even</text>
+    <text x="790" y="335" class="gold">False</text>
   </g>
-  <path d="M38 307h9l6-11 8 22 7-11h9" fill="none" stroke="#7ce7ce" stroke-width="2.5" stroke-linejoin="round"/>
-  <text x="93" y="314" font-weight="650">Execution trace</text>
-  <text x="290" y="314" class="dim">Fragment hashes · worker events · published outputs</text>
+  <path d="M38 391h9l6-11 8 22 7-11h9" fill="none" stroke="#7ce7ce" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="93" y="398" font-weight="650">Execution trace</text>
+  <text x="288" y="398" class="dim">Fragment hashes · worker events · published outputs</text>
 </svg>

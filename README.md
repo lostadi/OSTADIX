@@ -2,11 +2,11 @@
 
 *By Lee Daghlar Ostadi and hopefully many others*
 
-<img src="assets/little-o-walk.gif" alt="Two little-o workers cooperate: one carries a bay-sized module with both hands, the other inserts it and operates the server, then the cycle repeats" width="840" />
+<img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" />
 
 ## Setup
 
-On Linux or macOS, start with Git and Bash. Add `--dry-run` to preview dependency and editor changes.
+On Linux or macOS with Git and Bash, `minimal` installs the hosted tools for the example below. Add `--dry-run` to preview dependency and editor changes.
 
 ```sh
 git clone https://github.com/lostadi/OSTADIX.git
@@ -40,7 +40,11 @@ Use `--prefix DIR` for commands in `DIR/bin`, `--no-editor-support` to skip edit
 
 ## What OSTADIX does
 
-OSTADIX is a research system for composing computations across languages, kernels and machines. Each little-o in the illustration represents a worker. A cable connects a result to the worker that needs it.
+OSTADIX explores how to assemble one computation from different languages, operating systems and machines.
+
+<img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers wire C, Python and Rust together in space. Their visors show a dependency tree, a question mark, a waveform, the value 42 and a check mark." />
+
+Each little-o represents a worker. Follow a cable from one block to the next and you’re following a dependency. The next worker needs a result, a way to read it and permission to use the resources it touches.
 
 ### What crosses a language boundary?
 
@@ -50,11 +54,13 @@ html^(<p>Sum: python^(__oval_result__ = sum(range(10)))_python</p>)_html
 
 The inner tag selects Python as the **evaluator**, the engine that runs the expression. Python returns the integer `45` as an `OValue`, the runtime’s tagged representation of a value. The outer HTML expression presents it as `<p>Sum: 45</p>`. The tag alone says nothing about the type Python will return.
 
-The Rust engine lowers nested expressions to **OIR**, its intermediate representation for orchestration. An `ExecutionPlan` records dependencies. The **HGraph** connects operations to the values, completions and resource versions they need. [Admission](ARCHITECTURE.md#evidence-bound-admission) checks the graph before execution. The coordinator runs some operations itself and dispatches eligible work to evaluator workers.
+The Rust engine translates nested expressions into **OIR**, its intermediate representation for orchestration. An `ExecutionPlan` records dependencies. The **HGraph** connects operations to the values, completions and resource versions they need. After [admission](ARCHITECTURE.md#evidence-bound-admission) checks the graph, the coordinator executes some operations itself and sends eligible work to evaluator workers.
 
-![Nested .O expressions pass through OIR, ExecutionPlan and an admitted HGraph to workers. Python’s odd integer survives source rendering but returns even through JavaScript stdout.](assets/execution.svg)
+Now change the receiving language to JavaScript. In the [integer example](benchmarks/fidelity/integer_precision.O), Python supplies an odd integer and JavaScript prints it. Does Python get the same number back?
 
-In the [integer example](benchmarks/fidelity/integer_precision.O), the renderer inserts all 16 digits into `console.log($original)`. JavaScript’s `Number` rounds `9007199254740993` to `9007199254740992`. Back in Python, the same oddness test changes from true to false. By default the runtime warns on standard error and lets the example finish.
+![The coordinator and workers execute an admitted graph. The renderer preserves 9007199254740993, but JavaScript rounds it to 9007199254740992. Python reads an even number.](assets/execution.svg)
+
+The renderer substitutes all 16 digits for `$original`. The loss occurs when JavaScript reads `9007199254740993` as a `Number` and rounds it to `9007199254740992`. Python reads the printed result and the oddness test flips from true to false. By default, `O` warns on standard error and lets the example finish.
 
 Both control tests preserve the integer exactly using CBOR, the binary format that carries values between components. The [second example](benchmarks/fidelity/type_tag.O) preserves numeric equality but turns a float into an integer. See the [reproduction steps](benchmarks/fidelity/README.md) and [measured results](benchmarks/fidelity/RESULTS.md).
 
@@ -74,11 +80,11 @@ In the [O10 M2 restart test](evidence/o10-m2-20261113/current-restart/linux-rest
 
 ![Example mesh placement. An x86-64 worker builds then tests, an AArch64 worker parses then analyzes, and an RV64 worker renders then packages. The client checks each result.](assets/project-mesh.svg)
 
-The peer verifies the bundle’s hash and length, then recomputes the hashes of the route contract and project graph. Each attempt names a destination and generation. To settle the result, the client checks the returned manifest, content hashes, decoded exit status and success flag. These checks establish which result arrived. They cannot prove an arbitrary program computed the right answer.
+The peer verifies the bundle’s hash and length, then recomputes the hashes of the route contract and project graph. Each attempt names a destination and generation. The client accepts a result after checking the manifest, content hashes, decoded exit status and success flag. These checks establish which result arrived. They cannot prove an arbitrary program computed the right answer.
 
 The [mesh test](tests/project_mesh_cli.rs) runs two peers on one host. Both routes must reach a barrier before either can proceed. The [three-architecture receipts](evidence/ocorec-native-exe-three-isas-20261224/README.md) cover separate [O-core compiler runs](docs/OCOREC_NATIVE_EXE_QUALIFICATION.md). Scheduling a whole HGraph across physical nodes is a [World goal](evidence/world_alpha_gates.toml) (G10).
 
-Each peer owns its memory. A permitted [retry](docs/PROJECT_MESH_V1.md#migration-boundary) starts a new attempt from the bundle. It never transfers a running process.
+Each peer has its own memory. A permitted [retry](docs/PROJECT_MESH_V1.md#migration-boundary) starts a new attempt from the bundle. If the client cannot establish whether the original attempt ran, it stops. Running processes stay on their original machines.
 
 ## Current boundaries
 
