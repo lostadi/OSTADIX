@@ -3138,7 +3138,7 @@ products so every public command surface has an explicit home.
 | `o-cli` | `target/release/o-cli` | Compiled intent orchestrator for validated `run`, read-only `routes`, evidence-gated `optimize`, static/live `plan`, verified `explain`, strict JSON `inspect`, typed read-only boot-CAS `object`, and experimental referential-only `operation` inspection and verification. |
 | `o` | Native copy of `o-cli` in the installation directory | Handles intent commands, evaluator/compiler aliases, node, registry, information, device, live, receipt, kernel and capacity workflows; retains evaluator compatibility for unknown command forms. |
 | `olangc` | `target/release/olangc` | Produces native hosted binaries, WASI modules, script execution, OIR dumps, or Graphviz DOT hypergraph export. |
-| `ocorec` | `target/release/ocorec` | Compiles `.oc` modules through AST, typed HIR, and SSA MIR to freestanding ELF64 objects for the primary x86_64 and bounded AArch64 targets. |
+| `ocorec` | `target/release/ocorec` | Compiles `.oc` modules through AST, typed HIR, and SSA MIR to freestanding ELF64 objects for x86_64, AArch64 and RV64GC, and with `--emit exe` to standalone Linux executables for the same three targets. |
 | `o-link` | `target/release/o-link` | Recursively literal-links and runs a bare single directory; `--project` creates an inert route-preserving bundle. |
 | `o-unlink` | `target/release/o-unlink` | Restores safe project bundles and legacy literal link sections. |
 | `ogit` | `target/release/ogit` | Produces and compares the bounded O-Git semantic-receipt demonstration. |
@@ -3545,8 +3545,9 @@ derives, validates, analyzes, and executes a directed state-complete HGraph.
 Arbitrary hosted effects remain conservative: ordinary unknown operations are
 serialized through `HostWorld`, persistent evaluator state is carried by
 actor-state tokens, and strict-equivalent worker dispatch is restricted to
-compiler-verified O-scope loads plus source-proven-preparable trees of four
-trusted pure inline renderers (`html`, `markdown`, `text`, and `latex`). Direct
+compiler-verified O-scope loads, source-proven-preparable trees of four
+trusted pure inline renderers (`html`, `markdown`, `text`, and `latex`), and
+admitted `ocore_i64` scalar native leaves. Direct
 ephemeral members of an explicitly autonomous group may separately opt into
 non-strict, unordered host effects. Evidence schema V6 binds those choices,
 their dispatch semantics, and the plan-referenced canonical backend-catalog
@@ -3573,8 +3574,9 @@ Ostadix-lang is now an implemented toolchain rather than only an organizing idea
 The repository contains the parser, evaluator, OValue protocol, persistent
 process registry, OIR and execution planner, scheduler and disk cache, real
 hosted backends, native and WASI packaging, linker and unlinker, notebook,
-static O-core front end, SSA lowering, primary x86_64 and bounded AArch64 object
-generation, freestanding runtime, and bounded QEMU boot evidence. The current
+static O-core front end, SSA lowering, x86_64, AArch64 and RV64GC object
+generation, standalone Linux executables for those targets, freestanding
+runtime, and bounded QEMU boot evidence. The current
 boundaries are documented at the end of this README as concrete engineering
 scope, not as placeholders for features that already exist.
 
@@ -4085,9 +4087,9 @@ not by itself establish that a new VM booted during this invocation.
 Inside `autonomous(...)`, schedulable Nix requests and dry activations are
 buffered. At a force point, the scheduler constructs their dependency graph,
 executes ready work concurrently up to its parallelism limit, and writes safe
-results to memory and disk caches. Eval requests and real activation stay on
-the evaluator thread because they require live process state or mutate the host
-profile.
+results to memory and disk caches. Persistent Eval requests and real activation
+stay on the evaluator thread because they require live process state or mutate
+the host profile.
 
 ```O
 let result = autonomous(
@@ -4098,16 +4100,20 @@ let result = autonomous(
 )
 ```
 
-Eval requests remain on the evaluator thread because the live process
+Persistent Eval requests remain on the evaluator thread because the live process
 registry is not Send. This preserves persistent backend state while still
 parallelizing the Nix operations that can safely run on worker threads.
 
-The main graph executor follows the same ownership boundary. It represents
+The main graph executor keeps the same ownership boundary for persistent
+environments and for ordinary hosted blocks. It represents
 unknown host effects with `HostWorld` state and persistent environments with
-actor-state versions, but executes shim operations on the evaluator owner
-thread. Its local pool accepts only compiler-verified O-scope loads through
-`o-scope-load/v1` and source-closed `html`, `markdown`, `text`, and `latex`
-renderers through `trusted-inline-renderer/v1`; `coordinator/v1` retains every
+actor-state versions, and executes those shim operations on the evaluator owner
+thread. Its local pool accepts compiler-verified O-scope loads through
+`o-scope-load/v1`, source-closed `html`, `markdown`, `text`, and `latex`
+renderers through `trusted-inline-renderer/v1`, admitted `ocore_i64` native
+leaves through `ocore-native-i64/v1`, and direct attribute-free ephemeral
+members of an explicitly `autonomous(...)` group through
+`autonomous-ephemeral-shim/v1`; `coordinator/v1` retains every
 other operation. These IDs are evidence-bound adapter selections, not names
 rediscovered by the scheduler at dispatch time.
 
@@ -5396,7 +5402,9 @@ O-core is the statically typed, ahead-of-time systems member of Ostadix-lang.
 Its first target is `x86_64-unknown-none`, using ELF64, the LP64 data model,
 and the System V AMD64 calling convention. `ocorec --target` accepts both
 `x86_64-unknown-none` and `x86_64-unknown-none-elf`; the bounded AArch64 target
-likewise accepts `aarch64-unknown-none` and `aarch64-unknown-none-elf`.
+likewise accepts `aarch64-unknown-none` and `aarch64-unknown-none-elf`. The
+RV64GC target accepts `riscv64-unknown-none`, `riscv64-unknown-none-elf` and
+`riscv64gc-unknown-none-elf`.
 
 The compiler and evidence ladder form one continuous native path:
 
@@ -6227,8 +6235,9 @@ stopped.
 - C17 interpreter and C17 hosted AOT compiler.
 - O-core modules, functions, control flow, static checking, arrays, pointers,
   structs, enums, unsafe, volatile and atomic operations, assembly, hardware
-  intrinsics, ABI layout, linker attributes, typed HIR, SSA MIR, x86_64
-  assembly, and ELF relocatable objects.
+  intrinsics, ABI layout, linker attributes, typed HIR, SSA MIR, x86_64,
+  AArch64 and RV64GC assembly, ELF relocatable objects, and standalone Linux
+  executables through `ocorec --emit exe`.
 - Freestanding Multiboot2 and Xen PVH kernel image with long-mode bootstrap,
   serial output, physical page allocation, IDT, PIC, PIT, timer interrupt,
   atomic tick, and `iretq`.
@@ -6481,8 +6490,11 @@ confuse with the implemented mechanisms described above.
   backend environments. A callback cannot recursively execute the same persistent
   backend environment that is currently waiting for its result; use a
   different environment index for that nested block.
-- Concurrent group dispatch currently applies to threadable Nix-family
-  requests. Eval requests preserve the single evaluator thread. Race selects a
+- When `now(group)` resolves a group, concurrent dispatch applies to threadable
+  Nix-family requests and persistent Eval requests preserve the single
+  evaluator thread. Separately, direct attribute-free ephemeral members of a
+  group under `autonomous(...)` run concurrently on the graph executor's local
+  pool as a source-level opt-in to unordered external effects. Race selects a
   winner but does not cancel already-running loser work.
 - `olangc` bundles the core compatibility adapters by default. Rust-native
   backends do not need adjacent shim files; programs using compatibility
@@ -6499,11 +6511,14 @@ confuse with the implemented mechanisms described above.
   feature-identical to the authoritative Rust runtime. The C17 native port
   keeps activation dry-only; ambient real activation is implemented in the Rust
   evaluator.
-- O-core's broad compiler/kernel target remains x86_64; G2 adds a bounded,
-  conservative AArch64 scalar stack-spill backend. Neither backend has
-  optimization or general register allocation.
-- O-core direct calls are implemented. Function-pointer types are represented,
-  while indirect calls are not yet lowered.
+- O-core compiles for x86_64, AArch64 and RV64GC. All three backends use
+  stack-spill storage; none has a general optimizer or general register
+  allocation. The kernel profiles remain x86_64 and AArch64; the RV64GC backend
+  does not by itself qualify a kernel port.
+- O-core direct calls and indirect calls through function pointers are
+  implemented. An indirect call requires an `unsafe` context and takes
+  non-floating scalar arguments and results; aggregates are passed through
+  pointers.
 - O-core aggregates support deterministic layout, construction, indexing,
   fields, locals, statics, and copying. Aggregate parameters and returns use
   pointers in the current ABI slice. Enum construction is implemented;
@@ -6566,8 +6581,11 @@ confuse with the implemented mechanisms described above.
 - Outside the bounded Mode 34 AP-startup/barrier probe, O-core's general
   scheduler, process, IPC, and syscall paths remain fixed-capacity and
   single-CPU; Mode 34 does not establish SMP locking or subsystem-wide SMP
-  safety. O-core provides no general Linux ABI, foreign root filesystem,
-  native compiler/self-hosting, framebuffer, or nested-kernel execution. The
+  safety. The native x86_64 kernel provides no general Linux ABI, foreign root
+  filesystem, framebuffer, or nested-kernel execution, and O-core has no native
+  compiler or self-hosting. The separate AArch64 monitor profile runs original
+  Linux as a guest under QEMU/TCG; that guest keeps its original Linux ABI and
+  is not Linux lowering or physical-hardware evidence. The
   hosted capability bridge remains a tested transport boundary, not a live
   connection to this QEMU kernel.
 - The exact per-mode `KernelWorld` evidence boundaries are projected in the

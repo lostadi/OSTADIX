@@ -80,9 +80,12 @@ to lossless/structural intervals: `NativeCapsule` and `Unsupported` are
 absorbing severity classes rather than a representation of cross-class
 disjunction.
 
-`RenderFidelity` is separate. It classifies a source-splice renderer as typed,
-structural, presentational, or opaque and can be recomputed descriptively on
-demand; it is not currently recorded or enforced by admission. Some
+`RenderFidelity` is separate. It classifies a source-splice rendering as
+reinterpretation, typed, structural, presentational, or opaque. The Rust
+execution trace records it for each prepared source fragment
+(`source_renderings`), and it can also be recomputed descriptively on demand.
+Those records describe preparation, not guest execution; they are outside the
+admission digests and admission does not enforce them. Some
 typed/structural distinctions are payload-conditional for Python Decimal/F64
 and Nix integer/text/map values, and recursive containers fold child
 classifications within one renderer. No implemented conversion or Galois
@@ -105,14 +108,19 @@ from each projected scalar before it is compiled and run by the real shim.
 They also cover negative boundaries. Richer runtime values outside these
 profiles remain executable but acquire no V1 morphism claim.
 
-V1 is shadow-only. Catalog V5 introduced the hashed optional profile assignment,
+V1 is shadow-only on the default path. Catalog V5 introduced the hashed optional profile assignment,
 and Catalog V6 retains it and resolves it through canonical backend names and aliases; archival V4
 identity remains unchanged. The profile is not a `BackendInterface` field and
 does not itself authorize evidence, admission, placement, or dispatch. Existing
 current-catalog projections bind the Catalog V6 digest without adding a new
 evidence field. Package 0.3's current Graph V2/Evidence V6 path preserves the
 complete typed solver assessment in its hashes and Why V2 view and is accepted
-by the coordinator, but still does not enforce the catalog profile. Graph
+by the coordinator, but still does not enforce the catalog profile. The one
+enforced form is opt-in: `O --morphism-contract python-plain-data-lossless`
+checks actual Python inputs and outputs against the same Python kernel and is
+bound in admission (see
+[crossing enforcement](BACKEND_MORPHISM_ENFORCEMENT_V1.md)). The JavaScript and
+Rust profiles have no enforced contract. Graph
 V1/Evidence and Admission V5 remain archival; there is no conversion from V5
 to V6. The
 shadow result can therefore expose differences such as the compatibility

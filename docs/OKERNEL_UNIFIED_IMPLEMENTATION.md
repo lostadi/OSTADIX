@@ -297,9 +297,11 @@ are monotonic and survive volume reinitialization without reuse.
 This component handles trusted native buffers and requires serialization over
 each whole public operation. Namespace IDs identify descriptor contexts; they
 are not per-process rooted namespace capabilities. Current resource quotas are
-eight lifetime context pairs and eight descriptors per context. It is read-only
-and has no user-memory/EL0 syscall boundary, application startup, writes,
-`dup`, POSIX open-unlink lifetime or durable `fsync` implementation. It is not
+eight lifetime context pairs and eight descriptors per context. It now
+implements regular-file read and write access, creation and exclusive
+creation, truncation, append, and `dup`/`dup2` over one shared open
+description. It has no user-memory/EL0 syscall boundary of its own, application
+startup, POSIX open-unlink lifetime or durable `fsync` implementation. It is not
 linked into the preserved dual-kernel profile, whose Linux frontend already
 owns native role 1.
 
@@ -311,9 +313,9 @@ cannot select another process's authority. It copies NUL-terminated absolute
 paths and staged read results through the existing checked user-memory API.
 Bad destinations do not advance the file offset; a later fault returns only
 completed chunks and restores the failing chunk's offset. A faulting copy may
-have partially touched that chunk's user buffer. Reads, seeks and closes use
-the common service, while missing full Linux `stat`, cwd and writable semantics
-return explicit unsupported results.
+have partially touched that chunk's user buffer. Reads, writes, seeks,
+`dup`/`dup2` and closes use the common service, while missing full Linux
+`stat` and cwd semantics return explicit unsupported results.
 
 The native fixture links the production process, capability, page, mapping,
 address-space, file and original-codec implementations. Its five architecture
@@ -379,8 +381,11 @@ tests. These results are recorded under
 `~/.cache/okernel-final-fs-regressions-p2owmy87/`.
 
 This remains a one-CPU, four-level-paging profile with FSGSBASE and LA57 off.
-The adapter supports FS SET/GET only; syscall 218 remains unsupported. Original
-runtime TLS construction, real TID/clear-child-TID/exit behavior, general memory
+The adapter supports FS SET/GET only; syscall 218 remains unsupported in the
+ordinary TLS profile. Syscall 218 and `gettid` are supplied only by the
+separate opt-in single-task startup profile. Original
+runtime TLS construction, shared-mm clear-child-TID and futex wake, clone,
+general memory
 and process services, and complete application admission remain unfinished.
 The controlled fixtures do not qualify general floating-point/SIMD context
 management or full original runtime execution.

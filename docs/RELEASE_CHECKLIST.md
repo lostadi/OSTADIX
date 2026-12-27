@@ -140,24 +140,25 @@ and runs opt-in AnySuccess for immediate short-circuit plus nonzero-to-success
 continuation in disposable workspaces.
 
 The execution Project HGraph smoke is the bounded
-ProjectExec-A/ProjectExec-B opt-in hosted gate for one resolved
+ProjectExec-A/ProjectExec-B hosted gate for one resolved
 `Explicit`/`Default` alternative plus serial ordered
 `Fallback`/`AnySuccess`. It checks shared isolated workspace execution, typed
 value/success prerequisite edges, first-success prefix readiness, attempted
 result retention, guard-skip/nonzero continuation, conservative `HostWorld`
 progression, infrastructure aborts, and unsigned deterministic lifecycle
-events. Trace v5 binds those events to the canonical logical graph schema and
+events. Trace v7 binds those events to the canonical logical graph schema and
 digest plus the exact canonical hosted-unbound `DeploymentPlanV1` schema and
 digest. Trusted plan-aware replay reconstructs that deployment artifact and
 rejects its substitution. A terminal alternative may continue only after no
 route child executed or after every executed route declares
 `failure_continuation = "declared_idempotent"`; a failed prerequisite remains a
 hard stop. Bundle v2 carries that contract, and complete traces pass plan-aware
-semantic replay against the trusted HGraph. It is not parallel
-race/cancellation, retry, authenticated placement, Governor authority,
+semantic replay against the trusted HGraph. The same test corpus also covers
+the race, equivalence and benchmark policies and drained race cancellation. It
+is not retry, authenticated placement, Governor authority,
 exactly-once effects, native execution, hardware evidence, G1, or G0--G13
 passage. The separate explicit World-bound adapter described below does not
-change those ordinary opt-in semantics.
+change those ordinary semantics.
 
 The snapshot-derived deployment record is a deterministic descriptive proposal
 from caller-supplied exact snapshot and task identities. It is not current or

@@ -427,13 +427,14 @@ It can be constructed only from an `AdmittedExecution`. Its `LocalWorker` lane
 admits compiler-verified O-scope `Load` operations; attribute-free trusted
 `html`, `markdown`, `text`, and `latex` inline renderers whose bodies contain
 only literal text, already-settled Store children, and recursively trusted
-renderers; and the explicit non-strict hosted contract described above. On the
+renderers; the explicit non-strict hosted contract described above; and
+admitted `ocore_i64` scalar native leaves. On the
 coordinator thread, preparation freezes the relevant scope or already-
 materialized splice inputs into immutable owned `PreparedTask` envelopes.
 Evidence schema V6 binds each
 operation to exactly one adapter ID: `o-scope-load/v1`,
-`trusted-inline-renderer/v1`, `autonomous-ephemeral-shim/v1`, or
-`coordinator/v1`. Dispatch evidence also records `strict-equivalent` or
+`trusted-inline-renderer/v1`, `autonomous-ephemeral-shim/v1`,
+`ocore-native-i64/v1`, or `coordinator/v1`. Dispatch evidence also records `strict-equivalent` or
 `explicit-autonomous-unordered` semantics. Runtime preparation validates
 that exact adapter against the admitted OIR; it cannot choose a different
 adapter as a second scheduling authority.

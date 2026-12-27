@@ -15,9 +15,9 @@ There are three active, supported hosted `.O` implementations plus O-core:
 - **Python hosted implementation** (`o_lang/`) is active and supported as a readable semantic reference and cross-check target.
 - **O-core** (`crates/ostadix-api/src/ocore/`, `docs/OCORE.md`) is a freestanding native systems
   language. It compiles `.oc` source through AST, typed HIR, and SSA MIR to
-  ELF64 object files for its primary x86_64 target and bounded, conservative
-  AArch64 G2 subset. Those native target boundaries do not apply to hosted `.O`
-  execution.
+  ELF64 object files for x86_64, AArch64 and RV64GC, and with `--emit exe` to
+  standalone Linux executables for those targets. Those native target
+  boundaries do not apply to hosted `.O` execution.
 
 `c_cpp/legacy_cpp/` is the historical C++ prototype only. It used an obsolete line-oriented JSON protocol and is not built by the active C17 Makefile or CMake paths.
 
@@ -393,10 +393,12 @@ while preserving evaluator fallback for non-subcommand input.
 
 `smoke-project-hgraph-exec.sh` is the separate
 ProjectExec-A/ProjectExec-B ordered hosted execution gate. It proves that the
-opt-in HGraph coordinator owns isolated
+HGraph coordinator, which is now the default project executor, owns isolated
 materialization, typed prerequisite ordering, route settlement, and unsigned
 lifecycle tracing for one `Explicit`/`Default` alternative plus serial
-`Fallback`/`AnySuccess`. The latter use a first-class ordered-prefix input
+`Fallback`/`AnySuccess`; the same `tests/project_hgraph_exec.rs` corpus also
+covers the race, equivalence and benchmark policies and drained race
+cancellation. The ordered policies use a first-class ordered-prefix input
 policy and retain each attempted result. When the terminal alternative settles
 unsuccessfully, the next branch starts only if no route child executed
 (guard-only skips) or every route that executed in that branch, including
@@ -405,7 +407,7 @@ successful prerequisites, explicitly declares
 fails closed. A failed prerequisite remains a hard stop regardless of that
 declaration because this slice has no synthesized branch-failure result. Bundle
 format v2 carries the contract; a v1 bundle migrates only when all routes omit
-the new field and therefore default to `unproven`. Trace v5 records the assessed
+the new field and therefore default to `unproven`. Trace v7 records the assessed
 prefix, evidence class, next route, allow/deny result, and canonical
 `LogicalHGraphV1` schema/digest. It also binds the exact canonical
 hosted-unbound `DeploymentPlanV1` schema/digest; plan-aware replay reconstructs
@@ -414,8 +416,8 @@ plan-aware semantic replay against the trusted HGraph, including complete
 causally ordered lifecycle coverage for transitive route prerequisites;
 structural replay alone does not prove bundle-bound evidence. Infrastructure
 abort stops without publishing a route result. This is an HGraph-only
-author-declaration gate, not
-verified idempotency, a sandbox/fence/effect log, parallel race/cancellation,
+author-declaration and policy gate, not
+verified idempotency, a sandbox/fence/effect log,
 retry,
 snapshot-plan execution, actual placement, runtime/recovery graphs,
 Governor/receipt integration, exactly-once effects, native or QEMU evidence,
@@ -424,7 +426,7 @@ hardware isolation, G1, or G0--G13 passage.
 `crates/ostadix-api/src/project/logical.rs` is the World PR8-1 project profile. It derives
 `LogicalHGraphV1` after validating the exact plan-to-HGraph projection,
 preserves residual `HostWorld`, rejects unknown schema data, offers a separate
-strict canonical decoder, and supplies the logical digest used by trace v5.
+strict canonical decoder, and supplies the logical digest used by trace v7.
 The digest binds exact bundle bytes and metadata; it normalizes logical-record
 JSON encoding, not source or manifest formatting. It does not itself define
 placement, runtime, recovery, World task identity, authority grants, receipts,
@@ -433,7 +435,8 @@ or G1 evidence.
 `crates/ostadix-api/src/project/deployment.rs` is the bounded World PR8-2 intention layer. Its
 ordinary hosted constructor binds supported coordinator operations only to
 `HostedCoordinator` or `AmbientHost`, carries no World/task/provider identity,
-and leaves unsupported hosted policies `Unresolved`. Requirements actively
+and leaves unsupported hosted policies `Unresolved`; all ten current policies
+are supported. Requirements actively
 derive the exact project bundle and bundle-scoped role/path declarations,
 runtime classes, executable/evaluator facts, platform and ambient-environment
 guards, authority absence, and residual `HostWorld` admission. Bundle
@@ -445,8 +448,8 @@ The snapshot constructor requires an exact caller-supplied
 a deterministic single-provider `ProposedProvider` or `Unresolved` record.
 Snapshot/provider facts are descriptive and do not prove current inventory,
 Governor admission, authority, dispatch, reservation, health, or execution.
-`require_current_world` checks only World identity/epoch. The ordinary opt-in
-executor binds the canonical hosted-unbound plan into unsigned trace v5. The
+`require_current_world` checks only World identity/epoch. The ordinary
+executor binds the canonical hosted-unbound plan into unsigned trace v7. The
 separate hosted-reference World path instead consumes the exact
 snapshot-derived plan through `ProjectCoordinator::new_world_bound`.
 

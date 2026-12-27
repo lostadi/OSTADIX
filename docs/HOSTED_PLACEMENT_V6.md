@@ -79,7 +79,12 @@ V5 rollover itself is not projected into `BackendInterface`, does not rewrite
 production `BackendCrossing` fidelity, does not change solved-graph hashing or
 evidence/admission schemas, and does not alter dispatch. Separately, the
 explicit local Graph V2/Evidence V6 API binds the complete solver assessment;
-it does not enforce the catalog morphism profile. Both V5 and V6 evidence paths
+by default it does not enforce the catalog morphism profile. The opt-in
+contract `O --morphism-contract python-plain-data-lossless` enforces the Python
+plain-data profile at each foreign dispatch and refuses other foreign backends
+while it is active; see
+[Executable backend crossing contract V1](BACKEND_MORPHISM_ENFORCEMENT_V1.md).
+The JavaScript and Rust profile labels are not enforced. Both V5 and V6 evidence paths
 bind the process's current Catalog V6 projection.
 
 The schema string participates in the digest of the complete ordered catalog
@@ -212,6 +217,9 @@ logical state-affinity constraint, not a physical process identifier or a
 placement target. A verified stateless inline renderer does not acquire false
 actor-state affinity merely because its source was indexed. A persistent shim
 does retain its state dependency and is not remotely migrated by this profile.
+Its state moves to another node only through the explicit Hosted V2 checkpoint
+migration described in [Hosted actor migration](HOSTED_ACTOR_MIGRATION.md),
+never implicitly.
 
 Literal `o-link` output uses `[*]` for each wrapped input instead of synthesizing
 numeric environment indices. That preserves per-file isolation while leaving
@@ -934,8 +942,12 @@ The native `o` command exposes the same paths as `o node-host ...` and
 without a new command.
 
 Use each command's `--help` for certificate, endpoint, timeout, limit, and
-output options. The uppercase `O`, existing MCP tools, and `o-link` do not
-contact a node implicitly.
+output options. The uppercase `O` and `o-link` contact a node only when a node
+or mesh option is given. The MCP `o_execute` tool is different for projects:
+its default `placement: auto` runs a project directory or bundle in mesh-prefer
+mode, so an eligible paired peer may execute the route; `placement: local`
+keeps it on this machine. `o_run` contacts a node only with `placement: node`
+or `project_mesh`. No form starts a node.
 
 On Unix, a V2-enabled `o-node serve` registers SIGINT/SIGTERM before acquiring
 the durable state-root lock. The first signal stops new connection admission,
@@ -987,13 +999,17 @@ Hosted Placement V6 does **not** establish:
   routing availability but cannot replace paired identity pins;
 - physical-machine, Secure Boot, measured-boot, device-assignment, DMA/IOMMU,
   or O-core hardware-isolation evidence;
-- coherent cross-node memory, transparent pointers, persistent-actor
-  migration, mid-operation migration, safepoints, rematerialization, or
+- coherent cross-node memory, transparent pointers, live-process or
+  mid-operation migration, safepoints, rematerialization, or
   holonomy-flat target-neutral semantics;
 - arbitrary HGraph-island, multi-backend project, accelerator, foreign-kernel,
   or operating-system placement; or
-- a general replay/publication adapter for `ReplayReconstructible`, cross-node
-  migration for `CheckpointRestore`, or recovery of lost `LiveActorOnly` state.
+- a general replay/publication adapter for `ReplayReconstructible`, or recovery
+  of lost `LiveActorOnly` state. Checkpoint migration of an idle
+  `CheckpointRestore` session between two authenticated nodes is a separate
+  Hosted V2 library protocol with its own limits; see
+  [Hosted actor migration](HOSTED_ACTOR_MIGRATION.md). It has no `octl` command,
+  and its evidence is two node processes on one host.
 
 The current 26-gate portable QEMU component manifest remains separate evidence
 for its exact O-core and bounded World-codec scenarios. An older sealed Alpha

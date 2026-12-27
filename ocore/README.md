@@ -4,7 +4,8 @@ O-core is O-lang's statically typed, freestanding systems language. It has a
 separate compiler pipeline from orchestration OIR:
 
 ```text
-.oc -> AST -> typed HIR -> SSA MIR -> target ELF object
+.oc -> AST -> typed HIR -> SSA MIR -> target ELF object            (--emit obj, assembled by clang)
+                                   -> standalone Linux executable  (--emit exe, no assembler or linker)
 ```
 
 The normative language, layout, ABI, unsafe, atomic, assembly, linkage, and
@@ -12,9 +13,12 @@ capability contracts are in [`docs/OCORE.md`](../docs/OCORE.md).
 The staged O-Domain and foreign-personality roadmap, including strict claim
 boundaries for the current `native[0]` proof, is in
 [`docs/ODOMAIN_PLAN.md`](../docs/ODOMAIN_PLAN.md).
-The planned package manager, serial O control plane, activation transaction,
+The package manager, serial O control plane, activation transaction,
 and compiler bootstrap are specified in
-[`docs/LIVE_SYSTEM.md`](../docs/LIVE_SYSTEM.md). The security-critical bounded
+[`docs/LIVE_SYSTEM.md`](../docs/LIVE_SYSTEM.md). A bounded Milestone 5 slice of
+the first three is implemented and gated (see below); the compiler bootstrap
+and the full unprivileged service architecture remain planned.
+The security-critical bounded
 memory interface, including the first implemented bounded-copy native slice and
 the remaining personality-RPC/pinning gates, is specified separately in
 [`docs/PERSONALITY_MEMORY_VIEW.md`](../docs/PERSONALITY_MEMORY_VIEW.md).
@@ -43,6 +47,11 @@ target/debug/ocorec ocore/examples/minimal.oc \
 # Emit freestanding RV64GC ELF with the integer LP64 ABI
 target/debug/ocorec ocore/examples/minimal.oc \
   --target riscv64-unknown-none --emit obj --keep-asm -o target/minimal-riscv64.o
+
+# Write a standalone Linux executable; no assembler, linker or libc is used.
+# The program needs a `_start` function; see docs/OCORE.md and
+# docs/OCOREC_NATIVE_EXE_QUALIFICATION.md for what is refused.
+target/debug/ocorec app.oc --target riscv64-unknown-none --emit exe -o target/app
 ```
 
 Multiple input files form one compilation unit. Each starts with a unique
@@ -54,8 +63,9 @@ calls for the chosen target. Arguments beyond six x86_64 or eight AArch64/RISC-V
 registers travel on the stack. Direct and function-pointer calls support these
 stack arguments; indirect calls require an unsafe context and retain their
 declared ABI. C function definitions and relocatable static function-pointer
-dispatch tables are supported. Aggregate arguments/results must cross through
-pointers.
+dispatch tables are supported. Ordinary aggregate arguments/results must cross
+through pointers; `@transparent` integer structures may cross internal O-core
+calls by value.
 
 To check native behavior against the shared independent C reference:
 
@@ -65,8 +75,9 @@ python3 scripts/check_ocore_native_equivalence.py \
   --ocorec target/debug/ocorec --output-dir target/ocore-native-equivalence
 ```
 
-Use an x86_64 Linux host with `clang`, `lld`, and `qemu-user`. The gate executes the same `.oc`
-corpus on x86_64 natively and on AArch64/RISC-V through QEMU, checks 12,288
+Use a Linux host of one of the three ISAs with `clang`, `lld`, and `qemu-user`
+for the other two. The gate executes the same `.oc`
+corpus natively on the host's ISA and on the other two through QEMU, checks 12,288
 arithmetic reference results per ISA plus C calls, memory, and all four atomic
 integer widths, requires six synchronous fault cases per ISA (division,
 remainder, and misaligned volatile/atomic access), compares
@@ -408,16 +419,23 @@ or IOMMU behavior.
 The compiler has x86_64, AArch64, and RV64GC stack-spill backends with direct and
 unsafe indirect calls, portable scalar integer C ABI crossings, aligned local
 frames, packed ordinary memory access, overlap-safe aggregate copies, parallel
-phi edge transfers, and 8/16/32/64-bit integer atomics. Aggregate parameters and
-results still travel through pointers. Enum pattern matching, floating-point
+phi edge transfers, and 8/16/32/64-bit integer atomics. Ordinary aggregate
+parameters and results still travel through pointers; a `@transparent`
+structure with one integer field crosses internal O-core calls by value. Enum
+pattern matching, floating-point
 computation, variadic/full C ABI classification, optimization, and a general
 register allocator remain follow-on work. Float operations, casts, indirect
 float calls, and `C`/`sysv64` float crossings are rejected during type checking.
 
 The broad kernel/runtime remains x86_64, with separate bounded AArch64 images
-and a new RISC-V supervisor bootstrap under OpenSBI. That bootstrap exercises
+and two RISC-V supervisor images under OpenSBI. The bootstrap in
+`ocore/boot/riscv64` exercises
 integer/floating-point trap state, TLS-register preservation and timer delivery;
 it does not implement protected processes or a full runtime service platform.
+The separate Linux-slot supervisor in [`ocore/slots/lkl`](slots/lkl/README.md)
+ran one static RV64 Linux program in an Sv39 U-mode address space on QEMU
+`virt`; physical RV64 supervisor boot and broader Linux process support remain
+open.
 The compiler is host-built and does not self-host. Foreign `.O` blocks still use
 registered hosted backends. The separate [verified native import boundary](../docs/OCORE.md#implemented-native-import-boundary)
 now lowers bounded C and Rust frontend LLVM output through O-core-owned emitters
@@ -426,8 +444,14 @@ services, and executable loading beyond the bounded static-ELF gates remain work
 
 The current verified kernel boundary includes G2's resident AArch64 EL2 vector,
 one domain-separated EL1 HVC/ERET integrity round trip, and its bounded MMU-off
-EL0 corpus under QEMU TCG. It does not install stage-2 translation or boot a
-foreign kernel. The boundary also includes M6A's scalar CPL3 supervision in
+EL0 corpus under QEMU TCG. G2 itself does not install stage-2 translation or
+boot a foreign kernel. A separate AArch64 EL2 monitor does both under QEMU TCG:
+it gives a real Linux 6.12.43 Image guest-only stage-2 RAM, and the O10 M0 to
+M2 gates run Linux and Plan 9 below it. See
+[`docs/NATIVE_DISTRIBUTED_LINUX_STATUS.md`](../docs/NATIVE_DISTRIBUTED_LINUX_STATUS.md)
+and [`docs/O10.md`](../docs/O10.md) for those profiles and their limits. They
+are not physical AArch64 or KVM evidence.
+The boundary also includes M6A's scalar CPL3 supervision in
 mode 18, M6B's bounded-copy/revocation mechanism in mode 19, Mode 24's exact
 four-byte live bounded personality composition, Mode 25's exact static Linux
 ELF/minimal-ABI composition, Mode 26's bounded Linux-to-9P2000 CPL3 service

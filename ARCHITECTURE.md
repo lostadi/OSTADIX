@@ -537,7 +537,9 @@ unbound: for the policies implemented by `ProjectCoordinator`, it labels
 `HostedCoordinator`, labels `MaterializeProject` and `RunRoute` as
 `AmbientHost`, and carries no World, task, provider, or placement identity.
 Unsupported hosted policies remain explicitly `Unresolved`; the deployment
-record does not silently promote them to executable placements.
+record does not silently promote them to executable placements. All ten current
+policies are supported; the `Unresolved` binding is kept for a policy the
+coordinator does not implement.
 
 Requirements are copied or derived from the exact project bundle: the bundle
 digest and bundle-scoped role/path declarations, runtime classes,
@@ -553,7 +555,7 @@ caller-supplied exact `PlacementSnapshotV1` and one caller-supplied exact
 `TaskIdentity` per logical operation. That result is a descriptive proposal,
 not current inventory, Governor admission, authority, dispatch, reservation,
 or execution. `require_current_world` checks only the referenced World identity
-and epoch. The ordinary opt-in executor still uses the hosted-unbound plan. The
+and epoch. The ordinary executor still uses the hosted-unbound plan. The
 separate World-bound entry point consumes the exact snapshot-derived plan and a
 `HostedWorldLaunchV1`/`HostedWorldCurrentV1` pair before any workspace or child
 exists. The launch carries a caller-supplied coordinator observer and a
@@ -571,9 +573,11 @@ reservation, remote dispatch, recovery, exactly-once effects, native project
 execution, native Ed25519 verification, physical-hardware evidence, G1, or
 Workstream A acceptance. G1 remains defined and unpassed.
 
-ProjectExec-A adds an opt-in `ProjectCoordinator` path for one resolved
-`Explicit` or `Default` alternative. ProjectExec-B extends that path to serial
-ordered `Fallback` and `AnySuccess`: `ReadySchedule` marks their `SelectRoute` input relation as
+ProjectExec-A added a `ProjectCoordinator` path for one resolved
+`Explicit` or `Default` alternative. ProjectExec-B extended that path to serial
+ordered `Fallback` and `AnySuccess`, and the coordinator now implements all ten
+route policies and is the default project executor. For the ordered policies,
+`ReadySchedule` marks their `SelectRoute` input relation as
 `OrderedFirstSuccess`, the coordinator retains each attempted alternative
 result, and a first success prevents later branches from materializing. With
 `O_PROJECT_EXECUTOR=hgraph`, the Project HGraph governs isolated
@@ -588,20 +592,24 @@ including successful prerequisites, carries the bundle-bound
 verified effect safety, fencing, journaling, compensation, or exactly-once
 evidence. The default `unproven` route contract yields `unproven_effects`
 evidence and denies continuation; a failed prerequisite or infrastructure abort
-hard-stops. The unsigned trace v5 records this decision and binds both the
+hard-stops. The unsigned trace v7 records this decision and binds both the
 canonical `LogicalHGraphV1` schema/digest and the exact canonical
 deployment schema/digest. Ordinary plan-aware replay reconstructs the
 hosted-unbound deployment artifact; World-bound replay compares the explicitly
 supplied snapshot-derived artifact. Both reject substitution. The trace itself
-is not an `OWRECEIPT` or attestation. The
-compatibility project runtime remains the default when the opt-in is absent.
+is not an `OWRECEIPT` or attestation. With `O_PROJECT_EXECUTOR` unset, the
+Project HGraph runs under a canonical `LegacyCompatibility` continuation
+contract. `O_PROJECT_EXECUTOR=hgraph` keeps the strict contract above, and
+`O_PROJECT_EXECUTOR=legacy` explicitly selects the previous runtime.
 
 Materialization and command operations stay fallible and conservatively
 read/write `HostWorld`, regardless of untrusted manifest `pure=true` metadata.
 The logical alternative branches therefore share conservative ambient/resource
 state chains and may be serialized. The ordinary executor remains distinct from
-the explicit World-bound hosted-reference adapter. Neither path proves parallel
-races or cancellation, retry, independently mediated host worlds, actual remote
+the explicit World-bound hosted-reference adapter. Race, equivalence and
+benchmark policies dispatch graph-ready alternatives concurrently, and races
+request cooperative cancellation of the losers. Neither path proves
+retry, independently mediated host worlds, actual remote
 placement, Governor authority or commit, capability/lease enforcement,
 reservation, recovery, exactly-once effects, native project execution, native
 Ed25519 verification, physical hardware, G1, or Workstream A acceptance.
@@ -754,11 +762,12 @@ evaluator validates their union before dispatch and before deferred force.
 The process registry key includes the full sandbox policy, which prevents a
 wider persistent environment from serving a narrower block.
 
-Unprivileged `activate(path[, profile])` constructs a dry activation request.
-Mutating `activate(capability, path[, profile])` requires a live
-`system_activation` bearer and is checked both at construction and at force
-time. Real activation stays on the evaluator thread rather than entering the
-autonomous disk-cached scheduler.
+`activate(path[, profile])` requests a real switch using the ambient host
+authority of the current process; `dry_activate(path[, profile])` constructs a
+dry activation request. `activate(capability, path[, profile])` is an
+embedding-specific profile guard: the live `system_activation` bearer is
+checked both at construction and at force time. Real activation stays on the
+evaluator thread rather than entering the autonomous disk-cached scheduler.
 
 ## Backend Shims
 
@@ -770,8 +779,10 @@ Each supported language has a shim script in `backends/` that:
 Python shims run under an audit policy derived from the validated capability.
 On macOS the shim also runs under an operating-system sandbox profile. Bash,
 compiled-language, and Nix adapters declare the rights inherent in invoking
-their target tool, so those blocks require an explicit host capability even
-when the source lists no additional right.
+their target tool. The evaluator's default wildcard backend authority satisfies
+those rights, so ordinary source needs no host-injected grant; the older
+`cap=...` and `--backend-grant` forms remain accepted for compatibility and
+embedding.
 
 Shims exist for Python, Bash, Shell, Nix, `nix_store`, `nixos_test`, Racket,
 Rust, C#, C++, Haskell, Lisp, Common Lisp, SQL, Ruby, MATLAB, Mathematica,

@@ -12,7 +12,11 @@ they do not establish a complete Plan 9 kernel or executable ABI. Plan9port
 provides original Plan 9 tools compiled for the Linux ABI when explicitly built.
 The original 9front ARM64 kernel and its original `rc` also pass a separate
 O-core execution probe. Connecting that kernel to the common store is an
-isolated integration gate; it is not yet the default console's execution provider.
+isolated integration gate; in the package profile described here it is not the
+console's execution provider. The separate two-kernel profile in
+[OKERNEL_UNIFIED.md](OKERNEL_UNIFIED.md) runs original Linux and original
+9front beneath one O-core EL2 supervisor under QEMU/TCG, and its `p9` command
+runs original Plan 9 programs from the Linux shell.
 
 ## Prepare, start, and reconnect
 
@@ -178,7 +182,9 @@ default working state, a running test state, a different starting generation,
 or an unqualified export. A post-publication durability error is reported as an
 uncertain outcome requiring inspection, with both generations retained.
 These gates qualify sequential cross-ABI shared files; they do not switch the
-default console into the original Plan 9 kernel or provide concurrent domains.
+package profile's console into the original Plan 9 kernel or provide concurrent
+domains. Linux and original Plan 9 domains beneath one supervisor are provided
+by the separate two-kernel profile ([OKERNEL_UNIFIED.md](OKERNEL_UNIFIED.md)).
 
 New package environments use a 1 GiB governed root disk. Existing 512 MiB
 environments remain supported. A stopped environment can be grown without

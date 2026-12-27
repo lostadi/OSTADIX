@@ -86,7 +86,8 @@ all measured hardware state and keep policy disabled. Case 16 performs a real sy
 
 Only the declared serialized one-CPU x86-64 PIT wake path is qualified here.
 Async user MOVGS followed by IRQ/context switch does not yet have isolated GS-selector preservation; that lane remains unmet, separately from syscall-entry rejection. General fault cleanup, NMI/SMI policy, SMP, other ISAs, arbitrary management
-relaunch, Linux60/231 cleanup/status policy, shared-mm/futex, complete drivers,
-original libc/application admission and final interactive OS acceptance remain
-separate work. Native resource retirement remains generation-aware and must
+relaunch, shared-mm/futex, complete drivers,
+complete original libc/application admission and final interactive OS acceptance remain
+separate work. Sole-task Linux exit 60/231 is provided by the separate
+[`native_linux_exit`](../native_linux_exit/README.md) profile. Native resource retirement remains generation-aware and must
 not be replaced by global store/service reset.

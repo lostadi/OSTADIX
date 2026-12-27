@@ -218,8 +218,11 @@ general node-membership or authorization system:
   self-consistent, unexpired lease signed by any key when its exact command
   fields match the live request.
 - Pairing does not create a persistent background connection, replicated
-  membership service, scheduler, or node mesh. An ordinary command opens a
-  connection when work or inspection is requested.
+  membership service, scheduler, or standing node mesh. An ordinary command
+  opens a connection when work or inspection is requested. The paired records
+  are also the peer pool of the separate [project mesh](PROJECT_MESH_V1.md): a
+  `--mesh` run chooses among paired peers. That is placement on request, not a
+  standing node overlay.
 
 ## Explicit legacy LAN-open compatibility
 

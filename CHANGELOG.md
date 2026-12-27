@@ -197,9 +197,9 @@ Package SemVer is only one of the independent coordinates documented in
   uses the explicit `$!name` code splice; this records reinterpretation and
   grants no additional authority. The current contract and edition limits are
   in [docs/CURRENT_CONTRACT.md](docs/CURRENT_CONTRACT.md).
-- Rust backend steps now have a 120-second default limit.
+- Rust backend steps have no default limit.
   `O_BACKEND_STEP_TIMEOUT_MS` accepts 1 through 604800000 milliseconds; the exact value `disabled` explicitly
-  selects an unbounded step. Operation and heartbeat deadlines remain separate.
+  selects an unbounded step, which is also the default. Operation and heartbeat deadlines remain separate.
 - SQLite requests use independent input files and completion framing. Malformed
   literals fail promptly, and the Python shim splits complete SQL statements
   without splitting semicolons inside strings or trigger bodies.

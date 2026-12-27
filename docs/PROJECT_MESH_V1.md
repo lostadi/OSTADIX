@@ -7,7 +7,11 @@ foreign-language sources and do not need to be rewritten as Ostadix-lang.
 
 This document describes the implemented boundary. The protocol is
 `ostadix.mesh-transport/v1`, negotiated over TLS 1.3 mutual authentication with
-the `ostadix-mesh/1` ALPN.
+the `ostadix-mesh/1` ALPN. It carries routes that have a finite wall-clock
+limit. A second wire version, `ostadix.mesh-transport/v2` with the
+`ostadix-mesh/2` ALPN, makes that limit optional so a route may run unbounded;
+a node whose own limits are finite never admits such a route. Every other limit
+and policy keeps its V1 meaning.
 
 ## Quick start
 

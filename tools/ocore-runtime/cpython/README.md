@@ -82,6 +82,12 @@ eventuality. It establishes no native execution or provider qualification. The
 [atomic-profile evidence](../../../evidence/cpython_atomic_profile_followup_20261018.json)
 retains the separate result; the baseline above remains unchanged.
 
+A 2026-10-20 follow-up with imported C variadic support attempted the same 360
+units: 152 independently verified and 140 produced default-profile objects,
+with no object regressions
+([evidence](../../../evidence/python_c_rust_variadic_followup_20261020.json)).
+The baseline above remains unchanged.
+
 This inventory establishes source-build accounting only. Complete imported
 functions/globals, dependency implementations, native OSTADIX platform services,
 linking, resources, compiler witnesses, and all-three-ISA execution remain

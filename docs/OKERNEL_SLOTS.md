@@ -146,9 +146,11 @@ inside one 32-byte bundle; privileged and system-call instructions are
 refused. The rewriter and the compiler are not trusted; the verifier and
 its decoder are. Gate C0 (`ocore/compartment/run-gate.sh`) is a deletion
 test: the same C code breaches the host five ways without the compartment
-and is contained in all five with it. Next: C1, the pinned LKL built
-through the compartment and passing the S2-hosted gate inside it, with host
-operations entered through verified gates.
+and is contained in all five with it. Gates C1a
+(`ocore/compartment/lkl/build-verify.sh`) and C1
+(`ocore/compartment/lkl/run-gate.sh`) passed on 2026-12-04: the pinned LKL is
+built through the compartment and passes the S2-hosted gate inside it, with host
+operations entered through verified gates. Both run in a hosted process.
 
 ## 5. Heterogeneous GPUs in one machine
 

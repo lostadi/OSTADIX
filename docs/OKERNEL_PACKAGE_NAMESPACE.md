@@ -106,9 +106,13 @@ unrelated providers remain available.
 
 The initial store is deliberately bounded. Capacity failures must be explicit
 and leave earlier committed objects available. A scalable object allocator,
-general package manifest parser, native dependency solver, complete Plan 9
-application ABI, cross-ABI process/stdio dispatch, and automatic arbitrary
-source-recipe import remain separate required work.
+general package manifest parser, native dependency solver, a native Plan 9
+application ABI, and automatic arbitrary
+source-recipe import remain separate required work. Cross-ABI process and
+standard-stream dispatch exists only in the two-kernel profile
+([OKERNEL_UNIFIED.md](OKERNEL_UNIFIED.md)), where the original 9front kernel
+supplies the Plan 9 ABI and each `p9` invocation is bounded in time and
+captured output.
 
 The current common store has 16 MiB, 1,024 object slots, 255-byte names, and
 512 live fids. Files stream across multiple 4 KiB storage blocks; the 8 KiB

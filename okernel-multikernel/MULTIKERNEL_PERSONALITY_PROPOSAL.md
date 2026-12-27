@@ -8,7 +8,10 @@ Status: architecture note reconciled with the current bounded evidence. Modes
 19 and 24 implement the first bounded-copy mechanism and live four-byte path;
 Mode 25 executes one exact static Linux ELF corpus; and Mode 26 composes that
 corpus with one exact native 9P2000 client/server path. Full M6B, the broader M7
-acceptance matrix, M8--M11, and a distributed Ostadix World remain planned. No
+acceptance matrix beyond Mode 31's bounded M7B-1 slice, M8, a live M9 crossing,
+M10, and a distributed Ostadix World remain planned. M11 exists only as the
+bounded KernelWorld Modes 20--23 and a separate AArch64 real-Linux profile; its
+acceptance gate is not passed. No
 type, name, or proposal text expands those executable claim boundaries.
 
 ---
@@ -422,7 +425,9 @@ the exact measure of how much utilization is honestly available.
 
 - Nothing is implemented by virtue of a type, constant, name, or proposal
   existing. Modes 25 and 26 are implemented only at their exact executable
-  corpus boundaries; the remainder of M7 and all of M8--M11 remain planned.
+  corpus boundaries; the remainder of M7 beyond Mode 31, M8, M9's live
+  crossings and M10 remain planned, and M11 is implemented only at the bounded
+  KernelWorld Modes 20--23.
 - Modes 19, 24, and 25 establish bounded-copy request views and one exact live
   four-byte/native and two-write/Linux use. They do not complete the full M6B
   acceptance matrix. Broader pointer-bearing foreign syscalls remain blocked on

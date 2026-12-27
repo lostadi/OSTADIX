@@ -379,6 +379,13 @@ queues whose doorbells trap as MMIO/PCI device activity.
 
 ## Next native slices
 
+A separate AArch64 EL2 profile already covers part of steps 2 to 4 for one
+pinned Linux guest and one virtio block endpoint (see
+[`NATIVE_DISTRIBUTED_LINUX_STATUS.md`](NATIVE_DISTRIBUTED_LINUX_STATUS.md)).
+The steps below remain open for the governed path: timed health, a virtio
+guest-agent transport, request and export contracts over the queue, a separate
+host-EL1 broker with a composite acknowledgment, and quarantine scrubbing.
+
 The remaining dependency order is:
 
 1. extend Mode 24's exact four-byte CPL3 bounded-RPC integration with pinned
@@ -415,7 +422,7 @@ replacement can be rebound.
 
 ## Explicit non-claims
 
-The current native slices do not:
+The x86-64 Modes 20--23 do not:
 
 - load executable provider artifacts, enforce a health deadline, or detect
   provider failure from a process, trap, scheduler, or asynchronous vCPU-exit
@@ -441,6 +448,14 @@ The current native slices do not:
 - install a public `vm.machine` run capability or convert manifest identifiers
   into ambient authority; or
 - establish source-integrated or binary-contained isolation.
+
+A separate AArch64 profile, described in
+[`NATIVE_DISTRIBUTED_LINUX_STATUS.md`](NATIVE_DISTRIBUTED_LINUX_STATUS.md),
+boots one pinned unmodified Linux guest under an O-core EL2 monitor with
+guest-only stage-2 memory and a virtio-MMIO block device, and has Linux consume
+`EIO` from a begin/query withdrawal before its RAM mappings are removed. Its
+broker runs at EL2, it is not bound to the Mode 20/22 admission and publication
+path, and it is not G7, a `HostResourceAck`, or physical-device evidence.
 
 `KernelWorldInstance` is an executable semantic oracle for later native state
 machines. Mode 20 establishes the bounded native record, admission, and

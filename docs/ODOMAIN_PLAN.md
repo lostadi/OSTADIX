@@ -184,8 +184,9 @@ destroy operation. The scheduler counted yield requests but had no runnable
 queue or switch operation. Capability copy retained its stable native ABI
 number but returned `ERR_NOT_IMPLEMENTED`. Memory-object capabilities were not
 mappings, and no public page-table editing or user virtual-address selection
-existed. Milestones 1 and 2 supersede those process and scheduler limits below;
-the general user mapping and capability-copy ABI limits remain. This historical
+existed. Milestones 1 and 2 supersede those process and scheduler limits below,
+and Milestone 3 replaces the capability-copy stub with an attenuation-only
+transfer ticket; the general user mapping limit remains. This historical
 boundary is retained so later milestone names are not projected backward into
 the earlier evidence.
 
@@ -1143,7 +1144,7 @@ Every statement remains scoped to its fixed-capacity, single-CPU gate.
 
 | Feature | Pre-0.1 baseline | Current verified boundary | First multi-rootfs demo | Long-term |
 |---|---|---|---|---|
-| CPU/privilege | x86-64 ring-0 boot | one CPU, canonical CPL3 frames, timer/SYSCALL switching | isolated x86-64 processes | SMP and hardened entry |
+| CPU/privilege | x86-64 ring-0 boot | one CPU for every process, scheduler and IPC gate, canonical CPL3 frames, timer/SYSCALL switching; separately, a bounded four-vCPU x2APIC bring-up to one barrier (Mode 34, APs then park) and a one-vCPU AArch64 EL2/EL1/EL0 gate (G2) | isolated x86-64 processes | SMP and hardened entry |
 | Domains | none | bounded generation-tagged native worlds; four-process IPC and live-system scenarios | native, Alpine, Debian instances | persistent lifecycle and quotas |
 | Personalities | none | native dispatch, package-loaded scalar M6A, exact four-byte Mode 24 test personality, Mode 25's pinned minimal Linux corpus, and Mode 26's native Plan-9-style client/server composition | broader translated Linux x86-64 across multiple roots | persistent Lisp plus user-space and full-kernel backends |
 | Address spaces | one identity map | independent CR3s, guarded loaded stacks, exact W^X ELF mappings, optional shared RW/NX page | per-process page tables | demand paging and general shared mappings |
@@ -1155,7 +1156,7 @@ Every statement remains scoped to its fixed-capacity, single-CPU gate.
 | Loading | kernel-linked code | static native ELF plus one exact static Linux ELF from deterministic read-only OVFS; BSS, SysV stack, W^X, rejection corpus | broader native and static Linux ELF corpora | dynamic loaders per personality |
 | Filesystems | none | fixed-capacity immutable OVFS images, domain-relative root mounts, and one exact generation-bound `/srv/linux/status` 9P path; no general filesystem | separate Alpine/Debian roots | versioned overlays and services |
 | Live system | none | M5 package activation plus bounded M6A scalar, Mode 24 native, Mode 25 Linux, and Mode 26 9P service supervision/rebind slices | package store, general supervision, reconstruction, richer user-space services | native builds and richer interactive environments |
-| Crossings | hosted OValue and broker only | bounded scalar IPC/capability transfer plus request views, one exact four-byte native path, two exact Linux input views, and one bounded Linux-result-to-9P path; no native OValue codec or general foreign ABI | OValue, capability, capsule channels | common contract across all modes |
+| Crossings | hosted OValue and broker only | bounded scalar IPC/capability transfer plus request views, one exact four-byte native path, two exact Linux input views, and one bounded Linux-result-to-9P path; a bounded native `OWVALUE` v1 codec exists only as the offline Mode 29 oracle and no live crossing carries it; no general foreign ABI | OValue, capability, capsule channels | common contract across all modes |
 | Compatibility | no foreign OS ABI | one pinned static Linux ELF with write, -ENOSYS, and exit_group only, reused by one exact 9P2000 composition | the same broader pinned corpus across multiple Linux roots | additional personalities by evidence |
 
 The first credible multi-domain O-Domain demonstration is therefore not either

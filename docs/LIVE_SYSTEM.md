@@ -160,9 +160,9 @@ o> install <64-lowercase-hex-sha256> 5 1
 o> activate <the-same-64-lowercase-hex-sha256>
 ```
 
-The 192-byte bounded parser also recognizes canonical `status`, `resolve`, and
-`upgrade` forms, but the QEMU interaction gate sends only malformed input,
-`install`, and `activate`. Both serial byte reads and control submission require
+The 192-byte bounded parser also recognizes canonical `resolve` and
+`upgrade` forms, but the QEMU interaction gate sends only `status`, malformed
+input, `install`, and `activate`. Both serial byte reads and control submission require
 the exact `OBJECT_CONTROL`/`RIGHT_CONTROL` capability installed only in the
 REPL CSpace. The command buffer crosses through fault-aware bounded user copy;
 text and digest bytes never choose a capability slot.

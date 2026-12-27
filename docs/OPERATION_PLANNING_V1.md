@@ -130,7 +130,12 @@ The graph schema is general, but `OperationPlanningRequestV1` currently
 requires exactly one operation. Consequently the implemented profile has no
 logical edges. `TransferPlanV1` and exact edge coverage are implemented as
 schema and closure plumbing, but the single-node example does not exercise
-transfer choice or data movement.
+transfer choice or data movement. A separate layer,
+`computation::graph_realization_plan` (see
+[physical graph execution](PHYSICAL_GRAPH_EXECUTION_V1.md)), composes these
+one-operation closures with one fixed `TransferPlanV1` per edge and executes
+the resulting operation/transfer DAG through adapters supplied by a trusted
+embedding. The marked-project CLI does not use that layer.
 
 Each `CandidateTupleOfferV1` supplies one complete tuple:
 
@@ -382,8 +387,11 @@ the internal consistency of supplied observation/recovery records. It does
 - admission, capability, warrant, reservation, lease, dispatch, retry,
   recovery execution, checkpoint restore, effect fencing, settlement, or World
   authority; or
-- general multi-operation planning. The current planner profile is one logical
+- general multi-operation planning in this planner or in the marked-project
+  CLI. The current planner profile is one logical
   operation even though the graph and plan records reserve a wider shape.
+  Multi-operation planning with fixed transfer offers is the separate embedding
+  API in [physical graph execution](PHYSICAL_GRAPH_EXECUTION_V1.md).
 
 Those boundaries are not temporary implications hidden behind a successful
 `validate`, `plan`, `verify_against`, or CLI exit status. A later authority or

@@ -27,7 +27,8 @@ The report includes:
   dirty state, including nonignored untracked files. A source snapshot inside
   another repository cannot inherit that parent repository's commit. Git
   metadata commands are local, use no optional locks or filesystem monitor, and
-  each have a one-second timeout. An unavailable or oversized response remains
+  each have a one-second timeout, except `git status` in a managed release
+  checkout, which has ten seconds. An unavailable or oversized response remains
   explicitly unavailable or incomplete. Inherited `GIT_*` context overrides are
   cleared, and the selected root must contain its own `.git` marker. Source
   snapshot manifests are hashed and their allowlisted commit declarations are
@@ -48,7 +49,12 @@ The report includes:
 
 Installation and source manifests additionally expose allowlisted declared
 source commits, installation profiles and bundle hashes. They are labeled as
-declarations not re-verified by this diagnostic; no raw manifest contents or
+declarations not re-verified by this diagnostic, with one exception: when the
+selected root is a managed MCP release, the report checks its source manifest,
+release receipt, install metadata and listed executable hashes against the
+checkout and the selected binaries, and reports the result as
+`releaseVerification`. That is a local integrity check, not publisher
+attestation or qualification. No raw manifest contents or
 arbitrary fields are returned. Bundle installation's full archive verification
 is a separate operation from this read-only environment report.
 

@@ -93,7 +93,8 @@ new profile retains the native idle foundation's serialized x86-64 bootCPU,
 maskable-interrupt and null-user-GS-selector restrictions. Async user MOVGS
 isolation, SMP/NMI/SMI, clone/shared mm, futex, wait, signals, general process
 groups, persistent shell/UI, comprehensive drivers and full native OS
-acceptance remain unmet. A future unchanged source-lowered musl `_Exit` test
-must preserve its original exit_group-then-exit fallback and be qualified as a
+acceptance remain unmet. The unchanged source-lowered musl `_Exit` and `getuid`
+functions now have their own profile,
+[`native_original_process`](../native_original_process/README.md), which is a
 separate actual CPL3 component integration; this authored carrier proves none
 of that original-source provenance by itself.

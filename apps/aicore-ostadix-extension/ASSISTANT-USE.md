@@ -142,7 +142,9 @@ the source release archive; the interface and its limits are documented here.
 ## Package updates and permission diagnosis
 
 The repaired integration accepts the exact reviewed Google app 17.56.15 and
-17.58.16 APKs, and the exact reviewed AICore RC11 and RC13 APKs. Package identity
+17.58.16 APKs, and the exact reviewed AICore RC11 and RC13 APKs. On firmware
+CP3A.261005.005 it also accepts the reviewed Google app 17.80.14 with AICore
+26.11.12.4 RC04. Package identity
 and signer checks remain enforced. Each Google version selects its own checked
 class and coroutine method names. A different update requires a compatibility
 review; granting additional Android permissions cannot repair changed methods.

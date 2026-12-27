@@ -27,8 +27,9 @@ engine; the root `backends/` directory provides compatibility shim paths.
 ## Native systems components
 
 O-core compiles `.oc` source through a typed HIR and SSA MIR to target object
-files. It is separate from hosted `.O` orchestration. The primary freestanding
-target is x86_64, with a bounded AArch64 scalar target.
+files and, with `ocorec --emit exe`, to standalone Linux executables. It is
+separate from hosted `.O` orchestration. The freestanding targets are x86_64,
+AArch64 and RV64GC.
 
 The `ocore/` tree contains the native runtime, kernel, and associated validation
 harnesses. Kernel, guest, device, network, and physical-hardware claims depend on

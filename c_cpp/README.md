@@ -128,7 +128,7 @@ See the Python reference implementation and `backends/` for examples.
   `OScope` callback transport is not implemented. The full `meta_eval.O`
   round-trip is therefore not a supported C17 example and is excluded from
   the C17 manifest corpus.
-- Stub shims (bash, rust, racket, shell) return the code text as a string (same as other editions).
+- The bash, shell, rust and racket adapters execute their blocks through the shipped shims; the target runtime must be installed.
 - Some advanced scheduler / concurrent Nix behaviour is serial in this port.
 - See root `SPEC.md` and `README.md` for the full feature set and known limitations.
 

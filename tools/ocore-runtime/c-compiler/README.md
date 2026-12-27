@@ -81,6 +81,12 @@ independently verified modules, or O-core objects. The source route retained
 original reference compiler passed its `-S` smoke test; its generated x86-64
 assembly remains reference output.
 
+The 2026-10-20 follow-up with imported C variadic support attempted the same
+nine units. Six independently verified and produced owned objects; the other
+three first rejected double-precision or binary128 values
+([evidence](../../../evidence/chibicc_variadic_followup_20261020.json)). The
+2026-10-18 result above is kept as the historical baseline.
+
 The [frozen evidence](../../../evidence/original_python_c_rust_expansion_20261018.json)
 records the current capture report SHA-256
 `d7883256853bb11b7de7b9023242df5047be4d9dfa171b7c78fa2b732a9c6bf0`,

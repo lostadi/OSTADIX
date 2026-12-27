@@ -8,7 +8,8 @@ and physical-device requirements.
 
 O-core is the native systems-programming member of O-lang. It is deliberately
 separate from the polyglot orchestration language and its OIR. O-core programs
-are statically typed and compile ahead of time to target object files. Foreign
+are statically typed and compile ahead of time to target object files or, for
+Linux, to standalone static executables. Foreign
 language blocks (`python^`, `rust^`, and similar) are hosted facilities and are
 never available in freestanding O-core code.
 
@@ -880,6 +881,11 @@ or aggregate values, including indirect and stack-passed calls,
 typed struct/array SSA values and storage, globals, byte-offset GEP, loads/stores, static entry-block
 allocations, branches, typed integer switches, parallel phi transfers, select,
 freeze, lifetime markers, and dynamic byte memory fill/copy/move operations.
+It also implements `i128` as a two-word value for LLVM C signatures, the scalar
+floating-point operations and call classification described below, and fixed
+integer vectors, which are scalarized at compile time. Vector call ABI, vector
+division and remainder, and `i128` inside aggregate or `fastcc` signatures are
+refused. These additions have unit tests; they are not qualified.
 Zero-length memory operations perform no accesses; overlapping moves preserve
 the source byte snapshot. Switches retain every case and default edge, including shared
 destinations; verification compares exact numeric bit patterns for duplicate
@@ -1059,9 +1065,12 @@ original frontend's recursive integer/pointer parameter and result types,
 extension attributes, register-block placement, stack arguments and implicit
 result storage. Source-language aggregate coercions remain those of the
 original frontend; they are not reconstructed from a struct's byte size.
-`byval` and first-class floating-point call classification remain explicit
-unsupported whole-unit contracts. Imported C variadics have the separate
-integer/pointer realization described below.
+`byval` and floating-point aggregate classification, including HFA, remain
+explicit unsupported whole-unit contracts. First-class scalar floating-point
+parameters and results are classified for LLVM C signatures on all three ISAs,
+and f32/f64 for `fastcc` with a source ABI witness; this classification has
+unit tests and is not qualified. Imported C variadics have the separate
+realization described below.
 Typed LLVM `sret` keeps a void result and its original pointer parameter in the
 first or second position. The signature records the sized in-memory result type
 as `return_storage`; declarations, definitions, calls and alias bindings must
@@ -1078,9 +1087,10 @@ Imported NativeModule C variadic declarations, definitions, direct calls and
 indirect calls retain the original fixed parameter prefix and actual trailing
 operand types. Every actual argument's ABI attributes are checked, including
 attributes outside the fixed prefix; declaration attributes are not inferred
-onto call sites. The supported profile is little-endian ELF LP64 with integer
-and AS0-pointer arguments. Clang's default promotions remain in its original
-LLVM input. Variadic `fastcc`, first-class FP arguments and unsupported aggregate
+onto call sites. The supported profile is little-endian ELF LP64. Trailing
+arguments may be integers up to 64 bits, `i128`, AS0 pointers or scalar
+floating-point values. Clang's default promotions remain in its original
+LLVM input. Variadic `fastcc` and unsupported aggregate
 or typed `byval` contracts reject the whole unit. `musttail` remains rejected;
 ordinary tail hints can use conventional calls.
 
@@ -1090,7 +1100,9 @@ register banks and preserve the target's register-save areas, stack overflow
 cursor and fixed-prefix offsets; copies retain independent cursor state.
 Raw vector-register preservation also permits an owned variadic wrapper to
 forward a `va_list` to an included fixed-signature foreign consumer without
-introducing FP SSA into the wrapper. This does not admit an owned FP caller.
+introducing FP SSA into the wrapper. Raw vector-register preservation alone
+does not admit an owned FP caller; owned FP callers use the scalar
+floating-point lowering, whose variadic cases have no retained passing run.
 
 The [variadic integration gate](../evidence/native_variadic_integration_20261020.json)
 passes seven methods without skips on x86-64, AArch64, RV64 `lp64` and RV64
@@ -1307,8 +1319,13 @@ parsed pointer contracts remain bound to the exact original input SHA-256.
 Literal address bits do not establish mapping or dereference validity.
 
 Unsupported operations, ABI features or hidden bitcode fields reject the whole
-unit before code artifacts are written. Floating-point computation and call
-classification, `byval`, variadic FP/aggregate ABI forms outside the profile above,
+unit before code artifacts are written. Scalar floating-point computation and
+call classification are implemented but not qualified: f32 and f64 arithmetic,
+comparison and conversion are emitted inline, binary128 arithmetic and
+conversion call named compiler-rt helpers that remain external provider
+obligations, and x87 values are transported on x86-64 only. Floating remainder,
+x87 arithmetic, floating-point aggregates and HFA classification, `byval`,
+vector call ABI, variadic aggregate ABI forms outside the profile above,
 dynamic TLS/DSO loading, additional unwind models,
 general dynamic stack allocation,
 managed execution and runtime-generated code publication remain required work.
@@ -1812,9 +1829,11 @@ calls, 80 atomic operations and 758 initializers. Independent source and ELF
 readback checks the initializer bytes, relocations, original metadata graph
 and structural unwind envelopes. It does not establish native body execution,
 calling-convention correctness, physical memory ordering or runtime TLS
-services. The remaining 1,156 units fail explicitly; vectors, floating-point
-operations and formats, wide integers, metadata and other constructs still
-require supported realizations. The diagnostic retains each original target
+services. The remaining 1,156 units failed explicitly at that freeze, on
+vectors, floating-point operations and formats, wide integers, metadata and
+other constructs. Fixed integer vectors, scalar floating point and `i128` have
+since gained realizations; the audit has not been repeated with them. The
+diagnostic retains each original target
 and does not establish retargeting or three-ISA compiler equivalence.
 Audit SHA-256:
 `1db0e5c99f4ba2d46255a57d95cc554bc23712fd568e4df5ca53b1a14a71ac33`.
@@ -2528,7 +2547,8 @@ Interactive images are loaded by QEMU and use a multiplexed serial terminal;
 `Ctrl-A X` exits. `smoke` and `smoke-live` are finite asserted alternatives.
 `gates` executes the manifest-defined portable evidence set. These commands
 prove only their documented QEMU/TCG boundaries, not a physical-machine boot,
-SMP, Linux or Plan 9 boot, or hardware-device isolation.
+general or physical SMP (Mode 34 is one bounded four-vCPU bring-up under
+QEMU/TCG), Linux or Plan 9 boot, or hardware-device isolation.
 
 The deterministic x86_64 GPT/UEFI disk path, separate ISO9660/El Torito UEFI
 path, and guarded external-media workflow are documented in
@@ -2541,7 +2561,8 @@ GPT/ESP disk image is accepted by the external-media writer; the ISO is not.
 ## 11. Implemented bounded O-core milestone boundary
 
 The compiler supports x86_64, AArch64, and RV64GC native assembly/object
-generation. All three use stack-spill storage with local constant-index and
+generation, and `--emit exe` writes standalone Linux executables for the same
+three ISAs. All three use stack-spill storage with local constant-index and
 captured-address reductions. They have no general optimizer or register
 allocator. They implement scalar locals and pointers,
 integer operations and casts, direct and unsafe indirect calls with stack
@@ -2562,11 +2583,14 @@ and `syscall0` through `syscall6` using x8 and x0--x5. RISC-V implements
 supervisor interrupt masks, `wfi`, `sfence.vma`, inline assembly, operand-free
 naked functions, and `ecall` using a7 and a0--a5. Both reject AMD64 `sysv64`,
 x86 port I/O, and the x86 interrupt-entry ABI. The RISC-V compiler backend does
-not establish a RISC-V bootable kernel or runtime port.
+not establish a RISC-V port of the x86_64 milestone kernel described here. A
+separate RV64 supervisor bootstrap compiled by this backend boots under OpenSBI
+on QEMU `virt` (see [`ocore/boot/riscv64/ABI.md`](../ocore/boot/riscv64/ABI.md));
+it is one emulated hart with `satp=Bare`, not a physical RV64 boot.
 
 The same-source execution gate builds `.oc` with the real `ocorec` CLI for all
 three targets, links an independent freestanding C reference harness, and
-executes x86_64 natively plus AArch64/RISC-V under QEMU user emulation:
+executes the host's ISA natively plus the other two under QEMU user emulation:
 
 ```bash
 cargo build --locked --bin ocorec
@@ -2574,8 +2598,9 @@ python3 scripts/check_ocore_native_equivalence.py \
   --ocorec target/debug/ocorec --output-dir target/ocore-native-equivalence
 ```
 
-Run it on an x86_64 Linux host with `clang`, `ld.lld`, `qemu-aarch64`, and
-`qemu-riscv64` (`qemu-user`); missing tools fail the gate. The corpus checks
+Run it on a Linux host of one of the three ISAs with `clang`, `ld.lld`, and the
+`qemu-user` emulators for the other two (`qemu-x86_64`, `qemu-aarch64`,
+`qemu-riscv64`); missing tools fail the gate. The corpus checks
 4096 vectors across three
 arithmetic functions (12,288 reference comparisons per ISA), C crossings in
 both directions, twelve-argument direct/indirect calls, packed and aligned

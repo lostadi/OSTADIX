@@ -127,7 +127,7 @@ direction and CPU-local-operation checks. It does not implement arbitrary
 `mmap` recovery, signals or Linux process memory semantics.
 
 Remaining work includes full file metadata, open-unlink/fsync and composed
-stdio/pipe/exec descriptor semantics, a real exec input-copy and entropy/credential policy, complete
+stdio/pipe/exec descriptor semantics, the exec transaction around the existing startup input capture ([native_exec](../native_exec/README.md)), a native entropy policy, credential setters and permission enforcement beyond the existing credential reads, complete
 original application/libc lowering, drivers, package managers, native Plan9
 ABI, persistent interactive packaging and matched whole-system measurements.
 The fixture's private control operations must never be exposed as a finished

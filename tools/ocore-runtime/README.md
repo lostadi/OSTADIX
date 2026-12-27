@@ -459,8 +459,11 @@ GNU Clang response files and Rust's line-based response files are supported, as
 are parallel compilation, multiple C/C++ source files in a command, and multiple
 Rust LLVM codegen units. Preprocessing/metadata-only calls and failed feature probes
 remain in the journal. Failed declared units fail completeness. Required assembly,
-stdin translation units, failed IR replay, and absent target metadata fail capture
-instead of disappearing from the inventory. Wrappers preserve the original native
+failed IR replay, and absent target metadata fail capture
+instead of disappearing from the inventory. A single C-family translation unit
+read from stdin with one explicit language is captured and replayed from its
+retained bytes; assembly on stdin, mixed or repeated stdin sources and other
+languages still fail capture. Wrappers preserve the original native
 compiler exit status, so later units still build after a replay gap; the final
 capture command rejects the resulting incomplete report. LLVM-only builds without native outputs
 need a separate artifact policy rather than pretending to satisfy the current native

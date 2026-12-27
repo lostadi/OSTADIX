@@ -142,10 +142,13 @@
   `c_cpp/CMakeLists.txt`, both using C17), and the Python reference edition
   (`o_lang/`). It also contains O-core freestanding x86_64 ELF object emission
   through `ocorec` (`README.md`, `src/bin/ocorec.rs`, `crates/ostadix-api/src/ocore/driver.rs`).
-  `ocorec` now also emits a conservative freestanding AArch64 scalar subset
-  through `crates/ostadix-api/src/ocore/codegen_aarch64.rs`; unsupported atomics, inline assembly,
-  interrupt/naked functions, floating point, and calls exceeding eight integer
-  arguments fail closed.
+  `ocorec` now also emits freestanding AArch64 and RV64GC code
+  through `crates/ostadix-api/src/ocore/codegen_aarch64.rs` and
+  `crates/ostadix-api/src/ocore/codegen_riscv64.rs`, including atomics, inline
+  assembly, operand-free naked functions and stack-passed arguments;
+  x86 interrupt-entry functions and floating point fail closed there.
+  `ocorec --emit exe` writes standalone Linux executables for the three targets
+  (`docs/OCOREC_NATIVE_EXE_QUALIFICATION.md`).
 - `examples/manifest.json` completely classifies the checked-in `.O` example
   tree by supported edition, unit/integration/manual status, runtime and
   authority requirements, timeout, and edition-specific oracle. The Rust,
@@ -689,7 +692,10 @@
   WorldFS, G1 or G10 evidence, a physical-machine or hardware-isolation proof,
   a global exactly-once protocol, arbitrary project/HGraph-island placement,
   cross-session global-effect isolation, persistent-actor migration, safepoint
-  migration, cancellation, or rematerialization. The Hosted Placement core
+  migration, cancellation, or rematerialization. Checkpoint migration of an
+  idle `CheckpointRestore` session is the separate Hosted V2 library protocol
+  in `docs/HOSTED_ACTOR_MIGRATION.md`, shown with two node processes on one
+  host. The Hosted Placement core
   contains no network registry/discovery service, automatic scheduler,
   production authority enrollment, multi-key placement chain, automatic GC,
   retry, or fallback. The separate pairing/discovery projection is routing and
