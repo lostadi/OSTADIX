@@ -30,6 +30,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
           - runner: macos-15
@@ -78,7 +80,9 @@ jobs:
           shutil.copyfile(build / 'BUILD-MANIFEST.json', dist / (prefix + '.build.json'))
           shutil.copyfile(build / 'SMOKE.json', dist / (prefix + '.smoke.json'))
           shutil.copyfile(build / 'MCP-TEST.log', dist / (prefix + '.tests.log'))
-          if manifest['host']['system'] == 'linux':
+          # Two Linux hosts build this same source archive. Only one attaches it,
+          # because a release refuses a second asset with the same name.
+          if manifest['targetTriple'] == 'aarch64-unknown-linux-gnu':
               shutil.copyfile(build / 'SOURCE.zip', dist / ('Ostadix-lang-source-' + short + '.zip'))
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -100,7 +104,7 @@ jobs:
       RELEASE_TAG: ${{ github.event.release.tag_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Download both qualified native artifacts
+      - name: Download the three qualified native artifacts
         run: gh run download "$GITHUB_RUN_ID" --pattern 'native-runtime-*' --dir release-artifacts
       - name: Verify source identity and attach immutable assets
         run: |
@@ -110,13 +114,13 @@ jobs:
           commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
           root = pathlib.Path('release-artifacts')
           archives = sorted(root.glob('*/ostadix-runtime-*.zip'))
-          assert len(archives) == 2
+          assert len(archives) == 3
           targets = set()
           for path in archives:
               manifest = verify(path, digest(path))
               assert manifest['sourceCommit'] == commit
               targets.add(manifest['targetTriple'])
-          assert targets == {'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin'}
+          assert targets == {'x86_64-unknown-linux-gnu', 'aarch64-unknown-linux-gnu', 'aarch64-apple-darwin'}
           files = sorted(str(p) for p in root.glob('*/*') if p.is_file())
           # Existing names cause failure; never silently overwrite a released asset.
           subprocess.run(['gh', 'release', 'upload', os.environ['RELEASE_TAG'], *files], check=True)

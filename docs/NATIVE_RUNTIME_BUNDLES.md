@@ -38,7 +38,7 @@ for little-endian ELF64 headers and the LP64D calling convention, which
 passes double-precision arguments in floating-point registers. Header checks
 alone cannot establish CPU feature or shared library compatibility. The
 native smoke test exercises the actual host. The release workflow below
-still targets its two ARM64 runners.
+has no RISC-V runner.
 
 On Debian and Ubuntu riscv64, setup uses the distro's `nix-bin` when Nix is
 selected and missing. It prefers SBCL, then CLISP, then ECL for Common Lisp.
@@ -56,17 +56,17 @@ Regenerate affected profiles and warrants as described in
 
 ## Install a prebuilt bundle
 
-The `Native runtime bundles` workflow builds on native Linux AArch64 and Apple
-Silicon runners. Same-repository packaging pull requests and manually dispatched
-runs retain verified artifacts for review. Pull requests build the exact head
-commit rather than attributing a synthetic merge commit to the source. A
-published GitHub release additionally receives both qualified archives, their
-SHA-256 sidecars, source archive, build manifests, and smoke records. A failed
-architecture job prevents publication. Preparing this workflow does not itself
-publish or qualify an ARM64 binary.
+The `Native runtime bundles` workflow builds on native Linux x86-64, Linux
+AArch64 and Apple Silicon runners. Same-repository packaging pull requests and
+manually dispatched runs retain verified artifacts for review. Pull requests
+build the exact head commit rather than attributing a synthetic merge commit to
+the source. A published GitHub release additionally receives all three
+qualified archives, their SHA-256 sidecars, source archive, build manifests, and
+smoke records. A failed architecture job prevents publication. Preparing this
+workflow does not itself publish or qualify a binary.
 
-Both native architecture jobs also run the MCP Rust unit tests, including
-provenance and watcher filesystem boundaries, and retain that test log as a
+Each native job also runs the MCP Rust unit tests, including
+provenance and watcher filesystem boundaries, and retains that test log as a
 release asset. These are separate from the bundle's bounded execution smoke.
 
 Download the archive for the actual operating system and architecture. Obtain

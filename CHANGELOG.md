@@ -160,6 +160,8 @@ Package SemVer is only one of the independent coordinates documented in
 - The command `ostadix` is the same front door as `o`. It used to open the Lisp
   and Nix shell from `ostadix-core/`, which is now `ostadix-shell`. Running
   setup replaces an installed copy of the old program.
+- Published GitHub releases attach a runtime bundle for Linux x86-64 as well as
+  Linux AArch64 and Apple Silicon.
 - On Unix, a JavaScript block that is a one-line expression evaluates to that
   expression's value when it prints nothing, as a final bare Python
   expression does. `javascript^( 6 * 7 )_javascript` used to return the empty

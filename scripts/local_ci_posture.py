@@ -57,7 +57,7 @@ RISKY_TRIGGERS = frozenset(
 # back to the ordinary posture findings below.
 NATIVE_RUNTIME_CONTRACT = {
     "path": ".github/workflows/native-runtime-release.yml",
-    "workflow_sha256": "4e02eddb556fae2731ea14c602267f78e7d9cde1c0c1f23928d8f59fa4e7f1e3",
+    "workflow_sha256": "9b14026d18feee78380cb9d07298ac292b06d05d9969038401b606a572616320",
     "triggers": ("workflow_dispatch", "release", "pull_request"),
     "release_types": "[published]",
     "workflow_permissions": {"contents": "read"},
@@ -67,6 +67,7 @@ NATIVE_RUNTIME_CONTRACT = {
         "runner": "${{ matrix.runner }}",
         "permissions": {},
         "matrix": (
+            ("ubuntu-24.04", "x86_64-unknown-linux-gnu"),
             ("ubuntu-24.04-arm", "aarch64-unknown-linux-gnu"),
             ("macos-15", "aarch64-apple-darwin"),
         ),
@@ -457,7 +458,7 @@ def audit_workflow_safety(report: PostureReport, root: Path, workflows: Sequence
             recognized_contracts += 1
             report.passed(
                 "baseline.workflows.native-runtime-contract",
-                "pinned native-runtime contract: two finite hosted ARM64 targets; "
+                "pinned native-runtime contract: three finite hosted native targets; "
                 "contents:write only in the release-published publisher after native qualification",
             )
         triggers = _workflow_triggers(text)
@@ -604,6 +605,8 @@ def _reviewed_workflow_scope(text: str, review: dict[str, object]) -> bool:
     ]
     return entries == [
         "        include:",
+        "          - runner: ubuntu-24.04",
+        "            target: x86_64-unknown-linux-gnu",
         "          - runner: ubuntu-24.04-arm",
         "            target: aarch64-unknown-linux-gnu",
         "          - runner: macos-15",

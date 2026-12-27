@@ -108,17 +108,17 @@ the pinned reference cases, not a universal exception-flag or trap guarantee.
 ### Native runtime release contract
 
 The native bundle workflow retains the explicit source-bound reviews in
-`ci/workflow-reviews.toml` for its finite hosted ARM64 matrix and release-asset
-publisher. The baseline additionally recognizes their structural contract when the complete
+`ci/workflow-reviews.toml` for its finite hosted three-target matrix and
+release-asset publisher. The baseline additionally recognizes their structural contract when the complete
 workflow text matches the SHA-256 in `NATIVE_RUNTIME_CONTRACT` in
 `scripts/local_ci_posture.py` and its structural checks also match:
 
-- Linux AArch64 uses `ubuntu-24.04-arm`, and macOS AArch64 uses `macos-15`;
-  arbitrary expressions, additional matrix entries and self-hosted runners do
-  not match.
+- Linux x86-64 uses `ubuntu-24.04`, Linux AArch64 uses `ubuntu-24.04-arm`, and
+  macOS AArch64 uses `macos-15`; arbitrary expressions, additional matrix
+  entries and self-hosted runners do not match.
 - The native job depends on `installer-contract`, and pull requests must come
   from the same repository. The publisher depends on the native job, including
-  both matrix results, and runs only for `release` with action `published`.
+  all three matrix results, and runs only for `release` with action `published`.
 - The workflow defaults to `contents: read`. Only the publisher receives
   `actions: read` and `contents: write`, for attaching already qualified release
   assets; it does not create releases or overwrite existing asset names.
