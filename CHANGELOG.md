@@ -224,6 +224,10 @@ Package SemVer is only one of the independent coordinates documented in
 - `cargo install --path .` installs an `ostadix` command. The root crate lists
   the files it carries, so it stays under the 10 MB that crates.io accepts, and
   CI compiles both crates from their packaged files alone.
+- `nix run github:lostadi/OSTADIX -- run program.O` builds and runs Ostadix from
+  the `flake.nix` at the repository root.
+- `packaging/build-linux-packages.sh` builds static executables and packages
+  them for apt, dnf, apk and pacman; see [Packaging](packaging/README.md).
 - `ocorec --emit exe` writes a standalone Linux executable from `.oc` sources
   or a serialized MIR document, for x86-64, AArch64 or RV64, on any host. The
   compiler encodes the instructions and writes the ELF file itself. It starts

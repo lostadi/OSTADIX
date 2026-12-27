@@ -1,0 +1,36 @@
+# One definition for the apt, dnf, apk and pacman packages.
+# packaging/build-linux-packages.sh builds the executables and sets the variables.
+name: ostadix
+arch: ${OSTADIX_PACKAGE_ARCH}
+platform: linux
+version: ${OSTADIX_VERSION}
+release: "1"
+maintainer: "Lee Daghlar Ostadi <ostadi.lee@gmail.com>"
+description: |
+  Polyglot language and runtime
+  Runs one program written in several languages and passes typed values between
+  them.
+homepage: https://github.com/lostadi/OSTADIX
+license: LGPL-2.1-only
+section: devel
+depends:
+  - python3
+recommends:
+  # olangc compiles with the exact Rust release in rust-toolchain.toml.
+  - rustup
+overrides:
+  archlinux:
+    depends:
+      - python
+contents:
+  # The short `o` command is left out on purpose: another package, orbiton,
+  # already owns /usr/bin/o. `ostadix` is the same front door.
+  - src: ./target/linux-packages/bin/*
+    dst: /usr/bin/
+    file_info:
+      mode: 0755
+  - src: O
+    dst: /usr/bin/ostadix-evaluator
+    type: symlink
+  - src: ./LICENSE
+    dst: /usr/share/licenses/ostadix/LICENSE

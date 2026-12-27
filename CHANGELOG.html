@@ -222,6 +222,12 @@ retained under <code>audits/</code> with byte identities.</li>
 the files it carries, so it stays under the 10 MB that crates.io accepts, and
 CI compiles both crates from their packaged files alone.</p>
 </li>
+<li><p><code>nix run github:lostadi/OSTADIX -- run program.O</code> builds and runs Ostadix from
+the <code>flake.nix</code> at the repository root.</p>
+</li>
+<li><p><code>packaging/build-linux-packages.sh</code> builds static executables and packages
+them for apt, dnf, apk and pacman; see <a href="packaging/README.md">Packaging</a>.</p>
+</li>
 <li><p><code>ocorec --emit exe</code> writes a standalone Linux executable from <code>.oc</code> sources
 or a serialized MIR document, for x86-64, AArch64 or RV64, on any host. The
 compiler encodes the instructions and writes the ELF file itself. It starts

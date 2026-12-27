@@ -385,7 +385,8 @@ while the exact version makes the registry dependency deterministic. Never
 publish the shell first, relax the exact version to work around registry
 propagation, or add an engine dependency back to `ostadix`; that would recreate
 the cycle this extraction removes. The isolated MCP package remains
-`publish = false` and is built from its own lockfile.
+`publish = false` and is built from its own lockfile. The commands, and the
+other package formats, are in [Packaging](../packaging/README.md).
 
 ## Git tag and GitHub release
 

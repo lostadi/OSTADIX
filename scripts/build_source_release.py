@@ -160,6 +160,8 @@ ALLOWED_TOP_LEVEL_FILES = frozenset(
         "SPEC.md",
         "boot-and-test.sh",
         "build.rs",
+        "flake.lock",
+        "flake.nix",
         "Makefile",
         "install",
         "rust-toolchain.toml",
@@ -644,6 +646,9 @@ ALLOWED_EXACT_PATHS = frozenset(
         "benchmarks/fidelity/type_tag.O",
         "okernel-multikernel/boot-and-test.sh",
         "okernel-multikernel/MULTIKERNEL_PERSONALITY_PROPOSAL.md",
+        "packaging/README.md",
+        "packaging/build-linux-packages.sh",
+        "packaging/nfpm.yaml",
         "tools/syntax/README.md",
     }
 ) | (
