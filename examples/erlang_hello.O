@@ -1,0 +1,6 @@
+O^(
+erlang^(
+main(_) ->
+    io:format("hello from erlang~n").
+)_erlang
+)_O

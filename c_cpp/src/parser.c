@@ -230,7 +230,7 @@ static SpliceProfile splice_profile(const char *lang) {
     if (!strcmp(lang,"python") || !strcmp(lang,"py")) return SPLICE_PYTHON;
     if (!strcmp(lang,"sql")) return SPLICE_SQL;
     if (!strcmp(lang,"bash") || !strcmp(lang,"shell")) return SPLICE_SHELL;
-    if (!strcmp(lang,"javascript")) return SPLICE_JS;
+    if (!strcmp(lang,"javascript") || !strcmp(lang,"typescript")) return SPLICE_JS;
     if (!strcmp(lang,"nix") || !strcmp(lang,"nix_expr") || !strcmp(lang,"nix_store") || !strcmp(lang,"nixos_test")) return SPLICE_NIX;
     const char *presentation[] = {"text","plain","html","markdown","md","latex","tex","O","o","quote",NULL};
     for (size_t i=0; presentation[i]; i++) if (!strcmp(lang,presentation[i])) return SPLICE_PRESENTATION;

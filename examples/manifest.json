@@ -236,6 +236,34 @@
       }
     },
 {
+      "path": "erlang_hello.O",
+      "editions": ["rust"],
+      "classification": "integration",
+      "requirements": {
+        "backends": ["O", "erlang"],
+        "programs": ["escript"],
+        "authorities": ["process", "fs_write"]
+      },
+      "expected": {
+        "rust": {"patterns": ["hello from erlang"]}
+      },
+      "timeout_seconds": 30
+    },
+{
+      "path": "go_hello.O",
+      "editions": ["rust"],
+      "classification": "integration",
+      "requirements": {
+        "backends": ["O", "go"],
+        "programs": ["go"],
+        "authorities": ["process", "fs_write"]
+      },
+      "expected": {
+        "rust": {"patterns": ["hello from go"]}
+      },
+      "timeout_seconds": 120
+    },
+{
       "path": "group_pipeline/main.O",
       "editions": ["rust"],
       "classification": "integration",
@@ -446,6 +474,20 @@
       "expected": {
         "rust": {"patterns": ["42"]}
       }
+    },
+{
+      "path": "kotlin_hello.O",
+      "editions": ["rust"],
+      "classification": "integration",
+      "requirements": {
+        "backends": ["O", "kotlin"],
+        "programs": ["kotlinc", "java"],
+        "authorities": ["process", "fs_write"]
+      },
+      "expected": {
+        "rust": {"patterns": ["hello from kotlin"]}
+      },
+      "timeout_seconds": 120
     },
 {
       "path": "lazy_defer_attrs_basic.O",
@@ -774,6 +816,20 @@
         "rust": {"patterns": ["42"]},
         "c17": {"patterns": ["42"]}
       }
+    },
+{
+      "path": "typescript_hello.O",
+      "editions": ["rust"],
+      "classification": "integration",
+      "requirements": {
+        "backends": ["O", "typescript"],
+        "programs": ["tsc", "node"],
+        "authorities": ["process", "fs_write"]
+      },
+      "expected": {
+        "rust": {"patterns": ["hello from typescript"]}
+      },
+      "timeout_seconds": 60
     },
 {
       "path": "voice_hello.O",

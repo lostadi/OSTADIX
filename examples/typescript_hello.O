@@ -1,0 +1,6 @@
+O^(
+typescript^(
+const greeting: string = "hello from typescript";
+console.log(greeting);
+)_typescript
+)_O

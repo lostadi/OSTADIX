@@ -53,6 +53,10 @@ const NATIVE_BACKEND_HANDLERS: &[&str] = &[
     "mathematica",
     "webassembly",
     "voice",
+    "go",
+    "erlang",
+    "kotlin",
+    "typescript",
 ];
 
 pub fn run_backend_from_env_args() -> Result<bool> {
@@ -1291,6 +1295,10 @@ impl RustBackend {
             "matlab" => run_matlab(&self.tools, code),
             "mathematica" => run_mathematica(&self.tools, code),
             "webassembly" => run_webassembly(&self.tools, code),
+            "go" => run_go(&self.tools, code),
+            "erlang" => run_erlang(&self.tools, code),
+            "kotlin" => run_kotlin(&self.tools, code),
+            "typescript" => run_typescript(&self.tools, &javascript_preamble(&bindings)?, code),
             other => bail!("backend `{other}` is not implemented by the Rust backend runner"),
         }
     }
@@ -2784,6 +2792,15 @@ impl NativeOptProfile {
         }
     }
 
+    /// The Go compiler optimizes by default and has no numbered levels, so
+    /// only the unoptimized profile changes its arguments.
+    fn go_args(self) -> &'static [&'static str] {
+        match self {
+            Self::O0 => &["-gcflags=all=-N -l"],
+            Self::O1 | Self::O2 | Self::O3 | Self::Native => &[],
+        }
+    }
+
     fn cc_args(self) -> &'static [&'static str] {
         match self {
             Self::O0 => &["-O0"],
@@ -2903,6 +2920,231 @@ fn run_java(tools: &BackendToolchain, code: &str) -> Result<OValue> {
             .arg(class_name)
             .output()
             .context("failed to launch admitted java executable")?,
+    )
+}
+
+/// A Go block is a whole program: `package main` with a `func main`.
+///
+/// The build runs from the block's private directory. `go build` reads the
+/// module around its working directory, so a `go.mod` near the caller would
+/// otherwise decide what a one-file build may import.
+fn run_go(tools: &BackendToolchain, code: &str) -> Result<OValue> {
+    let temp = TempDir::new("o-backend-go")?;
+    let source = temp.path().join("main.go");
+    let binary = temp.path().join("main");
+    fs::write(&source, code)?;
+    let opt = NativeOptProfile::from_env()?;
+    let mut compiler = tools.command("go")?;
+    compiler.current_dir(temp.path()).arg("build");
+    for arg in opt.go_args() {
+        compiler.arg(arg);
+    }
+    if !go_build_cache_is_locatable() {
+        // Go refuses to build without a cache directory. With no home to
+        // keep one in, the block's own directory holds it for this build.
+        compiler.env("GOCACHE", temp.path().join("gocache"));
+    }
+    expect_success(
+        "go build failed",
+        &compiler
+            .arg("-o")
+            .arg(&binary)
+            .arg(&source)
+            .output()
+            .context("failed to launch admitted go executable")?,
+    )?;
+    output_to_value(
+        "Go program",
+        Command::new(&binary)
+            .output()
+            .context("failed to execute compiled Go program")?,
+    )
+}
+
+/// Whether Go can find its build cache from the environment it inherits.
+fn go_build_cache_is_locatable() -> bool {
+    ["GOCACHE", "XDG_CACHE_HOME", "HOME"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+}
+
+const ESCRIPT_INTERPRETER_LINE: &str = "#!/usr/bin/env escript";
+
+/// The text of the escript file for an Erlang block.
+///
+/// escript never reads the first line of a script as Erlang; it is the
+/// interpreter line. A block body normally opens with the rest of its `^(`
+/// line, which is blank, so the interpreter line takes that line's place and
+/// every position escript reports is a line of the block. A body that
+/// supplies its own `#!` line is a whole escript and is run as written.
+fn erlang_escript_source(code: &str) -> String {
+    if code.starts_with("#!") {
+        return code.to_string();
+    }
+    match code.split_once('\n') {
+        Some((first, rest)) if first.trim().is_empty() => {
+            if rest.starts_with("#!") {
+                rest.to_string()
+            } else {
+                format!("{ESCRIPT_INTERPRETER_LINE}\n{rest}")
+            }
+        }
+        _ => format!("{ESCRIPT_INTERPRETER_LINE}\n{code}"),
+    }
+}
+
+/// An Erlang block is an escript: forms with a `main/1`, run by the Erlang
+/// runtime's own script launcher.
+///
+/// escript compiles a script before running it, by default since Erlang/OTP
+/// 27 and on any release when the script says `-mode(compile).`, and the
+/// compiler prints its warnings on standard output, where they would become
+/// part of the block's value. A check-only pass finds them first. A block
+/// with warnings then runs interpreted, which reports them on standard
+/// error; a block without any runs in escript's own mode for that release.
+fn run_erlang(tools: &BackendToolchain, code: &str) -> Result<OValue> {
+    let temp = TempDir::new("o-backend-erlang")?;
+    let source = temp.path().join("main.erl");
+    fs::write(&source, erlang_escript_source(code))?;
+    let mut checker = tools.command("escript")?;
+    let check = checker
+        .arg("-s")
+        .arg(&source)
+        .output()
+        .context("failed to launch admitted escript executable")?;
+    expect_success("escript found errors in the Erlang block", &check)?;
+    let mut command = tools.command("escript")?;
+    if !check.stdout.trim_ascii().is_empty() {
+        command.arg("-i");
+    }
+    output_to_value(
+        "Erlang",
+        command
+            .arg(&source)
+            .output()
+            .context("failed to launch admitted escript executable")?,
+    )
+}
+
+/// A Kotlin block is a whole program with a top-level `fun main`. kotlinc
+/// compiles it to a runnable jar and the admitted JVM runs that jar.
+fn run_kotlin(tools: &BackendToolchain, code: &str) -> Result<OValue> {
+    let temp = TempDir::new("o-backend-kotlin")?;
+    let source = temp.path().join("main.kt");
+    let jar = temp.path().join("main.jar");
+    fs::write(&source, code)?;
+    let mut compiler = tools.command("kotlinc")?;
+    expect_success(
+        "kotlinc compilation failed",
+        &compiler
+            // kotlinc is a launcher script that starts a JVM of its own
+            // choosing. JAVACMD makes that the admitted one.
+            .env("JAVACMD", tools.command_path("java")?)
+            .arg(&source)
+            .arg("-include-runtime")
+            .arg("-d")
+            .arg(&jar)
+            .output()
+            .context("failed to launch admitted kotlinc executable")?,
+    )?;
+    let mut runtime = tools.command("java")?;
+    output_to_value(
+        "Kotlin",
+        runtime
+            .arg("-jar")
+            .arg(&jar)
+            .output()
+            .context("failed to launch admitted java executable")?,
+    )
+}
+
+/// Node's own type declarations, when they are installed beside the
+/// TypeScript compiler: `<packages>/typescript/bin/tsc` next to
+/// `<packages>/@types/node`. That is how Debian and a global npm prefix lay
+/// them out. Returns the `@types` directory.
+fn typescript_node_type_root(tsc: &Path) -> Option<PathBuf> {
+    let tsc = fs::canonicalize(tsc).ok()?;
+    let packages = tsc.parent()?.parent()?.parent()?;
+    let root = packages.join("@types");
+    root.join("node")
+        .join("package.json")
+        .is_file()
+        .then_some(root)
+}
+
+/// The project file for one TypeScript block.
+///
+/// The block is an ES module checked under `strict` and compiled for Node.
+/// With Node's declarations present the block is typed as a Node program;
+/// without them it keeps the compiler's default library, which still
+/// declares `console`.
+fn typescript_project(node_type_root: Option<&Path>) -> Value {
+    let mut options = serde_json::json!({
+        "target": "es2022",
+        "module": "nodenext",
+        "moduleDetection": "force",
+        "strict": true,
+        "noEmitOnError": true,
+        "skipLibCheck": true,
+        "rootDir": ".",
+        "outDir": "out",
+    });
+    if let Some(root) = node_type_root {
+        options["lib"] = serde_json::json!(["esnext"]);
+        options["typeRoots"] = serde_json::json!([root]);
+        options["types"] = serde_json::json!(["node"]);
+    }
+    serde_json::json!({ "compilerOptions": options, "files": ["main.mts"] })
+}
+
+/// A TypeScript block is type-checked and compiled by `tsc`, then run by
+/// Node. A type error fails the block before any of it runs. O bindings
+/// arrive as the same constants a JavaScript block receives.
+fn run_typescript(tools: &BackendToolchain, preamble: &str, code: &str) -> Result<OValue> {
+    let temp = TempDir::new("o-backend-typescript")?;
+    let mut source = fs::File::create(temp.path().join("main.mts"))?;
+    source.write_all(preamble.as_bytes())?;
+    source.write_all(code.as_bytes())?;
+    drop(source);
+    let node_type_root = typescript_node_type_root(tools.command_path("tsc")?);
+    fs::write(
+        temp.path().join("tsconfig.json"),
+        serde_json::to_vec(&typescript_project(node_type_root.as_deref()))?,
+    )?;
+    let mut compiler = tools.command("tsc")?;
+    // tsc is a Node program started through `env node`. The admitted Node's
+    // directory goes first on its PATH so that lookup finds the same Node
+    // that will run the block.
+    if let Some(node_dir) = tools.command_path("node")?.parent() {
+        let mut path = vec![node_dir.to_path_buf()];
+        if let Some(inherited) = std::env::var_os("PATH") {
+            path.extend(std::env::split_paths(&inherited));
+        }
+        compiler.env(
+            "PATH",
+            std::env::join_paths(path).context("could not extend PATH for tsc")?,
+        );
+    }
+    expect_success(
+        "tsc compilation failed",
+        &compiler
+            // From the project's own directory, so diagnostics name
+            // `main.mts` and not a path to this run's temporary directory.
+            .current_dir(temp.path())
+            .arg("--pretty")
+            .arg("false")
+            .arg("-p")
+            .arg(".")
+            .output()
+            .context("failed to launch admitted tsc executable")?,
+    )?;
+    let mut runtime = tools.command("node")?;
+    output_to_value(
+        "TypeScript",
+        runtime
+            .arg(temp.path().join("out").join("main.mjs"))
+            .output()
+            .context("failed to launch admitted node executable")?,
     )
 }
 
@@ -4265,6 +4507,108 @@ mod tests {
             stdout_to_ovalue(altered.to_string()),
             OValue::Map { .. }
         ));
+    }
+
+    #[test]
+    fn an_erlang_block_keeps_its_line_numbers_under_the_interpreter_line() {
+        use super::erlang_escript_source;
+        // The blank rest of the `^(` line becomes the interpreter line.
+        assert_eq!(
+            erlang_escript_source("\nmain(_) ->\n    ok.\n"),
+            "#!/usr/bin/env escript\nmain(_) ->\n    ok.\n"
+        );
+        assert_eq!(
+            erlang_escript_source("  \r\nmain(_) -> ok.\r\n"),
+            "#!/usr/bin/env escript\nmain(_) -> ok.\r\n"
+        );
+        // A one-line block has no blank line to give up.
+        assert_eq!(
+            erlang_escript_source("main(_) -> ok."),
+            "#!/usr/bin/env escript\nmain(_) -> ok."
+        );
+        // A body with its own interpreter line is a whole escript.
+        let whole = "#!/usr/bin/env escript\n%%! +S 1\nmain(_) -> ok.\n";
+        assert_eq!(erlang_escript_source(whole), whole);
+        assert_eq!(erlang_escript_source(&format!("\n{whole}")), whole);
+        assert_eq!(erlang_escript_source(""), "#!/usr/bin/env escript\n");
+    }
+
+    #[test]
+    fn a_typescript_project_is_a_strict_node_module() {
+        use super::typescript_project;
+        let plain = typescript_project(None);
+        let options = &plain["compilerOptions"];
+        assert_eq!(plain["files"], serde_json::json!(["main.mts"]));
+        assert_eq!(options["module"], "nodenext");
+        assert_eq!(options["strict"], true);
+        assert_eq!(options["noEmitOnError"], true);
+        assert_eq!(options["outDir"], "out");
+        // Without Node's declarations the default library stays, since it is
+        // what declares `console`.
+        assert!(options.get("lib").is_none());
+        assert!(options.get("types").is_none());
+        assert!(options.get("typeRoots").is_none());
+
+        let typed = typescript_project(Some(Path::new("/opt/packages/@types")));
+        let options = &typed["compilerOptions"];
+        assert_eq!(options["lib"], serde_json::json!(["esnext"]));
+        assert_eq!(options["types"], serde_json::json!(["node"]));
+        assert_eq!(
+            options["typeRoots"],
+            serde_json::json!(["/opt/packages/@types"])
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn node_types_are_found_only_beside_the_typescript_compiler() -> anyhow::Result<()> {
+        use super::{typescript_node_type_root, TempDir};
+        use std::fs;
+        let temp = TempDir::new("o-backend-test-typescript")?;
+        let packages = temp.path().join("packages");
+        let compiler = packages.join("typescript").join("bin");
+        fs::create_dir_all(&compiler)?;
+        let tsc = compiler.join("tsc");
+        fs::write(&tsc, "#!/usr/bin/env node\n")?;
+        // The launcher on PATH is usually a link into the package.
+        let bin = temp.path().join("bin");
+        fs::create_dir_all(&bin)?;
+        let link = bin.join("tsc");
+        std::os::unix::fs::symlink(&tsc, &link)?;
+
+        assert_eq!(typescript_node_type_root(&link), None);
+
+        let node_types = packages.join("@types").join("node");
+        fs::create_dir_all(&node_types)?;
+        assert_eq!(
+            typescript_node_type_root(&link),
+            None,
+            "a directory without a package is not an installed declaration set"
+        );
+        fs::write(node_types.join("package.json"), "{}")?;
+        assert_eq!(
+            typescript_node_type_root(&link),
+            Some(fs::canonicalize(packages.join("@types"))?)
+        );
+        assert_eq!(
+            typescript_node_type_root(&temp.path().join("missing")),
+            None
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_unoptimized_profile_changes_the_go_build() {
+        use super::NativeOptProfile;
+        assert_eq!(NativeOptProfile::O0.go_args(), ["-gcflags=all=-N -l"]);
+        for profile in [
+            NativeOptProfile::O1,
+            NativeOptProfile::O2,
+            NativeOptProfile::O3,
+            NativeOptProfile::Native,
+        ] {
+            assert!(profile.go_args().is_empty(), "{profile:?}");
+        }
     }
 
     #[test]

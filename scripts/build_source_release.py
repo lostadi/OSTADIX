@@ -479,6 +479,10 @@ OSTADIX_API_RUNTIME_ASSET_PATHS = frozenset(
             "sql_shim.py",
             "ubuntu_vm_shim.py",
             "webassembly_shim.py",
+            "go_shim.py",
+            "erlang_shim.py",
+            "kotlin_shim.py",
+            "typescript_shim.py",
         )
     }
 ) | frozenset(

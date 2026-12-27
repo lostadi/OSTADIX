@@ -29,7 +29,11 @@
     X(sql) \
     X(ubuntu_vm) \
     X(voice) \
-    X(webassembly)
+    X(webassembly) \
+    X(go) \
+    X(erlang) \
+    X(kotlin) \
+    X(typescript)
 
 static inline StringSet *olang_default_backends(void) {
 #define OLANG_BACKEND_TAG(name) #name,

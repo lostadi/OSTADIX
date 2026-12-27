@@ -420,7 +420,7 @@ char *olang_render_child(const char *lang, OValue *val) {
     if (!strcmp(lang,"nix") || !strcmp(lang,"nix_expr") || !strcmp(lang,"nix_store") || !strcmp(lang,"nixos_test")) return render_nix(val);
     if (!strcmp(lang,"sql")) return render_sql(val);
     if (!strcmp(lang,"bash") || !strcmp(lang,"shell")) return render_shell(val);
-    if (!strcmp(lang,"javascript")) return render_javascript(val);
+    if (!strcmp(lang,"javascript") || !strcmp(lang,"typescript")) return render_javascript(val);
     fprintf(stderr,"foreign backend `%s` has no declared literal renderer\n",lang);
     return NULL;
 }

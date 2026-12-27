@@ -22,7 +22,8 @@ fn profile(lang: &str) -> Profile {
         "python" | "py" => Profile::Python,
         "sql" => Profile::Sql,
         "bash" | "shell" => Profile::Shell,
-        "javascript" => Profile::JavaScript,
+        // TypeScript's strings, templates and comments are JavaScript's.
+        "javascript" | "typescript" => Profile::JavaScript,
         "nix" | "nix_expr" | "nix_store" | "nixos_test" => Profile::Nix,
         "text" | "plain" | "html" | "latex" | "tex" | "markdown" | "md" | "O" | "o" | "quote" => {
             Profile::Presentation
@@ -410,6 +411,46 @@ mod tests {
             [Segment::Text("\""), Segment::Value].into_iter()
         )
         .is_ok());
+    }
+
+    #[test]
+    fn typescript_uses_the_javascript_profile_and_other_compiled_guests_fail_closed() {
+        for (before, after) in [
+            ("\"", "\""),
+            ("`", "`"),
+            ("// ", "\n"),
+            ("/* ", " */"),
+            ("prefix", ""),
+        ] {
+            assert!(
+                validate_body(
+                    "typescript",
+                    [Segment::Text(before), Segment::Value, Segment::Text(after)].into_iter()
+                )
+                .is_err(),
+                "typescript: {before}..{after}"
+            );
+        }
+        assert!(validate_body(
+            "typescript",
+            [
+                Segment::Text("const n: number = "),
+                Segment::Value,
+                Segment::Text(";")
+            ]
+            .into_iter()
+        )
+        .is_ok());
+        for lang in ["go", "erlang", "kotlin"] {
+            assert!(
+                validate_body(lang, [Segment::Value].into_iter()).is_err(),
+                "{lang}"
+            );
+            assert!(
+                validate_body(lang, [Segment::Code].into_iter()).is_ok(),
+                "{lang}"
+            );
+        }
     }
 
     #[test]

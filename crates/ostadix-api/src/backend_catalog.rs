@@ -1458,20 +1458,20 @@ mod tests {
     use super::*;
 
     const CATALOG_V4_WHOLE_SHA256: &str =
-        "c7ac1310ee8568fd3e50405e1172f0021017ff8605fbee011929d8ecf382e0b2";
+        "e32d551236fd84825319272b65818170d62e23df496e34faaa4da7b9d4e8e965";
     const CATALOG_V4_SOURCE_SHA256: &str =
         "6d4e19cdf737982a5cfaf7d802c716e08ef5fc1e031465379a8a20348e08687a";
     const CATALOG_V4_SOURCE_BYTES: usize = 14_568;
     const CATALOG_V5_WHOLE_SHA256: &str =
-        "3956947f71230743b308752a01b47cb5ba4e13289c4d91cf07227d78f8051421";
+        "a863f65525e690a6ed6090c1a1d8ad28502d1a205bea022a23042f54e893c866";
     const CATALOG_V5_SOURCE_SHA256: &str =
         "c5fd5baf4b282230f7be9be65af0728f2dfa722b85876865b8e7608a995df1bf";
     const CATALOG_V5_SOURCE_BYTES: usize = 15_630;
     const CATALOG_V6_WHOLE_SHA256: &str =
-        "78375803078ed21ced70e744170937377a7133e8090c446b657a69aa511a9b7d";
+        "1cffef558f7699118609e6a3b7d85e483bf72956d2cce83db0661dcdab727d74";
     const CATALOG_V6_SOURCE_SHA256: &str =
-        "f4632964f7a0cfdcac92cae3002e3118f03e833b1ae4e5b6e9b5c63718106c6b";
-    const CATALOG_V6_SOURCE_BYTES: usize = 16_427;
+        "69f31de7a4e099bfe9a55c06a142af7f8a7dab3423ade68e159de2ce283427ef";
+    const CATALOG_V6_SOURCE_BYTES: usize = 18_436;
 
     const CATALOG_V3_SPEC_GOLDENS: &[(&str, &str)] = &[
         (
@@ -1597,6 +1597,22 @@ mod tests {
         (
             "voice",
             "07b356ed9062d43c2058cf1bee1c095dbe0eb6cdedbccb74d0f4abaa026af110",
+        ),
+        (
+            "go",
+            "2e1cabb448dcee67d167ad59687adb033439657dfbdad83cd60701af84588ec9",
+        ),
+        (
+            "erlang",
+            "1203363d07e27cffe5e704b1965b08cfd8ffa7115bc1742f847344f398014ddf",
+        ),
+        (
+            "kotlin",
+            "456d2f204c4cee94fa9e22b2f2dac2019a2d06b6222cc4ce2cb73a1d6abb1e37",
+        ),
+        (
+            "typescript",
+            "08ff691aa02f1f832e96dd836cbb69437f09af823229298bd54e843d28b49b8b",
         ),
     ];
 
@@ -1725,6 +1741,22 @@ mod tests {
             "voice",
             "9424ed43358fcf54c430aeea0ca5b8894082918a53ed9ce487e3a408e0e77e1a",
         ),
+        (
+            "go",
+            "550094c2c4d2daf556c6937d6df491ad70ce3ea5b8c318b72bc1ea42fa4bb4a0",
+        ),
+        (
+            "erlang",
+            "99fe8c58761ce66cda9bb93d7356d3fc655d8ecdc8bcdd0bc9e23acc245b1970",
+        ),
+        (
+            "kotlin",
+            "7b0a8338f0136b5808b3a1ec55df20b807f7d1ca8c3eb468119f3987cd5bfd74",
+        ),
+        (
+            "typescript",
+            "1385192ed64fb3a850d1a14480ca02ecf98918d011bef1ba7925801dc1db6853",
+        ),
     ];
 
     const CATALOG_V5_SPEC_GOLDENS: &[(&str, &str)] = &[
@@ -1851,6 +1883,22 @@ mod tests {
         (
             "voice",
             "d67024b9856a0a7cc55b5e2b2041db575660f575761ddcebabe1b7f017d5d641",
+        ),
+        (
+            "go",
+            "611553c55e5edceb8b7ca950702728f4dbc88476599125099881cb2a70685d62",
+        ),
+        (
+            "erlang",
+            "28d8a05c30d387f1227938033db9bbf986b06a7633f1a1a97d6fec84942d7d2d",
+        ),
+        (
+            "kotlin",
+            "3a948dbac2b0980e4b28a0ac4726386d4e2bb788a45c6c352f87b4fd63450f70",
+        ),
+        (
+            "typescript",
+            "1c21c887df70297314ab412b7acd051d182c775426e67249804c81f9d1d628fb",
         ),
     ];
 
@@ -1979,6 +2027,22 @@ mod tests {
             "voice",
             "cc094d3f7f90031d6cefedaee804bfa2227db09dd3b92b334251128d526ec659",
         ),
+        (
+            "go",
+            "bdd600a5ca92a114f83779c78e157a906041c7abcf39becb45127ee325b50478",
+        ),
+        (
+            "erlang",
+            "b0e956a37c23ff60d5490387ff70190d2f325762b8df1b581254f9a03a7a1cf1",
+        ),
+        (
+            "kotlin",
+            "333fec5891bbbc32a1b6ca31ae11e8d2fcecd7d61f885c322e4633e258b9342c",
+        ),
+        (
+            "typescript",
+            "ab7f46981bbb03dcbf3fa376ae1f48d1b50475fa0b93372257724017c77fcbb3",
+        ),
     ];
 
     fn artifact(byte: u8) -> ArtifactId {
@@ -2021,7 +2085,7 @@ mod tests {
             (
                 "v3",
                 "593611154adeb4f3f8323e8b4e85ad12e31625c6",
-                "bebfaf4a938e66a24c0d80f684e1108411a995753d44edb97de7ec809ab5a974",
+                "3fe2cec69eeca34bd91bb0acc20d36c06f9c275c5e4cbaf100634aa27d00d463",
                 "c489e11e27bf3b7677bcd14d91888978522ceb72ecea00374e2bf08bc3816d51",
                 13_180,
             ),
@@ -2588,7 +2652,7 @@ mod tests {
         assert_eq!(requirement_keys.len(), requirements.len());
 
         let mut referenced = std::collections::BTreeSet::new();
-        assert_eq!(registry.canonical_specs().len(), 31);
+        assert_eq!(registry.canonical_specs().len(), 35);
         for spec in registry.canonical_specs() {
             assert!(
                 requirement_keys.contains(spec.runtime_requirement_key),
@@ -2771,7 +2835,7 @@ mod tests {
         let registry = BackendRegistry::global();
         assert_eq!(
             registry.catalog_sha256_v3(),
-            "bebfaf4a938e66a24c0d80f684e1108411a995753d44edb97de7ec809ab5a974"
+            "3fe2cec69eeca34bd91bb0acc20d36c06f9c275c5e4cbaf100634aa27d00d463"
         );
         let expected = [
             (
@@ -2898,6 +2962,22 @@ mod tests {
                 "voice",
                 "07b356ed9062d43c2058cf1bee1c095dbe0eb6cdedbccb74d0f4abaa026af110",
             ),
+            (
+                "go",
+                "2e1cabb448dcee67d167ad59687adb033439657dfbdad83cd60701af84588ec9",
+            ),
+            (
+                "erlang",
+                "1203363d07e27cffe5e704b1965b08cfd8ffa7115bc1742f847344f398014ddf",
+            ),
+            (
+                "kotlin",
+                "456d2f204c4cee94fa9e22b2f2dac2019a2d06b6222cc4ce2cb73a1d6abb1e37",
+            ),
+            (
+                "typescript",
+                "08ff691aa02f1f832e96dd836cbb69437f09af823229298bd54e843d28b49b8b",
+            ),
         ];
         assert_eq!(registry.canonical_specs().len(), expected.len());
         for (name, digest) in expected {
@@ -2925,7 +3005,7 @@ mod tests {
             }
         }
 
-        assert_eq!(stateless.len(), 28);
+        assert_eq!(stateless.len(), 32);
         assert_eq!(semantic, ["sql", "python"]);
         assert_eq!(external, ["ubuntu_vm"]);
 
@@ -3001,7 +3081,7 @@ mod tests {
                 .iter()
                 .filter(|(_, profile)| profile.is_none())
                 .count(),
-            28
+            32
         );
         assert_eq!(
             registry.morphism_profile_for("py"),
@@ -3274,6 +3354,88 @@ mod tests {
             python.value_capabilities,
             registry.value_capabilities_for("python")
         );
+    }
+
+    #[test]
+    fn go_erlang_kotlin_and_typescript_are_catalogued_native_backends() {
+        let registry = BackendRegistry::global();
+        let rendered = |lang: &str| {
+            registry
+                .runtime_requirements_for(lang)
+                .alternatives
+                .iter()
+                .map(|alternative| alternative.join("+"))
+                .collect::<Vec<_>>()
+                .join("|")
+        };
+        assert_eq!(rendered("go"), "go");
+        assert_eq!(rendered("erlang"), "escript");
+        assert_eq!(rendered("kotlin"), "kotlinc+java");
+        assert_eq!(rendered("typescript"), "tsc+node");
+
+        for lang in ["go", "erlang", "kotlin", "typescript"] {
+            assert_eq!(
+                registry.adapter_for(lang),
+                BackendAdapterKind::NativeRust,
+                "{lang}"
+            );
+            assert_eq!(
+                registry.runtime_requirements_for(lang).precision,
+                RuntimeRequirementPrecision::Exact,
+                "{lang}"
+            );
+            assert_eq!(
+                registry.state_support_for(lang),
+                Some(&BackendStateSupportV2::Stateless),
+                "{lang}"
+            );
+            assert_eq!(registry.morphism_profile_for(lang), None, "{lang}");
+            let interface = registry.interface_for(lang);
+            assert_eq!(interface.canonical, lang);
+            assert!(!interface.pure, "{lang} runs an arbitrary host program");
+            assert_eq!(interface.execution, ExecutionMode::Shim, "{lang}");
+            assert_eq!(
+                interface.required_authorities,
+                [BackendAuthority::FileWrite, BackendAuthority::Process],
+                "{lang}"
+            );
+        }
+
+        // Go's int and Kotlin's Long are 64-bit; Erlang integers are unbounded.
+        for lang in ["go", "kotlin"] {
+            assert_eq!(
+                registry.value_capabilities_for(lang),
+                BackendValueCapabilities {
+                    integer_exactness: IntegerExactness::TwosComplementBits(63),
+                    rich_numbers: RichNumberPreservation::Collapsed,
+                },
+                "{lang}"
+            );
+        }
+        assert_eq!(
+            registry.value_capabilities_for("erlang"),
+            BackendValueCapabilities {
+                integer_exactness: IntegerExactness::Arbitrary,
+                rich_numbers: RichNumberPreservation::Collapsed,
+            }
+        );
+        // A TypeScript block runs as JavaScript on Node, so it receives
+        // values exactly as a JavaScript block does.
+        assert_eq!(
+            registry.value_capabilities_for("typescript"),
+            registry.value_capabilities_for("javascript")
+        );
+        assert_eq!(
+            registry.renderer_for("typescript"),
+            SpliceRenderer::JavaScript
+        );
+        for lang in ["go", "erlang", "kotlin"] {
+            assert_eq!(
+                registry.renderer_for(lang),
+                SpliceRenderer::Default,
+                "{lang}"
+            );
+        }
     }
 
     #[test]
