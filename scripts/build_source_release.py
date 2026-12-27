@@ -646,6 +646,7 @@ ALLOWED_EXACT_PATHS = frozenset(
         "benchmarks/variance_scheduler.py",
         "benchmarks/test_variance_scheduler.py",
         "benchmarks/variance-scheduler/reference.json",
+        "benchmarks/variance-scheduler/samples.jsonl",
         "benchmarks/variance-scheduler/README.md",
         "okernel-multikernel/boot-and-test.sh",
         "okernel-multikernel/MULTIKERNEL_PERSONALITY_PROPOSAL.md",

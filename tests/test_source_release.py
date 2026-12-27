@@ -1145,9 +1145,10 @@ class SourceReleaseTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(release.is_allowed_release_path(path))
 
-    def test_variance_scheduler_packages_the_planner_and_reference_only(self) -> None:
+    def test_variance_scheduler_packages_only_the_declared_benchmark(self) -> None:
         for name in ("variance_scheduler.O", "variance_scheduler.py", "test_variance_scheduler.py",
-                     "variance-scheduler/reference.json", "variance-scheduler/README.md"):
+                     "variance-scheduler/reference.json", "variance-scheduler/samples.jsonl",
+                     "variance-scheduler/README.md"):
             self.assertTrue(release.is_allowed_release_path(f"benchmarks/{name}"))
         self.assertFalse(release.is_allowed_release_path("benchmarks/variance-scheduler/local.jsonl"))
 
