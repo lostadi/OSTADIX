@@ -1,6 +1,6 @@
 # OSTADIX
 
-*By Lee Daghlar Ostadi*
+*By Lee Daghlar Ostadi and, hopefully, many others to come.*
 
 **A polyglot expression names its evaluator in its syntax; every crossing still needs a value and source-rendering contract.**
 
