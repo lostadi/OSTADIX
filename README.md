@@ -1,4 +1,4 @@
-# <img src="assets/website-mark.svg" alt="Lee Ostadi’s spectrum-eye mark" width="50" align="middle" /> OSTADIX <img src="Olang_Mascot_little-o/little-o/qa/previews/idle.gif" alt="A little-o at idle" width="44" align="middle" />
+# <img src="assets/website-mark.svg" alt="Lee Ostadi’s spectrum-eye mark" width="50" align="middle" /> OSTADIX
 
 *By Lee Daghlar Ostadi and hopefully many others*
 
