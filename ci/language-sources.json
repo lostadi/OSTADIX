@@ -140,6 +140,10 @@
         "examples/bash_hello.O",
         "examples/bash_multiline.O",
         "examples/bindings.O",
+        "examples/boundary_retention/Identity.O",
+        "examples/boundary_retention/Nibble.O",
+        "examples/boundary_retention/Parity.O",
+        "examples/boundary_retention/ThreeHops.O",
         "examples/boxing.O",
         "examples/computed_plot.O",
         "examples/coordination_groups.O",
@@ -193,6 +197,33 @@
       ]
     },
     {
+      "id": "inference-retention-fixtures",
+      "category": "fixture",
+      "reason": "Closed inference compiler inputs and captured syntax; the local test harness supplies tokenizer/model facts and validates refusal controls.",
+      "coverage": [
+        {
+          "path": "scripts/inference-retention/test_compiler.py",
+          "kind": "contract",
+          "conditions": "Native olangc; mocked model metadata, no model download."
+        },
+        {
+          "path": "scripts/inference-retention/smol17/test_compiler17.py",
+          "kind": "contract",
+          "conditions": "Native olangc and recorded model facts; graph importer and residency decisions, not inference execution."
+        },
+        {
+          "path": "scripts/inference-retention/smol17/test_feedback_native.py",
+          "kind": "contract",
+          "conditions": "Native olangc and synthetic timing and score records."
+        }
+      ],
+      "sources": [
+        "scripts/inference-retention/Generate.O",
+        "scripts/inference-retention/smol17/Generate.O",
+        "scripts/inference-retention/smol17/Smol17.O"
+      ]
+    },
+    {
       "id": "linker-schedule-fixtures",
       "category": "fixture",
       "reason": "Ordered pipeline fixtures exercise schedule width and dependency explanations.",
@@ -211,618 +242,18 @@
       ]
     },
     {
-      "id": "ocore-aarch64-g2-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-aarch64-g2.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/aarch64/g2_kernel.oc",
-        "ocore/runtime/aarch64/g2_user_a.oc",
-        "ocore/runtime/aarch64/g2_user_b.oc"
-      ]
-    },
-    {
-      "id": "ocore-aarch64-world-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-aarch64-kernel-world-linux.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/aarch64/kernel_world_monitor.oc",
-        "ocore/runtime/aarch64/kernel_world_virtio.oc",
-        "ocore/runtime/aarch64/kernel_world_virtio_selftest.oc"
-      ]
-    },
-    {
-      "id": "ocore-kernel-modes-kernel-module",
-      "category": "kernel-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/capability_boot_test.oc",
-        "ocore/kernel/capability_boot_test_stub.oc",
-        "ocore/kernel/kernel_world_execution_device_semantics.oc",
-        "ocore/kernel/kernel_world_semantics.oc",
-        "ocore/kernel/kernel_world_semantics_stub.oc",
-        "ocore/kernel/linux_personality_semantics.oc",
-        "ocore/kernel/linux_personality_semantics_stub.oc",
-        "ocore/kernel/m1.oc",
-        "ocore/kernel/m1_mode25_stub.oc",
-        "ocore/kernel/m2.oc",
-        "ocore/kernel/m2_mode25_stub.oc",
-        "ocore/kernel/m3.oc",
-        "ocore/kernel/m3_live.oc",
-        "ocore/kernel/m3_live_mode25_stub.oc",
-        "ocore/kernel/m3_mode25_stub.oc",
-        "ocore/kernel/m4.oc",
-        "ocore/kernel/m4_mode25_stub.oc",
-        "ocore/kernel/m5.oc",
-        "ocore/kernel/m5_selftest.oc",
-        "ocore/kernel/m5_selftest_stub.oc",
-        "ocore/kernel/m5_semantics.oc",
-        "ocore/kernel/m5_semantics_stub.oc",
-        "ocore/kernel/m5_stub.oc",
-        "ocore/kernel/m6.oc",
-        "ocore/kernel/m6_linux.oc",
-        "ocore/kernel/m6_mode25_diagnostics.oc",
-        "ocore/kernel/m6_mode25_diagnostics_stub.oc",
-        "ocore/kernel/m6_stub.oc",
-        "ocore/kernel/m6b_semantics.oc",
-        "ocore/kernel/m6b_semantics_stub.oc",
-        "ocore/kernel/m7b_logical_read.oc",
-        "ocore/kernel/main.oc",
-        "ocore/kernel/scheduler_bridge.oc",
-        "ocore/kernel/smp_probe.oc",
-        "ocore/kernel/smp_probe_stub.oc",
-        "ocore/kernel/world_identity_semantics.oc",
-        "ocore/kernel/world_identity_semantics_stub.oc",
-        "ocore/kernel/world_native_scalar_semantics.oc",
-        "ocore/kernel/world_native_scalar_semantics_stub.oc",
-        "ocore/kernel/world_project_receipt_semantics.oc",
-        "ocore/kernel/world_project_receipt_semantics_stub.oc",
-        "ocore/kernel/world_protocol_semantics.oc",
-        "ocore/kernel/world_protocol_semantics_stub.oc",
-        "ocore/kernel/world_receipt_semantics.oc",
-        "ocore/kernel/world_receipt_semantics_stub.oc",
-        "ocore/kernel/world_value_semantics.oc",
-        "ocore/kernel/world_value_semantics_stub.oc",
-        "ocore/kernel/x86_64/boot_info.oc",
-        "ocore/kernel/x86_64/boot_info_stub.oc",
-        "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
-        "ocore/kernel/x86_64/m3_typed_transfer_stub.oc"
-      ]
-    },
-    {
-      "id": "ocore-kernel-modes-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/address_space.oc",
-        "ocore/runtime/x86_64/cap_transfer.oc",
-        "ocore/runtime/x86_64/capability.oc",
-        "ocore/runtime/x86_64/delegated_resource.oc",
-        "ocore/runtime/x86_64/domain.oc",
-        "ocore/runtime/x86_64/domain_namespace.oc",
-        "ocore/runtime/x86_64/elf_loader.oc",
-        "ocore/runtime/x86_64/endpoint.oc",
-        "ocore/runtime/x86_64/endpoint_probe_stub.oc",
-        "ocore/runtime/x86_64/framebuffer.oc",
-        "ocore/runtime/x86_64/framebuffer_stub.oc",
-        "ocore/runtime/x86_64/image_vfs.oc",
-        "ocore/runtime/x86_64/image_vfs_storage.oc",
-        "ocore/runtime/x86_64/image_vfs_storage_m7.oc",
-        "ocore/runtime/x86_64/interrupts.oc",
-        "ocore/runtime/x86_64/ipc_lifecycle.oc",
-        "ocore/runtime/x86_64/ipc_wait.oc",
-        "ocore/runtime/x86_64/kernel_world_admission.oc",
-        "ocore/runtime/x86_64/kernel_world_boot.oc",
-        "ocore/runtime/x86_64/kernel_world_boot_stub.oc",
-        "ocore/runtime/x86_64/kernel_world_device.oc",
-        "ocore/runtime/x86_64/kernel_world_device_stub.oc",
-        "ocore/runtime/x86_64/kernel_world_execution.oc",
-        "ocore/runtime/x86_64/kernel_world_execution_stub.oc",
-        "ocore/runtime/x86_64/kernel_world_record.oc",
-        "ocore/runtime/x86_64/linux_fd_table.oc",
-        "ocore/runtime/x86_64/linux_personality.oc",
-        "ocore/runtime/x86_64/live_supervisor.oc",
-        "ocore/runtime/x86_64/m1_user.oc",
-        "ocore/runtime/x86_64/m2_user.oc",
-        "ocore/runtime/x86_64/m3_user.oc",
-        "ocore/runtime/x86_64/mapping.oc",
-        "ocore/runtime/x86_64/memory_object.oc",
-        "ocore/runtime/x86_64/native_abi.oc",
-        "ocore/runtime/x86_64/native_control.oc",
-        "ocore/runtime/x86_64/package_root.oc",
-        "ocore/runtime/x86_64/pages.oc",
-        "ocore/runtime/x86_64/personality.oc",
-        "ocore/runtime/x86_64/personality_bounded_rpc.oc",
-        "ocore/runtime/x86_64/personality_memory_view.oc",
-        "ocore/runtime/x86_64/personality_rpc.oc",
-        "ocore/runtime/x86_64/personality_supervision.oc",
-        "ocore/runtime/x86_64/process.oc",
-        "ocore/runtime/x86_64/scheduler.oc",
-        "ocore/runtime/x86_64/serial.oc",
-        "ocore/runtime/x86_64/serial_control.oc",
-        "ocore/runtime/x86_64/service_registry.oc",
-        "ocore/runtime/x86_64/svm_execution.oc",
-        "ocore/runtime/x86_64/syscall.oc",
-        "ocore/runtime/x86_64/thread.oc",
-        "ocore/runtime/x86_64/trap.oc",
-        "ocore/runtime/x86_64/user.oc",
-        "ocore/runtime/x86_64/user_memory.oc",
-        "ocore/runtime/x86_64/vm_object.oc"
-      ]
-    },
-    {
-      "id": "ocore-kernel-modes-world-module",
-      "category": "world-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/world/codec.oc",
-        "ocore/world/identity.oc",
-        "ocore/world/native_scalar.oc",
-        "ocore/world/protocol.oc",
-        "ocore/world/receipt.oc",
-        "ocore/world/receipt_codec.oc",
-        "ocore/world/sha256.oc",
-        "ocore/world/value.oc",
-        "ocore/world/value_codec.oc"
-      ]
-    },
-    {
-      "id": "ocore-m4-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-m4-artifacts.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/m4_personality_alpha.oc",
-        "ocore/runtime/x86_64/m4_personality_beta.oc"
-      ]
-    },
-    {
-      "id": "ocore-m5-control-kernel-module",
-      "category": "kernel-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/check-m5-control.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/m5_native_control_selftest.oc"
-      ]
-    },
-    {
-      "id": "ocore-m5-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-m5-artifacts.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/m5_init.oc",
-        "ocore/runtime/x86_64/m5_pkgd.oc",
-        "ocore/runtime/x86_64/m5_repl.oc",
-        "ocore/runtime/x86_64/m5_supervisor.oc"
-      ]
-    },
-    {
-      "id": "ocore-m6-linux-live-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-m6-linux-live-artifacts.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/m6_linux_observer.oc",
-        "ocore/runtime/x86_64/m6_linux_personalityd.oc",
-        "ocore/runtime/x86_64/m6_linux_supervisord.oc"
-      ]
-    },
-    {
-      "id": "ocore-m6-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-m6-artifacts.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/m6_client.oc",
-        "ocore/runtime/x86_64/m6_observer.oc",
-        "ocore/runtime/x86_64/m6_personalityd.oc",
-        "ocore/runtime/x86_64/m6_supervisord.oc"
-      ]
-    },
-    {
-      "id": "ocore-m6b-live-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-m6b-live-artifacts.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/m6b_live_client.oc",
-        "ocore/runtime/x86_64/m6b_live_observer.oc",
-        "ocore/runtime/x86_64/m6b_live_personalityd.oc",
-        "ocore/runtime/x86_64/m6b_live_supervisord.oc"
-      ]
-    },
-    {
-      "id": "ocore-m7-linux-plan9-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-m7-linux-plan9-artifacts.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/m7_linux_9pd.oc",
-        "ocore/runtime/x86_64/m7_linux_supervisord.oc",
-        "ocore/runtime/x86_64/m7_plan9_client.oc"
-      ]
-    },
-    {
-      "id": "ocore-m7b-logical-read-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-m7b-logical-read-artifacts.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/m7b_9p_provider.oc",
-        "ocore/runtime/x86_64/m7b_logical_read_client.oc"
-      ]
-    },
-    {
-      "id": "ocore-minimal",
+      "id": "mcp-host-rebuild",
       "category": "platform-demo",
-      "reason": "Standalone freestanding native compiler example.",
+      "reason": "Host maintenance entry point: starts scripts/ostadix_rebuild.py for a deployed MCP state directory, which rebuilds and switches that machine's MCP, mesh node and shell commands.",
       "coverage": [
         {
-          "path": "ocore/README.md",
-          "kind": "build",
-          "conditions": "ocorec --emit mir/obj; do not execute freestanding object as a host program."
-        }
-      ],
-      "sources": [
-        "ocore/examples/minimal.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-cluster-kernel-module",
-      "category": "kernel-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native-cluster/build.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/native-cluster/main.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-cluster-runtime-module",
-      "category": "runtime-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native-cluster/build.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/rtl8139.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-cluster-world-module",
-      "category": "world-module",
-      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native-cluster/build.sh",
-          "kind": "build",
-          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
-        }
-      ],
-      "sources": [
-        "ocore/world/native_distributed.oc",
-        "ocore/world/native_session.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-equivalence-fixture",
-      "category": "fixture",
-      "reason": "One O-core corpus executes on all three native ISAs against independent C results and exact output bytes.",
-      "coverage": [
-        {
-          "path": "scripts/check_ocore_native_equivalence.py",
-          "kind": "runtime",
-          "conditions": "Built ocorec, Clang/LLD, native x86_64 host and qemu-user for AArch64 and RISC-V; all three executions required for equivalence evidence."
-        }
-      ],
-      "sources": [
-        "tests/fixtures/ocore_native_equivalence.oc",
-        "tests/fixtures/ocore_native_wrapper_client.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-exe-fixture",
-      "category": "fixture",
-      "reason": "Standalone programs compiled with --emit exe and executed without a linker, libc or C object; expected results are recomputed by the Rust harness.",
-      "coverage": [
-        {
-          "path": "tests/ocore_native_exe.rs",
-          "kind": "runtime",
-          "conditions": "cargo test --test ocore_native_exe on a Linux host runs that host's own ISA natively; OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64 name the emulators that run the other targets' executables, which are otherwise only built and inspected."
-        }
-      ],
-      "sources": [
-        "tests/fixtures/ocore_native_exe/arithmetic.oc",
-        "tests/fixtures/ocore_native_exe/atomics.oc",
-        "tests/fixtures/ocore_native_exe/conformance_main.oc",
-        "tests/fixtures/ocore_native_exe/control.oc",
-        "tests/fixtures/ocore_native_exe/data.oc",
-        "tests/fixtures/ocore_native_exe/hello.oc",
-        "tests/fixtures/ocore_native_exe/hello_minimal.oc",
-        "tests/fixtures/ocore_native_exe/io.oc",
-        "tests/fixtures/ocore_native_exe/linux_generic.oc",
-        "tests/fixtures/ocore_native_exe/linux_x86_64.oc"
-      ]
-    },
-    {
-      "id": "ocorec-native-exe-acceptance",
-      "category": "fixture",
-      "reason": "Compiler-owned executable (ocorec --emit exe) acceptance corpus: each program is compiled with one per-target syscall module and compared with an independent Python oracle and a clang+ld.lld reference; reject_* are emission-time negative controls that parse successfully; noexec_launcher.c is the seccomp restricted-environment helper.",
-      "coverage": [
-        {
-          "path": "tests/ocorec_native_exe_acceptance.py",
-          "kind": "runtime",
-          "conditions": "Built ocorec; execution needs a matching native host or qemu-user, references need Clang/LLD, the process trace needs strace. Targets whose exe emission is unimplemented are reported UNMET, never skipped."
-        }
-      ],
-      "sources": [
-        "tests/fixtures/ocorec_native_exe/aligned_frame.oc",
-        "tests/fixtures/ocorec_native_exe/arith.oc",
-        "tests/fixtures/ocorec_native_exe/atomic_add.oc",
-        "tests/fixtures/ocorec_native_exe/bounds_trap.oc",
-        "tests/fixtures/ocorec_native_exe/calls.oc",
-        "tests/fixtures/ocorec_native_exe/control.oc",
-        "tests/fixtures/ocorec_native_exe/exit_code.oc",
-        "tests/fixtures/ocorec_native_exe/hello.oc",
-        "tests/fixtures/ocorec_native_exe/names.oc",
-        "tests/fixtures/ocorec_native_exe/reject_inline_asm.oc",
-        "tests/fixtures/ocorec_native_exe/reject_no_start.oc",
-        "tests/fixtures/ocorec_native_exe/reject_privileged.oc",
-        "tests/fixtures/ocorec_native_exe/reject_unresolved.oc",
-        "tests/fixtures/ocorec_native_exe/start_returns.oc",
-        "tests/fixtures/ocorec_native_exe/static_data.oc",
-        "tests/fixtures/ocorec_native_exe/static_layout.oc",
-        "tests/fixtures/ocorec_native_exe/sys_aarch64.oc",
-        "tests/fixtures/ocorec_native_exe/sys_riscv64.oc",
-        "tests/fixtures/ocorec_native_exe/sys_x86_64.oc",
-        "tests/fixtures/ocorec_native_exe/world_serial.oc",
-        "tests/fixtures/ocorec_native_exe/world_ticks.oc"
-      ]
-    },
-    {
-      "id": "ocorec-native-exe-kernels",
-      "category": "fixture",
-      "reason": "Prints the memory map that a kernel gives an executable of ocorec --emit exe. boot.py compiles it and runs it, beside the acceptance corpus, on kernels that no test host has.",
-      "coverage": [
-        {
-          "path": "evidence/ocorec-native-exe-kernels-20261224/boot.py",
-          "kind": "runtime",
-          "conditions": "Needs QEMU system emulators, zstd and the package mirrors of Debian and Ubuntu, so CI does not run it."
-        }
-      ],
-      "sources": [
-        "evidence/ocorec-native-exe-kernels-20261224/maps.oc"
-      ]
-    },
-    {
-      "id": "ocore-riscv64-linux-slot",
-      "category": "runtime-module",
-      "reason": "RV64 supervisor entry and user syscall trap forwarding for the embedded Linux kernel slot.",
-      "coverage": [
-        {
-          "path": "scripts/check_omerge_rv64_personality.py",
-          "kind": "runtime",
-          "conditions": "RV64 toolchain, ocorec, pinned LKL object, signed Debian static BusyBox import, QEMU virt and OpenSBI. The gate checks one U-mode process using the Linux slot."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/riscv64/linux_slot.oc"
-      ]
-    },
-    {
-      "id": "ocore-riscv64-native-bootstrap",
-      "category": "runtime-module",
-      "reason": "Native RV64 supervisor bootstrap with architectural trap, FP, TLS and timer invariants.",
-      "coverage": [
-        {
-          "path": "scripts/check_ocore_riscv64_boot.py",
-          "kind": "runtime",
-          "conditions": "Built ocorec, Clang/LLD, qemu-system-riscv64 and OpenSBI; one-hart LP64 RV64GC S-mode bootstrap and deliberate corruption controls. This is not complete runtime or userspace admission."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/riscv64/bootstrap.oc"
-      ]
-    },
-    {
-      "id": "ocore-riscv64-native-rust-import-probe",
-      "category": "fixture",
-      "reason": "Native RV64 O-core oracle calls seven original Rust scalar bodies imported through LLVM and verified O-core IR.",
-      "coverage": [
-        {
-          "path": "scripts/check_ocore_riscv64_rust_bridge.py",
-          "kind": "runtime",
-          "conditions": "Exact Rust 1.97.1/LLVM 22.1.6 with riscv64imac-unknown-none-elf core, built ocorec, Clang/LLD, qemu-system-riscv64 and OpenSBI. Requires the original Rust bodies, matching digest and corrupted-code rejection; this does not establish Rust std or rustc completion."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/riscv64/rust_import_probe.oc"
-      ]
-    },
-    {
-      "id": "omerge-overlay-ocore-smoke",
-      "category": "fixture",
-      "reason": "Portage overlay fixture compiled through ocore.eclass and executed as a static amd64 Linux program.",
-      "coverage": [
-        {
-          "path": "tools/omerge/run-gate.sh",
-          "kind": "runtime",
-          "conditions": "Verified amd64 Gentoo root with the Ostadix overlay. O4 builds dev-ostadix/hello-ocore and checks exit status 42."
-        }
-      ],
-      "sources": [
-        "tools/omerge/overlay/dev-ostadix/hello-ocore/files/hello.oc"
-      ]
-    },
-    {
-      "id": "packaged-source-mirrors",
-      "category": "package-mirror",
-      "reason": "Published engine test assets must equal their tracked source originals.",
-      "coverage": [
-        {
-          "path": "scripts/build_source_release.py",
+          "path": "tests/test_ostadix_rebuild.py",
           "kind": "contract",
-          "conditions": "Byte parity here; crate tests and source-release closure validation check consumers."
+          "conditions": "Offline tests check the entry point's Python block and the orchestrator with fakes; running it needs a deployed MCP state, systemd user services and the mesh node, and changes them."
         }
       ],
       "sources": [
-        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/chained.O",
-        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/heterogeneous.O",
-        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/mixed_width.O",
-        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/realistic.O",
-        "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
-        "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc"
-      ]
-    },
-    {
-      "id": "retained-nano-generation-snapshots",
-      "category": "historical-snapshot",
-      "reason": "Immutable model-generation captures: an empty raw candidate, an extracted repaired program, raw fenced repairs, and the assistant program. The first repair records a hosted Python IndentationError; the second returns closing-fence text. These are valid O documents, not expected parser rejections or current runnable examples.",
-      "coverage": [
-        {
-          "path": "audits/gemini-nano-rebuild-20260917/STATUS.md",
-          "kind": "historical",
-          "conditions": "Preserve exact captured bytes and the recorded generation/execution outcome. Parse every capture, including empty/literal text, without repairing or rerunning historical device/model experiments."
-        },
-        {
-          "path": "audits/gemini-nano-rebuild-20260917/LOCAL-ASSISTANT-RESULT.md",
-          "kind": "historical",
-          "conditions": "Assistant-program source and its execution belong to the dated Android audit, not current runtime qualification."
-        }
-      ],
-      "sources": [
-        "audits/gemini-nano-rebuild-20260917/nano-assistant-generated-program.O",
-        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment-program.O",
-        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment-repair.O",
-        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment-repair2.O",
-        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment.O"
-      ]
-    },
-    {
-      "id": "retained-project-snapshot",
-      "category": "historical-snapshot",
-      "reason": "Retained linked-project artifact includes deliberate marker-writing routes; preserve bytes and parse without executing.",
-      "coverage": [
-        {
-          "path": "tests/project_hgraph_exec.rs",
-          "kind": "historical",
-          "conditions": "Historical output is not current runtime evidence. Project route side-effect assertions belong to isolated test fixtures."
-        }
-      ],
-      "sources": [
-        "output/current-master/o-linked-project.O"
-      ]
-    },
-    {
-      "id": "retained-source-first-lifted-snapshot",
-      "category": "historical-snapshot",
-      "reason": "Captured lifted project bundle from the earlier MCP source-first acceptance. Loading the document itself does not execute its embedded project route.",
-      "coverage": [
-        {
-          "path": "audits/source-first-mcp-20260917/README.md",
-          "kind": "historical",
-          "conditions": "Preserve original bundle/evidence identities; the dated audit schema is not the current MCP contract."
-        },
-        {
-          "path": "scripts/check_lifted_mcp_lifecycle.py",
-          "kind": "runtime",
-          "conditions": "Current lifecycle harness constructs isolated fixtures and validates its own compiled server. This retained snapshot receives parse coverage only."
-        }
-      ],
-      "sources": [
-        "audits/source-first-mcp-20260917/lifted-acceptance.O"
+        "scripts/ostadix_rebuild.O"
       ]
     },
     {
@@ -842,277 +273,38 @@
       ]
     },
     {
-      "id": "ocore-native-posix-files-kernel",
-      "category": "kernel-module",
-      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "id": "native-host-tuning",
+      "category": "platform-demo",
+      "reason": "Compare local C targets and optionally build and verify an isolated, CPU-native OSTADIX toolchain or prepare the Linux kernel.",
       "coverage": [
         {
-          "path": "ocore/kernel/native_posix_files/verify.O",
-          "kind": "runtime",
-          "conditions": "Isolated x86-64 protected CPL3 file/startup profile with original lowered codec manifest, Clang/LLD and QEMU; controlled fixture, not an unchanged upstream application."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/native_posix_files/probe.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-empty-runqueue-kernel",
-      "category": "kernel-module",
-      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native_idle/verify.O",
-          "kind": "runtime",
-          "conditions": "Explicit trusted opt-in x86-64 bootCPU syscall/empty-runqueue/management-idle/timer-wake profile with original lowered codec closure. Owned CPL3 fixtures and same-module negative fragments are scoped tests, not Linux exit60/231, upstream application, SMP, other-ISA or final OS qualification."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/native_idle/probe.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-linux-sole-task-exit-kernel",
-      "category": "kernel-module",
-      "reason": "Dedicated protected Linux60/231 lifecycle profile compiled with the native runtime and its trusted policy/cleanup provider; not a standalone program.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native_linux_exit/verify.O",
-          "kind": "runtime",
-          "conditions": "Explicit trusted opt-in x86-64 bootCPU loaded sole-task/sole-mm leader profile; actual CPL3 exit60/231, native owner file cleanup and final management idle, original codec closure and QEMU. Authored carrier, not libc/application source lowering, clone/shared-mm/futex/wait/signals/SMP or full OS acceptance."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/native_linux_exit/probe.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-linux-sole-task-exit-runtime",
-      "category": "runtime-module",
-      "reason": "Native Linux compatibility boundary requires current registry generations, token-bound scheduler and an independently admitted trusted cleanup provider.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native_linux_exit/verify.O",
-          "kind": "runtime",
-          "conditions": "Protected actual CPL3 policy/status/cleanup/terminal-frame profile with per-attempt captured inputs; no default Linux exit enablement or full process ABI claim."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/linux_process_syscalls.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-thread-fs-kernel",
-      "category": "kernel-module",
-      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native_tls/verify.O",
-          "kind": "runtime",
-          "conditions": "Isolated x86-64 CPL3 per-TCB FS selector/base profile; original codec closure and QEMU required. Qualifies the declared one-CPU profile, not full musl or a unified OS."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/native_tls/probe.oc"
-      ]
-    },
-    {
-      "id": "ocore-aarch64-plan9-probe-runtime",
-      "category": "runtime-module",
-      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/build-aarch64-plan9-probe.sh",
-          "kind": "build",
-          "conditions": "Original Plan9 ARM64 execution probe requires admitted original image and matching monitor/DTB; this is guest execution, not original-engine Ocore lowering."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/aarch64/plan9_probe.oc"
-      ]
-    },
-    {
-      "id": "ocore-aarch64-unified-services",
-      "category": "runtime-module",
-      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
-      "coverage": [
-        {
-          "path": "scripts/build_okernel_unified_world.py",
-          "kind": "build",
-          "conditions": "Build the declared original Linux/Plan9 EL2 compatibility profile with exact kernel/provider inputs; individual modules are linked with platform sources. Runtime acceptance is separately qualified."
+          "path": "tests/test_ostadix_tune.py",
+          "kind": "contract",
+          "conditions": "Topology, compiler and kernel guards use simulated inputs. The local benchmark smoke requires O, its Python backend and a native GCC or Clang."
         },
         {
-          "path": "ocore/kernel/build-aarch64-kernel-world-linux.sh",
-          "kind": "build",
-          "conditions": "AArch64 freestanding monitor build; original-codec mode requires its verified seven-object source recipe manifest."
-        },
-        {
-          "path": "tests/test_okernel_u9fs_peer.py",
-          "kind": "runtime",
-          "conditions": "Production peer/store fixture with explicitly selected verified original codec objects; guest/live qualification is separate."
+          "path": "tests/test_ostadix_tune_build.py",
+          "kind": "contract",
+          "conditions": "Uses Git and tar with temporary committed inputs and simulated Cargo results. Native validation requires the pinned Rust toolchain."
         }
       ],
       "sources": [
-        "ocore/runtime/aarch64/coordinator_uart.oc",
-        "ocore/runtime/aarch64/kernel_world_9p.oc",
-        "ocore/runtime/aarch64/kernel_world_net.oc",
-        "ocore/runtime/aarch64/kernel_world_net_host.oc",
-        "ocore/runtime/aarch64/plan9_namespace_uart.oc",
-        "ocore/runtime/aarch64/unified_gic.oc",
-        "ocore/runtime/aarch64/unified_world.oc"
+        "scripts/ostadix_tune.O"
       ]
     },
     {
-      "id": "ocore-common-namespace-services",
-      "category": "runtime-module",
-      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "id": "native-linux-battery",
+      "category": "platform-demo",
+      "reason": "Read Linux power and topology data, measure discharge or prepare and build a machine-specific x86-64 kernel in a fresh output directory.",
       "coverage": [
         {
-          "path": "tests/test_posix_namespace_files.py",
-          "kind": "runtime",
-          "conditions": "Actual native carriers require built ocorec and the pinned seven-object original u9fs/musl manifest. Native object/session authority and codec equivalence remain distinct from full libc/OS admission."
-        },
-        {
-          "path": "tests/test_unified_namespace_transports.py",
-          "kind": "runtime",
-          "conditions": "Actual native carriers require built ocorec and the pinned seven-object original u9fs/musl manifest. Native object/session authority and codec equivalence remain distinct from full libc/OS admission."
-        },
-        {
-          "path": "ocore/kernel/build-aarch64-kernel-world-linux.sh",
-          "kind": "build",
-          "conditions": "AArch64 freestanding monitor build; original-codec mode requires its verified seven-object source recipe manifest."
-        },
-        {
-          "path": "tests/test_okernel_u9fs_peer.py",
-          "kind": "runtime",
-          "conditions": "Production peer/store fixture with explicitly selected verified original codec objects; guest/live qualification is separate."
+          "path": "tests/test_ostadix_battery.py",
+          "kind": "contract",
+          "conditions": "Offline tests use simulated power supplies and Kbuild. Physical discharge tests need a system battery. Kernel builds require trusted matching Linux source, config and build tools."
         }
       ],
       "sources": [
-        "ocore/runtime/common/namespace_peer.oc",
-        "ocore/runtime/common/namespace_store.oc",
-        "ocore/runtime/common/posix_namespace_files.oc",
-        "ocore/runtime/common/u9fs_codec.oc",
-        "ocore/runtime/common/u9fs_namespace_peer.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-linux-syscall-adapters",
-      "category": "runtime-module",
-      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
-      "coverage": [
-        {
-          "path": "tests/test_posix_file_syscalls.py",
-          "kind": "runtime",
-          "conditions": "Hosted native registries exercise checked current-process/file/FS policy; protected hardware gates are native_posix_files and native_tls. No general writable POSIX, process or full Linux ABI claim."
-        },
-        {
-          "path": "tests/test_linux_tls.py",
-          "kind": "runtime",
-          "conditions": "Hosted native registries exercise checked current-process/file/FS policy; protected hardware gates are native_posix_files and native_tls. No general writable POSIX, process or full Linux ABI claim."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/linux_thread_syscalls.oc",
-        "ocore/runtime/x86_64/linux_tls_syscalls.oc",
-        "ocore/runtime/x86_64/posix_file_syscalls.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-exec-input-capture",
-      "category": "runtime-module",
-      "reason": "Checked current-process argument capture prepares an explicitly selected native ELF plan; this is not a standalone program or Linux execve trap.",
-      "coverage": [
-        {
-          "path": "tests/test_exec_startup_capture.py",
-          "kind": "runtime",
-          "conditions": "Built x86-64 ocorec and clang; production registries/loader execute in a native host carrier with five architecture hooks and image delivery replaced. No kernel exec transaction or original application admission claim."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/exec_startup_capture.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-linux-credential-reads",
-      "category": "runtime-module",
-      "reason": "Immutable Linux compatibility identities belong to a trusted generation-bound process-start policy; numeric IDs grant no object/capability/permission authority.",
-      "coverage": [
-        {
-          "path": "tests/test_linux_credentials.py",
-          "kind": "runtime",
-          "conditions": "Actual native x86-64 registry/loader carrier with image delivery and privileged hooks supplied by host; immutable policy, auxv, generation teardown/reuse and semantic negatives. No original libc or full provider closure."
-        },
-        {
-          "path": "ocore/kernel/native_credentials/verify.O",
-          "kind": "runtime",
-          "conditions": "Actual four-principal CPL3 getters against matching configured auxv before/after scheduler preemption/idle; supports explicit unadmitted-role negatives. QEMU1CPU is separate from physical hardware, original program and broad Linux ABI acceptance."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/x86_64/linux_credentials.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-original-process-user-kernel",
-      "category": "kernel-module",
-      "reason": "Authored trusted native x86 USER component integration provider/bootstrap compiled with the production native runtime, never a standalone program or original libc replacement.",
-      "coverage": [
-        {
-          "path": "ocore/kernel/native_original_process/verify.O",
-          "kind": "runtime",
-          "conditions": "Complete original getuid/_Exit two-unit O-core source artifact and fresh detached readmission, two RO mandatory USER notes, explicit native sole-task102/60/231 workload provider, originalcodecclosure, named1CPU QEMU. Integer-only source execution/resource/status checks; opaque returning FENV/wholeLinux/CRT/runtime/provider and physical-driver obligations remain unmet."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/native_original_process/probe.oc"
-      ]
-    },
-    {
-      "id": "ocore-native-probe-verifiers",
-      "category": "fixture",
-      "reason": "Host-side probe verifiers run by O through one python block each; they build and boot their own isolated kernel and are not standalone examples.",
-      "coverage": [
-        {
-          "path": ".github/workflows/ci.yml",
-          "kind": "runtime",
-          "conditions": "native-systems builds O and ocorec, then runs the native-cluster verifier against its freshly built kernel under QEMU."
-        },
-        {
-          "path": "ocore/kernel/native_tls/README.md",
-          "kind": "manual",
-          "conditions": "The x86 probe verifiers need an explicit codec manifest, ocorec, Clang/LLD, nm and QEMU from the host; parsing is host-independent and boots nothing."
-        },
-        {
-          "path": "docs/OKERNEL_NATIVE_CREDENTIALS.md",
-          "kind": "manual",
-          "conditions": "The credential verifier reuses the idle verifier as its carrier and needs the same explicit host tools and codec manifest."
-        }
-      ],
-      "sources": [
-        "ocore/kernel/native-cluster/verify.O",
-        "ocore/kernel/native_credentials/verify.O",
-        "ocore/kernel/native_idle/verify.O",
-        "ocore/kernel/native_linux_exit/verify.O",
-        "ocore/kernel/native_original_process/verify.O",
-        "ocore/kernel/native_posix_files/verify.O",
-        "ocore/kernel/native_tls/verify.O"
-      ]
-    },
-    {
-      "id": "ocore-o10-protocol",
-      "category": "runtime-module",
-      "reason": "O10 fixed-width codec and serialized monitor journal.",
-      "coverage": [
-        {
-          "path": "tests/test_o10_native.py",
-          "kind": "runtime",
-          "conditions": "Built ocorec and clang required; native corpus covers wire and journal; system lifecycle needs QEMU regression gates."
-        }
-      ],
-      "sources": [
-        "ocore/runtime/common/o10_codec.oc",
-        "ocore/runtime/common/o10_executor.oc"
+        "scripts/ostadix_battery.O"
       ]
     },
     {
@@ -1373,6 +565,276 @@
       ]
     },
     {
+      "id": "ocore-aarch64-g2-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-aarch64-g2.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/aarch64/g2_kernel.oc",
+        "ocore/runtime/aarch64/g2_user_a.oc",
+        "ocore/runtime/aarch64/g2_user_b.oc"
+      ]
+    },
+    {
+      "id": "ocore-aarch64-plan9-probe-runtime",
+      "category": "runtime-module",
+      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-aarch64-plan9-probe.sh",
+          "kind": "build",
+          "conditions": "Original Plan9 ARM64 execution probe requires admitted original image and matching monitor/DTB; this is guest execution, not original-engine Ocore lowering."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/aarch64/plan9_probe.oc"
+      ]
+    },
+    {
+      "id": "ocore-aarch64-unified-services",
+      "category": "runtime-module",
+      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "coverage": [
+        {
+          "path": "scripts/build_okernel_unified_world.py",
+          "kind": "build",
+          "conditions": "Build the declared original Linux/Plan9 EL2 compatibility profile with exact kernel/provider inputs; individual modules are linked with platform sources. Runtime acceptance is separately qualified."
+        },
+        {
+          "path": "ocore/kernel/build-aarch64-kernel-world-linux.sh",
+          "kind": "build",
+          "conditions": "AArch64 freestanding monitor build; original-codec mode requires its verified seven-object source recipe manifest."
+        },
+        {
+          "path": "tests/test_okernel_u9fs_peer.py",
+          "kind": "runtime",
+          "conditions": "Production peer/store fixture with explicitly selected verified original codec objects; guest/live qualification is separate."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/aarch64/coordinator_uart.oc",
+        "ocore/runtime/aarch64/kernel_world_9p.oc",
+        "ocore/runtime/aarch64/kernel_world_net.oc",
+        "ocore/runtime/aarch64/kernel_world_net_host.oc",
+        "ocore/runtime/aarch64/plan9_namespace_uart.oc",
+        "ocore/runtime/aarch64/unified_gic.oc",
+        "ocore/runtime/aarch64/unified_world.oc"
+      ]
+    },
+    {
+      "id": "ocore-aarch64-world-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-aarch64-kernel-world-linux.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/aarch64/kernel_world_monitor.oc",
+        "ocore/runtime/aarch64/kernel_world_virtio.oc",
+        "ocore/runtime/aarch64/kernel_world_virtio_selftest.oc"
+      ]
+    },
+    {
+      "id": "ocore-common-namespace-services",
+      "category": "runtime-module",
+      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "coverage": [
+        {
+          "path": "tests/test_posix_namespace_files.py",
+          "kind": "runtime",
+          "conditions": "Actual native carriers require built ocorec and the pinned seven-object original u9fs/musl manifest. Native object/session authority and codec equivalence remain distinct from full libc/OS admission."
+        },
+        {
+          "path": "tests/test_unified_namespace_transports.py",
+          "kind": "runtime",
+          "conditions": "Actual native carriers require built ocorec and the pinned seven-object original u9fs/musl manifest. Native object/session authority and codec equivalence remain distinct from full libc/OS admission."
+        },
+        {
+          "path": "ocore/kernel/build-aarch64-kernel-world-linux.sh",
+          "kind": "build",
+          "conditions": "AArch64 freestanding monitor build; original-codec mode requires its verified seven-object source recipe manifest."
+        },
+        {
+          "path": "tests/test_okernel_u9fs_peer.py",
+          "kind": "runtime",
+          "conditions": "Production peer/store fixture with explicitly selected verified original codec objects; guest/live qualification is separate."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/common/namespace_peer.oc",
+        "ocore/runtime/common/namespace_store.oc",
+        "ocore/runtime/common/posix_namespace_files.oc",
+        "ocore/runtime/common/u9fs_codec.oc",
+        "ocore/runtime/common/u9fs_namespace_peer.oc"
+      ]
+    },
+    {
+      "id": "ocore-kernel-modes-kernel-module",
+      "category": "kernel-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/capability_boot_test.oc",
+        "ocore/kernel/capability_boot_test_stub.oc",
+        "ocore/kernel/kernel_world_execution_device_semantics.oc",
+        "ocore/kernel/kernel_world_semantics.oc",
+        "ocore/kernel/kernel_world_semantics_stub.oc",
+        "ocore/kernel/linux_personality_semantics.oc",
+        "ocore/kernel/linux_personality_semantics_stub.oc",
+        "ocore/kernel/m1.oc",
+        "ocore/kernel/m1_mode25_stub.oc",
+        "ocore/kernel/m2.oc",
+        "ocore/kernel/m2_mode25_stub.oc",
+        "ocore/kernel/m3.oc",
+        "ocore/kernel/m3_live.oc",
+        "ocore/kernel/m3_live_mode25_stub.oc",
+        "ocore/kernel/m3_mode25_stub.oc",
+        "ocore/kernel/m4.oc",
+        "ocore/kernel/m4_mode25_stub.oc",
+        "ocore/kernel/m5.oc",
+        "ocore/kernel/m5_selftest.oc",
+        "ocore/kernel/m5_selftest_stub.oc",
+        "ocore/kernel/m5_semantics.oc",
+        "ocore/kernel/m5_semantics_stub.oc",
+        "ocore/kernel/m5_stub.oc",
+        "ocore/kernel/m6.oc",
+        "ocore/kernel/m6_linux.oc",
+        "ocore/kernel/m6_mode25_diagnostics.oc",
+        "ocore/kernel/m6_mode25_diagnostics_stub.oc",
+        "ocore/kernel/m6_stub.oc",
+        "ocore/kernel/m6b_semantics.oc",
+        "ocore/kernel/m6b_semantics_stub.oc",
+        "ocore/kernel/m7b_logical_read.oc",
+        "ocore/kernel/main.oc",
+        "ocore/kernel/scheduler_bridge.oc",
+        "ocore/kernel/smp_probe.oc",
+        "ocore/kernel/smp_probe_stub.oc",
+        "ocore/kernel/world_identity_semantics.oc",
+        "ocore/kernel/world_identity_semantics_stub.oc",
+        "ocore/kernel/world_native_scalar_semantics.oc",
+        "ocore/kernel/world_native_scalar_semantics_stub.oc",
+        "ocore/kernel/world_project_receipt_semantics.oc",
+        "ocore/kernel/world_project_receipt_semantics_stub.oc",
+        "ocore/kernel/world_protocol_semantics.oc",
+        "ocore/kernel/world_protocol_semantics_stub.oc",
+        "ocore/kernel/world_receipt_semantics.oc",
+        "ocore/kernel/world_receipt_semantics_stub.oc",
+        "ocore/kernel/world_value_semantics.oc",
+        "ocore/kernel/world_value_semantics_stub.oc",
+        "ocore/kernel/x86_64/boot_info.oc",
+        "ocore/kernel/x86_64/boot_info_stub.oc",
+        "ocore/kernel/x86_64/m3_typed_transfer_real.oc",
+        "ocore/kernel/x86_64/m3_typed_transfer_stub.oc"
+      ]
+    },
+    {
+      "id": "ocore-kernel-modes-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/address_space.oc",
+        "ocore/runtime/x86_64/cap_transfer.oc",
+        "ocore/runtime/x86_64/capability.oc",
+        "ocore/runtime/x86_64/delegated_resource.oc",
+        "ocore/runtime/x86_64/domain.oc",
+        "ocore/runtime/x86_64/domain_namespace.oc",
+        "ocore/runtime/x86_64/elf_loader.oc",
+        "ocore/runtime/x86_64/endpoint.oc",
+        "ocore/runtime/x86_64/endpoint_probe_stub.oc",
+        "ocore/runtime/x86_64/framebuffer.oc",
+        "ocore/runtime/x86_64/framebuffer_stub.oc",
+        "ocore/runtime/x86_64/image_vfs.oc",
+        "ocore/runtime/x86_64/image_vfs_storage.oc",
+        "ocore/runtime/x86_64/image_vfs_storage_m7.oc",
+        "ocore/runtime/x86_64/interrupts.oc",
+        "ocore/runtime/x86_64/ipc_lifecycle.oc",
+        "ocore/runtime/x86_64/ipc_wait.oc",
+        "ocore/runtime/x86_64/kernel_world_admission.oc",
+        "ocore/runtime/x86_64/kernel_world_boot.oc",
+        "ocore/runtime/x86_64/kernel_world_boot_stub.oc",
+        "ocore/runtime/x86_64/kernel_world_device.oc",
+        "ocore/runtime/x86_64/kernel_world_device_stub.oc",
+        "ocore/runtime/x86_64/kernel_world_execution.oc",
+        "ocore/runtime/x86_64/kernel_world_execution_stub.oc",
+        "ocore/runtime/x86_64/kernel_world_record.oc",
+        "ocore/runtime/x86_64/linux_fd_table.oc",
+        "ocore/runtime/x86_64/linux_personality.oc",
+        "ocore/runtime/x86_64/live_supervisor.oc",
+        "ocore/runtime/x86_64/m1_user.oc",
+        "ocore/runtime/x86_64/m2_user.oc",
+        "ocore/runtime/x86_64/m3_user.oc",
+        "ocore/runtime/x86_64/mapping.oc",
+        "ocore/runtime/x86_64/memory_object.oc",
+        "ocore/runtime/x86_64/native_abi.oc",
+        "ocore/runtime/x86_64/native_control.oc",
+        "ocore/runtime/x86_64/package_root.oc",
+        "ocore/runtime/x86_64/pages.oc",
+        "ocore/runtime/x86_64/personality.oc",
+        "ocore/runtime/x86_64/personality_bounded_rpc.oc",
+        "ocore/runtime/x86_64/personality_memory_view.oc",
+        "ocore/runtime/x86_64/personality_rpc.oc",
+        "ocore/runtime/x86_64/personality_supervision.oc",
+        "ocore/runtime/x86_64/process.oc",
+        "ocore/runtime/x86_64/scheduler.oc",
+        "ocore/runtime/x86_64/serial.oc",
+        "ocore/runtime/x86_64/serial_control.oc",
+        "ocore/runtime/x86_64/service_registry.oc",
+        "ocore/runtime/x86_64/svm_execution.oc",
+        "ocore/runtime/x86_64/syscall.oc",
+        "ocore/runtime/x86_64/thread.oc",
+        "ocore/runtime/x86_64/trap.oc",
+        "ocore/runtime/x86_64/user.oc",
+        "ocore/runtime/x86_64/user_memory.oc",
+        "ocore/runtime/x86_64/vm_object.oc"
+      ]
+    },
+    {
+      "id": "ocore-kernel-modes-world-module",
+      "category": "world-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/world/codec.oc",
+        "ocore/world/identity.oc",
+        "ocore/world/native_scalar.oc",
+        "ocore/world/protocol.oc",
+        "ocore/world/receipt.oc",
+        "ocore/world/receipt_codec.oc",
+        "ocore/world/sha256.oc",
+        "ocore/world/value.oc",
+        "ocore/world/value_codec.oc"
+      ]
+    },
+    {
       "id": "ocore-lifecycle-identity",
       "category": "runtime-module",
       "reason": "Nominal O10 and namespace identities preserve separate numeric policies and primitive boundaries.",
@@ -1386,6 +848,156 @@
       "sources": [
         "ocore/runtime/common/lifecycle_identity.oc",
         "tests/fixtures/ocore_lifecycle_identity.oc"
+      ]
+    },
+    {
+      "id": "ocore-m4-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-m4-artifacts.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/m4_personality_alpha.oc",
+        "ocore/runtime/x86_64/m4_personality_beta.oc"
+      ]
+    },
+    {
+      "id": "ocore-m5-control-kernel-module",
+      "category": "kernel-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/check-m5-control.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/m5_native_control_selftest.oc"
+      ]
+    },
+    {
+      "id": "ocore-m5-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-m5-artifacts.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/m5_init.oc",
+        "ocore/runtime/x86_64/m5_pkgd.oc",
+        "ocore/runtime/x86_64/m5_repl.oc",
+        "ocore/runtime/x86_64/m5_supervisor.oc"
+      ]
+    },
+    {
+      "id": "ocore-m6-linux-live-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-m6-linux-live-artifacts.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/m6_linux_observer.oc",
+        "ocore/runtime/x86_64/m6_linux_personalityd.oc",
+        "ocore/runtime/x86_64/m6_linux_supervisord.oc"
+      ]
+    },
+    {
+      "id": "ocore-m6-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-m6-artifacts.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/m6_client.oc",
+        "ocore/runtime/x86_64/m6_observer.oc",
+        "ocore/runtime/x86_64/m6_personalityd.oc",
+        "ocore/runtime/x86_64/m6_supervisord.oc"
+      ]
+    },
+    {
+      "id": "ocore-m6b-live-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-m6b-live-artifacts.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/m6b_live_client.oc",
+        "ocore/runtime/x86_64/m6b_live_observer.oc",
+        "ocore/runtime/x86_64/m6b_live_personalityd.oc",
+        "ocore/runtime/x86_64/m6b_live_supervisord.oc"
+      ]
+    },
+    {
+      "id": "ocore-m7-linux-plan9-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-m7-linux-plan9-artifacts.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/m7_linux_9pd.oc",
+        "ocore/runtime/x86_64/m7_linux_supervisord.oc",
+        "ocore/runtime/x86_64/m7_plan9_client.oc"
+      ]
+    },
+    {
+      "id": "ocore-m7b-logical-read-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/build-m7b-logical-read-artifacts.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/m7b_9p_provider.oc",
+        "ocore/runtime/x86_64/m7b_logical_read_client.oc"
+      ]
+    },
+    {
+      "id": "ocore-minimal",
+      "category": "platform-demo",
+      "reason": "Standalone freestanding native compiler example.",
+      "coverage": [
+        {
+          "path": "ocore/README.md",
+          "kind": "build",
+          "conditions": "ocorec --emit mir/obj; do not execute freestanding object as a host program."
+        }
+      ],
+      "sources": [
+        "ocore/examples/minimal.oc"
       ]
     },
     {
@@ -1404,6 +1016,475 @@
       ]
     },
     {
+      "id": "ocore-native-cluster-kernel-module",
+      "category": "kernel-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native-cluster/build.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native-cluster/main.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-cluster-runtime-module",
+      "category": "runtime-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native-cluster/build.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/rtl8139.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-cluster-world-module",
+      "category": "world-module",
+      "reason": "Part of a declared native compilation unit; target modules and mode-selected stubs must not be combined indiscriminately.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native-cluster/build.sh",
+          "kind": "build",
+          "conditions": "Use the harness target, source selection and prerequisites. Kernel modes 0..35 and QEMU gates include expected runtime rejection probes; individual sources must parse."
+        }
+      ],
+      "sources": [
+        "ocore/world/native_distributed.oc",
+        "ocore/world/native_session.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-empty-runqueue-kernel",
+      "category": "kernel-module",
+      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native_idle/verify.O",
+          "kind": "runtime",
+          "conditions": "Explicit trusted opt-in x86-64 bootCPU syscall/empty-runqueue/management-idle/timer-wake profile with original lowered codec closure. Owned CPL3 fixtures and same-module negative fragments are scoped tests, not Linux exit60/231, upstream application, SMP, other-ISA or final OS qualification."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native_idle/probe.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-equivalence-fixture",
+      "category": "fixture",
+      "reason": "One O-core corpus executes on all three native ISAs against independent C results and exact output bytes.",
+      "coverage": [
+        {
+          "path": "scripts/check_ocore_native_equivalence.py",
+          "kind": "runtime",
+          "conditions": "Built ocorec, Clang/LLD, native x86_64 host and qemu-user for AArch64 and RISC-V; all three executions required for equivalence evidence."
+        }
+      ],
+      "sources": [
+        "tests/fixtures/ocore_native_equivalence.oc",
+        "tests/fixtures/ocore_native_wrapper_client.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-exe-fixture",
+      "category": "fixture",
+      "reason": "Standalone programs compiled with --emit exe and executed without a linker, libc or C object; expected results are recomputed by the Rust harness.",
+      "coverage": [
+        {
+          "path": "tests/ocore_native_exe.rs",
+          "kind": "runtime",
+          "conditions": "cargo test --test ocore_native_exe on a Linux host runs that host's own ISA natively; OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64 name the emulators that run the other targets' executables, which are otherwise only built and inspected."
+        }
+      ],
+      "sources": [
+        "tests/fixtures/ocore_native_exe/arithmetic.oc",
+        "tests/fixtures/ocore_native_exe/atomics.oc",
+        "tests/fixtures/ocore_native_exe/conformance_main.oc",
+        "tests/fixtures/ocore_native_exe/control.oc",
+        "tests/fixtures/ocore_native_exe/data.oc",
+        "tests/fixtures/ocore_native_exe/hello.oc",
+        "tests/fixtures/ocore_native_exe/hello_minimal.oc",
+        "tests/fixtures/ocore_native_exe/io.oc",
+        "tests/fixtures/ocore_native_exe/linux_generic.oc",
+        "tests/fixtures/ocore_native_exe/linux_x86_64.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-exec-input-capture",
+      "category": "runtime-module",
+      "reason": "Checked current-process argument capture prepares an explicitly selected native ELF plan; this is not a standalone program or Linux execve trap.",
+      "coverage": [
+        {
+          "path": "tests/test_exec_startup_capture.py",
+          "kind": "runtime",
+          "conditions": "Built x86-64 ocorec and clang; production registries/loader execute in a native host carrier with five architecture hooks and image delivery replaced. No kernel exec transaction or original application admission claim."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/exec_startup_capture.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-linux-credential-reads",
+      "category": "runtime-module",
+      "reason": "Immutable Linux compatibility identities belong to a trusted generation-bound process-start policy; numeric IDs grant no object/capability/permission authority.",
+      "coverage": [
+        {
+          "path": "tests/test_linux_credentials.py",
+          "kind": "runtime",
+          "conditions": "Actual native x86-64 registry/loader carrier with image delivery and privileged hooks supplied by host; immutable policy, auxv, generation teardown/reuse and semantic negatives. No original libc or full provider closure."
+        },
+        {
+          "path": "ocore/kernel/native_credentials/verify.O",
+          "kind": "runtime",
+          "conditions": "Actual four-principal CPL3 getters against matching configured auxv before/after scheduler preemption/idle; supports explicit unadmitted-role negatives. QEMU1CPU is separate from physical hardware, original program and broad Linux ABI acceptance."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/linux_credentials.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-linux-sole-task-exit-kernel",
+      "category": "kernel-module",
+      "reason": "Dedicated protected Linux60/231 lifecycle profile compiled with the native runtime and its trusted policy/cleanup provider; not a standalone program.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native_linux_exit/verify.O",
+          "kind": "runtime",
+          "conditions": "Explicit trusted opt-in x86-64 bootCPU loaded sole-task/sole-mm leader profile; actual CPL3 exit60/231, native owner file cleanup and final management idle, original codec closure and QEMU. Authored carrier, not libc/application source lowering, clone/shared-mm/futex/wait/signals/SMP or full OS acceptance."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native_linux_exit/probe.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-linux-sole-task-exit-runtime",
+      "category": "runtime-module",
+      "reason": "Native Linux compatibility boundary requires current registry generations, token-bound scheduler and an independently admitted trusted cleanup provider.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native_linux_exit/verify.O",
+          "kind": "runtime",
+          "conditions": "Protected actual CPL3 policy/status/cleanup/terminal-frame profile with per-attempt captured inputs; no default Linux exit enablement or full process ABI claim."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/linux_process_syscalls.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-linux-syscall-adapters",
+      "category": "runtime-module",
+      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "coverage": [
+        {
+          "path": "tests/test_posix_file_syscalls.py",
+          "kind": "runtime",
+          "conditions": "Hosted native registries exercise checked current-process/file/FS policy; protected hardware gates are native_posix_files and native_tls. No general writable POSIX, process or full Linux ABI claim."
+        },
+        {
+          "path": "tests/test_linux_tls.py",
+          "kind": "runtime",
+          "conditions": "Hosted native registries exercise checked current-process/file/FS policy; protected hardware gates are native_posix_files and native_tls. No general writable POSIX, process or full Linux ABI claim."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/x86_64/linux_thread_syscalls.oc",
+        "ocore/runtime/x86_64/linux_tls_syscalls.oc",
+        "ocore/runtime/x86_64/posix_file_syscalls.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-original-process-user-kernel",
+      "category": "kernel-module",
+      "reason": "Authored trusted native x86 USER component integration provider/bootstrap compiled with the production native runtime, never a standalone program or original libc replacement.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native_original_process/verify.O",
+          "kind": "runtime",
+          "conditions": "Complete original getuid/_Exit two-unit O-core source artifact and fresh detached readmission, two RO mandatory USER notes, explicit native sole-task102/60/231 workload provider, originalcodecclosure, named1CPU QEMU. Integer-only source execution/resource/status checks; opaque returning FENV/wholeLinux/CRT/runtime/provider and physical-driver obligations remain unmet."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native_original_process/probe.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-posix-files-kernel",
+      "category": "kernel-module",
+      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native_posix_files/verify.O",
+          "kind": "runtime",
+          "conditions": "Isolated x86-64 protected CPL3 file/startup profile with original lowered codec manifest, Clang/LLD and QEMU; controlled fixture, not an unchanged upstream application."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native_posix_files/probe.oc"
+      ]
+    },
+    {
+      "id": "ocore-native-probe-verifiers",
+      "category": "fixture",
+      "reason": "Host-side probe verifiers run by O through one python block each; they build and boot their own isolated kernel and are not standalone examples.",
+      "coverage": [
+        {
+          "path": ".github/workflows/ci.yml",
+          "kind": "runtime",
+          "conditions": "native-systems builds O and ocorec, then runs the native-cluster verifier against its freshly built kernel under QEMU."
+        },
+        {
+          "path": "ocore/kernel/native_tls/README.md",
+          "kind": "manual",
+          "conditions": "The x86 probe verifiers need an explicit codec manifest, ocorec, Clang/LLD, nm and QEMU from the host; parsing is host-independent and boots nothing."
+        },
+        {
+          "path": "docs/OKERNEL_NATIVE_CREDENTIALS.md",
+          "kind": "manual",
+          "conditions": "The credential verifier reuses the idle verifier as its carrier and needs the same explicit host tools and codec manifest."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native-cluster/verify.O",
+        "ocore/kernel/native_credentials/verify.O",
+        "ocore/kernel/native_idle/verify.O",
+        "ocore/kernel/native_linux_exit/verify.O",
+        "ocore/kernel/native_original_process/verify.O",
+        "ocore/kernel/native_posix_files/verify.O",
+        "ocore/kernel/native_tls/verify.O"
+      ]
+    },
+    {
+      "id": "ocore-native-thread-fs-kernel",
+      "category": "kernel-module",
+      "reason": "Native OKernel source belongs to the named platform/component compilation graph; modules are not interchangeable standalone programs.",
+      "coverage": [
+        {
+          "path": "ocore/kernel/native_tls/verify.O",
+          "kind": "runtime",
+          "conditions": "Isolated x86-64 CPL3 per-TCB FS selector/base profile; original codec closure and QEMU required. Qualifies the declared one-CPU profile, not full musl or a unified OS."
+        }
+      ],
+      "sources": [
+        "ocore/kernel/native_tls/probe.oc"
+      ]
+    },
+    {
+      "id": "ocore-o10-protocol",
+      "category": "runtime-module",
+      "reason": "O10 fixed-width codec and serialized monitor journal.",
+      "coverage": [
+        {
+          "path": "tests/test_o10_native.py",
+          "kind": "runtime",
+          "conditions": "Built ocorec and clang required; native corpus covers wire and journal; system lifecycle needs QEMU regression gates."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/common/o10_codec.oc",
+        "ocore/runtime/common/o10_executor.oc"
+      ]
+    },
+    {
+      "id": "ocore-riscv64-linux-slot",
+      "category": "runtime-module",
+      "reason": "RV64 supervisor entry and user syscall trap forwarding for the embedded Linux kernel slot.",
+      "coverage": [
+        {
+          "path": "scripts/check_omerge_rv64_personality.py",
+          "kind": "runtime",
+          "conditions": "RV64 toolchain, ocorec, pinned LKL object, signed Debian static BusyBox import, QEMU virt and OpenSBI. The gate checks one U-mode process using the Linux slot."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/riscv64/linux_slot.oc"
+      ]
+    },
+    {
+      "id": "ocore-riscv64-native-bootstrap",
+      "category": "runtime-module",
+      "reason": "Native RV64 supervisor bootstrap with architectural trap, FP, TLS and timer invariants.",
+      "coverage": [
+        {
+          "path": "scripts/check_ocore_riscv64_boot.py",
+          "kind": "runtime",
+          "conditions": "Built ocorec, Clang/LLD, qemu-system-riscv64 and OpenSBI; one-hart LP64 RV64GC S-mode bootstrap and deliberate corruption controls. This is not complete runtime or userspace admission."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/riscv64/bootstrap.oc"
+      ]
+    },
+    {
+      "id": "ocore-riscv64-native-rust-import-probe",
+      "category": "fixture",
+      "reason": "Native RV64 O-core oracle calls seven original Rust scalar bodies imported through LLVM and verified O-core IR.",
+      "coverage": [
+        {
+          "path": "scripts/check_ocore_riscv64_rust_bridge.py",
+          "kind": "runtime",
+          "conditions": "Exact Rust 1.97.1/LLVM 22.1.6 with riscv64imac-unknown-none-elf core, built ocorec, Clang/LLD, qemu-system-riscv64 and OpenSBI. Requires the original Rust bodies, matching digest and corrupted-code rejection; this does not establish Rust std or rustc completion."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/riscv64/rust_import_probe.oc"
+      ]
+    },
+    {
+      "id": "ocorec-native-exe-acceptance",
+      "category": "fixture",
+      "reason": "Compiler-owned executable (ocorec --emit exe) acceptance corpus: each program is compiled with one per-target syscall module and compared with an independent Python oracle and a clang+ld.lld reference; reject_* are emission-time negative controls that parse successfully; noexec_launcher.c is the seccomp restricted-environment helper.",
+      "coverage": [
+        {
+          "path": "tests/ocorec_native_exe_acceptance.py",
+          "kind": "runtime",
+          "conditions": "Built ocorec; execution needs a matching native host or qemu-user, references need Clang/LLD, the process trace needs strace. Targets whose exe emission is unimplemented are reported UNMET, never skipped."
+        }
+      ],
+      "sources": [
+        "tests/fixtures/ocorec_native_exe/aligned_frame.oc",
+        "tests/fixtures/ocorec_native_exe/arith.oc",
+        "tests/fixtures/ocorec_native_exe/atomic_add.oc",
+        "tests/fixtures/ocorec_native_exe/bounds_trap.oc",
+        "tests/fixtures/ocorec_native_exe/calls.oc",
+        "tests/fixtures/ocorec_native_exe/control.oc",
+        "tests/fixtures/ocorec_native_exe/exit_code.oc",
+        "tests/fixtures/ocorec_native_exe/hello.oc",
+        "tests/fixtures/ocorec_native_exe/names.oc",
+        "tests/fixtures/ocorec_native_exe/reject_inline_asm.oc",
+        "tests/fixtures/ocorec_native_exe/reject_no_start.oc",
+        "tests/fixtures/ocorec_native_exe/reject_privileged.oc",
+        "tests/fixtures/ocorec_native_exe/reject_unresolved.oc",
+        "tests/fixtures/ocorec_native_exe/start_returns.oc",
+        "tests/fixtures/ocorec_native_exe/static_data.oc",
+        "tests/fixtures/ocorec_native_exe/static_layout.oc",
+        "tests/fixtures/ocorec_native_exe/sys_aarch64.oc",
+        "tests/fixtures/ocorec_native_exe/sys_riscv64.oc",
+        "tests/fixtures/ocorec_native_exe/sys_x86_64.oc",
+        "tests/fixtures/ocorec_native_exe/world_serial.oc",
+        "tests/fixtures/ocorec_native_exe/world_ticks.oc"
+      ]
+    },
+    {
+      "id": "ocorec-native-exe-kernels",
+      "category": "fixture",
+      "reason": "Prints the memory map that a kernel gives an executable of ocorec --emit exe. boot.py compiles it and runs it, beside the acceptance corpus, on kernels that no test host has.",
+      "coverage": [
+        {
+          "path": "evidence/ocorec-native-exe-kernels-20261224/boot.py",
+          "kind": "runtime",
+          "conditions": "Needs QEMU system emulators, zstd and the package mirrors of Debian and Ubuntu, so CI does not run it."
+        }
+      ],
+      "sources": [
+        "evidence/ocorec-native-exe-kernels-20261224/maps.oc"
+      ]
+    },
+    {
+      "id": "omerge-overlay-ocore-smoke",
+      "category": "fixture",
+      "reason": "Portage overlay fixture compiled through ocore.eclass and executed as a static amd64 Linux program.",
+      "coverage": [
+        {
+          "path": "tools/omerge/run-gate.sh",
+          "kind": "runtime",
+          "conditions": "Verified amd64 Gentoo root with the Ostadix overlay. O4 builds dev-ostadix/hello-ocore and checks exit status 42."
+        }
+      ],
+      "sources": [
+        "tools/omerge/overlay/dev-ostadix/hello-ocore/files/hello.oc"
+      ]
+    },
+    {
+      "id": "packaged-source-mirrors",
+      "category": "package-mirror",
+      "reason": "Published engine test assets must equal their tracked source originals.",
+      "coverage": [
+        {
+          "path": "scripts/build_source_release.py",
+          "kind": "contract",
+          "conditions": "Byte parity here; crate tests and source-release closure validation check consumers."
+        }
+      ],
+      "sources": [
+        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/chained.O",
+        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/heterogeneous.O",
+        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/mixed_width.O",
+        "crates/ostadix-api/test-assets/benchmarks/hgraph_hosted/realistic.O",
+        "crates/ostadix-api/test-assets/ocore/runtime/x86_64/capability.oc",
+        "crates/ostadix-api/test-assets/ocore/runtime/x86_64/native_abi.oc"
+      ]
+    },
+    {
+      "id": "retained-nano-generation-snapshots",
+      "category": "historical-snapshot",
+      "reason": "Immutable model-generation captures: an empty raw candidate, an extracted repaired program, raw fenced repairs, and the assistant program. The first repair records a hosted Python IndentationError; the second returns closing-fence text. These are valid O documents, not expected parser rejections or current runnable examples.",
+      "coverage": [
+        {
+          "path": "audits/gemini-nano-rebuild-20260917/STATUS.md",
+          "kind": "historical",
+          "conditions": "Preserve exact captured bytes and the recorded generation/execution outcome. Parse every capture, including empty/literal text, without repairing or rerunning historical device/model experiments."
+        },
+        {
+          "path": "audits/gemini-nano-rebuild-20260917/LOCAL-ASSISTANT-RESULT.md",
+          "kind": "historical",
+          "conditions": "Assistant-program source and its execution belong to the dated Android audit, not current runtime qualification."
+        }
+      ],
+      "sources": [
+        "audits/gemini-nano-rebuild-20260917/nano-assistant-generated-program.O",
+        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment-program.O",
+        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment-repair.O",
+        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment-repair2.O",
+        "audits/gemini-nano-rebuild-20260917/nano-generated-shipment.O"
+      ]
+    },
+    {
+      "id": "retained-project-snapshot",
+      "category": "historical-snapshot",
+      "reason": "Retained linked-project artifact includes deliberate marker-writing routes; preserve bytes and parse without executing.",
+      "coverage": [
+        {
+          "path": "tests/project_hgraph_exec.rs",
+          "kind": "historical",
+          "conditions": "Historical output is not current runtime evidence. Project route side-effect assertions belong to isolated test fixtures."
+        }
+      ],
+      "sources": [
+        "output/current-master/o-linked-project.O"
+      ]
+    },
+    {
+      "id": "retained-source-first-lifted-snapshot",
+      "category": "historical-snapshot",
+      "reason": "Captured lifted project bundle from the earlier MCP source-first acceptance. Loading the document itself does not execute its embedded project route.",
+      "coverage": [
+        {
+          "path": "audits/source-first-mcp-20260917/README.md",
+          "kind": "historical",
+          "conditions": "Preserve original bundle/evidence identities; the dated audit schema is not the current MCP contract."
+        },
+        {
+          "path": "scripts/check_lifted_mcp_lifecycle.py",
+          "kind": "runtime",
+          "conditions": "Current lifecycle harness constructs isolated fixtures and validates its own compiled server. This retained snapshot receives parse coverage only."
+        }
+      ],
+      "sources": [
+        "audits/source-first-mcp-20260917/lifted-acceptance.O"
+      ]
+    },
+    {
       "id": "termux-npu-helper",
       "category": "runtime-module",
       "reason": "Owned optional PixelForge adapter included in the complete Termux helper source closure.",
@@ -1416,56 +1497,6 @@
       ],
       "sources": [
         "apps/termux-npu-helper/runtime/pixelforge.O"
-      ]
-    },
-    {
-      "id": "native-linux-battery",
-      "category": "platform-demo",
-      "reason": "Read Linux power and topology data, measure discharge or prepare and build a machine-specific x86-64 kernel in a fresh output directory.",
-      "coverage": [
-        {
-          "path": "tests/test_ostadix_battery.py",
-          "kind": "contract",
-          "conditions": "Offline tests use simulated power supplies and Kbuild. Physical discharge tests need a system battery. Kernel builds require trusted matching Linux source, config and build tools."
-        }
-      ],
-      "sources": [
-        "scripts/ostadix_battery.O"
-      ]
-    },
-    {
-      "id": "native-host-tuning",
-      "category": "platform-demo",
-      "reason": "Compare local C targets and optionally build and verify an isolated, CPU-native OSTADIX toolchain or prepare the Linux kernel.",
-      "coverage": [
-        {
-          "path": "tests/test_ostadix_tune.py",
-          "kind": "contract",
-          "conditions": "Topology, compiler and kernel guards use simulated inputs. The local benchmark smoke requires O, its Python backend and a native GCC or Clang."
-        },
-        {
-          "path": "tests/test_ostadix_tune_build.py",
-          "kind": "contract",
-          "conditions": "Uses Git and tar with temporary committed inputs and simulated Cargo results. Native validation requires the pinned Rust toolchain."
-        }
-      ],
-      "sources": [
-        "scripts/ostadix_tune.O"
-      ]
-    },
-    {
-      "id": "mcp-host-rebuild",
-      "category": "platform-demo",
-      "reason": "Host maintenance entry point: starts scripts/ostadix_rebuild.py for a deployed MCP state directory, which rebuilds and switches that machine's MCP, mesh node and shell commands.",
-      "coverage": [
-        {
-          "path": "tests/test_ostadix_rebuild.py",
-          "kind": "contract",
-          "conditions": "Offline tests check the entry point's Python block and the orchestrator with fakes; running it needs a deployed MCP state, systemd user services and the mesh node, and changes them."
-        }
-      ],
-      "sources": [
-        "scripts/ostadix_rebuild.O"
       ]
     }
   ],

@@ -1,173 +1,411 @@
 {
   "schema_version": 1,
   "examples": [
-{
-  "path": "ai_heterogeneous_one_call.O",
-  "editions": [
-    "rust"
-  ],
-  "classification": "integration",
-  "requirements": {
-    "backends": [
-      "O",
-      "bash",
-      "python",
-      "rust"
-    ],
-    "programs": [
-      "bash",
-      "date",
-      "python3",
-      "rustc",
-      "sleep"
-    ],
-    "authorities": [
-      "process",
-      "fs_write"
-    ]
-  },
-  "expected": {
-    "rust": {
-      "patterns": [
-        "\"sum\": [number] 42",
-        "\"all_three_overlap\":",
-        "\"bash\"",
-        "\"python\"",
-        "\"rust\""
-      ]
-    }
-  },
-  "timeout_seconds": 90
-},
-{
-  "path": "ai_inventory_one_call.O",
-  "editions": [
-    "rust"
-  ],
-  "classification": "integration",
-  "requirements": {
-    "backends": [
-      "O",
-      "bash",
-      "python",
-      "rust"
-    ],
-    "programs": [
-      "bash",
-      "python3",
-      "rustc",
-      "sort"
-    ],
-    "authorities": [
-      "process",
-      "fs_write"
-    ]
-  },
-  "expected": {
-    "rust": {
-      "patterns": [
-        "\"total\": [number] 50",
-        "\"name\": \"bolt\"",
-        "\"name\": \"gear\"",
-        "\"line_total\": [number] 28",
-        "\"line_total\": [number] 22"
-      ]
-    }
-  },
-  "timeout_seconds": 90
-},
-{
+    {
+      "path": "ai_heterogeneous_one_call.O",
+      "editions": [
+        "rust"
+      ],
+      "classification": "integration",
+      "requirements": {
+        "backends": [
+          "O",
+          "bash",
+          "python",
+          "rust"
+        ],
+        "programs": [
+          "bash",
+          "date",
+          "python3",
+          "rustc",
+          "sleep"
+        ],
+        "authorities": [
+          "process",
+          "fs_write"
+        ]
+      },
+      "expected": {
+        "rust": {
+          "patterns": [
+            "\"sum\": [number] 42",
+            "\"all_three_overlap\":",
+            "\"bash\"",
+            "\"python\"",
+            "\"rust\""
+          ]
+        }
+      },
+      "timeout_seconds": 90
+    },
+    {
+      "path": "ai_inventory_one_call.O",
+      "editions": [
+        "rust"
+      ],
+      "classification": "integration",
+      "requirements": {
+        "backends": [
+          "O",
+          "bash",
+          "python",
+          "rust"
+        ],
+        "programs": [
+          "bash",
+          "python3",
+          "rustc",
+          "sort"
+        ],
+        "authorities": [
+          "process",
+          "fs_write"
+        ]
+      },
+      "expected": {
+        "rust": {
+          "patterns": [
+            "\"total\": [number] 50",
+            "\"name\": \"bolt\"",
+            "\"name\": \"gear\"",
+            "\"line_total\": [number] 28",
+            "\"line_total\": [number] 22"
+          ]
+        }
+      },
+      "timeout_seconds": 90
+    },
+    {
       "path": "bash_binding.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "bash", "python"],
-        "programs": ["bash", "python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "bash",
+          "python"
+        ],
+        "programs": [
+          "bash",
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello world"]}
+        "rust": {
+          "patterns": [
+            "hello world"
+          ]
+        }
       }
     },
-{
+    {
       "path": "bash_exit_code.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "bash"],
-        "programs": ["bash"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "bash"
+        ],
+        "programs": [
+          "bash"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["ok"]}
+        "rust": {
+          "patterns": [
+            "ok"
+          ]
+        }
       }
     },
-{
+    {
       "path": "bash_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "bash"],
-        "programs": ["bash"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "bash"
+        ],
+        "programs": [
+          "bash"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from bash"]}
+        "rust": {
+          "patterns": [
+            "hello from bash"
+          ]
+        }
       }
     },
-{
+    {
       "path": "bash_multiline.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "bash"],
-        "programs": ["bash"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "bash"
+        ],
+        "programs": [
+          "bash"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["10 + 20 = 30"]}
+        "rust": {
+          "patterns": [
+            "10 + 20 = 30"
+          ]
+        }
       }
     },
-{
+    {
       "path": "bindings.O",
       "compile_timeout_seconds": 120,
-      "editions": ["rust", "c17", "python"],
+      "editions": [
+        "rust",
+        "c17",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["43"]},
-        "c17": {"patterns": ["43"], "modes": ["interpreter", "aot"]},
-        "python": {"result": {"tag": "int", "value": 43}}
+        "rust": {
+          "patterns": [
+            "43"
+          ]
+        },
+        "c17": {
+          "patterns": [
+            "43"
+          ],
+          "modes": [
+            "interpreter",
+            "aot"
+          ]
+        },
+        "python": {
+          "result": {
+            "tag": "int",
+            "value": 43
+          }
+        }
       }
     },
-{
-      "path": "boxing.O",
-      "editions": ["rust"],
+    {
+      "path": "boundary_retention/Identity.O",
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "python", "quote", "shell"],
-        "programs": ["python3", "sh"],
-        "authorities": ["process"],
-        "opt_in": ["RUN_INTERACTIVE_EXAMPLES=1"]
+        "backends": [
+          "O",
+          "javascript",
+          "python"
+        ],
+        "programs": [
+          "node",
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "OSTADIX_INPUT_HEX=01"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["boxing.match/v1", "concluded"]}
+        "rust": {
+          "patterns": [
+            "[number] 1"
+          ]
+        }
+      }
+    },
+    {
+      "path": "boundary_retention/Nibble.O",
+      "editions": [
+        "rust"
+      ],
+      "classification": "integration",
+      "requirements": {
+        "backends": [
+          "O",
+          "javascript",
+          "python"
+        ],
+        "programs": [
+          "node",
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "OSTADIX_INPUT_HEX=01"
+        ]
+      },
+      "expected": {
+        "rust": {
+          "patterns": [
+            "[number] 1"
+          ]
+        }
+      }
+    },
+    {
+      "path": "boundary_retention/Parity.O",
+      "editions": [
+        "rust"
+      ],
+      "classification": "integration",
+      "requirements": {
+        "backends": [
+          "O",
+          "javascript",
+          "python"
+        ],
+        "programs": [
+          "node",
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "OSTADIX_INPUT_HEX=01"
+        ]
+      },
+      "expected": {
+        "rust": {
+          "patterns": [
+            "[number] 1"
+          ]
+        }
+      }
+    },
+    {
+      "path": "boundary_retention/ThreeHops.O",
+      "editions": [
+        "rust"
+      ],
+      "classification": "integration",
+      "requirements": {
+        "backends": [
+          "O",
+          "javascript",
+          "python"
+        ],
+        "programs": [
+          "node",
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "OSTADIX_INPUT_HEX=01"
+        ]
+      },
+      "expected": {
+        "rust": {
+          "patterns": [
+            "false"
+          ]
+        }
+      }
+    },
+    {
+      "path": "boxing.O",
+      "editions": [
+        "rust"
+      ],
+      "classification": "integration",
+      "requirements": {
+        "backends": [
+          "O",
+          "python",
+          "quote",
+          "shell"
+        ],
+        "programs": [
+          "python3",
+          "sh"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "RUN_INTERACTIVE_EXAMPLES=1"
+        ]
+      },
+      "expected": {
+        "rust": {
+          "patterns": [
+            "boxing.match/v1",
+            "concluded"
+          ]
+        }
       },
       "timeout_seconds": 300
     },
-{
+    {
       "path": "computed_plot.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "html", "python"],
-        "programs": ["python3"],
-        "python_packages": ["matplotlib"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "python_packages": [
+          "matplotlib"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
         "rust": {
@@ -187,342 +425,741 @@
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "coordination_groups.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "markdown", "nix_expr"],
+        "backends": [
+          "O",
+          "markdown",
+          "nix_expr"
+        ],
         "programs": [],
         "authorities": []
       },
       "expected": {
         "rust": {
-          "patterns": ["# Step-4 coordination primitives", "<group:batch n=3", "pkgs.hello"]
+          "patterns": [
+            "# Step-4 coordination primitives",
+            "<group:batch n=3",
+            "pkgs.hello"
+          ]
         }
       }
     },
-{
+    {
       "path": "env_split.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["100"]},
-        "python": {"patterns": ["100"]}
+        "rust": {
+          "patterns": [
+            "100"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "100"
+          ]
+        }
       }
     },
-{
+    {
       "path": "ephemeral.O",
       "compile_timeout_seconds": 120,
-      "editions": ["rust", "c17", "python"],
+      "editions": [
+        "rust",
+        "c17",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["EPHEMERAL: x from first bare block is NOT visible here"]},
-        "c17": {
-          "patterns": ["EPHEMERAL: x from first bare block is NOT visible here"],
-          "modes": ["interpreter", "aot"]
+        "rust": {
+          "patterns": [
+            "EPHEMERAL: x from first bare block is NOT visible here"
+          ]
         },
-        "python": {"patterns": ["EPHEMERAL: x from first bare block is NOT visible here"]}
+        "c17": {
+          "patterns": [
+            "EPHEMERAL: x from first bare block is NOT visible here"
+          ],
+          "modes": [
+            "interpreter",
+            "aot"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "EPHEMERAL: x from first bare block is NOT visible here"
+          ]
+        }
       }
     },
-{
+    {
       "path": "erlang_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "erlang"],
-        "programs": ["escript"],
-        "authorities": ["process", "fs_write"]
+        "backends": [
+          "O",
+          "erlang"
+        ],
+        "programs": [
+          "escript"
+        ],
+        "authorities": [
+          "process",
+          "fs_write"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from erlang"]}
+        "rust": {
+          "patterns": [
+            "hello from erlang"
+          ]
+        }
       },
       "timeout_seconds": 30
     },
-{
+    {
       "path": "go_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "go"],
-        "programs": ["go"],
-        "authorities": ["process", "fs_write"]
+        "backends": [
+          "O",
+          "go"
+        ],
+        "programs": [
+          "go"
+        ],
+        "authorities": [
+          "process",
+          "fs_write"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from go"]}
+        "rust": {
+          "patterns": [
+            "hello from go"
+          ]
+        }
       },
       "timeout_seconds": 120
     },
-{
+    {
       "path": "group_pipeline/main.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "markdown", "python"],
-        "programs": ["python3"],
-        "authorities": ["fs_read", "fs_write", "process"],
-        "files": ["examples/group_pipeline/input.txt"],
-        "opt_in": ["RUN_GROUP_PIPELINE_EXAMPLES=1"]
+        "backends": [
+          "O",
+          "markdown",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "fs_read",
+          "fs_write",
+          "process"
+        ],
+        "files": [
+          "examples/group_pipeline/input.txt"
+        ],
+        "opt_in": [
+          "RUN_GROUP_PIPELINE_EXAMPLES=1"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["# normalize_pipeline", "policy: lazy"]}
+        "rust": {
+          "patterns": [
+            "# normalize_pipeline",
+            "policy: lazy"
+          ]
+        }
       }
     },
-{
+    {
       "path": "group_pipeline/main.eager.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "markdown", "python"],
-        "programs": ["python3"],
-        "authorities": ["fs_read", "fs_write", "process"],
-        "files": ["examples/group_pipeline/input.txt"],
-        "opt_in": ["RUN_GROUP_PIPELINE_EXAMPLES=1"]
+        "backends": [
+          "O",
+          "markdown",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "fs_read",
+          "fs_write",
+          "process"
+        ],
+        "files": [
+          "examples/group_pipeline/input.txt"
+        ],
+        "opt_in": [
+          "RUN_GROUP_PIPELINE_EXAMPLES=1"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["# normalize_pipeline", "policy: eager"]}
+        "rust": {
+          "patterns": [
+            "# normalize_pipeline",
+            "policy: eager"
+          ]
+        }
       }
     },
-{
+    {
       "path": "guix-wasm/guix-package.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"],
-        "opt_in": ["RUN_GUIX_WASM_EXAMPLES=1"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "RUN_GUIX_WASM_EXAMPLES=1"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["OSTADIX_GUIX_PACKAGE:42->43"]}
+        "rust": {
+          "patterns": [
+            "OSTADIX_GUIX_PACKAGE:42->43"
+          ]
+        }
       },
       "timeout_seconds": 300
     },
-{
+    {
       "path": "guix-wasm/guix-session.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"],
-        "opt_in": ["OSTADIX_GUIX_SESSION_GUEST=1"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "OSTADIX_GUIX_SESSION_GUEST=1"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["O-owned Guix session"]}
+        "rust": {
+          "patterns": [
+            "O-owned Guix session"
+          ]
+        }
       },
       "timeout_seconds": 3600
     },
-{
+    {
       "path": "guix-wasm/run.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3", "wasmtime"],
-        "authorities": ["process"],
-        "opt_in": ["RUN_GUIX_WASM_EXAMPLES=1"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3",
+          "wasmtime"
+        ],
+        "authorities": [
+          "process"
+        ],
+        "opt_in": [
+          "RUN_GUIX_WASM_EXAMPLES=1"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["OSTADIX_GUIX_PACKAGE:42->43"]}
+        "rust": {
+          "patterns": [
+            "OSTADIX_GUIX_PACKAGE:42->43"
+          ]
+        }
       },
       "timeout_seconds": 3600
     },
-{
+    {
       "path": "hello.O",
       "compile_timeout_seconds": 120,
-      "editions": ["rust", "c17", "python"],
+      "editions": [
+        "rust",
+        "c17",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "python", "bash", "javascript"],
-        "programs": ["python3", "bash", "node"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python",
+          "bash",
+          "javascript"
+        ],
+        "programs": [
+          "python3",
+          "bash",
+          "node"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from Python and Bash and JavaScript!"]},
-        "c17": {"patterns": ["hello from Python and Bash and JavaScript!"], "modes": ["interpreter", "aot"]},
-        "python": {"result": {"tag": "str", "value": "hello from Python and Bash and JavaScript!"}}
+        "rust": {
+          "patterns": [
+            "hello from Python and Bash and JavaScript!"
+          ]
+        },
+        "c17": {
+          "patterns": [
+            "hello from Python and Bash and JavaScript!"
+          ],
+          "modes": [
+            "interpreter",
+            "aot"
+          ]
+        },
+        "python": {
+          "result": {
+            "tag": "str",
+            "value": "hello from Python and Bash and JavaScript!"
+          }
+        }
       }
     },
-{
+    {
       "path": "html_basic.O",
-      "editions": ["rust", "c17", "python"],
+      "editions": [
+        "rust",
+        "c17",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "html", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["<h1>O-lang is rendering HTML</h1>", "<p>The answer is 42.</p>"]},
-        "c17": {"patterns": ["<h1>O-lang is rendering HTML</h1>", "<p>The answer is 42.</p>"]},
-        "python": {"patterns": ["<h1>O-lang is rendering HTML</h1>", "<p>The answer is 42.</p>"]}
+        "rust": {
+          "patterns": [
+            "<h1>O-lang is rendering HTML</h1>",
+            "<p>The answer is 42.</p>"
+          ]
+        },
+        "c17": {
+          "patterns": [
+            "<h1>O-lang is rendering HTML</h1>",
+            "<p>The answer is 42.</p>"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "<h1>O-lang is rendering HTML</h1>",
+            "<p>The answer is 42.</p>"
+          ]
+        }
       }
     },
-{
+    {
       "path": "html_escape.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "html", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["<p>&lt;O-lang &amp; friends&gt;</p>"]},
-        "python": {"patterns": ["<p>&lt;O-lang &amp; friends&gt;</p>"]}
+        "rust": {
+          "patterns": [
+            "<p>&lt;O-lang &amp; friends&gt;</p>"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "<p>&lt;O-lang &amp; friends&gt;</p>"
+          ]
+        }
       }
     },
-{
+    {
       "path": "html_python_html.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "html", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["<h1>Outer HTML</h1>", "<strong>Hello, Lee.</strong>"]}
+        "rust": {
+          "patterns": [
+            "<h1>Outer HTML</h1>",
+            "<strong>Hello, Lee.</strong>"
+          ]
+        }
       }
     },
-{
+    {
       "path": "html_raw_roundtrip.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "html", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["<section>", "<strong>Hello, Lee.</strong>"]}
+        "rust": {
+          "patterns": [
+            "<section>",
+            "<strong>Hello, Lee.</strong>"
+          ]
+        }
       }
     },
-{
+    {
       "path": "instantiate_realise_basic.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "markdown", "nix_expr"],
-        "programs": ["nix"],
-        "authorities": ["fs_read", "fs_write", "process"]
+        "backends": [
+          "O",
+          "markdown",
+          "nix_expr"
+        ],
+        "programs": [
+          "nix"
+        ],
+        "authorities": [
+          "fs_read",
+          "fs_write",
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["# Step-2 rung climb", "/nix/store/"]}
+        "rust": {
+          "patterns": [
+            "# Step-2 rung climb",
+            "/nix/store/"
+          ]
+        }
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "js_binding.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "javascript", "python"],
-        "programs": ["node", "python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "javascript",
+          "python"
+        ],
+        "programs": [
+          "node",
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["42"]}
+        "rust": {
+          "patterns": [
+            "42"
+          ]
+        }
       }
     },
-{
+    {
       "path": "js_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "javascript"],
-        "programs": ["node"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "javascript"
+        ],
+        "programs": [
+          "node"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from js"]}
+        "rust": {
+          "patterns": [
+            "hello from js"
+          ]
+        }
       }
     },
-{
+    {
       "path": "js_json.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "javascript"],
-        "programs": ["node"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "javascript"
+        ],
+        "programs": [
+          "node"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["\"x\"", "\"y\"", "[number] 1", "[number] 2"]}
+        "rust": {
+          "patterns": [
+            "\"x\"",
+            "\"y\"",
+            "[number] 1",
+            "[number] 2"
+          ]
+        }
       }
     },
-{
+    {
       "path": "js_multiline.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "javascript"],
-        "programs": ["node"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "javascript"
+        ],
+        "programs": [
+          "node"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["42"]}
+        "rust": {
+          "patterns": [
+            "42"
+          ]
+        }
       }
     },
-{
+    {
       "path": "kotlin_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "kotlin"],
-        "programs": ["kotlinc", "java"],
-        "authorities": ["process", "fs_write"]
+        "backends": [
+          "O",
+          "kotlin"
+        ],
+        "programs": [
+          "kotlinc",
+          "java"
+        ],
+        "authorities": [
+          "process",
+          "fs_write"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from kotlin"]}
+        "rust": {
+          "patterns": [
+            "hello from kotlin"
+          ]
+        }
       },
       "timeout_seconds": 120
     },
-{
+    {
       "path": "lazy_defer_attrs_basic.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "markdown", "nix", "python", "text"],
+        "backends": [
+          "O",
+          "markdown",
+          "nix",
+          "python",
+          "text"
+        ],
         "programs": [],
         "authorities": []
       },
       "expected": {
-        "rust": {"patterns": ["[request] <request eval|python|"]}
+        "rust": {
+          "patterns": [
+            "[request] <request eval|python|"
+          ]
+        }
       }
     },
-{
+    {
       "path": "lazy_request_basic.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "markdown", "nix_expr"],
+        "backends": [
+          "O",
+          "markdown",
+          "nix_expr"
+        ],
         "programs": [],
         "authorities": []
       },
       "expected": {
-        "rust": {"patterns": ["# Step-3 lazy region (call form)", "unresolved Request — no Nix call made"]}
+        "rust": {
+          "patterns": [
+            "# Step-3 lazy region (call form)",
+            "unresolved Request \u2014 no Nix call made"
+          ]
+        }
       }
     },
-{
+    {
       "path": "literate_report.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "html", "markdown", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "markdown",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
         "rust": {
@@ -534,343 +1171,772 @@
         }
       }
     },
-{
+    {
       "path": "meta_eval.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "markdown", "python", "quote"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "markdown",
+          "python",
+          "quote"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["# Quote / Eval: homoiconic .O", "OExprValue", "333"]},
-        "python": {"patterns": ["# Quote / Eval: homoiconic .O", "\nOExpr\n", "333"]}
+        "rust": {
+          "patterns": [
+            "# Quote / Eval: homoiconic .O",
+            "OExprValue",
+            "333"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "# Quote / Eval: homoiconic .O",
+            "\nOExpr\n",
+            "333"
+          ]
+        }
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "nested_splice.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["42"]},
-        "python": {"result": {"tag": "int", "value": 42}}
+        "rust": {
+          "patterns": [
+            "42"
+          ]
+        },
+        "python": {
+          "result": {
+            "tag": "int",
+            "value": 42
+          }
+        }
       }
     },
-{
+    {
       "path": "nix_basic.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "html", "nix"],
-        "programs": ["nix"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "nix"
+        ],
+        "programs": [
+          "nix"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["Nix inside O-lang", "42"]},
-        "python": {"patterns": ["Nix inside O-lang", "42"]}
+        "rust": {
+          "patterns": [
+            "Nix inside O-lang",
+            "42"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "Nix inside O-lang",
+            "42"
+          ]
+        }
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "nix_python_html.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "html", "nix", "python"],
-        "programs": ["nix", "python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "nix",
+          "python"
+        ],
+        "programs": [
+          "nix",
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["Nix → Python → HTML", "answer=42"]},
-        "python": {"patterns": ["Nix → Python → HTML", "answer=42"]}
+        "rust": {
+          "patterns": [
+            "Nix \u2192 Python \u2192 HTML",
+            "answer=42"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "Nix \u2192 Python \u2192 HTML",
+            "answer=42"
+          ]
+        }
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "nix_storepath.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "html", "nix_store"],
-        "programs": ["nix"],
-        "authorities": ["fs_write", "process"]
+        "backends": [
+          "O",
+          "html",
+          "nix_store"
+        ],
+        "programs": [
+          "nix"
+        ],
+        "authorities": [
+          "fs_write",
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["o-store-path", "/nix/store/"]},
-        "python": {"patterns": ["o-store-path", "/nix/store/"]}
+        "rust": {
+          "patterns": [
+            "o-store-path",
+            "/nix/store/"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "o-store-path",
+            "/nix/store/"
+          ]
+        }
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "nix_storepath_python.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "html", "nix_store", "python"],
-        "programs": ["nix", "python3"],
-        "authorities": ["fs_read", "fs_write", "process"]
+        "backends": [
+          "O",
+          "html",
+          "nix_store",
+          "python"
+        ],
+        "programs": [
+          "nix",
+          "python3"
+        ],
+        "authorities": [
+          "fs_read",
+          "fs_write",
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["Hello from O-lang + Nix"]},
-        "python": {"patterns": ["Hello from O-lang + Nix"]}
+        "rust": {
+          "patterns": [
+            "Hello from O-lang + Nix"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "Hello from O-lang + Nix"
+          ]
+        }
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "nixos_test.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "html", "nixos_test"],
-        "programs": ["nix"],
-        "authorities": ["network", "process", "virtualization"],
-        "opt_in": ["RUN_NIXOS_TESTS=1"]
+        "backends": [
+          "O",
+          "html",
+          "nixos_test"
+        ],
+        "programs": [
+          "nix"
+        ],
+        "authorities": [
+          "network",
+          "process",
+          "virtualization"
+        ],
+        "opt_in": [
+          "RUN_NIXOS_TESTS=1"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["<h1>NixOS test result</h1>", "Success:"]},
-        "python": {"patterns": ["<h1>NixOS test result</h1>", "Success:"]}
+        "rust": {
+          "patterns": [
+            "<h1>NixOS test result</h1>",
+            "Success:"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "<h1>NixOS test result</h1>",
+            "Success:"
+          ]
+        }
       },
       "timeout_seconds": 600
     },
-{
+    {
       "path": "nixos_test_two_machine.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "html", "nixos_test"],
-        "programs": ["nix"],
-        "authorities": ["network", "process", "virtualization"],
-        "opt_in": ["RUN_NIXOS_TESTS=1"]
+        "backends": [
+          "O",
+          "html",
+          "nixos_test"
+        ],
+        "programs": [
+          "nix"
+        ],
+        "authorities": [
+          "network",
+          "process",
+          "virtualization"
+        ],
+        "opt_in": [
+          "RUN_NIXOS_TESTS=1"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["<h1>Two-machine NixOS test</h1>"]},
-        "python": {"patterns": ["<h1>Two-machine NixOS test</h1>"]}
+        "rust": {
+          "patterns": [
+            "<h1>Two-machine NixOS test</h1>"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "<h1>Two-machine NixOS test</h1>"
+          ]
+        }
       },
       "timeout_seconds": 600
     },
-{
+    {
       "path": "os_as_participant_basic.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "markdown", "nix_expr"],
+        "backends": [
+          "O",
+          "markdown",
+          "nix_expr"
+        ],
         "programs": [],
         "authorities": []
       },
       "expected": {
-        "rust": {"patterns": ["# Step-4 OS-as-participant", "current system reference:  (current_system() builtin)"]}
+        "rust": {
+          "patterns": [
+            "# Step-4 OS-as-participant",
+            "current system reference:  (current_system() builtin)"
+          ]
+        }
       }
     },
-{
+    {
       "path": "persist.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["42"]},
-        "python": {"patterns": ["42"]}
+        "rust": {
+          "patterns": [
+            "42"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "42"
+          ]
+        }
       }
     },
-{
+    {
       "path": "plan9_browser.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "manual",
       "requirements": {
-        "backends": ["O", "html", "python", "ubuntu_vm"],
-        "programs": ["multipass", "python3"],
-        "guest_programs": ["apt-get", "curl", "gzip", "qemu-system-x86_64", "sudo", "websockify"],
-        "authorities": ["elevated", "fs_write", "network", "process", "virtualization"]
+        "backends": [
+          "O",
+          "html",
+          "python",
+          "ubuntu_vm"
+        ],
+        "programs": [
+          "multipass",
+          "python3"
+        ],
+        "guest_programs": [
+          "apt-get",
+          "curl",
+          "gzip",
+          "qemu-system-x86_64",
+          "sudo",
+          "websockify"
+        ],
+        "authorities": [
+          "elevated",
+          "fs_write",
+          "network",
+          "process",
+          "virtualization"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["<title>Plan 9 Emulation</title>", "System ready."]}
+        "rust": {
+          "patterns": [
+            "<title>Plan 9 Emulation</title>",
+            "System ready."
+          ]
+        }
       },
       "timeout_seconds": 600
     },
-{
+    {
       "path": "python_html_python.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "html", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "html",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["PAGE START", "<p>The computed number is 42.</p>", "PAGE END"]},
-        "python": {"patterns": ["PAGE START", "<p>The computed number is 42.</p>", "PAGE END"]}
+        "rust": {
+          "patterns": [
+            "PAGE START",
+            "<p>The computed number is 42.</p>",
+            "PAGE END"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "PAGE START",
+            "<p>The computed number is 42.</p>",
+            "PAGE END"
+          ]
+        }
       }
     },
-{
+    {
       "path": "script.O",
-      "editions": ["rust", "python"],
+      "editions": [
+        "rust",
+        "python"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "html"],
+        "backends": [
+          "O",
+          "html"
+        ],
         "programs": [],
         "authorities": []
       },
       "expected": {
-        "rust": {"patterns": ["<h1>Hello from executable O-lang</h1>"]},
-        "python": {"patterns": ["<h1>Hello from executable O-lang</h1>"]}
+        "rust": {
+          "patterns": [
+            "<h1>Hello from executable O-lang</h1>"
+          ]
+        },
+        "python": {
+          "patterns": [
+            "<h1>Hello from executable O-lang</h1>"
+          ]
+        }
       }
     },
-{
+    {
       "path": "semantic_custody.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "python", "text"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python",
+          "text"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["semantic-custody answer=42"]}
+        "rust": {
+          "patterns": [
+            "semantic-custody answer=42"
+          ]
+        }
       }
     },
-{
+    {
       "path": "shell_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "shell"],
-        "programs": ["sh"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "shell"
+        ],
+        "programs": [
+          "sh"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from sh"]}
+        "rust": {
+          "patterns": [
+            "hello from sh"
+          ]
+        }
       }
     },
-{
+    {
       "path": "sql_aggregation.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "sql"],
-        "programs": ["sqlite3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "sql"
+        ],
+        "programs": [
+          "sqlite3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["total_rows", "total_points", "[number] 3", "[number] 60"]}
+        "rust": {
+          "patterns": [
+            "total_rows",
+            "total_points",
+            "[number] 3",
+            "[number] 60"
+          ]
+        }
       }
     },
-{
+    {
       "path": "sql_create_insert_select.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "sql"],
-        "programs": ["sqlite3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "sql"
+        ],
+        "programs": [
+          "sqlite3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["\"name\"", "\"age\"", "Ollie", "[number] 3"]}
+        "rust": {
+          "patterns": [
+            "\"name\"",
+            "\"age\"",
+            "Ollie",
+            "[number] 3"
+          ]
+        }
       }
     },
-{
+    {
       "path": "sql_python_sql.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "python", "sql"],
-        "programs": ["python3", "sqlite3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python",
+          "sql"
+        ],
+        "programs": [
+          "python3",
+          "sqlite3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["[number] 200"]}
+        "rust": {
+          "patterns": [
+            "[number] 200"
+          ]
+        }
       }
     },
-{
+    {
       "path": "sql_select.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "sql"],
-        "programs": ["sqlite3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "sql"
+        ],
+        "programs": [
+          "sqlite3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["[number] 2"]}
+        "rust": {
+          "patterns": [
+            "[number] 2"
+          ]
+        }
       }
     },
-{
+    {
       "path": "trailing_expr.O",
-      "editions": ["rust", "c17"],
+      "editions": [
+        "rust",
+        "c17"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "python"],
-        "programs": ["python3"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "python"
+        ],
+        "programs": [
+          "python3"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["42"]},
-        "c17": {"patterns": ["42"]}
+        "rust": {
+          "patterns": [
+            "42"
+          ]
+        },
+        "c17": {
+          "patterns": [
+            "42"
+          ]
+        }
       }
     },
-{
+    {
       "path": "typescript_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "typescript"],
-        "programs": ["tsc", "node"],
-        "authorities": ["process", "fs_write"]
+        "backends": [
+          "O",
+          "typescript"
+        ],
+        "programs": [
+          "tsc",
+          "node"
+        ],
+        "authorities": [
+          "process",
+          "fs_write"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["hello from typescript"]}
+        "rust": {
+          "patterns": [
+            "hello from typescript"
+          ]
+        }
       },
       "timeout_seconds": 60
     },
-{
+    {
       "path": "voice_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "manual",
       "requirements": {
-        "backends": ["O", "voice"],
-        "programs": ["say"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "voice"
+        ],
+        "programs": [
+          "say"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["Lee. The voice block is live."]}
+        "rust": {
+          "patterns": [
+            "Lee. The voice block is live."
+          ]
+        }
       },
       "timeout_seconds": 30
     },
-{
+    {
       "path": "wasm_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "unit",
       "requirements": {
-        "backends": ["O", "text"],
+        "backends": [
+          "O",
+          "text"
+        ],
         "programs": [],
         "authorities": []
       },
       "expected": {
-        "rust": {"patterns": ["OSTADIX OLANGC WASM EXECUTION PASS"]}
+        "rust": {
+          "patterns": [
+            "OSTADIX OLANGC WASM EXECUTION PASS"
+          ]
+        }
       }
     },
-{
+    {
       "path": "webassembly_hello.O",
-      "editions": ["rust"],
+      "editions": [
+        "rust"
+      ],
       "classification": "integration",
       "requirements": {
-        "backends": ["O", "webassembly"],
-        "programs": ["wasm-tools", "wasmtime"],
-        "authorities": ["process"]
+        "backends": [
+          "O",
+          "webassembly"
+        ],
+        "programs": [
+          "wasm-tools",
+          "wasmtime"
+        ],
+        "authorities": [
+          "process"
+        ]
       },
       "expected": {
-        "rust": {"patterns": ["OSTADIX WEBASSEMBLY BACKEND PASS"]}
+        "rust": {
+          "patterns": [
+            "OSTADIX WEBASSEMBLY BACKEND PASS"
+          ]
+        }
       }
     }
-
   ]
 }
