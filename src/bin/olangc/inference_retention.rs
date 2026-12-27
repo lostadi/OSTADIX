@@ -264,7 +264,16 @@ fn hash(bytes: &[u8]) -> String {
         })
 }
 
+#[path = "feedback.rs"]
+mod feedback;
+
 pub(super) fn compile(source: &str, probe: &[u8]) -> Result<Value> {
+    if serde_json::from_slice::<Value>(probe)?
+        .get("feedback")
+        .is_some()
+    {
+        return feedback::plan(source, probe);
+    }
     let info: Probe = serde_json::from_slice(probe).context("invalid tokenizer probe")?;
     ensure!(info.backend == PROFILE, "unsupported backend profile");
     let decision = if let Some(m) = &info.mapping {
