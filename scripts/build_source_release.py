@@ -4746,7 +4746,9 @@ def _zip_info(name: str, mode: str) -> zipfile.ZipInfo:
     info.compress_type = zipfile.ZIP_DEFLATED
     info.create_system = 3
     info.external_attr = int(mode, 8) << 16
-    info.flag_bits |= 0x800
+    # Python 3.14 preserves a caller-supplied UTF-8 bit even for ASCII names.
+    # Match the canonical header rule on both old and new zipfile writers.
+    info.flag_bits = 0 if name.isascii() else 0x800
     return info
 
 

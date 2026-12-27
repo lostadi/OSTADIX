@@ -1145,6 +1145,23 @@ class SourceReleaseTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(release.is_allowed_release_path(path))
 
+    def test_canonical_zip_name_flags_survive_the_writer(self) -> None:
+        names = {"packet/.dockerignore": 0, "packet/café": 0x800, "packet/λ": 0x800}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "packet.zip"
+            with zipfile.ZipFile(path, "w") as out:
+                for name in names:
+                    out.writestr(release._zip_info(name, "100644"), b"sample")
+            with zipfile.ZipFile(path) as archive:
+                for name, flag in names.items():
+                    info = archive.getinfo(name)
+                    self.assertEqual(info.flag_bits, flag)
+                    self.assertEqual(archive.read(info), b"sample")
+                    release._validate_zip_member_metadata(info, "100644", b"sample")
+                    with path.open("rb") as stream:
+                        stream.seek(info.header_offset + 6)
+                        self.assertEqual(int.from_bytes(stream.read(2), "little"), flag)
+
     def test_o10_packet_retains_all_six_receipted_patches(self) -> None:
         root = "evidence/o10-m2-20261113"
         receipt = json.loads((PROJECT_ROOT / root / "copy-receipt.json").read_bytes())
