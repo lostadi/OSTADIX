@@ -2,6 +2,8 @@
 
 *By Lee Daghlar Ostadi and hopefully many others*
 
+<img src="assets/little-o-walk.gif" alt="A little-o walks across the transparent strip, changing visor symbols and waving at the ends" width="840" />
+
 <img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers in space wire C, Python and Rust together. Their visors show a dependency tree, a question, a waveform, 42 and a check mark." />
 
 ## Setup
