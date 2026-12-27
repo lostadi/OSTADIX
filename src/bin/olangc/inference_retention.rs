@@ -194,9 +194,9 @@ impl Demand {
         ensure!(
             w > 0
                 && w <= i32::MAX as u32
-                && w % ALIGN == 0
+                && w.is_multiple_of(ALIGN)
                 && ctx > 0
-                && ctx % ALIGN == 0
+                && ctx.is_multiple_of(ALIGN)
                 && ctx <= w
                 && b <= i32::MAX as u32
                 && p > 0
@@ -211,8 +211,8 @@ impl Demand {
                 && m.kv_heads > 0
                 && m.heads > 0
                 && m.width > 0
-                && m.width % m.heads == 0
-                && m.heads % m.kv_heads == 0,
+                && m.width.is_multiple_of(m.heads)
+                && m.heads.is_multiple_of(m.kv_heads),
             "invalid grouped attention dimensions"
         );
         // This profile assumes two equal-width F16 K/V tensors for every layer.
@@ -287,7 +287,7 @@ pub(super) fn compile(source: &str, probe: &[u8]) -> Result<Value> {
     ensure!(info.backend == PROFILE, "unsupported backend profile");
     let decision = if let Some(m) = &info.mapping {
         let (program, plan, graph) = super::inspect_ir(source)?;
-        Some(graph.optimize_inference_residency(&program, &plan, |code| parse_region(code), m)?)
+        Some(graph.optimize_inference_residency(&program, &plan, parse_region, m)?)
     } else {
         None
     };
