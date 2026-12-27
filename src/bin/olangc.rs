@@ -109,6 +109,8 @@ use o_lang::parser::Parser;
 use o_lang::value::OValue;
 use o_lang::world::{GroundingReport, WorldEpoch, WorldId, WorldIdentity};
 
+#[path = "olangc/boundary_retention.rs"]
+mod boundary_retention;
 #[path = "olangc/browser_guix.rs"]
 mod browser_guix;
 #[path = "olangc/inference_retention.rs"]
@@ -117,12 +119,10 @@ mod inference_retention;
 mod native_runtime;
 #[path = "olangc/runtime_bundle.rs"]
 mod runtime_bundle;
-#[path = "olangc/wasm_cache.rs"]
-mod wasm_cache;
-#[path = "olangc/boundary_retention.rs"]
-mod boundary_retention;
 #[path = "olangc/tensor_retention.rs"]
 mod tensor_retention;
+#[path = "olangc/wasm_cache.rs"]
+mod wasm_cache;
 #[path = "olangc/wasm_container.rs"]
 mod wasm_container;
 
@@ -2656,9 +2656,15 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
     )?;
     fs::write(hgraph_dir.join("residency.rs"), RUNTIME_HGRAPH_RESIDENCY_RS)?;
     fs::write(hgraph_dir.join("solve.rs"), RUNTIME_HGRAPH_SOLVE_RS)?;
-    fs::write(hgraph_dir.join("weight_windows.rs"), RUNTIME_HGRAPH_WEIGHT_WINDOWS_RS)?;
+    fs::write(
+        hgraph_dir.join("weight_windows.rs"),
+        RUNTIME_HGRAPH_WEIGHT_WINDOWS_RS,
+    )?;
     fs::create_dir_all(hgraph_dir.join("weight_windows"))?;
-    fs::write(hgraph_dir.join("weight_windows/retention.rs"), RUNTIME_HGRAPH_WEIGHT_RETENTION_RS)?;
+    fs::write(
+        hgraph_dir.join("weight_windows/retention.rs"),
+        RUNTIME_HGRAPH_WEIGHT_RETENTION_RS,
+    )?;
 
     // ── executor: state-complete graph coordinator ──────────────────────────
     let executor_dir = src_dir.join("executor");

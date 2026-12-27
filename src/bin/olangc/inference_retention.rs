@@ -174,11 +174,20 @@ impl Demand {
         !self.export_state && !self.export_scores
     }
 
-    fn lower(&self, m: &Meta, graph: Option<&o_lang::hgraph::residency::Decision>) -> Result<Value> {
+    fn lower(
+        &self,
+        m: &Meta,
+        graph: Option<&o_lang::hgraph::residency::Decision>,
+    ) -> Result<Value> {
         self.lower_profile(m, true, graph)
     }
 
-    fn lower_profile(&self, m: &Meta, emit_sizing_plans: bool, graph: Option<&o_lang::hgraph::residency::Decision>) -> Result<Value> {
+    fn lower_profile(
+        &self,
+        m: &Meta,
+        emit_sizing_plans: bool,
+        graph: Option<&o_lang::hgraph::residency::Decision>,
+    ) -> Result<Value> {
         let [ctx, b, u, o] = m.defaults;
         let p = m.prompt;
         let w = m.window;

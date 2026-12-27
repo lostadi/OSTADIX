@@ -28,7 +28,10 @@ fn discovery_responder_survives_an_interrupted_receive() {
         action.sa_sigaction = ignore_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
         action.sa_flags = libc::SA_RESTART;
         libc::sigemptyset(&mut action.sa_mask);
-        assert_eq!(libc::sigaction(libc::SIGUSR1, &action, std::ptr::null_mut()), 0);
+        assert_eq!(
+            libc::sigaction(libc::SIGUSR1, &action, std::ptr::null_mut()),
+            0
+        );
     }
 
     let port = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))
@@ -60,13 +63,17 @@ fn discovery_responder_survives_an_interrupted_receive() {
 
     // Ask it exactly the way a real client does, over the wire.
     let client = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-    client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    client
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
     let request = serde_json::to_vec(&serde_json::json!({
         "schema": advertisement.schema,
         "request": "discover",
     }))
     .unwrap();
-    client.send_to(&request, (Ipv4Addr::LOCALHOST, port)).unwrap();
+    client
+        .send_to(&request, (Ipv4Addr::LOCALHOST, port))
+        .unwrap();
     let mut buffer = [0_u8; 2048];
     let (length, _) = client
         .recv_from(&mut buffer)
