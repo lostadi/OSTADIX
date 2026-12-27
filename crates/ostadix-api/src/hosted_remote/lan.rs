@@ -311,8 +311,15 @@ pub fn spawn_lan_discovery_responder(
                             }
                         }
                     }
+                    // With a receive timeout set, recv_from is never restarted after a
+                    // signal handler runs, even with SA_RESTART (signal(7)). Android puts
+                    // debuggerd, profiler and fdtrack handlers in every process, so
+                    // EINTR here is routine: keep serving instead of stopping discovery.
                     Err(error)
-                        if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                        if matches!(
+                            error.kind(),
+                            ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                        ) => {}
                     Err(error) => {
                         eprintln!("o-node: LAN discovery responder stopped: {error}");
                         break;
