@@ -1,0 +1,8 @@
+python^(
+def generate(model, prompt):
+    state = model.prefill(prompt)
+    scores = state.last_logits()
+    first = scores.argmax()
+    tokens = state.greedy(first, 31)
+    return tokens
+)_python

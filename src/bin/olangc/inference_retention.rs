@@ -40,6 +40,8 @@ struct Probe {
     prompts_sha256: String,
     generate: u32,
     observed: Vec<Meta>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mapping: Option<o_lang::hgraph::residency::Mapping>,
 }
 #[derive(Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
@@ -90,6 +92,9 @@ fn import(source: &str) -> Result<Function> {
         };
         code.push_str(text);
     }
+    parse_region(&code)
+}
+fn parse_region<T: serde::de::DeserializeOwned>(code: &str) -> Result<T> {
     let mut child = Command::new("python3")
         .args(["-I", "-S", "-c", FRONTEND])
         .stdin(Stdio::piped())
@@ -169,11 +174,11 @@ impl Demand {
         !self.export_state && !self.export_scores
     }
 
-    fn lower(&self, m: &Meta) -> Result<Value> {
-        self.lower_profile(m, true)
+    fn lower(&self, m: &Meta, graph: Option<&o_lang::hgraph::residency::Decision>) -> Result<Value> {
+        self.lower_profile(m, true, graph)
     }
 
-    fn lower_profile(&self, m: &Meta, emit_sizing_plans: bool) -> Result<Value> {
+    fn lower_profile(&self, m: &Meta, emit_sizing_plans: bool, graph: Option<&o_lang::hgraph::residency::Decision>) -> Result<Value> {
         let [ctx, b, u, o] = m.defaults;
         let p = m.prompt;
         let w = m.window;
@@ -226,7 +231,19 @@ impl Demand {
             // the last score row. Same precision, ordering and thread policy.
             let shape = [bounded, p, p, 1];
             plans["sizes_only"] = make(shape, "auto");
-            plans["specialized"] = make(shape, "trim");
+            if let Some(d) = graph {
+                if let Some(loader) = &d.loader {
+                    if ctx >= live {
+                        plans["trim_only"] = make(m.defaults, loader);
+                    }
+                    plans["specialized"] = make(shape, loader);
+                    plans["fixed_window"] = make([w, b, u, o], loader);
+                } else {
+                    plans["specialized"] = make(shape, "auto");
+                }
+            } else {
+                plans["specialized"] = make(shape, "trim");
+            }
         }
         Ok(
             json!({"accepted":self.terminal(),"prompt":p,"max_cache_writes":live-1,
@@ -248,9 +265,23 @@ fn hash(bytes: &[u8]) -> String {
 }
 
 pub(super) fn compile(source: &str, probe: &[u8]) -> Result<Value> {
-    let need = analyze(&import(source)?)?;
     let info: Probe = serde_json::from_slice(probe).context("invalid tokenizer probe")?;
     ensure!(info.backend == PROFILE, "unsupported backend profile");
+    let decision = if let Some(m) = &info.mapping {
+        let (program, plan, graph) = super::inspect_ir(source)?;
+        Some(graph.optimize_inference_residency(&program, &plan, |code| parse_region(code), m)?)
+    } else {
+        None
+    };
+    let need = if let Some(d) = &decision {
+        Demand {
+            tokens: d.generated,
+            export_state: d.state_escapes,
+            export_scores: d.scores_escape,
+        }
+    } else {
+        analyze(&import(source)?)?
+    };
     ensure!(
         info.generate == need.tokens,
         "source and probe disagree on output budget"
@@ -275,10 +306,14 @@ pub(super) fn compile(source: &str, probe: &[u8]) -> Result<Value> {
     let schedules = info
         .observed
         .iter()
-        .map(|m| need.lower(m))
+        .map(|m| need.lower(m, decision.as_ref()))
         .collect::<Result<Vec<_>>>()?;
     let mut v = serde_json::to_value(info)?;
     v["schema"] = json!("ostadix.inference-retention/v1");
+    if let Some(d) = decision {
+        v["schema"] = json!("ostadix.hgraph-retention/v2");
+        v["hgraph"] = d.evidence;
+    }
     v["source_sha256"] = json!(hash(source.as_bytes()));
     v["probe_sha256"] = json!(hash(probe));
     v["executable"] = json!(need.terminal());

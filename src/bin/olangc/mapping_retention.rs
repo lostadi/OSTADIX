@@ -104,7 +104,7 @@ pub(crate) fn compile_mapping(source: &str, bytes: &[u8], emit: bool) -> Result<
         );
     }
     for x in &m.observed {
-        let _ = need.lower_profile(x, false)?;
+        let _ = need.lower_profile(x, false, None)?;
         ensure!(
             x.prompt + need.tokens <= x.defaults[0],
             "default context too small"

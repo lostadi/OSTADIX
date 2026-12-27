@@ -2654,6 +2654,7 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
         hgraph_dir.join("semantics/boundary.rs"),
         RUNTIME_HGRAPH_BOUNDARY_RS,
     )?;
+    fs::write(hgraph_dir.join("residency.rs"), RUNTIME_HGRAPH_RESIDENCY_RS)?;
     fs::write(hgraph_dir.join("solve.rs"), RUNTIME_HGRAPH_SOLVE_RS)?;
 
     // ── executor: state-complete graph coordinator ──────────────────────────
