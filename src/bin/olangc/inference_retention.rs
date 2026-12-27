@@ -10,6 +10,10 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::process::{Command, Stdio};
 
+#[path = "mapping_retention.rs"]
+mod mapping_retention;
+pub(super) use mapping_retention::compile_mapping;
+
 const FRONTEND: &str = include_str!("inference_frontend.py");
 const PROFILE: &str = "llama.cpp-f16-last-v1";
 const ALIGN: u32 = 256;
@@ -166,6 +170,10 @@ impl Demand {
     }
 
     fn lower(&self, m: &Meta) -> Result<Value> {
+        self.lower_profile(m, true)
+    }
+
+    fn lower_profile(&self, m: &Meta, emit_sizing_plans: bool) -> Result<Value> {
         let [ctx, b, u, o] = m.defaults;
         let p = m.prompt;
         let w = m.window;
@@ -209,7 +217,7 @@ impl Demand {
         let bounded = need.div_ceil(ALIGN) * ALIGN;
         let make = |shape: [u32; 4], loader: &str| json!({"shape":shape,"load":loader,"kv_bytes":bytes*u64::from(shape[0])});
         let mut plans = json!({});
-        if self.terminal() {
+        if emit_sizing_plans && self.terminal() {
             plans["window"] = make([w, b, u, o], "auto");
             if ctx >= live {
                 plans["default"] = make(m.defaults, "auto");

@@ -1,0 +1,61 @@
+{
+  "backend": "llama.cpp-gguf-sync-v1",
+  "file_bytes": 144811360,
+  "model_sha256": "5a1395716f7913741cc51d98581b9b1228d80987a9f7d3664106742eb06bba83",
+  "worker_source_sha256": "a14f8603afe88399a6d404e96cbd3821c256f0b4a75d3cfb36640d822f78408f",
+  "header_sha256": "058b31dc1ccacf5466e48fc578e60af92fced4a82078c177d0727373ee39379e",
+  "prompts_sha256": "7dc1d851bd9242107b7608929007124bd98365a8866f0e33ab2fd6438d4d167b",
+  "observed": [
+    {
+      "prompt": 38,
+      "window": 8192,
+      "vocab": 49152,
+      "layers": 30,
+      "width": 576,
+      "heads": 9,
+      "kv_heads": 3,
+      "native_threads": 4,
+      "native_batch_threads": 4,
+      "defaults": [
+        512,
+        2048,
+        512,
+        0
+      ]
+    },
+    {
+      "prompt": 119,
+      "window": 8192,
+      "vocab": 49152,
+      "layers": 30,
+      "width": 576,
+      "heads": 9,
+      "kv_heads": 3,
+      "native_threads": 4,
+      "native_batch_threads": 4,
+      "defaults": [
+        512,
+        2048,
+        512,
+        0
+      ]
+    },
+    {
+      "prompt": 291,
+      "window": 8192,
+      "vocab": 49152,
+      "layers": 30,
+      "width": 576,
+      "heads": 9,
+      "kv_heads": 3,
+      "native_threads": 4,
+      "native_batch_threads": 4,
+      "defaults": [
+        512,
+        2048,
+        512,
+        0
+      ]
+    }
+  ]
+}

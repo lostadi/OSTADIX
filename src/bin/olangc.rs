@@ -414,6 +414,19 @@ struct Cli {
     ])]
     inference_retention: Option<PathBuf>,
 
+    /// Emit an import-free, device-resident mapping pass for the verified consumer.
+    #[arg(long, requires = "mapping_retention")]
+    emit_mapping_pass: bool,
+
+    /// Lower synchronous GGUF transfers to last-use advice for whole pages.
+    #[arg(long, value_name="FACTS.json", conflicts_with_all=[
+       "inference_retention", "tensor_retention", "native_runtime", "target", "output", "materialize_only",
+       "browser_bundle","browser_guix","wasm_runtime_image","wasm_builder_image","shim_dir","runtime_bundle",
+       "keep_build_dir","backend_grants","route","routes_policy","project_trace_out","grounding",
+       "explain_schedule","format","execution_intent_json","why","workers","world_id","world_epoch"
+    ])]
+    mapping_retention: Option<PathBuf>,
+
     /// Emit an optimized .O kernel on stdout and a tensor retention report
     /// on stderr. Requires one straight-line NumPy function, Python >=3.10.
     #[arg(long, conflicts_with_all = [
@@ -662,6 +675,13 @@ fn run_cli() -> Result<()> {
         fs::read_to_string(&cli.input)
             .with_context(|| format!("failed to read {}", cli.input.display()))?
     };
+
+    if let Some(path) = &cli.mapping_retention {
+        let facts = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let plan = inference_retention::compile_mapping(&source, &facts, cli.emit_mapping_pass)?;
+        println!("{}", serde_json::to_string_pretty(&plan)?);
+        return Ok(());
+    }
 
     if let Some(path) = &cli.inference_retention {
         let facts = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
