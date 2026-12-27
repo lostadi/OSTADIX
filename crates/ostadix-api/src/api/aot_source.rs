@@ -355,6 +355,8 @@ pub const RUNTIME_HGRAPH_RETENTION_RS: &str = include_str!("../hgraph/semantics/
 pub const RUNTIME_HGRAPH_BOUNDARY_RS: &str = include_str!("../hgraph/semantics/boundary.rs");
 pub const RUNTIME_HGRAPH_RESIDENCY_RS: &str = include_str!("../hgraph/residency.rs");
 pub const RUNTIME_HGRAPH_SOLVE_RS: &str = include_str!("../hgraph/solve.rs");
+pub const RUNTIME_HGRAPH_WEIGHT_WINDOWS_RS: &str = include_str!("../hgraph/weight_windows.rs");
+pub const RUNTIME_HGRAPH_WEIGHT_RETENTION_RS: &str = include_str!("../hgraph/weight_windows/retention.rs");
 
 // executor: the readiness-driven graph coordinator used by eval.rs as the
 // default execution engine, with its serial reference path retained in eval.rs.
