@@ -1,6 +1,10 @@
 #!/bin/bash
 # Personal development installation. No distribution or store submission.
 set -euo pipefail
+case "${1:-}" in
+    ""|--check|--verify|--relaunch) ;;
+    *) echo "Usage: bash Install.command [--check|--verify|--relaunch]" >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")"
 if [[ -d apps/ios-desktop ]]; then cd apps/ios-desktop; fi
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -27,13 +31,15 @@ project="OstadixDesktop.xcodeproj"
 if [[ ! -e ../../crates/ostadix-api/Cargo.toml ]]; then
     echo "Keep apps and crates together in the extracted folder."; exit 3
 fi
-command -v rustup >/dev/null || { echo 'Install Rust with rustup first (https://rustup.rs).'; exit 4; }
-rustup run 1.97.1 rustc -V || rustup toolchain install 1.97.1 --profile minimal
-rustup target add --toolchain 1.97.1 aarch64-apple-ios
 derived="$HOME/Library/Developer/Xcode/DerivedData/OstadixDesktop-local"
 args=(-project "$project" -configuration Debug)
 deviceSDK=(-target OstadixDesktop -sdk iphoneos SYMROOT="$derived/Build/Products" OBJROOT="$derived/Build/Intermediates.noindex")
 product="$derived/Build/Products/Debug-iphoneos/OstadixDesktop.app"
+if [[ "${1:-}" != --verify && "${1:-}" != --relaunch ]]; then
+    command -v rustup >/dev/null || { echo 'Install Rust with rustup first (https://rustup.rs).'; exit 4; }
+    rustup run 1.97.1 rustc -V || rustup toolchain install 1.97.1 --profile minimal
+    rustup target add --toolchain 1.97.1 aarch64-apple-ios
+fi
 if [[ "${1:-}" == --check ]]; then
     # Xcode can reject generic scheme destinations when no simulator runtime
     # is installed. A device build needs only the installed iPhoneOS SDK.
@@ -49,26 +55,6 @@ open_project() {
     open "$project"
     exit 10
 }
-# Never guess between signing teams. Xcode handles sign-in and initial provisioning.
-team="${DEVELOPMENT_TEAM:-}"
-if [[ -z "$team" ]]; then
-    # Prefer the team explicitly selected for this target in Xcode.
-    team=$(xcodebuild "${args[@]}" "${deviceSDK[@]}" -showBuildSettings | \
-        awk '$1=="DEVELOPMENT_TEAM" && $2=="=" {print $3}' | sort -u) || team=
-fi
-if [[ -z "$team" ]]; then
-    team=$(security find-identity -v -p codesigning | sed -nE 's/.*"Apple Development: .* \(([A-Z0-9]{10})\)".*/\1/p' | sort -u) || team=
-    # The common name can contain a personal ID instead of the team's OU.
-    if [[ "$team" =~ ^[A-Z0-9]{10}$ ]]; then
-        team=$(security find-certificate -a -c 'Apple Development:' -p | \
-            awk '/BEGIN CERTIFICATE/{n++} {s=s $0 ORS} END{if(n==1)printf "%s",s}' | \
-            openssl x509 -noout -subject -nameopt RFC2253 | \
-            sed -nE 's/^.*OU=([A-Z0-9]{10})(,.*)?$/\1/p') || team=
-    fi
-fi
-if [[ ! "$team" =~ ^[A-Z0-9]{10}$ ]]; then
-    open_project "Select a development team for this local app."
-fi
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 xcrun devicectl list devices --json-output "$temp/devices.json" >/dev/null || open_project "Check device pairing."
@@ -88,21 +74,54 @@ PY
 )
 if [[ -z "$device" ]]; then open_project "Connect and trust one unlocked iPhone 16 Pro with Developer Mode enabled."; fi
 read -r udid cid <<<"$device"
-dest=(-scheme OstadixDesktop -derivedDataPath "$derived")
-if xcodebuild "${args[@]}" -scheme OstadixDesktop -showdestinations 2>&1 | grep -E 'error:iOS [0-9.]+ is not installed' >/dev/null; then
-    dest=("${deviceSDK[@]}")
+if [[ "${1:-}" == --verify || "${1:-}" == --relaunch ]]; then
+    bundle=${PRODUCT_BUNDLE_IDENTIFIER:-com.leeostadi.ostadix.desktop}
+    if [[ -f "$product/Info.plist" ]]; then
+        bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$product/Info.plist")
+    fi
+else
+    # Never guess between signing teams. Xcode handles sign-in and initial provisioning.
+    team="${DEVELOPMENT_TEAM:-}"
+    if [[ -z "$team" ]]; then
+        # Prefer the team explicitly selected for this target in Xcode.
+        team=$(xcodebuild "${args[@]}" "${deviceSDK[@]}" -showBuildSettings | \
+            awk '$1=="DEVELOPMENT_TEAM" && $2=="=" {print $3}' | sort -u) || team=
+    fi
+    if [[ -z "$team" ]]; then
+        team=$(security find-identity -v -p codesigning | sed -nE 's/.*"Apple Development: .* \(([A-Z0-9]{10})\)".*/\1/p' | sort -u) || team=
+        # The common name can contain a personal ID instead of the team's OU.
+        if [[ "$team" =~ ^[A-Z0-9]{10}$ ]]; then
+            team=$(security find-certificate -a -c 'Apple Development:' -p | \
+                awk '/BEGIN CERTIFICATE/{n++} {s=s $0 ORS} END{if(n==1)printf "%s",s}' | \
+                openssl x509 -noout -subject -nameopt RFC2253 | \
+                sed -nE 's/^.*OU=([A-Z0-9]{10})(,.*)?$/\1/p') || team=
+        fi
+    fi
+    if [[ ! "$team" =~ ^[A-Z0-9]{10}$ ]]; then
+        open_project "Select a development team for this local app."
+    fi
+    dest=(-scheme OstadixDesktop -derivedDataPath "$derived")
+    if xcodebuild "${args[@]}" -scheme OstadixDesktop -showdestinations 2>&1 | grep -E 'error:iOS [0-9.]+ is not installed' >/dev/null; then
+        dest=("${deviceSDK[@]}")
+    fi
+    if ! xcodebuild "${args[@]}" "${dest[@]}" -destination "platform=iOS,id=$udid" \
+        -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$team" build; then
+        echo "Check Xcode diagnostics above. You can also select your team and run directly in Xcode."
+        open "$project"
+        exit 5
+    fi
+    codesign --verify --strict "$product"
+    bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$product/Info.plist")
+    xcrun devicectl device install app --device "$cid" "$product"
 fi
-if ! xcodebuild "${args[@]}" "${dest[@]}" -destination "platform=iOS,id=$udid" \
-    -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$team" build; then
-    echo "Check Xcode diagnostics above. You can also select your team and run directly in Xcode."
-    open "$project"
-    exit 5
-fi
-codesign --verify --strict "$product"
-bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$product/Info.plist")
-xcrun devicectl device install app --device "$cid" "$product"
 check=$(uuidgen)
-DEVICECTL_CHILD_OSTADIX_CHECK_ID="$check" xcrun devicectl device process launch --device "$cid" "$bundle"
+launch=(--device "$cid" --environment-variables "{\"OSTADIX_CHECK_ID\":\"$check\"}")
+if [[ "${1:-}" == --relaunch ]]; then launch+=(--terminate-existing); fi
+if ! xcrun devicectl device process launch "${launch[@]}" "$bundle"; then
+    echo "Launch failed. Unlock the phone. For an untrusted developer, check your own Apple Account"
+    echo "in Settings → General → VPN & Device Management. Retry with bash Install.command --verify."
+    exit 8
+fi
 for delay in 1 2 3 4; do
     sleep "$delay"
     if xcrun devicectl device copy from --device "$cid" --domain-type appDataContainer \
