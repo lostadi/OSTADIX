@@ -256,6 +256,18 @@ impl<'a> Coordinator<'a> {
 
         self.materialize_literals()?;
 
+        // Autonomous hosted workers can synchronously call back into a nested
+        // evaluator. Keep their complete graph on the original local driver;
+        // sharing automatic-placement permits across that recursion could
+        // starve the callback behind the worker holding its permit.
+        let physical_attempt_adapter = physical_attempt_adapter.filter(|adapter| {
+            !adapter.automatic_placement()
+                || !self
+                    .ops
+                    .iter()
+                    .any(|op| op.dispatch_adapter == DispatchAdapterV1::AutonomousEphemeralShimV1)
+        });
+
         let worker_operations = self
             .ops
             .iter()
@@ -270,7 +282,7 @@ impl<'a> Coordinator<'a> {
             .unwrap_or(worker_capacity)
             .max(1);
 
-        if physical_attempt_adapter.is_some() {
+        if physical_attempt_adapter.is_some_and(|adapter| !adapter.automatic_placement()) {
             if let Err(error) = self.validate_remote_selection() {
                 evaluator.install_execution_trace(self.take_observed_trace());
                 return Err(error);
@@ -446,19 +458,21 @@ impl<'a> Coordinator<'a> {
                 let candidates =
                     self.worker_dispatch_candidates(&ready, attempt_driver.available_slots());
                 if !candidates.is_empty() {
-                    if let Err(error) = self.dispatch_workers(
+                    match self.dispatch_workers(
                         evaluator,
                         attempt_driver.as_mut(),
                         physical_attempt_adapter,
                         &candidates,
                     ) {
-                        return Err(self.abort_after_worker_error(
-                            Some(attempt_driver.as_mut()),
-                            "scheduler aborted while submitting prepared local-worker tasks",
-                            error,
-                        ));
+                        Ok(submitted) => dispatched = submitted,
+                        Err(error) => {
+                            return Err(self.abort_after_worker_error(
+                                Some(attempt_driver.as_mut()),
+                                "scheduler aborted while submitting prepared local-worker tasks",
+                                error,
+                            ))
+                        }
                     }
-                    dispatched = true;
                 }
             }
             if dispatched {
@@ -804,7 +818,7 @@ impl<'a> Coordinator<'a> {
         driver: &mut dyn AttemptDriver,
         physical_attempt_adapter: Option<&dyn PhysicalAttemptAdapterV1>,
         selected: &[usize],
-    ) -> Result<()> {
+    ) -> Result<bool> {
         if selected.iter().any(|&index| {
             self.ops[index].dispatch_adapter == DispatchAdapterV1::AutonomousEphemeralShimV1
         }) {
@@ -833,34 +847,37 @@ impl<'a> Coordinator<'a> {
                 .as_mut()
                 .map(|physical| physical.prepare_inputs(index, &mut self.frame))
                 .transpose()?;
-            let submission = (|| -> Result<TaskSubmission> {
-                Ok(
-                    if self.ops[index].dispatch_adapter == DispatchAdapterV1::NativeI64V1 {
-                        TaskSubmission::new(
-                            TaskToken(index),
-                            parallel::prepare_native(
-                                self.admitted.executable_leases()?.as_ref(),
-                                &self.frame,
-                                self.plan,
-                                id,
-                                self.flat[id.0],
-                            )?,
-                        )
-                    } else if self.ops[index].dispatch_adapter
-                        == DispatchAdapterV1::TrustedInlineRendererV1
-                    {
-                        if let Some(adapter) = physical_attempt_adapter {
-                            let prepared = adapter.prepare_attempt(
-                                &self.admitted,
-                                &self.frame,
-                                &self.flat,
-                                self.plan,
-                                id,
-                            )?;
-                            let (coordinate, task) = prepared.into_parts();
-                            TaskSubmission::physical(TaskToken(index), coordinate, task)
-                        } else {
-                            TaskSubmission::new(
+            let submission = (|| -> Result<Option<TaskSubmission>> {
+                let submission = if self.ops[index].dispatch_adapter
+                    == DispatchAdapterV1::NativeI64V1
+                {
+                    TaskSubmission::new(
+                        TaskToken(index),
+                        parallel::prepare_native(
+                            self.admitted.executable_leases()?.as_ref(),
+                            &self.frame,
+                            self.plan,
+                            id,
+                            self.flat[id.0],
+                        )?,
+                    )
+                } else if self.ops[index].dispatch_adapter
+                    == DispatchAdapterV1::TrustedInlineRendererV1
+                {
+                    if let Some(adapter) = physical_attempt_adapter {
+                        match adapter.select_attempt(
+                            &self.admitted,
+                            &self.frame,
+                            &self.flat,
+                            self.plan,
+                            id,
+                        )? {
+                            super::PhysicalAttemptSelectionV1::External(prepared) => {
+                                let (coordinate, task) = prepared.into_parts();
+                                TaskSubmission::physical(TaskToken(index), coordinate, task)
+                            }
+                            super::PhysicalAttemptSelectionV1::Deferred => return Ok(None),
+                            super::PhysicalAttemptSelectionV1::Local => TaskSubmission::new(
                                 TaskToken(index),
                                 parallel::prepare(
                                     self.ops[index].dispatch_adapter,
@@ -870,45 +887,67 @@ impl<'a> Coordinator<'a> {
                                     self.flat[id.0],
                                     None,
                                 )?,
-                            )
+                            ),
                         }
                     } else {
-                        let shim_runtime = match self.ops[index].dispatch_adapter {
-                            DispatchAdapterV1::AutonomousEphemeralShimV1 => {
-                                let OIr::Exec { backend, .. } = self.flat[id.0] else {
-                                    unreachable!("ephemeral shim adapter requires an Exec node")
-                                };
-                                let authority_scope =
-                                    self.frame.scope_from_data_edges(id, self.plan)?;
-                                let sandbox = evaluator.authorize_autonomous_ephemeral_shim(
-                                    backend,
-                                    &authority_scope,
-                                )?;
-                                Some(parallel::EphemeralShimRuntime::new(
-                                    evaluator.shim_path(&backend.canonical),
-                                    sandbox,
-                                    self.admitted.executable_leases()?,
-                                    evaluator.morphism_contract(),
-                                ))
-                            }
-                            _ => None,
-                        };
-                        let task = parallel::prepare(
-                            self.ops[index].dispatch_adapter,
-                            &mut self.frame,
-                            self.plan,
-                            id,
-                            self.flat[id.0],
-                            shim_runtime,
-                        )?;
-                        TaskSubmission::new(TaskToken(index), task)
-                    },
-                )
+                        TaskSubmission::new(
+                            TaskToken(index),
+                            parallel::prepare(
+                                self.ops[index].dispatch_adapter,
+                                &mut self.frame,
+                                self.plan,
+                                id,
+                                self.flat[id.0],
+                                None,
+                            )?,
+                        )
+                    }
+                } else {
+                    let shim_runtime = match self.ops[index].dispatch_adapter {
+                        DispatchAdapterV1::AutonomousEphemeralShimV1 => {
+                            let OIr::Exec { backend, .. } = self.flat[id.0] else {
+                                unreachable!("ephemeral shim adapter requires an Exec node")
+                            };
+                            let authority_scope =
+                                self.frame.scope_from_data_edges(id, self.plan)?;
+                            let sandbox = evaluator
+                                .authorize_autonomous_ephemeral_shim(backend, &authority_scope)?;
+                            Some(parallel::EphemeralShimRuntime::new(
+                                evaluator.shim_path(&backend.canonical),
+                                sandbox,
+                                self.admitted.executable_leases()?,
+                                evaluator.morphism_contract(),
+                            ))
+                        }
+                        _ => None,
+                    };
+                    let task = parallel::prepare(
+                        self.ops[index].dispatch_adapter,
+                        &mut self.frame,
+                        self.plan,
+                        id,
+                        self.flat[id.0],
+                        shim_runtime,
+                    )?;
+                    TaskSubmission::new(TaskToken(index), task)
+                };
+                if submission.physical_attempt().is_none() {
+                    if let Some(adapter) = physical_attempt_adapter {
+                        let (token, _, task, _) = submission.into_parts();
+                        return Ok(adapter
+                            .prepare_local_task(task)?
+                            .map(|task| TaskSubmission::new(token, task)));
+                    }
+                }
+                Ok(Some(submission))
             })();
             if let Some(restore) = restore {
                 restore.restore(&mut self.frame);
             }
-            let submission = submission?.with_cancellation(evaluator.request_cancellation_token());
+            let Some(submission) = submission? else {
+                continue;
+            };
+            let submission = submission.with_cancellation(evaluator.request_cancellation_token());
             crate::process::lifecycle_trace(
                 "coordinator.task_prepared",
                 format!("token={index} plan_node={}", id.0),
@@ -936,6 +975,7 @@ impl<'a> Coordinator<'a> {
                 }
             }
         }
+        let submitted = !prepared.is_empty();
         for (index, id, submission) in prepared {
             let crossing = self.prepare_crossing_observation(id)?;
             driver.submit(submission)?;
@@ -956,7 +996,7 @@ impl<'a> Coordinator<'a> {
             self.trace.ready(id);
             self.trace.started(id);
         }
-        Ok(())
+        Ok(submitted)
     }
 
     fn accept_worker_completion(

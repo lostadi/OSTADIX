@@ -366,6 +366,11 @@ where
 {
     let v2_handle = v2_runtime.handle();
 
+    if let (Some(mesh), Some(provider)) = (mesh_runtime.as_ref(), fabric_provider.as_ref()) {
+        if let Some(slots) = provider.operation_slots() {
+            mesh.attach_operation_slots(slots)?;
+        }
+    }
     let setup = (|| -> Result<_> {
         if let Some(provider) = fabric_provider.as_deref() {
             if v1_runtime.node_id != provider.node_id() {
@@ -393,7 +398,12 @@ where
         }
         v1_runtime.validate()?;
         let tls_config = if fabric_provider.is_some() {
-            build_dual_fabric_server_config_v1(&tls_identity, mesh_runtime.is_some())?
+            super::super::tls::with_operation_mesh_alpn(
+                build_dual_fabric_server_config_v1(&tls_identity, mesh_runtime.is_some())?,
+                fabric_provider
+                    .as_ref()
+                    .is_some_and(|p| p.operation_mesh_enabled()),
+            )
         } else if mesh_runtime.is_some() {
             build_dual_server_config_with_mesh(&tls_identity)?
         } else {
@@ -749,6 +759,9 @@ fn serve_dual_connection_with_execution_fabric_v1(
             let runtime = mesh_runtime
                 .context("client negotiated the mesh ALPN while the mesh runtime is disabled")?;
             serve_mesh_stream_v2(&mut stream, runtime)
+        }
+        HostedTlsRouteV1::OperationMeshV1 => {
+            super::super::fabric::serve_operation_control(&mut stream, fabric_provider)
         }
         HostedTlsRouteV1::ExecutionFabricV1 => {
             let principal = peer_principal_sha256(&stream)?;

@@ -4,10 +4,13 @@
 //! bounded client framing, immutable attempt status, and provider identity.
 //! Realization and exact ledger mutation remain crate-private authority paths.
 
+mod automatic;
+mod capacity;
 mod client;
 mod coordinator;
 mod keys;
 mod ledger;
+mod operation_control;
 mod profile;
 mod provider;
 mod realizer;
@@ -27,3 +30,12 @@ pub use wire::{
     read_fabric_client_response_v1, write_fabric_client_request_v1, FABRIC_LENGTH_PREFIX_BYTES_V1,
     MAX_FABRIC_REQUEST_PAYLOAD_BYTES_V1, MAX_FABRIC_RESPONSE_PAYLOAD_BYTES_V1,
 };
+
+pub use automatic::{OperationMeshCostV1, OperationMeshDecisionV1, OperationMeshExecutionConfigV1};
+pub(crate) use capacity::{ExecutionPermit, ExecutionSlots};
+pub(crate) use operation_control::serve_operation_control;
+pub use operation_control::OperationMeshProfileV1;
+
+pub(crate) fn operation_mesh_alpn() -> &'static [u8] {
+    operation_control::OPERATION_MESH_ALPN
+}

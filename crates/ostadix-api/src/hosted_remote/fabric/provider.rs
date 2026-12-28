@@ -52,6 +52,8 @@ pub struct FabricAttemptProviderV1 {
     trusted_authorities: TrustedFabricAuthoritiesV1,
     ledger: FabricAttemptLedgerV1,
     realizer: TrustedInlineRealizerV1,
+    pub(super) operation_mesh:
+        Option<std::sync::Arc<super::operation_control::OperationMeshProviderState>>,
     #[cfg(test)]
     before_realize_observer: Option<BeforeRealizeObserverV1>,
 }
@@ -94,6 +96,7 @@ impl FabricAttemptProviderV1 {
             trusted_authorities: config.trusted_authorities,
             ledger,
             realizer: TrustedInlineRealizerV1::new(),
+            operation_mesh: None,
             #[cfg(test)]
             before_realize_observer: None,
         })
@@ -103,6 +106,20 @@ impl FabricAttemptProviderV1 {
     fn with_before_realize_observer(mut self, observer: BeforeRealizeObserverV1) -> Self {
         self.before_realize_observer = Some(observer);
         self
+    }
+
+    /// Explicit opt-in. Slot permits are shared with project mesh when served together.
+    pub fn with_operation_mesh_slots(mut self, slots: u32) -> Result<Self> {
+        self.operation_mesh = Some(std::sync::Arc::new(
+            super::operation_control::OperationMeshProviderState::new(slots)?,
+        ));
+        Ok(self)
+    }
+    pub fn operation_mesh_enabled(&self) -> bool {
+        self.operation_mesh.is_some()
+    }
+    pub(crate) fn operation_slots(&self) -> Option<super::capacity::ExecutionSlots> {
+        self.operation_mesh.as_ref().map(|s| s.slots.clone())
     }
 
     pub fn node_id(&self) -> &str {
@@ -270,6 +287,33 @@ impl FabricAttemptProviderV1 {
             return self.record_preaccept_rejection(&query, binding, "target-binding-stale", error);
         }
 
+        // Reserve before durable acceptance. Exact duplicate/nonce checks stay
+        // ledger-owned; a racing duplicate drops this temporary permit.
+        let _operation_permit = if let Some(state) = &self.operation_mesh {
+            if let Err(error) =
+                state.validate_target(retained_submission.header().lease().lease().target())
+            {
+                return self.record_preaccept_rejection(
+                    &query,
+                    binding,
+                    "operation-capacity-binding",
+                    error,
+                );
+            }
+            match state.slots.reserve() {
+                Some(permit) => Some(permit),
+                None => {
+                    return self.record_preaccept_rejection(
+                        &query,
+                        binding,
+                        "capacity-exhausted",
+                        anyhow::anyhow!("no free operation execution slot"),
+                    )
+                }
+            }
+        } else {
+            None
+        };
         let acceptance = match self.ledger.consume_and_accept(binding.clone()) {
             Ok(acceptance) => acceptance,
             Err(error) => {
@@ -1188,5 +1232,153 @@ mod tests {
             "target-binding-rejected",
         );
         assert_eq!(executions.load(Ordering::SeqCst), 0);
+    }
+    fn operation_submission(
+        authority: &FabricSigningKeyV1,
+        peer: &SemanticDigestV1,
+        provider: &FabricAttemptProviderV1,
+        profile: &super::super::operation_control::OperationMeshProfileV1,
+        seed: u8,
+    ) -> FabricSubmissionV1 {
+        let base = signed_submission(
+            authority,
+            peer,
+            provider.execution_cell_incarnation(),
+            seed,
+            1,
+            seed,
+            "operation-slots",
+            SemanticDriftV1::None,
+        );
+        let old = base.header().lease().lease().target();
+        let target = FabricTargetBindingV1::new(
+            peer.clone(),
+            old.node_id(),
+            old.node_generation(),
+            old.execution_cell_incarnation(),
+            profile.target_descriptor.clone(),
+            GenerationV1::new(1).unwrap(),
+            GenerationV1::new(1).unwrap(),
+            profile.capacity_observation.clone(),
+            old.candidate_eligibility_sha256().clone(),
+            old.requirement_footprint_sha256().clone(),
+            old.warrant_discharge_sha256().clone(),
+            old.trust_policy_sha256().clone(),
+            profile.reservation.clone(),
+            old.realization_pipeline_sha256().clone(),
+        )
+        .unwrap();
+        let issued = unix_millis_now().unwrap();
+        let lease = PlacementLeaseV3::new(
+            authority.key_id_digest(),
+            semantic(seed),
+            target,
+            base.header().source_closure(),
+            &base.decoded_capsule().unwrap(),
+            issued,
+            base.header().lease().lease().expires_at(),
+        )
+        .unwrap();
+        FabricSubmissionV1::new(
+            authority.sign_execution_lease(lease).unwrap(),
+            base.header().source_closure().clone(),
+            base.capsule_bytes().to_vec(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn operation_mesh_live_capacity_rejects_before_execution_and_duplicates_reserve_once() {
+        let directory = private_tempdir();
+        let authority = FabricSigningKeyV1::from_secret_bytes([0x71; 32]);
+        let signer = FabricSigningKeyV1::from_secret_bytes([0x72; 32]);
+        let peer = semantic(0x73);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let observed = calls.clone();
+        let provider = open_provider(directory.path(), &authority, &signer)
+            .with_operation_mesh_slots(1)
+            .unwrap()
+            .with_before_realize_observer(Arc::new(move || {
+                observed.fetch_add(1, Ordering::SeqCst);
+            }));
+        let state = provider.operation_mesh.as_ref().unwrap();
+        let profile = state.profile(&provider, "01".repeat(32)).unwrap();
+        let held = state.slots.reserve().unwrap();
+        let submission = operation_submission(&authority, &peer, &provider, &profile, 0x74);
+        rejected(
+            provider
+                .handle_request(
+                    peer.as_sha256(),
+                    FabricRequestV1::SubmitPureAttempt(submission),
+                )
+                .unwrap(),
+            "capacity-exhausted",
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        drop(held);
+        let submission = operation_submission(&authority, &peer, &provider, &profile, 0x75);
+        let first = exact_terminal_parts(
+            provider
+                .handle_request(
+                    peer.as_sha256(),
+                    FabricRequestV1::SubmitPureAttempt(submission.clone()),
+                )
+                .unwrap(),
+        );
+        assert_eq!(state.slots.free(), 1);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        let held = state.slots.reserve().unwrap();
+        let duplicate = exact_terminal_parts(
+            provider
+                .handle_request(
+                    peer.as_sha256(),
+                    FabricRequestV1::SubmitPureAttempt(submission),
+                )
+                .unwrap(),
+        );
+        assert_eq!(first, duplicate);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        drop(held);
+    }
+
+    #[test]
+    fn operation_mesh_unknown_observation_and_unsupported_memory_cannot_start() {
+        let directory = private_tempdir();
+        let authority = FabricSigningKeyV1::from_secret_bytes([0x81; 32]);
+        let signer = FabricSigningKeyV1::from_secret_bytes([0x82; 32]);
+        let peer = semantic(0x83);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let observed = calls.clone();
+        let provider = open_provider(directory.path(), &authority, &signer)
+            .with_operation_mesh_slots(1)
+            .unwrap()
+            .with_before_realize_observer(Arc::new(move || {
+                observed.fetch_add(1, Ordering::SeqCst);
+            }));
+        let state = provider.operation_mesh.as_ref().unwrap();
+        let mut profile = state.profile(&provider, "02".repeat(32)).unwrap();
+        profile.capacity_observation = semantic(0x84);
+        let bad = operation_submission(&authority, &peer, &provider, &profile, 0x85);
+        rejected(
+            provider
+                .handle_request(peer.as_sha256(), FabricRequestV1::SubmitPureAttempt(bad))
+                .unwrap(),
+            "operation-capacity-binding",
+        );
+        let mut profile = state.profile(&provider, "03".repeat(32)).unwrap();
+        profile.reservation = super::super::operation_control::digest(
+            "ostadix/operation-mesh/reservation/v1",
+            &crate::placement::PlacementReservationV1::new(1, 1024, 0).unwrap(),
+        )
+        .unwrap();
+        let bad = operation_submission(&authority, &peer, &provider, &profile, 0x86);
+        rejected(
+            provider
+                .handle_request(peer.as_sha256(), FabricRequestV1::SubmitPureAttempt(bad))
+                .unwrap(),
+            "operation-capacity-binding",
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(state.slots.free(), 1);
     }
 }

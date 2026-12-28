@@ -1157,6 +1157,10 @@ REQUIRED_RELEASE_PATHS = frozenset(
         "crates/ostadix-api/src/hosted_remote/tls.rs",
         "crates/ostadix-api/src/hosted_remote/fabric/mod.rs",
         "crates/ostadix-api/src/hosted_remote/fabric/client.rs",
+        "crates/ostadix-api/src/hosted_remote/fabric/automatic.rs",
+        "crates/ostadix-api/src/hosted_remote/fabric/capacity.rs",
+        "crates/ostadix-api/src/hosted_remote/fabric/operation_control.rs",
+
         "crates/ostadix-api/src/hosted_remote/fabric/coordinator.rs",
         "crates/ostadix-api/src/hosted_remote/fabric/coordinator_tests.rs",
         "crates/ostadix-api/src/hosted_remote/fabric/keys.rs",
