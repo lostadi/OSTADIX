@@ -171,7 +171,9 @@ final class DesktopController: UIViewController {
         filename.text = w.name; language.text = w.language
         status.text = w.detail
         status.textColor = w.failed || w.issue != nil ? Ink.rose : Ink.mint
-        asmButton.isHidden = !w.isCore; run.alpha = w.busy ? 0.5 : 1
+        asmButton.isHidden = !w.isCore && !w.isO
+        asmButton.text = w.isCore ? "ARM64   ⌘B" : "WASM   ⌘B"
+        run.alpha = w.busy ? 0.5 : 1
         let changed = code.text != w.source
         if changed { code.text = w.source }
         if switched || changed || selection != w.selection {
@@ -201,6 +203,7 @@ final class DesktopController: UIViewController {
         case .click:
             if run.frame.contains(p) { w.run() }
             else if w.isCore && asmButton.frame.contains(p) { w.run(assembly: true) }
+            else if w.isO && asmButton.frame.contains(p) { w.run(wasm: true) }
             else if sidebar.frame.contains(p) {
                 let q = sidebar.convert(p, from: view)
                 if let idx = rows.firstIndex(where: { $0.frame.contains(q) }) { w.open(fileNames[idx]) }

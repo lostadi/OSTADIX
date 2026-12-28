@@ -50,33 +50,33 @@ import Foundation
             print(output, image.count, "bytes")
         }
         func idle() async throws {
-            for _ in 0..<500 {
+            for _ in 0..<3000 {
                 if !w.busy { return }
                 try await Task.sleep(nanoseconds: 10_000_000)
             }
             throw CocoaError(.fileReadUnknown)
         }
-        w.open("Numbers.O")
+        w.open("Routes.O")
         w.run()
         try await idle()
-        precondition(w.result.hasSuffix("= 55"))
+        precondition(w.result.contains("14 ms"))
         try render(phone,402,874,"phone")
         w.setDocked(true)
         try render(desktop,1280,720,"desktop")
         try render(phone,402,874,"trackpad")
         w.pad?(.move(-10000,-10000))
-        w.pad?(.move(34.375,45.375))
+        w.pad?(.move(34.375,62.0))
         w.pad?(.click)
         print("Pointer opened",w.name)
         guard w.name == "Hello.O" else { print("FAIL pointer"); exit(3) }
-        w.command("open Sum.oc")
-        w.command("asm")
+        w.command("open Geometry.O")
+        w.command("wasm")
         try await idle()
-        precondition(w.result.contains("ret"))
+        precondition(w.result.contains("76.19%"))
         w.toggleLayout()
         try render(desktop,1920,1080,"columns")
         w.setDocked(false)
-        precondition(w.name=="Sum.oc")
+        precondition(w.name=="Geometry.O")
         print("UIKit probes complete")
     }
 }

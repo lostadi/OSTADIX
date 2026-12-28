@@ -1,0 +1,77 @@
+O^(
+# Seven mesh nodes. Each row is an undirected link with latency in ms.
+let links = javascript^(
+  [[0,1,4], [0,2,2], [1,2,1], [1,3,2], [1,4,9], [2,3,7],
+   [2,4,6], [3,4,2], [3,5,3], [4,5,2], [4,6,7], [5,6,2], [3,6,10]]
+)_javascript
+
+# Dijkstra once for the intact network and once for each failed link.
+let trials = javascript^(
+  const edges = $links;
+  function shortest(skip) {
+    const d = [0, Infinity, Infinity, Infinity, Infinity, Infinity, Infinity];
+    const used = [], prev = [];
+    for (let step = 0; step < 7; step++) {
+      let u = -1;
+      for (let i = 0; i < 7; i++)
+        if (!used[i] && (u < 0 || d[i] < d[u])) u = i;
+      if (!Number.isFinite(d[u])) throw Error("Network split");
+      used[u] = true;
+      edges.forEach(([a,b,w], k) => {
+        if (k === skip || (a !== u && b !== u)) return;
+        const v = a === u ? b : a;
+        if (d[u] + w < d[v]) {
+          d[v] = d[u] + w;
+          prev[v] = u;
+        }
+      });
+    }
+    const path = [6];
+    while (path[0] !== 0) path.unshift(prev[path[0]]);
+    return [d[6], path];
+  }
+  [shortest(-1), ...edges.map((_, k) => shortest(k))]
+)_javascript
+
+# Check every hop against the surviving edges and rank by delay.
+let worst = javascript^(
+  const edges = $links, runs = $trials;
+  let slowest = 1;
+  runs.forEach(([cost, path], k) => {
+    let sum = 0;
+    for (let j = 1; j < path.length; j++) {
+      const u = path[j-1], v = path[j];
+      const edge = edges.find(([a,b], i) => i !== k-1 &&
+        ((a === u && b === v) || (a === v && b === u)));
+      if (!edge) throw Error("Route uses missing link");
+      sum += edge[2];
+    }
+    if (cost !== sum || cost < runs[0][0]) throw Error("Invalid delay");
+    if (cost > runs[slowest][0]) slowest = k;
+  });
+  slowest
+)_javascript
+
+let normal = javascript^(
+  const [[ms, path]] = $trials;
+  path.map(i => "ABCDEFG"[i]).join(" > ") + "  " + ms + " ms"
+)_javascript
+
+let detour = javascript^(
+  const edges = $links, runs = $trials, k = $worst;
+  const [a,b] = edges[k-1], [ms, path] = runs[k];
+  const label = i => "ABCDEFG"[i];
+  label(a) + "-" + label(b) + " offline (+" + (ms - runs[0][0]) + " ms)\n" +
+    "Rerouted    " + path.map(label).join(" > ") + "  " + ms + " ms"
+)_javascript
+
+let checks = javascript^(
+  const runs = $trials;
+  runs.length - 1
+)_javascript
+
+text^(Mesh routing
+Normal      $normal
+Worst loss  $detour
+Single-link failures checked  $checks)_text
+)_O

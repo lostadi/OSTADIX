@@ -1,0 +1,58 @@
+O^(
+# Fit one 3D Gaussian to eight points, then reconstruct along its major axis.
+let points = javascript^(
+  [[-4,-12,2], [-8,-8,4], [0,-4,-6], [-4,0,-4],
+   [12,-4,18], [8,0,20], [16,4,10], [12,8,12]]
+)_javascript
+
+let center = javascript^(
+  const p = $points;
+  [0,1,2].map(i => p.reduce((sum, v) => sum + v[i], 0) / p.length)
+)_javascript
+
+# Population covariance of the empirical point distribution.
+let covariance = javascript^(
+  const p = $points, c = $center;
+  c.map((x, i) => c.map((y, j) =>
+    p.reduce((s, v) => s + (v[i]-x)*(v[j]-y), 0) / p.length))
+)_javascript
+
+# Power iteration with a consistent sign for the unit eigenvector.
+let axis = javascript^(
+  const m = $covariance;
+  let u = [1, 0, 0];
+  for (let step = 0; step < 24; step++) {
+    const v = m.map(row => row.reduce((s,x,i) => s + x*u[i], 0));
+    const norm = Math.hypot(...v);
+    if (!norm) throw Error("Degenerate cloud");
+    u = v.map(x => x / norm);
+  }
+  u[0] < 0 ? u.map(x => -x) : u
+)_javascript
+
+let orientation = javascript^(
+  const c = $center, u = $axis;
+  c.join(", ") + "\nMajor axis  " + u.map(x => x.toFixed(4)).join(", ")
+)_javascript
+
+# Cross-check the eigenvalue against the actual squared projection error.
+let fit = javascript^(
+  const p = $points, c = $center, m = $covariance, u = $axis;
+  const dot = (x,y) => x.reduce((sum,v,i) => sum + v*y[i], 0);
+  const variance = dot(u, m.map(row => dot(row,u)));
+  const total = m[0][0] + m[1][1] + m[2][2];
+  let error = 0;
+  for (const v of p) {
+    const d = v.map((x,i) => x - c[i]);
+    const distance = dot(d,u);
+    const r = d.map((x,i) => x - distance*u[i]);
+    error += dot(r,r) / p.length;
+  }
+  if (Math.abs(total - variance - error) > 1e-8) throw Error("Energy mismatch");
+  (100 * variance / total).toFixed(2) + "%\nRMS distance to axis  " + Math.sqrt(error).toFixed(4)
+)_javascript
+
+text^(3D Gaussian fit
+Centroid  $orientation
+Variance retained  $fit)_text
+)_O
