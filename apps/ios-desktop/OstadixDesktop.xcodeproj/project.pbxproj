@@ -1,0 +1,428 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		589F43E7044F5A1DBC22F7BB = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = App.swift;
+			sourceTree = "<group>";
+		};
+		C7203706034F573AB9C033F1 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Workspace.swift;
+			sourceTree = "<group>";
+		};
+		8CD657DB5AEA56958BED5404 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Phone.swift;
+			sourceTree = "<group>";
+		};
+		AD9D9ED2F5F3503590D236DD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Desktop.swift;
+			sourceTree = "<group>";
+		};
+		E4EDBB894324559EAEEE6682 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.h;
+			path = Bridge.h;
+			sourceTree = "<group>";
+		};
+		7D8C4272ACBC52F48141C6C8 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		CC713BF2240F5C2281B6FE06 = {
+			isa = PBXGroup;
+			children = (
+				589F43E7044F5A1DBC22F7BB,
+				C7203706034F573AB9C033F1,
+				8CD657DB5AEA56958BED5404,
+				AD9D9ED2F5F3503590D236DD,
+				E4EDBB894324559EAEEE6682,
+				7D8C4272ACBC52F48141C6C8,
+			);
+			sourceTree = "<group>";
+			path = Desktop;
+		};
+		78B1F081CBEA574B8FB68E84 = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/UIKit.framework";
+			sourceTree = SDKROOT;
+			name = UIKit.framework;
+		};
+		107A8E16217852FBB355B6ED = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/Foundation.framework";
+			sourceTree = SDKROOT;
+			name = Foundation.framework;
+		};
+		BCD6CE3EB34051D0A54E4FFD = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/GameController.framework";
+			sourceTree = SDKROOT;
+			name = GameController.framework;
+		};
+		A9BB388EA7E0575290F2FD11 = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/Security.framework";
+			sourceTree = SDKROOT;
+			name = Security.framework;
+		};
+		3526340511315FC2A2DAFDD4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/SystemConfiguration.framework";
+			sourceTree = SDKROOT;
+			name = SystemConfiguration.framework;
+		};
+		27D57C01280E5CD986254A1D = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			path = "System/Library/Frameworks/CoreFoundation.framework";
+			sourceTree = SDKROOT;
+			name = CoreFoundation.framework;
+		};
+		0AC1D13897A95F68AEB5909B = {
+			isa = PBXFileReference;
+			lastKnownFileType = archive.ar;
+			path = libostadix_phone.a;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		05624DD7084D524B8BE73AFB = {
+			isa = PBXGroup;
+			children = (
+				78B1F081CBEA574B8FB68E84,
+				107A8E16217852FBB355B6ED,
+				BCD6CE3EB34051D0A54E4FFD,
+				A9BB388EA7E0575290F2FD11,
+				3526340511315FC2A2DAFDD4,
+				27D57C01280E5CD986254A1D,
+				0AC1D13897A95F68AEB5909B,
+			);
+			sourceTree = "<group>";
+			name = Frameworks;
+		};
+		5175451DCD995B6799E6511F = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = OstadixDesktop.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		2F93919312DA59BC98FDA5C0 = {
+			isa = PBXGroup;
+			children = (
+				5175451DCD995B6799E6511F,
+			);
+			sourceTree = "<group>";
+			name = Products;
+		};
+		A7556443AAF25DCBA15F9ACD = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			path = Cargo.toml;
+			sourceTree = "<group>";
+		};
+		0A88551DB819509B97FB8E9B = {
+			isa = PBXFileReference;
+			lastKnownFileType = text;
+			path = Cargo.lock;
+			sourceTree = "<group>";
+		};
+		2812D5C2B3425FFBA71922E0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = src;
+			sourceTree = "<group>";
+		};
+		5FB4D5DE0F0D56AEA265F791 = {
+			isa = PBXGroup;
+			children = (
+				A7556443AAF25DCBA15F9ACD,
+				0A88551DB819509B97FB8E9B,
+				2812D5C2B3425FFBA71922E0,
+			);
+			sourceTree = "<group>";
+			path = Engine;
+		};
+		1D69718098BC5C6CA8F2650B = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.script.sh;
+			path = build_engine.sh;
+			sourceTree = "<group>";
+		};
+		97BF726FCBD257C99B69794B = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.script.python;
+			path = generate_project.py;
+			sourceTree = "<group>";
+		};
+		F93D7FE3DAF65FC3A8F5A916 = {
+			isa = PBXGroup;
+			children = (
+				1D69718098BC5C6CA8F2650B,
+				97BF726FCBD257C99B69794B,
+			);
+			sourceTree = "<group>";
+			path = Scripts;
+		};
+		6F6A1C3B7241571BA77937D0 = {
+			isa = PBXGroup;
+			children = (
+				CC713BF2240F5C2281B6FE06,
+				5FB4D5DE0F0D56AEA265F791,
+				F93D7FE3DAF65FC3A8F5A916,
+				05624DD7084D524B8BE73AFB,
+				2F93919312DA59BC98FDA5C0,
+			);
+			sourceTree = "<group>";
+		};
+		B8ADE837570A5B9BBEE3F4AB = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			name = "Build Rust engine";
+			alwaysOutOfDate = 1;
+			inputPaths = (
+				"$(SRCROOT)/Scripts/build_engine.sh",
+				"$(SRCROOT)/Engine/Cargo.toml",
+				"$(SRCROOT)/Engine/Cargo.lock",
+			);
+			outputPaths = (
+				"$(BUILT_PRODUCTS_DIR)/libostadix_phone.a",
+			);
+			shellPath = "/bin/sh";
+			shellScript = "/bin/sh \"$SRCROOT/Scripts/build_engine.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
+		8975DA96E6725D82AFA29C26 = {
+			isa = PBXBuildFile;
+			fileRef = 589F43E7044F5A1DBC22F7BB;
+		};
+		0341BAED554D5C42ADE52A45 = {
+			isa = PBXBuildFile;
+			fileRef = C7203706034F573AB9C033F1;
+		};
+		47E02EB826D85109A7D91924 = {
+			isa = PBXBuildFile;
+			fileRef = 8CD657DB5AEA56958BED5404;
+		};
+		8E757B77E3B655B6830D7DD2 = {
+			isa = PBXBuildFile;
+			fileRef = AD9D9ED2F5F3503590D236DD;
+		};
+		58D8E16616F25AF5BF80724E = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8975DA96E6725D82AFA29C26,
+				0341BAED554D5C42ADE52A45,
+				47E02EB826D85109A7D91924,
+				8E757B77E3B655B6830D7DD2,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D158038F00E55A4DAA3EBC05 = {
+			isa = PBXBuildFile;
+			fileRef = 78B1F081CBEA574B8FB68E84;
+		};
+		8D010A0F630257E195D29CE0 = {
+			isa = PBXBuildFile;
+			fileRef = 107A8E16217852FBB355B6ED;
+		};
+		8260BE717C3C56C591F80B6E = {
+			isa = PBXBuildFile;
+			fileRef = BCD6CE3EB34051D0A54E4FFD;
+		};
+		C6CE5B80A58A5C1B9AC38F8B = {
+			isa = PBXBuildFile;
+			fileRef = A9BB388EA7E0575290F2FD11;
+		};
+		5267CD233D32575AB742CE1E = {
+			isa = PBXBuildFile;
+			fileRef = 3526340511315FC2A2DAFDD4;
+		};
+		4E72A9376C255429819362A9 = {
+			isa = PBXBuildFile;
+			fileRef = 27D57C01280E5CD986254A1D;
+		};
+		56601C64A38857BD94E9F991 = {
+			isa = PBXBuildFile;
+			fileRef = 0AC1D13897A95F68AEB5909B;
+		};
+		1F26573714B45C5EB090935E = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D158038F00E55A4DAA3EBC05,
+				8D010A0F630257E195D29CE0,
+				8260BE717C3C56C591F80B6E,
+				C6CE5B80A58A5C1B9AC38F8B,
+				5267CD233D32575AB742CE1E,
+				4E72A9376C255429819362A9,
+				56601C64A38857BD94E9F991,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		96F0EADE0D865B7085B33276 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5C6841489B051AB99A1BDE1 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+		};
+		865D8FBC7E7353E8B8EAEC5B = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				VALIDATE_PRODUCT = YES;
+			};
+		};
+		690771427CAE57848E7CF779 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5C6841489B051AB99A1BDE1,
+				865D8FBC7E7353E8B8EAEC5B,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AB8AAA45862C5CF089FD7994 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Desktop/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.leeostadi.ostadix.desktop;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Desktop/Bridge.h";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+		};
+		83942ED8591459AD9DDA45F9 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Desktop/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.leeostadi.ostadix.desktop;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Desktop/Bridge.h";
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+		};
+		AE30B61855395DB69C82DB8D = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB8AAA45862C5CF089FD7994,
+				83942ED8591459AD9DDA45F9,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		25404ED1D38F5F2AACADF645 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AE30B61855395DB69C82DB8D;
+			buildPhases = (
+				B8ADE837570A5B9BBEE3F4AB,
+				58D8E16616F25AF5BF80724E,
+				1F26573714B45C5EB090935E,
+				96F0EADE0D865B7085B33276,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = OstadixDesktop;
+			productName = OstadixDesktop;
+			productReference = 5175451DCD995B6799E6511F;
+			productType = "com.apple.product-type.application";
+		};
+		8CFB60903FFE5F84A9583C94 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					25404ED1D38F5F2AACADF645 = {
+						CreatedOnToolsVersion = 16.0;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 690771427CAE57848E7CF779;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 6F6A1C3B7241571BA77937D0;
+			productRefGroup = 2F93919312DA59BC98FDA5C0;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				25404ED1D38F5F2AACADF645,
+			);
+		};
+	};
+	rootObject = 8CFB60903FFE5F84A9583C94;
+}
