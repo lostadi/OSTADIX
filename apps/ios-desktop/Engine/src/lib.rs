@@ -18,6 +18,7 @@ use ostadix_api::{
 mod guest;
 mod machine;
 mod wasm;
+mod worker;
 #[cfg(test)]
 mod tests;
 type Result<T, E = String> = std::result::Result<T, E>;

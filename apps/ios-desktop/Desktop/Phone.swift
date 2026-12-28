@@ -79,7 +79,7 @@ final class PhoneController: UIViewController, UITextViewDelegate {
         more.widthAnchor.constraint(equalToConstant: 44).isActive = true
         more.setImage(UIImage(systemName: "ellipsis"), for: .normal)
         more.accessibilityLabel = "Workspace actions"; more.showsMenuAsPrimaryAction = true
-        more.menu = UIMenu(children: [
+        more.menu = UIMenu(children: workerItems + [
             UIAction(title: "New file", image: UIImage(systemName: "doc.badge.plus")) { [weak self] _ in self?.newFile() },
             UIAction(title: "Refresh files", image: UIImage(systemName: "arrow.clockwise")) { [weak self] _ in self?.w.refresh() },
             UIAction(title: "Share source", image: UIImage(systemName: "square.and.arrow.up")) { [weak self] _ in self?.share() },
@@ -122,6 +122,8 @@ final class PhoneController: UIViewController, UITextViewDelegate {
                                               name: UIApplication.didBecomeActiveNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(inactive),
                                               name: UIApplication.willResignActiveNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(showConnection),
+                                              name: Notification.Name("OstadixWorkerChanged"), object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(connectMouse),
                                               name: .GCMouseDidConnect, object: nil)
         connectMouse()
@@ -188,19 +190,51 @@ final class PhoneController: UIViewController, UITextViewDelegate {
     }
     @objc private func active() {
         w.refresh()
-        UIApplication.shared.isIdleTimerDisabled = isVisible && w.docked
+        showConnection()
     }
     @objc private func inactive() {
         w.flush()
         UIApplication.shared.isIdleTimerDisabled = false
     }
+    private var workerItems: [UIMenuElement] {
+        #if OSTADIX_UI_TEST
+        return []
+        #else
+        return [UIAction(title: "Mesh worker", image: UIImage(systemName: "network")) { [weak self] _ in
+            guard let self, self.presentedViewController == nil else { return }
+            self.view.endEditing(true)
+            self.present(WorkerPanel(), animated: true)
+        }]
+        #endif
+    }
+    @objc private func showConnection() {
+        #if OSTADIX_UI_TEST
+        let online = false, enabled = false
+        #else
+        let online = MeshWorker.shared.online, enabled = MeshWorker.shared.enabled
+        #endif
+        let suffix = w.docked ? " · MONITOR" : ""
+        if online {
+            link.text = "● MESH" + suffix
+        } else if enabled {
+            link.text = "◌ WAITING" + suffix
+        } else {
+            link.text = w.docked ? "● MONITOR" : "● ON DEVICE"
+        }
+        link.textColor = enabled && !online ? Ink.soft : Ink.mint
+        link.accessibilityLabel = (online ? "Mesh worker online" : (enabled ? "Mesh worker waiting" : "On device"))
+            + (w.docked ? ", monitor connected" : "")
+        let awake = isVisible && (w.docked || online) && UIApplication.shared.applicationState == .active
+        if UIApplication.shared.isIdleTimerDisabled != awake {
+            UIApplication.shared.isIdleTimerDisabled = awake
+        }
+    }
     private func show() {
         if previousDock != w.docked {
             previousDock = w.docked
             showingPad = true
-            UIApplication.shared.isIdleTimerDisabled = isVisible && w.docked && UIApplication.shared.applicationState == .active
         }
-        link.text = w.docked ? "● MONITOR" : "● ON DEVICE"
+        showConnection()
         run.isEnabled = !w.busy && !w.name.isEmpty
         run.alpha = run.isEnabled ? 1 : 0.5
         arm.isHidden = !w.isCore && !w.isO; arm.isEnabled = !w.busy
@@ -340,10 +374,93 @@ final class PhoneController: UIViewController, UITextViewDelegate {
         .oc   Run scalar main() in a bounded interpreter or emit an ARM64 listing.
         .js   The last expression is the result.
 
-        Use Files → On My iPhone → OstadixDesktop for UTF-8 files up to 16 KiB. Refresh after copying. Shell, Python and remote execution are unavailable.
+        Use Files → On My iPhone → OstadixDesktop for UTF-8 files up to 16 KiB. Refresh after copying. Shell and Python are unavailable.
+
+        Use ••• → Mesh worker to manage paired Wasm requests and view their results separately.
         """
         let alert = UIAlertController(title: "Local workspace", message: text, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Done", style: .default))
         present(alert, animated: true)
     }
 }
+
+#if !OSTADIX_UI_TEST
+/// A remote job never replaces the current document, cursor or local output.
+@MainActor
+private final class WorkerPanel: UIViewController {
+    private let worker = MeshWorker.shared
+    private let availability = UISwitch()
+    private let state = Ink.label("", 14, Ink.mint)
+    private let result = Ink.code()
+    private let copyButton = UIButton(type: .system)
+    private var displayed = ""
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = Ink.base
+        view.tintColor = Ink.mint
+        let done = UIButton(type: .system)
+        done.setTitle("Done", for: .normal)
+        done.addTarget(self, action: #selector(close), for: .touchUpInside)
+        let title = Ink.label("Mesh worker", 22, Ink.paper, bold: true)
+        title.accessibilityTraits.insert(.header)
+        let heading = UIStackView(arrangedSubviews: [title, UIView(), done])
+        availability.onTintColor = Ink.mint
+        availability.accessibilityLabel = "Accept paired Wasm jobs"
+        availability.addTarget(self, action: #selector(change), for: .valueChanged)
+        let description = Ink.label("Accept paired Wasm jobs", 16, Ink.paper, bold: true)
+        let controls = UIStackView(arrangedSubviews: [description, UIView(), availability])
+        state.numberOfLines = 0
+        let help = UILabel()
+        help.text = "Keep OSTADIX in the foreground. The display stays awake while online. If you use Tailscale, keep it connected."
+        help.font = .systemFont(ofSize: 14)
+        help.textColor = Ink.soft
+        help.numberOfLines = 0
+        copyButton.setTitle("Copy", for: .normal)
+        copyButton.addTarget(self, action: #selector(copyResult), for: .touchUpInside)
+        let latest = Ink.label("LAST REMOTE RESULT", 13, Ink.soft)
+        let actions = UIStackView(arrangedSubviews: [latest, UIView(), copyButton])
+        for row in [heading, controls, actions] { row.alignment = .center; row.spacing = 8 }
+        result.accessibilityLabel = "Last remote result"
+        let stack = UIStackView(arrangedSubviews: [heading, controls, state, help, actions, result])
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(stack)
+        let safe = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: safe.topAnchor, constant: 14),
+            stack.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -14),
+            stack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 18),
+            stack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -18)
+        ])
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+                                              name: Notification.Name("OstadixWorkerChanged"), object: nil)
+        refresh()
+    }
+    @objc private func close() { dismiss(animated: true) }
+    @objc private func change() {
+        worker.setEnabled(availability.isOn)
+        refresh()
+    }
+    @objc private func copyResult() {
+        guard !displayed.isEmpty else { return }
+        UIPasteboard.general.setItems([["public.utf8-plain-text": displayed]], options: [.localOnly: true])
+        copyButton.setTitle("Copied", for: .normal)
+    }
+    @objc private func refresh() {
+        availability.isOn = worker.enabled
+        state.text = worker.status
+        state.textColor = worker.online ? Ink.mint : Ink.soft
+        let latest = worker.lastResult
+        guard displayed != latest || (result.text ?? "").isEmpty else { return }
+        displayed = latest
+        result.text = latest.isEmpty ? "No remote result yet." : latest
+        result.textColor = latest.isEmpty ? Ink.soft : Ink.paper
+        result.contentOffset = .zero
+        copyButton.isEnabled = !latest.isEmpty
+        copyButton.setTitle("Copy", for: .normal)
+    }
+}
+#endif
