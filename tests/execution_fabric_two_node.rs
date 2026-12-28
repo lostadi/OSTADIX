@@ -23,7 +23,8 @@ use o_lang::execution_fabric_authority::{
 use o_lang::hosted_remote::{
     certificate_leaf_sha256, trusted_inline_fabric_realization_pipeline_sha256_v1,
     write_new_fabric_node_signing_key_v1, write_new_fabric_public_key_v1, ClientTlsIdentity,
-    HostedNodeClient, MeshNodeClient, RemotePureExecutionConfigV1,
+    HostedNodeClient, MeshNodeClient, OperationMeshCostV1, OperationMeshExecutionConfigV1,
+    RemotePureExecutionConfigV1,
 };
 use o_lang::ir::OIrProgram;
 use o_lang::parser::Parser;
@@ -188,6 +189,24 @@ fn provision_node(
     coordinator_pki: Option<&Path>,
     authority_public_key: &Path,
 ) -> FabricNode {
+    provision_node_with_slots(
+        root,
+        node_id,
+        generation,
+        coordinator_pki,
+        authority_public_key,
+        None,
+    )
+}
+
+fn provision_node_with_slots(
+    root: &Path,
+    node_id: &str,
+    generation: u64,
+    coordinator_pki: Option<&Path>,
+    authority_public_key: &Path,
+    slots: Option<u32>,
+) -> FabricNode {
     let node_root = root.join(node_id);
     let pki = node_root.join("pki");
     let state = node_root.join("v2-state");
@@ -262,6 +281,9 @@ fn provision_node(
         .arg("8")
         .stdout(Stdio::null())
         .stderr(Stdio::from(stderr_file));
+    if let Some(slots) = slots {
+        server.arg("--operation-mesh-slots").arg(slots.to_string());
+    }
     let child = server.spawn().unwrap();
     let mut guard = NodeGuard {
         child: Some(child),
@@ -555,4 +577,200 @@ fn two_real_o_nodes_execute_provisional_pure_candidates_without_graph_authority(
     assert!(local_scope.is_empty());
     node_b.assert_hosted_and_mesh_routes();
     node_b.guard.shutdown();
+}
+
+#[test]
+fn automatic_mesh_mixes_local_and_two_authenticated_peers_and_preserves_dependencies() {
+    assert!(
+        support::require_runtimes(&["openssl", "python3"]),
+        "required test runtime missing"
+    );
+    let root = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let authority = FabricSigningKeyV1::generate().unwrap();
+    let key = root.path().join("authority/public.v1");
+    write_new_fabric_public_key_v1(&key, &authority.public_key()).unwrap();
+    let mut node_a = provision_node_with_slots(root.path(), "operation-a", 21, None, &key, Some(1));
+    let node_b = provision_node_with_slots(
+        root.path(),
+        "operation-b",
+        22,
+        Some(&node_a.pki),
+        &key,
+        Some(1),
+    );
+    let pipeline = trusted_inline_fabric_realization_pipeline_sha256_v1("text").unwrap();
+    let cost = || OperationMeshCostV1 {
+        execution_ns: 1,
+        round_trip_and_setup_ns: 1,
+        input_byte_ns: 1,
+        output_byte_ns: 1,
+    };
+    let config = OperationMeshExecutionConfigV1::new(
+        1,
+        1_000_000_000,
+        vec![
+            (
+                remote_config(
+                    &node_a,
+                    &node_a,
+                    node_a.receipt_public_key,
+                    &authority,
+                    &pipeline,
+                    61,
+                    71,
+                ),
+                cost(),
+            ),
+            (
+                remote_config(
+                    &node_b,
+                    &node_b,
+                    node_b.receipt_public_key,
+                    &authority,
+                    &pipeline,
+                    61,
+                    81,
+                ),
+                cost(),
+            ),
+        ],
+    )
+    .unwrap();
+    let source = "let a = text^(alpha)_text\nlet b = text^(beta)_text\nlet c = text^(gamma)_text\nlet n = python^(7)_python\nlet result = text^($a / $b / $c / $n)_text\n";
+    let registered = HashSet::from(["text".to_owned(), "python".to_owned()]);
+    let nodes = Parser::new(source, &registered).parse().unwrap();
+    let program = OIrProgram::lower(&nodes);
+    let mut local_scope = HashMap::new();
+    let mut reference = Evaluator::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("backends"))
+        .with_runtime_executable(PathBuf::from(env!("CARGO_BIN_EXE_O")))
+        .with_registered_backends(registered.clone());
+    let expected = reference
+        .eval_ir_program_graph_with_scope(&program, &mut local_scope)
+        .unwrap();
+    let mut scope = HashMap::new();
+    let mut evaluator = Evaluator::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("backends"))
+        .with_runtime_executable(PathBuf::from(env!("CARGO_BIN_EXE_O")))
+        .with_registered_backends(registered)
+        .with_operation_mesh_execution(config.clone());
+    let actual = evaluator
+        .eval_ir_program_graph_with_scope(&program, &mut scope)
+        .unwrap();
+    assert_eq!(actual, expected);
+    assert_eq!(scope, local_scope);
+    let decisions = config.decisions().unwrap();
+    let nodes = decisions
+        .iter()
+        .filter_map(|d| d.target_node.as_deref())
+        .collect::<HashSet<_>>();
+    assert!(
+        nodes.contains("operation-a"),
+        "missing A placement: {decisions:?}"
+    );
+    assert!(
+        nodes.contains("operation-b"),
+        "missing B placement: {decisions:?}"
+    );
+    assert!(
+        decisions.iter().any(|d| d.target_node.is_none()),
+        "missing local placement: {decisions:?}"
+    );
+    let ledger_a = fs::read(node_a.ledger_path()).unwrap();
+    let local_choice = OperationMeshExecutionConfigV1::new(
+        2,
+        1,
+        vec![(
+            remote_config(
+                &node_a,
+                &node_a,
+                node_a.receipt_public_key,
+                &authority,
+                &pipeline,
+                62,
+                91,
+            ),
+            OperationMeshCostV1 {
+                execution_ns: 1_000_000_000,
+                round_trip_and_setup_ns: 1_000_000,
+                input_byte_ns: 1,
+                output_byte_ns: 1,
+            },
+        )],
+    )
+    .unwrap();
+    let mut local_choice_scope = HashMap::new();
+    let mut evaluator = Evaluator::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("backends"))
+        .with_runtime_executable(PathBuf::from(env!("CARGO_BIN_EXE_O")))
+        .with_registered_backends(HashSet::from(["text".to_owned(), "python".to_owned()]))
+        .with_operation_mesh_execution(local_choice.clone());
+    assert_eq!(
+        evaluator
+            .eval_ir_program_graph_with_scope(&program, &mut local_choice_scope)
+            .unwrap(),
+        expected
+    );
+    assert_eq!(local_choice_scope, local_scope);
+    assert!(local_choice
+        .decisions()
+        .unwrap()
+        .iter()
+        .all(|d| d.target_node.is_none()));
+    assert_eq!(fs::read(node_a.ledger_path()).unwrap(), ledger_a);
+    node_a.assert_hosted_and_mesh_routes();
+    node_b.assert_hosted_and_mesh_routes();
+
+    // A provider already unavailable during authenticated profiling has not
+    // received a submission. Replanning onto the remaining peer is safe.
+    node_a.guard.shutdown();
+    let degraded = OperationMeshExecutionConfigV1::new(
+        1,
+        1_000_000_000,
+        vec![
+            (
+                remote_config(
+                    &node_a,
+                    &node_a,
+                    node_a.receipt_public_key,
+                    &authority,
+                    &pipeline,
+                    63,
+                    101,
+                ),
+                cost(),
+            ),
+            (
+                remote_config(
+                    &node_b,
+                    &node_b,
+                    node_b.receipt_public_key,
+                    &authority,
+                    &pipeline,
+                    63,
+                    111,
+                ),
+                cost(),
+            ),
+        ],
+    )
+    .unwrap();
+    let mut degraded_scope = HashMap::new();
+    let mut evaluator = Evaluator::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("backends"))
+        .with_runtime_executable(PathBuf::from(env!("CARGO_BIN_EXE_O")))
+        .with_registered_backends(HashSet::from(["text".to_owned(), "python".to_owned()]))
+        .with_operation_mesh_execution(degraded.clone());
+    assert_eq!(
+        evaluator
+            .eval_ir_program_graph_with_scope(&program, &mut degraded_scope)
+            .unwrap(),
+        expected
+    );
+    assert_eq!(degraded_scope, local_scope);
+    let decisions = degraded.decisions().unwrap();
+    assert!(decisions
+        .iter()
+        .any(|d| d.target_node.as_deref() == Some("operation-b")));
+    assert!(decisions
+        .iter()
+        .all(|d| d.target_node.as_deref() != Some("operation-a")));
 }

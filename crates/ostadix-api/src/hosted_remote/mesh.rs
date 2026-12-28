@@ -1694,12 +1694,14 @@ impl MeshNodeRuntimeConfig {
 struct ActiveActorV1 {
     spec_sha256: String,
     cancellation: CancellationToken,
+    _shared_slot: Option<super::fabric::ExecutionPermit>,
 }
 
 #[derive(Debug)]
 struct MeshNodeRuntimeInner {
     config: MeshNodeRuntimeConfig,
     state_lock: File,
+    operation_slots: std::sync::OnceLock<super::fabric::ExecutionSlots>,
     storage_used: Mutex<u64>,
     active_count: AtomicU32,
     active_actors: Mutex<BTreeMap<String, ActiveActorV1>>,
@@ -1771,6 +1773,7 @@ impl MeshNodeRuntime {
                 config,
                 state_lock,
                 storage_used: Mutex::new(storage_used),
+                operation_slots: std::sync::OnceLock::new(),
                 active_count: AtomicU32::new(0),
                 active_actors: Mutex::new(BTreeMap::new()),
                 actor_coordinates: Mutex::new(()),
@@ -2788,6 +2791,16 @@ impl MeshNodeRuntime {
         }
     }
 
+    pub(crate) fn attach_operation_slots(
+        &self,
+        slots: super::fabric::ExecutionSlots,
+    ) -> Result<()> {
+        self.inner
+            .operation_slots
+            .set(slots)
+            .map_err(|_| anyhow::anyhow!("mesh execution slots already attached"))
+    }
+
     fn acquire_actor_slot(
         &self,
         key: &str,
@@ -2827,11 +2840,23 @@ impl MeshNodeRuntime {
                 false,
             ));
         }
+        let shared_slot = if let Some(slots) = self.inner.operation_slots.get() {
+            Some(slots.reserve().ok_or_else(|| {
+                mesh_pre_admission_error(
+                    "capacity-exhausted",
+                    "shared execution slots are exhausted",
+                    true,
+                )
+            })?)
+        } else {
+            None
+        };
         active.insert(
             key.to_owned(),
             ActiveActorV1 {
                 spec_sha256: spec_sha256.to_owned(),
                 cancellation,
+                _shared_slot: shared_slot,
             },
         );
         self.inner.active_count.store(
@@ -5006,5 +5031,36 @@ mod tests {
             names: vec!["PATH".to_owned()],
         };
         assert!(allow_requested.fits_within(&allow_ceiling));
+    }
+    #[test]
+    fn project_actor_and_fabric_permits_share_the_final_execution_slot() {
+        let temp = tempfile::tempdir().unwrap();
+        let runtime = MeshNodeRuntime::open(MeshNodeRuntimeConfig::new(
+            "mesh-node",
+            temp.path().join("state"),
+        ))
+        .unwrap();
+        let slots = super::super::fabric::ExecutionSlots::new(1).unwrap();
+        runtime.attach_operation_slots(slots.clone()).unwrap();
+        let effect = temp.path().join("shared-slot-effect");
+        let bundle = fixture_bundle(&effect);
+        let (_, requirements) = stage_bundle(&runtime, &bundle);
+        let spec = MeshActorSpecV1::new(
+            MeshActorIdV1::new("shared-actor", 1),
+            requirements,
+            "mesh-node",
+        );
+        let held = slots.reserve().unwrap();
+        let error = runtime.execute_actor(spec.clone()).unwrap_err();
+        assert_eq!(error.code, "capacity-exhausted");
+        assert!(!effect.exists());
+        drop(held);
+        let actor_ref = spec.actor_ref().unwrap();
+        runtime.execute_actor(spec).unwrap();
+        let result = wait_terminal(&runtime, &actor_ref);
+        assert!(matches!(result.phase, MeshActorPhaseV1::Succeeded { .. }));
+        runtime.shutdown().unwrap();
+        assert_eq!(slots.free(), 1);
+        assert_eq!(std::fs::read(effect).unwrap(), b"x");
     }
 }

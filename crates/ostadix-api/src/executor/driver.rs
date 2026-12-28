@@ -58,7 +58,34 @@ impl PreparedPhysicalAttemptV1 {
 /// realization. The executor owns graph scheduling and the attempt-driver
 /// seam; a concrete adapter owns protocol authorization, preparation, and
 /// candidate validation without introducing an upward dependency.
+pub(crate) enum PhysicalAttemptSelectionV1 {
+    Local,
+    External(PreparedPhysicalAttemptV1),
+    Deferred,
+}
+
 pub(crate) trait PhysicalAttemptAdapterV1: Send + Sync {
+    fn automatic_placement(&self) -> bool {
+        false
+    }
+    fn prepare_local_task(
+        &self,
+        task: Box<dyn PreparedTask>,
+    ) -> Result<Option<Box<dyn PreparedTask>>> {
+        Ok(Some(task))
+    }
+    fn select_attempt(
+        &self,
+        admitted: &AdmittedExecution<'_>,
+        frame: &GraphEvalFrame,
+        flat: &[&OIr],
+        plan: &ExecutionPlan,
+        id: PlanNodeId,
+    ) -> Result<PhysicalAttemptSelectionV1> {
+        Ok(PhysicalAttemptSelectionV1::External(
+            self.prepare_attempt(admitted, frame, flat, plan, id)?,
+        ))
+    }
     fn create_driver(&self) -> Result<Box<dyn AttemptDriver>>;
 
     fn prepare_attempt(
