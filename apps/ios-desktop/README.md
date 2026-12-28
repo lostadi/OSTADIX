@@ -6,7 +6,7 @@ Use the iPhone as the computer. With the app in front, a connected display gets 
 
 Use an Apple silicon Mac with full Xcode, the iPhone SDK, Python 3 and [rustup](https://rustup.rs). The phone target is arm64, iOS 17 or newer. Keep the supplied `apps` and `crates` directories together.
 
-1. Open Xcode once and complete its setup. Add your Apple Account under Xcode → Settings → Accounts if needed.
+1. Open Xcode once and complete its setup. Add your Apple Account under Xcode → Settings → Apple Accounts if needed.
 2. Attach the unlocked iPhone 16 Pro to the Mac using a data cable. Trust the Mac when prompted. If required, enable Developer Mode in Settings → Privacy & Security on the phone and confirm after the restart.
 3. In Terminal, from the extracted folder, run `bash Install.command`. In the full OSTADIX checkout use `bash apps/ios-desktop/Install.command`. This prepares Rust 1.97.1 and its iPhone target. Initial dependency fetching and Apple signing can require internet access.
 4. With one matching signing team and one paired iPhone 16 Pro, the script attempts a signed build, installation and launch. If it opens the project, select the OstadixDesktop target, choose your Team under Signing & Capabilities, select your iPhone and press ⌘R. If Apple reports an unavailable bundle ID, choose a unique one in Xcode and continue using ⌘R.
