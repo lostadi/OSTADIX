@@ -472,6 +472,43 @@ class AuthorCheckPrePushTests(unittest.TestCase):
         for result in self.both_checks(head):
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_release_event_checks_the_actual_tag_like_a_new_push(self) -> None:
+        def event(tag: str, head: str = self.policy) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["python3", "scripts/check_commit_authors.py", "--ref-type", "tag",
+                 "--event-ref", f"refs/tags/{tag}", "--head", head, "--base", head],
+                cwd=self.repo, env=self.env, capture_output=True, text=True,
+            )
+
+        tag = ("-c", "tag.gpgsign=false", "tag")
+        self.git(*tag, "-a", "good", "-m", "Release")
+        self.assertEqual(event("good").returncode, 0)
+        good_oid = self.git("rev-parse", "refs/tags/good")
+        self.assertEqual(event("good", good_oid).returncode, 0)
+        self.assertIn("event commit", event("good", self.base).stderr)
+        self.git(*tag, "lightweight")
+        self.assertIn("must be annotated", event("lightweight").stderr)
+        self.assertNotEqual(event("missing").returncode, 0)
+        self.git(*tag, "-a", "bad", "-m", "Release",
+                 env=dict(self.env, GIT_COMMITTER_NAME="Other Tagger"))
+        bad_oid = self.git("rev-parse", "refs/tags/bad")
+        self.assertIn("tag object", event("good", bad_oid).stderr)
+        self.git(*tag, "-a", "nested", "bad", "-m", "Release")
+        self.git(*tag, "-a", "credit", "-m", "Release\n\nCo-Authored-By: Other")
+        for name, issue in (("bad", "Other Tagger"), ("nested", "Other Tagger"),
+                            ("credit", "co-authored-by trailer")):
+            with self.subTest(name=name):
+                result = event(name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(issue, result.stderr)
+                self.assertEqual(result.stderr, self.push_check(
+                    self.git("rev-parse", f"refs/tags/{name}")
+                ).stderr)
+        self.make_commit("Interior", author="Someone Else")
+        tip = self.make_commit("Valid tip")
+        self.git(*tag, "-a", "history", "-m", "Release")
+        self.assertIn("Someone Else", event("history", tip).stderr)
+
     def test_annotated_tag_message_and_tagger_are_checked(self) -> None:
         env = dict(self.env, GIT_COMMITTER_NAME="Other Tagger")
         self.git("-c", "tag.gpgsign=false", "tag", "-a", "bad", "-m", "Release", env=env)

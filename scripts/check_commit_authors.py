@@ -655,6 +655,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--head", default="HEAD", help="inclusive head commit")
     parser.add_argument(
+        "--event-ref", help="full GitHub ref for validating the actual annotated release tag",
+    )
+    parser.add_argument(
         "--pre-push", action="store_true",
         help="validate the exact outgoing refs supplied by Git on stdin",
     )
@@ -674,6 +677,28 @@ def main(argv: list[str] | None = None) -> int:
             return report_violations(pre_push_violations(sys.stdin.read()))
         except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
             print(f"author check failed in the hook: {error}", file=sys.stderr)
+            return 1
+    if args.ref_type == "tag" and args.event_ref is not None:
+        # the event head can be a commit id. inspect the tag itself through
+        # the same full-history and nested tag checks as a new git push.
+        try:
+            ref = args.event_ref
+            if not ref.startswith("refs/tags/"):
+                raise ValueError("expected a release tag ref")
+            tag = subprocess.run(
+                ["git", "show-ref", "--verify", "--hash", ref], cwd=ROOT,
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            target = commit_tip(tag)
+            if target == tag:
+                raise ValueError("release tag must be annotated")
+            if args.head not in (tag, target):
+                raise ValueError("release tag does not match the event commit or tag object")
+            return report_violations(pre_push_violations(
+                f"{ref} {tag} {ref} {'0' * len(tag)}\n"
+            ))
+        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+            print(f"release tag check failed: {error}", file=sys.stderr)
             return 1
     policy_commit, policy_base = policy_boundary(args.head)
     base = policy_base if args.ref_type == "tag" else args.base

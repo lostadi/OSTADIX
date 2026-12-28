@@ -64,8 +64,11 @@ class NativeInstallTests(unittest.TestCase):
             path.write_bytes(b"MZ" + name.encode())
             path.chmod(0o755)
         installer.install(self.repo, self.build, self.destination)
+        shared = installer.case_insensitive_directory(self.destination)
         for name in installer.RUST_TOOLS:
-            self.assertEqual((self.destination / f"{name}.exe").read_bytes(), (self.build / f"{name}.exe").read_bytes())
+            expected = "o-cli" if name == "O" and shared else name
+            self.assertEqual((self.destination / f"{name}.exe").read_bytes(),
+                             (self.build / f"{expected}.exe").read_bytes())
         self.assertEqual((self.destination / "o.exe").read_bytes(), (self.build / "o-cli.exe").read_bytes())
         self.assertEqual((self.destination / "ostadix-evaluator.exe").read_bytes(), (self.build / "O.exe").read_bytes())
         self.assertFalse((self.destination / "o-cli").exists())
@@ -79,7 +82,10 @@ class NativeInstallTests(unittest.TestCase):
             path.chmod(0o755)
         with patch.object(installer, "case_insensitive_directory", return_value=True):
             installer.install(self.repo, self.build, self.destination)
-        self.assertFalse((self.destination / "O.exe").exists())
+        # a case-insensitive lookup also finds o.exe under the uppercase spelling.
+        entries = {path.name for path in self.destination.iterdir()}
+        self.assertIn("o.exe", entries)
+        self.assertNotIn("O.exe", entries)
         self.assertEqual((self.destination / "o.exe").read_bytes(), (self.build / "o-cli.exe").read_bytes())
         self.assertEqual((self.destination / "ostadix-evaluator.exe").read_bytes(), (self.build / "O.exe").read_bytes())
 

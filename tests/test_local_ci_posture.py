@@ -385,7 +385,7 @@ class LocalCiPostureTests(unittest.TestCase):
         original = (ROOT / "ci/workflow-reviews.toml").read_text()
         variants += [
             original.replace('job = "publish"', 'job = "other"'),
-            original.replace("line = 96", "line = true"),
+            original.replace("line = 99", "line = true"),
             original.replace('finding_id = "baseline.workflows.permissions"',
                              'finding_id = "baseline.workflows.risky-triggers"'),
             original.replace('reason = "Only the release-published', 'unknown = "Only the release-published'),

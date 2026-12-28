@@ -30,6 +30,7 @@ jobs:
           python3 scripts/check_commit_authors.py
           --base "$ATTRIBUTION_BASE"
           --head "$ATTRIBUTION_HEAD"
+          --event-ref "$GITHUB_REF"
           --ref-type "${{ github.ref_type || 'branch' }}"
       - name: Validate authoritative contract projections
         run: |
