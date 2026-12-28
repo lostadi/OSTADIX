@@ -1,7 +1,17 @@
 <h1><img src="assets/website-mark.svg" alt="Lee Ostadi’s spectrum-eye mark" width="50" align="middle" /> OSTADIX</h1>
 <p><em>By Lee Daghlar Ostadi and hopefully many others</em></p>
 <p><strong>One <a href="mcp/ostadix_lang_mcp_server/README.md">MCP endpoint</a> lets your AI agent combine code from <a href="crates/ostadix-api/src/backend_catalog.inc.rs">20+ languages</a> in a single <code>.O</code> file.</strong> Run it locally or on a <a href="mcp/ostadix_lang_mcp_server/README.md#complete-document-execution-on-a-selected-node">machine in your mesh</a> with the right runtimes.</p>
-<p>Python sends <code>9007199254740993</code>. JavaScript reads <code>9007199254740992</code>. Both blocks succeed. On a local run, OSTADIX warns your agent about the rounding and shows both values.</p>
+<pre><code class="language-O">O^(
+  let n = python^(__oval_result__ = 9007199254740993)_python
+  let back = javascript^(console.log($n))_javascript
+  python^(print($n, &quot;came back as&quot;, $back))_python
+)_O
+</code></pre>
+<p>Every block succeeds, and the number still changes on the way through JavaScript. A local run tells you (notice trimmed):</p>
+<pre><code class="language-text">warning: lossy crossing into javascript at P7
+  $n holds 9007199254740993, outside the receiver&#39;s exact integer range [-2^53, 2^53]; a binary64 receiver holds 9007199254740992
+9007199254740993 came back as 9007199254740992
+</code></pre>
 <img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" /><h2>Setup</h2>
 <p>On Linux or macOS with Git and Bash, <code>minimal</code> installs the command-line tools, MCP server and mesh client. Add <code>--dry-run</code> to preview dependency and editor changes.</p>
 <pre><code class="language-sh">git clone https://github.com/lostadi/OSTADIX.git
@@ -10,7 +20,11 @@ cd OSTADIX
 . &quot;$HOME/.config/ostadix/env.sh&quot;
 </code></pre>
 <h3>Try it with an AI agent</h3>
-<p>Start the Model Context Protocol (MCP) server from this checkout with Python 3 and Node.js available. Use the <a href=".mcp.json"><code>ostadix</code> entry in <code>.mcp.json</code></a> for a local client or <a href="deployment/mcp/CLIENTS.md">connect over HTTP</a>.</p>
+<p>With Python 3 and Node.js available, add the Model Context Protocol (MCP) server to your agent from this checkout:</p>
+<pre><code class="language-sh">claude mcp add ostadix -- ostadix-mcp   # Claude Code
+codex mcp add ostadix -- ostadix-mcp    # Codex
+</code></pre>
+<p>Other clients can use the <a href=".mcp.json"><code>ostadix</code> entry in <code>.mcp.json</code></a> or <a href="deployment/mcp/CLIENTS.md">connect over HTTP</a>. Then ask:</p>
 <blockquote>
 <p>Use <code>o_execute</code> with <code>{&quot;path&quot;:&quot;benchmarks/fidelity/integer_precision.O&quot;}</code>. Did the number stay odd? Show me the result and any warnings.</p>
 </blockquote>
@@ -32,11 +46,11 @@ O examples/literate_report.O &quot;$PWD/backends&quot; &gt; report.md
 </tr>
 </thead>
 <tbody><tr>
-<td>Minimal hosted tools</td>
+<td>Command-line tools, MCP server and mesh client</td>
 <td><code>./install minimal</code></td>
 </tr>
 <tr>
-<td>Core commands and MCP server</td>
+<td>Four core commands and the MCP server only</td>
 <td><code>./install runtime --verify</code></td>
 </tr>
 <tr>

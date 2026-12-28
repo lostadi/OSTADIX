@@ -4,7 +4,21 @@
 
 **One [MCP endpoint](mcp/ostadix_lang_mcp_server/README.md) lets your AI agent combine code from [20+ languages](crates/ostadix-api/src/backend_catalog.inc.rs) in a single `.O` file.** Run it locally or on a [machine in your mesh](mcp/ostadix_lang_mcp_server/README.md#complete-document-execution-on-a-selected-node) with the right runtimes.
 
-Python sends `9007199254740993`. JavaScript reads `9007199254740992`. Both blocks succeed. On a local run, OSTADIX warns your agent about the rounding and shows both values.
+```O
+O^(
+  let n = python^(__oval_result__ = 9007199254740993)_python
+  let back = javascript^(console.log($n))_javascript
+  python^(print($n, "came back as", $back))_python
+)_O
+```
+
+Every block succeeds, and the number still changes on the way through JavaScript. A local run tells you (notice trimmed):
+
+```text
+warning: lossy crossing into javascript at P7
+  $n holds 9007199254740993, outside the receiver's exact integer range [-2^53, 2^53]; a binary64 receiver holds 9007199254740992
+9007199254740993 came back as 9007199254740992
+```
 
 <img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" />
 
@@ -21,7 +35,14 @@ cd OSTADIX
 
 ### Try it with an AI agent
 
-Start the Model Context Protocol (MCP) server from this checkout with Python 3 and Node.js available. Use the [`ostadix` entry in `.mcp.json`](.mcp.json) for a local client or [connect over HTTP](deployment/mcp/CLIENTS.md).
+With Python 3 and Node.js available, add the Model Context Protocol (MCP) server to your agent from this checkout:
+
+```sh
+claude mcp add ostadix -- ostadix-mcp   # Claude Code
+codex mcp add ostadix -- ostadix-mcp    # Codex
+```
+
+Other clients can use the [`ostadix` entry in `.mcp.json`](.mcp.json) or [connect over HTTP](deployment/mcp/CLIENTS.md). Then ask:
 
 > Use `o_execute` with `{"path":"benchmarks/fidelity/integer_precision.O"}`. Did the number stay odd? Show me the result and any warnings.
 
@@ -45,8 +66,8 @@ The first two commands check syntax and show the execution plan. The last runs t
 
 | Profile | Command |
 |---|---|
-| Minimal hosted tools | `./install minimal` |
-| Core commands and MCP server | `./install runtime --verify` |
+| Command-line tools, MCP server and mesh client | `./install minimal` |
+| Four core commands and the MCP server only | `./install runtime --verify` |
 | Full host-supported installation | `./install full` |
 | Preview without making changes | `./install full --dry-run` |
 
