@@ -3,6 +3,7 @@
 The real native/MCP qualification runs through runtime_bundle build/install on
 each native release runner. These tests do not label fixture bytes as Ostadix.
 """
+import errno
 import hashlib
 import importlib.util
 import json
@@ -14,7 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -289,6 +290,50 @@ class RuntimeBundleTests(unittest.TestCase):
             bundle.checked_run([sys.executable, "-c", "import sys;sys.stdout.buffer.write(b'x'*(2*1024*1024))"],
                                self.root, os.environ.copy(), timeout=3)
 
+    def test_darwin_group_cleanup_requires_confirmed_disappearance(self):
+        process = Mock(pid=12345)
+        denied = PermissionError(errno.EPERM, "denied")
+        with patch.object(bundle.sys, "platform", "darwin"), patch.object(bundle.time, "sleep"), \
+                patch.object(bundle.os, "killpg", side_effect=[
+                    denied, denied, ProcessLookupError(),
+                ]) as send:
+            bundle.stop_group(process)
+            self.assertEqual(send.call_args_list, [
+                call(process.pid, bundle.signal.SIGTERM), call(process.pid, 0), call(process.pid, 0),
+            ])
+            process.poll.assert_called()
+            process.wait.assert_called_once_with(timeout=3)
+
+    def test_darwin_descendants_finish_during_group_escalation(self):
+        process = Mock(pid=12345)
+        with patch.object(bundle.sys, "platform", "darwin"), \
+                patch.object(bundle.os, "killpg", side_effect=[
+                    None, PermissionError(errno.EPERM, "exiting"), ProcessLookupError(),
+                ]) as send:
+            bundle.stop_group(process)
+            self.assertEqual(send.call_args_list, [
+                call(process.pid, bundle.signal.SIGTERM),
+                call(process.pid, bundle.signal.SIGKILL),
+                call(process.pid, 0),
+            ])
+            self.assertEqual(process.wait.call_args_list, [call(timeout=.3), call(timeout=3)])
+
+    def test_group_cleanup_preserves_real_permission_errors(self):
+        denied = PermissionError(errno.EPERM, "denied")
+        for platform, effects, count in (
+            ("darwin", [denied, None], 2),
+            ("darwin", [denied] * 31, 31),
+            ("linux", [denied], 1),
+            ("darwin", [PermissionError(errno.EACCES, "forbidden")], 1),
+        ):
+            with self.subTest(platform=platform, calls=count), \
+                    patch.object(bundle.sys, "platform", platform), patch.object(bundle.time, "sleep"), \
+                    patch.object(bundle.os, "killpg", side_effect=effects) as send:
+                with self.assertRaises(PermissionError) as result:
+                    bundle.stop_group(Mock(pid=12345))
+                self.assertIs(result.exception, effects[0])
+                self.assertEqual(send.call_count, count)
+
     def test_native_smoke_deadline_cleans_up_pipe_holding_descendants(self):
         pid_path = self.root / "descendant.pid"
         script = ("import subprocess,sys,pathlib;"
@@ -299,11 +344,18 @@ class RuntimeBundleTests(unittest.TestCase):
         self.assertTrue(pid_path.is_file())
         pid = int(pid_path.read_text())
         for _ in range(20):
-            state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-            if not state or state.startswith("Z"):
-                break
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
             time.sleep(.02)
-        self.assertTrue(not state or state.startswith("Z"), "The owned descendant is still running: " + state)
+        # only a lingering process needs a zombie check. an empty process listing
+        # alone cannot establish that a live descendant stopped.
+        status = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+        if status.returncode == 0 and status.stdout.strip().startswith("Z"):
+            return
+        with self.assertRaises(ProcessLookupError, msg="The owned descendant is still running"):
+            os.kill(pid, 0)
 
     def synthetic_mcp(self, extra):
         path = self.root / "synthetic-mcp"

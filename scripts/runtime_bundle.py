@@ -8,6 +8,7 @@ O-core whole-program compiler-closure claim.
 from __future__ import annotations
 
 import argparse
+import errno
 from contextlib import contextmanager
 import hashlib
 import json
@@ -183,21 +184,41 @@ def checked_run(command, root, env, *, timeout=30):
             "stderr": captured["stderr"].decode("utf-8", "replace")}
 
 
+def _signal_group(process, sig):
+    try:
+        os.killpg(process.pid, sig)
+    except ProcessLookupError:
+        return False
+    except PermissionError as error:
+        if sys.platform != "darwin" or error.errno != errno.EPERM:
+            raise
+        # darwin can report eperm while the last group members exit. reap the
+        # leader and require proof of disappearance before accepting cleanup.
+        for _ in range(30):
+            process.poll()
+            try:
+                os.killpg(process.pid, 0)
+            except ProcessLookupError:
+                return False
+            except PermissionError as probe:
+                if probe.errno != errno.EPERM:
+                    raise
+                time.sleep(.01)
+            else:
+                break
+        raise
+    return True
+
+
 def stop_group(process):
     """Terminate the private process group, including pipe-holding descendants."""
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        pass
-    try:
-        process.wait(timeout=.3)
-    except subprocess.TimeoutExpired:
-        pass
-    # A completed leader can still have running descendants in its group.
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    if _signal_group(process, signal.SIGTERM):
+        try:
+            process.wait(timeout=.3)
+        except subprocess.TimeoutExpired:
+            pass
+        # a completed leader can still have running descendants in its group.
+        _signal_group(process, signal.SIGKILL)
     process.wait(timeout=3)
 
 
@@ -275,10 +296,7 @@ def smoke(root, binaries, mcp=None):
                         count += len(block)
                         if count > 1024 * 1024:
                             overflow.set()
-                            try:
-                                os.killpg(process.pid, signal.SIGTERM)
-                            except ProcessLookupError:
-                                pass
+                            _signal_group(process, signal.SIGTERM)
                             return
                         errors.write(block)
             stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
