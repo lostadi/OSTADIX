@@ -12,7 +12,7 @@ O^(
 )_O
 ```
 
-Every block succeeds, and the number still changes on the way through JavaScript. A local run tells you (notice trimmed):
+Every block succeeds, but JavaScript rounds the integer when it reads it as a `Number`. The `O` command warns you by default (warning shortened below).
 
 ```text
 warning: lossy crossing into javascript at P7
@@ -34,20 +34,32 @@ cd OSTADIX
 . "$HOME/.config/ostadix/env.sh"
 ```
 
+### Reproduce the rounding
+
+With Python 3 and Node.js installed, save the opening example as `crossing.O` in the repository root. Use uppercase `O` to see the warning.
+
+```sh
+O crossing.O "$PWD/backends"
+```
+
+If the number is an ID, change the first Python assignment to `__oval_result__ = "9007199254740993"` and run the command again. JavaScript now receives a string. Both `sent` and `got` end in `3`.
+
 ### Try it with an AI agent
 
-With Python 3 and Node.js available, add the Model Context Protocol (MCP) server to your agent from this checkout:
+To register the Model Context Protocol (MCP) server, run the command for your client from this checkout. The example needs Python 3 and Node.js on the server.
 
 ```sh
 claude mcp add ostadix -- ostadix-mcp   # Claude Code
 codex mcp add ostadix -- ostadix-mcp    # Codex
 ```
 
-Other clients can use the [`ostadix` entry in `.mcp.json`](.mcp.json) or [connect over HTTP](deployment/mcp/CLIENTS.md). Then ask:
+Other clients can use the [`ostadix` entry in `.mcp.json`](.mcp.json) or [connect over HTTP](deployment/mcp/CLIENTS.md).
+
+Ask your agent to run the [benchmark version](benchmarks/fidelity/integer_precision.O), which also checks whether the number stays odd.
 
 > Use `o_execute` with `{"path":"benchmarks/fidelity/integer_precision.O"}`. Did the number stay odd? Show me the result and any warnings.
 
-The [example](benchmarks/fidelity/integer_precision.O) starts with an odd integer (`before` is true) and gets an even one back (`after` is false). The warning in `stderr.text` names `$original` and shows how JavaScript rounded it. This [precision check](docs/CURRENT_CONTRACT.md#the-expression-and-its-value) covers integers inserted as literals into JavaScript and SQL. For identifiers, keep the digits as a string in both languages.
+The benchmark calls the input `$original`. Its oddness test flips from true (`before`) to false (`after`). The warning in `stderr.text` shows both integers. This [precision check](docs/CURRENT_CONTRACT.md#the-expression-and-its-value) covers integers inserted as literals into JavaScript and SQL.
 
 To try the same call on your mesh, [pair a machine](docs/ZERO_CONFIG_LAN.md#ordinary-use) that has Python 3 and Node.js. Add its ID to the call as `"node":"YOUR_NODE_ID"` alongside `path`. The peer runs the whole file. Its receipt omits the local warning, so compare `original` and `crossed` in the result.
 

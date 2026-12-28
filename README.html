@@ -7,7 +7,7 @@
   python^(print(&quot;sent&quot;, $n); print(&quot;got &quot;, $back))_python
 )_O
 </code></pre>
-<p>Every block succeeds, and the number still changes on the way through JavaScript. A local run tells you (notice trimmed):</p>
+<p>Every block succeeds, but JavaScript rounds the integer when it reads it as a <code>Number</code>. The <code>O</code> command warns you by default (warning shortened below).</p>
 <pre><code class="language-text">warning: lossy crossing into javascript at P7
   $n holds 9007199254740993, outside the receiver&#39;s exact integer range [-2^53, 2^53]; a binary64 receiver holds 9007199254740992
 sent 9007199254740993
@@ -20,16 +20,22 @@ cd OSTADIX
 ./install minimal
 . &quot;$HOME/.config/ostadix/env.sh&quot;
 </code></pre>
+<h3>Reproduce the rounding</h3>
+<p>With Python 3 and Node.js installed, save the opening example as <code>crossing.O</code> in the repository root. Use uppercase <code>O</code> to see the warning.</p>
+<pre><code class="language-sh">O crossing.O &quot;$PWD/backends&quot;
+</code></pre>
+<p>If the number is an ID, change the first Python assignment to <code>__oval_result__ = &quot;9007199254740993&quot;</code> and run the command again. JavaScript now receives a string. Both <code>sent</code> and <code>got</code> end in <code>3</code>.</p>
 <h3>Try it with an AI agent</h3>
-<p>With Python 3 and Node.js available, add the Model Context Protocol (MCP) server to your agent from this checkout:</p>
+<p>To register the Model Context Protocol (MCP) server, run the command for your client from this checkout. The example needs Python 3 and Node.js on the server.</p>
 <pre><code class="language-sh">claude mcp add ostadix -- ostadix-mcp   # Claude Code
 codex mcp add ostadix -- ostadix-mcp    # Codex
 </code></pre>
-<p>Other clients can use the <a href=".mcp.json"><code>ostadix</code> entry in <code>.mcp.json</code></a> or <a href="deployment/mcp/CLIENTS.md">connect over HTTP</a>. Then ask:</p>
+<p>Other clients can use the <a href=".mcp.json"><code>ostadix</code> entry in <code>.mcp.json</code></a> or <a href="deployment/mcp/CLIENTS.md">connect over HTTP</a>.</p>
+<p>Ask your agent to run the <a href="benchmarks/fidelity/integer_precision.O">benchmark version</a>, which also checks whether the number stays odd.</p>
 <blockquote>
 <p>Use <code>o_execute</code> with <code>{&quot;path&quot;:&quot;benchmarks/fidelity/integer_precision.O&quot;}</code>. Did the number stay odd? Show me the result and any warnings.</p>
 </blockquote>
-<p>The <a href="benchmarks/fidelity/integer_precision.O">example</a> starts with an odd integer (<code>before</code> is true) and gets an even one back (<code>after</code> is false). The warning in <code>stderr.text</code> names <code>$original</code> and shows how JavaScript rounded it. This <a href="docs/CURRENT_CONTRACT.md#the-expression-and-its-value">precision check</a> covers integers inserted as literals into JavaScript and SQL. For identifiers, keep the digits as a string in both languages.</p>
+<p>The benchmark calls the input <code>$original</code>. Its oddness test flips from true (<code>before</code>) to false (<code>after</code>). The warning in <code>stderr.text</code> shows both integers. This <a href="docs/CURRENT_CONTRACT.md#the-expression-and-its-value">precision check</a> covers integers inserted as literals into JavaScript and SQL.</p>
 <p>To try the same call on your mesh, <a href="docs/ZERO_CONFIG_LAN.md#ordinary-use">pair a machine</a> that has Python 3 and Node.js. Add its ID to the call as <code>&quot;node&quot;:&quot;YOUR_NODE_ID&quot;</code> alongside <code>path</code>. The peer runs the whole file. Its receipt omits the local warning, so compare <code>original</code> and <code>crossed</code> in the result.</p>
 <h3>Run a document</h3>
 <p>The <a href="examples/literate_report.O">sample report</a> embeds Python in Markdown. It requires Python 3.</p>
