@@ -1,0 +1,4 @@
+{
+  "Routes.O": "Mesh routing\nNormal      A > C > B > D > F > G  10 ms\nWorst loss  F-G offline (+4 ms)\nRerouted    A > C > B > D > E > G  14 ms\nSingle-link failures checked  13",
+  "Geometry.O": "3D Gaussian fit\nCentroid  4, -2, 7\nMajor axis  0.6667, 0.3333, 0.6667\nVariance retained  76.19%\nRMS distance to axis  6.7082"
+}

@@ -29,10 +29,21 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
            let id = UUID(uuidString: value) {
             let report = FileManager.default.temporaryDirectory
                 .appendingPathComponent("ostadix-" + id.uuidString + ".txt")
+            let show = ProcessInfo.processInfo.environment["OSTADIX_SHOW_DEMO"] == "1"
+            let initial = Workspace.shared.name
             Task.detached(priority: .userInitiated) {
-                let (_, text) = Job.selfTest()
-                // The six inputs are bundled fixtures, independent of user documents.
+                let (passed, text) = Job.selfTest()
+                // Only bundled samples are included in the report.
                 try? text.write(to: report, atomically: true, encoding: .utf8)
+                if show && passed {
+                    await MainActor.run {
+                        let w = Workspace.shared
+                        guard !w.busy, w.name == initial, w.status == "Ready" else { return }
+                        w.open("Routes.O")
+                        guard w.name == "Routes.O", w.source == Job.fixture(w.name) else { return }
+                        w.run(wasm: true)
+                    }
+                }
             }
         }
         #endif

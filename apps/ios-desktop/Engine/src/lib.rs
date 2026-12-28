@@ -17,6 +17,7 @@ use ostadix_api::{
 
 mod guest;
 mod machine;
+mod wasm;
 #[cfg(test)]
 mod tests;
 type Result<T, E = String> = std::result::Result<T, E>;
@@ -34,7 +35,15 @@ fn bridge(bytes: &[u8], mode: c_int) -> Result<String> {
     if bytes.len() > MAX_INPUT {
         return Err("Maximum source size is 16 KiB.".into());
     }
-    if !(0..=3).contains(&mode) {
+    if mode == 5 {
+        return match bytes {
+            b"Routes.O" => Ok(include_str!("../../Wasm/Routes.O").to_owned()),
+            b"Geometry.O" => Ok(include_str!("../../Wasm/Geometry.O").to_owned()),
+            b"expected.json" => Ok(include_str!("../../Wasm/expected.json").to_owned()),
+            _ => Err("Unknown bundled example.".into()),
+        };
+    }
+    if !(0..=4).contains(&mode) {
         return Err("Unknown execution mode.".into());
     }
     let src = std::str::from_utf8(bytes).map_err(|_| "Source must be UTF-8.")?;
@@ -90,6 +99,7 @@ fn run(src: &str, mode: c_int) -> Result<String, String> {
     match mode {
         0 => render(src),
         3 => guest::javascript(src),
+        4 => wasm::execute(src),
         1 | 2 => {
             let (hir, mir) = compile(src)?;
             if mode == 1 {

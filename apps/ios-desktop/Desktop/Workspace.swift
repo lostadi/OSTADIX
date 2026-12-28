@@ -4,6 +4,11 @@ struct Job: Sendable {
     let file: String
     let source: String
     let mode: Int32
+    static let wasmFiles = ["Routes.O","Geometry.O"]
+    static func fixture(_ file: String) -> String? {
+        let (ok, value) = Job(file: file, source: file, mode: 5).evaluate()
+        return ok ? value : nil
+    }
     static func selfTest() -> (Bool, String) {
         let inputs: [(String, String, Int32, String)] = [
             ("O document", Workspace.demo, 0, "Hello, Lee!"),
@@ -22,8 +27,23 @@ struct Job: Sendable {
             if match { passed += 1 }
             lines.append((match ? "PASS   " : "FAIL   ") + title + (match ? "" : "\n" + String(answer.prefix(180))))
         }
-        lines.append("\n\(passed) of \(inputs.count) local checks passed.")
-        return (passed == inputs.count, lines.joined(separator: "\n"))
+        let reference = Data((fixture("expected.json") ?? "").utf8)
+        let expected = (try? JSONDecoder().decode([String:String].self, from: reference)) ?? [:]
+        for file in wasmFiles {
+            let job = Job(file: file, source: fixture(file) ?? "", mode: 4)
+            let start = DispatchTime.now().uptimeNanoseconds
+            let (ok, answer) = job.evaluate()
+            let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+            let actual = answer.components(separatedBy: "\n\nWASM32").first
+            let match = ok && actual != nil && actual == expected[file] &&
+                answer.contains("6 JS stages") && answer.contains("Wasm fuel used:")
+            if match { passed += 1 }
+            lines.append("\n" + (match ? "PASS   " : "FAIL   ") + file +
+                         String(format: "  ·  %.1f ms\n", ms) + String(answer.prefix(1500)))
+        }
+        let count = inputs.count + wasmFiles.count
+        lines.append("\n\(passed) of \(count) local checks passed.")
+        return (passed == count, lines.joined(separator: "\n"))
     }
 
     func evaluate() -> (Bool, String) {
@@ -104,9 +124,11 @@ final class Workspace {
     dot([1, 2, 3], [4, 5, 6])
     """
     var isCore: Bool { name.lowercased().hasSuffix(".oc") }
+    var isO: Bool { name.lowercased().hasSuffix(".o") }
+    var wasmDefault: Bool { Job.wasmFiles.contains(name) }
     var language: String {
         if isCore { return "OCOREC  /  MIR" }
-        return name.lowercased().hasSuffix(".js") ? "JavaScript" : "OSTADIX  /  O"
+        return name.lowercased().hasSuffix(".js") ? "JavaScript" : (wasmDefault ? "OSTADIX  /  WASM32" : "OSTADIX  /  O")
     }
     var fileURL: URL { dir.appendingPathComponent(name) }
     var detail: String { issue ?? (busy ? "Running locally…" : status) }
@@ -126,6 +148,15 @@ final class Workspace {
                     }
                 }
                 prefs.set(true, forKey: "initialFiles")
+            }
+            if !prefs.bool(forKey: "wasmSamplesV1") {
+                for file in Job.wasmFiles {
+                    let url = dir.appendingPathComponent(file)
+                    if !fm.fileExists(atPath: url.path), let program = Job.fixture(file) {
+                        try Data(program.utf8).write(to: url, options: .withoutOverwriting)
+                    }
+                }
+                prefs.set(true, forKey: "wasmSamplesV1")
             }
             try scan()
             let last = prefs.string(forKey: "file") ?? "Hello.O"
@@ -250,18 +281,19 @@ final class Workspace {
         notify()
     }
     func clear() { outputs.removeValue(forKey: name); result = ""; failed = false; status = "Ready"; notify() }
-    func run(assembly: Bool = false, check: Bool = false) {
+    func run(assembly: Bool = false, check: Bool = false, wasm: Bool? = nil) {
         guard !busy, !name.isEmpty else { return }
         flush()
         guard !dirty else { return }
-        let mode: Int32 = isCore ? (assembly ? 1 : 2) : (name.lowercased().hasSuffix(".js") ? 3 : 0)
+        let mode: Int32 = isCore ? (assembly ? 1 : 2) : (isO ? ((wasm ?? wasmDefault) ? 4 : 0) : 3)
         let job = Job(file: name, source: source, mode: mode)
         let start = DispatchTime.now().uptimeNanoseconds
         busy = true; issue = nil; notify()
         Task {
             let (ok, answer) = await Task.detached(priority: .userInitiated) { check ? Job.selfTest() : job.evaluate() }.value
             let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
-            let state = (ok ? (check ? "Local checks" : (mode == 1 ? "ARM64 listing" : "Completed")) : "Failed") + String(format: "  ·  %.1f ms", ms)
+            let label = mode == 4 ? "WASM32" : (mode == 1 ? "ARM64 listing" : "Completed")
+            let state = (ok ? (check ? "Local checks" : label) : "Failed") + String(format: "  ·  %.1f ms", ms)
             busy = false
             if outputs.count >= 12 { outputs.removeAll() }
             if name == job.file && source == job.source {
@@ -290,7 +322,7 @@ final class Workspace {
         switch head {
         case "help": reply("""
             ls · open FILE · new FILE · next · save
-            run · asm · check · clear · edit · layout
+            run · wasm · native · asm · check · clear · edit · layout
             export FILE.txt        Save output in Files
             o text^(Hello)_text    Evaluate O
             js 6 * 7               Evaluate JavaScript
@@ -306,6 +338,8 @@ final class Workspace {
         case "export": exportOutput(arg)
         case "save": flush(); if issue == nil { reply("Saved " + name) }
         case "run": run()
+        case "wasm","native":
+            if isO { run(wasm: head == "wasm") } else { reply("Open an .O file first.", error: true) }
         case "asm":
             if isCore { run(assembly: true) } else { reply("Open an .oc file first.", error: true) }
         case "check": run(check: true)

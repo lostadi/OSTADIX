@@ -115,21 +115,21 @@ else
     xcrun devicectl device install app --device "$cid" "$product"
 fi
 check=$(uuidgen)
-launch=(--device "$cid" --environment-variables "{\"OSTADIX_CHECK_ID\":\"$check\"}")
+launch=(--device "$cid" --environment-variables "{\"OSTADIX_CHECK_ID\":\"$check\",\"OSTADIX_SHOW_DEMO\":\"${OSTADIX_SHOW_DEMO:-0}\"}")
 if [[ "${1:-}" == --relaunch ]]; then launch+=(--terminate-existing); fi
 if ! xcrun devicectl device process launch "${launch[@]}" "$bundle"; then
     echo "Launch failed. Unlock the phone. For an untrusted developer, check your own Apple Account"
     echo "in Settings → General → VPN & Device Management. Retry with bash Install.command --verify."
     exit 8
 fi
-for delay in 1 2 3 4; do
+for delay in 1 2 3 4 5 6; do
     sleep "$delay"
     if xcrun devicectl device copy from --device "$cid" --domain-type appDataContainer \
         --domain-identifier "$bundle" --source "tmp/ostadix-$check.txt" \
         --destination "$temp/check.txt" --timeout 6 >"$temp/check.log" 2>&1 && [[ -s "$temp/check.txt" ]]; then
         cat "$temp/check.txt"
         echo
-        grep -Fxq '6 of 6 local checks passed.' "$temp/check.txt" || exit 6
+        grep -Fxq '8 of 8 local checks passed.' "$temp/check.txt" || exit 6
         echo 'Device checks passed. Connect a USB-C display and a keyboard.'
         exit 0
     fi

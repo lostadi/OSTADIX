@@ -8,7 +8,7 @@ import Foundation
         let prefs = UserDefaults(suiteName: id)!
         defer { try? fm.removeItem(at: root); prefs.removePersistentDomain(forName: id) }
         let w = Workspace(root: root, defaults: prefs)
-        precondition(w.files.count == 4 && w.name == "Hello.O")
+        precondition(w.files.count == 6 && w.name == "Hello.O")
         var redraws = 0
         w.monitorChange = { redraws += 1 }
         let cases = [("Hello.O","Hello, Lee!"), ("Numbers.O","Sum of integers from 1 to 10 = 55"),
@@ -21,7 +21,22 @@ import Foundation
         }
         w.run(check: true); try await idle(w)
         print(w.result)
-        precondition(!w.failed && w.result.hasSuffix("6 of 6 local checks passed."))
+        precondition(!w.failed && w.result.hasSuffix("8 of 8 local checks passed."))
+        w.open("Geometry.O")
+        let cloud = w.source
+        let edited = cloud.replacingOccurrences(of: "[-4,-12,2]", with: "[-4,-12,10]")
+        precondition(edited != cloud)
+        w.update(edited, selection: NSRange(location: 0, length: 0))
+        w.run()
+        try await idle(w)
+        let saved = try String(contentsOf: w.fileURL, encoding: .utf8)
+        precondition(saved == edited && !w.failed && w.result.contains("Centroid  4, -2, 8"))
+        precondition(w.status.hasPrefix("WASM32") && w.result.contains("6 JS stages"))
+        w.create("Copy.O", contents: cloud)
+        w.command("wasm")
+        try await idle(w)
+        precondition(!w.failed && w.result.contains("Centroid  4, -2, 7"))
+        print("Edited Geometry.O and explicit WASM on a renamed copy passed")
         w.open("Sum.oc"); w.run(assembly: true); try await idle(w)
         precondition(w.result.contains("ret") && w.result.contains("main"))
         print("OCOREC assembly OK")
@@ -68,7 +83,7 @@ import Foundation
         print("Session checks passed")
     }
     @MainActor static func idle(_ w: Workspace) async throws {
-        for _ in 0..<1600 {
+        for _ in 0..<6000 {
             if !w.busy { return }
             try await Task.sleep(nanoseconds: 5_000_000)
         }

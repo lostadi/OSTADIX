@@ -203,7 +203,8 @@ final class PhoneController: UIViewController, UITextViewDelegate {
         link.text = w.docked ? "● MONITOR" : "● ON DEVICE"
         run.isEnabled = !w.busy && !w.name.isEmpty
         run.alpha = run.isEnabled ? 1 : 0.5
-        arm.isHidden = !w.isCore; arm.isEnabled = !w.busy
+        arm.isHidden = !w.isCore && !w.isO; arm.isEnabled = !w.busy
+        arm.setTitle(w.isCore ? "ARM64" : "WASM", for: .normal)
         status.text = w.detail
         status.textColor = w.issue != nil || w.failed ? Ink.rose : Ink.soft
         code.isEditable = !w.name.isEmpty
@@ -263,7 +264,10 @@ final class PhoneController: UIViewController, UITextViewDelegate {
     @objc private func done() { view.endEditing(true) }
     @objc private func indent() { code.insertText("    ") }
     @objc private func execute() { w.run() }
-    @objc private func assembly() { if w.isCore { w.run(assembly: true) } }
+    @objc private func assembly() {
+        if w.isCore { w.run(assembly: true) }
+        else if w.isO { w.run(wasm: true) }
+    }
     @objc private func save() { w.flush() }
     @objc private func nextFile() { w.next() }
     @objc private func clearOutput() { w.clear() }
@@ -272,7 +276,7 @@ final class PhoneController: UIViewController, UITextViewDelegate {
     override var canBecomeFirstResponder: Bool { true }
     override var keyCommands: [UIKeyCommand]? {
         let keys: [(String, String, Selector)] = [
-            ("r","Run",#selector(execute)), ("b","ARM64 listing",#selector(assembly)),
+            ("r","Run",#selector(execute)), ("b",w.isCore ? "ARM64 listing" : "Run in Wasm",#selector(assembly)),
             ("s","Save",#selector(save)), ("n","New file",#selector(newFile)),
             ("]","Next file",#selector(nextFile)), ("k","Clear output",#selector(clearOutput)),
             ("e","Focus editor",#selector(edit)), ("l","Console",#selector(prompt)),
@@ -328,11 +332,11 @@ final class PhoneController: UIViewController, UITextViewDelegate {
         let text = """
         The phone owns your files and runs your code. With a display attached, use the pad to move, tap to click and two fingers to scroll. Edit on your phone or use a keyboard.
 
-        ⌘L Console   ⌘E Edit   ⌘R Run   ⌘B ARM64
+        ⌘L Console   ⌘E Edit   ⌘R Run   ⌘B WASM / ARM64
         ⌘N New   ⌘] Next   ⌘K Clear
         ⌘S Save   ⌘J Layout   •   Autosave is on
 
-        .O   Text, HTML, Markdown and LaTeX source, with raw JavaScript blocks. Try Numbers.O.
+        .O   Tap WASM for local O and JavaScript with data splices. Try Routes.O and Geometry.O. Both use Wasm by default.
         .oc   Run scalar main() in a bounded interpreter or emit an ARM64 listing.
         .js   The last expression is the result.
 

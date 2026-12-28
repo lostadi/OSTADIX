@@ -29,6 +29,11 @@ int main(void) {
     expect("module x; fn main()->u64 { while true {} return 7; }", 2, "ERR\n", 1);
     expect("for(;;){}", 3, "ERR\n", 1);
     expect("6 * 7", 3, "OK\n42", 0);
+    expect("let a = javascript^([1,2,3])_javascript\n"
+           "javascript^($a.map(x => x*x))_javascript", 4, "OK\n[1,4,9]\n\nWASM32", 1);
+    expect("text^(bash^(true)_bash)_text", 4, "ERR\n", 1);
+    expect("javascript^($missing)_javascript", 4, "ERR\n", 1);
+    expect("text^(after errors)_text", 4, "OK\nafter errors\n\nWASM32", 1);
     puts("C bridge checks passed");
     return 0;
 }
