@@ -2,6 +2,12 @@
 
 Use the iPhone as the computer. With the app in front, a connected display gets a workspace with a file list, source editor, output pane and pointer. The iPhone keeps the editable document, keyboard focus and trackpad. Disconnecting the display leaves the same document and selection on the phone. This is one iOS app. Its windows cannot host other iOS or macOS apps.
 
+## Run as an independent worker
+
+In **••• → Mesh worker**, turn on **Accept paired Wasm jobs** and keep the app in the foreground. The paired OSTADIX MCP controller can send a complete document directly with `o_execute` and `node="iphone16pro"`. The phone displays its last remote result separately and keeps its screen awake while online. Turn the switch off for local-only use.
+
+See the worker setup and tests in `WorkerExamples/README.md` for networking, pairing and the seven-layer scheduling example. In the extracted kit this guide is under `apps/ios-desktop/WorkerExamples`. The controller uses a private network and never moves this worker's computation to another machine.
+
 ## Run two editable Wasm programs
 
 Tap the filename at the top and select `Routes.O` or `Geometry.O`. Tap **WASM** or press ⌘B. Use **Done** to dismiss the keyboard or **Output** when using the phone as a trackpad. Both examples also default to Wasm on **Run**. On other .O files, **Run** uses the native engine. To choose explicitly, enter `wasm` or `native` in the console.
@@ -64,7 +70,7 @@ Use `help` for commands. Files are UTF-8, at most 16 KiB each, without NULs. Cop
 - **.oc** runs a zero-argument `main()` through OCOREC and a local interpreter for its middle-level intermediate representation (MIR). It supports scalar integers, booleans, loops and local calls, up to 250,000 steps and 32 call levels. The ARM64 action emits assembly as text. The app never launches generated machine code.
 - **.js** uses a fresh QuickJS interpreter. End with a string or JSON-compatible value. The JavaScript budget is 8 MiB of heap and a cooperative 100 ms per script. O documents allow up to eight scripts with a shared 500 ms budget. There is no async event loop, browser API, module loader or host command bridge.
 
-The Swift interface links the Rust engine into the app. There is no MCP connection at runtime, shell, Python runtime or remote worker fallback. These limits are intended for small personal programs. Run trusted source only. Resource limits and interpreter checks do not provide process isolation.
+The Swift interface links the Rust engine into the app. Local editing and execution work offline. The optional worker accepts incoming authenticated Hosted V1 requests. It offers no shell, Python runtime or remote worker fallback. These limits are intended for small personal programs. Run trusted source only. Resource limits and interpreter checks do not provide process isolation.
 
 ## Development checks
 

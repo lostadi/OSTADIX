@@ -1,0 +1,79 @@
+O^(
+# Synthetic seven-layer inference pipeline. Each layer runs on CPU or GPU.
+# Start and finish on CPU. Switching devices costs 35 modeled microseconds.
+let seed = javascript^(123456789)_javascript
+
+# Rows hold CPU time, GPU time, and GPU energy units for one layer.
+let model = javascript^(
+  let state = $seed;
+  if (!Number.isInteger(state) || state < 0 || state > 4294967295)
+    throw Error("Use an unsigned 32-bit seed");
+  function draw(n) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return (state >>> 8) % n;
+  }
+  const rows = [];
+  for (let i = 0; i < 7; i++)
+    rows.push([70 + draw(131), 35 + draw(91), 1 + draw(4)]);
+  [rows, 6 + draw(5)]
+)_javascript
+
+# Dynamic programming. State index is twice the energy used plus device.
+# Pack the assignment into the low seven bits of each integer cost so
+# equal latencies choose the lowest assignment mask, deterministically.
+let optimum = javascript^(
+  const [rows, budget] = $model;
+  const n = 2 * (budget + 1);
+  let front = Array(n).fill(Infinity);
+  front[0] = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const [cpu, gpu, power] = rows[i];
+    const next = Array(n).fill(Infinity);
+    for (let k = 0; k < n; k++) {
+      const cost = front[k];
+      if (cost === Infinity) continue;
+      const prev = k & 1, a = k - prev, b = a + 2 * power + 1;
+      const onCPU = cost + (cpu + 35 * prev) * 128;
+      const onGPU = cost + (gpu + 35 * (1 - prev)) * 128 + (1 << i);
+      if (onCPU < next[a]) next[a] = onCPU;
+      if (b < n && onGPU < next[b]) next[b] = onGPU;
+    }
+    front = next;
+  }
+  let best = Infinity;
+  for (let k = 0; k < n; k++)
+    best = Math.min(best, front[k] + 35 * (k & 1) * 128);
+  [best >> 7, best & 127]
+)_javascript
+
+# Replay the winning schedule independently, including the return to CPU.
+let replay = javascript^(
+  const [rows, cap] = $model, [delay, bits] = $optimum;
+  let time = 0, baseline = 0, used = 0, transfers = 0, last = 0;
+  const path = [];
+  for (let i = 0; i < rows.length; i++) {
+    const d = (bits >> i) & 1;
+    path.push(d ? "GPU" : "CPU");
+    time += rows[i][d];
+    baseline += rows[i][0];
+    if (d) used += rows[i][2];
+    if (last !== d) transfers++;
+    last = d;
+  }
+  transfers += last;
+  time += transfers * 35;
+  if (time !== delay || used > cap || time > baseline)
+    throw Error("Invalid placement");
+  [path, used, cap, transfers, time, baseline]
+)_javascript
+
+let summary = javascript^(
+  const [path, used, cap, transfers, time, baseline] = $replay;
+  path.join(" ") + "\nGPU energy  " + used + "/" + cap +
+    " units\nTransfers  " + transfers + "\nModeled latency  " + time +
+    " us\nCPU only  " + baseline + " us\nSaved  " + (baseline - time) + " us"
+)_javascript
+
+text^(Inference placement  seed $seed
+$summary)_text
+)_O

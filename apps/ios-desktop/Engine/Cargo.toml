@@ -13,6 +13,7 @@ name = "ostadix_phone"
 crate-type = ["staticlib"]
 
 [dependencies]
+anyhow = "1"
 ostadix-api = { path = "../../../crates/ostadix-api" }
 wasmi = { version = "=0.46.0", default-features = false, features = ["std"] }
 getrandom = "0.4.3"
