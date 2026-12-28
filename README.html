@@ -1,12 +1,21 @@
 <h1><img src="assets/website-mark.svg" alt="Lee Ostadi’s spectrum-eye mark" width="50" align="middle" /> OSTADIX</h1>
 <p><em>By Lee Daghlar Ostadi and hopefully many others</em></p>
+<p><strong>One <a href="mcp/ostadix_lang_mcp_server/README.md">MCP endpoint</a> lets your AI agent combine code from <a href="crates/ostadix-api/src/backend_catalog.inc.rs">20+ languages</a> in a single <code>.O</code> file.</strong> Run it locally or on a <a href="mcp/ostadix_lang_mcp_server/README.md#complete-document-execution-on-a-selected-node">machine in your mesh</a> with the right runtimes.</p>
+<p>Python sends <code>9007199254740993</code>. JavaScript reads <code>9007199254740992</code>. Both blocks succeed. On a local run, OSTADIX warns your agent about the rounding and shows both values.</p>
 <img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" /><h2>Setup</h2>
-<p>On Linux or macOS with Git and Bash, <code>minimal</code> installs the hosted tools for the example below. Add <code>--dry-run</code> to preview dependency and editor changes.</p>
+<p>On Linux or macOS with Git and Bash, <code>minimal</code> installs the command-line tools, MCP server and mesh client. Add <code>--dry-run</code> to preview dependency and editor changes.</p>
 <pre><code class="language-sh">git clone https://github.com/lostadi/OSTADIX.git
 cd OSTADIX
 ./install minimal
 . &quot;$HOME/.config/ostadix/env.sh&quot;
 </code></pre>
+<h3>Try it with an AI agent</h3>
+<p>Start the Model Context Protocol (MCP) server from this checkout with Python 3 and Node.js available. Use the <a href=".mcp.json"><code>ostadix</code> entry in <code>.mcp.json</code></a> for a local client or <a href="deployment/mcp/CLIENTS.md">connect over HTTP</a>.</p>
+<blockquote>
+<p>Use <code>o_execute</code> with <code>{&quot;path&quot;:&quot;benchmarks/fidelity/integer_precision.O&quot;}</code>. Did the number stay odd? Show me the result and any warnings.</p>
+</blockquote>
+<p>The <a href="benchmarks/fidelity/integer_precision.O">example</a> starts with an odd integer (<code>before</code> is true) and gets an even one back (<code>after</code> is false). The warning in <code>stderr.text</code> names <code>$original</code> and shows how JavaScript rounded it. This <a href="docs/CURRENT_CONTRACT.md#the-expression-and-its-value">precision check</a> covers integers inserted as literals into JavaScript and SQL. For identifiers, keep the digits as a string in both languages.</p>
+<p>To try the same call on your mesh, <a href="docs/ZERO_CONFIG_LAN.md#ordinary-use">pair a machine</a> that has Python 3 and Node.js. Add its ID to the call as <code>&quot;node&quot;:&quot;YOUR_NODE_ID&quot;</code> alongside <code>path</code>. The peer runs the whole file. Its receipt omits the local warning, so compare <code>original</code> and <code>crossed</code> in the result.</p>
 <h3>Run a document</h3>
 <p>The <a href="examples/literate_report.O">sample report</a> embeds Python in Markdown. It requires Python 3.</p>
 <pre><code class="language-sh">o check examples/literate_report.O
@@ -41,7 +50,7 @@ O examples/literate_report.O &quot;$PWD/backends&quot; &gt; report.md
 </tbody></table>
 <p>Use <code>--prefix DIR</code> for commands in <code>DIR/bin</code>, <code>--no-editor-support</code> to skip editor changes or <code>--persist-env</code> to activate the environment from your shell configuration. <code>make install PROFILE=minimal</code> selects the same profile. <code>./setup.sh</code> accepts the same options, including <code>./setup.sh -y --minimal</code> for unattended setup. See <code>./install --help</code>, the <a href="DEVELOPMENT.md#install-location-and-the-make-wrapper">developer guide</a> and the <a href="docs/REFERENCE.md#quickstart">full setup reference</a>.</p>
 <h2>What OSTADIX does</h2>
-<p>OSTADIX explores how to assemble one computation from different languages, operating systems and machines.</p>
+<p>In the <a href="examples/ai_inventory_one_call.O">inventory example</a>, Python reads a CSV, Rust picks eligible IDs and Bash lists the allowed items. One <code>o_execute</code> call runs all three languages and returns an itemized total of <strong>50</strong> for seven bolts and two gears.</p>
 <img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers wire C, Python and Rust together in space. Their visors show a dependency tree, a question mark, a waveform, the value 42 and a check mark." /><p>Each little-o represents a worker. Follow a cable from one block to the next and you’re following a dependency. The next worker needs a result, a way to read it and permission to use the resources it touches.</p>
 <h3>What crosses a language boundary?</h3>
 <pre><code class="language-O">html^(&lt;p&gt;Sum: python^(__oval_result__ = sum(range(10)))_python&lt;/p&gt;)_html

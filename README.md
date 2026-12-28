@@ -2,11 +2,15 @@
 
 *By Lee Daghlar Ostadi and hopefully many others*
 
+**One [MCP endpoint](mcp/ostadix_lang_mcp_server/README.md) lets your AI agent combine code from [20+ languages](crates/ostadix-api/src/backend_catalog.inc.rs) in a single `.O` file.** Run it locally or on a [machine in your mesh](mcp/ostadix_lang_mcp_server/README.md#complete-document-execution-on-a-selected-node) with the right runtimes.
+
+Python sends `9007199254740993`. JavaScript reads `9007199254740992`. Both blocks succeed. On a local run, OSTADIX warns your agent about the rounding and shows both values.
+
 <img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" />
 
 ## Setup
 
-On Linux or macOS with Git and Bash, `minimal` installs the hosted tools for the example below. Add `--dry-run` to preview dependency and editor changes.
+On Linux or macOS with Git and Bash, `minimal` installs the command-line tools, MCP server and mesh client. Add `--dry-run` to preview dependency and editor changes.
 
 ```sh
 git clone https://github.com/lostadi/OSTADIX.git
@@ -14,6 +18,16 @@ cd OSTADIX
 ./install minimal
 . "$HOME/.config/ostadix/env.sh"
 ```
+
+### Try it with an AI agent
+
+Start the Model Context Protocol (MCP) server from this checkout with Python 3 and Node.js available. Use the [`ostadix` entry in `.mcp.json`](.mcp.json) for a local client or [connect over HTTP](deployment/mcp/CLIENTS.md).
+
+> Use `o_execute` with `{"path":"benchmarks/fidelity/integer_precision.O"}`. Did the number stay odd? Show me the result and any warnings.
+
+The [example](benchmarks/fidelity/integer_precision.O) starts with an odd integer (`before` is true) and gets an even one back (`after` is false). The warning in `stderr.text` names `$original` and shows how JavaScript rounded it. This [precision check](docs/CURRENT_CONTRACT.md#the-expression-and-its-value) covers integers inserted as literals into JavaScript and SQL. For identifiers, keep the digits as a string in both languages.
+
+To try the same call on your mesh, [pair a machine](docs/ZERO_CONFIG_LAN.md#ordinary-use) that has Python 3 and Node.js. Add its ID to the call as `"node":"YOUR_NODE_ID"` alongside `path`. The peer runs the whole file. Its receipt omits the local warning, so compare `original` and `crossed` in the result.
 
 ### Run a document
 
@@ -40,7 +54,7 @@ Use `--prefix DIR` for commands in `DIR/bin`, `--no-editor-support` to skip edit
 
 ## What OSTADIX does
 
-OSTADIX explores how to assemble one computation from different languages, operating systems and machines.
+In the [inventory example](examples/ai_inventory_one_call.O), Python reads a CSV, Rust picks eligible IDs and Bash lists the allowed items. One `o_execute` call runs all three languages and returns an itemized total of **50** for seven bolts and two gears.
 
 <img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers wire C, Python and Rust together in space. Their visors show a dependency tree, a question mark, a waveform, the value 42 and a check mark." />
 
