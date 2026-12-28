@@ -4,13 +4,14 @@
 <pre><code class="language-O">O^(
   let n = python^(__oval_result__ = 9007199254740993)_python
   let back = javascript^(console.log($n))_javascript
-  python^(print($n, &quot;came back as&quot;, $back))_python
+  python^(print(&quot;sent&quot;, $n); print(&quot;got &quot;, $back))_python
 )_O
 </code></pre>
 <p>Every block succeeds, and the number still changes on the way through JavaScript. A local run tells you (notice trimmed):</p>
 <pre><code class="language-text">warning: lossy crossing into javascript at P7
   $n holds 9007199254740993, outside the receiver&#39;s exact integer range [-2^53, 2^53]; a binary64 receiver holds 9007199254740992
-9007199254740993 came back as 9007199254740992
+sent 9007199254740993
+got  9007199254740992
 </code></pre>
 <img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" /><h2>Setup</h2>
 <p>On Linux or macOS with Git and Bash, <code>minimal</code> installs the command-line tools, MCP server and mesh client. Add <code>--dry-run</code> to preview dependency and editor changes.</p>

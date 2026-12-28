@@ -8,7 +8,7 @@
 O^(
   let n = python^(__oval_result__ = 9007199254740993)_python
   let back = javascript^(console.log($n))_javascript
-  python^(print($n, "came back as", $back))_python
+  python^(print("sent", $n); print("got ", $back))_python
 )_O
 ```
 
@@ -17,7 +17,8 @@ Every block succeeds, and the number still changes on the way through JavaScript
 ```text
 warning: lossy crossing into javascript at P7
   $n holds 9007199254740993, outside the receiver's exact integer range [-2^53, 2^53]; a binary64 receiver holds 9007199254740992
-9007199254740993 came back as 9007199254740992
+sent 9007199254740993
+got  9007199254740992
 ```
 
 <img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" />
