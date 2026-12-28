@@ -9,6 +9,7 @@ final class PhoneController: UIViewController, UITextViewDelegate {
     private let status = Ink.label("", 12, Ink.soft)
     private let code = Ink.code(true), output = Ink.code()
     private let surface = UIView()
+    private var keyboardEdge: NSLayoutConstraint!
     private let commandLine = UITextField()
     private let pad = UIView()
     private let hint = Ink.label("Move · tap to click · scroll with two fingers", 12, Ink.soft)
@@ -30,11 +31,17 @@ final class PhoneController: UIViewController, UITextViewDelegate {
         surface.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(surface)
         let safe = view.safeAreaLayoutGuide
+        // A newly attached keyboard guide may first report a zero frame.
+        // Keep the whole safe area available until it supplies a real edge.
+        let fallback = surface.bottomAnchor.constraint(equalTo: safe.bottomAnchor)
+        fallback.priority = .defaultHigh
+        keyboardEdge = surface.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        keyboardEdge.priority = UILayoutPriority(749)
         NSLayoutConstraint.activate([
             surface.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 12),
             surface.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -12),
             surface.topAnchor.constraint(equalTo: safe.topAnchor),
-            surface.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+            fallback, keyboardEdge
         ])
         for item in [titleBar, link, strip, code, status, output, pad, toggle, commandLine] as [UIView] {
             surface.addSubview(item)
@@ -144,6 +151,12 @@ final class PhoneController: UIViewController, UITextViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        let keyboard = view.keyboardLayoutGuide.layoutFrame
+        let priority = UILayoutPriority(keyboard.minY > view.safeAreaInsets.top && keyboard.width > 0 ? 751 : 749)
+        if keyboardEdge.priority != priority {
+            keyboardEdge.priority = priority
+            view.setNeedsLayout()
+        }
         let size = surface.bounds.size
         let compact = size.height < 300
         titleBar.isHidden = compact; link.isHidden = compact

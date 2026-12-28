@@ -90,7 +90,9 @@ final class DesktopController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let bounds = view.safeAreaLayoutGuide.layoutFrame
+        // A new external window can have bounds before its layout guide
+        // supplies a nonempty frame. Insets also track later overscan changes.
+        let bounds = view.bounds.inset(by: view.safeAreaInsets)
         guard bounds.width > 450, bounds.height > 280 else { return }
         let scale = min(1.65, max(0.56, min(bounds.width / 1100, bounds.height / 640)))
         let width = bounds.width / scale, height = bounds.height / scale
