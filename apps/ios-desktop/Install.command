@@ -31,21 +31,33 @@ command -v rustup >/dev/null || { echo 'Install Rust with rustup first (https://
 rustup run 1.97.1 rustc -V || rustup toolchain install 1.97.1 --profile minimal
 rustup target add --toolchain 1.97.1 aarch64-apple-ios
 derived="$HOME/Library/Developer/Xcode/DerivedData/OstadixDesktop-local"
-args=(-project "$project" -scheme OstadixDesktop -configuration Debug)
+args=(-project "$project" -configuration Debug)
+deviceSDK=(-target OstadixDesktop -sdk iphoneos SYMROOT="$derived/Build/Products" OBJROOT="$derived/Build/Intermediates.noindex")
+product="$derived/Build/Products/Debug-iphoneos/OstadixDesktop.app"
 if [[ "${1:-}" == --check ]]; then
-    xcodebuild "${args[@]}" -destination 'generic/platform=iOS' -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO build
+    # Xcode can reject generic scheme destinations when no simulator runtime
+    # is installed. A device build needs only the installed iPhoneOS SDK.
+    xcodebuild "${args[@]}" "${deviceSDK[@]}" CODE_SIGNING_ALLOWED=NO build
+    xcrun vtool -show-build "$product/OstadixDesktop" | grep -E 'platform IOS$'
+    xcrun nm -gj "$product/OstadixDesktop" | grep -x _ostadix_run
+    /usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest:UISceneConfigurations:UIWindowSceneSessionRoleExternalDisplayNonInteractive:0:UISceneDelegateClassName' "$product/Info.plist"
     exit
 fi
 open_project() {
     printf '%s\n' "$1" "In Xcode choose the app target → Signing & Capabilities → Team." \
-      "Select your iPhone 16 Pro as the destination, then press Command-R."
+      "Then run Install.command again with the iPhone connected."
     open "$project"
     exit 10
 }
 # Never guess between signing teams. Xcode handles sign-in and initial provisioning.
 team="${DEVELOPMENT_TEAM:-}"
 if [[ -z "$team" ]]; then
-    team=$(security find-identity -v -p codesigning | sed -nE 's/.*"Apple Development: .* \(([A-Z0-9]{10})\)".*/\1/p' | sort -u)
+    # Prefer the team explicitly selected for this target in Xcode.
+    team=$(xcodebuild "${args[@]}" "${deviceSDK[@]}" -showBuildSettings | \
+        awk '$1=="DEVELOPMENT_TEAM" && $2=="=" {print $3}' | sort -u) || team=
+fi
+if [[ -z "$team" ]]; then
+    team=$(security find-identity -v -p codesigning | sed -nE 's/.*"Apple Development: .* \(([A-Z0-9]{10})\)".*/\1/p' | sort -u) || team=
     # The common name can contain a personal ID instead of the team's OU.
     if [[ "$team" =~ ^[A-Z0-9]{10}$ ]]; then
         team=$(security find-certificate -a -c 'Apple Development:' -p | \
@@ -67,21 +79,41 @@ candidates=[]
 for d in devices:
     hw=d.get('hardwareProperties',{})
     if hw.get('productType') != 'iPhone17,1' and hw.get('marketingName') != 'iPhone 16 Pro': continue
-    if d.get('connectionProperties',{}).get('pairingState') != 'paired': continue
+    link=d.get('connectionProperties',{})
+    if link.get('pairingState') != 'paired' or link.get('tunnelState') == 'unavailable': continue
+    if d.get('deviceProperties',{}).get('developerModeStatus') == 'disabled': continue
     if hw.get('udid') and d.get('identifier'): candidates.append((hw['udid'],d['identifier']))
 if len(candidates)==1: print(*candidates[0])
 PY
 )
-if [[ -z "$device" ]]; then open_project "Connect and trust your unlocked iPhone 16 Pro."; fi
+if [[ -z "$device" ]]; then open_project "Connect and trust one unlocked iPhone 16 Pro with Developer Mode enabled."; fi
 read -r udid cid <<<"$device"
-if ! xcodebuild "${args[@]}" -destination "id=$udid" -derivedDataPath "$derived" \
+dest=(-scheme OstadixDesktop -derivedDataPath "$derived")
+if xcodebuild "${args[@]}" -scheme OstadixDesktop -showdestinations 2>&1 | grep -E 'error:iOS [0-9.]+ is not installed' >/dev/null; then
+    dest=("${deviceSDK[@]}")
+fi
+if ! xcodebuild "${args[@]}" "${dest[@]}" -destination "platform=iOS,id=$udid" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$team" build; then
     echo "Check Xcode diagnostics above. You can also select your team and run directly in Xcode."
     open "$project"
     exit 5
 fi
-product="$derived/Build/Products/Debug-iphoneos/OstadixDesktop.app"
 codesign --verify --strict "$product"
+bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$product/Info.plist")
 xcrun devicectl device install app --device "$cid" "$product"
-xcrun devicectl device process launch --device "$cid" com.leeostadi.ostadix.desktop
-echo 'Open ••• → Run offline checks on the phone. Connect a USB-C display and a keyboard.'
+check=$(uuidgen)
+DEVICECTL_CHILD_OSTADIX_CHECK_ID="$check" xcrun devicectl device process launch --device "$cid" "$bundle"
+for delay in 1 2 3 4; do
+    sleep "$delay"
+    if xcrun devicectl device copy from --device "$cid" --domain-type appDataContainer \
+        --domain-identifier "$bundle" --source "tmp/ostadix-$check.txt" \
+        --destination "$temp/check.txt" --timeout 6 >"$temp/check.log" 2>&1 && [[ -s "$temp/check.txt" ]]; then
+        cat "$temp/check.txt"
+        echo
+        grep -Fxq '6 of 6 local checks passed.' "$temp/check.txt" || exit 6
+        echo 'Device checks passed. Connect a USB-C display and a keyboard.'
+        exit 0
+    fi
+done
+echo 'The app launched, but no fresh check report was available. On the phone use ••• → Run offline checks.'
+exit 7

@@ -43,7 +43,11 @@ enum PadAction { case move(Double, Double), click, scroll(Double) }
 
 @MainActor
 final class Workspace {
+    #if OSTADIX_UI_TEST
+    static let shared = Workspace(root: RenderChecks.folder, defaults: RenderChecks.preferences)
+    #else
     static let shared = Workspace()
+    #endif
     nonisolated static let maxBytes = 16384
     private let dir: URL
     private let prefs: UserDefaults

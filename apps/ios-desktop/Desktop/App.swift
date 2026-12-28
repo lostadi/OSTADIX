@@ -22,6 +22,21 @@ final class PhoneSceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
         window.makeKeyAndVisible()
 
+        #if DEBUG
+        // Only an installer-launched debug session requests this report. A
+        // fresh UUID prevents accepting output from a previous installation.
+        if let value = ProcessInfo.processInfo.environment["OSTADIX_CHECK_ID"],
+           let id = UUID(uuidString: value) {
+            let report = FileManager.default.temporaryDirectory
+                .appendingPathComponent("ostadix-" + id.uuidString + ".txt")
+            Task.detached(priority: .userInitiated) {
+                let (_, text) = Job.selfTest()
+                // The six inputs are bundled fixtures, independent of user documents.
+                try? text.write(to: report, atomically: true, encoding: .utf8)
+            }
+        }
+        #endif
+
         // Stock Xcode 27 ships Swift 6.4. Apps linked with the iOS 26 SDK
         // continue to receive their external scene automatically on iOS 27.
         #if compiler(>=6.4)
