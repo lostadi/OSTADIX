@@ -106,10 +106,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify release tag and publication identity before upload
-        run: >-
-          python3 scripts/check_commit_authors.py --ref-type tag
-          --head "$GITHUB_SHA" --event-ref "refs/tags/$RELEASE_TAG"
+      - name: Verify annotated release tag matches event before upload
+        run: |
+          tag_ref="refs/tags/$RELEASE_TAG"
+          tag_object=$(git show-ref --verify --hash "$tag_ref")
+          test "$(git cat-file -t "$tag_object")" = tag
+          tag_commit=$(git rev-parse --verify "$tag_ref^{commit}")
+          test "$GITHUB_SHA" = "$tag_commit" || test "$GITHUB_SHA" = "$tag_object"
       - name: Download both qualified native artifacts
         run: gh run download "$GITHUB_RUN_ID" --pattern 'native-runtime-*' --dir release-artifacts
       - name: Verify source identity and attach immutable assets

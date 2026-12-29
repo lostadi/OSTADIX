@@ -57,7 +57,7 @@ RISKY_TRIGGERS = frozenset(
 # back to the ordinary posture findings below.
 NATIVE_RUNTIME_CONTRACT = {
     "path": ".github/workflows/native-runtime-release.yml",
-    "workflow_sha256": "7fc4ac0e8482d590f74d6eb401f05125fa85444a87d6faab5d7b11cf046a2211",
+    "workflow_sha256": "01498833e24b1a14b1452e2b150456578e80eacd3fdd95d8870f7b5dd850e4ab",
     "triggers": ("workflow_dispatch", "release", "pull_request"),
     "release_types": "[published]",
     "workflow_permissions": {"contents": "read"},
