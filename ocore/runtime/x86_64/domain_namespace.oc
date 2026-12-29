@@ -1,5 +1,9 @@
 module runtime::domain_namespace;
 
+use runtime::capability::object_id_for_owner;
+use runtime::process::can_issue_operations;
+use runtime::process::cspace_for;
+use runtime::process::current_process_matches;
 use runtime::domain::is_live as domain_is_live;
 use runtime::domain::release_child as release_domain_child;
 use runtime::domain::retain_child as retain_domain_child;
@@ -34,12 +38,17 @@ static mut INITIALIZED: u8 = 0;
 static mut POISONED: u8 = 0;
 
 pub const MAX_VFS_ENTRIES: usize = 32;
+pub const MAX_VFS_PATH: usize = 64;
 
 const VFS_ENTRY_EMPTY: u8 = 0;
 const VFS_ENTRY_LIVE: u8 = 1;
 
 static mut VFS_ENTRY_STATES: [u8; 32] = [0; 32];
 static mut VFS_ENTRY_NAMESPACES: [u64; 32] = [0; 32];
+// A name is a weak alias, never a transfer. Slot numbers alone are local
+// to a capability space; keep the full owner and process generations.
+static mut VFS_ENTRY_PROCESSES: [u64; 32] = [0; 32];
+static mut VFS_ENTRY_CSPACES: [u64; 32] = [0; 32];
 static mut VFS_ENTRY_PATHS: [u8; 2048] = [0; 2048];
 static mut VFS_ENTRY_PATH_LENS: [usize; 32] = [0; 32];
 static mut VFS_ENTRY_CAPABILITIES: [u64; 32] = [0; 32];
@@ -90,14 +99,17 @@ unsafe fn clear_processes(slot: usize) -> void {
     }
 }
 
-unsafe fn clear_vfs_entries(slot: usize) -> void {
+unsafe fn clear_vfs_entries(slot: usize, process: u64) -> void {
     let namespace: u64 = make_handle(slot);
     let mut vfs_slot: usize = 0;
     while vfs_slot < MAX_VFS_ENTRIES {
         if VFS_ENTRY_STATES[vfs_slot] == VFS_ENTRY_LIVE
-            && VFS_ENTRY_NAMESPACES[vfs_slot] == namespace {
+            && VFS_ENTRY_NAMESPACES[vfs_slot] == namespace
+            && (process == 0 || VFS_ENTRY_PROCESSES[vfs_slot] == process) {
             VFS_ENTRY_STATES[vfs_slot] = VFS_ENTRY_EMPTY;
             VFS_ENTRY_NAMESPACES[vfs_slot] = 0;
+            VFS_ENTRY_PROCESSES[vfs_slot] = 0;
+            VFS_ENTRY_CSPACES[vfs_slot] = 0;
             VFS_ENTRY_CAPABILITIES[vfs_slot] = 0;
             VFS_ENTRY_PATH_LENS[vfs_slot] = 0;
         }
@@ -257,6 +269,7 @@ pub unsafe fn unbind_process(handle: u64, process: u64) -> u64 {
     while process_slot < MAX_NAMESPACE_PROCESSES {
         let index: usize = process_index(slot, process_slot);
         if PROCESS_HANDLES[index] == process {
+            clear_vfs_entries(slot, process);
             PROCESS_HANDLES[index] = 0;
             PROCESS_REFS[slot] -= 1;
             return 1;
@@ -306,6 +319,7 @@ pub unsafe fn release_quiescent_processes(handle: u64) -> u64 {
         || !processes_quiescent(handle) {
         return 0;
     }
+    clear_vfs_entries(slot, 0);
     clear_processes(slot);
     PROCESS_REFS[slot] = 0;
     return 1;
@@ -416,42 +430,91 @@ pub unsafe fn load_refs(handle: u64) -> u32 {
     return LOAD_REFS[slot];
 }
 
-pub unsafe fn vfs_bind_path(namespace: u64, path: *const u8, path_len: usize, capability: u64) -> u64 {
-    let slot: usize = checked_namespace(namespace, false);
-    if slot >= MAX_DOMAIN_NAMESPACES || path_len == 0 || path_len > 64 || capability == 0 {
+// Only kernel-owned bytes enter this table. Names are exact byte strings.
+unsafe fn find_vfs_entry(
+    namespace: u64,
+    process: u64,
+    path: *const u8,
+    path_len: usize
+) -> usize {
+    let mut entry: usize = 0;
+    while entry < MAX_VFS_ENTRIES {
+        if VFS_ENTRY_STATES[entry] == VFS_ENTRY_LIVE
+            && VFS_ENTRY_NAMESPACES[entry] == namespace
+            && VFS_ENTRY_PROCESSES[entry] == process
+            && VFS_ENTRY_PATH_LENS[entry] == path_len {
+            let mut i: usize = 0;
+            while i < path_len && VFS_ENTRY_PATHS[entry * MAX_VFS_PATH + i] == *(path + i) {
+                i += 1;
+            }
+            if i == path_len {
+                return entry;
+            }
+        }
+        entry += 1;
+    }
+    return MAX_VFS_ENTRIES;
+}
+
+// Do not select the first match if membership is inconsistent. A process
+// can share its namespace, but cannot borrow another member's handles.
+unsafe fn live_namespace_for(process: u64) -> u64 {
+    if !can_issue_operations(process) {
+        return 0;
+    }
+    let domain: u64 = process_domain_for(process);
+    if !domain_is_live(domain) {
+        return 0;
+    }
+    let mut found: u64 = 0;
+    let mut slot: usize = 0;
+    while slot < MAX_DOMAIN_NAMESPACES {
+        let mut member: usize = 0;
+        while member < MAX_NAMESPACE_PROCESSES {
+            if PROCESS_HANDLES[process_index(slot, member)] == process {
+                let namespace: u64 = make_handle(slot);
+                if found != 0 || !is_live(namespace) || DOMAIN_HANDLES[slot] != domain {
+                    return 0;
+                }
+                found = namespace;
+            }
+            member += 1;
+        }
+        slot += 1;
+    }
+    return found;
+}
+
+// Trusted provisioning only. Closing makes the alias unusable; its name
+// remains reserved for that member until unbind. No retain or copy.
+pub unsafe fn vfs_bind_path(
+    namespace: u64,
+    process: u64,
+    path: *const u8,
+    path_len: usize,
+    capability: u64
+) -> u64 {
+    if namespace == 0 || live_namespace_for(process) != namespace
+        || path as usize == 0 || path_len == 0 || path_len > MAX_VFS_PATH {
+        return 0;
+    }
+    let owner: u64 = cspace_for(process);
+    if object_id_for_owner(owner, capability) == 0
+        || find_vfs_entry(namespace, process, path, path_len) != MAX_VFS_ENTRIES {
         return 0;
     }
 
     let mut vfs_slot: usize = 0;
     while vfs_slot < MAX_VFS_ENTRIES {
-        if VFS_ENTRY_STATES[vfs_slot] == VFS_ENTRY_LIVE 
-            && VFS_ENTRY_NAMESPACES[vfs_slot] == namespace
-            && VFS_ENTRY_PATH_LENS[vfs_slot] == path_len {
-            let mut match_found: bool = true;
-            let mut i: usize = 0;
-            while i < path_len {
-                if VFS_ENTRY_PATHS[vfs_slot * 64 + i] != *(path + i) {
-                    match_found = false;
-                    break;
-                }
-                i += 1;
-            }
-            if match_found {
-                return 0;
-            }
-        }
-        vfs_slot += 1;
-    }
-
-    vfs_slot = 0;
-    while vfs_slot < MAX_VFS_ENTRIES {
         if VFS_ENTRY_STATES[vfs_slot] == VFS_ENTRY_EMPTY {
             VFS_ENTRY_NAMESPACES[vfs_slot] = namespace;
+            VFS_ENTRY_PROCESSES[vfs_slot] = process;
+            VFS_ENTRY_CSPACES[vfs_slot] = owner;
             VFS_ENTRY_CAPABILITIES[vfs_slot] = capability;
             VFS_ENTRY_PATH_LENS[vfs_slot] = path_len;
             let mut i: usize = 0;
             while i < path_len {
-                VFS_ENTRY_PATHS[vfs_slot * 64 + i] = *(path + i);
+                VFS_ENTRY_PATHS[vfs_slot * MAX_VFS_PATH + i] = *(path + i);
                 i += 1;
             }
             VFS_ENTRY_STATES[vfs_slot] = VFS_ENTRY_LIVE;
@@ -462,34 +525,27 @@ pub unsafe fn vfs_bind_path(namespace: u64, path: *const u8, path_len: usize, ca
     return 0;
 }
 
-// Define the root namespace resolver that explicitly routes capability tokens based on predictable boundaries
-pub unsafe fn vfs_resolve_path(namespace: u64, path: *const u8, path_len: usize) -> u64 {
-    let slot: usize = checked_namespace(namespace, true);
-    if slot >= MAX_DOMAIN_NAMESPACES || path_len == 0 || path_len > 64 {
+// Serialized with membership changes and close. The candidate must be the
+// unique running process, not a process selected by the requesting program.
+pub unsafe fn vfs_resolve_for_process(process: u64, path: *const u8, path_len: usize) -> u64 {
+    if process == 0 || !current_process_matches(process)
+        || path as usize == 0 || path_len == 0 || path_len > MAX_VFS_PATH {
         return 0;
     }
-
-    let mut vfs_slot: usize = 0;
-    while vfs_slot < MAX_VFS_ENTRIES {
-        if VFS_ENTRY_STATES[vfs_slot] == VFS_ENTRY_LIVE 
-            && VFS_ENTRY_NAMESPACES[vfs_slot] == namespace
-            && VFS_ENTRY_PATH_LENS[vfs_slot] == path_len {
-            let mut match_found: bool = true;
-            let mut i: usize = 0;
-            while i < path_len {
-                if VFS_ENTRY_PATHS[vfs_slot * 64 + i] != *(path + i) {
-                    match_found = false;
-                    break;
-                }
-                i += 1;
-            }
-            if match_found {
-                return VFS_ENTRY_CAPABILITIES[vfs_slot];
-            }
-        }
-        vfs_slot += 1;
+    let namespace: u64 = live_namespace_for(process);
+    if namespace == 0 {
+        return 0;
     }
-    return 0;
+    let entry: usize = find_vfs_entry(namespace, process, path, path_len);
+    if entry >= MAX_VFS_ENTRIES {
+        return 0;
+    }
+    let owner: u64 = cspace_for(process);
+    let capability: u64 = VFS_ENTRY_CAPABILITIES[entry];
+    if VFS_ENTRY_CSPACES[entry] != owner || object_id_for_owner(owner, capability) == 0 {
+        return 0;
+    }
+    return capability;
 }
 
 // Teardown is a fail-closed two-phase transaction. Once draining begins no
@@ -527,7 +583,7 @@ pub unsafe fn finish_teardown(handle: u64) -> u64 {
     PROCESS_REFS[slot] = 0;
     LOAD_REFS[slot] = 0;
     clear_processes(slot);
-    clear_vfs_entries(slot);
+    clear_vfs_entries(slot, 0);
     if GENERATIONS[slot] == 0xffff_ffff {
         STATES[slot] = NAMESPACE_RETIRED;
     } else {
@@ -621,13 +677,20 @@ pub unsafe fn invariants_hold() -> bool {
             if namespace_slot >= MAX_DOMAIN_NAMESPACES {
                 return false;
             }
-            if VFS_ENTRY_CAPABILITIES[vfs_slot] == 0 {
+            if VFS_ENTRY_CAPABILITIES[vfs_slot] == 0
+                || VFS_ENTRY_CSPACES[vfs_slot] == 0
+                || !contains_process(namespace, VFS_ENTRY_PROCESSES[vfs_slot]) {
                 return false;
             }
-            if VFS_ENTRY_PATH_LENS[vfs_slot] == 0 || VFS_ENTRY_PATH_LENS[vfs_slot] > 64 {
+            if VFS_ENTRY_PATH_LENS[vfs_slot] == 0 || VFS_ENTRY_PATH_LENS[vfs_slot] > MAX_VFS_PATH {
                 return false;
             }
-        } else if state != VFS_ENTRY_EMPTY {
+        } else if state != VFS_ENTRY_EMPTY
+            || VFS_ENTRY_NAMESPACES[vfs_slot] != 0
+            || VFS_ENTRY_PROCESSES[vfs_slot] != 0
+            || VFS_ENTRY_CSPACES[vfs_slot] != 0
+            || VFS_ENTRY_CAPABILITIES[vfs_slot] != 0
+            || VFS_ENTRY_PATH_LENS[vfs_slot] != 0 {
             return false;
         }
         vfs_slot += 1;

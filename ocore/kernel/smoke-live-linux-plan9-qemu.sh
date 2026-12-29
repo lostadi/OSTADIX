@@ -248,8 +248,13 @@ completion = [
     "M7 Linux/9P resources reclaimed: PASS\n",
     "M7 Linux/9P post-lifecycle timer: online\n",
 ]
+ns_a = "M7 ns A /svc/local request; selector and invalid path denied: PASS\n"
+ns_b = "M7 ns B /svc/local reply; /svc/report absent: PASS\n"
+ns_a_after = "M7 ns A /svc/report survives; closed /svc/local denied: PASS\n"
+ns_b_after = "M7 ns B replacement /svc/local unbound: PASS\n"
 required = [
     startup,
+    ns_a, ns_b, ns_a_after, ns_b_after,
     *preflight,
     client_online,
     g1_online,
@@ -290,6 +295,14 @@ edges = [(startup, preflight[0]), *zip(preflight, preflight[1:])]
 edges.extend((preflight[-1], marker) for marker in (client_online, g1_online))
 edges.extend(
     [
+        (preflight[-1], ns_a),
+        (preflight[-1], ns_b),
+        (ns_a, stdout_line),
+        (ns_b, g1_online),
+        (survivors, ns_a_after),
+        (survivors, ns_b_after),
+        (ns_a_after, stderr_line),
+        (ns_b_after, g2_online),
         (g1_online, stdout_line),
         (stdout_line, g1_snapshot),
         (g1_snapshot, g1_service),
@@ -324,7 +337,7 @@ causal_order_valid = all(
 )
 
 timer_matches = list(re.finditer(r"(?m)^T$", output))
-initial_positions = [positions[client_online], positions[g1_online]]
+initial_positions = [positions[m] for m in (client_online, g1_online, ns_a, ns_b)]
 timer_phase_valid = (
     len(timer_matches) == 1
     and positions[preflight[-1]] >= 0

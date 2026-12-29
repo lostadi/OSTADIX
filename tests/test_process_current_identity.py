@@ -47,7 +47,7 @@ pub unsafe fn read_retained_byte(object: u64, offset: usize, result: *mut u8) ->
 pub unsafe fn release_object(object: u64) -> u64 { return unavailable_image_release(object); }
 '''
 
-HARNESS = r'''
+REGISTRY_CARRIER = r'''
 #define _GNU_SOURCE
 #include <stdbool.h>
 #include <stdint.h>
@@ -91,7 +91,8 @@ uint64_t unavailable_image_read(uint64_t object,size_t offset,unsigned char *out
  (void)object;(void)offset;(void)out;image_calls++;return 0;
 }
 uint64_t unavailable_image_release(uint64_t object){(void)object;image_calls++;return 0;}
-struct field {const void *pointer;size_t bytes;};
+'''
+HARNESS = REGISTRY_CARRIER + r'''struct field {const void *pointer;size_t bytes;};
 static const struct field fields[]={/* FIELD_VIEWS */};
 static size_t snapshot(unsigned char *out){
  size_t n=0;for(size_t i=0;i<sizeof fields/sizeof fields[0];i++){

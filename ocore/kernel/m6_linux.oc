@@ -48,6 +48,7 @@ use runtime::domain_namespace::is_live as namespace_is_live;
 use runtime::domain_namespace::process_refs as namespace_process_refs;
 use runtime::domain_namespace::release_quiescent_processes;
 use runtime::domain_namespace::unbind_process;
+use runtime::domain_namespace::vfs_bind_path;
 use runtime::elf_loader::commit_count;
 use runtime::elf_loader::init as elf_loader_init;
 use runtime::elf_loader::invariants_hold as elf_invariants_hold;
@@ -548,6 +549,8 @@ static M7_ENOSYS_MESSAGE: [u8; 45] =
 static M7_EXIT_MESSAGE: [u8; 46] =
     b"M7 Linux provider direct exit_group(42): PASS\n";
 static mut ARMED: u8 = 0;
+static M7_LOCAL_PATH: [u8; 10] = b"/svc/local";
+static M7_REPORT_PATH: [u8; 11] = b"/svc/report";
 static mut ACTIVE_MODE: u64 = 0;
 static mut NAMESPACES: [u64; 4] = [0; 4];
 static mut IMAGE: u64 = 0;
@@ -3131,6 +3134,22 @@ pub unsafe fn start(mode: u64, native_domain: u64) -> never {
     CLIENT_WAIT_ENDPOINT = create_endpoint(CSPACES[CLIENT]);
     if CLIENT_WAIT_ENDPOINT == 0 || !create_generation_endpoints() {
         fail_closed();
+    }
+    // The native supervisor and daemon use the same spelling for opposite
+    // directions of the health exchange. Only the supervisor names its log.
+    if mode == MODE_LINUX_PLAN9 {
+        if vfs_bind_path(
+            NAMESPACES[SUPERVISOR], PROCESSES[SUPERVISOR],
+            (&M7_LOCAL_PATH[0]), 10, REQUEST_SEND_CAP
+        ) == 0 || vfs_bind_path(
+            NAMESPACES[SERVICE], PROCESSES[SERVICE],
+            (&M7_LOCAL_PATH[0]), 10, DIRECT_REPLY_SEND_CAP
+        ) == 0 || vfs_bind_path(
+            NAMESPACES[SUPERVISOR], PROCESSES[SUPERVISOR],
+            (&M7_REPORT_PATH[0]), 11, DEBUG_CAPS[SUPERVISOR]
+        ) == 0 || !namespace_invariants_hold() {
+            fail_closed();
+        }
     }
     SUPERVISION = publish_supervision(
         PROCESSES[SUPERVISOR],

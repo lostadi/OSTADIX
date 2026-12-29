@@ -131,6 +131,13 @@ link_principal() {
   local pass_dir="$1"
   local principal="$2"
   local source
+  # The loader copies each segment by file offset. Compact only the daemon's
+  # on-disk padding to fit the 96 KiB image; static-user.ld keeps each virtual
+  # segment on a separate 4 KiB page with its original permissions.
+  local file_alignment=0x1000
+  if [[ "$principal" == linux-9pd ]]; then
+    file_alignment=0x200
+  fi
   source="$(source_for_principal "$principal")"
   "$OCOREC" \
     "$source" \
@@ -144,13 +151,13 @@ link_principal() {
   case "$(basename "$LLD")" in
     rust-lld | lld)
       "$LLD" -flavor gnu -m elf_x86_64 -nostdlib --build-id=none \
-        --strip-all -z max-page-size=0x1000 \
+        --strip-all -z "max-page-size=$file_alignment" \
         -T "$USER_DIR/static-user.ld" \
         -o "$pass_dir/${principal}.elf" "$pass_dir/${principal}.o"
       ;;
     *)
       "$LLD" -m elf_x86_64 -nostdlib --build-id=none --strip-all \
-        -z max-page-size=0x1000 -T "$USER_DIR/static-user.ld" \
+        -z "max-page-size=$file_alignment" -T "$USER_DIR/static-user.ld" \
         -o "$pass_dir/${principal}.elf" "$pass_dir/${principal}.o"
       ;;
   esac
