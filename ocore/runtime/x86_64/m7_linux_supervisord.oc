@@ -1,6 +1,7 @@
 module runtime::m7_linux_supervisord;
 
 const SYS_DEBUG_WRITE: u64 = 0;
+const SYS_VFS_RESOLVE: u64 = 23;
 const SYS_YIELD: u64 = 4;
 const SYS_ENDPOINT_SEND: u64 = 9;
 const SYS_ENDPOINT_RECEIVE: u64 = 10;
@@ -35,8 +36,20 @@ const STOP_CORRELATION_G2: u64 = 0x4d36_4c00_0000_1202;
 const HEALTH_OK: u64 = 0x4d37_5048_4541_4c00;
 const STOP_READY: u64 = 0x4d37_5053_544f_5000;
 
-// Keeping this sole marker in the text segment avoids an otherwise empty
+// Keeping these constants in the text segment avoids an otherwise empty
 // read-only LOAD and leaves deterministic OVFS headroom for the pinned ELF.
+@link_section(".text")
+static LOCAL_PATH: [u8; 10] =
+    b"/svc/local";
+@link_section(".text")
+static REPORT_PATH: [u8; 11] =
+    b"/svc/report";
+@link_section(".text")
+static NS_FIRST: [u8; 67] =
+    b"M7 ns A /svc/local request; selector and invalid path denied: PASS\n";
+@link_section(".text")
+static NS_RESTART: [u8; 61] =
+    b"M7 ns A /svc/report survives; closed /svc/local denied: PASS\n";
 @link_section(".text")
 static POLICY_PASS: [u8; 38] =
     b"M7 Linux supervisor policy loop: PASS\n";
@@ -179,8 +192,19 @@ pub unsafe fn _start(
     }
 
     wait_config_generation(1);
+    let local: u64 = syscall3(SYS_VFS_RESOLVE, 0, (&LOCAL_PATH[0]) as u64, 10);
+    if local == 0 || local != config(INBOX_SEND_CAP_OFFSET)
+        || syscall3(SYS_VFS_RESOLVE, 0, (&REPORT_PATH[0]) as u64, 11) != report_capability
+        || syscall3(
+            SYS_VFS_RESOLVE, config(SERVICE_PROCESS_OFFSET), (&LOCAL_PATH[0]) as u64, 10
+        ) != 0
+        || syscall3(SYS_VFS_RESOLVE, 0, 0, 10) != 0
+        || syscall3(SYS_VFS_RESOLVE, 0, (&LOCAL_PATH[0]) as u64, 65) != 0 {
+        stop();
+    }
+    emit(report_capability, (&NS_FIRST[0]), 67);
     if !health(
-        config(INBOX_SEND_CAP_OFFSET),
+        local,
         config(HEALTH_REPLY_CAP_OFFSET),
         config(SERVICE_PROCESS_OFFSET),
         1,
@@ -207,6 +231,12 @@ pub unsafe fn _start(
     }
 
     wait_config_generation(2);
+    let report: u64 = syscall3(SYS_VFS_RESOLVE, 0, (&REPORT_PATH[0]) as u64, 11);
+    if report != report_capability
+        || syscall3(SYS_VFS_RESOLVE, 0, (&LOCAL_PATH[0]) as u64, 10) != 0 {
+        stop();
+    }
+    emit(report, (&NS_RESTART[0]), 61);
     let replacement_supervise_capability: u64 = config(
         SUPERVISE_CAP_OFFSET
     );
