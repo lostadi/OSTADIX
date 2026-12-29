@@ -961,7 +961,8 @@ jobs:
             fi
           done
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends clang lld llvm binutils qemu-user
+          sudo apt-get install --yes --no-install-recommends clang lld llvm binutils qemu-user qemu-system-arm
+          test -x /usr/bin/qemu-system-aarch64
       - name: Verify declared lifecycle prerequisites
         run: |
           set -euo pipefail
