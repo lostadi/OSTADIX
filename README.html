@@ -13,7 +13,7 @@
 sent 9007199254740993
 got  9007199254740992
 </code></pre>
-<img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" /><h2>Setup</h2>
+<img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers wire C, Python and Rust together in space. Their visors show a dependency tree, a question mark, a waveform, the value 42 and a check mark." /><h2>Setup</h2>
 <p>On Linux or macOS with Git and Bash, <code>minimal</code> installs the command-line tools, MCP server and mesh client. Add <code>--dry-run</code> to preview dependency and editor changes.</p>
 <pre><code class="language-sh">git clone https://github.com/lostadi/OSTADIX.git
 cd OSTADIX
@@ -72,7 +72,7 @@ O examples/literate_report.O &quot;$PWD/backends&quot; &gt; report.md
 <p>Use <code>--prefix DIR</code> for commands in <code>DIR/bin</code>, <code>--no-editor-support</code> to skip editor changes or <code>--persist-env</code> to activate the environment from your shell configuration. <code>make install PROFILE=minimal</code> selects the same profile. <code>./setup.sh</code> accepts the same options, including <code>./setup.sh -y --minimal</code> for unattended setup. See <code>./install --help</code>, the <a href="DEVELOPMENT.md#install-location-and-the-make-wrapper">developer guide</a> and the <a href="docs/REFERENCE.md#quickstart">full setup reference</a>.</p>
 <h2>What OSTADIX does</h2>
 <p>In the <a href="examples/ai_inventory_one_call.O">inventory example</a>, Python reads a CSV, Rust picks eligible IDs and Bash lists the allowed items. One <code>o_execute</code> call runs all three languages and returns an itemized total of <strong>50</strong> for seven bolts and two gears.</p>
-<img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers wire C, Python and Rust together in space. Their visors show a dependency tree, a question mark, a waveform, the value 42 and a check mark." /><p>Each little-o represents a worker. Follow a cable from one block to the next and you’re following a dependency. The next worker needs a result, a way to read it and permission to use the resources it touches.</p>
+<p>Each little-o represents a worker. Follow a cable from one block to the next and you’re following a dependency. The next worker needs a result, a way to read it and permission to use the resources it touches.</p>
 <h3>What crosses a language boundary?</h3>
 <pre><code class="language-O">html^(&lt;p&gt;Sum: python^(__oval_result__ = sum(range(10)))_python&lt;/p&gt;)_html
 </code></pre>

@@ -21,7 +21,7 @@ sent 9007199254740993
 got  9007199254740992
 ```
 
-<img src="assets/little-o-walk.gif" alt="One little-o carries a module with both hands. A second fits it into the server and works the controls." width="840" />
+<img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers wire C, Python and Rust together in space. Their visors show a dependency tree, a question mark, a waveform, the value 42 and a check mark." />
 
 ## Setup
 
@@ -89,8 +89,6 @@ Use `--prefix DIR` for commands in `DIR/bin`, `--no-editor-support` to skip edit
 ## What OSTADIX does
 
 In the [inventory example](examples/ai_inventory_one_call.O), Python reads a CSV, Rust picks eligible IDs and Bash lists the allowed items. One `o_execute` call runs all three languages and returns an itemized total of **50** for seven bolts and two gears.
-
-<img src="assets/little-o-workers.webp" width="840" alt="Five little-o workers wire C, Python and Rust together in space. Their visors show a dependency tree, a question mark, a waveform, the value 42 and a check mark." />
 
 Each little-o represents a worker. Follow a cable from one block to the next and you’re following a dependency. The next worker needs a result, a way to read it and permission to use the resources it touches.
 
