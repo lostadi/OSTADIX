@@ -1,0 +1,38 @@
+module runtime::riscv64::o10_stage2;
+
+// These bits are trusted monitor/firmware discovery results, NEVER guest input.
+// H present, HS with TVM clear, Sv39x4 mode available, exclusive hart/root proof.
+const REQUIRED_CAPABILITIES: u64 = 15;
+extern "C" fn rv_o10_hgatp_switch(expected: u64, requested: u64) -> u64;
+
+// Status: 0 installed, 1 unavailable, 2 invalid, 3 stale, 4 WARL rejected.
+// Native restoration failure never returns. A rejection leaves output untouched.
+// The caller owns the page table and must verify its complete mapping/authority.
+@export @no_mangle
+pub unsafe fn rv_o10_stage2_prepare(capabilities: u64, pa_bits: u64,
+    vmid_bits: u64, root_pa: u64, vmid: u64, result: *mut u64) -> u64 {
+    if (capabilities & REQUIRED_CAPABILITIES) != REQUIRED_CAPABILITIES { return 1; }
+    if result as usize == 0 || pa_bits < 14 || pa_bits > 56 || vmid_bits > 14 {
+        return 2;
+    }
+    if root_pa == 0 || (root_pa & 0x3fff) != 0 || (root_pa >> pa_bits) != 0 {
+        return 2;
+    }
+    if (vmid >> vmid_bits) != 0 { return 2; }
+    *result = 0x8000_0000_0000_0000 | (vmid << 44) | (root_pa >> 12);
+    return 0;
+}
+
+// Privileged, single-hart primitive. The trusted caller must have stopped the
+// guest and excluded other users of this VMID, completed page-table writes,
+// and validated the new root's ownership. No interrupts or faults may resume
+// a guest until the return code is handled. Never call with guessed capability.
+@export @no_mangle
+pub unsafe fn rv_o10_stage2_replace(capabilities: u64, pa_bits: u64,
+    vmid_bits: u64, root_pa: u64, vmid: u64, expected: u64) -> u64 {
+    let mut requested: u64 = 0;
+    let status: u64 = rv_o10_stage2_prepare(capabilities, pa_bits, vmid_bits,
+        root_pa, vmid, &mut requested);
+    if status != 0 { return status; }
+    return rv_o10_hgatp_switch(expected, requested);
+}

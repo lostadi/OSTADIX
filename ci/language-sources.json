@@ -1356,6 +1356,21 @@
       ]
     },
     {
+      "id": "ocore-riscv64-o10-stage2",
+      "category": "runtime-module",
+      "reason": "Trusted RV64 Sv39x4 root admission and local H-stage CSR authority transition.",
+      "coverage": [
+        {
+          "path": "scripts/check_ocore_rv64_o10_stage2.py",
+          "kind": "runtime",
+          "conditions": "Built ocorec, Linux, Clang/LLD/LLVM tools and QEMU RV64 system. Native emulated HLV.D A/B/A translation and no-H S-mode refusal; no physical hardware or O10 parity."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/riscv64/o10_stage2.oc"
+      ]
+    },
+    {
       "id": "ocorec-native-exe-acceptance",
       "category": "fixture",
       "reason": "Compiler-owned executable (ocorec --emit exe) acceptance corpus: each program is compiled with one per-target syscall module and compared with an independent Python oracle and a clang+ld.lld reference; reject_* are emission-time negative controls that parse successfully; noexec_launcher.c is the seccomp restricted-environment helper.",
