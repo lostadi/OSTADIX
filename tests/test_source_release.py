@@ -1103,6 +1103,20 @@ class O10ComponentSourceClosureTests(unittest.TestCase):
         self.assertTrue(sources)
         self.assertFalse(sources - release.O10_COMPONENT_RELEASE_PATHS)
 
+    def test_native_architecture_gate_inputs_are_required(self) -> None:
+        sources = {
+            "scripts/verify_o10_x86_kvm.py", "tests/fixtures/o10_x86_kvm.c",
+            "docs/O10_X86_KVM.md", "scripts/check_ocore_rv64_o10_stage2.py",
+            "ocore/runtime/riscv64/o10_stage2.oc", "ocore/boot/riscv64/o10_stage2.S",
+            "ocore/boot/riscv64/O10_STAGE2.md", "tests/fixtures/ocore_rv64_o10_stage2.c",
+            "tests/fixtures/ocore_rv64_o10_hs.c", "tests/fixtures/ocore_rv64_o10_hs_start.S",
+            "tests/fixtures/ocore_rv64_o10_hs.ld",
+        }
+        self.assertFalse(sources - release.O10_COMPONENT_RELEASE_PATHS)
+        for path in sources:
+            self.assertTrue((PROJECT_ROOT / path).is_file(), path)
+            self.assertTrue(release.is_allowed_release_path(path), path)
+
     def test_native_fixture_build_sources_are_required(self) -> None:
         path = PROJECT_ROOT / "scripts/build_o10_native_fixture.py"
         spec = importlib.util.spec_from_file_location("o10_fixture_release_sources", path)
