@@ -2006,7 +2006,7 @@ struct CapabilityArgs {
 
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 struct GuideArgs {
-    /// Workflow topic: all, operations, runtime, compiler, projects, mesh, core, live, capacity, device, agents.
+    /// Workflow topic: all, operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, agents.
     topic: Option<String>,
 }
 
@@ -2559,7 +2559,7 @@ impl OstadixMcp {
     }
 
     #[tool(
-        description = "Read shared human and LLM workflows for operations, runtime, compiler, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
+        description = "Read shared human and LLM workflows for operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn o_guide(
@@ -2569,7 +2569,10 @@ impl OstadixMcp {
         let topic = args.topic.as_deref().unwrap_or("all");
         match capabilities::guide(topic) {
             Some(guide) => structured_result(serde_json::json!({"topic": topic, "guide": guide})),
-            None => structured_failure("unknown guide topic; use all, operations, runtime, compiler, projects, mesh, core, live, capacity, device, or agents"),
+            None => structured_failure(format!(
+                "unknown guide topic. Choose {}",
+                capabilities::GUIDE_TOPICS.join(", ")
+            )),
         }
     }
 
@@ -3677,7 +3680,7 @@ impl ServerHandler for OstadixMcp {
                 "Ostadix-lang / O-lang MCP. Prefer o_execute with one complete polyglot O source or existing program/project path. Its action defaults to execute; check is parse-only, plan is static inspection, compile explicitly requests an artifact. \
 Use mode admitted for an automatic same-source/same-intent gate on ordinary O before fresh native admission. Project placement auto delegates to native mesh-prefer or the marked operation's own planner; mesh-required never silently falls back to local execution. \
 Use route for project execute/plan/IR/DOT selection. node sends one complete ordinary document through native octl; it does not partition the graph. Node cwd/env configure the local client; cancellation cannot stop remote effects, and unknown completion is never retried automatically. \
-Use o_capabilities(query) and o_guide(topic) to discover expert capabilities without loading every guide. \
+Use o_capabilities(query) and o_guide(topic) to discover expert capabilities without loading every guide. Read o_guide topic returns before using O-value capture syntax. \
 For formal reasoning, use o_lean_check to type-check a Lean 4 module and o_lean_verify with explicit declaration names to require real kernel acceptance and audit axiom dependencies. Treat rejected or unavailable Lean verification as unproved; never substitute natural-language confidence, syntax checking, or an unexecuted proof sketch. Verification covers only the formal statement under its reported axioms. \
 For a non-code conclusion, call o_claim before treating it as established. statement_verified is true only when mode formal succeeds and the statement is exactly Lean's reported proposition. A paraphrase stays unverified. mode citation accepts only an exact excerpt the server reads and does not verify the statement. A bare statement stays unproved. Repeat the returned status and do not upgrade it. \
 Humans use o capabilities and o guide from the same source catalog. Use o_operation for marked operation describe/realizations/plan/explain/run/observe/replan; only run dispatches, and observation reads the retained original decision. \

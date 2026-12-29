@@ -1,3 +1,5 @@
+mod returns;
+
 use std::collections::HashSet;
 
 use crate::environment::{EnvironmentRefV2, EPHEMERAL_ENV_ID};
@@ -393,6 +395,7 @@ struct Tag {
 pub const MAX_SOURCE_NESTING_DEPTH: usize = 128;
 
 pub struct Parser<'a> {
+    returns_v1: bool,
     source: &'a str,
     pos: usize,
     line: usize,
@@ -429,6 +432,8 @@ impl<'a> Parser<'a> {
     pub fn new(source: &'a str, syntax_dialect: &'a dyn SyntaxDialect) -> Self {
         Self {
             source,
+            returns_v1: source.starts_with("# ostadix: returns-v1\n")
+                || source.starts_with("# ostadix: returns-v1\r\n"),
             pos: 0,
             line: 1,
             line_starts: None,
@@ -541,6 +546,9 @@ impl<'a> Parser<'a> {
                 if let Some(closer_len) = self.exact_closer_len_at(self.pos, tag) {
                     self.flush_text(&mut nodes, text_start, self.pos);
                     self.advance_bytes(closer_len);
+                    if self.returns_v1 && inside_sequencing && self.origin_suppression_depth == 0 {
+                        returns::check_scope(&nodes)?;
+                    }
                     return Ok(nodes);
                 }
             }
@@ -569,7 +577,8 @@ impl<'a> Parser<'a> {
                         let_start,
                         origin_checkpoint,
                     );
-                    nodes.push(binding);
+                    let index = origin_checkpoint + usize::from(let_start > text_start);
+                    self.emit_return_node(&mut nodes, binding, let_start, index, true)?;
                     text_start = self.pos;
                     continue;
                 }
@@ -690,7 +699,15 @@ impl<'a> Parser<'a> {
             if let Some(tag) = self.try_parse_opener()? {
                 let opener_start = tag.start;
                 self.flush_text(&mut nodes, text_start, opener_start);
-                nodes.push(self.parse_typed_expr(tag)?);
+                let checkpoint = self.origin_count();
+                let expr = self.parse_typed_expr(tag)?;
+                self.emit_return_node(
+                    &mut nodes,
+                    expr,
+                    opener_start,
+                    checkpoint,
+                    inside_sequencing,
+                )?;
 
                 text_start = self.pos;
                 continue;
@@ -711,7 +728,7 @@ impl<'a> Parser<'a> {
                         stmt_start,
                         origin_checkpoint,
                     );
-                    nodes.push(call);
+                    self.emit_return_node(&mut nodes, call, stmt_start, origin_checkpoint, true)?;
                     text_start = self.pos;
                     continue;
                 }
@@ -729,6 +746,9 @@ impl<'a> Parser<'a> {
         }
 
         self.flush_text(&mut nodes, text_start, self.pos);
+        if self.returns_v1 {
+            returns::check_scope(&nodes)?;
+        }
         Ok(nodes)
     }
 

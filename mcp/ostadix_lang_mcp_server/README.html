@@ -63,7 +63,7 @@ introduced by this transport.</p>
 </tr>
 <tr>
 <td><code>o_guide</code></td>
-<td>Read the same task guide as human <code>o guide</code>; <code>topic</code> defaults to the overview, with operations/runtime/compiler/projects/mesh/core/live/capacity/device/agents guidance</td>
+<td>Read the same task guide as human <code>o guide</code>; <code>topic</code> defaults to the overview, with operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance</td>
 </tr>
 <tr>
 <td><code>o_lean_check</code></td>
@@ -267,6 +267,46 @@ and reject external route overrides. Compiled project binaries select routes
 at runtime, so binary/Wasm compilation rejects <code>route</code>. Bundle classification
 uses the same dependency-free predicate as the native project frontdoor.
 This interface does not add arbitrary remote partitioning of ordinary O.</p>
+<h3>Returning values from inside a Python expression</h3>
+<p>Start with <code>o_guide(topic=&quot;returns&quot;)</code> or the MCP resource
+<code>ostadix://guide/returns</code>. In <code>o_capabilities(query=&quot;returns&quot;)</code>, find the
+<code>returns-v1</code> recipe and submit its <code>mcp.arguments</code> to <code>o_execute</code> on the
+intended target. Require <code>result.ok</code> and a typed list of integers
+<code>[14, 7, 7]</code>. A server can have the new guide and still resolve an older
+evaluator, compiler or shim. Probe again after changing targets or versions.</p>
+<pre><code class="language-text"># ostadix: returns-v1
+O^(
+  let total = python^(
+    value = $[distance]^(3 + 4)^$[distance]
+    $^{2 * $[copy]^{value}_$}_$
+  )_python
+  python^([$total, $distance, $copy])_python
+)_O
+</code></pre>
+<p>Prefer <code>$[distance]^(expr)^$[distance]</code>. The matching names bracket the
+value saved for later O siblings. The compact <code>$[copy]^{value}_$</code> follows
+the same rule. The anonymous <code>$^{expr}_$</code> chooses the block result.
+Each reached expression runs once and passes its original object to
+the enclosing expression. Capture takes a snapshot and execution continues.
+The last completed write wins. A skipped named destination binds O null.
+A skipped anonymous expression leaves the ordinary result in place.</p>
+<p>Put the header on line one of the full source. Use fresh Python blocks in
+a document or O sequence. Keep captures out of assignment targets, formatted
+strings, raw code splices and indexed sessions. Compute nested language
+blocks separately only if they should run unconditionally. Use plain data
+and at most 64 distinct names per block. An explicit <code>__oval_result__</code>
+conflicts with a reached anonymous capture. Return the fields you need in a
+final expression. MCP reports the document result.</p>
+<p>If the probe fails, return a pair from an ordinary Python block and unpack
+it in the next block. If a job with side effects has already started, check
+its retained evidence before any retry. A failed capture cannot undo guest
+side effects.</p>
+<p>To check a local build, run the following from the repository root. The
+test stages the selected binaries in a temporary catalog, checks discovery,
+and runs the same example through ordinary and admitted execution.</p>
+<pre><code class="language-sh">python3 scripts/smoke_ostadix_returns.py --mcp /path/to/ostadix-mcp \
+  --evaluator /path/to/O --compiler /path/to/olangc
+</code></pre>
 <h3>Complete-document execution on a selected node</h3>
 <pre><code class="language-json">{&quot;source&quot;:&quot;python^( __oval_result__ = 6 * 7 )_python&quot;,&quot;node&quot;:&quot;my-node&quot;}
 </code></pre>

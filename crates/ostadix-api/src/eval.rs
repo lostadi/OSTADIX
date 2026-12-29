@@ -3118,10 +3118,13 @@ impl Evaluator {
 
             let value = frame.value(node_id)?.clone();
             if let OIr::Store { name, .. } = node {
+                if name.starts_with("@returns.packet.") {
+                    continue;
+                }
                 scope.insert(name.clone(), value.clone());
             }
 
-            if !value.is_null() && !is_pure_whitespace_text {
+            if !value.is_null() && !is_pure_whitespace_text && !crate::ir::return_auxiliary(node) {
                 last = value;
             }
         }
@@ -3363,7 +3366,7 @@ impl Evaluator {
                     OIr::Text(text) if !text.is_empty() && text.chars().all(char::is_whitespace)
                 );
                 let value = frame.value(*child_id)?.clone();
-                if !value.is_null() && !is_whitespace {
+                if !value.is_null() && !is_whitespace && !crate::ir::return_auxiliary(child) {
                     last = value;
                 }
             }
@@ -3791,6 +3794,20 @@ impl Evaluator {
         scope: HashMap<String, OValue>,
     ) -> Result<OValue> {
         match fn_name {
+            name if name == "@returns.primary" || name.starts_with("@returns.field.") => {
+                let [OValue::Map { v: packet }] = arg_vals.as_slice() else {
+                    bail!("returns-v1: Python adapter did not return a capture packet")
+                };
+                let (Some(primary), Some(OValue::Map { v: exports })) =
+                    (packet.get("primary"), packet.get("exports"))
+                else {
+                    bail!("returns-v1: malformed capture packet")
+                };
+                Ok(match name.strip_prefix("@returns.field.") {
+                    Some(field) => exports.get(field).cloned().unwrap_or(OValue::Null),
+                    None => primary.clone(),
+                })
+            }
             "code" => {
                 if arg_vals.len() != 1 {
                     bail!("code requires exactly one variable argument");

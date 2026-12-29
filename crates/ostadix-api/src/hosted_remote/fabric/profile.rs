@@ -118,6 +118,10 @@ const TRUSTED_INLINE_SOURCE_SET_V1: &[(&str, &[u8])] = &[
     ("src/ir.rs", include_bytes!("../../ir.rs") as &[u8]),
     ("src/parser.rs", include_bytes!("../../parser.rs") as &[u8]),
     (
+        "src/parser/returns.rs",
+        include_bytes!("../../parser/returns.rs") as &[u8],
+    ),
+    (
         "src/placement/protocol/digest.rs",
         include_bytes!("../../placement/protocol/digest.rs") as &[u8],
     ),

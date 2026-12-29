@@ -1081,10 +1081,101 @@ def handle_exec_morphism(cmd):
     handle_exec(cmd, morphism_contract=_PLAIN_DATA_CONTRACT_V1)
 
 
+_CAPTURE_PREFIX = "!ostadix-internal-capture-v1\n"
+_CAPTURE_HELPER = "_ostadix_capture_v1"
+
+
+class _CaptureFrame:
+    """One fresh block. Freeze plain data at the call site, publish only on success."""
+
+    def __init__(self):
+        self.outputs = {}
+        self.failed = False
+        # Bound conversion work across the entire block, including overwritten slots.
+        self.items_left = 65_536
+        self.bytes_left = 16 * 1024 * 1024
+
+    def _snapshot(self, value, seen, depth=0):
+        self.items_left -= 1
+        if self.items_left < 0 or depth > 32:
+            raise ValueError("returns.capture-limit")
+        kind = type(value)
+        if kind is list or kind is tuple or kind is dict:
+            if id(value) in seen:
+                raise TypeError("returns.shared-or-cyclic-container")
+            seen.add(id(value))
+            if kind is dict:
+                items = {}
+                for key, item in value.items():
+                    if type(key) is not str:
+                        raise TypeError("returns.non-string-map-key")
+                    self._charge_text(key)
+                    items[key] = self._snapshot(item, seen, depth + 1)
+                return {"t": "map", "v": items}
+            items = [self._snapshot(item, seen, depth + 1) for item in value]
+            if kind is tuple:
+                return {"t": "seq", "kind": "tuple", "items": items}
+            return {"t": "list", "v": items}
+        if kind is str:
+            self._charge_text(value)
+        elif kind is int:
+            bits = value.bit_length()
+            self.bytes_left -= bits // 3 + 2
+            if bits > 65_536 or self.bytes_left < 0:
+                raise ValueError("returns.capture-limit")
+        elif kind is float or kind is complex:
+            if not (math.isfinite(value.real) and math.isfinite(value.imag)):
+                raise TypeError("returns.nonfinite-number")
+        elif value is not None and kind is not bool:
+            raise TypeError("returns.unsupported-value")
+        return py_to_oval(value)
+
+    def _charge_text(self, value):
+        if len(value) > self.bytes_left:
+            raise ValueError("returns.capture-limit")
+        self.bytes_left -= len(value.encode("utf-8"))
+        if self.bytes_left < 0:
+            raise ValueError("returns.capture-limit")
+
+    def __call__(self, name, value):
+        try:
+            if name is not None and not (
+                type(name) is str and name.isascii() and name.isidentifier()
+            ):
+                raise TypeError("returns.invalid-name")
+            self.outputs[name] = self._snapshot(value, set())
+        except BaseException:
+            self.failed = True  # A guest catch cannot authorize a partial publication.
+            raise
+        return value
+
+    def publish(self, ordinary, explicit):
+        if self.failed:
+            raise ValueError("returns.failed-capture")
+        if None in self.outputs:
+            if explicit:
+                raise ValueError("returns.conflicting-primary")
+            primary = self.outputs.pop(None)
+        else:
+            primary = self._snapshot(ordinary, set())
+        result = {"t": "map", "v": {
+            "primary": primary, "exports": {"t": "map", "v": self.outputs},
+        }}
+        write_wire_message({"status": "ok", "value": result}, _real_stdout.buffer)
+
+
 def handle_exec(cmd, morphism_contract=None):
     global _current_o_scope, _current_o_scope_wire, _active_morphism_contract
     code = cmd.get("code", "")
     bindings = cmd.get("bindings", {})
+    capture = None
+    if code.startswith(_CAPTURE_PREFIX):
+        if morphism_contract is not None:
+            raise TypeError("returns.unsupported-morphism")
+        if _CAPTURE_HELPER in bindings:
+            raise TypeError("returns.reserved-helper")
+        code = code[len(_CAPTURE_PREFIX):]
+        capture = _CaptureFrame()
 
     # Validate every input before changing the actor or executing source.
     converted = {name: (_lossless_input(oval, f"$bindings.{name}")
@@ -1101,7 +1192,12 @@ def handle_exec(cmd, morphism_contract=None):
                if morphism_contract is not None else oval_to_py(oval))
         for name, oval in bindings.items()
     }
-    env.update(converted)
+    # Return markers are admitted for fresh Python only. Keep the helper
+    # and every guest definition out of the persistent interpreter namespace.
+    namespace = env if capture is None else dict(_BASE_ENV)
+    namespace.update(converted)
+    if capture is not None:
+        namespace[_CAPTURE_HELPER] = capture
 
     def return_result(result):
         if morphism_contract is None:
@@ -1132,6 +1228,12 @@ def handle_exec(cmd, morphism_contract=None):
         code = textwrap.dedent(code).strip("\n")
 
         module = ast.parse(code, mode="exec")
+        if capture is not None and not any(
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            and node.func.id == _CAPTURE_HELPER
+            for node in ast.walk(module)
+        ):
+            raise ValueError("returns.missing-capture")
 
         trailing_expr = None
         if module.body and isinstance(module.body[-1], ast.Expr):
@@ -1143,10 +1245,10 @@ def handle_exec(cmd, morphism_contract=None):
         trailing_value = None
         with contextlib.redirect_stdout(buf):
             if module.body:
-                exec(compile(module, "<O-python>", "exec"), env, env)
+                exec(compile(module, "<O-python>", "exec"), namespace, namespace)
             if trailing_expr is not None:
                 trailing_value = eval(
-                    compile(trailing_expr, "<O-python>", "eval"), env, env
+                    compile(trailing_expr, "<O-python>", "eval"), namespace, namespace
                 )
 
         # Result-resolution priority:
@@ -1156,8 +1258,9 @@ def handle_exec(cmd, morphism_contract=None):
         #   3. Captured stdout, for blocks that just `print(...)` for
         #      side-effect-as-value (preserves the prior fallback).
         #   4. Otherwise None (also covers a trailing literal `None`).
-        if "__oval_result__" in env:
-            result = env.pop("__oval_result__")
+        explicit = "__oval_result__" in namespace
+        if explicit:
+            result = namespace.pop("__oval_result__")
         elif trailing_value is not None:
             result = trailing_value
         elif buf.getvalue():
@@ -1165,7 +1268,12 @@ def handle_exec(cmd, morphism_contract=None):
         else:
             result = None
 
-        return_result(result)
+        if capture is not None:
+            if namespace.get(_CAPTURE_HELPER) is not capture:
+                raise ValueError("returns.reserved-helper")
+            capture.publish(result, explicit)
+        else:
+            return_result(result)
 
     except SystemExit as e:
         # SystemExit inherits BaseException, not Exception, so it would slip
@@ -1173,7 +1281,9 @@ def handle_exec(cmd, morphism_contract=None):
         # "backend closed stdout unexpectedly" on the Rust side.
         # Treat exit(0) as a clean null result; any other code as an error.
         code = e.code if e.code is not None else 0
-        if code == 0:
+        if capture is not None:
+            send_err(f"returns.incomplete-execution: SystemExit({code})")
+        elif code == 0:
             return_result(None)
         else:
             send_err(f"SystemExit({code})")
@@ -1184,6 +1294,8 @@ def handle_exec(cmd, morphism_contract=None):
         message += f"\nGenerated Python source: {dump_path}\n"
         send_err(message)
     finally:
+        if capture is not None:
+            namespace.pop(_CAPTURE_HELPER, None)
         _active_morphism_contract = None
 
 def handle_cleanup():

@@ -1645,9 +1645,12 @@ impl<'a> Coordinator<'a> {
             );
             let value = self.frame.value(node_id)?.clone();
             if let OIr::Store { name, .. } = node {
+                if name.starts_with("@returns.packet.") {
+                    continue;
+                }
                 scope.insert(name.clone(), value.clone());
             }
-            if !value.is_null() && !is_pure_whitespace_text {
+            if !value.is_null() && !is_pure_whitespace_text && !crate::ir::return_auxiliary(node) {
                 last = value;
             }
         }

@@ -55,7 +55,7 @@ introduced by this transport.
 | `o_execute` | Primary source-or-path computation interface: execute, parse-only check, static plan, or compile; automatic same-intent gating for ordinary O with `mode: admitted`, native project placement, structured runtime output and job evidence |
 | `o_operation` | Typed marked-operation lifecycle: describe, realizations, plan, explain, run, observe, replan; native JSON reports and retained job evidence, with execution only for explicit `action: run` |
 | `o_capabilities` | Search the command catalog, resolved executable availability, documentation paths, and related guide topics; optional `query` filters the inventory |
-| `o_guide` | Read the same task guide as human `o guide`; `topic` defaults to the overview, with operations/runtime/compiler/projects/mesh/core/live/capacity/device/agents guidance |
+| `o_guide` | Read the same task guide as human `o guide`; `topic` defaults to the overview, with operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance |
 | `o_lean_check` | Elaborate and type-check one complete Lean 4 module or existing file with a real `lean` executable; return exact source and toolchain identities without claiming proof verification |
 | `o_lean_verify` | Require named declarations to elaborate and pass Lean kernel checking, inspect each with `#print axioms`, reject `sorryAx` and disallowed dependencies, and return per-declaration evidence |
 | `o_claim` | Judge one non-code conclusion. `statement_verified` is true only when `formal` succeeds and the statement is exactly Lean's proposition. A paraphrase stays unverified. `citation` accepts only an exact excerpt and does not verify the statement. A bare statement stays `unproved` |
@@ -203,6 +203,56 @@ and reject external route overrides. Compiled project binaries select routes
 at runtime, so binary/Wasm compilation rejects `route`. Bundle classification
 uses the same dependency-free predicate as the native project frontdoor.
 This interface does not add arbitrary remote partitioning of ordinary O.
+
+### Returning values from inside a Python expression
+
+Start with `o_guide(topic="returns")` or the MCP resource
+`ostadix://guide/returns`. In `o_capabilities(query="returns")`, find the
+`returns-v1` recipe and submit its `mcp.arguments` to `o_execute` on the
+intended target. Require `result.ok` and a typed list of integers
+`[14, 7, 7]`. A server can have the new guide and still resolve an older
+evaluator, compiler or shim. Probe again after changing targets or versions.
+
+```text
+# ostadix: returns-v1
+O^(
+  let total = python^(
+    value = $[distance]^(3 + 4)^$[distance]
+    $^{2 * $[copy]^{value}_$}_$
+  )_python
+  python^([$total, $distance, $copy])_python
+)_O
+```
+
+Prefer `$[distance]^(expr)^$[distance]`. The matching names bracket the
+value saved for later O siblings. The compact `$[copy]^{value}_$` follows
+the same rule. The anonymous `$^{expr}_$` chooses the block result.
+Each reached expression runs once and passes its original object to
+the enclosing expression. Capture takes a snapshot and execution continues.
+The last completed write wins. A skipped named destination binds O null.
+A skipped anonymous expression leaves the ordinary result in place.
+
+Put the header on line one of the full source. Use fresh Python blocks in
+a document or O sequence. Keep captures out of assignment targets, formatted
+strings, raw code splices and indexed sessions. Compute nested language
+blocks separately only if they should run unconditionally. Use plain data
+and at most 64 distinct names per block. An explicit `__oval_result__`
+conflicts with a reached anonymous capture. Return the fields you need in a
+final expression. MCP reports the document result.
+
+If the probe fails, return a pair from an ordinary Python block and unpack
+it in the next block. If a job with side effects has already started, check
+its retained evidence before any retry. A failed capture cannot undo guest
+side effects.
+
+To check a local build, run the following from the repository root. The
+test stages the selected binaries in a temporary catalog, checks discovery,
+and runs the same example through ordinary and admitted execution.
+
+```sh
+python3 scripts/smoke_ostadix_returns.py --mcp /path/to/ostadix-mcp \
+  --evaluator /path/to/O --compiler /path/to/olangc
+```
 
 ### Complete-document execution on a selected node
 

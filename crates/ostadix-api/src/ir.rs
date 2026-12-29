@@ -324,6 +324,13 @@ fn flatten_node_for_plan<'a>(node: &'a OIr, out: &mut Vec<&'a OIr>) {
     }
 }
 
+/// Only the primary projection contributes to an O sequence result.
+/// A named output is available as a binding even when the primary is null.
+pub(crate) fn return_auxiliary(node: &OIr) -> bool {
+    matches!(node, OIr::Store { name, expr } if name.starts_with("@returns.packet.") ||
+        matches!(expr.as_ref(), OIr::Invoke{fn_name,..} if fn_name.starts_with("@returns.field.")))
+}
+
 /// ONode → OIr lowering. Purely structural; never fails.
 pub fn lower_node(node: &ONode) -> OIr {
     match node {
@@ -2019,7 +2026,10 @@ fn shim_scope_sources(
     let mut sources = Vec::new();
     for lexical_scope in scope_stack.iter().rev() {
         for (name, source) in lexical_scope {
-            if seen.insert(name.clone()) && tokens.contains(name) {
+            if !name.starts_with("@returns.packet.")
+                && seen.insert(name.clone())
+                && tokens.contains(name)
+            {
                 sources.push(*source);
             }
         }
@@ -2035,7 +2045,7 @@ fn visible_scope_sources(
     let mut sources = Vec::new();
     for lexical_scope in scope_stack.iter().rev() {
         for (name, source) in lexical_scope {
-            if seen.insert(name.clone()) {
+            if !name.starts_with("@returns.packet.") && seen.insert(name.clone()) {
                 sources.push(*source);
             }
         }

@@ -82,6 +82,7 @@ static COMMANDS: &[Capability] = &[
 pub const GUIDE_TOPICS: &[&str] = &[
     "all",
     "runtime",
+    "returns",
     "compiler",
     "projects",
     "operations",
@@ -289,10 +290,28 @@ pub fn catalog(root: &Path, query: Option<&str>) -> Value {
     })
 }
 
+const RETURNS_PROBE: &str = r#"# ostadix: returns-v1
+O^(
+  let total = python^(
+    value = $[distance]^(3 + 4)^$[distance]
+    $^{2 * $[copy]^{value}_$}_$
+  )_python
+  python^([$total, $distance, $copy])_python
+)_O"#;
+
 /// Task recipes describe literal invocations; discovery never runs them.
 fn recipes(query: &str) -> Vec<Value> {
     let entries = [
         json!({"id":"compose", "summary":"Hand a complete nested polyglot computation to the runtime.", "guide_topic":"runtime", "human":"o eval 'python^(1 + 1)_python'", "mcp":{"tool":"o_execute","arguments":{"source":"python^(1 + 1)_python"}}, "effect":"executes supplied code"}),
+        json!({
+            "id":"returns-v1",
+            "summary":"Probe all three O-value return forms on the selected fresh Python runtime.",
+            "guide_topic":"returns",
+            "human":format!("o eval '{RETURNS_PROBE}' --json"),
+            "mcp":{"tool":"o_execute","arguments":{"source":RETURNS_PROBE}},
+            "expected_integers":[14, 7, 7],
+            "effect":"Only explicit execution runs the fixed arithmetic probe."
+        }),
         json!({"id":"check", "summary":"Parse a program before execution.", "guide_topic":"runtime", "human":"o check program.O", "mcp":{"tool":"o_execute","arguments":{"path":"program.O","action":"check"}}, "effect":"read-only syntax check"}),
         json!({"id":"plan", "summary":"Inspect the dependencies and static plan of a complete program.", "guide_topic":"compiler", "human":"o plan program.O --json", "mcp":{"tool":"o_execute","arguments":{"path":"program.O","action":"plan"}}, "effect":"read-only static planning"}),
         json!({"id":"grounding", "summary":"Inspect graph-derived grounding for a complete program or project without dispatch.", "guide_topic":"compiler", "human":"o plan program.O --grounding", "mcp":{"tool":"o_cli","arguments":{"command":"o","args":["plan","program.O","--grounding"]}}, "effect":"read-only deterministic static grounding; no discovery, placement, authority, or execution"}),
@@ -319,6 +338,7 @@ pub fn guide(topic: &str) -> Option<&'static str> {
     match topic {
         "all" => Some(ALL_GUIDE),
         "runtime" | "backends" | "graph" | "notebook" => Some(RUNTIME_GUIDE),
+        "returns" => Some(RETURNS_GUIDE),
         "compiler" | "packaging" | "wasm" => Some(COMPILER_GUIDE),
         "projects" | "link" | "routes" => Some(PROJECTS_GUIDE),
         "operations" | "operation" | "realizations" | "replan" => Some(OPERATIONS_GUIDE),
@@ -343,9 +363,10 @@ Use o_env, o_runtimes and o_doctor when diagnosing the installation. Discover ex
 Use route for explicit project execute/plan/IR/DOT selection. Use node to send a complete ordinary document to one authenticated peer through native octl, without local fallback or automatic retries. Node cwd/env configure the local client only, and cancelling it cannot stop remote effects. This does not partition an ordinary graph.
 Use o tool COMMAND [ARGS...] or o_cli for expert project/route-policy/retained-evidence options, compiler controls, packaging, hosted-session administration, Worlds, signed records, O-core, boot media and absorbed systems. o_eval and legacy tools remain compatible.
 All native argument forms remain accessible through the named-command runner. Pass arguments as separate strings, use an explicit working directory and absolute backend paths. Use independent jobs for long builds, servers, interactive processes and large output; poll/retrieve retained output and cancel only the job you own. Preserve runtime graph/mesh worker capacity.
-Choose guide topics runtime, compiler, projects, operations, mesh, core, live, capacity, device or agents. Source guides describe capabilities, not proof that optional runtimes, devices, peers or current artifacts have been qualified."#;
+Choose guide topics runtime, returns, compiler, projects, operations, mesh, core, live, capacity, device or agents. Source guides describe capabilities, not proof that optional runtimes, devices, peers or current artifacts have been qualified."#;
 
 const RUNTIME_GUIDE: &str = r#"Runtime, backends and graphs
+For expression captures in fresh Python blocks, read o guide returns or o_guide(topic="returns") and run the fixed compatibility probe first.
 The primary MCP call is o_execute {source: COMPLETE_O_SOURCE}, or {path: EXISTING_PROGRAM}. Use action check for parse-only validation and mode admitted for automatic same-source/same-intent binding before native admission. Structured results preserve native O JSON and job logs. Check does not prove type, grounding, backend health or admission. Use o_eval/o_cli for specialized interpreter flags or PTYs.
 Use O with argv [FILE.O, ABSOLUTE_BACKENDS]. O also accepts --eval EXPR, --json, --check, --crossing-evidence, --morphism-contract, --backend-grant, --executor graph|serial and --workers N. Inspect current help; graph is the source default, and useful worker concurrency must be preserved. O version --json reports compatibility identities.
 O source splices $IDENT: never insert shell $VAR syntax in source. Resolve filesystem paths before constructing source or argv. Inline source, existing files and an explicit cwd should all remain usable. The canonical backend catalog describes ordered alternative runtime requirements and typed capabilities; located commands alone do not prove evaluator or native-object closure.
@@ -409,7 +430,16 @@ const DEVICE_GUIDE: &str = r#"Android and device access
 Use ostadix-device, also routed by o device. Inspect its current --help and subcommand help for status/doctor, device/root/prime and deployment operations. Pass complete canonical arguments and an explicit environment/cwd through the command runner.
 Source availability on macOS/Linux does not prove Android/Termux runtime readiness or connected-device state. Locate the actual device, transport and tool requirements with native status/doctor before executing the intended device workflow. Keep managed jobs for interactive/long-lived processes and report the actual substrate tested."#;
 
+const RETURNS_GUIDE: &str = r##"O-value returns for fresh Python blocks
+Put `# ostadix: returns-v1` on the first line of the complete .O document. Use a fresh python^(...)_python block inside O^(...)_O. Other guest languages are outside this profile. In particular, JavaScript can interpret the same text as indexing and XOR.
+Prefer $[x]^(expr)^$[x] and match the name exactly. The compact $[x]^{expr}_$ has the same meaning. Both export a snapshot for later O siblings to read as $x. The anonymous $^{expr}_$ selects the block result for an enclosing let.
+Each reached expression runs once and yields its original value in place. Execution continues. The last completed capture per destination wins. A named expression that never runs binds Null. If no anonymous expression runs, the usual block result applies.
+Read exports after successful block completion. MCP returns the document result. To include the exports, finish the O sequence with python^([$total, $distance, $copy])_python as in the probe.
+Check the selected runtime before sending real work. Look up the returns-v1 recipe in o_capabilities(query="returns") or o capabilities returns --json. Pass its mcp.arguments unchanged to o_execute. Require success and an O list of integers [14, 7, 7]. The catalog, a parse check and a plan alone cannot establish runtime support.
+For an older runtime, use an ordinary pair such as let trip = python^((["A", "C", "B"], 7))_python and unpack with route, distance = $trip in the next Python block. Choose the fallback before dispatch. Never replay work whose effects may have occurred."##;
+
 const AGENTS_GUIDE: &str = r#"Agent integration and development tools
+Before using O-value returns, read o_guide(topic="returns") and find the compatibility probe with o_capabilities(query="returns").
 The MCP catalog, named-command runner and embedded workflow guides are client-independent; they cover all declared main-repository Cargo binaries plus canonical dispatcher/kernel/capacity, setup, foreign-kernel/rootfs/evidence scripts and the LSP. Tools accept complete native argv rather than a permanently narrowed subset of flags. Treat source capability descriptions and installed executable support as separate states.
 Use setup as the canonical setup.sh entry for dependency checks or complete installs/builds. Prefer explicit help to discover current platform options. Preserve active development, uncommitted files and configured worker capacity; use isolated builds when required. The caller owns installation/publication decisions, and the MCP must not perform them while merely discovering capabilities.
 ostadix-lsp launches tools/lsp/server.py with the repository venv when available, else python3. Its pygls/lsprotocol dependencies are not checked by catalog discovery. It speaks LSP over stdin/stdout, so use an actual protocol client; --help is not supported. Notebook similarly requires an explicit persistent process.
@@ -481,6 +511,42 @@ mod tests {
             assert!(guide(topic).is_some());
         }
         assert!(guide("unknown-topic").is_none());
+    }
+
+    #[test]
+    fn returns_discovery_pairs_a_guide_with_an_explicit_runtime_probe() {
+        let catalog = catalog(
+            Path::new("/nonexistent-ostadix-catalog-test"),
+            Some(" RETURNS "),
+        );
+        assert_eq!(catalog["runtime_readiness_verified"], false);
+        assert!(catalog["guide_topics"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("returns")));
+        let recipe = catalog["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["id"] == "returns-v1")
+            .unwrap();
+        assert_eq!(recipe["guide_topic"], "returns");
+        assert_eq!(recipe["mcp"]["tool"], "o_execute");
+        assert_eq!(recipe["expected_integers"], json!([14, 7, 7]));
+        let source = recipe["mcp"]["arguments"]["source"].as_str().unwrap();
+        assert!(source.starts_with("# ostadix: returns-v1\n"));
+        assert!(recipe["human"].as_str().unwrap().contains(source));
+        assert!(source.contains("$[distance]^(3 + 4)^$[distance]"));
+        assert!(source.contains("$^{2 * $[copy]^{value}_$}_$"));
+        let instructions = guide("returns").unwrap();
+        assert!(instructions.contains("binds Null"));
+        assert!(instructions.contains("python^([$total, $distance, $copy])_python"));
+        for form in ["$[x]^(expr)^$[x]", "$[x]^{expr}_$", "$^{expr}_$"] {
+            assert!(instructions.contains(form));
+        }
+        for topic in ["all", "agents", "runtime"] {
+            assert!(guide(topic).unwrap().contains("returns"));
+        }
     }
 
     #[test]
