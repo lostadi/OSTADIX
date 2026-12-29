@@ -526,7 +526,7 @@ def mutation_specs(root):
     gic = 'ocore/runtime/aarch64/unified_gic.oc'
     add('omitted-domain-generation-check', [change(domain_table,
         '|| !o10_domain_generation_equal(identity, GENERATION[slot as usize])', '')],
-        ['stale-domain-and-wrong-image-journalled'])
+        ['nonzero-stale-domain-after-restore', 'stale-domain-and-wrong-image-journalled'])
     add('omitted-transport-owner-check', [change(transport,
         'if current != 0 && current != SESSION { return 0; }', '')], ['transport-owner-check-before-detach'])
     add('reset-lifetime-session-serial', [change(namespace,

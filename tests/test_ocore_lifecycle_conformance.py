@@ -109,6 +109,21 @@ class IndependentLifecycleModelTests(unittest.TestCase):
         self.assertEqual(cached.admission, "replay")
         self.assertEqual(cached.effects, ())
 
+    def test_nonzero_stale_handle_after_restore_rejected_current_accepted(self):
+        state, _ = model.Lifecycle.fresh().execute(claim())
+        state, _ = state.execute(withdraw())
+        state, _ = state.execute(restore())
+        before = state
+        old = model.o10_request(178, sequence=0, payload=struct.pack('<Q', 1 << 32))
+        current = model.o10_request(178, sequence=0, payload=struct.pack('<Q', 2 << 32))
+        rejected, stale = state.execute(old)
+        self.assertEqual(error_code(stale), 5)
+        self.assertEqual(int.from_bytes(stale.reply[11:19], 'little'), 2)
+        self.assertEqual(rejected, before)
+        same, accepted = rejected.execute(current)
+        self.assertEqual(accepted.reply[4], 179)
+        self.assertEqual(same, before)
+
     def test_every_request_byte_including_tag_is_retry_identity(self):
         state, _ = model.Lifecycle.fresh().execute(claim())
         request = withdraw()
