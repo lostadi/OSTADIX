@@ -2495,6 +2495,8 @@ fn write_runtime_sources(src_dir: &Path) -> Result<()> {
     fs::write(src_dir.join("capability.rs"), RUNTIME_CAPABILITY_RS)?;
     fs::write(src_dir.join("environment.rs"), RUNTIME_ENVIRONMENT_RS)?;
     fs::write(src_dir.join("parser.rs"), RUNTIME_PARSER_RS)?;
+    fs::create_dir_all(src_dir.join("parser"))?;
+    fs::write(src_dir.join("parser/returns.rs"), RUNTIME_PARSER_RETURNS_RS)?;
     fs::write(src_dir.join("ir.rs"), RUNTIME_IR_RS)?;
     fs::write(src_dir.join("native_leaf.rs"), RUNTIME_NATIVE_LEAF_RS)?;
     fs::write(
@@ -5349,6 +5351,23 @@ mod tests {
         assert_eq!(
             fs::read_to_string(src_dir.join("cli_diagnostics.rs")).unwrap(),
             CLI_DIAGNOSTICS_RS,
+        );
+        // A new parser submodule must be embedded in standalone builds.
+        for module in RUNTIME_PARSER_RS
+            .lines()
+            .filter_map(|line| line.strip_prefix("mod ")?.strip_suffix(';'))
+        {
+            let path = src_dir.join("parser").join(format!("{module}.rs"));
+            assert!(
+                path.is_file(),
+                "missing generated parser module {}",
+                path.display()
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(src_dir.join("parser/returns.rs")).unwrap(),
+            RUNTIME_PARSER_RETURNS_RS,
+            "generated parser must preserve authored return syntax"
         );
         // A new public HGraph submodule must also be embedded in standalone builds.
         for module in RUNTIME_HGRAPH_MOD_RS

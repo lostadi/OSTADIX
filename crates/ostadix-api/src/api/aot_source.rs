@@ -24,6 +24,8 @@ pub const RUNTIME_STEP_KNOBS_RS: &str = include_str!("../step_knobs.rs");
 pub const RUNTIME_CAPABILITY_RS: &str = include_str!("../capability.rs");
 pub const RUNTIME_ENVIRONMENT_RS: &str = include_str!("../environment.rs");
 pub const RUNTIME_PARSER_RS: &str = include_str!("../parser.rs");
+/// Authored capture syntax is part of the generated parser source closure.
+pub const RUNTIME_PARSER_RETURNS_RS: &str = include_str!("../parser/returns.rs");
 pub const RUNTIME_IR_RS: &str = include_str!("../ir.rs");
 
 /// The exact owned native computation core, shared with the ordinary engine.
