@@ -15,6 +15,8 @@ typedef unsigned char u8;
 #define M(n) _O_runtime__aarch64__kernel_world_monitor__##n
 #define W(n) _O_runtime__aarch64__unified_world__##n
 #define I(n) _O_runtime__aarch64__linux_domain_images__##n
+#define D(n) _O_runtime__aarch64__domain_table__##n
+#define J(n) _O_runtime__aarch64__domain_images__##n
 
 extern u64 S(init)(usize,usize,u64),S(session_init)(u64,u64),S(session_handle)(u64);
 extern u64 S(revoke)(u64),S(session_claim)(u64,u64,u64),S(revoke_if_current)(u64,u64);
@@ -27,6 +29,8 @@ extern u64 U(init)(u64),U(revoke)(void),U(qualification_generation)(void);
 extern u64 B(init)(u64,u64,u64),B(configure_backing)(usize,usize,u64);
 extern u64 B(generation)(void),N(generation)(void),N(init)(u64,u64,u64);
 extern u64 I(register)(usize,usize,usize,usize,usize,usize);
+extern u64 J(register)(usize,usize,usize,usize,usize,usize,usize);
+extern u64 D(state)(u64),D(generation)(u64),D(retired)(u64);
 extern void M(lifecycle_test_admit)(void);
 extern u64 W(lifecycle_test_init)(void),W(lifecycle_test_request)(void);
 
@@ -40,12 +44,10 @@ extern volatile u64 S(SERIAL);
  */
 extern volatile u64 S(GENERATION)[5] __attribute__((aligned(8)));
 extern volatile u64 P(SESSION_EPOCH),P(ACTIVE),U(ACTIVE);
-extern volatile u64 W(O10_DOMAIN_GENERATION)[2] __attribute__((aligned(8)));
-extern volatile u64 W(LIVE)[2] __attribute__((aligned(8)));
-extern volatile u64 W(BLOCKED)[2] __attribute__((aligned(8)));
+extern volatile u64 D(GENERATION)[8] __attribute__((aligned(8)));
 extern volatile u64 W(LINUX_LEASE_GENERATION),W(O10_LEASE_GENERATION);
 extern volatile u64 W(LINUX_SESSION_GENERATION),W(O10_SESSION_GENERATION);
-extern volatile u64 W(LINUX_WAIT_BIND),W(O10_WAIT_BIND),W(LINUX_DETACHED),W(LINUX_WITHDRAWN),W(PLAN9_WITHDRAWN);
+extern volatile u64 W(LINUX_LEASE_RETIRED),W(PLAN9_LEASE_RETIRED);
 extern volatile u64 E(LAST),E(EPOCH);
 
 typedef struct { u64 op,a,b,c,d; usize length; u8 bytes[512]; } LCStep;
@@ -153,11 +155,12 @@ static u64 ram_hash(u64 base) {
 static void record(void) {
  if(batch_mode){text(prefix_mode?"{\"prefix\":":"{\"case\":");number(prefix_mode?group_index:batch_index);text(",\"record\":");}
  u64 sessions[4],generations[4];for(usize i=0;i<4;i++){sessions[i]=S(session_handle)(i+1);generations[i]=observe_word(&S(GENERATION)[i+1]);}
- u64 dg[2]={observe_word(&W(O10_DOMAIN_GENERATION)[0]),observe_word(&W(O10_DOMAIN_GENERATION)[1])};
+ u64 dg[2]={D(generation)(0),D(generation)(1)};
  u64 leases[2]={W(LINUX_LEASE_GENERATION),W(O10_LEASE_GENERATION)};
  u64 session_gen[2]={W(LINUX_SESSION_GENERATION),W(O10_SESSION_GENERATION)};
- u64 states[2]={observe_word(&W(LIVE)[0])?((observe_word(&W(BLOCKED)[0])||W(LINUX_WAIT_BIND))?3:2):(W(LINUX_WITHDRAWN)?5:4),
-                observe_word(&W(LIVE)[1])?((observe_word(&W(BLOCKED)[1])||W(O10_WAIT_BIND))?3:2):(W(PLAN9_WITHDRAWN)?5:4)};
+  u64 states[2]={D(state)(0),D(state)(1)};
+  u64 lease_retired[2]={W(LINUX_LEASE_RETIRED),W(PLAN9_LEASE_RETIRED)};
+  u64 domain_retired[2]={D(retired)(0),D(retired)(1)};
  u64 transport[6]={B(generation)(),N(generation)(),P(generation)(),P(SESSION_EPOCH),P(ACTIVE),P(bound)()};
  u64 plan9_transport[2]={U(qualification_generation)(),U(ACTIVE)};
  u64 journal[3]={E(epoch)(),E(last_seq)(),E(pending)()};
@@ -166,7 +169,8 @@ static void record(void) {
  text("\",\"sessions\":");array(sessions,4);text(",\"namespace_generations\":");array(generations,4);
  text(",\"domain_generations\":");array(dg,2);text(",\"leases\":");array(leases,2);text(",\"session_generations\":");array(session_gen,2);
  text(",\"states\":");array(states,2);text(",\"transport\":");array(transport,6);text(",\"plan9_transport\":");array(plan9_transport,2);text(",\"journal\":");array(journal,3);
- text(",\"reset_count\":");array(reset_count,2);text(",\"ram_digest\":");array(ram_digest,2);
+  text(",\"lease_retired\":");array(lease_retired,2);text(",\"domain_retired\":");array(domain_retired,2);
+  text(",\"reset_count\":");array(reset_count,2);text(",\"ram_digest\":");array(ram_digest,2);
  text(",\"effects\":[");for(usize i=0;i<effect_count;i++){if(i)text(",");array(effects[i],4);}text("]");
  text(",\"terminal\":");array(terminal,4);text("}");if(batch_mode)text("}");text("\n");flush_output();
 }
@@ -209,14 +213,16 @@ static void initialize(const LCCase*c) {
  store((void*)0x6d000000,c->plan9_epoch,8);store((void*)0xd1000000,0xedfe0dd0,4);
  readonly(0xd0000000,4096);readonly(0xd1000000,4096);readonly(0xd2000000,4096);readonly(0xda000000,4096);readonly(0xe2000000,4096);
  store((void*)0x6d000090,32,8);store((void*)0x6d000098,32,8);
- require(I(register)(0xd2000000,37,0xe2000000,19,0xda000000,73)==0);
+  require(I(register)(0xd2000000,37,0xe2000000,19,0xda000000,73)==0);
+  require(J(register)(32,32,37,19,73,0,0)==0);
  require(S(init)((usize)volume,sizeof(volume),1)==1);
  require(P(init)(0x40000000,0x20000000,c->transport)==1);require(U(init)(c->plan9_epoch)==1);
  require(B(configure_backing)(0x70000000,4096,1)==1);
  require(B(init)(0x40000000,0x20000000,1)==1&&N(init)(0x40000000,0x20000000,1)==1);
- M(lifecycle_test_admit)();require(W(lifecycle_test_init)()==1);
+  if(c->domain)D(GENERATION)[0]=c->domain;
+  M(lifecycle_test_admit)();require(W(lifecycle_test_init)()==1);
  tokens[1]=S(session_handle)(1);tokens[2]=S(session_handle)(4);
- if(c->serial)S(SERIAL)=c->serial;if(c->domain)W(O10_DOMAIN_GENERATION)[0]=c->domain;
+  if(c->serial)S(SERIAL)=c->serial;
  if(c->lease)W(LINUX_LEASE_GENERATION)=c->lease;if(c->session_epoch)P(SESSION_EPOCH)=c->session_epoch;
  if(c->last)E(LAST)=c->last;if(c->epoch)E(EPOCH)=c->epoch;
 }

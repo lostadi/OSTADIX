@@ -28,8 +28,10 @@ native = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = native
 SPEC.loader.exec_module(native)
 
-WORLD_WRAPPER = ('\npub unsafe fn lifecycle_test_init() -> u64 { LIVE[0]=1; LIVE[1]=1; return gic_init(); }\n'
-                 'pub unsafe fn lifecycle_test_request() -> u64 { native_control(); return LIVE[0] | (LIVE[1] << 1); }\n')
+WORLD_WRAPPER = ('\npub unsafe fn lifecycle_test_init() -> u64 { if boot_rows()!=1 || gic_init()!=1 { return 0; } '
+                 'if configure_irqs(linux_slot(),d_generation(linux_slot()))!=1 || configure_irqs(plan9_slot(),d_generation(plan9_slot()))!=1 { return 0; } '
+                 'return gic_write(1,0x080a_0014,4,0); }\n'
+                 'pub unsafe fn lifecycle_test_request() -> u64 { native_control(); return d_live_mask(); }\n')
 MONITOR_WRAPPER = '\npub unsafe fn lifecycle_test_admit() -> void { RAM_LIVE=1; }\n'
 PROFILE = ('module runtime::aarch64::kernel_world_profile;\n'
            'pub const PERSISTENT:u64=1;\npub const NETWORK:u64=1;\npub const NAMESPACE:u64=1;\n'
@@ -40,10 +42,10 @@ PRIVATE = {
     'runtime__common__o10_executor': ('LAST', 'EPOCH'),
     'runtime__aarch64__kernel_world_9p': ('SESSION_EPOCH', 'ACTIVE'),
     'runtime__aarch64__plan9_namespace_uart': ('ACTIVE',),
-    'runtime__aarch64__unified_world': ('O10_DOMAIN_GENERATION', 'LINUX_LEASE_GENERATION',
+    'runtime__aarch64__domain_table': ('GENERATION',),
+    'runtime__aarch64__unified_world': ('LINUX_LEASE_GENERATION',
         'O10_LEASE_GENERATION', 'LINUX_SESSION_GENERATION', 'O10_SESSION_GENERATION',
-        'LIVE', 'BLOCKED', 'LINUX_WAIT_BIND', 'O10_WAIT_BIND', 'LINUX_DETACHED',
-        'LINUX_WITHDRAWN', 'PLAN9_WITHDRAWN'),
+        'LINUX_LEASE_RETIRED', 'PLAN9_LEASE_RETIRED'),
 }
 MODELED_HOOKS = frozenset(('kw_memory_barrier', 'uw_memory_barrier', 'uw_domain_reset',
     'uw_counter_read', 'uw_serial_putc', 'uw_vgic_lr_count', 'uw_vgic_lr_read',
@@ -116,12 +118,10 @@ def case_bytes(case):
 
 
 def canonical_effects(events):
-    """Compare complete saved-bank resets while allowing redundant writes.
+    """Match complete ordered bank-close/configure sequences, retaining RAM/CPU effects.
 
-    These are modeled virtual-interface hooks, not physical interrupt proof.
-    A bank reset must clear every fixture LR and establish HCR/VMCR state;
-    duplicate same-value writes do not change that observable reset. Ordering
-    relative to RAM-copy/reset effects and other domains remains significant.
+    Zero-only LR writes from polling are harmless in this fixture (no IRQ is
+    injected), but a bank transition must write all four LRs and both controls.
     """
     result, at = [], 0
     while at < len(events):
@@ -130,24 +130,24 @@ def canonical_effects(events):
             result.append(event)
             at += 1
             continue
-        domain, writes = event[1], {}
+        domain = event[1]
+        raw = []
         while at < len(events) and events[at][0] >= 3 and events[at][1] == domain:
-            kind, _, first, second = events[at]
-            key = (kind, first if kind == 5 else 0)
-            observed = second if kind == 5 else first
-            if key in writes and writes[key] != observed:
-                raise RuntimeError('interrupt-bank reset contains changing writes')
-            writes[key] = observed
-            at += 1
-        # Every fixture starts with empty saved LRs, and these probes never
-        # inject an interrupt into them. Rewriting only those zero registers
-        # while folding a rejected device request leaves the bank unchanged.
-        if writes and all(key[0] == 5 and value == 0 for key, value in writes.items()):
-            continue
-        required = {(5, index): 0 for index in range(4)} | {(4, 0): 1, (3, 0): 0xff000002}
-        if writes != required:
-            raise RuntimeError('incomplete or incorrect modeled interrupt-bank reset')
-        result.extend([list(row) for row in model.interrupt_bank_reset(domain)])
+            raw.append(events[at]); at += 1
+        close = [list(row) for row in model.interrupt_bank_close(domain)]
+        enable = [[4, domain, 1, 0], [3, domain, 0xff000002, 0]]
+        lrs = set()
+        pos = 0
+        while pos < len(raw):
+            row = raw[pos]
+            if row[0] == 5 and row[3] == 0:
+                lrs.add(row[2]); pos += 1; continue
+            if raw[pos:pos+2] != close[4:] or lrs != set(range(4)):
+                raise RuntimeError('incomplete or incorrect modeled interrupt-bank reset')
+            pos += 2; lrs.clear()
+            result.extend(close)
+            if raw[pos:pos+2] == enable:
+                result.extend(enable); pos += 2
     return result
 
 
@@ -455,16 +455,13 @@ def reduced_modifications(root, profile):
                 'SESSION_EPOCH == 0xffff_ffff_ffff_ffff', 'SESSION_EPOCH == 2')
         literal('ocore/runtime/aarch64/plan9_namespace_uart.oc', 'GENERATION == MAX', 'GENERATION == 2', 1)
         text = (root / world).read_text()
-        guards = (r'(?:O10_DOMAIN_GENERATION\[[01]\]|(?:LINUX|O10)_(?:LEASE|SESSION)_GENERATION'
-                  r'|linux_(?:block|net|namespace)_generation\(\)'
-                  r'|o10_domain_generation_raw\(O10_DOMAIN_GENERATION\[[01]\]\)) == 0xffff_ffff(?:_ffff_ffff)?')
+        guards = (r'(?:LINUX|O10)_(?:LEASE|SESSION)_GENERATION\s*(?:==|<)\s*0xffff_ffff'
+                  r'|linux_(?:block|net)_generation\(\)\s*==\s*0xffff_ffff')
         matches = sorted(set(re.findall(guards, text)))
-        if len(matches) < 7:
+        if len(matches) < 6:
             raise RuntimeError('finite replacement lifecycle guard inventory changed')
         for match in matches:
-            literal(world, match, match.split(' == ')[0] + ' == 2')
-        if 'linux_namespace_generation() == MAX' in text:
-            literal(world, 'linux_namespace_generation() == MAX', 'linux_namespace_generation() == 2', 1)
+            literal(world, match, match.replace('0xffff_ffff', '2'))
         owner = 'ocore/runtime/common/lifecycle_identity.oc'
         if (root / owner).exists():
             literal(owner, 'raw > 0xffff_ffff', 'raw > 2', 1)
@@ -525,11 +522,10 @@ def mutation_specs(root):
         ['zero-generation-on-unused-grant'])
     add('wrapped-session-serial', [change(namespace,
         ' || SERIAL == 0x7fff_ffff_ffff_ffff', '')], ['last-session-token-usable-then-exhausted'])
-    typed = ('if o10_domain_handle_generation(&mut generation, handle) != 1\n'
-             '        || !o10_domain_generation_equal(generation, O10_DOMAIN_GENERATION[index as usize]) { return MAX; }')
-    raw = 'if (handle >> 32) != O10_DOMAIN_GENERATION[index as usize] { return MAX; }'
-    source = (root / world).read_text()
-    add('omitted-domain-generation-check', [change(world, typed if typed in source else raw, '')],
+    domain_table = 'ocore/runtime/aarch64/domain_table.oc'
+    gic = 'ocore/runtime/aarch64/unified_gic.oc'
+    add('omitted-domain-generation-check', [change(domain_table,
+        '|| !o10_domain_generation_equal(identity, GENERATION[slot as usize])', '')],
         ['stale-domain-and-wrong-image-journalled'])
     add('omitted-transport-owner-check', [change(transport,
         'if current != 0 && current != SESSION { return 0; }', '')], ['transport-owner-check-before-detach'])
@@ -546,9 +542,9 @@ def mutation_specs(root):
         ['readonly-grant-cannot-create'])
     add('provisioned-counts-as-bound', [change(transport,
         'ACTIVE = 1; BOUND = 0; SESSION = 0;', 'ACTIVE = 1; BOUND = 1; SESSION = 0;')], ['provisioned-not-bound'])
-    add('restored-linux-runnable-before-bind', [change(world,
-        'LINUX_WITHDRAWN = 0; LINUX_WAIT_BIND = 1; BLOCKED[0] = 1; LIVE[0] = 1;',
-        'LINUX_WITHDRAWN = 0; LINUX_WAIT_BIND = 0; BLOCKED[0] = 0; LIVE[0] = 1;')], ['linux-replacement-0x1'])
+    add('restored-linux-runnable-before-bind', [change(domain_table,
+        'WAIT_BIND[slot as usize] = 1;\n    STATE[slot as usize] = BLOCKED; return 1;',
+        'WAIT_BIND[slot as usize] = 0;\n    STATE[slot as usize] = RUNNING; return 1;')], ['linux-replacement-0x1'])
     replay_reset = ('\n    if length != 0 && o10_pending() == 0 && o10_read(request, 4, 1) == 174'
                     ' && o10_read(response as *const u8, 4, 1) == 175 {\n'
                     '        uw_domain_reset(0, 0x4000_0000, 0x47e0_0000, 0x3c5);\n    }')
@@ -556,8 +552,11 @@ def mutation_specs(root):
     add('reset-repeated-on-retained-retry', [change(world, anchor, anchor + replay_reset)], ['linux-replacement-0x1'])
     add('changed-bytes-accepted-as-retry', [change(executor,
         '&& equal(request, (&REQUESTS[slot * 64]), length) == 1', '')], ['changed-tag-not-same-retry'])
-    add('omitted-restored-interrupt-bank-reset', [change(world,
-        ' || gic_reset(0) != 1', '')], ['linux-replacement-0x1'])
+    add('omitted-restored-interrupt-bank-reset', [change(gic,
+        'clear_state(domain, true);\n    let base: usize = (domain * TRANSPORTS) as usize;',
+        'if generation == 1 { clear_state(domain, true); }\n    let base: usize = (domain * TRANSPORTS) as usize;')], ['linux-replacement-0x1'])
+    add('withdraw-without-zeroing-ram', [change(world,
+        'images_zero(d_ram_base(index), d_ram_bytes(index)) != 0\n                || ', '')], ['linux-replacement-0x1'])
     return result
 
 
@@ -646,7 +645,7 @@ def check(args, directory):
               'corpus_admission': corpus_identity, 'reference_python': {'version': sys.version, 'executable': sys.executable},
               'compiler_version': evidence.checked_run([str(args.ocorec), '--version']).stdout.decode().strip(),
               'targets': {}, 'case_count': len(corpus['cases']),
-              'scope': 'compiled policy and explicit modeled privileged hooks; not guest, physical, SMP, escrow or memory-view qualification'}
+              'scope': 'compiled two-domain lifecycle policy and explicit modeled privileged hooks; dynamic M3 creation, guest execution, physical, SMP, escrow and memory-view qualification are separate'}
     inputs, carrier, captured = prepare_inputs(args, directory, evidence)
     report['production_input_closure'] = captured
     report['finite_model_profiles'] = {name: {k: v for k, v in getattr(model, name)().items() if k != 'witnesses'}

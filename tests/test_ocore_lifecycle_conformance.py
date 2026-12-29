@@ -171,7 +171,8 @@ class IndependentLifecycleModelTests(unittest.TestCase):
         terminal, failure = state.withdraw(0, contain=True)
         self.assertEqual(ordinary, state)
         self.assertEqual(rejection.value, 8)
-        self.assertEqual(failure.terminal[0], 0x1106)
+        self.assertFalse(failure.terminal)
+        self.assertTrue(terminal.domains[0].lease_retired)
         self.assertFalse(terminal.domains[0].live)
 
     def test_finite_profiles_reach_closed_finite_graphs(self):
@@ -213,14 +214,14 @@ class IndependentLifecycleModelTests(unittest.TestCase):
         self.assertEqual(changed.domains[1].state, 'running')
         self.assertEqual(changed.namespace, state.namespace)
 
-    def test_withdraw_before_binding_keeps_provisional_mechanism_without_authority(self):
+    def test_withdraw_before_binding_detaches_provisional_mechanism(self):
         state, _ = model.Lifecycle.fresh().withdraw(0)
         state, _ = state.restore(0)
-        self.assertTrue(state.domains[0].detached)
+        self.assertFalse(state.domains[0].detached)
         self.assertTrue(state.domains[0].active)
         state, _ = state.withdraw(0)
         self.assertEqual(state.domains[0].state, 'withdrawn')
-        self.assertTrue(state.domains[0].active)
+        self.assertFalse(state.domains[0].active)
         self.assertFalse(state.domains[0].bound)
         self.assertFalse(state.domains[0].runnable)
         self.assertEqual(state.namespace.current(1), 0)
@@ -324,9 +325,7 @@ class LifecycleRunnerAdmissionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode(errors='replace'))
             ir = output.read_text()
             names = ('_O_runtime__common__namespace_store__GENERATION',
-                     '_O_runtime__aarch64__unified_world__O10_DOMAIN_GENERATION',
-                     '_O_runtime__aarch64__unified_world__LIVE',
-                     '_O_runtime__aarch64__unified_world__BLOCKED')
+                     '_O_runtime__aarch64__domain_table__GENERATION')
             for symbol in names:
                 declaration = next(line for line in ir.splitlines() if line.startswith('@' + symbol + ' ='))
                 self.assertRegex(declaration, r'\balign 8(?:,|$)')
@@ -364,7 +363,7 @@ class LifecycleRunnerAdmissionTests(unittest.TestCase):
         rows = self.observed()
         row = next(row for row in rows if row['effects'])
         row['effects'] = list(reversed(row['effects']))
-        with self.assertRaisesRegex(RuntimeError, 'semantic_effects'):
+        with self.assertRaisesRegex(RuntimeError, 'semantic_effects|interrupt-bank reset'):
             gate.compare_case(self.case, self.encode(rows), 0)
 
     def test_token_collision_and_boolean_numbers_are_detected(self):

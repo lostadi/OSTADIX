@@ -605,6 +605,8 @@ class Domain:
     bound: bool = True
     authority: int = 0
     instance: bytes = bytes(16)
+    lease_retired: bool = False
+    generation_retired: bool = False
 
     @property
     def live(self):
@@ -657,27 +659,29 @@ class Lifecycle:
         domain = self.domains[index]
         if not contain and domain.state == "withdrawn":
             return self, Observation(value=12)
-        needs_lease = index == 1 or not domain.detached
-        if needs_lease and domain.lease >= limits.lease:
-            if contain:
-                stopped = self.domain(index, replace(domain, state="faulted"))
-                return stopped.terminal_failure(0x1106, index, domain.lease, 0)
+        needs_lease = domain.live and (index == 1 or not domain.detached)
+        if needs_lease and domain.lease >= limits.lease and not contain:
             return self, Observation(value=8)
-        updated = replace(domain, lease=domain.lease + int(needs_lease),
+        exhausted = needs_lease and domain.lease >= limits.lease
+        updated = replace(domain, lease=domain.lease + int(needs_lease and not exhausted),
+                          lease_retired=domain.lease_retired or exhausted,
                           state="faulted" if contain else "withdrawn",
-                          detached=(True if index == 0 else domain.detached),
-                          active=domain.active if index == 0 and domain.detached else False,
-                          bound=domain.bound if index == 0 and domain.detached else False,
-                          authority=0)
+                          detached=True if index == 0 else domain.detached,
+                          active=False, bound=False, authority=0)
         namespace, _ = self.namespace.revoke(1 if index == 0 else 4)
         result = replace(self.domain(index, updated), namespace=namespace)
-        return result, Observation(effects=("namespace.revoke", "interrupt.clear"))
+        effects = ("close:" + str(index),) if domain.live else ()
+        if not contain:
+            effects += ("zero:" + str(index),)
+        return result, Observation(effects=effects)
 
     def restore(self, index, limits=Limits(), failure=""):
         domain = self.domains[index]
         if domain.live or (index == 0 and not domain.detached):
             return self, Observation(value=12)
-        exhausted = domain.generation >= limits.domain
+        if domain.generation >= limits.domain:
+            return self.domain(index, replace(domain, generation_retired=True)), Observation(value=8)
+        exhausted = domain.generation_retired or domain.lease_retired
         if index == 0:
             exhausted |= (domain.block >= limits.block or domain.network >= limits.network
                           or domain.transport >= limits.transport)
@@ -685,17 +689,18 @@ class Lifecycle:
             return self, Observation(value=8)
         if failure == "images":
             return self, Observation(value=12)
-        effects = ("copy:" + str(index), "reset:" + str(index))
+        effects = ("reset:" + str(index),)
         if failure in ("reset", "provision", "coordinator"):
             if index == 0:
                 return self.terminal_failure(0x1109, 0x1115, 0, 0, effects=effects)
             return self, Observation(value=12, effects=effects)
         fresh = replace(domain, generation=domain.generation + 1, state="waiting",
-                        active=True if index == 0 else domain.active, bound=False, authority=0)
+                        active=True if index == 0 else domain.active, bound=False, authority=0,
+                         detached=False if index == 0 else domain.detached)
         if index == 0:
             fresh = replace(fresh, block=domain.block + 1, network=domain.network + 1,
                             transport=domain.transport + 1)
-        return self.domain(index, fresh), Observation(value=fresh.handle(index), effects=effects)
+        return self.domain(index, fresh), Observation(value=fresh.handle(index), effects=effects + ("configure:" + str(index),))
 
     def bind(self, index, lease_handle, transport_handle, limits=Limits(), failure=""):
         domain = self.domains[index]
@@ -708,7 +713,7 @@ class Lifecycle:
             return self, Observation(value=6)
         if not domain.live or (index == 0 and domain.state != "waiting"):
             return self, Observation(value=12)
-        if domain.session_generation >= limits.lease or (index == 0 and domain.session_epoch >= limits.session_epoch):
+        if domain.lease_retired or domain.session_generation >= limits.lease or (index == 0 and domain.session_epoch >= limits.session_epoch):
             return self, Observation(value=8)
         if index == 1 and domain.transport >= limits.transport:
             return self.domain(index, replace(domain, active=False)), Observation(value=12)
@@ -733,9 +738,16 @@ class Lifecycle:
         index = handle & U32
         def error(code, detail=0):
             return self, Observation(reply=o10_error(tag, code, detail))
+        if kind == 176:
+            # This two-domain projection exercises only the deliberately invalid
+            # destroy handle 0 in the journal corpus. Real create/destroy
+            # lifecycles are covered by the independent M3 native gate.
+            if handle != 0:
+                raise ValueError("destroy outside two-domain projection")
+            return error(5, self.domains[0].generation)
         if kind in (172, 174, 178, 196):
             if index > 1:
-                return error(5)
+                return error(5, 1 if index < 8 else 0)
             domain = self.domains[index]
             if handle >> 32 != domain.generation:
                 return error(5, domain.generation)
@@ -748,7 +760,7 @@ class Lifecycle:
                 if int.from_bytes(request[31:33], "little") != 1:
                     return error(9)
                 if not domain.live:
-                    return error(12, 5 if domain.state == "withdrawn" else 4)
+                    return error(12, {"running": 2, "waiting": 3, "withdrawn": 5, "faulted": 4}[domain.state])
                 state, obs = self.withdraw(index, contain=True, limits=limits)
                 return state, replace(obs, reply=b"" if obs.terminal else packet(197, tag, struct.pack("<Q", handle)))
             if kind == 172:
@@ -762,9 +774,11 @@ class Lifecycle:
                 state, obs = self.withdraw(index, limits=limits)
                 if obs.value:
                     return error(obs.value, U32 if obs.value == 8 else 5)
+                if failure == "reset":
+                    return state.terminal_failure(0x1109, 0x113f, index, handle, effects=obs.effects)
                 return state, replace(obs, reply=packet(173, tag, struct.pack("<QIII", handle, sessions, sessions, fids)))
             if domain.live or (index == 0 and not domain.detached):
-                return error(12, 2)
+                return error(12, 3 if domain.state == "waiting" else 2)
             image, auxiliary = struct.unpack_from("<QQ", request, 47)
             if (image, auxiliary) != ((3, 4) if index == 0 else (1, 2)):
                 return error(5)
@@ -774,7 +788,7 @@ class Lifecycle:
             if obs.value not in (8, 12):
                 state = state.domain(index, replace(state.domains[index], instance=request[31:47]))
             if obs.value in (8, 12):
-                return self, replace(obs, reply=o10_error(tag, obs.value, U32 if obs.value == 8 else 4))
+                return state, replace(obs, reply=o10_error(tag, obs.value, U32 if obs.value == 8 else 4))
             return state, replace(obs, reply=packet(175, tag, struct.pack("<Q", obs.value)))
         if kind == 184:
             lease, transport = struct.unpack_from("<QQ", request, 23)
@@ -790,12 +804,13 @@ class Lifecycle:
             if transport & U32:
                 return error(6)
             if not domain.live:
-                return error(12, 5)
+                return error(12, 5 if domain.state == "withdrawn" else 4)
             state, obs = self.bind(index, lease, transport, limits, failure)
             if obs.terminal:
                 return state, obs
             if obs.value in (5, 6, 8, 12):
-                return state, replace(obs, reply=o10_error(tag, obs.value, U32 if obs.value == 8 else (4 if index else 5) if obs.value == 12 else 0))
+                detail = U32 if obs.value == 8 else (4 if index else (3 if domain.state == "waiting" else 2)) if obs.value == 12 else 0
+                return state, replace(obs, reply=o10_error(tag, obs.value, detail))
             return state, replace(obs, reply=packet(185, tag, struct.pack("<Q", obs.value)))
         return error(9)
 
@@ -885,7 +900,7 @@ def journal_profile(state_limit=100000):
             return result, Observation(value=int(success))
         result, reply, admission = state.admit(action[1], limits=limits)
         if reply is None and action[0] == 'call':
-            reply = o10_error(int.from_bytes(action[1][5:7], 'little'), 9)
+            reply = o10_error(int.from_bytes(action[1][5:7], 'little'), 5, 1)
             result, success = result.finish(reply, limits)
             if not success:
                 raise AssertionError('model platform completion invariant')
@@ -1002,8 +1017,8 @@ def finite_profile_contract(profile):
     if profile == 'journal':
         return {'projection': 'retry admission, journalled errors, pending completion and retained replay',
                 'epochs': [0, 1, 2], 'mutation_sequences': [1, 2, 3], 'tags': [0, 1], 'journal_slots': 2,
-                'operations': ['claim', 'unsupported platform mutation', 'prepare', 'valid/invalid-tag commit'],
-                'platform_effects': 'unsupported operation; domain replacement has a separate finite projection'}
+                'operations': ['claim', 'invalid destroy handle', 'prepare', 'valid/invalid-tag commit'],
+                'platform_effects': 'invalid destroy handle; domain replacement has a separate finite projection'}
     if profile == 'replacement':
         return {'projection': 'two-domain replacement, exhaustion, session ownership and runnable state',
                 'domains': [0, 1], 'generation_and_epoch_limits': 2, 'lifetime_session_serial_limit': 3,
@@ -1056,8 +1071,15 @@ def image_digest(domain):
 
 def interrupt_bank_reset(domain):
     """Fixture's four saved LRs, enabled interface, masked priorities."""
-    return [(5, domain, index, 0) for index in range(4)] + [
-        (4, domain, 1, 0), (3, domain, 0xff000002, 0)]
+    return interrupt_bank_close(domain) + [(4, domain, 1, 0), (3, domain, 0xff000002, 0)]
+
+
+def interrupt_bank_close(domain):
+    return [(5, domain, index, 0) for index in range(4)] + [(4, domain, 0, 0), (3, domain, 0, 0)]
+
+
+def zero_digest():
+    return 0xcbf29ce484222325 * pow(0x100000001b3, 0x20000000, 1 << 64) % (1 << 64)
 
 
 class TraceModel:
@@ -1073,7 +1095,7 @@ class TraceModel:
         self.full_frontends = initial.get('transport', 1) != 0
         if initial.get('transport', 1) == 0:
             namespace = Namespace.fresh() if initial.get('plan9_epoch', 1) else Namespace(ready=False)
-            domain = Domain(state='faulted', block=0, network=0, transport=0,
+            domain = Domain(state='empty', block=0, network=0, transport=0,
                             session_epoch=0, active=False, bound=False)
             self.state = Lifecycle(namespace, domains=(domain, domain))
         else:
@@ -1103,11 +1125,13 @@ class TraceModel:
                 'domain_generations': [d.generation for d in state.domains],
                 'leases': [d.lease for d in state.domains],
                 'session_generations': [d.session_generation for d in state.domains],
-                'states': [{'running': 2, 'waiting': 3, 'faulted': 4, 'withdrawn': 5}[d.state] for d in state.domains],
+                'states': [{'empty': 0, 'running': 2, 'waiting': 3, 'faulted': 4, 'withdrawn': 5}[d.state] for d in state.domains],
                 'transport': [linux.block, linux.network, linux.transport, linux.session_epoch,
                               int(linux.active), int(linux.bound)],
                 'plan9_transport': [plan9.transport, int(plan9.active)],
                 'journal': [state.journal.epoch, state.journal.last, int(bool(state.journal.prepared))],
+                'lease_retired': [int(d.lease_retired) for d in state.domains],
+                'domain_retired': [int(d.generation_retired) for d in state.domains],
                 'reset_count': list(self.reset_count), 'ram_digest': list(self.ram_digest),
                 'semantic_effects': [list(e) for e in effects], 'terminal': terminal}
 
@@ -1161,15 +1185,21 @@ class TraceModel:
             reply = observed.reply
             value = 0 if observed.terminal else sum(int(domain.live) << n for n, domain in enumerate(self.state.domains))
             for event in observed.effects:
-                if event.startswith('reset:'):
-                    domain = int(event.split(':')[1])
+                kind, slot = event.split(':')
+                domain = int(slot)
+                if kind == 'close':
+                    effects.extend(interrupt_bank_close(domain))
+                elif kind == 'configure':
+                    effects.extend(interrupt_bank_reset(domain))
+                elif kind in ('reset', 'zero'):
                     self.reset_count[domain] += 1
-                    self.ram_digest[domain] = image_digest(domain)
+                    self.ram_digest[domain] = image_digest(domain) if kind == 'reset' else zero_digest()
                     effects.extend(((1, domain, self.ram_digest[domain], 0),
                                     (2, domain, 0x40000000 if domain == 0 else 0x40100000,
                                      0x47e00000 if domain == 0 else 0x40000000)))
-                    if not a:
-                        effects.extend(interrupt_bank_reset(domain))
+                else:
+                    raise ValueError("unknown semantic effect " + event)
+
         else:
             raise ValueError('unknown trace opcode: ' + str(op))
         self.state = replace(self.state, namespace=ns)

@@ -978,6 +978,17 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s tests -p test_ocore_lifecycle_conformance.py -v 2>&1 \
             | tee target/ocore-lifecycle-logs/runner-controls.log
+      - name: Verify M3 domain, provisioning, namespace and evidence components
+        env:
+          OCOREC_BIN: ${{ github.workspace }}/target/debug/ocorec
+          PYTHONPATH: scripts
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v \
+            tests.test_o10_domain_table tests.test_o10_domain_images tests.test_o10_domain_banks \
+            tests.test_o10_native_uart tests.test_o10_provisioning tests.test_o10_native_fixture \
+            tests.test_o10_execution tests.test_o10_three_domains tests.test_o10_m3 2>&1 \
+            | tee target/ocore-lifecycle-logs/m3-components.log
       - name: Compare compiled lifecycle policy with the independent model on every target
         run: |
           set -euo pipefail
