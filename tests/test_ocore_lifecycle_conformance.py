@@ -366,6 +366,15 @@ class LifecycleRunnerAdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'semantic_effects|interrupt-bank reset'):
             gate.compare_case(self.case, self.encode(rows), 0)
 
+    def test_survivor_sample_detects_corruption_even_with_unchanged_reset_digest(self):
+        rows = self.observed()
+        row = next(row for row in rows if row['reset_count'][0] == 1)
+        row['ram_samples'] = list(row['ram_samples'])
+        self.assertNotEqual(row['ram_samples'][3], 0)
+        row['ram_samples'][3] = 0
+        with self.assertRaisesRegex(RuntimeError, 'ram_samples'):
+            gate.compare_case(self.case, self.encode(rows), 0)
+
     def test_token_collision_and_boolean_numbers_are_detected(self):
         rows = self.observed()
         rows[0]['sessions'][3] = rows[0]['sessions'][0]

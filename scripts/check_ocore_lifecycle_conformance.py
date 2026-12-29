@@ -557,6 +557,9 @@ def mutation_specs(root):
         'if generation == 1 { clear_state(domain, true); }\n    let base: usize = (domain * TRANSPORTS) as usize;')], ['linux-replacement-0x1'])
     add('withdraw-without-zeroing-ram', [change(world,
         'images_zero(d_ram_base(index), d_ram_bytes(index)) != 0\n                || ', '')], ['linux-replacement-0x1'])
+    add('withdraw-cross-writes-survivor-ram', [change(world,
+        'images_zero(d_ram_base(index), d_ram_bytes(index)) != 0\n                || ',
+        'images_zero(d_ram_base(index), d_ram_bytes(index)) != 0\n                || images_zero(d_ram_base(index ^ 1), d_ram_bytes(index ^ 1)) != 0\n                || ')], ['linux-replacement-0x1'])
     return result
 
 

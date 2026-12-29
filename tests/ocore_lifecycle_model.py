@@ -1112,6 +1112,9 @@ class TraceModel:
             last=initial.get('last', 0), epoch=initial.get('epoch', 0)))
         self.reset_count = [0, 0]
         self.ram_digest = [0, 0]
+        self.ram_samples = ([0xcccccccccccccccc, 0x1122334455667788,
+                             0xa9a9a9a9a9a9a9a9, 0x8877665544332211]
+                            if self.full_frontends else [0, 0, 0, 0])
 
     def snapshot(self, step, value=0, reply=b'', value_kind='integer', effects=()):
         state = self.state
@@ -1133,6 +1136,7 @@ class TraceModel:
                 'lease_retired': [int(d.lease_retired) for d in state.domains],
                 'domain_retired': [int(d.generation_retired) for d in state.domains],
                 'reset_count': list(self.reset_count), 'ram_digest': list(self.ram_digest),
+                'ram_samples': list(self.ram_samples),
                 'semantic_effects': [list(e) for e in effects], 'terminal': terminal}
 
     def step(self, command, index):
@@ -1194,6 +1198,10 @@ class TraceModel:
                 elif kind in ('reset', 'zero'):
                     self.reset_count[domain] += 1
                     self.ram_digest[domain] = image_digest(domain) if kind == 'reset' else zero_digest()
+                    first = (bytes(i ^ 0x31 for i in range(8)) if domain == 0 else
+                             struct.pack('<I', 0xedfe0dd0) + bytes(i ^ 0xb3 for i in range(4, 8)))
+                    self.ram_samples[2*domain] = int.from_bytes(first, 'little') if kind == 'reset' else 0
+                    self.ram_samples[2*domain + 1] = 0
                     effects.extend(((1, domain, self.ram_digest[domain], 0),
                                     (2, domain, 0x40000000 if domain == 0 else 0x40100000,
                                      0x47e00000 if domain == 0 else 0x40000000)))

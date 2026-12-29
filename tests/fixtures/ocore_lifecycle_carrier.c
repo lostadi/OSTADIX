@@ -131,6 +131,7 @@ static u64 tokens[256],reset_count[2],ram_digest[2],vmcr[2],hcr[2],lrs[2][4],tic
 static u64 effects[4096][4],effect_count,reset_failure,batch_mode,batch_index,prefix_mode,group_index;
 static u8 volume[16777216] __attribute__((aligned(4096))),response[8192];
 static usize response_length;
+static u64 full_frontends;
 static void effect(u64 kind,u64 domain,u64 first,u64 second) {
  require(effect_count<4096);
  effects[effect_count][0]=kind;effects[effect_count][1]=domain;
@@ -161,6 +162,15 @@ static void record(void) {
   u64 states[2]={D(state)(0),D(state)(1)};
   u64 lease_retired[2]={W(LINUX_LEASE_RETIRED),W(PLAN9_LEASE_RETIRED)};
   u64 domain_retired[2]={D(retired)(0),D(retired)(1)};
+  // Sample both banks, independently of the cached reset digest. These
+  // canaries are not a complete post-operation RAM integrity proof.
+  u64 ram_samples[4]={0,0,0,0};
+  if(full_frontends){
+    ram_samples[0]=observe_word((volatile u64*)0x48000000);
+    ram_samples[1]=observe_word((volatile u64*)0x67fffff8);
+    ram_samples[2]=observe_word((volatile u64*)0xb0000000);
+    ram_samples[3]=observe_word((volatile u64*)0xcffffff8);
+  }
  u64 transport[6]={B(generation)(),N(generation)(),P(generation)(),P(SESSION_EPOCH),P(ACTIVE),P(bound)()};
  u64 plan9_transport[2]={U(qualification_generation)(),U(ACTIVE)};
  u64 journal[3]={E(epoch)(),E(last_seq)(),E(pending)()};
@@ -170,7 +180,7 @@ static void record(void) {
  text(",\"domain_generations\":");array(dg,2);text(",\"leases\":");array(leases,2);text(",\"session_generations\":");array(session_gen,2);
  text(",\"states\":");array(states,2);text(",\"transport\":");array(transport,6);text(",\"plan9_transport\":");array(plan9_transport,2);text(",\"journal\":");array(journal,3);
   text(",\"lease_retired\":");array(lease_retired,2);text(",\"domain_retired\":");array(domain_retired,2);
-  text(",\"reset_count\":");array(reset_count,2);text(",\"ram_digest\":");array(ram_digest,2);
+  text(",\"reset_count\":");array(reset_count,2);text(",\"ram_digest\":");array(ram_digest,2);text(",\"ram_samples\":");array(ram_samples,4);
  text(",\"effects\":[");for(usize i=0;i<effect_count;i++){if(i)text(",");array(effects[i],4);}text("]");
  text(",\"terminal\":");array(terminal,4);text("}");if(batch_mode)text("}");text("\n");flush_output();
 }
@@ -205,7 +215,9 @@ static void initialize(const LCCase*c) {
   if(c->plan9_epoch==1)require(S(init)((usize)volume,sizeof(volume),1)==1);
   return;
  }
+ full_frontends=1;
  map(0x48000000,0x20000000);map(0xb0000000,0x20000000);map(0x70000000,4096);
+ store((void*)0x67fffff8,0x1122334455667788ull,8);store((void*)0xcffffff8,0x8877665544332211ull,8);
  map(0xd0000000,4096);map(0xd1000000,4096);map(0xd2000000,4096);map(0xda000000,4096);map(0xe2000000,4096);
  for(usize i=0;i<4096;i++){((u8*)0x48000000)[i]=0xcc;((u8*)0xb0000000)[i]=0xa9;((u8*)0x70000000)[i]=0xdd;
    ((u8*)0xd2000000)[i]=(u8)(i^0x31);((u8*)0xe2000000)[i]=(u8)(i^0x57);((u8*)0xda000000)[i]=(u8)(i^0x83);
