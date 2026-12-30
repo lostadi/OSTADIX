@@ -1,14 +1,15 @@
 //! A value hole that writes an integer its receiver cannot hold exactly says
 //! so on stderr. The run itself does not change: the same value comes back
 //! with the same exit status and the same JSON, so the recorded fidelity
-//! witnesses still complete.
+//! witnesses still complete. `O` and `o run` give the same notice.
 
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use o_lang::value::OValue;
 use serde_json::Value;
 
@@ -203,6 +204,174 @@ fn one_value_in_two_holes_of_a_block_is_reported_once() {
             stderr.matches("warning: lossy crossing").count(),
             1,
             "{executor}: {stderr}"
+        );
+    }
+}
+
+/// Build an `o` invocation whose run records stay inside `state`.
+fn front_door(state: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_o-cli"));
+    command
+        .args(args)
+        .env("XDG_STATE_HOME", state)
+        .env("O_BACKENDS_DIR", root().join("backends"))
+        .env_remove("O_CROSSING_WARNINGS")
+        .stdin(Stdio::null());
+    command
+}
+
+/// Run one source through the freshly built `o run`.
+fn o_run(source: &str, options: &[&str], notices: Option<&str>) -> Output {
+    let state = tempfile::tempdir().unwrap();
+    let program = state.path().join("program.O");
+    fs::write(&program, source).unwrap();
+    let mut command = front_door(state.path(), &["run", program.to_str().unwrap()]);
+    command.args(options);
+    if let Some(setting) = notices {
+        command.env("O_CROSSING_WARNINGS", setting);
+    }
+    command.output().expect("launch freshly compiled o")
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn names_the_rounded_integer(stderr: &str) -> bool {
+    stderr.contains("warning: lossy crossing into javascript at P")
+        && stderr.contains(
+            "$big holds 9007199254740993, outside the receiver's exact integer range \
+             [-2^53, 2^53]; a binary64 receiver holds 9007199254740992",
+        )
+}
+
+#[test]
+fn o_run_gives_the_same_notice_and_the_run_is_unchanged() {
+    if !support::require_runtimes(&["python3", "node"]) {
+        return;
+    }
+    for executor in EXECUTORS {
+        for recording in [&[][..], &["--no-record"]] {
+            let options = [&["--executor", executor], recording].concat();
+            let noted = o_run(ROUNDED_IN_JAVASCRIPT, &options, None);
+            let stderr = text(&noted.stderr);
+            assert!(noted.status.success(), "{options:?}: {stderr}");
+            assert!(names_the_rounded_integer(&stderr), "{options:?}: {stderr}");
+            assert!(
+                stderr.contains("O_CROSSING_WARNINGS=off silences this notice"),
+                "{options:?}: {stderr}"
+            );
+            assert!(
+                text(&noted.stdout).contains("9007199254740992"),
+                "{options:?}: the run still completes on the rounded value"
+            );
+
+            let silenced = o_run(ROUNDED_IN_JAVASCRIPT, &options, Some("off"));
+            assert!(silenced.status.success(), "{options:?}");
+            assert_eq!(silenced.stdout, noted.stdout, "{options:?}");
+            assert!(
+                !text(&silenced.stderr).contains("lossy crossing"),
+                "{options:?}: {}",
+                text(&silenced.stderr)
+            );
+        }
+    }
+}
+
+#[test]
+fn o_run_stays_quiet_when_the_receiver_holds_the_integer() {
+    if !support::require_runtimes(&["python3", "node"]) {
+        return;
+    }
+    let exact = "O^(\n\
+        let n = python^(2**53)_python\n\
+        javascript^( console.log(String($n)) )_javascript\n\
+        )_O";
+    let output = o_run(exact, &[], None);
+    let stderr = text(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(!stderr.contains("lossy crossing"), "{stderr}");
+}
+
+#[test]
+fn a_failed_o_run_names_the_integer_before_the_error() {
+    if !support::require_runtimes(&["python3", "node"]) {
+        return;
+    }
+    let source = "O^(\n\
+        let big = python^(2**53 + 1)_python\n\
+        javascript^( throw new Error('no order ' + $big) )_javascript\n\
+        )_O";
+    for executor in EXECUTORS {
+        let output = o_run(source, &["--executor", executor], None);
+        let stderr = text(&output.stderr);
+        assert!(!output.status.success(), "{executor}: {stderr}");
+        assert!(names_the_rounded_integer(&stderr), "{executor}: {stderr}");
+        assert!(
+            stderr.find("lossy crossing") < stderr.find("no order 9007199254740992"),
+            "{executor}: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn o_run_json_stays_one_envelope_and_the_record_keeps_the_notice() {
+    if !support::require_runtimes(&["python3", "node"]) {
+        return;
+    }
+    let state = tempfile::tempdir().unwrap();
+    let program = state.path().join("program.O");
+    fs::write(&program, ROUNDED_IN_JAVASCRIPT).unwrap();
+    let output = front_door(state.path(), &["run", program.to_str().unwrap(), "--json"])
+        .output()
+        .expect("launch freshly compiled o");
+    let stderr = text(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let summary: Value = serde_json::from_slice(&output.stdout).expect("one JSON envelope");
+    assert_eq!(summary["disposition"], "succeeded");
+    assert!(!text(&output.stdout).contains("lossy crossing"));
+    assert!(names_the_rounded_integer(&stderr), "{stderr}");
+
+    let inspection = front_door(state.path(), &["inspect", "last-run"])
+        .output()
+        .expect("inspect the recorded run");
+    let inspection: Value = serde_json::from_slice(&inspection.stdout).expect("recorded run");
+    let retained = inspection["record"]["stderr"]["retained"]
+        .as_str()
+        .expect("retained stderr");
+    assert_eq!(STANDARD.decode(retained).unwrap(), output.stderr);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_notice_that_cannot_be_written_does_not_stop_the_run() {
+    if !support::require_runtimes(&["python3", "node"]) {
+        return;
+    }
+    let full = || Stdio::from(fs::File::options().write(true).open("/dev/full").unwrap());
+    let state = tempfile::tempdir().unwrap();
+    let program = state.path().join("program.O");
+    fs::write(&program, ROUNDED_IN_JAVASCRIPT).unwrap();
+    let program = program.to_str().unwrap();
+
+    let evaluator = Command::new(env!("CARGO_BIN_EXE_O"))
+        .arg(program)
+        .arg(root().join("backends"))
+        .env_remove("O_CROSSING_WARNINGS")
+        .stdin(Stdio::null())
+        .stderr(full())
+        .output()
+        .expect("launch freshly compiled O");
+    let front_door = front_door(state.path(), &["run", program, "--no-record"])
+        .stderr(full())
+        .output()
+        .expect("launch freshly compiled o");
+    for (command, output) in [("O", evaluator), ("o run", front_door)] {
+        assert!(output.status.success(), "{command}: {}", output.status);
+        assert!(
+            text(&output.stdout).contains("9007199254740992"),
+            "{command}: {}",
+            text(&output.stdout)
         );
     }
 }

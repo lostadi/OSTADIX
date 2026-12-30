@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::io::Write as _;
 
 use crate::eval::{Evaluator, TraceEvent};
 use crate::hgraph::{HGraph, NodeId};
@@ -18,6 +19,29 @@ pub fn render_error(tool: &str, error: &anyhow::Error) -> String {
     let mut report = error_heading(tool, "command", error);
     append_help(&mut report, error, None);
     report
+}
+
+/// Say on stderr when a value was written into a receiver that cannot hold
+/// it exactly. Nothing about the run changes: its value, exit status and JSON
+/// stay as they were, even when stderr cannot be written.
+/// `O_CROSSING_WARNINGS=off` silences the notice.
+pub fn report_lossy_crossings(notices: &[String]) {
+    let silenced = std::env::var("O_CROSSING_WARNINGS").is_ok_and(|value| {
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        )
+    });
+    if silenced || notices.is_empty() {
+        return;
+    }
+    let _ = writeln!(
+        std::io::stderr(),
+        "{}\nnote: each block still ran on what its runtime could represent; \
+         O --crossing-evidence records the crossings and \
+         O_CROSSING_WARNINGS=off silences this notice.",
+        notices.join("\n")
+    );
 }
 
 /// Attach a presentation sidecar to an unchanged underlying error chain.

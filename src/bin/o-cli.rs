@@ -5802,6 +5802,15 @@ fn execute_for_report(
 ) -> ExecutionReport {
     let execution_started = Instant::now();
     let execution = execute_prepared_intent_controlled(prepared, cancellation.clone(), progress);
+    // Printed here, while stderr is observed, so the notice also reaches the
+    // recorded run and comes before the error of a run that failed.
+    o_lang::cli_diagnostics::report_lossy_crossings(match &execution {
+        Ok(ExecutionObservationV1::OrdinaryO(outcome)) => &outcome.lossy_crossings,
+        Ok(ExecutionObservationV1::Project(_)) => &[],
+        Err(error) => error
+            .downcast_ref::<OrdinaryOExecutionErrorV1>()
+            .map_or(&[], |failure| &failure.lossy_crossings),
+    });
     let mut report = match execution {
         Ok(ExecutionObservationV1::OrdinaryO(outcome)) => {
             let stdout = render_ordinary_value_stdout_with_color(

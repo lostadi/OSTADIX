@@ -992,6 +992,19 @@ impl Evaluator {
         self.last_execution_trace.as_ref()
     }
 
+    /// One notice for each value the most recent document wrote into a receiver
+    /// that cannot hold it exactly.
+    pub fn lossy_crossing_notices(&self) -> Vec<String> {
+        let Some(trace) = self.last_execution_trace() else {
+            return Vec::new();
+        };
+        let plan = self.last_execution_plan();
+        lossy_crossing_notices(trace, |node| match &plan?.nodes.get(node)?.kind {
+            crate::ir::PlanNodeKind::Load { name } => Some(format!("${name}")),
+            _ => None,
+        })
+    }
+
     /// Retain directional adapter observations alongside the graph trace.
     /// Disabled by default so ordinary execution does not hash payloads merely
     /// for diagnostics. Unsupported profiles remain executable.
