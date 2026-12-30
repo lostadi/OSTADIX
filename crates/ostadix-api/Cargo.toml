@@ -25,7 +25,7 @@ getrandom = "0.4.3"
 hex = "0.4"
 hkdf = "0.13"
 hmac = "0.13"
-if-addrs = "0.15"
+if-addrs = "0.16"
 ignore = "0.4"
 num-bigint = { version = "0.5", features = ["serde"] }
 num-traits = "0.2"
