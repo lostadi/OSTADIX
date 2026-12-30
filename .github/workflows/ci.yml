@@ -1054,6 +1054,7 @@ jobs:
           OCORE_TEST_QEMU_RISCV64="$(command -v qemu-riscv64)"
           export OCORE_TEST_QEMU_AARCH64 OCORE_TEST_QEMU_RISCV64
           cargo test --locked --package o-lang --test ocore_native_exe
+          cargo test --locked --package o-lang --test ocore_pox_link
           python3 tests/ocorec_native_exe_acceptance.py all --ocorec "$PWD/target/debug/ocorec" \
             --bundle "$RUNNER_TEMP/ocorec-native-exe" --trace
           python3 tests/ocorec_native_exe_encoder_diff.py
@@ -1210,6 +1211,10 @@ jobs:
           PY
       - name: Build the O-core compiler for native equivalence
         run: cargo build --locked --bin ocorec --bin olangc
+      - name: Run the pox link on a board without an operating system
+        run: |
+          OCORE_TEST_QEMU_SYSTEM_AARCH64="$(command -v qemu-system-aarch64)" \
+            cargo test --locked --package o-lang --test ocore_pox_link a_board
       - name: Verify native evidence freshness and artifact maps
         run: |
           python3 -m unittest discover -s tests -p test_ocore_native_equivalence.py -v
