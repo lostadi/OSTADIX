@@ -1,4 +1,4 @@
-# <img src="assets/website-mark.svg" alt="Lee Ostadi’s spectrum-eye mark" width="50" align="middle" /> OSTADIX
+# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/ostadix-title-dark.svg" /><img src="assets/ostadix-title-light.svg" alt="Ostadix" height="60" align="middle" /></picture>
 
 *By Lee Daghlar Ostadi and hopefully many others*
 
