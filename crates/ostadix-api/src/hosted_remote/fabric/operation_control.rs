@@ -326,14 +326,32 @@ mod tests {
         let key = FabricSigningKeyV1::generate().unwrap();
         let mut trust = TrustedFabricAuthoritiesV1::new();
         trust.enroll(key.public_key());
-        let provider =
-            FabricAttemptProviderV1::open(super::super::provider::FabricAttemptProviderConfigV1 {
-                state_base: root.path().to_path_buf(),
-                node_id: "profile-expiry".into(),
-                node_generation: GenerationV1::new(1).unwrap(),
-                node_signer: key,
-                trusted_authorities: trust,
-            })
+        let config = super::super::provider::FabricAttemptProviderConfigV1 {
+            state_base: root.path().to_path_buf(),
+            node_id: "profile-expiry".into(),
+            node_generation: GenerationV1::new(1).unwrap(),
+            node_signer: key,
+            trusted_authorities: trust,
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // TempDir permissions depend on platform/umask. Show the actual
+            // provider rejects an exposed state root, then make the fixture
+            // satisfy the same private-root admission rule.
+            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+            let error = match FabricAttemptProviderV1::open(config.clone()) {
+                Ok(_) => panic!("provider accepted a non-private state root"),
+                Err(error) => error,
+            };
+            let diagnostic = format!("{error:#}");
+            assert!(
+                diagnostic.contains("Fabric state base") && diagnostic.contains("mode 0700"),
+                "unexpected refusal: {diagnostic}"
+            );
+            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let provider = FabricAttemptProviderV1::open(config)
             .unwrap()
             .with_operation_mesh_slots(1)
             .unwrap();
