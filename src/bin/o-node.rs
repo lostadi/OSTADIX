@@ -363,6 +363,9 @@ struct ServeArgs {
     fabric_authority_public_keys: Vec<PathBuf>,
     #[arg(long, default_value_t = 1, help = FABRIC_NODE_EPOCH_HELP)]
     fabric_node_generation: u64,
+    /// Opt in to automatic-operation profiles and shared execution slots. Requires Fabric.
+    #[arg(long, value_name = "SLOTS", requires = "fabric_state_dir", value_parser = clap::value_parser!(u32).range(1..))]
+    operation_mesh_slots: Option<u32>,
     /// Enable durable session protocol V2 using this capability-first state root.
     #[arg(long)]
     v2_state_dir: Option<PathBuf>,
@@ -2691,7 +2694,17 @@ fn serve(mut args: ServeArgs) -> Result<()> {
         args.v2_node_generation,
     )?;
     let fabric_provider = fabric_paths
-        .map(|paths| open_fabric_provider(&v1_runtime.node_id, paths))
+        .map(|paths| -> Result<Arc<FabricAttemptProviderV1>> {
+            let provider = open_fabric_provider(&v1_runtime.node_id, paths)?;
+            match args.operation_mesh_slots {
+                Some(slots) => Ok(Arc::new(
+                    Arc::try_unwrap(provider)
+                        .map_err(|_| anyhow::anyhow!("new Fabric provider unexpectedly shared"))?
+                        .with_operation_mesh_slots(slots)?,
+                )),
+                None => Ok(provider),
+            }
+        })
         .transpose()?;
 
     if automatic.is_some() {
@@ -4196,5 +4209,31 @@ mod tests {
         fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
         let error = validate_native_runtime_binary(&wrapper).unwrap_err();
         assert!(error.to_string().contains("script or unsupported"));
+    }
+    #[test]
+    fn operation_mesh_cli_requires_explicit_fabric_and_parses_slots() {
+        assert!(Cli::try_parse_from(["o-node", "serve", "--operation-mesh-slots", "1"]).is_err());
+        let cli = Cli::try_parse_from([
+            "o-node",
+            "serve",
+            "--fabric-state-dir",
+            "fabric-state",
+            "--operation-mesh-slots",
+            "2",
+        ])
+        .unwrap();
+        let Command::Serve(args) = cli.command else {
+            panic!("serve expected")
+        };
+        assert_eq!(args.operation_mesh_slots, Some(2));
+        assert!(Cli::try_parse_from([
+            "o-node",
+            "serve",
+            "--fabric-state-dir",
+            "state",
+            "--operation-mesh-slots",
+            "0"
+        ])
+        .is_err());
     }
 }

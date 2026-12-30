@@ -1,0 +1,51 @@
+[package]
+name    = "ostadix-generated-runtime"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93.1"
+publish = false
+
+[package.metadata.ostadix]
+embedded-runtime-license = "LGPL-2.1-only"
+embedded-input-license-policy = "retained-by-source"
+
+[lib]
+name = "ostadix_generated_wasm_hello"
+path = "src/lib.rs"
+
+[[bin]]
+name = "wasm_hello"
+path = "src/main.rs"
+
+[dependencies]
+rquickjs-core = "=0.12.0"
+serde      = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+base64     = "0.23"
+toml       = "1.1"
+which      = "8"
+semver     = { version = "1", features = ["serde"] }
+sha2       = "0.11"
+hex        = "0.4"
+ed25519-dalek = "3"
+num-bigint = { version = "0.5", features = ["serde"] }
+num-traits = "0.2"
+bitflags   = "2"
+getrandom  = "0.4.3"
+thiserror  = "2"
+anyhow     = "1"
+clap       = { version = "4", features = ["derive"] }
+
+[target.'cfg(unix)'.dependencies]
+libc       = "0.2"
+signal-hook = "0.4"
+
+[profile.release]
+opt-level = 2
+lto = false
+codegen-units = 16
+panic         = "abort"
+strip         = "symbols"
+
+[profile.dev.package.sha2]
+opt-level = 3

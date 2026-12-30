@@ -220,6 +220,7 @@ pub enum HostedTlsProtocol {
 pub enum HostedTlsRouteV1 {
     Hosted(HostedTlsProtocol),
     ExecutionFabricV1,
+    OperationMeshV1,
 }
 
 pub fn build_client_config(identity: &ClientTlsIdentity) -> Result<Arc<ClientConfig>> {
@@ -262,7 +263,7 @@ pub(crate) fn prepare_execution_fabric_client_tls_v1(
     })
 }
 
-fn build_client_config_for_alpn(
+pub(crate) fn build_client_config_for_alpn(
     identity: &ClientTlsIdentity,
     alpn: &[u8],
 ) -> Result<Arc<ClientConfig>> {
@@ -557,7 +558,7 @@ fn connect_mutual_tls_for_protocol(
     )
 }
 
-fn connect_mutual_tls_for_alpn(
+pub(crate) fn connect_mutual_tls_for_alpn(
     address: &str,
     identity: &ClientTlsIdentity,
     connect_timeout: Duration,
@@ -681,6 +682,9 @@ fn classify_hosted_tls_alpn(protocol: Option<&[u8]>) -> Result<HostedTlsProtocol
 
 fn classify_hosted_or_fabric_tls_alpn_v1(protocol: Option<&[u8]>) -> Result<HostedTlsRouteV1> {
     match protocol {
+        Some(protocol) if protocol == super::fabric::operation_mesh_alpn() => {
+            Ok(HostedTlsRouteV1::OperationMeshV1)
+        }
         Some(protocol) if protocol == EXECUTION_FABRIC_TLS_ALPN_V1 => {
             Ok(HostedTlsRouteV1::ExecutionFabricV1)
         }
@@ -1159,5 +1163,44 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("no peer leaf certificate"));
+    }
+}
+
+/// Only explicitly opted-in providers advertise the additive operation control route.
+pub(crate) fn with_operation_mesh_alpn(
+    base: Arc<ServerConfig>,
+    enabled: bool,
+) -> Arc<ServerConfig> {
+    if !enabled {
+        return base;
+    }
+    let mut config = (*base).clone();
+    config
+        .alpn_protocols
+        .insert(0, super::fabric::operation_mesh_alpn().to_vec());
+    Arc::new(config)
+}
+
+#[cfg(test)]
+mod operation_mesh_tests {
+    use super::*;
+    #[test]
+    fn operation_control_requires_explicit_alpn_opt_in_and_has_no_hosted_fallback() {
+        let (_dir, identity) = test_server_tls_identity().unwrap();
+        let old = build_dual_server_config_with_mesh_and_execution_fabric_v1(&identity).unwrap();
+        let alpn = super::super::fabric::operation_mesh_alpn();
+        assert!(!old.alpn_protocols.iter().any(|p| p == alpn));
+        assert_eq!(
+            with_operation_mesh_alpn(old.clone(), false).alpn_protocols,
+            old.alpn_protocols
+        );
+        let enabled = with_operation_mesh_alpn(old.clone(), true);
+        assert_eq!(enabled.alpn_protocols[0], alpn);
+        assert_eq!(&enabled.alpn_protocols[1..], old.alpn_protocols.as_slice());
+        assert!(classify_hosted_tls_alpn(Some(alpn)).is_err());
+        assert_eq!(
+            classify_hosted_or_fabric_tls_alpn_v1(Some(alpn)).unwrap(),
+            HostedTlsRouteV1::OperationMeshV1
+        );
     }
 }

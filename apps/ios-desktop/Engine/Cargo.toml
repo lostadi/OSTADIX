@@ -1,0 +1,44 @@
+[workspace]
+
+[package]
+name = "ostadix-phone"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.93.1"
+publish = false
+license = "LGPL-2.1-only"
+
+[lib]
+name = "ostadix_phone"
+crate-type = ["staticlib"]
+
+[dependencies]
+anyhow = "1"
+ostadix-api = { path = "../../../crates/ostadix-api" }
+wasmi = { version = "=0.46.0", default-features = false, features = ["std"] }
+getrandom = "0.4.3"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.wasmi]
+opt-level = 3
+
+[profile.dev.package.wasmi_core]
+opt-level = 3
+
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+
+[profile.dev.package.wasmparser]
+opt-level = 2
+
+[profile.release]
+opt-level = 2
+panic = "unwind"
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+rquickjs-core = "=0.12.0"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+rquickjs-core = { version = "=0.12.0", features = ["bindgen"] }

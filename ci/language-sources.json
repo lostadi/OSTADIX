@@ -1531,6 +1531,42 @@
       "sources": [
         "apps/termux-npu-helper/runtime/pixelforge.O"
       ]
+    },
+    {
+      "id": "ios-desktop-wasm-demos",
+      "category": "platform-demo",
+      "reason": "Editable O documents bundled with the iPhone WASI interpreter for deterministic mesh routing and Gaussian-fit demonstrations.",
+      "coverage": [
+        {
+          "path": "apps/ios-desktop/Wasm/verify.py",
+          "kind": "runtime",
+          "conditions": "Runs the committed WASI module on Wasmtime or Node WASI and compares both programs with independent Python reference outputs; parsing is host-independent, and this host verifier does not qualify execution on an iPhone."
+        }
+      ],
+      "sources": [
+        "apps/ios-desktop/Wasm/Geometry.O",
+        "apps/ios-desktop/Wasm/Routes.O"
+      ]
+    },
+    {
+      "id": "ios-desktop-worker-placement",
+      "category": "platform-demo",
+      "reason": "Seeded synthetic energy-constrained CPU/GPU placement document for the paired iPhone Hosted V1 Wasm worker; does not dispatch work to Metal.",
+      "coverage": [
+        {
+          "path": "apps/ios-desktop/WorkerExamples/placement.py",
+          "kind": "contract",
+          "conditions": "Generates a seeded source document and independently enumerates 128 assignments to verify the output. Actual Hosted V1 execution requires a paired foreground iPhone worker; source parsing does not execute or qualify that path."
+        },
+        {
+          "path": "apps/ios-desktop/WorkerExamples/README.md",
+          "kind": "manual",
+          "conditions": "Documents paired controller submission and independent receipt verification; no remote work is dispatched during language-source checks."
+        }
+      ],
+      "sources": [
+        "apps/ios-desktop/WorkerExamples/Placement.O"
+      ]
     }
   ],
   "expected_parse_failures": {

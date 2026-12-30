@@ -184,6 +184,10 @@ pub const RUNTIME_EXECUTION_FABRIC_AUTHORITY_SOURCES: &[(&str, &str)] = &[
 ];
 pub const RUNTIME_HOSTED_REMOTE_FABRIC_SOURCES: &[(&str, &str)] = &[
     ("mod.rs", include_str!("../hosted_remote/fabric/mod.rs")),
+    ("automatic.rs", include_str!("../hosted_remote/fabric/automatic.rs")),
+    ("capacity.rs", include_str!("../hosted_remote/fabric/capacity.rs")),
+    ("operation_control.rs", include_str!("../hosted_remote/fabric/operation_control.rs")),
+
     ("client.rs", include_str!("../hosted_remote/fabric/client.rs")),
     ("coordinator.rs", include_str!("../hosted_remote/fabric/coordinator.rs")),
     ("keys.rs", include_str!("../hosted_remote/fabric/keys.rs")),
@@ -1888,8 +1892,11 @@ class SourceReleaseTests(unittest.TestCase):
             "crates/ostadix-api/src/hosted_remote/protocol.rs": "// fixture hosted V1 protocol\n",
             "crates/ostadix-api/src/hosted_remote/tls.rs": "// fixture hosted TLS\n",
             "crates/ostadix-api/src/hosted_remote/fabric/mod.rs": (
-                "mod client;\nmod coordinator;\nmod keys;\nmod ledger;\nmod profile;\nmod provider;\nmod realizer;\nmod wire;\n"
+                "mod automatic;\nmod capacity;\nmod operation_control;\nmod client;\nmod coordinator;\nmod keys;\nmod ledger;\nmod profile;\nmod provider;\nmod realizer;\nmod wire;\n"
             ),
+            "crates/ostadix-api/src/hosted_remote/fabric/automatic.rs": "// fixture operation mesh\n",
+            "crates/ostadix-api/src/hosted_remote/fabric/capacity.rs": "// fixture operation mesh\n",
+            "crates/ostadix-api/src/hosted_remote/fabric/operation_control.rs": "// fixture operation mesh\n",
             "crates/ostadix-api/src/hosted_remote/fabric/client.rs": "// fixture Fabric client\n",
             "crates/ostadix-api/src/hosted_remote/fabric/coordinator.rs": "// fixture Fabric coordinator adapter\n",
             "crates/ostadix-api/src/hosted_remote/fabric/coordinator_tests.rs": "// fixture Fabric coordinator tests\n",
@@ -2677,6 +2684,10 @@ class SourceReleaseTests(unittest.TestCase):
                 "crates/ostadix-api/src/hosted_remote/tls.rs",
                 "crates/ostadix-api/src/hosted_remote/fabric/mod.rs",
                 "crates/ostadix-api/src/hosted_remote/fabric/client.rs",
+            "crates/ostadix-api/src/hosted_remote/fabric/automatic.rs",
+            "crates/ostadix-api/src/hosted_remote/fabric/capacity.rs",
+            "crates/ostadix-api/src/hosted_remote/fabric/operation_control.rs",
+
                 "crates/ostadix-api/src/hosted_remote/fabric/coordinator.rs",
                 "crates/ostadix-api/src/hosted_remote/fabric/coordinator_tests.rs",
                 "crates/ostadix-api/src/hosted_remote/fabric/keys.rs",
@@ -4319,6 +4330,10 @@ class SourceReleaseTests(unittest.TestCase):
             "crates/ostadix-api/src/execution_fabric_authority/tests.rs",
             "crates/ostadix-api/src/hosted_remote/fabric/mod.rs",
             "crates/ostadix-api/src/hosted_remote/fabric/client.rs",
+            "crates/ostadix-api/src/hosted_remote/fabric/automatic.rs",
+            "crates/ostadix-api/src/hosted_remote/fabric/capacity.rs",
+            "crates/ostadix-api/src/hosted_remote/fabric/operation_control.rs",
+
             "crates/ostadix-api/src/hosted_remote/fabric/coordinator.rs",
             "crates/ostadix-api/src/hosted_remote/fabric/coordinator_tests.rs",
             "crates/ostadix-api/src/hosted_remote/fabric/keys.rs",

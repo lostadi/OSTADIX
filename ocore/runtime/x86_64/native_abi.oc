@@ -39,6 +39,8 @@ pub const SYS_PERSONALITY_BOUNDED_REPLY: u64 = 21;
 // Native daemon-only completion adapter for one Linux-minimal write request.
 // The caller must present its exact generation-bound reply capability.
 pub const SYS_LINUX_MINIMAL_COMPLETE: u64 = 22;
+// Native only: (reserved = 0, path pointer, byte length) -> existing handle or 0.
+pub const SYS_VFS_RESOLVE: u64 = 23;
 
 pub const PERSONALITY_RPC_V1: u64 = 1;
 

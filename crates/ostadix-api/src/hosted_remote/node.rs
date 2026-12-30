@@ -370,7 +370,10 @@ where
         );
     }
     hosted.runtime.validate()?;
-    let tls_config = build_server_config_with_execution_fabric_v1(&hosted.tls_identity)?;
+    let tls_config = super::tls::with_operation_mesh_alpn(
+        build_server_config_with_execution_fabric_v1(&hosted.tls_identity)?,
+        fabric_provider.operation_mesh_enabled(),
+    );
     let listener = TcpListener::bind(&hosted.bind_address).with_context(|| {
         format!(
             "failed to bind hosted/Fabric node at `{}`",
@@ -445,6 +448,9 @@ fn serve_connection_with_execution_fabric_v1(
     )?;
     match route {
         HostedTlsRouteV1::Hosted(HostedTlsProtocol::V1) => serve_v1_stream(&mut stream, runtime),
+        HostedTlsRouteV1::OperationMeshV1 => {
+            super::fabric::serve_operation_control(&mut stream, fabric_provider)
+        }
         HostedTlsRouteV1::ExecutionFabricV1 => {
             let principal = peer_principal_sha256(&stream)?;
             serve_fabric_stream_v1(&mut stream, fabric_provider, &principal)

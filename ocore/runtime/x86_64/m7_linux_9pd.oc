@@ -6,6 +6,7 @@ module runtime::m7_linux_9pd;
 // the sender, request generation, direction, and exact view geometry before a
 // request can reach this native daemon.
 const SYS_DEBUG_WRITE: u64 = 0;
+const SYS_VFS_RESOLVE: u64 = 23;
 const SYS_YIELD: u64 = 4;
 const SYS_ENDPOINT_SEND: u64 = 9;
 const SYS_ENDPOINT_RECEIVE: u64 = 10;
@@ -79,6 +80,18 @@ const ERROR_PATH: u64 = 2;
 const ERROR_MODE: u64 = 3;
 const ERROR_COUNT: u64 = 4;
 
+@link_section(".rodata")
+static LOCAL_PATH: [u8; 10] =
+    b"/svc/local";
+@link_section(".rodata")
+static REPORT_PATH: [u8; 11] =
+    b"/svc/report";
+@link_section(".rodata")
+static NS_FIRST: [u8; 51] =
+    b"M7 ns B /svc/local reply; /svc/report absent: PASS\n";
+@link_section(".rodata")
+static NS_RESTART: [u8; 45] =
+    b"M7 ns B replacement /svc/local unbound: PASS\n";
 @link_section(".rodata")
 static G1_ONLINE: [u8; 30] =
     b"M7 Linux 9P daemon g1: online\n";
@@ -808,6 +821,12 @@ pub unsafe fn _start(report_capability: u64, boot_generation: u64) -> never {
     }
 
     if generation == 1 {
+        let local: u64 = syscall3(SYS_VFS_RESOLVE, 0, (&LOCAL_PATH[0]) as u64, 10);
+        if local == 0 || local != direct
+            || syscall3(SYS_VFS_RESOLVE, 0, (&REPORT_PATH[0]) as u64, 11) != 0 {
+            stop();
+        }
+        emit(report_capability, (&NS_FIRST[0]), 51);
         emit(report_capability, (&G1_ONLINE[0]), 30);
         progress(1);
         run_generation(
@@ -815,7 +834,7 @@ pub unsafe fn _start(report_capability: u64, boot_generation: u64) -> never {
             generation,
             inbox,
             reply,
-            direct,
+            local,
             linux_process,
             supervisor,
             plan9_process
@@ -823,6 +842,10 @@ pub unsafe fn _start(report_capability: u64, boot_generation: u64) -> never {
     }
 
     if generation == 2 {
+        if syscall3(SYS_VFS_RESOLVE, 0, (&LOCAL_PATH[0]) as u64, 10) != 0 {
+            stop();
+        }
+        emit(report_capability, (&NS_RESTART[0]), 45);
         emit(report_capability, (&G2_ONLINE[0]), 30);
         progress(1);
         let stale_request: u64 = wait_nonzero(PRIOR_REQUEST_OFFSET);

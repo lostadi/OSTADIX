@@ -56,6 +56,9 @@ use runtime::native_abi::ERR_USER_COPY_FAULT;
 use runtime::native_abi::ERR_USER_POINTER_DENIED;
 use runtime::native_abi::SYS_CAP_CLOSE;
 use runtime::native_abi::SYS_CAP_COPY;
+use runtime::domain_namespace::MAX_VFS_PATH;
+use runtime::domain_namespace::vfs_resolve_for_process;
+use runtime::native_abi::SYS_VFS_RESOLVE;
 use runtime::native_abi::SYS_DEBUG_WRITE;
 use runtime::native_abi::SYS_PAGE_ALLOC;
 use runtime::native_abi::SYS_TICKS;
@@ -138,6 +141,8 @@ use runtime::user_memory::copy_to_user;
 use runtime::user_memory::COPY_OK;
 use runtime::user_memory::COPY_RANGE_DENIED;
 
+// Like DEBUG_BUFFER, used only during serialized native syscall dispatch.
+static mut VFS_PATH_BUFFER: [u8; 64] = [0; 64];
 static mut DEBUG_BUFFER: [u8; 256] = [0; 256];
 static mut IPC_MESSAGE_BUFFER: [u64; 4] = [0; 4];
 static mut CONTROL_COMMAND_BUFFER: [u8; 192] = [0; 192];
@@ -317,6 +322,23 @@ unsafe fn dispatch_native_0(
     arg3: u64,
     arg4: u64
 ) -> u64 {
+    if number == SYS_VFS_RESOLVE {
+        // No caller/namespace selector. Reject a nonzero reserved operand
+        // before touching user memory; don't reveal why a name is absent.
+        if capability != 0 || arg1 == 0 || arg1 > MAX_VFS_PATH as u64 {
+            return 0;
+        }
+        let caller: u64 = current_process_handle();
+        if caller == 0 || copy_from_user(
+            current_address_space_id(),
+            (&mut VFS_PATH_BUFFER[0]),
+            arg0 as *const u8,
+            arg1 as usize
+        ) != COPY_OK {
+            return 0;
+        }
+        return vfs_resolve_for_process(caller, (&VFS_PATH_BUFFER[0]), arg1 as usize);
+    }
     if number == SYS_DEBUG_WRITE {
         let object: u64 = validate_in_cspace(
             cspace_id,
@@ -910,7 +932,8 @@ unsafe fn dispatch_test_personality(
         || number == SYS_PERSONALITY_VIEW_READ
         || number == SYS_PERSONALITY_VIEW_WRITE
         || number == SYS_PERSONALITY_BOUNDED_REPLY
-        || number == SYS_LINUX_MINIMAL_COMPLETE {
+        || number == SYS_LINUX_MINIMAL_COMPLETE
+        || number == SYS_VFS_RESOLVE {
         return ERR_NOT_IMPLEMENTED;
     }
     return ERR_UNKNOWN_SYSCALL;

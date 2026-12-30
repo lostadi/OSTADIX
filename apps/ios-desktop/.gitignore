@@ -1,0 +1,6 @@
+Engine/target/
+xcuserdata/
+.DS_Store
+*.xcuserstate
+*.xcworkspace/
+build/

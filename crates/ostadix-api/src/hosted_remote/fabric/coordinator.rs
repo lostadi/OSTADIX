@@ -67,19 +67,20 @@ const REMOTE_RESULT_SLOT_V1: &str = "result";
 /// supplied up front and retained immutably for the coordinator run.
 #[derive(Clone)]
 pub struct RemotePureExecutionConfigV1 {
-    address: SocketAddr,
-    tls: ExecutionFabricClientTlsV1,
-    expected_server_principal_sha256: SemanticDigestV1,
-    authority_signer: FabricSigningKeyV1,
-    target: FabricTargetBindingV1,
-    pinned_node: PinnedFabricNodeKeyV1,
-    execution: ExecutionIdV1,
-    worker_capacity: usize,
-    connect_timeout: Duration,
-    io_timeout: Duration,
-    poll_interval: Duration,
-    attempt_lifetime: Duration,
-    limits: ExecutionLimitsV1,
+    pub(super) address: SocketAddr,
+    pub(super) tls_identity: ClientTlsIdentity,
+    pub(super) tls: ExecutionFabricClientTlsV1,
+    pub(super) expected_server_principal_sha256: SemanticDigestV1,
+    pub(super) authority_signer: FabricSigningKeyV1,
+    pub(super) target: FabricTargetBindingV1,
+    pub(super) pinned_node: PinnedFabricNodeKeyV1,
+    pub(super) execution: ExecutionIdV1,
+    pub(super) worker_capacity: usize,
+    pub(super) connect_timeout: Duration,
+    pub(super) io_timeout: Duration,
+    pub(super) poll_interval: Duration,
+    pub(super) attempt_lifetime: Duration,
+    pub(super) limits: ExecutionLimitsV1,
 }
 
 impl std::fmt::Debug for RemotePureExecutionConfigV1 {
@@ -134,6 +135,7 @@ impl RemotePureExecutionConfigV1 {
         .map_err(anyhow::Error::new)?;
         let value = Self {
             address,
+            tls_identity,
             tls,
             expected_server_principal_sha256,
             authority_signer,
@@ -191,7 +193,7 @@ impl RemotePureExecutionConfigV1 {
         &self.execution
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         if self.worker_capacity == 0 {
             bail!("remote pure execution worker capacity must be nonzero");
         }
@@ -491,7 +493,7 @@ pub(crate) struct PreparedRemotePureAttemptV1 {
     pinned_node: PinnedFabricNodeKeyV1,
     trusted_authorities: TrustedFabricAuthoritiesV1,
     target: FabricTargetBindingV1,
-    submission: FabricSubmissionV1,
+    pub(super) submission: FabricSubmissionV1,
     capsule: ExecutionCapsuleV1,
     poll_interval: Duration,
     attempt_lifetime: Duration,
@@ -1258,7 +1260,9 @@ fn duration_millis(duration: Duration, label: &str) -> Result<u64> {
     u64::try_from(duration.as_millis()).with_context(|| format!("{label} exceeds u64 milliseconds"))
 }
 
-fn physical_attempt_coordinate_v1(attempt: &AttemptIdV1) -> Result<PhysicalAttemptCoordinateV1> {
+pub(super) fn physical_attempt_coordinate_v1(
+    attempt: &AttemptIdV1,
+) -> Result<PhysicalAttemptCoordinateV1> {
     PhysicalAttemptCoordinateV1::new(
         *attempt.task().execution().as_bytes(),
         *attempt.task().semantic_sha256(),

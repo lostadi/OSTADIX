@@ -219,6 +219,18 @@ pub const RUNTIME_EXECUTION_FABRIC_AUTHORITY_SOURCES: &[(&str, &str)] = &[
 pub const RUNTIME_HOSTED_REMOTE_FABRIC_SOURCES: &[(&str, &str)] = &[
     ("mod.rs", include_str!("../hosted_remote/fabric/mod.rs")),
     (
+        "automatic.rs",
+        include_str!("../hosted_remote/fabric/automatic.rs"),
+    ),
+    (
+        "capacity.rs",
+        include_str!("../hosted_remote/fabric/capacity.rs"),
+    ),
+    (
+        "operation_control.rs",
+        include_str!("../hosted_remote/fabric/operation_control.rs"),
+    ),
+    (
         "client.rs",
         include_str!("../hosted_remote/fabric/client.rs"),
     ),
