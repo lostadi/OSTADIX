@@ -128,7 +128,7 @@ static u64 load(const void*p,usize n) { const u8*b=p;u64 v=0;for(usize i=0;i<n;i
 static void store(void*p,u64 v,usize n) { u8*b=p;for(usize i=0;i<n;i++)b[i]=(u8)(v>>(8*i)); }
 static u64 observe_word(const volatile u64*word) { return *word; }
 static u64 tokens[256],reset_count[2],ram_digest[2],vmcr[2],hcr[2],lrs[2][4],ticks,current_step,value;
-static u64 effects[4096][4],effect_count,reset_failure,batch_mode,batch_index,prefix_mode,group_index;
+static u64 effects[4096][4],effect_count,reset_failure,batch_mode,batch_index,group_index,trie_mode;
 static u8 volume[16777216] __attribute__((aligned(4096))),response[8192];
 static usize response_length;
 static u64 full_frontends;
@@ -154,7 +154,8 @@ static u64 ram_hash(u64 base) {
  return hash;
 }
 static void record(void) {
- if(batch_mode){text(prefix_mode?"{\"prefix\":":"{\"case\":");number(prefix_mode?group_index:batch_index);text(",\"record\":");}
+ if(trie_mode){text("{\"node\":");number(group_index);text(",\"record\":");}
+ else if(batch_mode){text("{\"case\":");number(batch_index);text(",\"record\":");}
  u64 sessions[4],generations[4];for(usize i=0;i<4;i++){sessions[i]=S(session_handle)(i+1);generations[i]=observe_word(&S(GENERATION)[i+1]);}
  u64 dg[2]={D(generation)(0),D(generation)(1)};
  u64 leases[2]={W(LINUX_LEASE_GENERATION),W(O10_LEASE_GENERATION)};
@@ -264,7 +265,7 @@ static void read_step(u64 fd,LCStep*s) {
  s->op=input_word(fd);s->a=input_word(fd);s->b=input_word(fd);s->c=input_word(fd);s->d=input_word(fd);s->length=input_word(fd);
  require(s->length<=512);read_all(fd,s->bytes,s->length);
 }
-static LCStep batch_steps[10000],prefix_steps[10000];
+static LCStep batch_steps[10000];
 static u64 fork_process(void) {
 #if defined(__x86_64__)
  return syscall6(57,0,0,0,0,0,0);
@@ -284,27 +285,40 @@ static u64 wait_process(u64 pid) {
 static void completed(u64 code) {
  text("{\"case\":");number(batch_index);text(",\"exit\":");number(code);text("}\n");flush_output();
 }
-static void run_groups(u64 fd,LCCase*c) {
- initialize(c);usize base=0;
- for(group_index=0;group_index<c->count;group_index++){
-  usize prefix_count=input_word(fd);require(prefix_count<=10000);
-  for(usize i=0;i<prefix_count;i++)read_step(fd,&prefix_steps[i]);
-  usize actions=input_word(fd);require(actions&&actions<=10000);
-  for(usize i=0;i<actions;i++)read_step(fd,&batch_steps[i]);
-  flush_output();u64 group=fork_process();require(group<0x7fffffff);
-  if(group==0){
-   prefix_mode=1;current_step=(u64)-1;record();
-   for(current_step=0;current_step<prefix_count;current_step++)step(&prefix_steps[current_step]);
-   prefix_mode=0;
-   for(usize i=0;i<actions;i++){
-    batch_index=base+i;flush_output();u64 child=fork_process();require(child<0x7fffffff);
-    if(child==0){current_step=prefix_count;step(&batch_steps[i]);finish(0);}
-    completed(wait_process(child));
-   }
-   finish(0);
+/* Preorder trie: end is the exclusive subtree bound. A leaf always has
+ * its own process, so wait status (including a terminal halt) is observed.
+ * Non-final internal siblings also fork; the final internal child may reuse
+ * its parent's process, as no later branch can observe those writes. */
+typedef struct { u64 end, witness; LCStep step; } LCNode;
+static LCNode trie[10000];
+static void run_node(usize index,u64 depth) {
+ LCNode*n=&trie[index];group_index=index;current_step=depth-1;
+ if(index==0)record();else step(&n->step);
+ if(n->witness!=(u64)-1){batch_index=n->witness;completed(0);}
+ for(usize child=index+1;child<n->end;child=trie[child].end){
+  LCNode*t=&trie[child];require(t->end>child&&t->end<=n->end);
+  if(t->end==child+1){
+   require(t->witness!=(u64)-1);flush_output();u64 pid=fork_process();require(pid<0x7fffffff);
+   if(pid==0){group_index=child;current_step=depth;step(&t->step);finish(0);}
+   batch_index=t->witness;completed(wait_process(pid));
+  }else if(t->end==n->end)run_node(child,depth+1);
+  else{
+   flush_output();u64 pid=fork_process();require(pid<0x7fffffff);
+   if(pid==0){run_node(child,depth+1);finish(0);}
+   require(wait_process(pid)==0);
   }
-  require(wait_process(group)==0);base+=actions;
  }
+}
+static void run_trie(u64 fd,LCCase*c) {
+ usize trie_count=c->count;
+ for(usize i=0;i<trie_count;i++){
+  trie[i].end=input_word(fd);trie[i].witness=input_word(fd);
+  require(trie[i].end>i&&trie[i].end<=trie_count);
+  require(trie[i].witness==(u64)-1||trie[i].witness<10000);
+  if(i)read_step(fd,&trie[i].step);
+ }
+ require(trie[0].end==trie_count&&trie[0].witness==(u64)-1);
+ initialize(c);run_node(0,0);
 }
 static void run_batch(u64 fd,LCCase*c) {
  usize cases=c->count;initialize(c);
@@ -325,10 +339,10 @@ int conformance_main(u64 *stack) {
 #else
  u64 fd=syscall6(56,(u64)-100,(u64)arg,0,0,0,0);
 #endif
- require(fd<0x7fffffff);u64 magic=input_word(fd);require(magic==0x31434c4f434f||magic==0x32434c4f434f||magic==0x33434c4f434f);batch_mode=magic!=0x31434c4f434f;
+ require(fd<0x7fffffff);u64 magic=input_word(fd);require(magic==0x31434c4f434f||magic==0x32434c4f434f||magic==0x34434c4f434f);batch_mode=magic!=0x31434c4f434f;
  LCCase c;c.transport=input_word(fd);c.plan9_epoch=input_word(fd);c.serial=input_word(fd);c.domain=input_word(fd);
  c.lease=input_word(fd);c.session_epoch=input_word(fd);c.last=input_word(fd);c.epoch=input_word(fd);c.count=input_word(fd);
- require(c.count<=10000&&(!batch_mode||c.count));if(magic==0x33434c4f434f){run_groups(fd,&c);return 0;}if(batch_mode){run_batch(fd,&c);return 0;}initialize(&c);current_step=(u64)-1;record();
+ require(c.count<=10000&&(!batch_mode||c.count));if(magic==0x34434c4f434f){trie_mode=1;run_trie(fd,&c);return 0;}if(batch_mode){run_batch(fd,&c);return 0;}initialize(&c);current_step=(u64)-1;record();
  for(current_step=0;current_step<c.count;current_step++){
   LCStep s;read_step(fd,&s);step(&s);
  }

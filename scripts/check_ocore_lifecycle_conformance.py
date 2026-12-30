@@ -345,28 +345,72 @@ def execute_cases(cases, executable, prefix, directory, evidence):
     return results
 
 
-def execute_batch(cases, executable, prefix, directory, evidence):
-    """Fork isolated traces from one initialized production-state snapshot."""
+def finite_trie(cases):
+    """Encode actual command prefixes, not oracle states or equivalent-state keys."""
     if not cases or len(cases) > 10000:
         raise RuntimeError('invalid finite witness batch size')
     if any(case.get('initial', {}) != cases[0].get('initial', {}) for case in cases):
         raise RuntimeError('batch initial states differ')
-    directory.mkdir(parents=True)
-    # A shortest predecessor is executed once, then each outgoing action runs
-    # in its own fork. This shares real initialized state and RAM pages while
-    # preserving process isolation; no candidate transition is substituted.
-    groups, case_group = [], {}
+    root = {'children': {}, 'case': None}
     for number, case in enumerate(cases):
-        key = json.dumps(case['steps'][:-1], sort_keys=True)
-        if not groups or groups[-1][0] != key:
-            groups.append((key, case['steps'][:-1], []))
-        groups[-1][2].append(case['steps'][-1])
-        case_group[number] = len(groups)-1
+        if not case['steps']:
+            raise RuntimeError('empty finite witness')
+        node = root
+        for step in case['steps']:
+            wire = case_bytes({'steps': [step]})[80:]
+            node = node['children'].setdefault(wire, {'children': {}, 'case': None})
+        if node['case'] is not None:
+            raise RuntimeError('duplicate finite witness trace')
+        node['case'] = number
+    nodes, events, paths = [], [], {}
+    def layout(node, wire, parents):
+        index = len(nodes)
+        path = (*parents, index)
+        nodes.append(None)
+        events.append(('node', index))
+        number = node['case']
+        if number is not None:
+            paths[number] = path
+            events.append(('case', number))
+        for child_wire, child in node['children'].items():
+            layout(child, child_wire, path)
+        nodes[index] = struct.pack('<QQ', len(nodes), model.U64 if number is None else number) + wire
+    layout(root, b'', ())
+    if len(nodes) > 10000:
+        raise RuntimeError('oversized finite prefix trie')
     header = case_bytes(cases[0])[:72]
-    data = struct.pack('<Q', 0x33434c4f434f) + header[8:] + struct.pack('<Q', len(groups))
-    for _, predecessor, actions in groups:
-        for steps in (predecessor, actions):
-            data += case_bytes({'initial': cases[0].get('initial', {}), 'steps': steps})[72:]
+    data = struct.pack('<Q', 0x34434c4f434f) + header[8:] + struct.pack('<Q', len(nodes)) + b''.join(nodes)
+    return data, events, paths
+
+
+def decode_trie_observations(stdout, events):
+    """Require every DFS node and terminal case event exactly once, in order."""
+    rows, exits = {}, {}
+    lines = stdout.splitlines()
+    if len(lines) != len(events):
+        raise RuntimeError('required finite witnesses or prefixes were skipped or duplicated')
+    for line, (kind, identity) in zip(lines, events):
+        try:
+            item = json.loads(line)
+        except ValueError as error:
+            raise RuntimeError('invalid batch observation encoding') from error
+        field = 'record' if kind == 'node' else 'exit'
+        if (not isinstance(item, dict) or set(item) != {kind, field}
+                or type(item[kind]) is not int or item[kind] != identity):
+            raise RuntimeError('batch prefix or case identity differs or is reordered')
+        if kind == 'node':
+            rows[identity] = item['record']
+        else:
+            if type(item['exit']) is not int:
+                raise RuntimeError('invalid batch observation schema')
+            exits[identity] = item['exit']
+    return rows, exits
+
+
+def execute_batch(cases, executable, prefix, directory, evidence):
+    """Execute common wire prefixes once with fork-isolated divergent branches."""
+    data, events, paths = finite_trie(cases)
+    directory.mkdir(parents=True)
     path = directory / 'witnesses.batch'
     path.write_bytes(data)
     evidence.watch_source(path)
@@ -378,38 +422,10 @@ def execute_batch(cases, executable, prefix, directory, evidence):
     stderr.write_bytes(run.stderr)
     if run.returncode:
         raise RuntimeError('finite witness batch failed with exit ' + str(run.returncode))
-    rows, prefixes, started, exits, order = {}, {}, set(), {}, []
-    for line in run.stdout.splitlines():
-        try:
-            item = json.loads(line)
-        except ValueError as error:
-            raise RuntimeError('invalid batch observation encoding') from error
-        if isinstance(item, dict) and set(item) == {'prefix', 'record'}:
-            group = item['prefix']
-            if (type(group) is not int or len(exits) >= len(cases)
-                    or group != case_group[len(exits)] or group in started):
-                raise RuntimeError('batch predecessor observations are reordered')
-            prefixes.setdefault(group, []).append(item['record'])
-            continue
-        if (not isinstance(item, dict) or type(item.get('case')) is not int
-                or not 0 <= item['case'] < len(cases)):
-            raise RuntimeError('invalid batch case identity')
-        number = item['case']
-        if number != len(exits):
-            raise RuntimeError('batch observations are reordered or follow completion')
-        started.add(case_group[number])
-        if set(item) == {'case', 'record'}:
-            rows.setdefault(number, []).append(item['record'])
-        elif set(item) == {'case', 'exit'} and type(item['exit']) is int:
-            exits[number] = item['exit']
-            order.append(number)
-        else:
-            raise RuntimeError('invalid batch observation schema')
-    if order != list(range(len(cases))):
-        raise RuntimeError('required finite witnesses were skipped')
+    rows, exits = decode_trie_observations(run.stdout, events)
     results = []
     for number, case in enumerate(cases):
-        observations = prefixes.get(case_group[number], []) + rows.get(number, [])
+        observations = [rows[node] for node in paths[number]]
         output = '\n'.join(json.dumps(row, separators=(',', ':')) for row in observations) + '\n'
         case_output = directory / (case['name'] + '.stdout')
         case_output.write_text(output)
@@ -421,7 +437,8 @@ def execute_batch(cases, executable, prefix, directory, evidence):
                        'stdout': native.file_identity(case_output), 'exit_code': exits[number]}
             (directory / 'failing-trace.json').write_text(json.dumps(failure, indent=2) + '\n')
             raise
-        results.append({**comparison, 'batch_index': number, 'stdout': native.file_identity(case_output)})
+        results.append({**comparison, 'batch_index': number, 'prefix_nodes': list(paths[number]),
+                        'stdout': native.file_identity(case_output)})
     return results
 
 
@@ -494,6 +511,8 @@ def execute_finite_profiles(args, directory, evidence, prefixes):
                 results = execute_batch(cases, executable, prefixes[isa], target_dir / profile, evidence)
                 profiles_report[profile] = {**{k: v for k, v in graph.items() if k != 'witnesses'},
                     'executed_witnesses': len(results), 'cases': results,
+                    'distinct_command_prefixes': len({node for case in results for node in case['prefix_nodes']}) - 1,
+                    'trace_command_observations': sum(len(case['prefix_nodes']) - 1 for case in results),
                     'finite_contract': model.finite_profile_contract(profile),
                     'coverage': 'every reachable edge, each with its shortest predecessor witness', 'passed': True}
                 print(isa + ': finite ' + profile + ' matched ' + str(len(results)) + ' edge witnesses', flush=True)

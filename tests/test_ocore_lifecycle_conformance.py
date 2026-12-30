@@ -465,15 +465,55 @@ class LifecycleRunnerAdmissionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'run input changed'):
                 evidence.finish()
 
-    def test_batch_requires_every_exit_and_preserves_case_order(self):
+    def test_trie_exact_prefixes_and_corruption_fail_closed(self):
+        # One witness is a shared predecessor of two different wire traces.
+        first = dict(self.case, name='first', steps=self.case['steps'][:1])
+        second = dict(self.case, name='second', steps=self.case['steps'][:2])
+        third = dict(self.case, name='third', steps=first['steps'] + [{'op': 7, 'a': 1, 'b': 255}])
+        cases = [second, third, first]
+        data, events, paths = gate.finite_trie(cases)
+        self.assertEqual(struct.unpack_from('<Q', data)[0], 0x34434c4f434f)
+        self.assertEqual(paths[1][:2], paths[0][:2])
+        self.assertEqual(paths[2], paths[0][:2])
+        self.assertNotEqual(paths[0][-1], paths[1][-1])
+        self.assertEqual(len({n for kind, n in events if kind == 'node'}), 4)
+        rows = {}
+        for number, case in enumerate(cases):
+            for identity, expected in zip(paths[number], gate.model.evaluate_case(case)):
+                row = {k: v for k, v in expected.items() if k not in ('value_kind', 'semantic_effects')}
+                row['sessions'] = [1000000 + v if v else 0 for v in expected['sessions']]
+                if expected['value_kind'] == 'session':
+                    row['value'] = 1000000 + expected['value'] if expected['value'] else 0
+                row['effects'] = expected['semantic_effects']
+                self.assertEqual(rows.setdefault(identity, row), row)
+        stream = [{kind: identity, ('record' if kind == 'node' else 'exit'):
+                   (rows[identity] if kind == 'node' else 0)} for kind, identity in events]
         class Evidence:
             def watch_source(self, _):
                 pass
             def run(self, _, **__):
-                return subprocess.CompletedProcess([], 0, b'{"case":0,"exit":0}\n', b'')
+                return subprocess.CompletedProcess([], 0, payload, b'')
         with tempfile.TemporaryDirectory() as name:
-            with self.assertRaisesRegex(RuntimeError, 'skipped'):
-                gate.execute_batch([self.case, self.case], Path('/unused'), [], Path(name) / 'run', Evidence())
+            base = Path(name)
+            payload = self.encode(stream)
+            results = gate.execute_batch(cases, Path('/unused'), [], base / 'good', Evidence())
+            self.assertEqual(len(results), 3)
+            self.assertEqual([r['batch_index'] for r in results], [0, 1, 2])
+            for index, damaged in enumerate((stream[1:], stream[:-1],
+                    [stream[1], stream[0], *stream[2:]],
+                    [dict(stream[0], node=True), *stream[1:]],
+                    [dict(item, case=99) if 'case' in item else item for item in stream])):
+                payload = self.encode(damaged)
+                with self.assertRaisesRegex(RuntimeError, 'skipped|identity'):
+                    gate.execute_batch(cases, Path('/unused'), [], base / str(index), Evidence())
+            corrupted = json.loads(json.dumps(stream))
+            shared = next(item for item in corrupted if item.get('node') == paths[2][-1])
+            shared['record']['journal'][0] ^= 1
+            payload = self.encode(corrupted)
+            with self.assertRaisesRegex(RuntimeError, 'journal'):
+                gate.execute_batch(cases, Path('/unused'), [], base / 'corrupted', Evidence())
+            with self.assertRaisesRegex(RuntimeError, 'duplicate'):
+                gate.finite_trie([first, first])
 
     def test_modeled_interrupt_reset_requires_all_lrs_and_interface_state(self):
         reset = [list(row) for row in gate.model.interrupt_bank_reset(0)]
