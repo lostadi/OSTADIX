@@ -1,0 +1,48 @@
+module line;
+use runtime::common::pox::PoxLedger;
+use runtime::common::pox::pox_ledger_clear;
+use runtime::common::pox_link::PoxLink;
+use runtime::common::pox_link::POX_IDLE;
+use runtime::common::pox_link::pox_link_start;
+use runtime::common::pox_link::pox_link_receive;
+use runtime::common::pox_link::pox_link_transmit;
+use runtime::common::pox_link::pox_link_work;
+use runtime::common::pox_link::pox_link_tick;
+use program::begin;
+use program::step;
+
+// One end of a line with no operating system under it: QEMU's AArch64 "virt"
+// board, whose serial port is a PL011.
+
+const DATA: usize = 0x0900_0000;
+const STATUS: usize = 0x0900_0018;
+const NOTHING_IN: u32 = 0x10;
+const FULL: u32 = 0x20;
+
+extern "C" fn counter() -> u64;
+extern "C" fn counter_rate() -> u64;
+
+static mut LINK: [u64; 4096] = [0; 4096];
+static mut LEDGER: [u64; 1024] = [0; 1024];
+
+@export
+@no_mangle
+pub unsafe fn board_main() -> never {
+    let ledger: *mut PoxLedger = (&mut LEDGER[0]) as *mut PoxLedger;
+    pox_ledger_clear(ledger);
+    let link: *mut PoxLink = pox_link_start(&mut LINK[0], 4096, ledger, counter(), counter_rate() / 20);
+    begin();
+    loop {
+        while (volatile_load(STATUS as *const u32) & NOTHING_IN) == 0 {
+            pox_link_receive(link, volatile_load(DATA as *const u32) as u8);
+        }
+        pox_link_tick(link, counter());
+        pox_link_work(link, 200);
+        step(link, ledger);
+        while (volatile_load(STATUS as *const u32) & FULL) == 0 {
+            let byte: u32 = pox_link_transmit(link);
+            if byte == POX_IDLE { break; }
+            volatile_store(DATA as *mut u32, byte);
+        }
+    }
+}

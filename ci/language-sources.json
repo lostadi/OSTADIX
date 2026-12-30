@@ -1314,6 +1314,47 @@
       ]
     },
     {
+      "id": "ocore-pox-link",
+      "category": "runtime-module",
+      "reason": "Serial link that repairs damaged messages, marks each repair as a guess with a risk, and has it confirmed by the sender. Freestanding and the same on every ISA.",
+      "coverage": [
+        {
+          "path": "tests/ocore_pox_link.rs",
+          "kind": "runtime",
+          "conditions": "cargo test --test ocore_pox_link on a Linux host runs that host's own ISA natively; OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64 name the emulators that run the other targets' executables, which are otherwise only built."
+        }
+      ],
+      "sources": [
+        "ocore/runtime/common/pox.oc",
+        "ocore/runtime/common/pox_frame.oc",
+        "ocore/runtime/common/pox_link.oc",
+        "ocore/runtime/common/pox_repair.oc"
+      ]
+    },
+    {
+      "id": "ocore-pox-link-fixture",
+      "category": "fixture",
+      "reason": "The probe through which the tests drive the pox modules, two programs that work over the link, and one that floods it with noise and forged messages; expected results are recomputed by the Rust harness.",
+      "coverage": [
+        {
+          "path": "tests/ocore_pox_link.rs",
+          "kind": "runtime",
+          "conditions": "cargo test --test ocore_pox_link on a Linux host runs that host's own ISA natively; OCORE_TEST_QEMU_AARCH64 and OCORE_TEST_QEMU_RISCV64 name the emulators that run the other targets' executables, which are otherwise only built. line_virt.oc needs clang, ld.lld and the qemu-system-aarch64 that OCORE_TEST_QEMU_SYSTEM_AARCH64 names."
+        }
+      ],
+      "sources": [
+        "tests/fixtures/ocore_pox_link/flood.oc",
+        "tests/fixtures/ocore_pox_link/giver.oc",
+        "tests/fixtures/ocore_pox_link/line_linux.oc",
+        "tests/fixtures/ocore_pox_link/line_virt.oc",
+        "tests/fixtures/ocore_pox_link/linux_generic.oc",
+        "tests/fixtures/ocore_pox_link/linux_x86_64.oc",
+        "tests/fixtures/ocore_pox_link/probe.oc",
+        "tests/fixtures/ocore_pox_link/text.oc",
+        "tests/fixtures/ocore_pox_link/worker.oc"
+      ]
+    },
+    {
       "id": "ocore-riscv64-linux-slot",
       "category": "runtime-module",
       "reason": "RV64 supervisor entry and user syscall trap forwarding for the embedded Linux kernel slot.",

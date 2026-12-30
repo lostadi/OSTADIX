@@ -1,0 +1,92 @@
+module program;
+use runtime::common::pox::PoxLedger;
+use runtime::common::pox::pox_release;
+use runtime::common::pox_link::PoxLink;
+use runtime::common::pox_link::PoxEvent;
+use runtime::common::pox_link::POX_ARRIVED;
+use runtime::common::pox_link::POX_POCKED;
+use runtime::common::pox_link::POX_CORRECTED;
+use runtime::common::pox_link::POX_REPAIRED;
+use runtime::common::pox_link::POX_MISREAD;
+use runtime::common::pox_link::pox_link_next;
+use runtime::common::pox_link::pox_link_send;
+use text::write_number;
+use text::write_text;
+use text::same;
+
+// Gives 200 orders and is done when every answer is right and sure.
+
+const ORDERS: u32 = 200;
+
+static ADD: [u8; 4] = b"add ";
+static SPACE: [u8; 1] = b" ";
+static PLUS: [u8; 3] = b" + ";
+static EQUALS: [u8; 3] = b" = ";
+static mut GIVEN: u32 = 0;
+static mut RIGHT: [u8; 201] = [0; 201];
+static mut SURE: [u8; 201] = [0; 201];
+static mut POXED: u64 = 0;
+static mut CORRECTED: u64 = 0;
+static mut REPAIRED: u64 = 0;
+static mut MISREAD: u64 = 0;
+static mut CONTENT: [u8; 240] = [0; 240];
+static mut TEXT: [u8; 240] = [0; 240];
+
+pub unsafe fn begin() -> void { }
+
+unsafe fn is_right(number: u32, length: usize) -> bool {
+    let left: u64 = number as u64;
+    let right: u64 = left * 7919;
+    let mut at: usize = write_number(&mut TEXT[0], 0, left);
+    at = write_text(&mut TEXT[0], at, &PLUS[0], 3);
+    at = write_number(&mut TEXT[0], at, right);
+    at = write_text(&mut TEXT[0], at, &EQUALS[0], 3);
+    at = write_number(&mut TEXT[0], at, left + right);
+    return at == length && same(&TEXT[0], &CONTENT[0], length);
+}
+
+// False once every order has been carried out.
+pub unsafe fn step(link: *mut PoxLink, ledger: *mut PoxLedger) -> bool {
+    let mut event: PoxEvent = PoxEvent { kind: 0, number: 0, count: 0, set: 0, wrong: 0, length: 0 };
+    while pox_link_next(link, &mut event, &mut CONTENT[0]) {
+        let at: usize = event.number as usize;
+        if at > 200 { continue; }
+        if event.kind == POX_ARRIVED || event.kind == POX_CORRECTED {
+            RIGHT[at] = is_right(event.number, event.length) as u8;
+            SURE[at] = (event.set == 0) as u8;
+        }
+        if event.kind == POX_ARRIVED && event.set != 0 { POXED += 1; }
+        if event.kind == POX_POCKED { SURE[at] = 1; }
+        if event.kind == POX_CORRECTED { CORRECTED += 1; pox_release(ledger, event.wrong); }
+        if event.kind == POX_REPAIRED { REPAIRED += 1; }
+        if event.kind == POX_MISREAD { MISREAD += 1; }
+    }
+    while GIVEN < ORDERS {
+        let number: u64 = (GIVEN + 1) as u64;
+        let mut at: usize = write_text(&mut TEXT[0], 0, &ADD[0], 4);
+        at = write_number(&mut TEXT[0], at, number);
+        at = write_text(&mut TEXT[0], at, &SPACE[0], 1);
+        at = write_number(&mut TEXT[0], at, number * 7919);
+        if pox_link_send(link, &TEXT[0], at, false, 0) == 0 { break; }
+        GIVEN += 1;
+    }
+    let mut i: usize = 1;
+    while i <= 200 { if RIGHT[i] == 0 || SURE[i] == 0 { return true; } i += 1; }
+    return false;
+}
+
+static READ_RIGHT: [u8; 34] = b" orders read from damaged copies, ";
+static READ_WRONG: [u8; 20] = b" more read wrongly; ";
+static WAS_POX: [u8; 28] = b" answers were pox at first, ";
+static WAS_WRONG: [u8; 15] = b" of them wrong\n";
+
+unsafe fn count(to: *mut u8, at: usize, value: u64, label: *const u8, length: usize) -> usize {
+    return write_text(to, write_number(to, at, value), label, length);
+}
+
+pub unsafe fn report(to: *mut u8) -> usize {
+    let mut at: usize = count(to, 0, REPAIRED, &READ_RIGHT[0], 34);
+    at = count(to, at, MISREAD, &READ_WRONG[0], 20);
+    at = count(to, at, POXED, &WAS_POX[0], 28);
+    return count(to, at, CORRECTED, &WAS_WRONG[0], 15);
+}

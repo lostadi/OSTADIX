@@ -1,0 +1,153 @@
+module flood;
+use linux::EXIT;
+use runtime::common::pox::PoxLedger;
+use runtime::common::pox::pox_ledger_clear;
+use runtime::common::pox::pox_open;
+use runtime::common::pox::pox_release;
+use runtime::common::pox_frame::pox_frame_encode;
+use runtime::common::pox_frame::pox_fingerprint;
+use runtime::common::pox_frame::pox_put_word;
+use runtime::common::pox_link::PoxLink;
+use runtime::common::pox_link::PoxEvent;
+use runtime::common::pox_link::POX_IDLE;
+use runtime::common::pox_link::pox_link_start;
+use runtime::common::pox_link::pox_link_send;
+use runtime::common::pox_link::pox_link_amend;
+use runtime::common::pox_link::pox_link_receive;
+use runtime::common::pox_link::pox_link_transmit;
+use runtime::common::pox_link::pox_link_work;
+use runtime::common::pox_link::pox_link_tick;
+use runtime::common::pox_link::pox_link_next;
+
+// Two links talk while they are flooded with noise, damaged bytes and messages
+// that nobody sent, whose checksums are right all the same. Between and around
+// what belongs to them are words that nobody may change.
+
+const GUARD: u64 = 0x5a5a_a5a5_1234_8765;
+const STEPS: usize = 20000;
+
+// For each end: guards, 4096 words for the link, guards, 1024 for the ledger.
+static mut AREA: [[u64; 5136]; 2] = [[0; 5136]; 2];
+// Guards, 240 bytes of content, guards.
+static mut CONTENT: [u64; 46] = [0; 46];
+static mut BODY: [u8; 312] = [0; 312];
+static mut WIRE: [u8; 320] = [0; 320];
+static mut DICE: u64 = 0x1234_5678_9abc_def1;
+static mut NOW: u64 = 0;
+static mut SESSION: u64 = 1;
+
+unsafe fn roll(sides: u64) -> u64 {
+    DICE = DICE ^ (DICE << 13);
+    DICE = DICE ^ (DICE >> 7);
+    DICE = DICE ^ (DICE << 17);
+    return (DICE >> 20) % sides;
+}
+
+unsafe fn guard(first: *mut u64, count: usize, set: bool) -> void {
+    let mut i: usize = 0;
+    while i < count {
+        if set { *(first + i) = GUARD; }
+        if first[i] != GUARD { syscall1(EXIT, 1); }
+        i += 1;
+    }
+}
+
+unsafe fn guards(set: bool) -> void {
+    let mut end: usize = 0;
+    while end < 2 {
+        guard(&mut AREA[end][0], 8, set);
+        guard(&mut AREA[end][4104], 4, set);
+        guard(&mut AREA[end][5132], 4, set);
+        end += 1;
+    }
+    guard(&mut CONTENT[0], 8, set);
+    guard(&mut CONTENT[38], 8, set);
+}
+
+unsafe fn book(end: usize) -> *mut PoxLedger { return (&mut AREA[end][4108]) as *mut PoxLedger; }
+
+unsafe fn start(end: usize) -> *mut PoxLink {
+    SESSION += 1;
+    pox_ledger_clear(book(end));
+    return pox_link_start(&mut AREA[end][8], 4096, book(end), SESSION, 100);
+}
+
+// A message that nobody sent, or an answer to nothing. It is often about a number
+// that means something to the link, and sometimes names what it said last.
+unsafe fn forge(link: *mut PoxLink, said: u32) -> void {
+    let mut length: usize = 5 + (roll(26) as usize);
+    if roll(8) == 0 { length = (roll(313)) as usize; }
+    let mut i: usize = 0;
+    while i < length { BODY[i] = roll(256) as u8; i += 1; }
+    let kind: u64 = roll(8);
+    if roll(4) != 0 { BODY[0] = kind as u8; }
+    if kind == 1 { BODY[0] = (1 + 32 * roll(4)) as u8; }
+    if kind == 2 || kind == 5 || kind == 6 { length = 9; }
+    if kind == 3 { length = 9 + 2 * (roll(9) as usize); }
+    if kind == 4 { length = 5; }
+    if roll(8) != 0 { pox_put_word(&mut BODY[1], roll(24) as u32); }
+    if roll(16) == 0 { BODY[0] = 1; length = 17; pox_put_word(&mut BODY[1], 0); }
+    if roll(2) == 0 { pox_put_word(&mut BODY[5], said); }
+    let size: usize = pox_frame_encode(&BODY[0], length, &mut WIRE[0]);
+    pox_link_receive(link, 0);
+    i = 0;
+    while i < size { pox_link_receive(link, WIRE[i]); i += 1; }
+    pox_link_receive(link, 0);
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    guards(true);
+    let mut link: [*mut PoxLink; 2] = [start(0), start(1)];
+    let mut said: [u32; 2] = [0; 2];
+    let mut event: PoxEvent = PoxEvent { kind: 0, number: 0, count: 0, set: 0, wrong: 0, length: 0 };
+    let mut step: usize = 0;
+    while step < STEPS {
+        step += 1;
+        let end: usize = roll(2) as usize;
+        let me: *mut PoxLink = link[end];
+        let what: u64 = roll(16);
+        if what < 6 {
+            // What it says goes to the other end, some of it damaged.
+            let mut noise: u64 = 400;
+            if roll(4) == 0 { noise = 20; }
+            let mut length: usize = 0;
+            loop {
+                let byte: u32 = pox_link_transmit(me);
+                if byte == POX_IDLE { break; }
+                if byte == 0 {
+                    if length != 0 { said[end] = pox_fingerprint(&WIRE[0], length); }
+                    length = 0;
+                } else if length < 320 { WIRE[length] = byte as u8; length += 1; }
+                let mut carried: u8 = byte as u8;
+                if roll(noise) == 0 { carried = carried ^ (((1 as u32) << roll(8)) as u8); }
+                if roll(noise) != 0 { pox_link_receive(link[1 - end], carried); }
+            }
+        }
+        if what == 6 || what == 7 { forge(me, said[end]); }
+        if what == 8 {
+            let mut left: u64 = roll(700);
+            while left > 0 { pox_link_receive(me, roll(256) as u8); left -= 1; }
+        }
+        if what == 9 || what == 10 {
+            let mut set: u64 = 0;
+            if roll(3) == 0 { set = pox_open(book(end), 0, 1, 5, roll(1_000_000), roll(4) != 0); }
+            if roll(6) == 0 { pox_link_amend(me, roll(24) as u32, &BODY[0], roll(250) as usize, set); }
+            else { pox_link_send(me, &BODY[0], roll(250) as usize, roll(5) == 0, set); }
+        }
+        if what == 11 || what == 12 {
+            while roll(8) != 0 && pox_link_next(me, &mut event, (&mut CONTENT[8]) as *mut u8) {
+                if event.length > 240 { syscall1(EXIT, 2); }
+            }
+        }
+        if what == 13 { pox_link_work(me, roll(3000)); }
+        if what == 14 { NOW += roll(60); pox_link_tick(link[0], NOW); pox_link_tick(link[1], NOW); }
+        if what == 15 {
+            pox_release(book(end), DICE);
+            if roll(20) == 0 { link[end] = start(end); }
+        }
+        if step % 16 == 0 { guards(false); }
+    }
+    syscall1(EXIT, 0);
+    loop {}
+}

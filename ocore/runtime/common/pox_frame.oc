@@ -1,0 +1,191 @@
+module runtime::common::pox_frame;
+
+// How one message looks on a serial wire:
+//
+//     0 | body, its zero bytes taken out | five checksum bytes | 0
+//
+// A zero byte means "a message ends here" and nothing else, so a lost or
+// damaged byte costs its own message and none of the ones behind it.
+//
+// The checksum covers the bytes as they travel. Flipping one wire bit always
+// changes it in the same way, whatever else the message says, and that is what
+// lets pox_repair work backwards from a damaged copy.
+//
+// Callers own every buffer and pass a length that fits it.
+
+pub const POX_CHECK_BYTES: usize = 5;
+pub const POX_CONTENT_MAX: usize = 240;
+pub const POX_BODY_MAX: usize = 312;
+pub const POX_WIRE_MAX: usize = 320;
+
+// A body starts with what it is and the number of the message it is about.
+pub const POX_HEAD: usize = 5;
+pub const POX_KIND: u8 = 0x07;
+pub const POX_MESSAGE: u8 = 1;
+pub const POX_RECEIPT: u8 = 2;
+pub const POX_REPORT: u8 = 3;
+pub const POX_UNREADABLE: u8 = 4;
+pub const POX_YES: u8 = 5;
+pub const POX_FINAL: u8 = 6;
+// Set on a message whose sender keeps no copy.
+pub const POX_ONE_SHOT: u8 = 0x40;
+// Set on a message whose content rests on pox. Its risk comes before the content.
+pub const POX_SECONDHAND: u8 = 0x20;
+
+// CRC-32C guides the repair. CRC-32 is a second opinion: a repair satisfies the
+// first by construction, so only the other one can say whether it was right. It
+// is the fingerprint by which every answer names the message it is about.
+const CASTAGNOLI: u32 = 0x82f6_3b78;
+const ETHERNET: u32 = 0xedb8_8320;
+
+unsafe fn remainder(data: *const u8, length: usize, polynomial: u32) -> u32 {
+    let mut state: u32 = 0xffff_ffff;
+    let mut i: usize = 0;
+    while i < length {
+        state = state ^ (data[i] as u32);
+        let mut bit: usize = 0;
+        while bit < 8 {
+            if (state & 1) != 0 { state = (state >> 1) ^ polynomial; } else { state = state >> 1; }
+            bit += 1;
+        }
+        i += 1;
+    }
+    return state ^ 0xffff_ffff;
+}
+
+pub unsafe fn pox_checksum(data: *const u8, length: usize) -> u32 {
+    return remainder(data, length, CASTAGNOLI);
+}
+
+pub unsafe fn pox_fingerprint(data: *const u8, length: usize) -> u32 {
+    return remainder(data, length, ETHERNET);
+}
+
+// The checksum travels seven bits to a byte under a top bit that is always 1,
+// so it holds no zero byte either. Three bits of the last byte are always 0.
+fn fixed_bits(index: usize) -> u8 {
+    if index == POX_CHECK_BYTES - 1 { return 0xf0; }
+    return 0x80;
+}
+
+// The checksum a wire copy carries.
+pub unsafe fn pox_carried(wire: *const u8, length: usize) -> u32 {
+    let check: *const u8 = wire + (length - POX_CHECK_BYTES);
+    let mut value: u32 = 0;
+    let mut i: usize = 0;
+    while i < POX_CHECK_BYTES {
+        value |= ((check[i] & 0x7f) as u32) << (7 * i);
+        i += 1;
+    }
+    return value;
+}
+
+// The bits of checksum byte `index` that never change and have.
+pub unsafe fn pox_misfixed(wire: *const u8, length: usize, index: usize) -> u8 {
+    return (wire[length - POX_CHECK_BYTES + index] & fixed_bits(index)) ^ 0x80;
+}
+
+// Writes the wire form of `body`, without the zero byte at either end, and
+// returns its length. Zero means the body is empty or too long.
+pub unsafe fn pox_frame_encode(body: *const u8, length: usize, wire: *mut u8) -> usize {
+    if length == 0 || length > POX_BODY_MAX { return 0; }
+    // Each block opens with the distance to the next one. A block shorter than
+    // 255 stands for its bytes and the zero byte that followed them.
+    let mut open: usize = 0;
+    let mut end: usize = 1;
+    let mut i: usize = 0;
+    while i < length {
+        if body[i] != 0 { *(wire + end) = body[i]; end += 1; }
+        if body[i] == 0 || end - open == 255 {
+            *(wire + open) = (end - open) as u8;
+            open = end;
+            end += 1;
+        }
+        i += 1;
+    }
+    *(wire + open) = (end - open) as u8;
+    let check: u32 = pox_checksum(wire as *const u8, end);
+    i = 0;
+    while i < POX_CHECK_BYTES {
+        *(wire + end + i) = (((check >> (7 * i)) & 0x7f) | 0x80) as u8;
+        i += 1;
+    }
+    return end + POX_CHECK_BYTES;
+}
+
+// Undoes the encoding and returns the body's length, writing no more than its
+// first `limit` bytes. Zero means the blocks do not add up. The checksum is not
+// looked at.
+pub unsafe fn pox_frame_decode(wire: *const u8, length: usize, body: *mut u8, limit: usize) -> usize {
+    if length <= POX_CHECK_BYTES { return 0; }
+    let end: usize = length - POX_CHECK_BYTES;
+    let mut open: usize = 0;
+    let mut size: usize = 0;
+    loop {
+        let next: usize = open + (wire[open] as usize);
+        if next == open || next > end { return 0; }
+        let mut i: usize = open + 1;
+        while i < next {
+            if size < limit { *(body + size) = wire[i]; }
+            size += 1;
+            i += 1;
+        }
+        if next == end {
+            if next - open == 255 { return 0; }
+            return size;
+        }
+        if next - open != 255 {
+            if size < limit { *(body + size) = 0; }
+            size += 1;
+        }
+        open = next;
+    }
+}
+
+pub unsafe fn pox_word(bytes: *const u8) -> u32 {
+    return (bytes[0] as u32) | ((bytes[1] as u32) << 8) | ((bytes[2] as u32) << 16) | ((bytes[3] as u32) << 24);
+}
+
+pub unsafe fn pox_put_word(bytes: *mut u8, value: u32) -> void {
+    let mut i: usize = 0;
+    while i < 4 { *(bytes + i) = (value >> (8 * i)) as u8; i += 1; }
+}
+
+unsafe fn intact(wire: *const u8, length: usize) -> bool {
+    if length <= POX_CHECK_BYTES { return false; }
+    let mut i: usize = 0;
+    while i < length { if wire[i] == 0 { return false; } i += 1; }
+    i = 0;
+    while i < POX_CHECK_BYTES { if pox_misfixed(wire, length, i) != 0 { return false; } i += 1; }
+    return pox_carried(wire, length) == pox_checksum(wire, length - POX_CHECK_BYTES);
+}
+
+// Whether a wire copy reads as something the other side could have sent now: an
+// ordinary message numbered from `low` to `high`, or an answer to one of ours.
+// Returns its first body byte, or zero.
+pub unsafe fn pox_legible(wire: *const u8, length: usize, low: u32, high: u32) -> u32 {
+    if !intact(wire, length) { return 0; }
+    let mut head: [u8; 5] = [0; 5];
+    let size: usize = pox_frame_decode(wire, length, &mut head[0], POX_HEAD);
+    if size < POX_HEAD { return 0; }
+    let first: u8 = head[0];
+    let kind: u8 = first & POX_KIND;
+    let number: u32 = pox_word(&head[1]);
+    let mut more: usize = size - POX_HEAD;
+    if kind == POX_MESSAGE {
+        if (first & (POX_KIND | POX_ONE_SHOT | POX_SECONDHAND)) != first { return 0; }
+        if (first & POX_SECONDHAND) != 0 {
+            if more < 4 { return 0; }
+            more -= 4;
+        }
+        if more == 0 || more > POX_CONTENT_MAX || number < low || number > high { return 0; }
+        return first as u32;
+    }
+    if first != kind { return 0; }
+    if kind == POX_UNREADABLE && more == 0 { return first as u32; }
+    // Whoever has received a hello also says who it is.
+    if kind == POX_RECEIPT && number == 0 { more -= 8; }
+    if (kind == POX_RECEIPT || kind == POX_YES || kind == POX_FINAL) && more == 4 { return first as u32; }
+    if kind == POX_REPORT && more >= 4 && more <= 20 && more % 2 == 0 { return first as u32; }
+    return 0;
+}

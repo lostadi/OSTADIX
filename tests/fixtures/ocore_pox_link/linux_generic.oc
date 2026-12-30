@@ -1,0 +1,9 @@
+module linux;
+
+// Linux system call numbers shared by AArch64 and RISC-V
+// (include/uapi/asm-generic/unistd.h).
+pub const READ: u64 = 63;
+pub const WRITE: u64 = 64;
+pub const PPOLL: u64 = 73;
+pub const EXIT: u64 = 93;
+pub const CLOCK_GETTIME: u64 = 113;

@@ -1,0 +1,113 @@
+module program;
+use runtime::common::pox::PoxLedger;
+use runtime::common::pox::pox_release;
+use runtime::common::pox_link::PoxLink;
+use runtime::common::pox_link::PoxEvent;
+use runtime::common::pox_link::POX_ARRIVED;
+use runtime::common::pox_link::POX_POCKED;
+use runtime::common::pox_link::POX_CORRECTED;
+use runtime::common::pox_link::POX_STARTED;
+use runtime::common::pox_link::pox_link_next;
+use runtime::common::pox_link::pox_link_send;
+use runtime::common::pox_link::pox_link_amend;
+use text::write_number;
+use text::write_text;
+use text::read_number;
+
+// Carries out orders like "add 12 30" and answers "12 + 30 = 42". It does so for
+// an order that is pox as well. The answer then rests on that order, and is
+// amended if the order turns out to have said something else.
+
+struct Job {
+    number: u32,        // of the order, or zero
+    answer: u32,        // the number of the message with the answer, once sent
+    set: u64,           // what the order rests on
+    length: usize,
+    text: [u8; 80]
+}
+
+static PLUS: [u8; 3] = b" + ";
+static EQUALS: [u8; 3] = b" = ";
+static mut JOBS: [Job; 16] = [Job { number: 0, answer: 0, set: 0, length: 0, text: [0; 80] }; 16];
+static mut CONTENT: [u8; 240] = [0; 240];
+
+pub unsafe fn begin() -> void { }
+
+unsafe fn carry_out(job: *mut Job, length: usize) -> void {
+    let to: *mut u8 = &mut (*job).text[0];
+    let mut at: usize = 4;
+    let left: u64 = read_number(&CONTENT[0], length, &mut at);
+    let right: u64 = read_number(&CONTENT[0], length, &mut at);
+    at = write_number(to, 0, left);
+    at = write_text(to, at, &PLUS[0], 3);
+    at = write_number(to, at, right);
+    at = write_text(to, at, &EQUALS[0], 3);
+    (*job).length = write_number(to, at, left + right);
+}
+
+unsafe fn job_for(number: u32) -> *mut Job {
+    let mut i: usize = 0;
+    while i < 16 { if JOBS[i].number == number { return &mut JOBS[i]; } i += 1; }
+    return 0 as *mut Job;
+}
+
+// The other end has started again. Nobody waits for these answers any more.
+unsafe fn forget(ledger: *mut PoxLedger) -> void {
+    let mut i: usize = 0;
+    while i < 16 {
+        if JOBS[i].number != 0 { pox_release(ledger, JOBS[i].set); }
+        JOBS[i].number = 0;
+        i += 1;
+    }
+}
+
+// One round of work. It never runs out of it, so this is never false.
+pub unsafe fn step(link: *mut PoxLink, ledger: *mut PoxLedger) -> bool {
+    let mut event: PoxEvent = PoxEvent { kind: 0, number: 0, count: 0, set: 0, wrong: 0, length: 0 };
+    // It takes on no more than it can keep track of. The link holds the rest.
+    while job_for(0) as usize != 0 && pox_link_next(link, &mut event, &mut CONTENT[0]) {
+        let mut job: *mut Job = job_for(event.number);
+        if event.kind == POX_STARTED { forget(ledger); }
+        if event.kind == POX_POCKED && job as usize != 0 { (*job).set = (*job).set & ~event.set; }
+        if event.kind == POX_ARRIVED || event.kind == POX_CORRECTED {
+            // An order can also be corrected after its answer has been settled,
+            // if the checksum missed some damage. Then it gets another answer.
+            if job as usize == 0 {
+                job = job_for(0);
+                (*job).number = event.number;
+                (*job).answer = 0;
+            }
+            (*job).set = event.set;
+            carry_out(job, event.length);
+            if (*job).answer != 0 { pox_link_amend(link, (*job).answer, &(*job).text[0], (*job).length, event.set); }
+            pox_release(ledger, event.wrong);
+        }
+    }
+    let mut number: u32 = 0;
+    loop {
+        // Answers go out in the order of the orders.
+        let mut first: *mut Job = 0 as *mut Job;
+        let mut i: usize = 0;
+        while i < 16 {
+            let job: *mut Job = &mut JOBS[i];
+            if (*job).number != 0 && (*job).answer == 0 && (first as usize == 0 || (*job).number < (*first).number) { first = job; }
+            i += 1;
+        }
+        if first as usize == 0 { break; }
+        number = pox_link_send(link, &(*first).text[0], (*first).length, false, (*first).set);
+        if number == 0 { break; }
+        (*first).answer = number;
+    }
+    // What has been answered needs no more care once it is sure, or once nobody
+    // can check it any more.
+    let mut i: usize = 0;
+    while i < 16 {
+        let job: *mut Job = &mut JOBS[i];
+        if (*job).answer != 0 { (*job).set = (*job).set & ~pox_release(ledger, (*job).set); }
+        if (*job).answer != 0 && (*job).set == 0 { (*job).number = 0; }
+        i += 1;
+    }
+    return true;
+}
+
+pub unsafe fn report(to: *mut u8) -> usize { return 0; }

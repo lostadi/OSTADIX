@@ -2360,6 +2360,8 @@ installation, a timer interrupt, fixed-window reclaiming frame allocation,
 syscall entry, and panic-to-serial. Allocation in interrupt context is forbidden
 until a separate interrupt-safe allocator exists. The current allocator is
 single-CPU and relies on boot and syscall entry running with interrupts masked.</p>
+<p><a href="OCORE_POX_LINK.md">The pox link</a> carries messages over a serial line that may
+damage them. It is a library: no kernel uses it yet.</p>
 <h2>9. Capabilities and syscalls</h2>
 <p>A generic or deserialized <code>OCapability</code> is not kernel authority. An
 <code>OCapability</code> emitted by a live hosted broker is a bearer for a private session

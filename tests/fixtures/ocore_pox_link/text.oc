@@ -1,0 +1,36 @@
+module text;
+
+// Decimal numbers in a byte buffer.
+
+pub unsafe fn write_number(to: *mut u8, at: usize, value: u64) -> usize {
+    let mut digits: usize = 1;
+    let mut rest: u64 = value;
+    while rest >= 10 { rest = rest / 10; digits += 1; }
+    let mut i: usize = digits;
+    rest = value;
+    while i > 0 { i -= 1; *(to + at + i) = (48 + rest % 10) as u8; rest = rest / 10; }
+    return at + digits;
+}
+
+pub unsafe fn write_text(to: *mut u8, at: usize, data: *const u8, length: usize) -> usize {
+    let mut i: usize = 0;
+    while i < length { *(to + at + i) = data[i]; i += 1; }
+    return at + length;
+}
+
+// Reads a number and moves `at` past it and the byte behind it.
+pub unsafe fn read_number(from: *const u8, length: usize, at: *mut usize) -> u64 {
+    let mut value: u64 = 0;
+    while *at < length && from[*at] >= 48 && from[*at] <= 57 {
+        value = value * 10 + ((from[*at] - 48) as u64);
+        *at += 1;
+    }
+    *at += 1;
+    return value;
+}
+
+pub unsafe fn same(left: *const u8, right: *const u8, length: usize) -> bool {
+    let mut i: usize = 0;
+    while i < length { if left[i] != right[i] { return false; } i += 1; }
+    return true;
+}

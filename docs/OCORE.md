@@ -2385,6 +2385,9 @@ syscall entry, and panic-to-serial. Allocation in interrupt context is forbidden
 until a separate interrupt-safe allocator exists. The current allocator is
 single-CPU and relies on boot and syscall entry running with interrupts masked.
 
+[The pox link](OCORE_POX_LINK.md) carries messages over a serial line that may
+damage them. It is a library: no kernel uses it yet.
+
 ## 9. Capabilities and syscalls
 
 A generic or deserialized `OCapability` is not kernel authority. An

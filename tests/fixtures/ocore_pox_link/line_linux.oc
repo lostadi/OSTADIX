@@ -1,0 +1,92 @@
+module line;
+use linux::READ;
+use linux::WRITE;
+use linux::EXIT;
+use linux::PPOLL;
+use linux::CLOCK_GETTIME;
+use runtime::common::pox::PoxLedger;
+use runtime::common::pox::pox_ledger_clear;
+use runtime::common::pox_link::PoxLink;
+use runtime::common::pox_link::POX_IDLE;
+use runtime::common::pox_link::pox_link_start;
+use runtime::common::pox_link::pox_link_receive;
+use runtime::common::pox_link::pox_link_transmit;
+use runtime::common::pox_link::pox_link_work;
+use runtime::common::pox_link::pox_link_tick;
+use program::begin;
+use program::step;
+use program::report;
+
+// One end of a line, as a Linux process. Its standard input and output are the
+// line, and it reports on its standard error.
+
+static mut LINK: [u64; 4096] = [0; 4096];
+static mut LEDGER: [u64; 1024] = [0; 1024];
+static mut BYTES: [u8; 512] = [0; 512];
+static mut TIME: [u64; 2] = [0; 2];
+static mut WAIT: [u64; 2] = [0; 2];
+static mut INPUT: [u32; 2] = [0; 2];
+
+const PATIENCE: u64 = 50_000;
+
+// In microseconds.
+unsafe fn now() -> u64 {
+    syscall2(CLOCK_GETTIME, 1, (&mut TIME[0]) as u64);
+    return TIME[0] * 1_000_000 + TIME[1] / 1000;
+}
+
+unsafe fn put(to: u64, length: usize) -> void {
+    let mut done: usize = 0;
+    while done < length {
+        let n: i64 = syscall3(WRITE, to, (&BYTES[done]) as u64, (length - done) as u64) as i64;
+        if n <= 0 { syscall1(EXIT, 98); }
+        done += n as usize;
+    }
+}
+
+unsafe fn say(link: *mut PoxLink) -> void {
+    let mut length: usize = 0;
+    while length < 512 {
+        let byte: u32 = pox_link_transmit(link);
+        if byte == POX_IDLE { break; }
+        BYTES[length] = byte as u8;
+        length += 1;
+    }
+    put(1, length);
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    let ledger: *mut PoxLedger = (&mut LEDGER[0]) as *mut PoxLedger;
+    pox_ledger_clear(ledger);
+    let link: *mut PoxLink = pox_link_start(&mut LINK[0], 4096, ledger, now(), PATIENCE);
+    if link as usize == 0 { syscall1(EXIT, 90); }
+    begin();
+    let mut searching: bool = false;
+    while step(link, ledger) {
+        say(link);
+        // Waits for up to a millisecond, or not at all while there is a search.
+        INPUT[0] = 0;
+        INPUT[1] = 1;
+        WAIT[0] = 0;
+        WAIT[1] = 1_000_000;
+        if searching { WAIT[1] = 0; }
+        if syscall5(PPOLL, (&mut INPUT[0]) as u64, 1, (&mut WAIT[0]) as u64, 0, 0) as i64 > 0 {
+            let n: i64 = syscall3(READ, 0, (&mut BYTES[0]) as u64, 512) as i64;
+            if n <= 0 {
+                // The other end has hung up. That is how it ends for a program
+                // that has nothing to report, and too soon for any other.
+                if report(&mut BYTES[0]) != 0 { syscall1(EXIT, 1); }
+                syscall1(EXIT, 0);
+            }
+            let mut i: usize = 0;
+            while i < n as usize { pox_link_receive(link, BYTES[i]); i += 1; }
+        }
+        pox_link_tick(link, now());
+        searching = pox_link_work(link, 2000);
+    }
+    say(link);
+    put(2, report(&mut BYTES[0]));
+    syscall1(EXIT, 0);
+    loop {}
+}

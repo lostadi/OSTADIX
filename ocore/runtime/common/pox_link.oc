@@ -1,0 +1,1038 @@
+module runtime::common::pox_link;
+use runtime::common::pox::PoxLedger;
+use runtime::common::pox::pox_open;
+use runtime::common::pox::pox_risk;
+use runtime::common::pox::pox_note;
+use runtime::common::pox::pox_rests_on;
+use runtime::common::pox::pox_wrong;
+use runtime::common::pox::pox_checkable;
+use runtime::common::pox::pox_held_for;
+use runtime::common::pox::pox_confirm;
+use runtime::common::pox::pox_refute;
+use runtime::common::pox::pox_abandon;
+use runtime::common::pox::pox_release;
+use runtime::common::pox_frame::POX_CONTENT_MAX;
+use runtime::common::pox_frame::POX_WIRE_MAX;
+use runtime::common::pox_frame::POX_HEAD;
+use runtime::common::pox_frame::POX_KIND;
+use runtime::common::pox_frame::POX_MESSAGE;
+use runtime::common::pox_frame::POX_RECEIPT;
+use runtime::common::pox_frame::POX_REPORT;
+use runtime::common::pox_frame::POX_UNREADABLE;
+use runtime::common::pox_frame::POX_YES;
+use runtime::common::pox_frame::POX_FINAL;
+use runtime::common::pox_frame::POX_ONE_SHOT;
+use runtime::common::pox_frame::POX_SECONDHAND;
+use runtime::common::pox_frame::pox_fingerprint;
+use runtime::common::pox_frame::pox_frame_encode;
+use runtime::common::pox_frame::pox_frame_decode;
+use runtime::common::pox_frame::pox_legible;
+use runtime::common::pox_frame::pox_word;
+use runtime::common::pox_frame::pox_put_word;
+use runtime::common::pox_repair::PoxRepair;
+use runtime::common::pox_repair::POX_SEARCHING;
+use runtime::common::pox_repair::POX_FOUND;
+use runtime::common::pox_repair::pox_repair_begin;
+use runtime::common::pox_repair::pox_repair_run;
+
+// Carries numbered messages over a line that may change or lose bytes. Both
+// ends run this code. A damaged message is not thrown away, and nothing stops
+// for it: the receiver works out what it most likely said, hands that on as pox,
+// and tells the sender how it read it. The sender still has the message, so it
+// answers yes, or sends it again. Whatever was read from a damaged copy is used
+// now and checked a moment later.
+//
+//     7  run test gic_timer 07      a message, and its number
+//     7  read as F, changing bit 41  how a damaged copy was read
+//     7  yes, F                     now it is pocked
+//     7  received, F                let your copy go
+//
+// F is a fingerprint of the message, a second checksum that the repair did not
+// have to satisfy. The sender has the message, so a report need not send the
+// damaged copy back: the bits that were changed tell what arrived. Short answers
+// also get through where long ones would be damaged themselves.
+//
+// An answer counts only if its fingerprint fits what this end has. One that is
+// left over from before a restart does not count, then, and one that was damaged
+// itself does: a wrong repair would have to hit the fingerprint by luck, once in
+// four billion. The same goes for damage that the first checksum misses.
+//
+// A message can itself say something that rests on pox. It then brings its risk
+// along, and is pox at the other end too, however well it was read. Its sender
+// holds back the yes until it is sure of the content. If it was wrong, the
+// program amends the message, and the other end learns what it has to redo. If
+// nobody can ever check it, the answer is that, instead of a yes.
+//
+// Every message has one end that answers for it, the one that sent it. That end
+// keeps the exact bytes and tries again until it has a receipt. The other end
+// only ever responds, so losing any one message costs time and nothing else.
+//
+// Each end begins with a hello, message 0, which names its session and says
+// whether it knows the other end. A new session, or one that no longer knows this
+// end, means that the other end has restarted. The program is then told which of
+// its messages are in doubt, and both ends count from one again.
+//
+// The caller moves the bytes, tells the time and owns the memory. One processor
+// at a time may use a link. Taking in the last byte of a damaged message can
+// cost as much time as a few bytes take to arrive, so an interrupt handler
+// should queue bytes and leave pox_link_receive to the main loop.
+
+// What pox_link_transmit returns when there is nothing to send.
+pub const POX_IDLE: u32 = 256;
+
+pub const POX_ARRIVED: u32 = 1;    // a message; if its set is not empty, it is pox
+pub const POX_POCKED: u32 = 2;     // the repairs in `set` were right
+pub const POX_CORRECTED: u32 = 3;  // this replaces what the message said before
+pub const POX_LOST: u32 = 4;       // `count` messages that no end can bring back
+pub const POX_STARTED: u32 = 5;    // the other end counts from one, all else is past;
+                                   // `count` messages came too late to be sent
+pub const POX_FORGOTTEN: u32 = 6;  // the other end restarted: did it act on this?
+pub const POX_SILENT: u32 = 7;     // still no answer to this; it goes on trying
+pub const POX_REPAIRED: u32 = 8;   // this arrived with `count` bits changed, and
+pub const POX_MISREAD: u32 = 9;    // was read rightly, or wrongly and goes again
+pub const POX_ABANDONED: u32 = 10; // nobody can check the repairs in `set` any more
+
+pub struct PoxEvent {
+    kind: u32,
+    number: u32,
+    count: u32,
+    set: u64,       // the repairs that the content rests on
+    wrong: u64,     // and those that have just turned out to be wrong
+    length: usize   // of the content
+}
+
+const KEPT: usize = 8;
+const SEEN: usize = 16;
+const EVENTS: usize = 41;
+// So many of these are kept free for a restart of the other end.
+const RESERVED: usize = 9;
+
+// Tries that a search gets on the spot. They cover every pair of bits in the
+// longest message. The rest is up to pox_link_work.
+const INSTANT: u64 = 2600;
+const WANDERING: u64 = 4_000_000;
+// In units of patience: the longest wait, and when the program hears of it.
+const LONGEST: u64 = 16;
+const SILENT_AFTER: u64 = 64;
+
+// How far a message from this end has come.
+const EMPTY: u32 = 0;
+const QUEUED: u32 = 1;
+const SENT: u32 = 2;      // and nothing heard about it
+const READ: u32 = 3;      // rightly, and waiting for a verdict
+
+// How a message from the other end has been read.
+const UNKNOWN: u32 = 0;
+const CLEAN: u32 = 1;
+const POXED: u32 = 2;     // and a verdict is still to come
+const MISSING: u32 = 3;
+
+const NOTHING: u32 = 0;
+const COPY: u32 = 1;
+const YES: u32 = 2;
+const FINAL: u32 = 3;
+const RECEIPT: u32 = 4;
+const REPORT: u32 = 5;
+
+struct Kept {
+    state: u32,
+    number: u32,
+    one_shot: u32,
+    send: u32,              // NOTHING, COPY, YES or FINAL
+    judged: u32,            // the other end has been sent the verdict
+    due: u64,               // when it goes out again, zero until it has gone out
+    length: usize,
+    wire: [u8; 256]
+}
+
+struct Seen {
+    state: u32,
+    number: u32,
+    answer: u32,            // NOTHING, RECEIPT or REPORT
+    taken: u32,             // the program has it
+    read: u64,              // the repair behind the reading, if there was one
+    rests: u64,             // what the content rests on, by its sender's word
+    changed: usize,
+    flips: [u16; 8],
+    length: usize,
+    wire: [u8; 256]         // as read
+}
+
+pub struct PoxLink {
+    job: PoxRepair,
+    kept: [Kept; 8],
+    seen: [Seen; 16],
+    event: [PoxEvent; 41],
+    first_event: usize,
+    events: usize,
+    overdue: usize,         // events until the program knows of a restart
+    ledger: *mut PoxLedger,
+    now: u64,
+    patience: u64,
+    quiet_since: u64,       // nothing legible has arrived since something went out
+    silent: u32,            // and the program knows
+    // Sending.
+    session: u64,
+    round: u32,             // conversations begun in this session
+    next: u32,
+    heard: u32,             // the hello has been received, by this one
+    heard_by: u64,
+    outgoing: [u8; 336],
+    outgoing_length: usize,
+    outgoing_at: usize,
+    outgoing_kept: usize,   // whose message is on its way, plus one
+    // Receiving.
+    known: u32,             // the other end has started, with these two
+    peer: u64,
+    peer_round: u32,
+    foretold: u32,          // it has restarted, which the program has been told
+    expected: u32,
+    incoming: [u8; 320],
+    incoming_length: usize,
+    searching: u32,
+    unread: u32,            // it is not clear what happened to the last damaged copy
+    awaited: u32,           // the number that it probably had
+    told: u32,              // the other end knows of this damaged copy
+    asking: u32,            // there is a question to send
+    asked: u32,             // and nothing legible has arrived since the last
+    asked_at: u64,
+    // What the line has done so far.
+    bits: u64,
+    flips: u64,
+    frames: u64,
+    others: u64,
+    body: [u8; 336],
+    end: u64
+}
+
+unsafe fn copy(to: *mut u8, from: *const u8, length: usize) -> void {
+    let mut i: usize = 0;
+    while i < length { *(to + i) = from[i]; i += 1; }
+}
+
+// The number of bits in which two copies differ.
+unsafe fn distance(left: *const u8, right: *const u8, length: usize) -> u64 {
+    let mut count: u64 = 0;
+    let mut i: usize = 0;
+    while i < length {
+        let mut rest: u8 = left[i] ^ right[i];
+        while rest != 0 { rest = rest & (rest - 1); count += 1; }
+        i += 1;
+    }
+    return count;
+}
+
+unsafe fn room(link: *mut PoxLink, events: usize) -> bool { return (*link).events + events + RESERVED <= EVENTS; }
+
+// Callers have made sure that there is room.
+unsafe fn announce(link: *mut PoxLink, kind: u32, number: u32, count: u32, set: u64, wrong: u64) -> void {
+    let at: usize = ((*link).first_event + (*link).events) % EVENTS;
+    (*link).event[at] = PoxEvent { kind: kind, number: number, count: count, set: set, wrong: wrong, length: 0 };
+    (*link).events += 1;
+}
+
+unsafe fn kept_as(link: *mut PoxLink, number: u32) -> *mut Kept { return &mut (*link).kept[(number as usize) % KEPT]; }
+
+unsafe fn seen_as(link: *mut PoxLink, number: u32) -> *mut Seen { return &mut (*link).seen[(number as usize) % SEEN]; }
+
+// ---- Sending ----
+
+// How the ledger knows a message: as a result if it was sent, and as the source
+// of a repair if it arrived. This holds the link's own address, so links can
+// share a ledger.
+unsafe fn id_of(link: *mut PoxLink, number: u32) -> u64 {
+    return ((1 as u64) << 63) | ((((link as usize as u64) >> 3) & 0x7fff_ffff) << 32) | (number as u64);
+}
+
+// The number of the message that a result in the ledger stands for, or zero if
+// it is no message from this link. A program that finds one among the results to
+// redo has to amend it.
+pub unsafe fn pox_link_sent(link: *mut PoxLink, id: u64) -> u32 {
+    if (id ^ id_of(link, 0)) >> 32 != 0 { return 0; }
+    return id as u32;
+}
+
+// Puts content into its wire form. False means that it rests on something and
+// the ledger has no room to keep track of that.
+unsafe fn write(link: *mut PoxLink, kept: *mut Kept, content: *const u8, length: usize, set: u64) -> bool {
+    let number: u32 = (*kept).number;
+    let risk: u64 = pox_risk((*link).ledger, set);
+    let mut first: u8 = POX_MESSAGE;
+    let mut head: usize = POX_HEAD;
+    if (*kept).one_shot != 0 { first |= POX_ONE_SHOT; }
+    else if !pox_note((*link).ledger, id_of(link, number), set) { return false; }
+    if risk != 0 {
+        first |= POX_SECONDHAND;
+        pox_put_word(&mut (*link).body[head], risk as u32);
+        head += 4;
+    }
+    (*link).body[0] = first;
+    pox_put_word(&mut (*link).body[1], number);
+    copy(&mut (*link).body[head], content, length);
+    (*kept).length = pox_frame_encode(&(*link).body[0], head + length, &mut (*kept).wire[0]);
+    (*kept).judged = 0;
+    return true;
+}
+
+unsafe fn queue(link: *mut PoxLink, content: *const u8, length: usize, one_shot: bool, set: u64) -> bool {
+    let kept: *mut Kept = kept_as(link, (*link).next);
+    if (*kept).state != EMPTY { return false; }
+    (*kept).number = (*link).next;
+    (*kept).one_shot = one_shot as u32;
+    if !write(link, kept, content, length, set) { return false; }
+    (*kept).state = QUEUED;
+    (*kept).due = 0;
+    (*link).next += 1;
+    return true;
+}
+
+unsafe fn put_session(to: *mut u8, session: u64) -> void {
+    pox_put_word(to, session as u32);
+    pox_put_word(to + 4, (session >> 32) as u32);
+}
+
+unsafe fn session_at(from: *const u8) -> u64 { return (pox_word(from) as u64) | ((pox_word(from + 4) as u64) << 32); }
+
+// The first message of a conversation has number zero. It says which session and
+// which conversation this is, and whether this end knows the other one by now.
+const HELLO: usize = 13;
+
+unsafe fn write_hello(link: *mut PoxLink, kept: *mut Kept) -> void {
+    let mut hello: [u8; 13] = [0; 13];
+    put_session(&mut hello[0], (*link).session);
+    pox_put_word(&mut hello[8], (*link).round);
+    hello[12] = (*link).known as u8;
+    write(link, kept, &hello[0], HELLO, 0);
+}
+
+unsafe fn greet(link: *mut PoxLink) -> void {
+    let to_come: u8 = 0;
+    (*link).next = 0;
+    (*link).heard = 0;
+    queue(link, &to_come, 1, false, 0);
+}
+
+// Starts a link in `memory`, which must stay in place. `session` should differ
+// from the one before a restart. Otherwise the other end learns of the restart
+// all the same, but what was meant for the program before it may still reach the
+// one after it. `patience` is how long to wait for an answer, in the units that
+// pox_link_tick is given, and has to outlast the longest message, its report and
+// the work in between. Returns null if the memory is too small.
+pub unsafe fn pox_link_start(memory: *mut u64, words: usize, ledger: *mut PoxLedger, session: u64, patience: u64) -> *mut PoxLink {
+    let link: *mut PoxLink = memory as *mut PoxLink;
+    let needed: usize = ((&(*link).end) as usize) - (memory as usize) + 8;
+    if needed > 8 * words { return 0 as *mut PoxLink; }
+    let mut i: usize = 0;
+    while i < needed / 8 { *(memory + i) = 0; i += 1; }
+    (*link).ledger = ledger;
+    (*link).session = session;
+    (*link).patience = patience;
+    // A guess to begin with: one bit in 1,000 changes, and one message in 1,000
+    // is damaged in some other way. Both follow the line from here.
+    (*link).bits = 4000;
+    (*link).flips = 4;
+    (*link).frames = 4000;
+    (*link).others = 4;
+    greet(link);
+    return link;
+}
+
+// The event that tells the program of a restart, while it has yet to take that.
+unsafe fn restart_event(link: *mut PoxLink) -> *mut PoxEvent {
+    return &mut (*link).event[((*link).first_event + (*link).overdue - 1) % EVENTS];
+}
+
+// Sends a message and returns its number. `set` is what the content rests on,
+// zero if nothing about it is in doubt. No copy is kept of a `one_shot` message,
+// so nobody will be able to confirm a repair of it, or to send it again.
+//
+// Zero means that the content is empty or too long, or that there is no room for
+// it until earlier messages have been received or repairs have been settled.
+// Numbers do not wrap: a link that has sent four billion messages has to be
+// started again.
+pub unsafe fn pox_link_send(link: *mut PoxLink, content: *const u8, length: usize, one_shot: bool, set: u64) -> u32 {
+    if length == 0 || length > POX_CONTENT_MAX { return 0; }
+    if (*link).overdue != 0 {
+        // This was meant for the other end as it was before it restarted. It goes
+        // nowhere, and the event that tells of the restart says so. A program
+        // that waits for room to say something is not held up that way.
+        let news: *mut PoxEvent = restart_event(link);
+        (*news).count += 1;
+        return (*news).number + (*news).count - 1;
+    }
+    let number: u32 = (*link).next;
+    if number == 0xffff_ffff || !queue(link, content, length, one_shot, set) { return 0; }
+    return number;
+}
+
+// Whether the other end still has to be heard about this message.
+unsafe fn is_out(kept: *mut Kept) -> bool { return (*kept).state == SENT || (*kept).state == READ; }
+
+// Replaces what a message says, because what it rested on was wrong. False means
+// that the other end may already have received it for good, or that there is no
+// room in the ledger.
+pub unsafe fn pox_link_amend(link: *mut PoxLink, number: u32, content: *const u8, length: usize, set: u64) -> bool {
+    let kept: *mut Kept = kept_as(link, number);
+    if number == 0 || (*kept).number != number || (*kept).state == EMPTY { return false; }
+    // The other end waits for a verdict only if the message said that it rests on
+    // something. Otherwise, or after the verdict, a new copy gets a receipt unread.
+    let waited_for: bool = ((*kept).wire[1] & POX_SECONDHAND) != 0 && (*kept).judged == 0;
+    if is_out(kept) && !waited_for { return false; }
+    if length == 0 || length > POX_CONTENT_MAX || !write(link, kept, content, length, set) { return false; }
+    if is_out(kept) { (*kept).send = COPY; }
+    return true;
+}
+
+unsafe fn let_go(link: *mut PoxLink, kept: *mut Kept) -> void {
+    pox_note((*link).ledger, id_of(link, (*kept).number), 0);
+    (*kept).state = EMPTY;
+}
+
+// What there is to say about a message that has been read rightly. Its content
+// may still be in doubt here, and that may be for good.
+unsafe fn verdict(link: *mut PoxLink, kept: *mut Kept) -> u32 {
+    let rest: u64 = pox_rests_on((*link).ledger, id_of(link, (*kept).number));
+    if rest == 0 { return YES; }
+    if pox_wrong((*link).ledger, rest) != 0 || pox_checkable((*link).ledger, rest) != 0 { return NOTHING; }
+    return FINAL;
+}
+
+// Sends out again what the other end has yet to answer.
+unsafe fn repeat(link: *mut PoxLink, kept: *mut Kept) -> void {
+    if (*kept).state == SENT { (*kept).send = COPY; }
+    if (*kept).state == READ { (*kept).send = verdict(link, kept); }
+}
+
+unsafe fn repeat_all(link: *mut PoxLink) -> void {
+    let mut i: usize = 0;
+    while i < KEPT { repeat(link, &mut (*link).kept[i]); i += 1; }
+}
+
+// The other end is there, or there is nothing that it has to answer.
+unsafe fn hear(link: *mut PoxLink) -> void {
+    (*link).quiet_since = (*link).now;
+    (*link).silent = 0;
+}
+
+// Tells the link what time it is, which must never run backwards. Whatever has
+// waited too long goes out again.
+pub unsafe fn pox_link_tick(link: *mut PoxLink, now: u64) -> void {
+    (*link).now = now;
+    if now - (*link).asked_at >= (*link).patience { (*link).asked = 0; }
+    let mut oldest: *mut Kept = 0 as *mut Kept;
+    let mut i: usize = 0;
+    while i < KEPT {
+        let kept: *mut Kept = &mut (*link).kept[i];
+        i += 1;
+        if !is_out(kept) || (*kept).due == 0 { continue; }
+        // While this end owes the verdict, the other one has nothing to answer.
+        let owed: bool = (*kept).state == READ && (*kept).judged == 0;
+        if !owed && (oldest as usize == 0 || (*kept).number < (*oldest).number) { oldest = kept; }
+        if (*kept).send != NOTHING || (*link).outgoing_kept == i { continue; }
+        if owed || now >= (*kept).due { repeat(link, kept); }
+    }
+    if oldest as usize == 0 { hear(link); return; }
+    if (*link).silent != 0 || now - (*link).quiet_since < SILENT_AFTER * (*link).patience || !room(link, 1) { return; }
+    (*link).silent = 1;
+    announce(link, POX_SILENT, (*oldest).number, 1, 0, 0);
+}
+
+unsafe fn say(link: *mut PoxLink, kind: u8, number: u32, more: usize) -> void {
+    (*link).body[0] = kind;
+    pox_put_word(&mut (*link).body[1], number);
+    (*link).outgoing_length = 2 + pox_frame_encode(&(*link).body[0], POX_HEAD + more, &mut (*link).outgoing[1]);
+    (*link).outgoing[(*link).outgoing_length - 1] = 0;
+    (*link).outgoing_at = 0;
+}
+
+unsafe fn say_answer(link: *mut PoxLink, seen: *mut Seen) -> void {
+    let answer: u32 = (*seen).answer;
+    (*seen).answer = NOTHING;
+    pox_put_word(&mut (*link).body[POX_HEAD], pox_fingerprint(&(*seen).wire[0], (*seen).length));
+    if (*seen).number == 0 {
+        put_session(&mut (*link).body[POX_HEAD + 4], (*link).session);
+        say(link, POX_RECEIPT, 0, 12);
+        return;
+    }
+    if answer == RECEIPT { say(link, POX_RECEIPT, (*seen).number, 4); return; }
+    let changed: usize = (*seen).changed;
+    let mut i: usize = 0;
+    while i < changed {
+        (*link).body[POX_HEAD + 4 + 2 * i] = (*seen).flips[i] as u8;
+        (*link).body[POX_HEAD + 5 + 2 * i] = ((*seen).flips[i] >> 8) as u8;
+        i += 1;
+    }
+    say(link, POX_REPORT, (*seen).number, 4 + 2 * changed);
+}
+
+unsafe fn say_kept(link: *mut PoxLink, kept: *mut Kept) -> void {
+    let what: u32 = (*kept).send;
+    (*kept).send = NOTHING;
+    if what == YES || what == FINAL {
+        (*kept).judged = 1;
+        pox_put_word(&mut (*link).body[POX_HEAD], pox_fingerprint(&(*kept).wire[0], (*kept).length));
+        let mut kind: u8 = POX_YES;
+        if what == FINAL { kind = POX_FINAL; }
+        say(link, kind, (*kept).number, 4);
+        return;
+    }
+    (*kept).state = SENT;
+    if (*kept).one_shot != 0 { (*kept).state = EMPTY; }
+    if (*kept).number == 0 { write_hello(link, kept); }
+    copy(&mut (*link).outgoing[1], &(*kept).wire[0], (*kept).length);
+    (*link).outgoing[(*kept).length + 1] = 0;
+    (*link).outgoing_length = (*kept).length + 2;
+    (*link).outgoing_at = 0;
+}
+
+unsafe fn awaited(link: *mut PoxLink) -> u32 {
+    if (*link).known == 0 { return 0; }
+    return (*link).expected;
+}
+
+// Picks what to send next: answers, then questions, then messages.
+unsafe fn compose(link: *mut PoxLink) -> bool {
+    let mut owed: *mut Seen = 0 as *mut Seen;
+    let mut i: usize = 0;
+    while i < SEEN {
+        let seen: *mut Seen = &mut (*link).seen[i];
+        if (*seen).answer != NOTHING && (owed as usize == 0 || (*seen).number < (*owed).number) { owed = seen; }
+        i += 1;
+    }
+    if owed as usize != 0 { say_answer(link, owed); return true; }
+    if (*link).asking != 0 {
+        (*link).asking = 0;
+        say(link, POX_UNREADABLE, awaited(link), 0);
+        return true;
+    }
+    let mut again: *mut Kept = 0 as *mut Kept;
+    let mut fresh: *mut Kept = 0 as *mut Kept;
+    let mut waiting: bool = false;
+    i = 0;
+    while i < KEPT {
+        let kept: *mut Kept = &mut (*link).kept[i];
+        i += 1;
+        if (*kept).state == SENT { waiting = true; }
+        if is_out(kept) && (*kept).send != NOTHING && (again as usize == 0 || (*kept).number < (*again).number) { again = kept; }
+        if (*kept).state == QUEUED && (fresh as usize == 0 || (*kept).number < (*fresh).number) { fresh = kept; }
+    }
+    // A new message waits until the one before it has been read, though not
+    // until that reading has been confirmed.
+    if again as usize == 0 && !waiting && fresh as usize != 0 { again = fresh; (*again).send = COPY; }
+    if again as usize == 0 { return false; }
+    say_kept(link, again);
+    (*link).outgoing_kept = ((*again).number as usize) % KEPT + 1;
+    return true;
+}
+
+// The next byte for the line, or POX_IDLE.
+pub unsafe fn pox_link_transmit(link: *mut PoxLink) -> u32 {
+    if (*link).outgoing_at == (*link).outgoing_length && !compose(link) { return POX_IDLE; }
+    let byte: u8 = (*link).outgoing[(*link).outgoing_at];
+    (*link).outgoing_at += 1;
+    if (*link).outgoing_at == (*link).outgoing_length && (*link).outgoing_kept != 0 {
+        // The wait for an answer begins when the last byte leaves. It is as long
+        // as it has been quiet, so while nothing comes in, it doubles.
+        let mut wait: u64 = (*link).now - (*link).quiet_since;
+        if wait < (*link).patience { wait = (*link).patience; }
+        if wait > LONGEST * (*link).patience { wait = LONGEST * (*link).patience; }
+        (*link).kept[(*link).outgoing_kept - 1].due = (*link).now + wait;
+        (*link).outgoing_kept = 0;
+    }
+    return byte as u32;
+}
+
+// Leaves out the repairs that this message no longer has in the ledger, because
+// the program has settled them itself.
+unsafe fn look_up(link: *mut PoxLink, seen: *mut Seen) -> void {
+    let id: u64 = id_of(link, (*seen).number);
+    (*seen).read = pox_held_for((*link).ledger, (*seen).read, id);
+    (*seen).rests = pox_held_for((*link).ledger, (*seen).rests, id);
+}
+
+// The other end no longer knows of anything it has said. Nobody can settle what
+// was read from damaged copies, and what could not be read is past.
+unsafe fn abandon(link: *mut PoxLink) -> void {
+    let mut i: usize = 0;
+    while i < SEEN {
+        let seen: *mut Seen = &mut (*link).seen[i];
+        if (*seen).state == POXED {
+            look_up(link, seen);
+            pox_abandon((*link).ledger, (*seen).read | (*seen).rests);
+        }
+        i += 1;
+    }
+    write_off(link);
+    (*link).searching = 0;
+    (*link).asking = 0;
+}
+
+// The other end has restarted and knows nothing, so this end counts from one
+// again too. The other end may have acted on what this one was still waiting to
+// hear about, or not, and only the program can decide what to do about that.
+unsafe fn start_over(link: *mut PoxLink) -> void {
+    let mut number: u32 = 0;
+    if (*link).next > KEPT as u32 { number = (*link).next - (KEPT as u32); }
+    while number < (*link).next {
+        let kept: *mut Kept = kept_as(link, number);
+        if (*kept).state != EMPTY && (*kept).number == number {
+            if number != 0 { announce(link, POX_FORGOTTEN, number, 1, 0, 0); }
+            let_go(link, kept);
+        }
+        number += 1;
+    }
+    // If the program has yet to hear of the last restart, and nothing has come in
+    // since, that is all it needs to know.
+    if (*link).overdue == 0 || (*link).overdue != (*link).events {
+        let mut next: u32 = (*link).next;
+        if (*link).overdue != 0 { next = (*restart_event(link)).number + (*restart_event(link)).count; }
+        announce(link, POX_STARTED, next, 0, 0, 0);
+        (*link).overdue = (*link).events;
+    }
+    abandon(link);
+    (*link).known = 0;
+    (*link).foretold = 1;
+    (*link).round += 1;
+    greet(link);
+}
+
+// Whether the answer that has just come in names this message.
+unsafe fn names(link: *mut PoxLink, wire: *const u8, length: usize) -> bool {
+    return pox_word(&(*link).body[POX_HEAD]) == pox_fingerprint(wire, length);
+}
+
+// The hello counts as received once the end that is known here says so. Until
+// then nothing else goes out, so no message reaches a program that came after the
+// one that it was meant for. The receipt may be here before the other end's own
+// hello is.
+unsafe fn check_hello(link: *mut PoxLink) -> void {
+    let kept: *mut Kept = kept_as(link, 0);
+    if (*kept).number != 0 || !is_out(kept) { return; }
+    if (*link).heard != 0 && (*link).known != 0 && (*link).heard_by == (*link).peer { let_go(link, kept); }
+}
+
+unsafe fn hear_receipt(link: *mut PoxLink, number: u32) -> void {
+    let kept: *mut Kept = kept_as(link, number);
+    if (*kept).number != number || !is_out(kept) { return; }
+    if !names(link, &(*kept).wire[0], (*kept).length) {
+        (*kept).state = SENT;
+        repeat(link, kept);
+        return;
+    }
+    if number != 0 { let_go(link, kept); return; }
+    (*link).heard = 1;
+    (*link).heard_by = session_at(&(*link).body[POX_HEAD + 4]);
+    check_hello(link);
+}
+
+unsafe fn hear_report(link: *mut PoxLink, number: u32, size: usize) -> void {
+    let kept: *mut Kept = kept_as(link, number);
+    if (*kept).number != number || !is_out(kept) { return; }
+    let changed: usize = (size - POX_HEAD - 4) / 2;
+    let mut kind: u32 = POX_MISREAD;
+    (*kept).state = SENT;
+    if names(link, &(*kept).wire[0], (*kept).length) {
+        (*kept).state = READ;
+        kind = POX_REPAIRED;
+    }
+    repeat(link, kept);
+    if changed != 0 && room(link, 1) { announce(link, kind, number, changed as u32, 0, 0); }
+}
+
+// ---- Receiving ----
+
+// Something came that cannot be read. It may have been a message, so the other
+// end is asked, or an answer, so what it could have answered goes out again.
+// This happens once until something legible arrives or patience runs out. Two
+// ends that cannot read each other stay quiet that way.
+unsafe fn ask(link: *mut PoxLink) -> void {
+    if (*link).asked != 0 { return; }
+    (*link).asked = 1;
+    (*link).asked_at = (*link).now;
+    (*link).asking = 1;
+    repeat_all(link);
+}
+
+// Whether a place can go to another message. It cannot while the program has yet
+// to take what is in it.
+unsafe fn is_vacant(seen: *mut Seen) -> bool { return (*seen).state == UNKNOWN || (*seen).state == MISSING || (*seen).taken != 0; }
+
+// Whether a message that is not here yet can be filed now. If it cannot, saying
+// nothing makes its sender try again later.
+unsafe fn can_file(link: *mut PoxLink, number: u32) -> bool {
+    let seen: *mut Seen = seen_as(link, number);
+    if number < (*link).expected && !((*seen).state == MISSING && (*seen).number == number) { return false; }
+    return is_vacant(seen) && room(link, 2);
+}
+
+// Files a message under its number. Messages that were skipped had no copy kept,
+// or their sender would not have gone on.
+unsafe fn file(link: *mut PoxLink, number: u32, wire: *const u8, length: usize) -> *mut Seen {
+    let expected: u32 = (*link).expected;
+    if number > expected {
+        announce(link, POX_LOST, expected, number - expected, 0, 0);
+        let mut skipped: u32 = expected;
+        if number - expected >= SEEN as u32 { skipped = number - (SEEN as u32) + 1; }
+        while skipped < number {
+            // A search may still find what one of these said, if there is a place
+            // to put it.
+            let gap: *mut Seen = seen_as(link, skipped);
+            if is_vacant(gap) {
+                (*gap).state = MISSING;
+                (*gap).number = skipped;
+            }
+            skipped += 1;
+        }
+    }
+    if number >= expected { (*link).expected = number + 1; }
+    let seen: *mut Seen = seen_as(link, number);
+    (*seen).state = CLEAN;
+    (*seen).number = number;
+    (*seen).answer = NOTHING;
+    (*seen).taken = 0;
+    (*seen).read = 0;
+    (*seen).rests = 0;
+    (*seen).changed = 0;
+    (*seen).length = length;
+    copy(&mut (*seen).wire[0], wire, length);
+    return seen;
+}
+
+// Records what the content of a secondhand message rests on: the risk that it
+// brought along, with its sender the one who may be able to settle it. Zero
+// means that the ledger is full.
+unsafe fn record_rests(link: *mut PoxLink, number: u32, first: u8) -> u64 {
+    return pox_open((*link).ledger, id_of(link, number), 0, 0, pox_word(&(*link).body[POX_HEAD]) as u64, (first & POX_ONE_SHOT) == 0);
+}
+
+// Adds what the line did to one copy, now that this is known: `got` arrived
+// where `sent` was sent.
+unsafe fn learn(link: *mut PoxLink, got: *const u8, got_length: usize, sent: *const u8, length: usize) -> void {
+    let mut other: bool = got_length != length;
+    if !other {
+        let changed: u64 = distance(got, sent, length);
+        other = changed > length as u64;
+        if !other { (*link).flips += changed; }
+    }
+    if other { (*link).others += 1; }
+}
+
+// It will never be clear what happened to the last damaged copy. Four of its bits
+// changed, as a rule, or more, or else it was damaged in some other way. It counts
+// as both, so that no risk is made out to be smaller than it is.
+unsafe fn write_off(link: *mut PoxLink) -> void {
+    if (*link).unread == 0 { return; }
+    (*link).unread = 0;
+    (*link).flips += 4;
+    (*link).others += 1;
+}
+
+unsafe fn one_in(seen: u64, damaged: u64) -> u64 {
+    let rate: u64 = seen / damaged;
+    if rate < 10 { return 10; }
+    if rate > 1_000_000 { return 1_000_000; }
+    return rate;
+}
+
+// Some of what a message rests on was right. False means that the program could
+// not be told, and then nothing has happened.
+unsafe fn pocked(link: *mut PoxLink, seen: *mut Seen, set: u64) -> bool {
+    if set == 0 { return true; }
+    if (*seen).taken != 0 {
+        if !room(link, 1) { return false; }
+        announce(link, POX_POCKED, (*seen).number, 1, set, 0);
+    }
+    pox_confirm((*link).ledger, set);
+    (*seen).read = (*seen).read & ~set;
+    (*seen).rests = (*seen).rests & ~set;
+    return true;
+}
+
+// A message says something else than was thought: it was read wrong, its sender
+// has amended it, or the damage escaped the checksum.
+unsafe fn correct(link: *mut PoxLink, seen: *mut Seen, first: u8, wire: *const u8, length: usize) -> void {
+    let old: u64 = (*seen).read | (*seen).rests;
+    let mut rests: u64 = 0;
+    if (*seen).taken != 0 && !room(link, 1) { return; }
+    if (first & POX_SECONDHAND) != 0 {
+        rests = record_rests(link, (*seen).number, first);
+        if rests == 0 { return; }
+    }
+    pox_refute((*link).ledger, old);
+    if (*seen).taken != 0 { announce(link, POX_CORRECTED, (*seen).number, 1, rests, old); }
+    else { pox_release((*link).ledger, old); }
+    if (*seen).read != 0 {
+        // Now it is clear what really happened to the damaged copy.
+        (*link).flips -= (*seen).changed as u64;
+        let mut i: usize = 0;
+        while i < (*seen).changed {
+            let bit: usize = (*seen).flips[i] as usize;
+            (*seen).wire[bit / 8] = (*seen).wire[bit / 8] ^ (((1 as u32) << (bit % 8)) as u8);
+            i += 1;
+        }
+        learn(link, &(*seen).wire[0], (*seen).length, wire, length);
+    }
+    copy(&mut (*seen).wire[0], wire, length);
+    (*seen).length = length;
+    (*seen).taken = 0;
+    (*seen).read = 0;
+    (*seen).rests = rests;
+    (*seen).changed = 0;
+    (*seen).state = CLEAN;
+    (*seen).answer = RECEIPT;
+    if rests != 0 { (*seen).state = POXED; (*seen).answer = REPORT; }
+}
+
+// Whether the other end has shown that it knows this one. It has if it received
+// the hello, and it says nothing but hello before it does.
+unsafe fn was_known(link: *mut PoxLink) -> bool {
+    let kept: *mut Kept = kept_as(link, 0);
+    return (*link).expected > 1 || (*kept).number != 0 || (*kept).state == EMPTY;
+}
+
+// The other end begins to count from one. It has restarted if its session is new,
+// or if it no longer knows this end. Otherwise it takes this end for one that has.
+unsafe fn welcome(link: *mut PoxLink, size: usize) -> void {
+    if size != POX_HEAD + HELLO { return; }
+    let session: u64 = session_at(&(*link).body[POX_HEAD]);
+    let round: u32 = pox_word(&(*link).body[POX_HEAD + 8]);
+    let is_known: bool = (*link).body[POX_HEAD + 12] != 0;
+    let first: *mut Seen = seen_as(link, 0);
+    if (*link).known != 0 {
+        if (*link).peer != session || (!is_known && was_known(link)) { start_over(link); }
+        else if (*link).peer_round == round {
+            // The receipt has to name the copy that went out last.
+            if (*first).number == 0 {
+                copy(&mut (*first).wire[0], &(*link).incoming[0], (*link).incoming_length);
+                (*first).answer = RECEIPT;
+            }
+            return;
+        }
+    }
+    // First the program has to take what came before. The other end tries again
+    // until it has.
+    if (*link).foretold == 0 && !room(link, 1) { return; }
+    let mut i: usize = 0;
+    while i < SEEN {
+        let state: u32 = (*link).seen[i].state;
+        if (state == CLEAN || state == POXED) && (*link).seen[i].taken == 0 { return; }
+        i += 1;
+    }
+    abandon(link);
+    i = 0;
+    while i < SEEN {
+        (*link).seen[i].state = UNKNOWN;
+        (*link).seen[i].answer = NOTHING;
+        i += 1;
+    }
+    if (*link).foretold == 0 { announce(link, POX_STARTED, 0, 0, 0, 0); }
+    (*link).foretold = 0;
+    (*link).known = 1;
+    (*link).peer = session;
+    (*link).peer_round = round;
+    (*link).expected = 0;
+    file(link, 0, &(*link).incoming[0], (*link).incoming_length);
+    (*first).taken = 1;
+    (*first).answer = RECEIPT;
+    check_hello(link);
+}
+
+unsafe fn hear_message(link: *mut PoxLink, first: u8, number: u32, size: usize) -> void {
+    if number == 0 { welcome(link, size); return; }
+    // This was meant for an end that was here before. The other one learns that
+    // from the hello.
+    if (*link).known == 0 { repeat(link, kept_as(link, 0)); return; }
+    let wire: *const u8 = &(*link).incoming[0];
+    let length: usize = (*link).incoming_length;
+    let mut seen: *mut Seen = seen_as(link, number);
+    if (*seen).number == number && ((*seen).state == CLEAN || (*seen).state == POXED) {
+        look_up(link, seen);
+        if (*seen).length != length || distance(&(*seen).wire[0], wire, length) != 0 { correct(link, seen, first, wire, length); return; }
+        // The same again, undamaged. It was read rightly, but what it says may
+        // still rest on something.
+        if (*seen).state == CLEAN { (*seen).answer = RECEIPT; return; }
+        if !pocked(link, seen, (*seen).read) { return; }
+        (*seen).changed = 0;
+        (*seen).answer = REPORT;
+        if (*seen).rests == 0 { (*seen).state = CLEAN; (*seen).answer = RECEIPT; }
+        return;
+    }
+    if !can_file(link, number) { return; }
+    let mut rests: u64 = 0;
+    if (first & POX_SECONDHAND) != 0 {
+        rests = record_rests(link, number, first);
+        if rests == 0 { return; }
+    }
+    if (*link).unread != 0 && (*link).awaited == number {
+        // The damaged copy of this was unreadable. Now it is clear what
+        // happened to it, and there is no more need to search.
+        learn(link, &(*link).job.got[0], (*link).job.length, wire, length);
+        (*link).unread = 0;
+        (*link).searching = 0;
+    }
+    seen = file(link, number, wire, length);
+    if (first & POX_ONE_SHOT) == 0 { (*seen).answer = RECEIPT; }
+    if rests != 0 {
+        (*seen).state = POXED;
+        (*seen).rests = rests;
+        if (first & POX_ONE_SHOT) == 0 { (*seen).answer = REPORT; }
+    }
+    announce(link, POX_ARRIVED, number, 1, rests, 0);
+}
+
+// The sender's verdict: a yes, or that nobody can check the content any more.
+unsafe fn hear_verdict(link: *mut PoxLink, kind: u8, number: u32) -> void {
+    let seen: *mut Seen = seen_as(link, number);
+    if (*seen).number != number { return; }
+    if (*seen).state == CLEAN { (*seen).answer = RECEIPT; }
+    if (*seen).state != POXED { return; }
+    if !names(link, &(*seen).wire[0], (*seen).length) { (*seen).answer = REPORT; return; }
+    look_up(link, seen);
+    let mut right: u64 = (*seen).read;
+    let mut open: u64 = (*seen).rests;
+    if kind == POX_YES { right |= open; open = 0; }
+    if (*seen).taken != 0 && !room(link, 2) { return; }
+    pocked(link, seen, right);
+    pox_abandon((*link).ledger, open);
+    if open != 0 && (*seen).taken != 0 { announce(link, POX_ABANDONED, number, 1, open, 0); }
+    (*seen).state = CLEAN;
+    (*seen).answer = RECEIPT;
+}
+
+// An answer or a question about message `number` that arrived damaged, read as
+// `size` bytes. If the answer does not count, what it was an answer to goes out
+// again, so that it comes again too.
+unsafe fn hear_doubtful(link: *mut PoxLink, kind: u8, number: u32, size: usize) -> void {
+    if kind == POX_UNREADABLE { repeat_all(link); return; }
+    if kind == POX_YES || kind == POX_FINAL { hear_verdict(link, kind, number); return; }
+    let kept: *mut Kept = kept_as(link, number);
+    if (*kept).number != number || !is_out(kept) { return; }
+    if !names(link, &(*kept).wire[0], (*kept).length) { repeat(link, kept); return; }
+    if kind == POX_REPORT { hear_report(link, number, size); } else { hear_receipt(link, number); }
+}
+
+// Acts on what a damaged copy most likely said. False means that it cannot be
+// used, and then the copy counts as unreadable.
+unsafe fn guess(link: *mut PoxLink) -> bool {
+    let job: *mut PoxRepair = &mut (*link).job;
+    let first: u8 = (*job).kind as u8;
+    let size: usize = pox_frame_decode(&(*job).reading[0], (*job).length, &mut (*link).body[0], POX_WIRE_MAX);
+    let number: u32 = pox_word(&(*link).body[1]);
+    if (first & POX_KIND) != POX_MESSAGE { hear_doubtful(link, first, number, size); return true; }
+    let mut seen: *mut Seen = seen_as(link, number);
+    if (*seen).number == number && (*seen).state == CLEAN { (*seen).answer = RECEIPT; return true; }
+    if (*seen).number == number && (*seen).state == POXED { (*seen).answer = REPORT; return true; }
+    if !can_file(link, number) { return true; }
+    let read: u64 = pox_open((*link).ledger, id_of(link, number), (*job).changed as u64, (*job).rival as u64, (*job).risk, (first & POX_ONE_SHOT) == 0);
+    if read == 0 { return false; }
+    let mut rests: u64 = 0;
+    if (first & POX_SECONDHAND) != 0 {
+        rests = record_rests(link, number, first);
+        if rests == 0 {
+            pox_abandon((*link).ledger, read);
+            pox_release((*link).ledger, read);
+            return false;
+        }
+    }
+    seen = file(link, number, &(*job).reading[0], (*job).length);
+    (*seen).state = POXED;
+    (*seen).answer = REPORT;
+    (*seen).read = read;
+    (*seen).rests = rests;
+    (*seen).changed = (*job).changed;
+    let mut i: usize = 0;
+    while i < (*job).changed { (*seen).flips[i] = (*job).flips[i]; i += 1; }
+    announce(link, POX_ARRIVED, number, 1, read | rests, 0);
+    return true;
+}
+
+unsafe fn search(link: *mut PoxLink, tries: u64) -> void {
+    let outcome: u32 = pox_repair_run(&mut (*link).job, tries);
+    if outcome != POX_SEARCHING { (*link).searching = 0; }
+    if outcome == POX_FOUND && guess(link) {
+        (*link).flips += (*link).job.changed as u64;
+        (*link).unread = 0;
+        hear(link);
+        return;
+    }
+    // The other end is asked at once, while the search goes on.
+    if (*link).told == 0 { ask(link); (*link).told = 1; }
+}
+
+// Goes on searching for what a damaged message said, for up to `tries` more
+// flips, and says whether there is more to try. In the meantime the message may
+// arrive again, and whichever is first is used.
+pub unsafe fn pox_link_work(link: *mut PoxLink, tries: u64) -> bool {
+    if (*link).searching != 0 { search(link, tries); }
+    return (*link).searching != 0;
+}
+
+unsafe fn arrive(link: *mut PoxLink) -> void {
+    let length: usize = (*link).incoming_length;
+    if length > POX_WIRE_MAX { ask(link); return; }
+    (*link).frames += 1;
+    (*link).bits += 8 * (length as u64);
+    let first: u8 = pox_legible(&(*link).incoming[0], length, 0, 0xffff_ffff) as u8;
+    if first != 0 {
+        (*link).asked = 0;
+        hear(link);
+        let size: usize = pox_frame_decode(&(*link).incoming[0], length, &mut (*link).body[0], POX_WIRE_MAX);
+        let number: u32 = pox_word(&(*link).body[1]);
+        let kind: u8 = first & POX_KIND;
+        if kind == POX_MESSAGE { hear_message(link, first, number, size); }
+        if kind == POX_RECEIPT { hear_receipt(link, number); }
+        if kind == POX_REPORT { hear_report(link, number, size); }
+        if kind == POX_UNREADABLE { repeat_all(link); }
+        if kind == POX_YES || kind == POX_FINAL { hear_verdict(link, kind, number); }
+        return;
+    }
+    write_off(link);
+    // Messages that could be arriving: any that is still being confirmed, the
+    // next one, and those behind it if some had no copy kept and were lost.
+    let expected: u32 = awaited(link);
+    let mut low: u32 = 1;
+    if expected > KEPT as u32 { low = expected - (KEPT as u32); }
+    let mut high: u32 = 0;
+    if expected != 0 { high = expected + (KEPT as u32) - 1; }
+    let flip_in: u64 = one_in((*link).bits, (*link).flips);
+    let other_in: u64 = one_in((*link).frames, (*link).others);
+    pox_repair_begin(&mut (*link).job, &(*link).incoming[0], length, low, high, flip_in, other_in, WANDERING);
+    (*link).searching = 1;
+    (*link).unread = 1;
+    (*link).awaited = expected;
+    (*link).told = 0;
+    search(link, INSTANT);
+}
+
+// Takes in one byte from the line.
+pub unsafe fn pox_link_receive(link: *mut PoxLink, byte: u8) -> void {
+    if byte != 0 {
+        // One byte too many is remembered as such, and the rest is dropped.
+        if (*link).incoming_length < POX_WIRE_MAX { (*link).incoming[(*link).incoming_length] = byte; }
+        if (*link).incoming_length <= POX_WIRE_MAX { (*link).incoming_length += 1; }
+        return;
+    }
+    if (*link).incoming_length != 0 { arrive(link); }
+    (*link).incoming_length = 0;
+}
+
+// Takes the next event, and copies any content to `content`, which must hold 240
+// bytes. False means that there is none.
+pub unsafe fn pox_link_next(link: *mut PoxLink, event: *mut PoxEvent, content: *mut u8) -> bool {
+    if (*link).events == 0 { return false; }
+    *event = (*link).event[(*link).first_event];
+    (*link).first_event = ((*link).first_event + 1) % EVENTS;
+    (*link).events -= 1;
+    if (*link).overdue != 0 { (*link).overdue -= 1; }
+    if (*event).kind != POX_ARRIVED && (*event).kind != POX_CORRECTED { return true; }
+    // Some of what it rested on may have been settled since it was announced.
+    let seen: *mut Seen = seen_as(link, (*event).number);
+    (*event).set = (*seen).read | (*seen).rests;
+    (*seen).taken = 1;
+    let size: usize = pox_frame_decode(&(*seen).wire[0], (*seen).length, &mut (*link).body[0], POX_WIRE_MAX);
+    let mut head: usize = POX_HEAD;
+    if ((*link).body[0] & POX_SECONDHAND) != 0 { head += 4; }
+    (*event).length = size - head;
+    copy(content, &(*link).body[head], (*event).length);
+    return true;
+}

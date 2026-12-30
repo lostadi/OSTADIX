@@ -1,0 +1,415 @@
+module runtime::common::pox_repair;
+use runtime::common::pox_frame::POX_CHECK_BYTES;
+use runtime::common::pox_frame::POX_HEAD;
+use runtime::common::pox_frame::POX_WIRE_MAX;
+use runtime::common::pox_frame::pox_checksum;
+use runtime::common::pox_frame::pox_fingerprint;
+use runtime::common::pox_frame::pox_carried;
+use runtime::common::pox_frame::pox_misfixed;
+use runtime::common::pox_frame::pox_legible;
+
+// Works out what a damaged message most likely said, and how likely that is to
+// be wrong.
+//
+// Each wire bit changes the checksum in its own fixed way, so a damaged copy is
+// off by the XOR of what its changed bits did. The search flips bits of the
+// damaged copy until nothing is left over. The last flip never has to be
+// guessed: whatever is still left over names the one bit that explains it, or
+// no bit does, and a table answers which.
+//
+// It tries one, two and three flips in order. Beyond that it wanders: it flips
+// bits at random, and at every step it may start again from the damaged copy,
+// so it keeps to the neighborhood that the message cannot be far from.
+//
+// Two facts about CRC-32C bound the search and the risk. Up to 5,243 bits, any
+// two legible messages of one length differ in at least six bits, and always in
+// an even number. So what is left over also tells whether the number of changed
+// bits is odd or even, and half of the distances need no search.
+
+pub const POX_SEARCHING: u32 = 0;
+pub const POX_FOUND: u32 = 1;
+pub const POX_NOTHING: u32 = 2;
+
+// Risks are in parts per billion. A reading that is more likely wrong than
+// right is no reading.
+pub const POX_WHOLE: u64 = 1_000_000_000;
+const WORST: u64 = 500_000_000;
+
+const CASTAGNOLI: u32 = 0x82f6_3b78;
+const SPREAD: u32 = 0x9e37_79b1;
+const SLOTS: usize = 4096;
+const FLIPS_MAX: usize = 8;
+
+// Stages of the search: the number of flips it is trying, then these.
+const WANDER: usize = 4;
+const DONE: usize = 5;
+
+pub struct PoxRepair {
+    slot: [u16; 4096],      // checksum change -> the bit that makes it, plus one
+    effect: [u32; 2560],    // and back again
+    got: [u8; 320],         // as it arrived
+    reading: [u8; 320],     // as it is read
+    trial: [u8; 320],
+    length: usize,
+    bits: usize,            // that a search can flip
+    fixed: usize,           // never-changing bits that had changed, put back
+    low: u32,               // the message numbers that could arrive now
+    high: u32,
+    flip_in: u64,           // one bit in this many arrives changed
+    other_in: u64,          // one message in this many is damaged another way
+    gap: u32,               // what the damaged copy is off by
+    stage: usize,
+    first: usize,
+    second: usize,
+    pick: [usize; 8],
+    walked: u64,
+    walk: [u64; 8],
+    walk_gap: u32,
+    walk_left: u64,
+    random: u64,
+    tries: u64,
+    ties: u64,              // other readings just as near
+    kind: u32,              // the reading's first byte
+    changed: usize,         // bits that differ between `got` and `reading`
+    flips: [u16; 8],
+    rival: usize,           // the nearest that any other reading can be
+    risk: u64
+}
+
+const UNIT: u64 = 1_000_000_000_000_000;
+const HUGE: u64 = 1_000_000_000_000_000_000;
+
+fn times(value: u64, factor: u64) -> u64 {
+    if factor != 0 && value > HUGE / factor { return HUGE; }
+    return value * factor;
+}
+
+// The nearest distance that could hold another reading: everything closer has
+// been searched or is ruled out. `complete` says that the reading's own
+// distance has been searched to the end.
+fn nearest_rival(flips: u64, complete: bool) -> u64 {
+    if !complete { return 4 + (flips & 1); }
+    if flips < 2 { return 6 - flips; }
+    return flips + 2;
+}
+
+// The chance that a reading `flips` bits away from what arrived is wrong, after
+// `fixed` more had to be put back and `ties` others were found just as near.
+//
+// Weighed against the reading, which is one here, are the others just as near,
+// the ones that can be expected further away, and a message that was damaged in
+// some other way and came out this close to a legible one by luck.
+pub fn pox_repair_risk(bits: u64, fixed: u64, flips: u64, ties: u64, complete: bool, flip_in: u64, other_in: u64) -> u64 {
+    // For each time that a bit changes, it arrives as it was this many times.
+    let odds: u64 = flip_in - 1;
+    let mut doubt: u64 = times(UNIT, ties);
+    let nearest: u64 = nearest_rival(flips, complete);
+    // One word in 2^31 is legible at every second distance.
+    let mut ways: u64 = UNIT >> 31;
+    let mut distance: u64 = 1;
+    while distance <= bits && ways != 0 && doubt < HUGE {
+        if distance > flips { ways = ways / odds; }
+        ways = times(ways, bits - distance + 1) / distance;
+        if distance >= nearest && ((distance ^ nearest) & 1) == 0 {
+            let mut weight: u64 = ways;
+            let mut closer: u64 = distance;
+            while closer < flips { weight = times(weight, odds); closer += 1; }
+            doubt += weight;
+        }
+        distance += 1;
+    }
+    let mut luck: u64 = UNIT >> 32;
+    let mut rare: u64 = other_in;
+    let mut i: u64 = 0;
+    while i < fixed + flips {
+        if luck > HUGE / odds { luck = luck / rare; rare = 1; }
+        luck = times(luck, odds);
+        i += 1;
+    }
+    i = 0;
+    while i < bits && luck < HUGE {
+        if luck > HUGE / 2 { luck = luck / rare; rare = 1; }
+        luck += luck / odds;
+        i += 1;
+    }
+    doubt += luck / rare;
+    // Rounded up, so that a repair never claims to be certain.
+    let parts: u64 = doubt / 1_000_000 + 1;
+    return POX_WHOLE - POX_WHOLE * POX_WHOLE / (POX_WHOLE + parts);
+}
+
+unsafe fn risk_of(job: *mut PoxRepair, flips: usize, ties: u64, complete: bool) -> u64 {
+    return pox_repair_risk((*job).bits as u64, (*job).fixed as u64, flips as u64, ties, complete, (*job).flip_in, (*job).other_in);
+}
+
+fn odd(value: u32) -> bool {
+    let mut folded: u32 = value ^ (value >> 16);
+    folded = folded ^ (folded >> 8);
+    folded = folded ^ (folded >> 4);
+    folded = folded ^ (folded >> 2);
+    folded = folded ^ (folded >> 1);
+    return (folded & 1) != 0;
+}
+
+fn home(change: u32) -> usize { return ((change * SPREAD) >> 20) as usize; }
+
+// The table is read once or more for every try. Volatile loads are the ones that
+// read a whole aligned value at once; ordinary ones go byte by byte.
+
+// The bit that changes the checksum by `change`, plus one, or zero.
+unsafe fn find(slot: *const u16, effect: *const u32, change: u32) -> usize {
+    let mut at: usize = home(change);
+    let mut found: usize = volatile_load(slot + at) as usize;
+    while found != 0 && volatile_load(effect + (found - 1)) != change {
+        at = (at + 1) & (SLOTS - 1);
+        found = volatile_load(slot + at) as usize;
+    }
+    return found;
+}
+
+unsafe fn learn(slot: *mut u16, effect: *mut u32, bit: usize, change: u32) -> void {
+    volatile_store(effect + bit, change);
+    let mut at: usize = home(change);
+    while volatile_load(slot + at) != 0 { at = (at + 1) & (SLOTS - 1); }
+    volatile_store(slot + at, (bit + 1) as u16);
+}
+
+// `low` to `high` are the message numbers that could arrive now, and `walk` is
+// how many flips to wander for once the orderly search has found nothing.
+pub unsafe fn pox_repair_begin(job: *mut PoxRepair, wire: *const u8, length: usize, low: u32, high: u32, flip_in: u64, other_in: u64, walk: u64) -> void {
+    (*job).stage = DONE;
+    (*job).changed = 0;
+    (*job).kind = 0;
+    (*job).ties = 0;
+    (*job).tries = 0;
+    (*job).length = 0;
+    if length <= POX_CHECK_BYTES + POX_HEAD || length > POX_WIRE_MAX { return; }
+    (*job).length = length;
+    (*job).low = low;
+    (*job).high = high;
+    (*job).flip_in = flip_in;
+    (*job).other_in = other_in;
+    (*job).walk_left = walk;
+    let mut i: usize = 0;
+    while i < length { (*job).got[i] = wire[i]; i += 1; }
+    (*job).fixed = 0;
+    i = 0;
+    while i < POX_CHECK_BYTES {
+        let mut wrong: u8 = pox_misfixed(wire, length, i);
+        while wrong != 0 { wrong = wrong & (wrong - 1); (*job).fixed += 1; }
+        i += 1;
+    }
+    let body: usize = length - POX_CHECK_BYTES;
+    (*job).gap = pox_carried(wire, length) ^ pox_checksum(wire, body);
+    (*job).bits = 8 * body + 32;
+    let slot: *mut u16 = &mut (*job).slot[0];
+    let effect: *mut u32 = &mut (*job).effect[0];
+    // Four slots at a time. The table opens the structure, so it is aligned.
+    i = 0;
+    while i < SLOTS { volatile_store((slot + i) as *mut u64, 0); i += 4; }
+    i = 0;
+    while i < 32 { learn(slot, effect, 8 * body + i, (1 as u32) << i); i += 1; }
+    // From the last bit sent to the first, each passes through one more step of
+    // the checksum than the one after it.
+    let mut change: u32 = CASTAGNOLI;
+    i = 8 * body;
+    while i > 0 {
+        i -= 1;
+        learn(slot, effect, i, change);
+        if (change & 1) != 0 { change = (change >> 1) ^ CASTAGNOLI; } else { change = change >> 1; }
+    }
+    (*job).random = ((pox_fingerprint(wire, length) as u64) << 32) | ((*job).gap as u64) | 1;
+    (*job).stage = 0;
+    if odd((*job).gap) { (*job).stage = 1; }
+    (*job).first = 0;
+    (*job).second = 1;
+    (*job).walked = 0;
+    (*job).walk_gap = (*job).gap;
+}
+
+// Flips the first `count` picks in the damaged copy and looks whether it reads.
+unsafe fn consider(job: *mut PoxRepair, count: usize) -> bool {
+    let length: usize = (*job).length;
+    let body: usize = length - POX_CHECK_BYTES;
+    let mut i: usize = 0;
+    while i < length { (*job).trial[i] = (*job).got[i]; i += 1; }
+    i = 0;
+    while i < POX_CHECK_BYTES {
+        (*job).trial[body + i] = (*job).got[body + i] ^ pox_misfixed(&(*job).got[0], length, i);
+        i += 1;
+    }
+    i = 0;
+    while i < count {
+        let bit: usize = (*job).pick[i];
+        let mut at: usize = bit / 8;
+        let mut within: usize = bit % 8;
+        if at >= body {
+            at = body + (bit - 8 * body) / 7;
+            within = (bit - 8 * body) % 7;
+        }
+        (*job).trial[at] = (*job).trial[at] ^ (((1 as u32) << within) as u8);
+        i += 1;
+    }
+    let kind: u32 = pox_legible(&(*job).trial[0], length, (*job).low, (*job).high);
+    if kind == 0 { return false; }
+    if (*job).kind != 0 { (*job).ties += 1; return false; }
+    (*job).kind = kind;
+    i = 0;
+    while i < length { (*job).reading[i] = (*job).trial[i]; i += 1; }
+    return true;
+}
+
+// Ends the search with the reading that `consider` kept, if it can be believed.
+unsafe fn settle(job: *mut PoxRepair, flips: usize, complete: bool) -> void {
+    let risk: u64 = risk_of(job, flips, (*job).ties, complete);
+    if risk > WORST || (*job).fixed + flips > FLIPS_MAX { (*job).kind = 0; return; }
+    (*job).risk = risk;
+    (*job).rival = (*job).fixed + (nearest_rival(flips as u64, complete) as usize);
+    let mut bit: usize = 0;
+    while bit < 8 * (*job).length {
+        if ((((*job).got[bit / 8] ^ (*job).reading[bit / 8]) >> (bit % 8)) & 1) != 0 {
+            (*job).flips[(*job).changed] = bit as u16;
+            (*job).changed += 1;
+        }
+        bit += 1;
+    }
+    (*job).stage = DONE;
+}
+
+unsafe fn pairs(job: *mut PoxRepair, limit: u64) -> u64 {
+    let mut used: u64 = 0;
+    while (*job).first < (*job).bits && used < limit {
+        let first: usize = (*job).first;
+        let found: usize = find(&(*job).slot[0], &(*job).effect[0], (*job).gap ^ (*job).effect[first]);
+        if found > first + 1 {
+            (*job).pick[0] = first;
+            (*job).pick[1] = found - 1;
+            consider(job, 2);
+        }
+        (*job).first = first + 1;
+        used += 1;
+    }
+    return used;
+}
+
+unsafe fn triples(job: *mut PoxRepair, limit: u64) -> u64 {
+    let slot: *const u16 = &(*job).slot[0];
+    let effect: *const u32 = &(*job).effect[0];
+    let bits: usize = (*job).bits;
+    let mut first: usize = (*job).first;
+    let mut second: usize = (*job).second;
+    let mut used: u64 = 0;
+    while first < bits && used < limit {
+        let left: u32 = (*job).gap ^ volatile_load(effect + first);
+        let mut stop: usize = bits;
+        if (stop - second) as u64 > limit - used { stop = second + ((limit - used) as usize); }
+        used += (stop - second) as u64;
+        while second < stop {
+            let change: u32 = left ^ volatile_load(effect + second);
+            second += 1;
+            let mut at: usize = ((change * SPREAD) >> 20) as usize;
+            let mut found: usize = volatile_load(slot + at) as usize;
+            while found != 0 && volatile_load(effect + (found - 1)) != change {
+                at = (at + 1) & (SLOTS - 1);
+                found = volatile_load(slot + at) as usize;
+            }
+            if found > second {
+                (*job).pick[0] = first;
+                (*job).pick[1] = second - 1;
+                (*job).pick[2] = found - 1;
+                consider(job, 3);
+            }
+        }
+        if second == bits { first += 1; second = first + 1; }
+    }
+    (*job).first = first;
+    (*job).second = second;
+    return used;
+}
+
+unsafe fn wander(job: *mut PoxRepair, limit: u64) -> u64 {
+    let slot: *const u16 = &(*job).slot[0];
+    let effect: *const u32 = &(*job).effect[0];
+    let walk: *mut u64 = &mut (*job).walk[0];
+    let bits: u64 = (*job).bits as u64;
+    let gap: u32 = (*job).gap;
+    // At this range three changed bits have to be guessed, or four when their
+    // number is odd. Starting again once in that many flips finds them soonest.
+    let mut goal: u64 = 3;
+    if odd(gap) { goal = 4; }
+    let again: u64 = 65536 / goal;
+    let mut random: u64 = (*job).random;
+    let mut walked: u64 = (*job).walked;
+    let mut left: u32 = (*job).walk_gap;
+    let mut most: u64 = (*job).walk_left;
+    if most > limit { most = limit; }
+    let mut used: u64 = 0;
+    while used < most && (*job).stage != DONE {
+        used += 1;
+        random = random ^ (random << 13);
+        random = random ^ (random >> 7);
+        random = random ^ (random << 17);
+        if walked == FLIPS_MAX as u64 - 1 || (random & 0xffff) < again { walked = 0; left = gap; }
+        // Flips a bit, or turns one back that was flipped on this walk.
+        let bit: u64 = ((random >> 32) * bits) >> 32;
+        left = left ^ volatile_load(effect + (bit as usize));
+        let mut i: u64 = 0;
+        while i < walked && volatile_load(walk + (i as usize)) != bit { i += 1; }
+        if i < walked { walked -= 1; volatile_store(walk + (i as usize), volatile_load(walk + (walked as usize))); }
+        else { volatile_store(walk + (walked as usize), bit); walked += 1; }
+        if (walked & 1) != (goal & 1) { continue; }
+        let found: u64 = find(slot, effect, left) as u64;
+        if found == 0 { continue; }
+        i = 0;
+        while i < walked && (*job).walk[i as usize] != found - 1 { (*job).pick[i as usize] = (*job).walk[i as usize] as usize; i += 1; }
+        if i < walked { continue; }
+        (*job).pick[walked as usize] = (found - 1) as usize;
+        if consider(job, (walked + 1) as usize) { settle(job, (walked + 1) as usize, false); }
+    }
+    (*job).random = random;
+    (*job).walked = walked;
+    (*job).walk_gap = left;
+    (*job).walk_left -= used;
+    if (*job).walk_left == 0 { (*job).stage = DONE; }
+    return used;
+}
+
+unsafe fn step(job: *mut PoxRepair, limit: u64) -> u64 {
+    let stage: usize = (*job).stage;
+    let mut used: u64 = 1;
+    if stage < WANDER && risk_of(job, stage, 0, true) > WORST { (*job).stage = DONE; return 1; }
+    if stage == 0 && (*job).gap == 0 { consider(job, 0); }
+    if stage == 1 {
+        let found: usize = find(&(*job).slot[0], &(*job).effect[0], (*job).gap);
+        if found != 0 { (*job).pick[0] = found - 1; consider(job, 1); }
+    }
+    if stage == 2 { used = pairs(job, limit); }
+    if stage == 3 { used = triples(job, limit); }
+    if stage == WANDER { return wander(job, limit); }
+    if stage >= 2 && (*job).first < (*job).bits { return used; }
+    if (*job).kind != 0 {
+        settle(job, stage, true);
+        (*job).stage = DONE;
+        return used;
+    }
+    (*job).stage = stage + 2;
+    if stage >= 2 {
+        (*job).stage = WANDER;
+        if risk_of(job, 4 + stage % 2, 0, false) > WORST { (*job).stage = DONE; }
+    }
+    return used;
+}
+
+// Tries up to `tries` more flips. The caller decides how long that may take and
+// what to do in between, so a search can race a second copy of the message.
+pub unsafe fn pox_repair_run(job: *mut PoxRepair, tries: u64) -> u32 {
+    let mut left: u64 = tries;
+    while (*job).stage != DONE {
+        if left == 0 { return POX_SEARCHING; }
+        let used: u64 = step(job, left);
+        (*job).tries += used;
+        left -= used;
+    }
+    if (*job).kind != 0 { return POX_FOUND; }
+    return POX_NOTHING;
+}

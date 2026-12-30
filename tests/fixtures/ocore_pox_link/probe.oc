@@ -1,0 +1,248 @@
+module pox_probe;
+use linux::READ;
+use linux::WRITE;
+use linux::EXIT;
+use runtime::common::pox_frame::pox_checksum;
+use runtime::common::pox_frame::pox_fingerprint;
+use runtime::common::pox_frame::pox_frame_encode;
+use runtime::common::pox_frame::pox_frame_decode;
+use runtime::common::pox_frame::pox_legible;
+use runtime::common::pox::PoxLedger;
+use runtime::common::pox::pox_ledger_clear;
+use runtime::common::pox::pox_open;
+use runtime::common::pox::pox_risk;
+use runtime::common::pox::pox_judge;
+use runtime::common::pox::pox_confirm;
+use runtime::common::pox::pox_refute;
+use runtime::common::pox::pox_abandon;
+use runtime::common::pox::pox_accept;
+use runtime::common::pox::pox_note;
+use runtime::common::pox::pox_next_redo;
+use runtime::common::pox::pox_release;
+use runtime::common::pox_repair::PoxRepair;
+use runtime::common::pox_repair::POX_SEARCHING;
+use runtime::common::pox_repair::pox_repair_begin;
+use runtime::common::pox_repair::pox_repair_run;
+use runtime::common::pox_repair::pox_repair_risk;
+use runtime::common::pox_link::PoxEvent;
+use runtime::common::pox_link::PoxLink;
+use runtime::common::pox_link::POX_IDLE;
+use runtime::common::pox_link::pox_link_start;
+use runtime::common::pox_link::pox_link_send;
+use runtime::common::pox_link::pox_link_receive;
+use runtime::common::pox_link::pox_link_transmit;
+use runtime::common::pox_link::pox_link_work;
+use runtime::common::pox_link::pox_link_tick;
+use runtime::common::pox_link::pox_link_next;
+use runtime::common::pox_link::pox_link_amend;
+use runtime::common::pox_link::pox_link_sent;
+
+// Answers one request at a time: [operation][length, 2 bytes][payload] in,
+// [length, 2 bytes][answer] out. It ends when its input does.
+static mut IN: [u8; 4096] = [0; 4096];
+static mut OUT: [u8; 4096] = [0; 4096];
+static mut SIZE: [u8; 4] = [0; 4];
+static mut JOB: [u64; 4096] = [0; 4096];
+// Three ledgers: one to itself, and one for each end of a wire.
+static mut LEDGERS: [[u64; 1024]; 3] = [[0; 1024]; 3];
+static mut CHOSEN: usize = 0;
+static mut LINKS: [[u64; 4096]; 2] = [[0; 4096]; 2];
+
+unsafe fn receive(data: *mut u8, length: usize) -> bool {
+    let mut done: usize = 0;
+    while done < length {
+        let n: i64 = syscall3(READ, 0, (data + done) as u64, (length - done) as u64) as i64;
+        if n <= 0 { return false; }
+        done += n as usize;
+    }
+    return true;
+}
+
+unsafe fn transmit(data: *const u8, length: usize) -> void {
+    let mut done: usize = 0;
+    while done < length {
+        let n: i64 = syscall3(WRITE, 1, (data + done) as u64, (length - done) as u64) as i64;
+        if n <= 0 { syscall1(EXIT, 98); }
+        done += n as usize;
+    }
+}
+
+unsafe fn get(at: usize) -> u32 {
+    return (IN[at] as u32) | ((IN[at + 1] as u32) << 8) | ((IN[at + 2] as u32) << 16) | ((IN[at + 3] as u32) << 24);
+}
+
+unsafe fn put(at: usize, value: u32) -> void {
+    OUT[at] = value as u8;
+    OUT[at + 1] = (value >> 8) as u8;
+    OUT[at + 2] = (value >> 16) as u8;
+    OUT[at + 3] = (value >> 24) as u8;
+}
+
+// [low][high][flip_in][other_in][walk][slice] and the damaged copy in; [outcome]
+// [kind][changed][rival][risk][tries], the changed bits and the reading out.
+unsafe fn repair(length: usize) -> usize {
+    let job: *mut PoxRepair = (&mut JOB[0]) as *mut PoxRepair;
+    pox_repair_begin(job, &IN[24], length - 24, get(0), get(4), get(8) as u64, get(12) as u64, get(16) as u64);
+    let mut outcome: u32 = POX_SEARCHING;
+    while outcome == POX_SEARCHING { outcome = pox_repair_run(job, get(20) as u64); }
+    put(0, outcome);
+    put(4, (*job).kind);
+    put(8, (*job).changed as u32);
+    put(12, (*job).rival as u32);
+    put(16, (*job).risk as u32);
+    put(20, (*job).tries as u32);
+    let mut i: usize = 0;
+    while i < (*job).changed { put(24 + 4 * i, (*job).flips[i] as u32); i += 1; }
+    let end: usize = 24 + 4 * i;
+    i = 0;
+    while i < length - 24 { OUT[end + i] = (*job).reading[i]; i += 1; }
+    return end + i;
+}
+
+unsafe fn long(index: usize) -> u64 { return (get(8 * index) as u64) | ((get(8 * index + 4) as u64) << 32); }
+
+unsafe fn put_long(index: usize, value: u64) -> void {
+    put(8 * index, value as u32);
+    put(8 * index + 4, (value >> 32) as u32);
+}
+
+// The ledger operations take and give 8-byte numbers.
+unsafe fn ledger(operation: u8) -> usize {
+    let book: *mut PoxLedger = (&mut LEDGERS[CHOSEN][0]) as *mut PoxLedger;
+    put_long(0, 0);
+    if operation == 20 { pox_ledger_clear(book); }
+    if operation == 21 { put_long(0, pox_open(book, long(0), long(1), long(2), long(3), long(4) != 0)); }
+    if operation == 22 { put_long(0, pox_risk(book, long(0))); }
+    if operation == 23 { put_long(0, pox_judge(book, long(0), long(1))); }
+    if operation == 24 { pox_confirm(book, long(0)); }
+    if operation == 25 { pox_refute(book, long(0)); }
+    if operation == 26 { pox_abandon(book, long(0)); }
+    if operation == 27 { put_long(0, pox_accept(book, long(0), long(1)) as u64); }
+    if operation == 28 { put_long(0, pox_note(book, long(0), long(1)) as u64); }
+    if operation == 30 { put_long(0, pox_release(book, long(0))); }
+    if operation == 29 {
+        let mut count: usize = 0;
+        let mut at: usize = pox_next_redo(book, 0);
+        while at != 0 {
+            put_long(count, (*book).result[at - 1].id);
+            count += 1;
+            at = pox_next_redo(book, at);
+        }
+        return 8 * count;
+    }
+    if operation == 31 {
+        let index: usize = long(0) as usize;
+        put_long(0, (*book).origin[index].source);
+        put_long(1, (*book).origin[index].changed);
+        put_long(2, (*book).origin[index].rival);
+        put_long(3, (*book).origin[index].accepted_by);
+        return 32;
+    }
+    return 8;
+}
+
+// The link operations name one end of a wire first, 0 or 1.
+unsafe fn ends(operation: u8, length: usize) -> usize {
+    let end: usize = IN[0] as usize;
+    let link: *mut PoxLink = (&mut LINKS[end][0]) as *mut PoxLink;
+    let book: *mut PoxLedger = (&mut LEDGERS[1 + end][0]) as *mut PoxLedger;
+    if operation == 40 {
+        pox_ledger_clear(book);
+        put(0, (pox_link_start(&mut LINKS[end][0], get(13) as usize, book, (get(1) as u64) | ((get(5) as u64) << 32), get(9) as u64) as usize != 0) as u32);
+        return 4;
+    }
+    if operation == 41 {
+        let set: u64 = (get(2) as u64) | ((get(6) as u64) << 32);
+        put(0, pox_link_send(link, &IN[10], length - 10, IN[1] != 0, set));
+        return 4;
+    }
+    if operation == 47 {
+        let set: u64 = (get(5) as u64) | ((get(9) as u64) << 32);
+        put(0, pox_link_amend(link, get(1), &IN[13], length - 13, set) as u32);
+        return 4;
+    }
+    if operation == 48 {
+        let mut count: usize = 0;
+        let mut at: usize = pox_next_redo(book, 0);
+        while at != 0 {
+            let number: u32 = pox_link_sent(link, (*book).result[at - 1].id);
+            if number != 0 { put(4 * count, number); count += 1; }
+            at = pox_next_redo(book, at);
+        }
+        return 4 * count;
+    }
+    if operation == 42 {
+        let mut i: usize = 1;
+        while i < length { pox_link_receive(link, IN[i]); i += 1; }
+        return 0;
+    }
+    if operation == 43 {
+        let mut count: usize = 0;
+        while count < get(1) as usize {
+            let byte: u32 = pox_link_transmit(link);
+            if byte == POX_IDLE { break; }
+            OUT[count] = byte as u8;
+            count += 1;
+        }
+        return count;
+    }
+    if operation == 44 { put(0, pox_link_work(link, get(1) as u64) as u32); return 4; }
+    if operation == 45 { pox_link_tick(link, get(1) as u64); return 0; }
+    // The next event: [kind][number][set, 8 bytes][risk][count][wrong, 8 bytes]
+    // and any content.
+    let mut event: PoxEvent = PoxEvent { kind: 0, number: 0, count: 0, set: 0, wrong: 0, length: 0 };
+    if !pox_link_next(link, &mut event, &mut OUT[32]) { return 0; }
+    put(0, event.kind);
+    put(4, event.number);
+    put_long(1, event.set);
+    put(16, pox_risk(book, event.set) as u32);
+    put(20, event.count);
+    put_long(3, event.wrong);
+    return 32 + event.length;
+}
+
+unsafe fn answer(operation: u8, length: usize) -> usize {
+    if operation == 1 {
+        put(0, pox_checksum(&IN[0], length));
+        put(4, pox_fingerprint(&IN[0], length));
+        return 8;
+    }
+    if operation == 2 { return pox_frame_encode(&IN[0], length, &mut OUT[0]); }
+    if operation == 3 { return pox_frame_decode(&IN[0], length, &mut OUT[0], 4096); }
+    if operation == 4 {
+        put(0, pox_legible(&IN[8], length - 8, get(0), get(4)));
+        return 4;
+    }
+    if operation == 7 {
+        // [limit] and a wire copy in; everything that was written out.
+        let mut i: usize = 0;
+        while i < 400 { OUT[i] = 0xaa; i += 1; }
+        pox_frame_decode(&IN[4], length - 4, &mut OUT[0], get(0) as usize);
+        return 400;
+    }
+    if operation == 19 { CHOSEN = IN[0] as usize; return 0; }
+    if operation >= 20 && operation < 40 { return ledger(operation); }
+    if operation >= 40 && operation < 50 { return ends(operation, length); }
+    if operation == 5 { return repair(length); }
+    if operation == 6 {
+        put(0, pox_repair_risk(get(0) as u64, get(4) as u64, get(8) as u64, get(12) as u64, get(16) != 0, get(20) as u64, get(24) as u64) as u32);
+        return 4;
+    }
+    syscall1(EXIT, 97);
+    return 0;
+}
+
+@no_mangle
+pub unsafe fn _start() -> never {
+    while receive(&mut SIZE[0], 3) {
+        let length: usize = (SIZE[1] as usize) | ((SIZE[2] as usize) << 8);
+        if length > 4096 || !receive(&mut IN[0], length) { syscall1(EXIT, 96); }
+        let size: usize = answer(SIZE[0], length);
+        SIZE[0] = size as u8;
+        SIZE[1] = (size >> 8) as u8;
+        transmit(&SIZE[0], 2);
+        transmit(&OUT[0], size);
+    }
+    syscall1(EXIT, 0);
+    loop {}
+}

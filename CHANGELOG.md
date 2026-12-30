@@ -213,6 +213,14 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Added
 
+- O-core has a serial link that repairs damaged messages, says so, and keeps
+  going. Its receiver works out what a damaged message most likely said, marks
+  that as a guess with a risk, a *pox*, and works with it at once. The sender is
+  told how the message was read, and confirms it or sends it again. Whatever is
+  worked out from a guess carries the same mark, at the other end of the line
+  too, so a wrong one names every result that has to be redone. The four modules
+  in `ocore/runtime/common/` need no operating system and are the same on
+  x86-64, AArch64 and RV64; see [the pox link](docs/OCORE_POX_LINK.md).
 - `ocorec --emit exe` writes a standalone Linux executable from `.oc` sources
   or a serialized MIR document, for x86-64, AArch64 or RV64, on any host. The
   compiler encodes the instructions and writes the ELF file itself. It starts
