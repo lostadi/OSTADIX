@@ -300,7 +300,7 @@ fn run_cli() -> Result<()> {
                 None,
             ),
         };
-        o_lang::cli_diagnostics::report_lossy_crossings(&evaluator.lossy_crossing_notices());
+        show_lossy_crossings(&evaluator);
         let crossing_records = if crossing_evidence {
             let observations = evaluator
                 .last_execution_trace()
@@ -454,6 +454,13 @@ fn run_cli() -> Result<()> {
         0 => Ok(()),
         code => std::process::exit(code),
     }
+}
+
+/// Say on stderr when the last document wrote a value into a receiver that
+/// cannot hold it exactly.
+fn show_lossy_crossings(evaluator: &Evaluator) {
+    let notices = evaluator.lossy_crossing_notices();
+    o_lang::cli_diagnostics::show_notice(&o_lang::cli_diagnostics::lossy_crossing_text(&notices));
 }
 
 /// Report a parse or eval failure. In `--json` mode a structured error object
@@ -780,9 +787,7 @@ fn run_repl(
 
                         let t0 = Instant::now();
                         let evaluation = evaluator.eval_document_with_scope(nodes, &mut scope);
-                        o_lang::cli_diagnostics::report_lossy_crossings(
-                            &evaluator.lossy_crossing_notices(),
-                        );
+                        show_lossy_crossings(&evaluator);
                         match evaluation {
                             Ok(value) => {
                                 // A closed stdout ends the session the way

@@ -237,6 +237,20 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
+/// The newest run recorded in `state`: its disposition and its stderr.
+fn last_recorded_run(state: &Path) -> (String, Vec<u8>) {
+    let inspection = front_door(state, &["inspect", "last-run"])
+        .output()
+        .expect("inspect the recorded run");
+    let inspection: Value = serde_json::from_slice(&inspection.stdout).expect("recorded run");
+    let record = &inspection["record"];
+    let disposition = record["disposition"].as_str().expect("disposition");
+    let retained = record["stderr"]["retained"]
+        .as_str()
+        .expect("retained stderr");
+    (disposition.to_owned(), STANDARD.decode(retained).unwrap())
+}
+
 fn names_the_rounded_integer(stderr: &str) -> bool {
     stderr.contains("warning: lossy crossing into javascript at P")
         && stderr.contains(
@@ -332,14 +346,10 @@ fn o_run_json_stays_one_envelope_and_the_record_keeps_the_notice() {
     assert!(!text(&output.stdout).contains("lossy crossing"));
     assert!(names_the_rounded_integer(&stderr), "{stderr}");
 
-    let inspection = front_door(state.path(), &["inspect", "last-run"])
-        .output()
-        .expect("inspect the recorded run");
-    let inspection: Value = serde_json::from_slice(&inspection.stdout).expect("recorded run");
-    let retained = inspection["record"]["stderr"]["retained"]
-        .as_str()
-        .expect("retained stderr");
-    assert_eq!(STANDARD.decode(retained).unwrap(), output.stderr);
+    assert_eq!(
+        last_recorded_run(state.path()),
+        ("succeeded".to_owned(), output.stderr)
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -362,11 +372,17 @@ fn a_notice_that_cannot_be_written_does_not_stop_the_run() {
         .stderr(full())
         .output()
         .expect("launch freshly compiled O");
-    let front_door = front_door(state.path(), &["run", program, "--no-record"])
-        .stderr(full())
-        .output()
-        .expect("launch freshly compiled o");
-    for (command, output) in [("O", evaluator), ("o run", front_door)] {
+    let o_run = |options: &[&str]| {
+        front_door(state.path(), &[&["run", program], options].concat())
+            .stderr(full())
+            .output()
+            .expect("launch freshly compiled o")
+    };
+    for (command, output) in [
+        ("O", evaluator),
+        ("o run --no-record", o_run(&["--no-record"])),
+        ("o run", o_run(&[])),
+    ] {
         assert!(output.status.success(), "{command}: {}", output.status);
         assert!(
             text(&output.stdout).contains("9007199254740992"),
@@ -374,4 +390,12 @@ fn a_notice_that_cannot_be_written_does_not_stop_the_run() {
             text(&output.stdout)
         );
     }
+
+    let (disposition, recorded) = last_recorded_run(state.path());
+    assert_eq!(disposition, "succeeded");
+    assert!(
+        names_the_rounded_integer(&text(&recorded)),
+        "the record keeps what stderr could not take: {}",
+        text(&recorded)
+    );
 }

@@ -21,11 +21,10 @@ pub fn render_error(tool: &str, error: &anyhow::Error) -> String {
     report
 }
 
-/// Say on stderr when a value was written into a receiver that cannot hold
-/// it exactly. Nothing about the run changes: its value, exit status and JSON
-/// stay as they were, even when stderr cannot be written.
+/// What to say when a value was written into a receiver that cannot hold it
+/// exactly. Empty when there is nothing to say, or when
 /// `O_CROSSING_WARNINGS=off` silences the notice.
-pub fn report_lossy_crossings(notices: &[String]) {
+pub fn lossy_crossing_text(notices: &[String]) -> String {
     let silenced = std::env::var("O_CROSSING_WARNINGS").is_ok_and(|value| {
         matches!(
             value.trim().to_ascii_lowercase().as_str(),
@@ -33,15 +32,20 @@ pub fn report_lossy_crossings(notices: &[String]) {
         )
     });
     if silenced || notices.is_empty() {
-        return;
+        return String::new();
     }
-    let _ = writeln!(
-        std::io::stderr(),
+    format!(
         "{}\nnote: each block still ran on what its runtime could represent; \
          O --crossing-evidence records the crossings and \
-         O_CROSSING_WARNINGS=off silences this notice.",
+         O_CROSSING_WARNINGS=off silences this notice.\n",
         notices.join("\n")
-    );
+    )
+}
+
+/// Show a notice on stderr. Nothing about the run changes: its value, exit
+/// status and JSON stay as they were, even when stderr cannot be written.
+pub fn show_notice(notice: &str) {
+    let _ = std::io::stderr().write_all(notice.as_bytes());
 }
 
 /// Attach a presentation sidecar to an unchanged underlying error chain.
