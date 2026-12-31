@@ -97,6 +97,97 @@ class ReportViewer(unittest.TestCase):
         self.capture.symlink_to(saved)
         assert_id_only()
 
+    def save_lowering(self, modify=lambda inventory: None):
+        target = self.data["targets"][0]
+        target["requested_target"] = "x86_64-unknown-none"
+        data = {"schema": "ocore-runtime-lowering-v1", "name": "local", "requested_target": target["requested_target"],
+                "capture_sha256": target["capture"]["sha256"], "nonlocal_control_inventory": {
+                    "schema": "ocore-native-nonlocal-control-inventory-v1", "module_count": 1,
+                    "call_site_count": 3, "unresolved_call_site_count": 1, "failures": [],
+                    "admitted": False, "provider_qualified": False, "control_closure_complete": False,
+                    "modules": [{"unit": "original", "has_nonlocal_effects": True, "call_site_count": 3,
+                                 "unresolved_call_site_count": 1}],
+                    "calls": [{"unit": "original", "site": {"instruction": i}, "candidate_unit": provider,
+                               "symbol": symbol} for i, (provider, symbol) in enumerate(
+                                   [("original", "save"), (None, "resume"), (None, None)])]}}
+        modify(data["nonlocal_control_inventory"])
+        raw = json.dumps(data).encode()
+        file = self.capture.parents[1] / "lowered/coverage.json"
+        file.parent.mkdir(exist_ok=True)
+        file.write_bytes(raw)
+        target["lowering"] = {"path": "/untrusted/coverage", "bytes": len(raw),
+                              "sha256": hashlib.sha256(raw).hexdigest()}
+        self.write()
+        return file
+
+    def test_details_include_only_local_nonlocal_counts(self):
+        path = self.save_lowering()
+        self.assertNotIn("nonlocal_control", viewer.summarize(self.root)["targets"][0])
+        info = json.loads(self.invoke(self.root, "--details", "--json").stdout)["targets"][0]["nonlocal_control"]
+        self.assertEqual(info, {"available": True, "admitted": False, "modules": 1, "calls": 3,
+                                "unresolved_before_linking": 1, "affected_units": ["original"],
+                                "affected_sources": {}, "inventory_failures": 0, "relevant_calls": 3, "incoming_candidates": 0,
+                                "calls_without_candidate": 2, "symbols_without_candidate": ["resume"]})
+        self.assertIn("3 calls, 1 unresolved", self.invoke(self.root, "--details").stdout)
+        saved = path.with_suffix(".saved")
+        path.rename(saved)
+        for change in (lambda: None, lambda: path.symlink_to(saved), lambda: path.write_bytes(b"{}")):
+            path.unlink(missing_ok=True)
+            change()
+            view = viewer.summarize(self.root, True)
+            self.assertEqual(view["reported_status"], "RED")
+            self.assertFalse(view["targets"][0]["nonlocal_control"]["available"])
+
+        for component in ("local", "foreign"):
+            key = json.dumps([component, "original"], separators=(",", ":"))
+            def change_component(inv):
+                inv["modules"][0]["unit"] = key
+                for call in inv["calls"]:
+                    call["unit"] = key
+                    if call["candidate_unit"]:
+                        call["candidate_unit"] = key
+            self.save_lowering(change_component)
+            info = viewer.summarize(self.root, True)["targets"][0]["nonlocal_control"]
+            self.assertEqual(info["affected_sources"], {key: "ldo.c"} if component == "local" else {})
+
+    def test_counts_distinguish_cross_module_calls_from_candidates_inside_a_module(self):
+        def add_caller(info):
+            info["modules"].append({"unit": "caller", "has_nonlocal_effects": False, "call_site_count": 1,
+                                    "unresolved_call_site_count": 0})
+            info["module_count"] += 1
+            info["call_site_count"] += 1
+            info["calls"].append({"unit": "caller", "site": {"instruction": 0},
+                                  "candidate_unit": "original", "symbol": "save"})
+        self.save_lowering(add_caller)
+        info = viewer.summarize(self.root, True)["targets"][0]["nonlocal_control"]
+        self.assertEqual((info["relevant_calls"], info["incoming_candidates"]), (4, 1))
+        def switch_unit(info):
+            add_caller(info)
+            info["modules"][1]["has_nonlocal_effects"] = True
+            info["calls"][-1].update(unit="original", site={"instruction": 4})
+        self.save_lowering(switch_unit)
+        self.assertRaisesRegex(ValueError, "incomplete", viewer.summarize, self.root, True)
+        self.save_lowering(lambda info: info["calls"][0].update(symbol=None))
+        self.assertRaisesRegex(ValueError, "unexpected", viewer.summarize, self.root, True)
+        self.save_lowering(lambda info: info["modules"][0].update(has_nonlocal_effects=False))
+        self.assertRaisesRegex(ValueError, "empty affected", viewer.summarize, self.root, True)
+        self.save_lowering(lambda info: info["calls"].pop())
+        self.assertRaisesRegex(ValueError, "incomplete", viewer.summarize, self.root, True)
+        self.save_lowering(lambda info: info["calls"][0].update(candidate_unit="absent"))
+        self.assertRaisesRegex(ValueError, "unexpected", viewer.summarize, self.root, True)
+        self.save_lowering(lambda info: info["calls"][0].update(site={"instruction": 1}))
+        self.assertRaisesRegex(ValueError, "repeated", viewer.summarize, self.root, True)
+
+    def test_nonlocal_counts_cannot_grant_admission_or_cross_targets(self):
+        for field, value in (("provider_qualified", True), ("admitted", True), ("control_closure_complete", True),
+                             ("module_count", True), ("call_site_count", 4), ("unresolved_call_site_count", -1)):
+            self.save_lowering(lambda info: info.update({field: value}))
+            self.assertRaises(ValueError, viewer.summarize, self.root, True)
+        self.save_lowering()
+        self.data["targets"][0]["requested_target"] = "different"
+        self.write()
+        self.assertRaisesRegex(ValueError, "does not match", viewer.summarize, self.root, True)
+
     def test_duplicate_keys_targets_and_units_are_rejected(self):
         self.report.write_text('{"status":"RED","status":"GREEN"}')
         self.assertRaisesRegex(ValueError, "duplicate JSON key", viewer.summarize, self.root)

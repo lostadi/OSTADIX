@@ -9,6 +9,9 @@ use o_lang::ocore::{
 };
 use serde::Serialize;
 
+#[path = "control_set.rs"]
+pub(super) mod module_set;
+
 #[derive(Debug, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Requirements {
@@ -250,6 +253,14 @@ pub(super) fn collect(unit_id: &str, exact_native_ir: &[u8]) -> Result<Requireme
     // report nor an independently serialized module can replace this binding.
     let module = NativeModule::from_json(exact_native_ir)
         .map_err(|error| anyhow::anyhow!("control inventory verified MIR: {}", error.message))?;
+    collect_verified(unit_id, exact_native_ir, module)
+}
+
+fn collect_verified(
+    unit_id: &str,
+    exact_native_ir: &[u8],
+    module: NativeModule,
+) -> Result<Requirements> {
     let mut functions = Vec::new();
     let mut provider_sites = BTreeMap::<usize, Vec<SiteIdentity>>::new();
     let mut call_site_count = 0;
@@ -409,7 +420,7 @@ pub(super) fn collect(unit_id: &str, exact_native_ir: &[u8]) -> Result<Requireme
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn fixture(declaration: bool, site: bool, indirect: bool, cold: bool) -> Vec<u8> {
+    pub(super) fn fixture(declaration: bool, site: bool, indirect: bool, cold: bool) -> Vec<u8> {
         let signature = json!({"params":[],"result":0,"abi":"c","variadic":false});
         let mut functions = vec![
             json!({"name":"caller","linkage":"external",

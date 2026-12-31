@@ -928,6 +928,12 @@ fn symbols(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     if module.has_nonlocal_control_effects() {
         bail!("returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted");
     }
+    verified_symbol_contracts(id, module)
+}
+
+// Contract extraction alone is not admission. Only symbols() supplies the
+// ordinary closure and artifact paths. A diagnostic may inspect rejected units.
+fn verified_symbol_contracts(id: &str, module: &NativeModule) -> Result<Vec<Symbol>> {
     o_lang::ocore::native_verify::verify(module)
         .context("symbol contracts require a verified owned NativeModule")?;
     let module_symbols = o_lang::ocore::native_module_symbols::verify(module)
@@ -3623,6 +3629,7 @@ fn lower_held_capture_with_compiler(
     } else {
         Vec::new()
     };
+    let mut observed_nonlocal = false;
     let mut consumed_original_inputs = BTreeMap::new();
     for (index, unit) in units.iter().enumerate() {
         let id = unit
@@ -3791,6 +3798,7 @@ fn lower_held_capture_with_compiler(
                     &verification_bytes,
                 )?;
             record["verified"] = json!(true);
+            observed_nonlocal |= module.has_nonlocal_control_effects();
             // Diagnostic requirements survive later object/symbol admission failures.
             // This exact-file inventory grants no provider or frame admission.
             record["nonlocal_control_requirements"] =
@@ -3985,6 +3993,18 @@ fn lower_held_capture_with_compiler(
         None
     };
     let (mut closure, closure_issues) = resolve_symbols(&collected_symbols);
+    drop(collected_symbols);
+    let diagnostic = observed_nonlocal.then(|| {
+        control_inventory::module_set::record(
+            capture["name"].as_str().unwrap_or_default(),
+            &output,
+            &selected,
+            &records,
+            &dependency_module_records,
+            source_capture_complete && compiler_stable,
+            provider_admission_complete,
+        )
+    });
     let symbol_closure_complete = closure_issues.is_empty();
     let deferred_symbol_issues = if stage_only {
         closure_issues
@@ -4124,6 +4144,9 @@ fn lower_held_capture_with_compiler(
         ("remaining_runtime_requirements".to_owned(), json!(capture["remaining_runtime_requirements"])),
         ("scope".to_owned(), json!("self-contained verified native module-set and own-emitter relocatable objects; no script/runtime orchestration or native qualification")),
     ]);
+    if let Some(inventory) = diagnostic {
+        receipt.insert("nonlocal_control_inventory".into(), inventory);
+    }
     if let Some(route) = routing {
         match route {
             Ok(record) => receipt.insert("object_routing".into(), record),

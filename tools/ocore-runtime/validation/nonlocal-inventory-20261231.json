@@ -1,0 +1,341 @@
+{
+  "schema": "ostadix.nonlocal-inventory-observations/v1",
+  "date": "2026-12-31",
+  "source_base": "491f863d3268f93cd53df19bf3910b0f68800ec5",
+  "source_changes": {
+    "src/bin/olangc/native_runtime.rs": "1e8030d71189253dd2e23f0c873997a51c1422f7df3ce10f5de1cfa3b476724d",
+    "src/bin/olangc/native_runtime/control_inventory.rs": "0b7df05d2f8b6d618963ae92f7f4502e6d453b246a0e08043fea906eab956982",
+    "src/bin/olangc/native_runtime/control_set.rs": "2a6f13d265a82329f440486290c018e85c13ad0ced37c65cf777cd06d5915d90",
+    "tools/ocore-runtime/lua/test_nonlocal_inventory.py": "a36aaa6b620c65e2758378b8d9a04eb22ebcfeeaa01db80969a0e6c05d3c8c4f",
+    "tools/ocore-runtime/acceptance/runtime_report.py": "91158f52b9aee46edaafd81eec0eac0a6506de16d521c1174a5fbf1fc96d474b"
+  },
+  "scope": "Original Lua and chibicc source replays. Diagnostic contracts are collected separately from symbol admission. The hosted comparison uses external system providers. No self-contained runtime, generated-code or all-ISA acceptance follows.",
+  "targets": {
+    "riscv64-lp64d": {
+      "id": "riscv64-lp64d",
+      "module_count": 34,
+      "call_site_count": 4368,
+      "unresolved_call_site_count": 87,
+      "selected_calls": 188,
+      "outgoing": 116,
+      "incoming": 72,
+      "indirect": 8,
+      "candidates": 174,
+      "missing_direct_candidates": 6,
+      "status": "DIAGNOSTIC_MATCH",
+      "execution": "qemu-user",
+      "capture_sha256": "d166dda2bdf7d613980a7b626f6f00ff2c6f0994f9729ab910167f699450f269",
+      "lowering_sha256": "5591502a9ccd5724a0f3189f1449957f4a19b5a95b3ccf242a88fc1e73d93e1a",
+      "affected_source": "ldo.c",
+      "symbols_without_candidate": [
+        "_longjmp",
+        "_setjmp",
+        "abort",
+        "strchr"
+      ],
+      "mutations_rejected": 29
+    },
+    "x86_64-sysv": {
+      "id": "x86_64-sysv",
+      "module_count": 34,
+      "call_site_count": 4367,
+      "unresolved_call_site_count": 87,
+      "selected_calls": 188,
+      "outgoing": 116,
+      "incoming": 72,
+      "indirect": 8,
+      "candidates": 174,
+      "missing_direct_candidates": 6,
+      "status": "DIAGNOSTIC_MATCH",
+      "execution": "native",
+      "capture_sha256": "cca4d4c50cce7ea807b4d67fae334fc483409499da9c7171c123168d0d22bdc1",
+      "lowering_sha256": "a195cd208cd5d7bd3b935227a2227f69be042bd2f84fa44326dd74b5c72d809e",
+      "affected_source": "ldo.c",
+      "symbols_without_candidate": [
+        "_longjmp",
+        "_setjmp",
+        "abort",
+        "strchr"
+      ],
+      "mutations_rejected": 29
+    },
+    "aarch64-aapcs64": {
+      "id": "aarch64-aapcs64",
+      "module_count": 34,
+      "call_site_count": 4370,
+      "unresolved_call_site_count": 87,
+      "selected_calls": 188,
+      "outgoing": 116,
+      "incoming": 72,
+      "indirect": 8,
+      "candidates": 174,
+      "missing_direct_candidates": 6,
+      "status": "DIAGNOSTIC_MATCH",
+      "execution": "qemu-user",
+      "capture_sha256": "99b25a70f732876bd292a23e39b59a560371f33e6ef00d77edee461846c0a790",
+      "lowering_sha256": "58041d710d5a17640a1bcd25be1bc5a12dc0381002fd26cf0525ffb85e2877c3",
+      "affected_source": "ldo.c",
+      "symbols_without_candidate": [
+        "_longjmp",
+        "_setjmp",
+        "abort",
+        "strchr"
+      ],
+      "mutations_rejected": 29
+    }
+  },
+  "runtime_accepted": false,
+  "provider_qualified": false,
+  "control_closure_complete": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false,
+  "lua": {
+    "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+    "report_sha256": "923661face8394bc9aadcfc43263fdd6d80dd57ecd47ab76dcf6d1d2127fb8aa",
+    "reported_status": "RED",
+    "targets": 3,
+    "verified_units_per_target": 34,
+    "green_units_per_target": 33,
+    "independent_check": {
+      "status": "DIAGNOSTIC_MATCH",
+      "validation_sha256": "b3fb554e814a52dc8c9b10faf3cc074e21726d6f86d69acccb3a180fb56b3aa0",
+      "mutations_rejected": 95
+    },
+    "cli_and_mcp_details_sha256": "4831eb996ddd0d3f17683db1523093bf9f699de2f4ae06705e4ede35530c9516",
+    "hosted_comparison": {
+      "status": "HOSTED_MATCH",
+      "sha256": "d464ddcfea13ae1dcdce42fba0836d6748920e30ae178ab1be0d67042729d90a",
+      "reference_cases_per_target": 8,
+      "object_rechecks_per_target": 34,
+      "provider": "external glibc",
+      "altered_provider_controls": "separate expectations in each lane",
+      "matched_pairs": 3
+    },
+    "vectors": {
+      "status": "FIXTURE_MATCH",
+      "sha256": "5a070f9dce51da4643736ceda38a547ae0a447071add10b6be1a6f66f71969b6"
+    },
+    "frames": {
+      "status": "FRAMES_MATCH",
+      "sha256": "7283f7e46dfb728b4a080e3fc33967011e4f24d31293a23bcf62821e0965d321",
+      "mutations_rejected_per_target": 35
+    },
+    "providers": {
+      "status": "HOSTED_OBSERVED",
+      "sha256": "28aa2a0f1f70373ecedd460ffb9c299530e27821361023a75d4f5a2f9cd2ec5c",
+      "limits": "Observed glibc entry point source candidates only. Missing original configure/build closure. No source-built provider or independent uploader signature qualification."
+    },
+    "host_source_candidates": {
+      "status": "HOST_SOURCE_CANDIDATES",
+      "sha256": "cd81b7bcc92283b4bc14f4d6aeefc3c3bb66f3262adf0bc59ccfc253a81cb9a5"
+    },
+    "cross_source_candidates": {
+      "status": "SOURCES_MAPPED",
+      "sha256": "07670968a675f080be0ea8dc80cffb99d1f0045997e264f79a2e5699fdc7c7d5"
+    }
+  },
+  "tools": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "python": "3.14.4",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1, AArch64 and RV64GC (-cpu rv64), Noble sysroot",
+    "toolchain_manifest": "b92b5e6c8dab9e9027619d186ec625631d5e2713e9a1db38d5e9396b38658b97",
+    "sha256": {
+      "olangc": "d957437bcfd571e8862feb7c0b30f2ad6a077473d4a8b74f47a987ec11015bd7",
+      "ocorec": "e70568ab8088da5b67f91f9d24f4f941ae0ab05ad51416e3d63c5c065e8126de",
+      "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "inventory_helper": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+      "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+    }
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "chibicc": {
+    "target_default_char": {
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "report_sha256": "4880b8305704588e6ffe8a05362bd8995d5f5b5fdde4d8d7896c389517817734",
+      "reported_status": "RED",
+      "targets": 3,
+      "verified_units_per_target": 9,
+      "green_units_per_target": 9,
+      "comparison_sha256": "4806ccefd4489364cf6f0c08cdd9cd243f4ed151ae2feebf47645ec01499cedd",
+      "toolchain_manifest_sha256": "3b2c7b0411227dd7e33f2cb2a1095481a242895e01e94d2d1d7b09a12ed8e391",
+      "status": "FAILED",
+      "same_target_matches": 150,
+      "total_comparisons": 450,
+      "differences": 24,
+      "differing_pairs": [
+        {
+          "left": [
+            "x86_64-sysv",
+            "diagnostic"
+          ],
+          "right": [
+            "aarch64-aapcs64",
+            "diagnostic"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "diagnostic"
+          ],
+          "right": [
+            "riscv64-lp64d",
+            "diagnostic"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "reference"
+          ],
+          "right": [
+            "aarch64-aapcs64",
+            "reference"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "reference"
+          ],
+          "right": [
+            "riscv64-lp64d",
+            "reference"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        }
+      ],
+      "failures": [
+        "raw output differences retained in comparisons"
+      ]
+    },
+    "signed_char": {
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "report_sha256": "90113fe53c37af31de3272df203a1d8f3c84c03528910571834bf4e0d5d95e59",
+      "reported_status": "RED",
+      "targets": 3,
+      "verified_units_per_target": 9,
+      "green_units_per_target": 9,
+      "comparison_sha256": "afc41131f52eb175472e0372404dce0780fb472a4e2e269f1c88cd7cd313f819",
+      "toolchain_manifest_sha256": "b7c898e6008e3871a9a9e5ffa18e53325a17c7f7654e235449a018a3c8f522d9",
+      "status": "HOSTED_MATCH",
+      "same_target_matches": 150,
+      "total_comparisons": 450,
+      "differences": 0,
+      "differing_pairs": [],
+      "failures": []
+    },
+    "x86_64_native": {
+      "status": "HOSTED_MATCH",
+      "comparison": "zero exits, exact stdout/stderr and all 83 ELF files",
+      "sha256": "08625cb606fa133866dc62d82bd7cebbff7f3b7c47bc4dd02b823a439960cab1"
+    }
+  },
+  "review": {
+    "scope": "Reviewed compiler re-read paths, separation of admission, supplied dependency identities, direct and unresolved calls, viewer output and independent oracle.",
+    "resolution": "The viewer checks call counts per affected module, rejects missing candidates with false unit claims and keeps source names scoped to the original component. The independent checker records failures per lane and rejects changed verification evidence and absent backends.",
+    "limits": "Direct candidates use ordinary ABI selection only. Save/restore provider compatibility, transitive control effects, managed frames and complete closure remain unproved. The default plain-char differences are retained separately from the predeclared signed-char profile."
+  }
+}

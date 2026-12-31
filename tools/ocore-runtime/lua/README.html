@@ -53,6 +53,34 @@ different subset. <code>independently_verified_original_bodies</code> checks all
 translation units again from the original inputs. It retains late failures,
 including the cross-module control effects and jump-provider obligations
 of <code>ldo.c</code>. That unit remains RED even when object emission succeeds.</p>
+<h3>Inspect calls that cross the affected module</h3>
+<p><code>olangc</code> records a <code>nonlocal_control_inventory</code> in <code>lowered/coverage.json</code>
+when a verified original module has nonlocal effects. The diagnostic reads
+the saved MIR again, checks the module and verification digests, and uses
+the ordinary symbol resolver on a separate collection of contracts. This
+retains candidates from modules rejected later by the admission checks.
+A function that calls a save routine need not itself return twice.</p>
+<p>Use a trusted, finished acceptance run. The independent checker reads the
+pinned files without running their commands. It expects the pinned Lua
+source profile, its 34 required translation units and the current three
+implemented targets. Unsupported profiles and missing targets fail.</p>
+<pre><code class="language-sh">REPORT=&quot;$RUN/acceptance/report.json&quot;
+o runtime-report &quot;$REPORT&quot; --details
+python3 -IB -O &quot;$D/lua/test_nonlocal_inventory.py&quot; \
+  --report &quot;$REPORT&quot; --output &quot;$RUN/nonlocal-check&quot;
+</code></pre>
+<p>The <a href="../validation/nonlocal-inventory-20261231.json">measured inventory</a>
+contains 116 calls from <code>ldo.c</code> and 72 calls from other modules to candidate
+definitions in <code>ldo.c</code> on each ISA. Among these 188 calls, 8 are indirect
+and 6 lack a direct candidate. The missing names are <code>_setjmp</code>, <code>_longjmp</code>,
+<code>abort</code> and <code>strchr</code>. The 87 unresolved sites counted before linking cover
+all 34 modules. They use a different denominator.</p>
+<p>The checker independently reconstructs candidates from LLVM source
+inventories, verified MIR and ordinary ABI contracts. A candidate cannot
+establish control compatibility. In particular, an external <code>_longjmp</code>
+name alone says nothing about restore semantics. The hosted Lua comparison
+uses external glibc. The separate <a href="../libc/README.md#assemble-and-run-the-selected-jump-instructions">musl test</a>
+does not supply these providers. Runtime acceptance remains RED.</p>
 <h3>Hosted diagnostics</h3>
 <p>Run these only with trusted reports and binaries. They execute local code
 with the privileges of the caller. The Lua comparison links all 34 original

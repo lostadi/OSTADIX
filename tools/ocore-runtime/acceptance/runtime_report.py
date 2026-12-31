@@ -39,27 +39,110 @@ def rows(items, key):
     return items
 
 
-def source_names(directory, target):
-    """Only read the known local capture if it still matches the saved digest.
-
-    Never open a path from report JSON. A copied standalone report can always
-    be displayed by unit ID without its source tree, tools or capture.
-    """
-    pin = target.get("capture")
+def local_product(directory, target, key, relative):
+    """Read a colocated product only. Never follow a path supplied by report JSON."""
+    pin = target.get(key)
     if not pin:
-        return {}
+        return None
     folder = hashlib.sha256(target["id"].encode()).hexdigest()
-    path = directory / folder / "source-product/capture/report.json"
+    path = directory / folder / "source-product" / relative
     try:
         if path.resolve(strict=True) != path or not path.is_file():
-            return {}
+            return None
+        if type(pin["bytes"]) is not int or path.stat().st_size != pin["bytes"]:
+            return None
         data = path.read_bytes()
-        if len(data) != pin["bytes"] or hashlib.sha256(data).hexdigest() != pin["sha256"]:
-            return {}
-        return {unit["id"]: Path(unit["source"]["path"]).name
-                for unit in rows(load(data)["units"], "id")}
+        if len(data) == pin["bytes"] and hashlib.sha256(data).hexdigest() == pin["sha256"]:
+            return load(data)
     except (OSError, KeyError, AttributeError, TypeError, RuntimeError, ValueError):
+        pass
+    return None
+
+
+def source_names(directory, target):
+    # A standalone report can always show unit IDs without a capture.
+    try:
+        capture = local_product(directory, target, "capture", "capture/report.json")
+        return {unit["id"]: Path(unit["source"]["path"]).name
+                for unit in rows(capture["units"], "id")}
+    except (KeyError, AttributeError, TypeError, ValueError):
         return {}
+
+
+def control_details(directory, target, names):
+    """Extract reported counts, never approval, from a matching lowering receipt."""
+    coverage = local_product(directory, target, "lowering", "lowered/coverage.json")
+    if coverage is None:
+        return {"available": False, "reason": "Missing, unreadable or changed local lowering report"}
+    if not isinstance(coverage, dict) or "nonlocal_control_inventory" not in coverage:
+        return None
+    if (coverage.get("schema") != "ocore-runtime-lowering-v1" or not target.get("requested_target")
+            or coverage.get("requested_target") != target["requested_target"]
+            or not target.get("capture", {}).get("sha256")
+            or coverage.get("capture_sha256") != target["capture"]["sha256"]):
+        raise ValueError("nonlocal control inventory does not match the target and capture")
+    info = coverage["nonlocal_control_inventory"]
+    if (info["schema"] != "ocore-native-nonlocal-control-inventory-v1"
+            or not all(info[key] is False for key in ("admitted", "control_closure_complete", "provider_qualified"))
+            or target["status"] == "GREEN"):
+        raise ValueError("unexpected nonlocal control inventory or admission claim")
+    modules = rows(info["modules"], "unit")
+
+    def counts(row):
+        calls, unresolved = row["call_site_count"], row["unresolved_call_site_count"]
+        if type(calls) is not int or type(unresolved) is not int or not 0 <= unresolved <= calls:
+            raise ValueError("invalid nonlocal call counts")
+        return calls, unresolved
+
+    calls, unresolved = counts(info)
+    per_module = [counts(module) for module in modules]
+    if (type(info["module_count"]) is not int or len(modules) != info["module_count"]
+            or calls != sum(pair[0] for pair in per_module) or unresolved != sum(pair[1] for pair in per_module)
+            or any(type(m["has_nonlocal_effects"]) is not bool for m in modules)
+            or not isinstance(info["failures"], list)):
+        raise ValueError("inconsistent nonlocal control inventory")
+    # The raw census counts non-direct sites in every module. Symbol
+    # candidates are recorded only for calls into or out of affected ones.
+    counts_by_unit = {m["unit"]: m["call_site_count"] for m in modules}
+    affected = {m["unit"] for m in modules if m["has_nonlocal_effects"]}
+    if not affected and not info["failures"]:
+        raise ValueError("empty affected-module inventory")
+    relevant = info["calls"]
+    if not isinstance(relevant, list) or len(relevant) > calls:
+        raise ValueError("invalid nonlocal call inventory")
+    missing, inbound, symbols, seen = 0, 0, set(), set()
+    for row in relevant:
+        unit, candidate, name = row["unit"], row["candidate_unit"], row["symbol"]
+        site = (unit, json.dumps(row["site"], sort_keys=True, allow_nan=False))
+        if (unit not in counts_by_unit or not isinstance(row["site"], dict)
+                or (candidate is not None and (candidate not in counts_by_unit or not name))
+                or (name is not None and not isinstance(name, str)) or site in seen
+                or (unit not in affected and candidate not in affected)):
+            raise ValueError("unexpected or repeated nonlocal call")
+        seen.add(site)
+        counts_by_unit[unit] -= 1
+        if candidate is None:
+            missing += 1
+            if name:
+                symbols.add(name)
+        elif unit not in affected:
+            inbound += 1
+    if any(n < 0 or (unit in affected and n) for unit, n in counts_by_unit.items()):
+        raise ValueError("incomplete affected-module call inventory")
+    # Match olangc's pair encoding. A provider in a different component
+    # can have the same unit ID and must never inherit a local source name.
+    sources = {}
+    if isinstance(coverage.get("name"), str):
+        for unit, name in names.items():
+            identity = json.dumps([coverage["name"], unit], separators=(",", ":"), ensure_ascii=False)
+            if identity in affected:
+                sources[identity] = name
+    return {"available": True, "admitted": False, "modules": len(modules), "calls": calls,
+            "affected_sources": sources,
+            "unresolved_before_linking": unresolved, "inventory_failures": len(info["failures"]),
+            "affected_units": [u for u in counts_by_unit if u in affected],
+            "relevant_calls": len(relevant), "incoming_candidates": inbound,
+            "calls_without_candidate": missing, "symbols_without_candidate": sorted(symbols)}
 
 
 def stages(items, details):
@@ -142,7 +225,7 @@ def summarize(path, details=False):
                 and all(s["status"] == "GREEN" for s in target["stages"])):
             raise ValueError("reported acceptance conflicts with target inventory")
         failures = []
-        names = source_names(path.parent, target) if passed != len(units) else {}
+        names = source_names(path.parent, target) if details or passed != len(units) else {}
         for unit in units:
             if unit["status"] != "GREEN":
                 failures.append({"id": unit["id"], "source": names.get(unit["id"]),
@@ -153,6 +236,10 @@ def summarize(path, details=False):
             "independently_checked_bodies": checked,
             "open_units": failures, "stages": stages(target["stages"], details),
         })
+        if details and target.get("lowering"):
+            controls = control_details(path.parent, target, names)
+            if controls is not None:
+                result["targets"][-1]["nonlocal_control"] = controls
     return result
 
 
@@ -193,6 +280,22 @@ def render(report, details=False):
             name = unit["source"] or unit["id"]
             print(f"  {display(name)}  {display(unit['diagnostic'] or 'No diagnostic recorded yet')}")
         if details:
+            controls = target.get("nonlocal_control")
+            if controls and controls["available"]:
+                print(f"  Nonlocal control not admitted. {controls['modules']} modules, "
+                      f"{controls['calls']} calls, {controls['unresolved_before_linking']} unresolved before linking, "
+                      f"{controls['inventory_failures']} inventory failures")
+                print(f"    {controls['relevant_calls']} calls into or from affected modules, "
+                      f"{controls['incoming_candidates']} incoming candidates, "
+                      f"{controls['calls_without_candidate']} calls without candidates")
+                if controls["symbols_without_candidate"]:
+                    print("    Missing candidates for " + ", ".join(map(display, controls["symbols_without_candidate"])))
+                for unit in controls["affected_units"]:
+                    source = controls["affected_sources"].get(unit)
+                    label = f"{display(source)}  " if source else ""
+                    print(f"    Affected unit {label}{display(unit)}")
+            elif controls:
+                print("  " + display(controls["reason"]))
             opened(target["stages"])
         else:
             for stage in target["stages"]:
@@ -209,7 +312,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path, help="runtime-check directory or report.json")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
-    parser.add_argument("--details", action="store_true", help="include individual stage diagnostics")
+    parser.add_argument("--details", action="store_true", help="include individual stage diagnostics and available nonlocal control counts")
     args = parser.parse_args()
     try:
         result = summarize(args.run, args.details)

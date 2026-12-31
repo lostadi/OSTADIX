@@ -63,6 +63,41 @@ translation units again from the original inputs. It retains late failures,
 including the cross-module control effects and jump-provider obligations
 of `ldo.c`. That unit remains RED even when object emission succeeds.
 
+### Inspect calls that cross the affected module
+
+`olangc` records a `nonlocal_control_inventory` in `lowered/coverage.json`
+when a verified original module has nonlocal effects. The diagnostic reads
+the saved MIR again, checks the module and verification digests, and uses
+the ordinary symbol resolver on a separate collection of contracts. This
+retains candidates from modules rejected later by the admission checks.
+A function that calls a save routine need not itself return twice.
+
+Use a trusted, finished acceptance run. The independent checker reads the
+pinned files without running their commands. It expects the pinned Lua
+source profile, its 34 required translation units and the current three
+implemented targets. Unsupported profiles and missing targets fail.
+
+```sh
+REPORT="$RUN/acceptance/report.json"
+o runtime-report "$REPORT" --details
+python3 -IB -O "$D/lua/test_nonlocal_inventory.py" \
+  --report "$REPORT" --output "$RUN/nonlocal-check"
+```
+
+The [measured inventory](../validation/nonlocal-inventory-20261231.json)
+contains 116 calls from `ldo.c` and 72 calls from other modules to candidate
+definitions in `ldo.c` on each ISA. Among these 188 calls, 8 are indirect
+and 6 lack a direct candidate. The missing names are `_setjmp`, `_longjmp`,
+`abort` and `strchr`. The 87 unresolved sites counted before linking cover
+all 34 modules. They use a different denominator.
+
+The checker independently reconstructs candidates from LLVM source
+inventories, verified MIR and ordinary ABI contracts. A candidate cannot
+establish control compatibility. In particular, an external `_longjmp`
+name alone says nothing about restore semantics. The hosted Lua comparison
+uses external glibc. The separate [musl test](../libc/README.md#assemble-and-run-the-selected-jump-instructions)
+does not supply these providers. Runtime acceptance remains RED.
+
 ### Hosted diagnostics
 
 Run these only with trusted reports and binaries. They execute local code

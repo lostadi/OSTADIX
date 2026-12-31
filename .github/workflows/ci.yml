@@ -102,10 +102,10 @@ jobs:
                    "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs",
                    "tests.test_ocore_runtime_report"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-          if suite.countTestCases() != 123:
-              raise SystemExit("all 123 acceptance, ISA catalog and provider-group controls are required")
+          if suite.countTestCases() != 126:
+              raise SystemExit("all 126 acceptance, ISA catalog and provider-group controls are required")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun != 123 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun != 126 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
       - name: Verify cross-build inventory, linker, sysroot and comparison controls

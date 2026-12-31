@@ -43,6 +43,22 @@ when the colocated capture still matches its recorded digest. The viewer
 does not revalidate the build or grant acceptance. Use the acceptance
 command's exit status for automated gates.
 
+Add `--details` to either human or JSON output to inspect nonlocal control
+when the compiler recorded it. The viewer reads the adjacent lowering report
+only when its saved size and digest match. It checks the requested target,
+capture digest, module totals and call counts. A changed or absent report
+leaves these details unavailable. No paths from the report are executed.
+
+`unresolved_before_linking` counts calls without a direct function identity
+in the original modules. `relevant_calls` covers calls from affected modules
+and calls from other modules to a candidate inside one. A candidate matches
+the ordinary symbol and ABI rules. It does not establish compatibility with
+a saved continuation. `calls_without_candidate` and
+`symbols_without_candidate` identify remaining gaps in that smaller set.
+The inventory includes verified bodies that failed later admission. Every
+affected result retains `admitted: false` and remains outside the module set
+used for linking.
+
 For an original language runtime follow the [Lua recipe](../lua/README.md#check-the-original-source-on-three-targets).
 Its [profile](lua.profile.json) records both the library and interpreter.
 The archive checker currently handles fresh GNU short-name archives and
