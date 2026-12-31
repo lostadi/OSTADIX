@@ -2,6 +2,7 @@
 
 import copy
 import hashlib
+import importlib.util
 import unittest
 
 from tests import test_ocore_llvm_import as baseline
@@ -34,6 +35,27 @@ class ProtectionInventoryTests(unittest.TestCase):
     def setUpClass(cls):
         baseline.LlvmImportTests.setUpClass.__func__(cls)
         cls.reader = Reader(cls.library, cls.library_sha256)
+
+    def test_embedded_provider_checker_requires_both_original_policies(self):
+        # Execute the asset shipped by olangc even when this test runs alone.
+        path = baseline.ROOT / "src/bin/olangc/native_runtime/source_inventory.py"
+        spec = importlib.util.spec_from_file_location("embedded_inventory", path)
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        reader = helper.Reader(self.library, self.library_sha256)
+        source = self.write(BODY + CET)
+        for path in (source, self.bitcode(source)):
+            original = reader.read(path)
+            candidate = baseline.importer.import_module(
+                path, library_path=self.library, expected_sha256=self.library_sha256)
+            helper.check_inventory(original, candidate)
+            for key in ("stack_protection", "x86_branch_protection"):
+                with self.subTest(format=path.suffix, removed=key):
+                    self.assertEqual(original[key], candidate[key])
+                    stripped = dict(candidate)
+                    del stripped[key]
+                    with self.assertRaisesRegex(helper.InventoryMismatch, "original " + key + " changed"):
+                        helper.check_inventory(original, stripped)
 
     def test_unsupported_protection_cannot_hide_behind_rebound_digest(self):
         module = self.import_ir(BODY + CET)
