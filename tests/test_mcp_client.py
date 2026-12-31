@@ -321,6 +321,7 @@ class PersistentBridgeTests(unittest.TestCase):
         calls = [
             (["--background", "--cli", "o", *native], "o_cli",
              dict(command="o", args=native, cwd=str(origin), background=True)),
+            (["--jobs"], "o_job_list", {}),
             (["--job-status", "job-a"], "o_job_status", dict(job_id="job-a")),
             (["--job-read", "job-a"], "o_job_read", dict(job_id="job-a")),
             (["--job-read", "job-a", "--stream", "stderr", "--offset", "132", "--base64"],
@@ -351,6 +352,10 @@ class PersistentBridgeTests(unittest.TestCase):
             (["--execute", "a.O", "--cli", "o"], b""),
             (["o_cli", "--cli", "o"], b""),
             (["--background", "--execute", "-"], b"trusted"),
+            (["--jobs", "--jobs"], b""),
+            (["--jobs", "unexpected"], b""),
+            (["--jobs", "--job-status", "job-a"], b""),
+            (["--jobs", "--offset", "1"], b""),
             (["--job-status", " ", "--offset", "0"], b""),
             (["--job-status", "job-a", "unexpected"], b""),
             (["--job-read", ""], b""),

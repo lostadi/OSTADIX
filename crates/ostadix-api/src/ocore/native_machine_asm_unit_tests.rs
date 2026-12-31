@@ -500,3 +500,290 @@ fn x86_stack_depth_agrees_on_every_edge_and_return() {
         assert!(error.issues.iter().any(|issue| issue.reason.contains(reason)), "{lines:?} {:?}", error.issues);
     }
 }
+
+/// Independently authored source, symbols and occurrences. The same object is
+/// addressed directly and through a GOT slot at distinct original sites.
+pub(crate) fn rip_fixture() -> Fixture {
+    let mut f = fixture_for(
+        &[
+            "leaq f(%rip), %rdi",
+            "lea obj(%rip), %r8",
+            "movq obj@GOTPCREL(%rip), %r9",
+            "mov api@GOTPCREL(%rip), %rax",
+            "retq",
+        ],
+        Target::X86_64UnknownNone,
+    );
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    floor.format = unit::UNIT_INVENTORY_FORMAT_V2.into();
+    for (id, name, sites) in [(3, "api", vec![7]), (17, "obj", vec![5, 6])] {
+        floor.required.symbols.push(unit::UnitSymbol {
+            id,
+            name: unit::SymbolName::Named { value: name.into() },
+            binding: unit::SymbolBinding::Global,
+            visibility: unit::SymbolVisibility::Default,
+            kind: unit::SymbolKind::NoType,
+            size: unit::SymbolSize::Unspecified,
+            definition: unit::SymbolDefinition::Undefined,
+        });
+        let mut uses = vec![unit::ExternalUse::Declaration];
+        uses.extend(
+            sites
+                .into_iter()
+                .map(|record| unit::ExternalUse::Instruction {
+                    record,
+                    operand: 0,
+                    atom: 0,
+                }),
+        );
+        floor
+            .required
+            .external_obligations
+            .push(unit::ExternalObligation { symbol: id, uses });
+    }
+    for (id, symbol) in [(4, 0), (5, 17), (6, 17), (7, 3)] {
+        floor.required.records[id].effects.insert(
+            0,
+            unit::RecordEffect::InstructionReference {
+                symbol,
+                operand: 0,
+                atom: 0,
+            },
+        );
+    }
+    f.unit_raw = serde_json::to_vec(&floor).unwrap();
+    f.whole.inventory = artifact(&f.unit_raw);
+    f
+}
+
+#[test]
+fn x86_rip_bindings_are_whole_unit_obligations_only() {
+    use super::super::native_machine_verify::{verify, verify_with_tail_targets};
+    use X86RipAddressKind::{DirectPcRel32, GotSlotPcRel32};
+    let f = rip_fixture();
+    let target = Target::X86_64UnknownNone;
+    let built = f.construct().unwrap();
+    let report = &built.report;
+    assert_eq!(report.unresolved_external_symbols, 2);
+    assert_eq!(report.checked_relocations, 0);
+    assert!(!report.provider_qualified && !report.target_relocation_realization_verified);
+    assert!(!report.native_realization_verified && !report.ordinary_native_admission);
+    assert!(!report.source_custody_verified && !report.inventory_authority_verified);
+    assert!(!report.instruction_semantics_verified && !report.runtime_qualified);
+    assert_eq!(report.unresolved_x86_rip_references.len(), 4);
+    for (row, (record, symbol, name, kind, dest)) in
+        report.unresolved_x86_rip_references.iter().zip([
+            (4, 0, "f", DirectPcRel32, X86Gpr::Rdi),
+            (5, 17, "obj", DirectPcRel32, X86Gpr::R8),
+            (6, 17, "obj", GotSlotPcRel32, X86Gpr::R9),
+            (7, 3, "api", GotSlotPcRel32, X86Gpr::Rax),
+        ])
+    {
+        assert_eq!(
+            (row.body, row.operand, row.atom, row.record),
+            (0, 0, 0, record)
+        );
+        assert_eq!(
+            (row.symbol, row.name.as_str(), row.kind),
+            (symbol, name, kind)
+        );
+        assert_eq!(
+            row.span,
+            built.parsed.records[record as usize].required.span
+        );
+        assert_eq!(
+            row.destination,
+            RegisterView {
+                register: PhysicalRegister::X86Gpr { name: dest },
+                low_bit: 0,
+                bits: 64,
+            }
+        );
+    }
+    let body = &built.unit.bodies[0].contract;
+    let inventory: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    assert_eq!(body.format, RIP_CONTROL_FORMAT);
+    assert!(verify(body, &inventory, target).is_err());
+    assert!(verify_with_tail_targets(body, &inventory, target, &[]).is_err());
+    let legacy = fixture_for(&["mov %rdi,%rax", "ret"], target)
+        .construct()
+        .unwrap();
+    assert!(serde_json::to_value(legacy.report)
+        .unwrap()
+        .get("unresolved_x86_rip_references")
+        .is_none());
+}
+
+#[test]
+fn x86_rip_reconstruction_rejects_forged_lifts_and_downgrades() {
+    let f = rip_fixture();
+    let good = f.construct().unwrap().unit;
+    let check = |candidate: &unit::MachineUnit| {
+        unit::verify_unit(
+            candidate,
+            &f.whole,
+            &f.unit_raw,
+            &f.raw,
+            Target::X86_64UnknownNone,
+        )
+    };
+    let reject = |edit: fn(&mut Vec<MachineInstruction>)| {
+        let mut bad = good.clone();
+        edit(&mut bad.bodies[0].contract.blocks[0].instructions);
+        assert!(check(&bad).is_err());
+    };
+    reject(|code| code[0].operation = code[2].operation.clone());
+    reject(|code| code[2].operation = code[4].operation.clone());
+    reject(|code| code[2].source_item = 6);
+    reject(|code| code[2].result.as_mut().unwrap().bits = 32);
+    reject(|code| {
+        code[5].operation = MachineOperation::Constant {
+            little_endian: vec![0; 8],
+        }
+    });
+    reject(|code| {
+        code[5].operation = MachineOperation::Load {
+            address: code[2].result.unwrap().id,
+            alignment: 1,
+        }
+    });
+    reject(|code| code[6].operation = code[3].operation.clone());
+    reject(|code| code[6].state_in = code[4].state_in);
+    reject(|code| code.swap(0, 2));
+    reject(|code| {
+        code.remove(4);
+    });
+    let mut old = good.clone();
+    old.bodies[0].contract.format = STACK_CONTROL_FORMAT.into();
+    for i in &mut old.bodies[0].contract.blocks[0].instructions {
+        if matches!(i.operation, MachineOperation::X86RipAddress { .. }) {
+            i.operation = MachineOperation::Constant {
+                little_endian: vec![0; 8],
+            };
+        }
+    }
+    // The legacy verifier has no source bytes. Whole-unit checking also
+    // verifies that no selected source reference was hidden by the downgrade.
+    let inv = serde_json::from_slice(&f.body_raw).unwrap();
+    super::super::native_machine_verify::verify(
+        &old.bodies[0].contract,
+        &inv,
+        Target::X86_64UnknownNone,
+    )
+    .unwrap();
+    assert!(check(&old)
+        .unwrap_err()
+        .0
+        .contains("differs from configured lift"));
+}
+
+#[test]
+fn x86_rip_rejects_rebased_instruction_or_symbol_selectors() {
+    let f = rip_fixture();
+    let good = f.construct().unwrap().unit;
+    let reject = |edit: fn(&mut unit::UnitDeclarations)| {
+        let mut bad = good.clone();
+        edit(&mut bad.declarations);
+        let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+        floor.required = bad.declarations.clone();
+        let raw = serde_json::to_vec(&floor).unwrap();
+        let mut selection = f.whole.clone();
+        selection.inventory = artifact(&raw);
+        bad.selected_inventory = selection.inventory.clone();
+        assert!(
+            unit::verify_unit(&bad, &selection, &raw, &f.raw, Target::X86_64UnknownNone).is_err()
+        );
+    };
+    reject(|d| {
+        d.symbols[1].name = unit::SymbolName::Named {
+            value: "other".into(),
+        }
+    });
+    reject(|d| {
+        d.records[4].effects.remove(0);
+    });
+    reject(|d| {
+        d.records[4].effects[0] = unit::RecordEffect::InstructionReference {
+            symbol: 0,
+            operand: 1,
+            atom: 0,
+        }
+    });
+    reject(|d| {
+        d.records[4].effects[0] = unit::RecordEffect::InstructionReference {
+            symbol: 0,
+            operand: 0,
+            atom: 1,
+        }
+    });
+    reject(|d| d.records[4].effects[1] = unit::RecordEffect::BodyItem { body: 1 });
+    reject(|d| {
+        d.external_obligations[1].uses.pop();
+    });
+    reject(|d| d.records[4].span.end -= 1);
+}
+
+#[test]
+fn x86_rip_local_storage_stays_unresolved_and_tls_or_aliases_are_refused() {
+    // Observe all declarations for each *new* source before selecting the
+    // same caller body. The checks above use a separate hand-authored floor.
+    let with_storage = |suffix: &str| {
+        let mut f = rip_fixture();
+        f.raw.extend_from_slice(suffix.as_bytes());
+        let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+        let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+        let source = &mut floor.source;
+        source.files[0].identity = artifact(&f.raw);
+        source.decoded_assembly = artifact(&f.raw);
+        let target = Target::X86_64UnknownNone;
+        let held = asm::inventory::select_identity_mapped_source(
+            &f.raw,
+            &f.raw,
+            0,
+            source,
+            &floor.profile,
+            target,
+        )
+        .unwrap();
+        let parsed = held.read(target).unwrap();
+        let observed = observe_source_declarations(
+            &parsed,
+            &[SourceBodySelection {
+                id: 0,
+                symbol: "f".into(),
+                record_ids: floor.bodies[0].record_ids.clone(),
+            }],
+        );
+        assert!(observed.issues.is_empty(), "{:?}", observed.issues);
+        floor.required = observed.declarations.unwrap();
+        inv.source = source.clone();
+        f.syntax = held.selection().clone();
+        f.syntax_raw = held.inventory_json().to_vec();
+        f.whole.source = source.clone();
+        f.body_raw = serde_json::to_vec(&inv).unwrap();
+        floor.bodies[0].inventory = artifact(&f.body_raw);
+        f.unit_raw = serde_json::to_vec(&floor).unwrap();
+        f.whole.inventory = artifact(&f.unit_raw);
+        f.construct()
+    };
+    let local = with_storage(".data\nobj:\n.quad 0\n").unwrap();
+    assert_eq!(local.report.checked_initializers, 1);
+    assert_eq!(local.report.unresolved_external_symbols, 1);
+    assert_eq!(local.report.unresolved_x86_rip_references.len(), 4);
+    assert!(!local.report.target_relocation_realization_verified);
+    for suffix in [
+        ".type obj,@tls_object\n",
+        ".section .tdata,\"awT\",@progbits\nobj:\n.quad 0\n",
+        ".globl obj\n.set obj,f\n",
+    ] {
+        let errors = with_storage(suffix).unwrap_err();
+        assert!(
+            errors
+                .issues
+                .iter()
+                .any(|e| e.reason.contains("alias or TLS")),
+            "{:?}",
+            errors.issues
+        );
+    }
+}

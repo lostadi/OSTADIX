@@ -2006,7 +2006,7 @@ struct CapabilityArgs {
 
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 struct GuideArgs {
-    /// Workflow topic: all, start, operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, agents.
+    /// Workflow topic: all, start, operations, runtime, returns, compiler, jobs, projects, mesh, core, live, capacity, device, agents.
     topic: Option<String>,
 }
 
@@ -2589,7 +2589,7 @@ impl OstadixMcp {
     }
 
     #[tool(
-        description = "Read shared human and LLM workflows. Use topic start for the first program and exact o_execute examples. Other topics include operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
+        description = "Read shared human and LLM workflows. Use topic start for the first program and exact o_execute examples. Other topics include operations, runtime, returns, compiler, jobs, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn o_guide(

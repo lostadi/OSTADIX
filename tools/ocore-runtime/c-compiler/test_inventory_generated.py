@@ -5,6 +5,7 @@ from hashlib import sha256
 import importlib.util
 import json
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -203,6 +204,116 @@ class LedgerTests(unittest.TestCase):
         row = self.batch([self.event], [], 0)
         self.assertEqual(row["recorded"], 0)
         self.assertTrue(any("omitted all cases" in f["detail"] for f in row["failures"]))
+
+
+class ReferenceObjects(unittest.TestCase):
+    """Small independent ELF64 fixture. The tests never run an assembler."""
+
+    def setUp(self):
+        self.source = b"lea here(%rip), %rax\nmov api@GOTPCREL(%rip), %r8\nlea item(%rip), %rax\n"
+        self.listing = (b"1 0000 488D05F9 FFFFFF\t lea here(%rip),%rax\n"
+                        b"2 0007 4C8B0500 000000\t mov api@GOTPCREL(%rip),%r8\n"
+                        b"3 000e 488D0500 000000\t lea item(%rip),%rax\n")
+        self.references = list(inventory.source_references(self.source, inventory.generated_records(self.source)))
+        self.text = bytes.fromhex("488d05f9ffffff 4c8b0500000000 488d0500000000")
+        self.symbols = [(0, 0, 0, 0, 0, 0), (0, 3, 0, 2, 0, 0), (1, 2, 0, 1, 0, 0),
+                        (6, 1, 0, 2, 4, 4), (11, 16, 0, 0, 0, 0)]
+        self.relocs = [(10, (4 << 32) | 9, -4), (17, (1 << 32) | 2, 0)]
+
+    def make_elf(self):
+        pack = struct.pack
+        names = b"\0.text\0.data\0.rela.text\0.symtab\0.strtab\0.shstrtab\0"
+        data = bytearray(64)
+        sections = [bytes(64)]
+
+        def add(name, kind, flags, raw, link=0, info=0, entry_size=0):
+            sections.append(pack("<IIQQQQIIQQ", names.index(name + b"\0"), kind, flags, 0,
+                                 len(data), len(raw), link, info, 1, entry_size))
+            data.extend(raw)
+
+        add(b".text", 1, 6, self.text)
+        add(b".data", 1, 3, bytes(8))
+        add(b".rela.text", 4, 0, b"".join(pack("<QQq", *r) for r in self.relocs), 4, 1, 24)
+        add(b".symtab", 2, 0, b"".join(pack("<IBBHQQ", *s) for s in self.symbols), 5, 4, 24)
+        add(b".strtab", 3, 0, b"\0here\0item\0api\0\xcf\x80\0")
+        add(b".shstrtab", 3, 0, names)
+        data[:64] = pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01", 1, 62, 1, 0, 0,
+                         len(data), 0, 64, 0, 0, 64, len(sections), 6)
+        return bytes(data) + b"".join(sections)
+
+    def check(self):
+        return inventory.objects.compare(self.source, self.references, self.listing, self.make_elf())
+
+    def test_direct_displacement_got_and_section_relative(self):
+        value = self.check()
+        self.assertEqual(value["forms"], dict(same_section=1, gotpcrel=1, pc32_section=1))
+        self.assertEqual(value["unselected_text_relocations"], [])
+        self.assertEqual([r["offset"] for r in value["selected"]], [0, 7, 14])
+        self.assertEqual(value["selected"][0]["displacement"], -7)
+
+    def test_unselected_tls_is_retained_and_partial_overlap_is_rejected(self):
+        self.text = bytes(4) + self.text
+        self.listing = self.listing.replace(b" 0000 ", b" 0004 ").replace(b" 0007 ", b" 000b ").replace(
+            b" 000e ", b" 0012 ")
+        self.relocs = [(0, (4 << 32) | 23, -4)] + [(p + 4, k, a) for p, k, a in self.relocs]
+        self.symbols[2] = (1, 2, 0, 1, 4, 0)
+        self.assertEqual(self.check()["unselected_text_relocations"][0]["kind"], 23)
+        self.relocs[0] = (1, (4 << 32) | 23, -4)
+        with self.assertRaisesRegex(ValueError, "relocation offset"):
+            self.check()
+
+    def test_wrong_origin_addend_kind_or_relocation_range(self):
+        for row in [(10, (3 << 32) | 9, -4), (10, (4 << 32) | 9, -3),
+                    (10, (4 << 32) | 2, -4), (10, (4 << 32) | 99, -4),
+                    (15, (4 << 32) | 9, -4), (18, (4 << 32) | 9, -4)]:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                self.relocs[0] = row
+                self.check()
+
+    def test_spelling_and_instruction_bytes_are_independent(self):
+        original = self.listing
+        for old, new in [(b"lea here", b"leahere"), (b"item", b"it em"),
+                         (b"000e", b"0_00e"), (b"4C8B", b"488B")]:
+            self.listing = original.replace(old, new)
+            with self.subTest(new=new), self.assertRaises(ValueError):
+                self.check()
+        self.listing = original.replace(b"4C8B", b"488B")
+        self.text = self.text.replace(b"\x4c\x8b", b"\x48\x8b")
+        with self.assertRaisesRegex(ValueError, "ModRM"):
+            self.check()
+
+    def test_undefined_symbol_must_remain_external(self):
+        for idx, value in [(1, 0), (1, 240), (2, 2), (3, 999), (4, 1), (5, 1)]:
+            row = [11, 16, 0, 0, 0, 0]
+            row[idx] = value
+            self.symbols[-1] = row
+            with self.subTest(idx=idx, value=value), self.assertRaises(ValueError):
+                self.check()
+
+    def test_bad_section_ranges_and_symbol_owner(self):
+        data = self.make_elf()
+        base = struct.unpack_from("<Q", data, 40)[0]
+        for offset, fmt, value in [(7, "B", 1), (base + 2*64 + 24, "Q", len(data)),
+                                   (base + 2*64 + 24, "Q", 64), (base + 4*64 + 44, "I", 0)]:
+            changed = bytearray(data)
+            struct.pack_into("<" + fmt, changed, offset, value)
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                inventory.objects.tables(bytes(changed))
+        self.symbols[1] = (0, 3, 0, 1, 0, 0)
+        with self.assertRaisesRegex(ValueError, "section relocation"):
+            self.check()
+
+    def test_incomplete_or_forged_references_never_launch_assembler(self):
+        with TemporaryDirectory() as temp, patch.object(inventory.subprocess, "run") as run:
+            directory = Path(temp).resolve()
+            path = directory / "source.s"
+            path.write_bytes(self.source)
+            event = dict(assembly=inventory.pin(path))
+            for n, rows in enumerate([self.references[1:], [dict(r, record=0) for r in self.references]]):
+                with self.assertRaisesRegex(Unmet, "references differ"):
+                    inventory.reference_object(directory / str(n), {}, event,
+                                               dict(result=dict(symbolic_references=rows)), {})
+            run.assert_not_called()
 
 
 if __name__ == "__main__":

@@ -317,6 +317,39 @@ These counts are **included in rejected instructions**. The
 [measured references](../validation/symbols-and-jumps-20261231.json)
 still need a verified layout, relocation and symbol binding before use.
 
+### Compare symbolic operands with GNU assembler output
+
+Use the trusted full comparison above, the reader from this checkout and
+GNU `as` for x86-64. Use a new output directory. This diagnostic assembles
+every unchanged stream, including files without selected symbolic operands.
+Only run it on trusted inputs. An assembler can read other files.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/inventory_generated.py \
+  --comparison "$RUN/cc1/comparison.json" \
+  --example target/debug/examples/ocore_cc1_inventory \
+  --reference-as "$(command -v as)" --output "$RUN/objects"
+o runtime-report "$RUN/objects" --assembly --details
+```
+
+The comparison keeps local labels, disables relaxation and maps the
+assembly directory to `.` for debug information. Each compiler host has
+one directory per file. Inspect `listing`, `original.o`, `stderr` and
+`references.json`. The last file identifies the selected source record,
+symbol table index, instruction offset and relocation or resolved local
+displacement. It also retains text relocations outside the selected forms.
+The current profile covers simple ASCII symbol names. TLS offsets and the
+Unicode symbol in `test/unicode.c` remain outside that selection.
+
+Separately, the V6 x86-64 machine-body check reconstructs a lift from
+configured assembly inside a complete structural unit. It joins each
+reference to the selected body, symbol, operand and source span. The unit
+report exposes `unresolved_x86_rip_references`. Standalone checks and
+emission still reject unresolved references. The
+[reference object comparison](../validation/assembly-objects-20261231.json)
+uses GNU output and cannot qualify O-core emission or the full compiler
+output path.
+
 ### Check the x86-64 stack operations
 
 The V5 machine contract represents a constant change to the stack pointer

@@ -520,6 +520,21 @@ fn alias_graph(symbols: &BTreeMap<u64, &UnitSymbol>) -> Result<()> {
     }
     Ok(())
 }
+/// A source-level relocation obligation. No address, GOT slot, layout,
+/// encoding or provider is selected by this structural join.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct X86RipReference {
+    pub body: BodyId,
+    pub record: SourceItemId,
+    pub span: SourceSpan,
+    pub operand: u64,
+    pub atom: u64,
+    pub symbol: SymbolId,
+    pub name: String,
+    pub kind: X86RipAddressKind,
+    pub destination: RegisterView,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
     pub format: &'static str,
@@ -529,6 +544,8 @@ pub struct UnitReport {
     pub checked_initializers: usize,
     pub checked_relocations: usize,
     pub checked_bodies: usize,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_x86_rip_references: Vec<X86RipReference>,
     pub unresolved_external_symbols: usize,
     pub unresolved_layout_sections: usize,
     pub structural_coverage_relative_to_selected_inventory: bool,
@@ -1283,9 +1300,12 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
-        native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
-            tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
-            .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
+        // Only the source replay below may check V6, never the standalone verifier.
+        if b.contract.format != RIP_CONTROL_FORMAT {
+            native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
+                tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
+                .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
+        }
     }
     // Exact required declarations and order are externally selected, never
     // recovered from only the records this candidate happened to lower.
@@ -1317,7 +1337,11 @@ pub fn verify_unit(
         d.external_obligations == floor.required.external_obligations,
         "required unresolved dependency membership differs",
     )?;
+    let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_x86_rip_references(
+        unit, &floor, configured_assembly, target,
+    ).map_err(UnitError)?;
     Ok(UnitReport {
+        unresolved_x86_rip_references,
         format: if unit.format == UNIT_FORMAT_V3 {
             "ocore-whole-machine-unit-relative-structure-v3"
         } else if unit.format == UNIT_FORMAT_V2 {

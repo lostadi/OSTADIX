@@ -1244,6 +1244,11 @@ fn capabilities_command(args: &CapabilitiesArgs) -> Result<i32> {
             recipe["summary"].as_str().unwrap_or_default(),
             recipe["human"].as_str().unwrap_or_default()
         );
+        for next in recipe["human_follow_up"].as_array().into_iter().flatten() {
+            if let Some(command) = next.as_str() {
+                println!("  {command}");
+            }
+        }
     }
     println!("\nGuides: {}", command_catalog::GUIDE_TOPICS.join(", "));
     println!("Located executables are not runtime-readiness or installed-version proof. Discovery does not execute commands. Use --json for the same catalog and MCP recipes exposed by o_capabilities.");

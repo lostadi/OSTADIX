@@ -87,6 +87,7 @@ pub const GUIDE_TOPICS: &[&str] = &[
     "runtime",
     "returns",
     "compiler",
+    "jobs",
     "projects",
     "operations",
     "mesh",
@@ -347,6 +348,11 @@ pub const START_SOURCE: &str = "python^(1 + 1)_python";
 
 /// Task recipes describe literal invocations; discovery never runs them.
 fn recipes(query: &str) -> Vec<Value> {
+    let job_reads = [
+        "ostadix-mcp-client --compact --job-status JOB_ID",
+        "ostadix-mcp-client --compact --job-read JOB_ID",
+        "ostadix-mcp-client --compact --job-read JOB_ID --stream stderr",
+    ];
     let entries = [
         json!({
             "id":"start", "summary":"Check a first hello program without executing it.",
@@ -416,7 +422,22 @@ fn recipes(query: &str) -> Vec<Value> {
         json!({"id":"lean-proof", "summary":"Check a Lean 4 theorem and require an explicit axiom policy before calling a formal claim proved.", "guide_topic":"agents", "human":"lean proof.lean", "mcp":{"tool":"o_lean_verify","arguments":{"path":"/absolute/path/proof.lean","declarations":["fully_qualified_theorem"],"allowed_axioms":[]}}, "effect":"runs the Lean compiler; accepts only formal declarations whose reported axioms satisfy the caller's policy"}),
         json!({"id":"noncode-claim", "summary":"Keep a non-code conclusion unproved until its statement is Lean's proposition or the server finds an exact citation.", "guide_topic":"agents", "human":"ostadix-mcp-client o_claim '{\"statement\":\"The cited file says this.\",\"mode\":\"citation\",\"path\":\"/absolute/path/source.txt\",\"excerpt\":\"exact words\"}'", "mcp":{"tool":"o_claim","arguments":{"statement":"The cited file says this.","mode":"citation","path":"/absolute/path/source.txt","excerpt":"exact words"}}, "effect":"statement_verified is true only when the statement is exactly Lean's reported proposition; a citation or a paraphrase stays unverified"}),
         json!({"id":"expert-command", "summary":"Use every native flag and subcommand of any cataloged tool.", "guide_topic":"agents", "human":"o tool capacity --help", "mcp":{"tool":"o_cli","arguments":{"command":"capacity","args":["--help"]}}, "effect":"determined by the selected native command; this example only displays help"}),
-        json!({"id":"background", "summary":"Run a long computation independently and inspect its retained job output.", "guide_topic":"agents", "human":"ostadix-mcp-client o_execute '{\"path\":\"/absolute/path/program.O\",\"background\":true}'", "human_follow_up":["ostadix-mcp-client o_job_status '{\"job_id\":\"JOB_ID\"}'", "ostadix-mcp-client o_job_read '{\"job_id\":\"JOB_ID\",\"stream\":\"stdout\"}'"], "mcp":{"tool":"o_execute","arguments":{"path":"/absolute/path/program.O","background":true}}, "follow_up":["o_job_status(job_id)","o_job_read(job_id)"], "effect":"executes supplied code; stdio jobs stay with the bridge, authenticated HTTP jobs stay with the same grant or owner on one server"}),
+        json!({
+            "id":"background", "summary":"Run a long computation independently and inspect its retained job output.",
+            "guide_topic":"jobs", "human":r#"ostadix-mcp-client --compact o_execute '{"path":"/absolute/path/program.O","background":true}'"#,
+            "human_follow_up":job_reads,
+            "mcp":{"tool":"o_execute","arguments":{"path":"/absolute/path/program.O","background":true}},
+            "follow_up":["o_job_status(job_id)","o_job_read(job_id)"],
+            "effect":"executes supplied code with output retained by the current server"
+        }),
+        json!({
+            "id":"job-list", "summary":"Find an existing background job and read its output without resubmitting it.",
+            "guide_topic":"jobs", "human":"ostadix-mcp-client --compact --jobs",
+            "human_follow_up":job_reads,
+            "mcp":{"tool":"o_job_list","arguments":{}},
+            "follow_up":["o_job_status(job_id)","o_job_read(job_id)"],
+            "effect":"lists jobs visible to this session or authenticated owner"
+        }),
     ];
     entries
         .into_iter()
@@ -437,6 +458,7 @@ pub fn guide(topic: &str) -> Option<&'static str> {
         "runtime" | "backends" | "graph" | "notebook" => Some(RUNTIME_GUIDE),
         "returns" => Some(RETURNS_GUIDE),
         "compiler" | "packaging" | "wasm" => Some(COMPILER_GUIDE),
+        "jobs" | "job" | "background" => Some(JOBS_GUIDE),
         "projects" | "link" | "routes" => Some(PROJECTS_GUIDE),
         "operations" | "operation" | "realizations" | "replan" => Some(OPERATIONS_GUIDE),
         "mesh" | "node" | "sessions" => Some(MESH_GUIDE),
@@ -489,7 +511,32 @@ Use o_env, o_runtimes and o_doctor when diagnosing the installation. Discover ex
 Use route for explicit project execute/plan/IR/DOT selection. Use node to send a complete ordinary document to one authenticated peer through native octl, without local fallback or automatic retries. Node cwd/env configure the local client only, and cancelling it cannot stop remote effects. This does not partition an ordinary graph.
 Use o tool COMMAND [ARGS...] or o_cli for expert project/route-policy/retained-evidence options, compiler controls, packaging, hosted-session administration, Worlds, signed records, O-core, boot media and absorbed systems. o_eval and legacy tools remain compatible.
 All native argument forms remain accessible through the named-command runner. Pass arguments as separate strings, use an explicit working directory and absolute backend paths. Use independent jobs for long builds, servers, interactive processes and large output; poll/retrieve retained output and cancel only the job you own. Preserve runtime graph/mesh worker capacity.
-Choose guide topics runtime, returns, compiler, projects, operations, mesh, core, live, capacity, device or agents. Source guides describe capabilities, not proof that optional runtimes, devices, peers or current artifacts have been qualified."#;
+Choose guide topics runtime, returns, compiler, jobs, projects, operations, mesh, core, live, capacity, device or agents. Source guides describe capabilities, not proof that optional runtimes, devices, peers or current artifacts have been qualified."#;
+
+const JOBS_GUIDE: &str = r#"Find a job and read its output
+Use an existing job_id if you have one. To find it, run the first command below.
+Replace JOB_ID with the exact ID from this session.
+  ostadix-mcp-client --compact --jobs
+  ostadix-mcp-client --compact --job-status JOB_ID
+  ostadix-mcp-client --compact --job-read JOB_ID
+  ostadix-mcp-client --compact --job-read JOB_ID --stream stderr
+
+In MCP, use the same server and call
+  o_job_list   {}
+  o_job_status {"job_id":"JOB_ID"}
+  o_job_read   {"job_id":"JOB_ID","stream":"stdout"}
+  o_job_read   {"job_id":"JOB_ID","stream":"stderr"}
+
+Check the terminal status and exit code. Read each stream until both complete and eof are true.
+Follow the returned follow_up calls or pass next_offset as --offset BYTES on the next read of that stream.
+For lossless bytes request --base64 or set encoding to base64. A terminal (PTY) merges stderr into stdout.
+
+To try a new read-only example, start one background command with either interface.
+  ostadix-mcp-client --compact --background --cli o guide compiler
+  o_cli {"command":"o","args":["guide","compiler"],"background":true}
+Keep the returned job_id. The local client reuses a persistent stdio session.
+Authenticated HTTP clients need the same grant or owner token on the same server process.
+A missing job after a disconnect leaves its outcome unknown. Check the original session and receipts before considering a retry."#;
 
 const RUNTIME_GUIDE: &str = r#"Runtime, backends and graphs
 For expression captures in fresh Python blocks, read o guide returns or o_guide(topic="returns") and run the fixed compatibility probe first.
@@ -669,6 +716,33 @@ mod tests {
             assert!(guide("compiler")
                 .unwrap()
                 .contains(recipe["human"].as_str().unwrap()));
+        }
+    }
+
+    #[test]
+    fn jobs_guide_pairs_the_list_and_read_commands_with_mcp() {
+        let jobs = guide("jobs").unwrap();
+        let entries = recipes("background job");
+        for id in ["job-list", "background"] {
+            let entry = entries.iter().find(|r| r["id"] == id).unwrap();
+            assert_eq!(entry["guide_topic"], "jobs");
+            for command in entry["human_follow_up"].as_array().unwrap() {
+                assert!(jobs.contains(command.as_str().unwrap()));
+            }
+            if id == "job-list" {
+                assert!(jobs.contains(entry["human"].as_str().unwrap()));
+                assert_eq!(entry["mcp"], json!({"tool":"o_job_list","arguments":{}}));
+            }
+        }
+        for word in [
+            "o_job_list",
+            "o_job_read",
+            "o_job_status",
+            "complete",
+            "eof",
+            "next_offset",
+        ] {
+            assert!(jobs.contains(word));
         }
     }
 

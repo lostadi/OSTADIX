@@ -18,6 +18,9 @@ pub const DIRECT_TAIL_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v4";
 /// V5 tracks a checked constant stack displacement and an explicit x86-64
 /// near return. Other return mechanisms and tail selections remain separate.
 pub const STACK_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v5";
+/// V6 adds unit-selected, unresolved RIP operands to the V5 stack contract.
+/// Standalone verification and native emission cannot consume this format.
+pub const RIP_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v6";
 pub const SOURCE_FORMAT: &str = "ocore-machine-original-source-claim-v1";
 pub const INVENTORY_FORMAT: &str = "ocore-selected-machine-inventory-contract-v1";
 pub type StateId = usize;
@@ -217,12 +220,12 @@ pub enum X86RipAddressKind {
 pub enum MachineOperation {
     Constant { little_endian: Vec<u8> },
     /// Unresolved instruction operand 0, atom 0 at the owning source item.
-    /// Never a concrete pointer. No existing MachineBody format admits this
-    /// until symbol identity, layout, relocation and provider binding exist.
+    /// V6 whole-unit structural verification binds the source occurrence
+    /// and symbol. Layout, relocation and provider resolution remain open.
     X86RipAddress { kind: X86RipAddressKind, symbol: String },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
-    /// V5 only. Add a signed byte delta to the architectural stack pointer
+    /// V5 and V6 only. Add a signed byte delta to the architectural stack pointer
     /// modulo 2^64. Memory accesses, flags and the branch are separate effects.
     AdjustStack { bytes: i64 },
     /// Arithmetic flag views only; privileged/control/reserved flags excluded.

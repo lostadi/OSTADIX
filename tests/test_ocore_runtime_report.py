@@ -623,6 +623,107 @@ class AssemblyViewer(unittest.TestCase):
         self.write()
         self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
 
+    def object_inventory(self):
+        self.symbolic_inventory()
+
+        def pin(path, data=b"sample"):
+            return dict(path=path, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+
+        self.data.update(reference_assembler=pin("/never/open/as"), object_checker=pin("/never/open/check.py"),
+                         reference_scope="GNU as x86-64 objects only. No O-core output routing or execution.",
+                         reference_objects_checked=4, selected_reference_sites=4, unselected_text_relocations=6)
+        self.units[1]["input"]["assembly"]["sha256"] = "b" * 64
+        self.units[2]["result"] = deepcopy(self.units[0]["result"])
+        self.host["reader"]["cwd"] = "/not/read"
+        objects = self.host["reference_objects"] = []
+        for index, item in enumerate(self.units):
+            folder = f"/not/read/object-{index:03d}"
+            argv = ["/never/open/as", "--64", "-L", "-mrelax-relocations=no", "-aln", "--debug-prefix-map",
+                    folder + "=.", "--listing-lhs-width=4", "--listing-cont-lines=0", "-o", "original.o", "-"]
+            content = item["input"]["assembly"]["sha256"].encode()
+            objects.append(dict(unit=item["input"]["unit"], status="REFERENCE_OBJECT_MATCH", exit=0,
+                argv=argv, cwd=folder, stdin=dict(item["input"]["assembly"]),
+                environment={"PATH": "/usr/bin:/bin", "TZ": "UTC", "LC_ALL": "C", "GIT_NO_REPLACE_OBJECTS": "1"},
+                stdout=pin(folder + "/listing", content), stderr=pin(folder + "/stderr", b""),
+                object=pin(folder + "/original.o", content * 4), bindings=pin(folder + "/references.json", content),
+                forms={"same_section" if index < 3 else "gotpcrel": 1}, selected=1,
+                unselected_text_relocations=1 + index % 2))
+        self.write()
+
+    def test_saved_reference_objects_are_filtered_and_inspection_only(self):
+        self.assertNotIn("reference_objects", viewer.inspect_assembly(self.root))
+        self.symbolic_inventory()
+        self.assertNotIn("reference_objects", viewer.inspect_assembly(self.root))
+        self.object_inventory()
+        summary = viewer.inspect_assembly(self.root)
+        self.assertEqual(summary["reference_objects"]["objects"], 4)
+        self.assertEqual(summary["reference_objects"]["unselected_text_relocations"], 6)
+        cli = self.invoke("--assembly", "--source", "compiler.c", "--json")
+        value = json.loads(cli.stdout)
+        self.assertEqual(value["reference_objects"], dict(objects=2, independently_verified=False,
+            selected_reference_sites=2, unselected_text_relocations=2,
+            forms=dict(same_section=2, pc32_section=0, pc32_symbol=0, gotpcrel=0)))
+        self.assertEqual(value["comparison_status"], "FAILED")
+        self.assertEqual(value["hosts"][0]["symbolic_lift_unresolved"], 2)
+        self.assertFalse(value["compiler_output_routed_through_ocore"])
+        self.assertNotIn("/never/open", cli.stdout)
+        human = self.invoke("--assembly", "--source", "test/input.c").stdout
+        self.assertIn("2 objects, 2 symbolic sites, 4 other .text relocations", human)
+        self.assertIn("Objects were not rechecked", human)
+
+    def test_unselected_reference_objects_still_have_to_match(self):
+        self.object_inventory()
+        observations = self.host["reference_objects"]
+        row = observations[-1]
+        for owner, key, value in [
+                (self.data, "reference_objects_checked", 3), (self.data, "selected_reference_sites", 5),
+                (self.data, "unselected_text_relocations", 5), (self.data, "reference_scope", "qualified"),
+                (self.data["reference_assembler"], "bytes", True), (self.data["object_checker"], "sha256", "x"),
+                (self.host, "reference_objects", observations[:-1]),
+                (self.host, "reference_objects", observations[::-1]), (row, "exit", False),
+                (row, "status", "FAILED"), (row, "selected", True), (row, "selected", 2),
+                (row, "forms", {"gotpcrel": True}), (row, "forms", {"pc32_symbol": 1}),
+                (row, "forms", {"gotpcrel": 1, "other": 0}), (row, "unselected_text_relocations", -1),
+                (row, "argv", row["argv"] + ["--32"]), (row, "environment", {}),
+                (row, "stdin", observations[0]["stdin"]), (row, "cwd", observations[0]["cwd"]),
+                (row, "object", observations[0]["object"]), (row["bindings"], "bytes", 0),
+                (row["object"], "bytes", 135), (row["stdout"], "sha256", ""), (row["stderr"], "sha256", "a" * 64)]:
+            with self.subTest(key=key, value=value):
+                old, owner[key] = owner[key], value
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
+                owner[key] = old
+        row["unit_admitted"] = True
+        self.write()
+        self.assertEqual(self.invoke("--assembly", "--source", "compiler.c", "--json").returncode, 2)
+
+    def test_identical_assembly_requires_identical_saved_observations(self):
+        self.object_inventory()
+        row = self.host["reference_objects"][2]
+        for owner, key, value in [(row, "forms", {"pc32_section": 1}), (row["object"], "bytes", 257),
+                                  (row["stdout"], "sha256", "a" * 64), (row["bindings"], "bytes", 65),
+                                  (self.units[2]["result"]["symbolic_references"][0], "symbol", "other")]:
+            with self.subTest(key=key, value=value):
+                old, owner[key] = owner[key], value
+                self.write()
+                with self.assertRaisesRegex(ValueError, "identical assembly"):
+                    viewer.inspect_assembly(self.root, "test/input.c")
+                owner[key] = old
+
+    def test_partial_reference_observations_cannot_be_silently_ignored(self):
+        self.data["selected_reference_sites"] = 1
+        self.write()
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+        self.object_inventory()
+        for owner, key in [(self.host, "reference_objects"), (self.data, "reference_assembler"),
+                           (self.data, "object_checker"), (self.data, "selected_reference_sites"),
+                           (self.host["reference_objects"][1], "bindings")]:
+            with self.subTest(key=key):
+                saved = owner.pop(key)
+                self.write()
+                self.assertRaises((KeyError, ValueError), viewer.inspect_assembly, self.root, "compiler.c")
+                owner[key] = saved
+
     def test_saved_assembly_rejects_unpinned_and_redirected_data(self):
         self.ledger.write_bytes(self.ledger.read_bytes() + b" ")
         self.assertRaises(ValueError, viewer.inspect_assembly, self.root)

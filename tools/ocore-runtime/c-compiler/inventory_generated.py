@@ -2,7 +2,8 @@
 """Inventory all retained generated x86-64 assembly for a chibicc CC1 comparison.
 
 Use a trusted local result, source checkout and ocore_cc1_inventory example.
-No retained command, generated assembly or compiler-produced program runs.
+No retained command or compiler-produced program runs. --reference-as sends
+trusted original assembly to GNU as for a separate static object comparison.
 The original comparison verdict is independent of inventory completeness.
 """
 import argparse
@@ -25,6 +26,9 @@ HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("cc1", (HERE / "compare_linux.py").resolve(strict=True))
 cc1 = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cc1)
+OBJECTS = importlib.util.spec_from_file_location("object_bindings", HERE / "object_bindings.py")
+objects = importlib.util.module_from_spec(OBJECTS)
+OBJECTS.loader.exec_module(objects)
 hosted, check = cc1.hosted, cc1.check
 require, pin, encode = cc1.require, cc1.pin, check.exact_json
 KINDS = ("reference", "diagnostic")
@@ -403,7 +407,38 @@ def ledger_controls(event, record):
     return controls
 
 
-def batch(out, example, lane, events):
+def reference_object(directory, assembler, event, record, result):
+    """Assemble a complete original stream with a fixed, non-relaxing GNU profile."""
+    directory.mkdir()
+    assembly, source = check.pinned_isa_buffer(event["assembly"])
+    references = record["result"]["symbolic_references"]
+    same(references, list(source_references(source, generated_records(source))),
+         "symbolic references differ from generated source")
+    argv = [assembler["path"], "--64", "-L", "-mrelax-relocations=no", "-aln",
+            "--debug-prefix-map", f"{directory}=.",
+            "--listing-lhs-width=4", "--listing-cont-lines=0", "-o", "original.o", "-"]
+    result.update(unit=event["unit"], argv=argv, cwd=str(directory), environment=hosted.ENV,
+                  stdin=assembly, status="FAILED")
+    check.checked(assembler)
+    with (directory / "listing").open("xb") as dst, (directory / "stderr").open("xb") as err:
+        result["exit"] = subprocess.run(argv, input=source, cwd=directory, env=hosted.ENV,
+                                        stdout=dst, stderr=err).returncode
+    result.update(stdout=held(directory / "listing"), stderr=held(directory / "stderr"))
+    check.checked(assembler)
+    require(result["exit"] == 0 and result["stderr"]["bytes"] == 0, "reference assembler failed or warned")
+    result["object"] = held(directory / "original.o")
+    listing, obj = (check.pinned_isa_buffer(result[k])[1] for k in ("stdout", "object"))
+    match = objects.compare(source, references, listing, obj)
+    path = directory / "references.json"
+    path.write_bytes(encode(match) + b"\n")
+    result.update(bindings=held(path), forms=match["forms"], selected=len(match["selected"]),
+                  unselected_text_relocations=len(match["unselected_text_relocations"]))
+    for field in ("stdin", "stdout", "stderr", "object", "bindings"):
+        check.checked(result[field])
+    result["status"] = "REFERENCE_OBJECT_MATCH"
+
+
+def batch(out, example, lane, events, assembler=None):
     directory = out / lane
     directory.mkdir()
     request, response, errors = [directory / f for f in ("requests.jsonl", "records.jsonl", "stderr")]
@@ -414,15 +449,21 @@ def batch(out, example, lane, events):
         cmd["exit"] = subprocess.run(argv, cwd=directory, env=hosted.ENV, stdin=src, stdout=dst, stderr=err).returncode
     cmd.update(stdout=pin(response), stderr=pin(errors))
     row = dict(reader=cmd, requests=len(events), recorded=0, failures=[])
+    if assembler:
+        row["reference_objects"] = []
     counts, issues = Counter(), Counter()
     with response.open("rb") as stream:
-        for event in events:
+        for index, event in enumerate(events):
             try:
                 record = check.unique_json(stream.readline())
                 counts.update(output_counts(event, record, issues))
                 if "controls" not in row:
                     row["controls"] = ledger_controls(event, record)
                 row["recorded"] += 1
+                if assembler:
+                    observation = dict(unit=event["unit"], status="FAILED")
+                    row["reference_objects"].append(observation)
+                    reference_object(directory / f"object-{index:03d}", assembler, event, record, observation)
             except Exception as exc:
                 failure(row, event["unit"], exc)
         if stream.read(1):
@@ -447,6 +488,9 @@ def inventory(result, out):
                    comparison["clock_source"], comparison["probe"],
                    *comparison["host_tools"].values(), *tools["tools"].values(), *comparison["sources"].values()]
     work = {}
+    assembler = result.get("reference_assembler")
+    if assembler:
+        held_inputs.extend((assembler, result["object_checker"]))
     for lane, spec in targets.items():
         try:
             events = lane_inputs(result, comparison, root, tools, spec, cases, logs)
@@ -469,7 +513,7 @@ def inventory(result, out):
     except Exception as exc:
         failure(result, "producer", exc)
     with ThreadPoolExecutor(max_workers=3) as pool:
-        tasks = {name: pool.submit(batch, out, result["example"], name, rows) for name, rows in work.items()}
+        tasks = {name: pool.submit(batch, out, result["example"], name, rows, assembler) for name, rows in work.items()}
         for name, task in tasks.items():
             try:
                 row = result["lanes"][name] = task.result()
@@ -488,12 +532,22 @@ def inventory(result, out):
             failure(result, item["path"], exc)
     cc1.linux.verify_sysroot(tools)
     require(result["recorded"] == result["expected_outputs"] > 0, "incomplete output coverage")
+    if assembler:
+        rows = [row for lane in result["lanes"].values() for row in lane["reference_objects"]]
+        require(len(rows) == result["expected_outputs"] and all(
+            row["status"] == "REFERENCE_OBJECT_MATCH" for row in rows), "incomplete reference object comparison")
+        selected = sum(row["selected"] for row in rows)
+        require(selected == sum(lane["counts"]["symbolic_lift_unresolved"] for lane in result["lanes"].values())
+                and selected > 0, "reference comparison omitted symbolic addresses")
+        result.update(reference_objects_checked=len(rows), selected_reference_sites=selected,
+                      unselected_text_relocations=sum(row["unselected_text_relocations"] for row in rows))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("--comparison", "--example", "--output"):
         parser.add_argument(arg, type=Path, required=True)
+    parser.add_argument("--reference-as", type=Path, help="assemble trusted full streams with GNU as (x86-64)")
     args = parser.parse_args()
     path = args.comparison.resolve(strict=True)
     out = args.output.parent.resolve(strict=True) / args.output.name
@@ -507,6 +561,9 @@ def main():
                   all_isa_identity_qualified=False)
     try:
         result.update(checker=pin(__file__), comparison=pin(path), example=pin(args.example))
+        if args.reference_as:
+            result.update(reference_assembler=pin(args.reference_as), object_checker=pin(objects.__file__),
+                          reference_scope="GNU as x86-64 objects only. No O-core output routing or execution.")
         inventory(result, out)
         if not result["failures"]:
             result.update(status="INVENTORIED", inventory_complete=True)

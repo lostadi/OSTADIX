@@ -214,6 +214,22 @@ ELF address ranges and checks the frame receipt again. A result of
 signal-mask operations and calls outside the mapped source units open.
 The <a href="../validation/symbols-and-jumps-20261231.json">recorded observations</a>
 do not establish that glibc has been built from source through O-core.</p>
+<h3>Follow direct dependencies beyond the jump routines</h3>
+<p>Keep the preceding output directory and the SDK&#39;s <code>llvm-symbolizer</code> and
+<code>llvm-dwarfdump</code>. Use the same source and debug archives. The checker
+repeats the initial disassembly, then follows direct transfers through
+all instructions in the matched function ranges, including failure paths.</p>
+<pre><code class="language-sh">python3 -IBO &quot;$D/lua/jump_dependencies.py&quot; \
+  --edges &quot;$RUN/jump-edges/edges.json&quot; --objdump &quot;$LLVM_ROOT/bin/llvm-objdump&quot; \
+  --output &quot;$RUN/jump-dependencies&quot;
+</code></pre>
+<p>Read <code>dependencies.json</code> for the original sites in <code>extended_sites</code>, the
+new direct targets in <code>direct</code> and the remaining <code>open_transfers</code>.
+<code>STATIC_GRAPH_OBSERVED</code> records a static walk. An observed branch can be
+unreachable in a particular execution. The
+<a href="../validation/assembly-objects-20261231.json">follow-up results</a> retain
+missing source data, PLT destinations, indirect transfers, resume addresses
+and system interfaces. Provider closure remains open.</p>
 <h2>One compiler invocation</h2>
 <p>The compiler can own the original source build, capture, independent re-admission
 and attempted O-core lowering from the recipe directly:</p>

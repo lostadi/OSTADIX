@@ -272,3 +272,27 @@ fn x86_resealed_stack_product_and_overflow_edits_fail_source_reconstruction() {
         );
     }
 }
+
+#[test]
+fn x86_rip_artifact_reconstructs_obligations_and_refuses_rehashed_substitutions() {
+    use super::super::native_machine_asm_unit::tests::rip_fixture;
+    use super::super::native_machine_ir::X86RipAddressKind;
+    let f = rip_fixture();
+    let target = Target::X86_64UnknownNone;
+    let raw = encode(&f);
+    let built = read_with(&f, &raw, target).unwrap();
+    assert_eq!(built.report.unresolved_x86_rip_references.len(), 4);
+    assert!(!built.report.provider_qualified && !built.report.ordinary_native_admission);
+    let mut changed = built.unit;
+    let op = &mut changed.bodies[0].contract.blocks[0].instructions[0].operation;
+    let MachineOperation::X86RipAddress { kind, .. } = op else {
+        panic!("missing RIP address")
+    };
+    *kind = X86RipAddressKind::GotSlotPcRel32;
+    let mut env = decoded(&raw);
+    env.typed_unit = Blob::new(&serde_json::to_vec(&changed).unwrap());
+    refused(
+        read_with(&f, &write(&env), target).unwrap_err(),
+        "typed unit differs from reconstructed source",
+    );
+}

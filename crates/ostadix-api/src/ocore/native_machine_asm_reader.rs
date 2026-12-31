@@ -631,7 +631,7 @@ fn cpp_line(bytes: &[u8], i: usize) -> bool {
 }
 /// Comment masking preserves byte positions. Unterminated quotes/comments are
 /// lexical failures rather than dropped tails. Delimiters inside quotes survive.
-fn statements(
+pub(super) fn statements(
     bytes: &[u8],
     architecture: Architecture,
 ) -> Result<Vec<(SourceSpan, String)>, ReadError> {
@@ -1659,7 +1659,7 @@ pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)>
         _ => None,
     }
 }
-fn kind(text: &str) -> SyntaxKind {
+pub(super) fn kind(text: &str) -> SyntaxKind {
     if text.ends_with(':') {
         return SyntaxKind::Label;
     }

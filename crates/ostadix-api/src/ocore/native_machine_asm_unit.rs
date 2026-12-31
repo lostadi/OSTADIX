@@ -1574,7 +1574,7 @@ fn build_body(
         )]);
     }
     for i in &inv.items {
-        let Some(p) = parsed.records.iter().find(|p| p.required.id == i.id) else {
+        let Some(p) = parsed_by_id.get(&i.id).and_then(|&index| parsed.records.get(index)) else {
             return Err(vec![error(
                 Some(i.id),
                 "body floor item absent from parsed source".into(),
@@ -1809,6 +1809,9 @@ fn build_body(
         format: if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
             MachineControl::DirectTailTransfer { .. })) {
             DIRECT_TAIL_CONTROL_FORMAT
+        } else if blocks.iter().flat_map(|block| &block.instructions)
+            .any(|i| matches!(i.operation, MachineOperation::X86RipAddress { .. })) {
+            RIP_CONTROL_FORMAT
         } else if parsed.profile.architecture == Architecture::X86_64 {
             STACK_CONTROL_FORMAT
         } else {
@@ -1823,7 +1826,7 @@ fn build_body(
         blocks,
         directives,
     };
-    if let Err(e) = super::native_machine_verify::verify_with_tail_targets(&contract, &inv, target, held_tails) {
+    if let Err(e) = super::native_machine_verify::check_fresh_lift(&contract, &inv, target, held_tails) {
         return Err(vec![error(
             None,
             format!("existing body guard: {}", e.message),
@@ -1835,6 +1838,192 @@ fn build_body(
         contract,
         selected_inventory_json: raw.to_vec(),
     })
+}
+
+/// Recheck the complete V6 lift, even for deserialized MachineUnit inputs.
+/// The consumed unit floor supplies every selector, including nonmonotonic
+/// record IDs. No successful instruction or body chooses its own membership.
+pub(super) fn verify_x86_rip_references(
+    candidate: &unit::MachineUnit,
+    floor: &unit::SelectedUnitInventory,
+    configured: &[u8],
+    target: Target,
+) -> Check<Vec<unit::X86RipReference>> {
+    let v6 = candidate
+        .bodies
+        .iter()
+        .any(|body| body.contract.format == RIP_CONTROL_FORMAT);
+    let has_rip = |text: &[u8]| text.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rip"));
+    if !v6 && (floor.profile.architecture != Architecture::X86_64 || !has_rip(configured)) {
+        return Ok(Vec::new());
+    }
+    // Scan the configured statements, not candidate opcodes. A forged V5
+    // downgrade cannot hide a source reference by replacing it with a constant.
+    let statements =
+        asm::statements(configured, Architecture::X86_64).map_err(|e| e.to_string())?;
+    if !v6
+        && !statements.iter().any(|(_, text)| {
+            asm::kind(text) == asm::SyntaxKind::Instruction && has_rip(text.as_bytes())
+        })
+    {
+        return Ok(Vec::new());
+    }
+    require(
+        floor.profile.architecture == Architecture::X86_64
+            && candidate.format == unit::UNIT_FORMAT_V2
+            && statements.len() == floor.required.records.len(),
+        "x86 RIP references require complete V2 configured records",
+    )?;
+    let mut records = Vec::with_capacity(statements.len());
+    for ((span, text), row) in statements.into_iter().zip(&floor.required.records) {
+        let kind = asm::kind(&text);
+        require(
+            span == row.span && unit_kind(kind) == Some(row.kind),
+            "x86 RIP configured statement differs from selected unit record",
+        )?;
+        records.push(asm::RequiredRecord {
+            id: row.id,
+            span,
+            kind,
+            origins: row.origins.clone(),
+        });
+    }
+    // Project the held unit rows onto the ordinary reader interface. This
+    // projection carries no authority as an independent syntax selection.
+    let raw = serde_json::to_vec(&asm::SyntaxInventory {
+        format: asm::SYNTAX_INVENTORY_FORMAT.into(),
+        source: floor.source.clone(),
+        profile: floor.profile.clone(),
+        records,
+    })
+    .map_err(|e| e.to_string())?;
+    let selection = asm::ReadSelection {
+        source: floor.source.clone(),
+        profile: floor.profile.clone(),
+        inventory: artifact(&raw),
+    };
+    let parsed = asm::read_configured_assembly(configured, &selection, &raw, target)
+        .map_err(|e| e.to_string())?;
+    require(
+        parsed.syntax_supported,
+        "unsupported syntax in x86 RIP unit",
+    )?;
+    let owners: BTreeMap<_, _> = floor
+        .bodies
+        .iter()
+        .flat_map(|body| body.record_ids.iter().map(move |&record| (record, body.id)))
+        .collect();
+    let (references, issues) = instruction_reference_rows(&parsed, &owners);
+    require(
+        issues.is_empty(),
+        "x86 RIP source reference resolution failed",
+    )?;
+    let mut declarations = Declarations::new(floor)?;
+    let mut by_id = BTreeMap::new();
+    for (index, record) in parsed.records.iter().enumerate() {
+        let id = record.required.id;
+        by_id.insert(id, index);
+        declarations.record(
+            record,
+            owners.get(&id).copied(),
+            references.get(&id).map(Vec::as_slice).unwrap_or(&[]),
+        )?;
+    }
+    require(
+        declarations.finish()? == floor.required,
+        "x86 RIP declarations differ from configured source",
+    )?;
+
+    // Only a fresh lift can enter the V6 structural guard. Equality covers the
+    // whole SSA/state chain, including the separate GOT load, destination write,
+    // control flow, and any later uses of the address or loaded value.
+    let bodies: BTreeMap<_, _> = candidate.bodies.iter().map(|b| (b.id, b)).collect();
+    let mut addresses = BTreeMap::new();
+    for required in &floor.bodies {
+        let body = bodies.get(&required.id).ok_or("missing x86 RIP body")?;
+        let rebuilt = build_body(
+            &parsed,
+            required,
+            &body.selected_inventory_json,
+            target,
+            &[],
+            &by_id,
+        )
+        .map_err(|errors| format!("x86 RIP body reconstruction failed: {errors:?}"))?;
+        require(
+            &rebuilt == *body,
+            "x86 RIP body differs from configured lift",
+        )?;
+        for op in rebuilt.contract.blocks.iter().flat_map(|b| &b.instructions) {
+            if let MachineOperation::X86RipAddress { kind, symbol } = &op.operation {
+                require(
+                    addresses
+                        .insert(op.source_item, (body.id, *kind, symbol.clone()))
+                        .is_none(),
+                    "duplicate x86 RIP address site",
+                )?;
+            }
+        }
+    }
+
+    let symbols: BTreeMap<_, _> = floor.required.symbols.iter().map(|s| (s.id, s)).collect();
+    let tls_sections: BTreeSet<_> = floor
+        .required
+        .sections
+        .iter()
+        .filter(|s| s.flags.contains(&b'T'))
+        .map(|s| s.id)
+        .collect();
+    let mut rows = Vec::new();
+    for (record, parsed) in floor.required.records.iter().zip(&parsed.records) {
+        if !references.contains_key(&record.id) {
+            continue;
+        }
+        let [unit::RecordEffect::InstructionReference {
+            symbol,
+            operand: 0,
+            atom: 0,
+        }, unit::RecordEffect::BodyItem { body }] = record.effects.as_slice()
+        else {
+            return Err("x86 RIP needs a single body-owned operand 0 atom 0".into());
+        };
+        let (owner, kind, name) = addresses
+            .remove(&record.id)
+            .ok_or("unbound x86 instruction reference")?;
+        let selected = symbols.get(symbol).ok_or("missing x86 RIP symbol")?;
+        require(
+            owner == *body
+                && matches!(&selected.name, unit::SymbolName::Named { value } if value == &name)
+                && selected.kind != unit::SymbolKind::TlsObject
+                && !matches!(selected.definition, unit::SymbolDefinition::Alias { .. })
+                && !matches!(selected.definition,
+                    unit::SymbolDefinition::InSection { section, .. } | unit::SymbolDefinition::Body { section, .. }
+                        if tls_sections.contains(&section)),
+            "wrong x86 RIP reference owner, symbol, alias or TLS kind",
+        )?;
+        let asm::Syntax::Instruction { operands, .. } = &parsed.syntax else {
+            return Err("missing x86 RIP instruction".into());
+        };
+        let [_, asm::Operand::Register(destination)] = operands.as_slice() else {
+            return Err("missing x86 RIP destination".into());
+        };
+        rows.push(unit::X86RipReference {
+            body: owner,
+            record: record.id,
+            span: record.span,
+            operand: 0,
+            atom: 0,
+            symbol: *symbol,
+            name,
+            kind,
+            destination: *destination,
+        });
+    }
+    require(
+        v6 && !rows.is_empty() && addresses.is_empty(),
+        "missing or extra x86 RIP binding",
+    )?;
+    Ok(rows)
 }
 
 /// All successful construction is relative to independently selected floors.

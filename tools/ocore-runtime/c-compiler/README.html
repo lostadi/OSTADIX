@@ -256,6 +256,33 @@ checks the saved records without reading external assembly paths.</p>
 <p>These counts are <strong>included in rejected instructions</strong>. The
 <a href="../validation/symbols-and-jumps-20261231.json">measured references</a>
 still need a verified layout, relocation and symbol binding before use.</p>
+<h3>Compare symbolic operands with GNU assembler output</h3>
+<p>Use the trusted full comparison above, the reader from this checkout and
+GNU <code>as</code> for x86-64. Use a new output directory. This diagnostic assembles
+every unchanged stream, including files without selected symbolic operands.
+Only run it on trusted inputs. An assembler can read other files.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/inventory_generated.py \
+  --comparison &quot;$RUN/cc1/comparison.json&quot; \
+  --example target/debug/examples/ocore_cc1_inventory \
+  --reference-as &quot;$(command -v as)&quot; --output &quot;$RUN/objects&quot;
+o runtime-report &quot;$RUN/objects&quot; --assembly --details
+</code></pre>
+<p>The comparison keeps local labels, disables relaxation and maps the
+assembly directory to <code>.</code> for debug information. Each compiler host has
+one directory per file. Inspect <code>listing</code>, <code>original.o</code>, <code>stderr</code> and
+<code>references.json</code>. The last file identifies the selected source record,
+symbol table index, instruction offset and relocation or resolved local
+displacement. It also retains text relocations outside the selected forms.
+The current profile covers simple ASCII symbol names. TLS offsets and the
+Unicode symbol in <code>test/unicode.c</code> remain outside that selection.</p>
+<p>Separately, the V6 x86-64 machine-body check reconstructs a lift from
+configured assembly inside a complete structural unit. It joins each
+reference to the selected body, symbol, operand and source span. The unit
+report exposes <code>unresolved_x86_rip_references</code>. Standalone checks and
+emission still reject unresolved references. The
+<a href="../validation/assembly-objects-20261231.json">reference object comparison</a>
+uses GNU output and cannot qualify O-core emission or the full compiler
+output path.</p>
 <h3>Check the x86-64 stack operations</h3>
 <p>The V5 machine contract represents a constant change to the stack pointer
 separately from an ordinary register write. It requires matching depths at

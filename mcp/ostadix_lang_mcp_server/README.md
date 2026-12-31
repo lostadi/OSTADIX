@@ -625,16 +625,17 @@ state and exit code to learn whether the command succeeded.
 ```sh
 ostadix-mcp-client --compact --background --cli o guide compiler
 JOB='replace-with-returned-job-id'
+ostadix-mcp-client --compact --jobs
 ostadix-mcp-client --compact --job-status "$JOB"
 ostadix-mcp-client --compact --job-read "$JOB"
 ostadix-mcp-client --compact --job-read "$JOB" --stream stderr
 ```
 
-These shortcuts call `o_cli`, `o_job_status` and `o_job_read`. Each read
+These shortcuts call `o_cli`, `o_job_list`, `o_job_status` and `o_job_read`. Each read
 returns one page. Pass its `next_offset` to `--offset` on the next call for
 that stream. Stop when both `complete` and `eof` are true. Use `--base64` for
 lossless bytes, including UTF-8 split across pages. If you lose the initial
-response, use `ostadix-mcp-client --compact o_job_list` to check the current
+response, use `ostadix-mcp-client --compact --jobs` to check the current
 session before considering another submission. Stopping the bridge ends the
 local session.
 

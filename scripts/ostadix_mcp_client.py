@@ -748,6 +748,11 @@ def _unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
+    if args.jobs:
+        if args.jobs != 1 or args.tool is not None:
+            raise BridgeError("use --jobs once without extra arguments")
+        return "o_job_list", {}
+
     if args.cli is not None:
         if (args.tool is not None or not args.cli or not args.cli[0].strip()
                 or args.cli[0].startswith("-") or args.cli[0] != args.cli[0].strip()):
@@ -818,6 +823,7 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--cli", metavar="COMMAND",
                         help="Run a catalog command via o_cli in this directory. Put client flags first. "
                              "Everything after COMMAND goes to the command.")
+    action.add_argument("--jobs", action="count", help="List jobs in the current bridge session.")
     action.add_argument("--job-status", metavar="ID", action="append",
                         help="Inspect an existing job in this session without resubmitting it.")
     action.add_argument("--job-read", metavar="ID", action="append",
@@ -878,9 +884,9 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(_result(request("tools/list", timeout=_tool_timeout({}, arguments.timeout), config=config)), ensure_ascii=False))
             return 0
         if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute,
-                                                          arguments.cli, arguments.job_read, arguments.job_status)):
+                                                          arguments.cli, arguments.jobs, arguments.job_read, arguments.job_status)):
             parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, "
-                         "--job-status ID, --job-read ID, --list-tools, --status, or --stop")
+                         "--jobs, --job-status ID, --job-read ID, --list-tools, --status, or --stop")
         tool, value = _tool_call(arguments)
         timeout = _tool_timeout(value, arguments.timeout, tool)
         show_progress = _is_execution_tool(tool, value) and (

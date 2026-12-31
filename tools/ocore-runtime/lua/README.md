@@ -264,6 +264,27 @@ signal-mask operations and calls outside the mapped source units open.
 The [recorded observations](../validation/symbols-and-jumps-20261231.json)
 do not establish that glibc has been built from source through O-core.
 
+### Follow direct dependencies beyond the jump routines
+
+Keep the preceding output directory and the SDK's `llvm-symbolizer` and
+`llvm-dwarfdump`. Use the same source and debug archives. The checker
+repeats the initial disassembly, then follows direct transfers through
+all instructions in the matched function ranges, including failure paths.
+
+```sh
+python3 -IBO "$D/lua/jump_dependencies.py" \
+  --edges "$RUN/jump-edges/edges.json" --objdump "$LLVM_ROOT/bin/llvm-objdump" \
+  --output "$RUN/jump-dependencies"
+```
+
+Read `dependencies.json` for the original sites in `extended_sites`, the
+new direct targets in `direct` and the remaining `open_transfers`.
+`STATIC_GRAPH_OBSERVED` records a static walk. An observed branch can be
+unreachable in a particular execution. The
+[follow-up results](../validation/assembly-objects-20261231.json) retain
+missing source data, PLT destinations, indirect transfers, resume addresses
+and system interfaces. Provider closure remains open.
+
 ## One compiler invocation
 
 The compiler can own the original source build, capture, independent re-admission

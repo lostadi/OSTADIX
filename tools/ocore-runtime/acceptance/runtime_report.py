@@ -608,6 +608,77 @@ def check_symbolic_reference(ref, site, token):
         raise ValueError("symbolic reference cannot fit the recorded instruction span")
 
 
+GNU_SCOPE = "GNU as x86-64 objects only. No O-core output routing or execution."
+GNU_FORMS = ("same_section", "pc32_section", "pc32_symbol", "gotpcrel")
+
+
+def saved_object_pin(pin, path=None, *, empty=False):
+    """Compare saved metadata only. Never open an assembler, object, listing or log."""
+    return (isinstance(pin, dict) and set(pin) == {"path", "bytes", "sha256"}
+            and isinstance(pin["path"], str) and pin["path"].startswith("/") and "\0" not in pin["path"]
+            and ".." not in Path(pin["path"]).parts and (path is None or pin["path"] == path)
+            and type(pin["bytes"]) is int and pin["bytes"] >= 0 and (pin["bytes"] == 0) == empty
+            and isinstance(pin["sha256"], str) and re.fullmatch("[a-f0-9]{64}", pin["sha256"])
+            and (pin["sha256"] == hashlib.sha256(b"").hexdigest()) == empty)
+
+
+def reference_objects(report, v2):
+    keys = {"reference_assembler", "object_checker", "reference_scope", "reference_objects_checked",
+            "selected_reference_sites", "unselected_text_relocations"}
+    lanes = report["lanes"].values()
+    if not keys.intersection(report) and not any("reference_objects" in info for info in lanes):
+        return False
+    if (not v2 or not keys.issubset(report) or report["reference_scope"] != GNU_SCOPE
+            or not all(saved_object_pin(report[k]) for k in ("reference_assembler", "object_checker"))
+            or any(not isinstance(info.get("reference_objects"), list)
+                   or len(info["reference_objects"]) != info["recorded"] for info in lanes)):
+        raise ValueError("incomplete GNU object observations")
+    return True
+
+
+def saved_object_counts(assembler, info, index, unit, assembly, references, prior):
+    """Reconcile each recorded observation with its corresponding unresolved sites."""
+    obs = info["reference_objects"][index]
+    reader = info["reader"]
+    base = reader["cwd"]
+    directory = f"{base}/object-{index:03d}"
+    argv = [assembler["path"], "--64", "-L", "-mrelax-relocations=no", "-aln", "--debug-prefix-map",
+            f"{directory}=.", "--listing-lhs-width=4", "--listing-cont-lines=0", "-o", "original.o", "-"]
+    if (not isinstance(obs, dict) or set(obs) != {"unit", "status", "argv", "cwd", "environment", "stdin",
+            "exit", "stdout", "stderr", "object", "bindings", "forms", "selected", "unselected_text_relocations"}
+            or obs["unit"] != unit or obs["status"] != "REFERENCE_OBJECT_MATCH"
+            or type(obs["exit"]) is not int or obs["exit"] != 0 or obs["argv"] != argv or obs["cwd"] != directory
+            or obs["environment"] != {"PATH": "/usr/bin:/bin", "TZ": "UTC", "LC_ALL": "C", "GIT_NO_REPLACE_OBJECTS": "1"}
+            or not saved_object_pin(reader["stdout"], f"{base}/records.jsonl")
+            or not saved_object_pin(obs["stdin"]) or obs["stdin"] != assembly
+            or not saved_object_pin(obs["stdout"], f"{directory}/listing")
+            or not saved_object_pin(obs["stderr"], f"{directory}/stderr", empty=True)
+            or not saved_object_pin(obs["object"], f"{directory}/original.o")
+            or not saved_object_pin(obs["bindings"], f"{directory}/references.json")):
+        raise ValueError("invalid GNU object observation or command")
+    forms = obs["forms"]
+    extra = obs["unselected_text_relocations"]
+    if (not isinstance(forms, dict) or not forms.keys() <= set(GNU_FORMS)
+            or any(type(n) is not int or n <= 0 for n in forms.values())
+            or type(obs["selected"]) is not int or obs["selected"] != len(references)
+            or sum(forms.values()) != len(references) or type(extra) is not int or extra < 0
+            or forms.get("gotpcrel", 0) != sum(ref["kind"] == "got_slot_pc_rel32" for ref in references)):
+        raise ValueError("GNU object counts disagree with unresolved sites")
+    # The ELF64 header and every selected or unselected Rela entry must fit.
+    relocated = len(references) - forms.get("same_section", 0) + extra
+    if obs["object"]["bytes"] < 64 + 24 * relocated:
+        raise ValueError("GNU relocations exceed the reported object size")
+    counts = dict(objects=1, selected_reference_sites=len(references), unselected_text_relocations=extra, **forms)
+    # Identical inputs to the pinned assembler with a remapped debug directory
+    # must agree across compiler hosts and across both sides of a comparison.
+    pins = [(obs[k]["bytes"], obs[k]["sha256"]) for k in ("stdout", "object", "bindings")]
+    sites = hashlib.sha256(json.dumps(references, sort_keys=True).encode()).digest()
+    witness = (assembly["bytes"], pins, sites, counts)
+    if prior.setdefault(assembly["sha256"], witness) != witness:
+        raise ValueError("conflicting GNU observations for identical assembly")
+    return counts
+
+
 def inspect_assembly(path, source=None):
     """Read the saved CC1 inventory and its colocated ledgers, without dispatch."""
     if path.is_dir():
@@ -647,6 +718,8 @@ def inspect_assembly(path, source=None):
     require(report["comparisons"] and report["comparison_status"] == ("FAILED" if different else "HOSTED_MATCH")
             and isinstance(report["comparison_failures"], list)
             and bool(report["comparison_failures"]) == bool(different), "inconsistent original comparison")
+    observe = reference_objects(report, v2)
+    objects, selected_objects, prior_objects = Counter(), Counter(), {}
     symbolic = {}
     result = dict(schema="ostadix.assembly-report/v1", inspection_only=True, inventory_schema=report["schema"],
                   inventory_sha256=hashlib.sha256(raw).hexdigest(), generated_target=report["generated_target"],
@@ -676,7 +749,7 @@ def inspect_assembly(path, source=None):
         totals = Counter()
         descriptions = Counter()
         selected = Counter()
-        for (kind, case), line in zip(expected, data.splitlines(), strict=True):
+        for index_in_lane, ((kind, case), line) in enumerate(zip(expected, data.splitlines(), strict=True)):
             record = load(line)
             unit = f"{lane}/{kind}/{case}.s"
             row = record["result"]
@@ -765,6 +838,12 @@ def inspect_assembly(path, source=None):
                     first=dict(unit=unit, record=ordinal, start=start, end=end)))
                 group["sites"] += 1
             require(consumed == len(references), "unmatched symbolic references")
+            if observe:
+                observed = saved_object_counts(report["reference_assembler"], info, index_in_lane, unit,
+                                               assembly, references, prior_objects)
+                objects.update(observed)
+                if include:
+                    selected_objects.update(observed)
             require(len(seen) == len(row["issues"]) and rejected == row["isolated_lift_rejected"],
                     "inconsistent rejection ledger")
         require(isinstance(info["counts"], dict) and info["counts"].keys() == totals.keys()
@@ -775,6 +854,15 @@ def inspect_assembly(path, source=None):
                     "assembly issue totals differ")
         result["hosts"].append(dict(id=lane, **selected))
     assembly_comparisons(report, digests)
+    if observe:
+        require(count(report["reference_objects_checked"]) == objects["objects"] == report["recorded"]
+                and count(report["selected_reference_sites"]) == objects["selected_reference_sites"] > 0
+                and count(report["unselected_text_relocations"]) == objects["unselected_text_relocations"],
+                "GNU object totals differ")
+        result["reference_objects"] = dict(objects=selected_objects["objects"], independently_verified=False,
+            selected_reference_sites=selected_objects["selected_reference_sites"],
+            unselected_text_relocations=selected_objects["unselected_text_relocations"],
+            forms={key: selected_objects[key] for key in GNU_FORMS})
     result["symbolic_references"] = [symbolic[k] for k in sorted(symbolic)] if v2 else None
     result["issues"] = sorted(issues.values(), key=lambda g: (-g["sites"], g["token"], g["kind"], g["reason"]))
     return result
@@ -800,6 +888,14 @@ def render_assembly(report, details):
         name = "direct PC-relative" if group["kind"] == "direct_pc_rel32" else "GOT slot"
         print(f"  {group['sites']:7}  Unresolved {name} references. First {display(first['symbol'])} "
               f"to %{first['destination']} in {display(first['unit'])}, bytes [{first['start']}, {first['end']})")
+    if "reference_objects" in report:
+        observed = report["reference_objects"]
+        forms = observed["forms"]
+        print(f"Saved GNU as observations   {observed['objects']} objects, "
+              f"{observed['selected_reference_sites']} symbolic sites, "
+              f"{observed['unselected_text_relocations']} other .text relocations")
+        print(f"  Same section {forms['same_section']}, PC32 section {forms['pc32_section']}, "
+              f"PC32 symbol {forms['pc32_symbol']}, GOTPCREL {forms['gotpcrel']}. Objects were not rechecked.")
     issues = [group for group in report["issues"] if details or group["reason"] != SYMBOL_REASON]
     for group in issues if details else issues[:5]:
         print(f"  {group['sites']:7}  {display(group['token'])}  {display(group['reason'])}")
