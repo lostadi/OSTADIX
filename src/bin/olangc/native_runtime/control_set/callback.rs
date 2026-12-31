@@ -22,9 +22,26 @@ struct Site {
     arguments: Vec<Argument>,
 }
 
+impl Site {
+    // Index by the actual argument position, not by SSA value ID. Unknown
+    // operands stay in place so they cannot shift a later argument into a
+    // different ABI slot. This records provenance, never a runtime value.
+    fn argument_origins(&self) -> Vec<Value> {
+        self.arguments
+            .iter()
+            .map(|arg| match arg {
+                Argument::Parameter(position) => json!({"forwarded_parameter":position}),
+                Argument::Local(index) => json!({"local_function_index":index}),
+                Argument::Other => Value::Null,
+            })
+            .collect()
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Facts {
     addressed: BTreeSet<String>,
+    constrained: BTreeSet<String>,
     entries: BTreeMap<usize, String>,
     calls: BTreeMap<(usize, usize, usize), Site>,
 }
@@ -59,6 +76,9 @@ impl Facts {
         let mut facts = Self::default();
         let mut locals = BTreeMap::new();
         for (i, f) in module.functions.iter().enumerate() {
+            for constraint in &f.call_target_constraints {
+                facts.constrained.extend(constraint.callees.iter().cloned());
+            }
             let (addresses, blocks) = function_uses(f, false);
             facts.addressed.extend(addresses);
             facts
@@ -211,6 +231,12 @@ impl Scope<'_> {
             "missing or competing receiver definition"
         );
         for unit in self.units {
+            // A callee-set promise is neither an address nor a proved
+            // incoming call. Do not use it to complete a direct-only set.
+            ensure!(
+                !unit.callback.constrained.contains(name),
+                "receiver named by a call target constraint"
+            );
             ensure!(
                 !unit.callback.addressed.contains(name),
                 "receiver address exposed"
@@ -300,7 +326,8 @@ impl Scope<'_> {
             .map(|node| self.identity(node))
             .collect::<Vec<_>>();
         Ok(
-            json!({"parameter":parameter,"contract_sha256":source.contract,"edges":edges,"targets":functions}),
+            json!({"parameter":parameter,"contract_sha256":source.contract,
+                  "argument_origins":source.argument_origins(),"edges":edges,"targets":functions}),
         )
     }
 }

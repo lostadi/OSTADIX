@@ -773,6 +773,7 @@ mod tests {
         assert_eq!(site["failure"], Value::Null, "{site}");
         assert_eq!(site["site"]["instruction"], 1);
         assert_eq!(site["binding"]["parameter"], 0);
+        assert_eq!(site["binding"]["argument_origins"], json!([]));
         let edges = site["binding"]["edges"].as_array().unwrap();
         assert_eq!(edges.len(), 3);
         assert_eq!(edges[0]["origin"]["forwarded_parameter"], 0);
@@ -795,6 +796,82 @@ mod tests {
             changed["ordered_module_identities_sha256"]
         );
         assert_ne!(site["binding"], changed["sites"][0]["binding"]);
+    }
+
+    #[test]
+    fn callback_receiver_named_only_in_another_calls_constraint_stops_binding() {
+        let mut modules = callback_modules();
+        let producer = &mut modules[3];
+        let mut extra = producer["functions"][0].clone();
+        extra["name"] = json!("extra");
+        let call = &mut extra["blocks"][0]["instructions"][0]["operation"];
+        call["callee"]["name"] = json!("direct");
+        call["args"] = json!([{"kind":"value","id":0}]);
+        extra["call_target_constraints"] = json!([{
+            "site":{"function":"extra","block":0,"instruction":0,"instruction_count":1,"source_instruction":0},
+            "callees":["direct"]
+        }]);
+        producer["functions"].as_array_mut().unwrap().push(extra);
+        producer["provenance"]["source_function_count"] = json!(4);
+        let control = callback_check(&modules, true);
+        assert!(control["sites"][0]["binding"].is_object(), "{control}");
+        modules[3]["functions"][3]["call_target_constraints"][0]["callees"] =
+            json!(["direct", "receive"]);
+        let changed = callback_check(&modules, true);
+        assert!(changed["sites"][0]["binding"].is_null());
+        assert_eq!(
+            changed["sites"][0]["failure"],
+            "receiver named by a call target constraint"
+        );
+    }
+
+    #[test]
+    fn callback_origins_follow_positions_not_value_ids_or_pointer_types() {
+        let mut modules = callback_modules();
+        // Receive a callback and two opaque pointers. Deliberately use SSA
+        // IDs that differ from the positions in the receiver signature.
+        for (unit, function) in [(0, 0), (1, 1), (3, 1), (2, 2), (3, 2)] {
+            let f = &mut modules[unit]["functions"][function];
+            f["signature"]["params"] = json!([1, 1, 1]);
+            f["params"] = json!([{"id":0,"ty":1},{"id":7,"ty":1},{"id":3,"ty":1}]);
+        }
+        for unit in [1, 3] {
+            let op =
+                &mut modules[unit]["functions"][0]["blocks"][0]["instructions"][0]["operation"];
+            op["signature"]["params"] = json!([1, 1, 1]);
+            op["args"]
+                .as_array_mut()
+                .unwrap()
+                .extend([json!({"kind":"null","ty":1}), json!({"kind":"null","ty":1})]);
+        }
+        for (first, last, left, right) in [(7, 3, 1, 2), (3, 7, 2, 1), (7, 7, 1, 1)] {
+            let op = &mut modules[0]["functions"][0]["blocks"][0]["instructions"][1]["operation"];
+            op["signature"]["params"] = json!([1, 1, 1]);
+            op["args"] = json!([{"kind":"value","id":first},{"kind":"null","ty":1},
+                                 {"kind":"value","id":last}]);
+            let report = callback_check(&modules, true);
+            let binding = &report["sites"][0]["binding"];
+            assert_eq!(
+                binding["argument_origins"],
+                json!([{"forwarded_parameter":left},null,{"forwarded_parameter":right}]),
+                "{report}"
+            );
+        }
+        // A local function address used as data belongs to this receiver's
+        // module, regardless of identical private names in other modules.
+        let local = modules[2]["functions"][2].clone();
+        modules[0]["functions"].as_array_mut().unwrap().push(local);
+        modules[0]["provenance"]["source_function_count"] = json!(3);
+        modules[0]["functions"][0]["blocks"][0]["instructions"][1]["operation"]["args"][1] =
+            json!({"kind":"symbol","ty":1,"name":"task"});
+        let report = callback_check(&modules, true);
+        let binding = &report["sites"][0]["binding"];
+        assert_eq!(
+            binding["argument_origins"][1],
+            json!({"local_function_index":2}),
+            "{report}"
+        );
+        assert_eq!(binding["targets"].as_array().unwrap().len(), 2);
     }
 
     #[test]

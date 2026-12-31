@@ -18,6 +18,21 @@ def call(fn, instruction, target=None, symbol=None, effect=False):
 
 
 class CallbackReferences(unittest.TestCase):
+    def test_callback_origins_follow_formal_positions_and_operand_order(self):
+        # These value IDs deliberately disagree with their formal positions.
+        params = [dict(id=i, ty=0) for i in (7, 2, 0)]
+        state, callback, userdata = [dict(kind="value", id=p["id"]) for p in params]
+        check = inventory.callback_arguments
+        self.assertEqual(check(params, [state, userdata]),
+                         [dict(forwarded_parameter=0), dict(forwarded_parameter=2)])
+        for args in ([userdata, state], [state], [state, state], [state, userdata, userdata],
+                     [callback, userdata], [state, dict(kind="null", ty=0)],
+                     [state, dict(userdata, id=False)], [state, dict(userdata, id=999)]):
+            with self.subTest(args=args), self.assertRaisesRegex(ValueError, "callback"):
+                check(params, args)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            check([params[0], params[1], params[0]], [state, userdata])
+
     def test_only_plain_receiver_calls_are_permitted(self):
         receiver = dict(kind="symbol", name="luaD_rawrunprotected", ty=0)
         call = dict(op="call", callee=receiver, args=[])

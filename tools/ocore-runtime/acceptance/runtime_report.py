@@ -6,6 +6,7 @@ says nothing about acceptance. Use runtime-check for the actual acceptance gate.
 """
 import argparse
 from collections import Counter
+from graphlib import TopologicalSorter
 import hashlib
 import itertools
 import json
@@ -277,6 +278,200 @@ def frame_details(coverage, target, affected, names):
             "library_exposure_admitted": False, "rust_ovalue_boundary_qualified": False}
 
 
+def callback_details(coverage, info):
+    """Inspect saved argument positions. This cannot verify the underlying MIR."""
+    receipt = coverage["nonlocal_callback_bindings"]
+    component, units = coverage["name"], coverage["units"]
+    def check(ok):
+        if not ok:
+            raise ValueError("invalid nonlocal callback receipt")
+
+    def index(n):
+        return type(n) is int and n >= 0
+
+    def coordinate(unit, site):
+        check(set(site) == {"caller_function_index", "block", "instruction", "kind"}
+              and index(site["caller_function_index"]) and index(site["block"])
+              and ((site["kind"] == "call" and index(site["instruction"]))
+                   or (site["kind"] == "invoke" and site["instruction"] is None)))
+        return unit, site["caller_function_index"], site["block"], site["instruction"]
+
+    modules = {m["unit"]: m["module_file_sha256"] for m in info["modules"]}
+    encoded = json.dumps(list(modules.items()), ensure_ascii=False, separators=(",", ":")).encode()
+    intact = receipt["supplied_modules_intact"]
+    check(receipt["schema"] == "ocore-native-nonlocal-callback-bindings-v1"
+          and all(receipt[k] is False for k in ("admitted", "control_closure_complete", "provider_qualified"))
+          and all(frame_hash(digest) for digest in modules.values())
+          and receipt["ordered_module_identities_sha256"] == hashlib.sha256(encoded).hexdigest()
+          and type(intact) is bool and isinstance(receipt["sites"], list)
+          and (not intact or (info["source_inventory_complete"] is True and not info["failures"])))
+
+    # Only the current component necessarily has local function records.
+    # A provider can reuse a unit ID, so match the component and module too.
+    local = {}
+    check(isinstance(component, str) and component)
+    for row in rows(units, "id"):
+        unit = json.dumps([component, row["id"]], ensure_ascii=False, separators=(",", ":"))
+        if row.get("required_for_lowering") is False:
+            continue
+        if unit not in modules:
+            check(not intact)
+            continue
+        req = row.get("nonlocal_control_requirements")
+        check(req and req["unit_id"] == row["id"] and req["module_file_sha256"] == modules[unit])
+        functions = dict(enumerate(req["functions"]))
+        check(all(index(f["function_index"]) and f["function_index"] == i for i, f in functions.items()))
+        local[unit] = functions
+    count = coverage.get("required_lowering_unit_count", len(local))
+    check(not intact or (index(count) and count == len(local) and count > 0))
+
+    symbols, contracts = {}, {}
+
+    def function(row):
+        key = row["unit"], row["function_index"]
+        name = row["symbol"]
+        check(key[0] in modules and row["module_file_sha256"] == modules[key[0]]
+              and index(key[1]) and isinstance(name, str) and name
+              and symbols.setdefault(key, name) == name)
+        if key[0] in local:
+            record = local[key[0]].get(key[1])
+            check(record and record["definition_present"] is True and record["symbol"] == name)
+        return key
+
+    def local_call(key, symbol):
+        if key[0] not in local:
+            return None
+        function = local[key[0]][key[1]]
+        matches = [c for c in function["call_sites"] if coordinate(key[0], c["site"]) == key]
+        check(len(matches) == 1)
+        call = matches[0]
+        callee = call["callee"]
+        check(call["same_module_effective_returns_twice"] is False
+              and callee["kind"] == ("direct_function" if symbol else "non_direct_unresolved")
+              and callee.get("symbol") == symbol)
+        check(isinstance(call["original_arguments"], list))
+        return call
+
+    def parameter(node, pos):
+        check(index(pos))
+        if node[0] in local:
+            params = local[node[0]][node[1]]["canonical_signature"]["params"]
+            check(pos < len(params) and params[pos]["kind"] == "pointer"
+                  and index(params[pos]["address_space"]) and params[pos]["address_space"] == 0)
+
+    # SSA value IDs and positions must correspond one-to-one in a function.
+    # Only independent MIR replay can establish the actual mapping.
+    by_position, by_value = {}, {}
+
+    def forwarded(src, pos, operand):
+        parameter(src, pos)
+        if src[0] in local:
+            check(isinstance(operand, dict) and operand["kind"] == "value" and index(operand["id"]))
+            value = operand["id"]
+            check(by_position.setdefault((src, pos), value) == value
+                  and by_value.setdefault((src, value), pos) == pos)
+
+    def argument(src, origin, operand):
+        check(isinstance(origin, dict) and len(origin) == 1)
+        if "forwarded_parameter" in origin:
+            forwarded(src, origin["forwarded_parameter"], operand)
+        else:
+            check("local_function_index" in origin and index(origin["local_function_index"]))
+            if src[0] in local:
+                f = local[src[0]].get(origin["local_function_index"])
+                check(f and f["definition_present"] is True and f["linkage"] in ("private", "internal")
+                      and operand["kind"] == "symbol" and operand["name"] == f["symbol"])
+
+    calls = {coordinate(c["unit"], c["site"]): c for c in info["calls"]}
+    affected = {m["unit"] for m in info["modules"] if m["has_nonlocal_effects"]}
+    incoming = {}
+    for key, c in calls.items():
+        if c["symbol"] is not None:
+            incoming.setdefault(c["symbol"], set()).add(key)
+    protected = {k[:2] for k, c in calls.items() if c["same_module_effective_returns_twice"] is True}
+    pending = {k for k, c in calls.items() if k[:2] in protected and c["symbol"] is None}
+    sites = []
+    for row in receipt["sites"]:
+        caller = function(row["caller"])
+        site = coordinate(caller[0], row["site"])
+        check(site[:2] == caller and site in pending)
+        pending.remove(site)
+        item = dict(unit=caller[0], function=row["caller"]["symbol"], site=row["site"], failure=row["failure"])
+        sites.append(item)
+        binding = row["binding"]
+        if binding is None:
+            check(isinstance(row["failure"], str) and row["failure"].strip())
+            continue
+        check(intact and site[-1] is not None and row["failure"] is None and index(binding["parameter"])
+              and frame_hash(binding["contract_sha256"]) and isinstance(binding["targets"], list)
+              and isinstance(binding["edges"], list) and binding["edges"])
+        targets = {function(t) for t in binding["targets"]}
+        check(targets and len(targets) == len(binding["targets"]))
+        # Cross-check each receiver/parameter and local target against the
+        # supplied identities. Forwarded inputs can live in another module.
+        check(calls[site]["same_module_effective_returns_twice"] is False)
+        call = local_call(site, None)
+        forwarded(caller, binding["parameter"], call and call["original_callee_operand"])
+        actuals = call and call["original_arguments"]
+        root = (caller, binding["parameter"])
+        received, forwarding, literals, edges = {}, {}, set(), set()
+        for edge in binding["edges"]:
+            src, dest = function(edge["caller"]), function(edge["receiver"])
+            pos, origin = edge["parameter"], edge["origin"]
+            key = coordinate(src[0], edge["site"])
+            parameter(dest, pos)
+            if dest[0] in local:
+                check(local[dest[0]][dest[1]]["linkage"] == "external")
+            contract = edge["receiver_contract_sha256"]
+            check(frame_hash(contract) and contracts.setdefault(dest, contract) == contract
+                  and key[:2] == src and key[-1] is not None and (key, pos) not in edges)
+            edges.add((key, pos))
+            state = (dest, pos)
+            received.setdefault(state, set()).add(key)
+            direct = local_call(key, symbols[dest])
+            args = direct and direct["original_arguments"]
+            check(args is None or pos < len(args))
+            argument(src, origin, None if args is None else args[pos])
+            if key in calls:
+                candidate = calls[key]
+                check(index(candidate["candidate_function_index"])
+                      and (candidate["candidate_unit"], candidate["candidate_function_index"]) == dest
+                      and candidate["symbol"] == symbols[dest]
+                      and candidate["same_module_effective_returns_twice"] is False
+                      and candidate["candidate_returns_twice"] is False)
+            else:
+                check(src[0] not in affected and dest[0] not in affected)
+            if "forwarded_parameter" in origin:
+                forwarding.setdefault(state, set()).add((src, origin["forwarded_parameter"]))
+            else:
+                literals.add((src[0], origin["local_function_index"]))
+        # Traverse only from this call. Disconnected paths, missing incoming
+        # sites and cycles (even ones with literal inputs) invalidate the set.
+        graph = TopologicalSorter()
+        stack, seen = [root], set()
+        while stack:
+            state = stack.pop()
+            if state in seen:
+                continue
+            seen.add(state)
+            check(state in received and incoming.get(symbols[state[0]], set()) <= received[state])
+            sources = forwarding.get(state, ())
+            graph.add(state, *sources)
+            stack.extend(sources)
+        graph.prepare()
+        check(received.keys() == seen and targets == literals)
+        origins = binding.get("argument_origins")
+        if "argument_origins" in binding:
+            check(isinstance(origins, list) and (actuals is None or len(origins) == len(actuals)))
+            for i, origin in enumerate(origins):
+                if origin is not None:
+                    argument(caller, origin, None if actuals is None else actuals[i])
+        item.update(parameter=binding["parameter"], argument_origins=origins,
+                    candidate_targets=len(targets), incoming_edges=len(edges))
+    check(not pending)
+    return dict(sites=sites, supplied_modules_intact=intact, admitted=False, independently_verified=False)
+
+
 def control_details(directory, target, names, trace=None):
     """Extract reported counts, never approval, from a matching lowering receipt."""
     coverage = local_product(directory, target, "lowering", "lowered/coverage.json")
@@ -285,6 +480,8 @@ def control_details(directory, target, names, trace=None):
     if not isinstance(coverage, dict):
         raise ValueError("invalid local lowering report")
     if "nonlocal_control_inventory" not in coverage:
+        if "nonlocal_callback_bindings" in coverage:
+            raise ValueError("callback bindings without a control inventory")
         units = coverage.get("units", [])
         if ("nonlocal_frame_evidence_schema" in coverage or any("nonlocal_frame_evidence" in u for u in units)):
             raise ValueError("nonlocal frame evidence without control inventory")
@@ -364,6 +561,8 @@ def control_details(directory, target, names, trace=None):
         summary["frame_evidence"] = frame_details(coverage, target, affected, names)
     if "exposure" in info:
         summary["exposure"] = exposure_details(info, counts_by_unit, sources, affected, trace)
+    if "nonlocal_callback_bindings" in coverage:
+        summary["callbacks"] = callback_details(coverage, info)
     return summary
 
 
@@ -775,6 +974,21 @@ def render(report, details=False):
                 print(f"    Unqualified returns_twice providers  {providers}. Library and Rust/OValue entry remain open.")
         elif frames:
             print("  " + display(frames["reason"]))
+        for row in (controls or {}).get("callbacks", {}).get("sites", []):
+            name = display(row["function"])
+            if row["failure"] is not None:
+                print(f"  {name}   No callback binding   {display(row['failure'])}")
+                continue
+            print(f"  {name}   Callback parameter {row['parameter']}   "
+                  f"{row['candidate_targets']} possible targets   {row['incoming_edges']} incoming edges")
+            origins = row["argument_origins"]
+            if origins is None:
+                print("    Argument origins were not recorded.")
+            elif origins:
+                print("    Arguments in call order   " + ", ".join(
+                    "unknown" if arg is None else f"parameter {arg['forwarded_parameter']}"
+                    if "forwarded_parameter" in arg else f"local function {arg['local_function_index']}"
+                    for arg in origins))
         exposure = (controls or {}).get("exposure")
         if exposure:
             print(f"  Candidate paths to nonlocal control from {exposure['functions']} functions in "

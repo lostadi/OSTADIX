@@ -279,6 +279,109 @@ class ReportViewer(unittest.TestCase):
         self.write()
         return file
 
+    def test_callback_argument_positions_preserve_unknowns_and_older_bindings(self):
+        path = self.save_lowering()
+        coverage = json.loads(path.read_bytes())
+        info = coverage["nonlocal_control_inventory"]
+        digest = "1" * 64
+        info["source_inventory_complete"] = True
+        unit = '["local","original"]'
+        info["modules"][0].update(unit=unit, module_file_sha256=digest)
+
+        def identity(index, symbol):
+            return dict(unit=unit, module_file_sha256=digest, function_index=index, symbol=symbol)
+
+        receiver, caller, target = identity(0, "receiver"), identity(1, "caller"), identity(2, "target")
+        for i, call in enumerate(info["calls"]):
+            call.update(unit=unit, site=dict(instruction=i, block=0, kind="call", caller_function_index=int(i == 0)),
+                        same_module_effective_returns_twice=i == 1)
+        direct, _, indirect = info["calls"]
+        direct.update(candidate_unit=unit, candidate_function_index=0, symbol="receiver", candidate_returns_twice=False)
+        pointer = dict(kind="pointer", address_space=0)
+        literal, value = dict(kind="symbol", name="target"), dict(kind="value", id=23)
+        functions = [dict(symbol=row["symbol"], function_index=i, definition_present=True, linkage="internal",
+                          call_sites=[], canonical_signature=dict(params=[pointer, pointer]))
+                     for i, row in enumerate([receiver, caller, target])]
+        functions[0]["linkage"] = "external"
+        callee = dict(kind="value", id=5)
+        functions[0]["call_sites"].append(dict(site=indirect["site"], callee=dict(kind="non_direct_unresolved"),
+                                               original_callee_operand=callee,
+                                               same_module_effective_returns_twice=False,
+                                               original_arguments=[value, dict(kind="null"), literal, value]))
+        functions[1]["call_sites"].append(dict(site=direct["site"], same_module_effective_returns_twice=False,
+                                               callee=dict(kind="direct_function", symbol="receiver"),
+                                               original_arguments=[value, literal]))
+        requirements = dict(unit_id="original", module_file_sha256=digest, functions=functions)
+        coverage["units"] = [dict(id="original", nonlocal_control_requirements=requirements)]
+        coverage["required_lowering_unit_count"] = 1
+        edge = dict(caller=caller, receiver=receiver, site=direct["site"], parameter=1,
+                    origin=dict(local_function_index=2), receiver_contract_sha256=digest)
+        binding = dict(parameter=1, contract_sha256=digest, edges=[edge], targets=[target])
+        site = dict(caller=receiver, site=indirect["site"], failure=None, binding=binding)
+        encoded = json.dumps([[unit, digest]], separators=(",", ":")).encode()
+        receipt = dict(schema="ocore-native-nonlocal-callback-bindings-v1", admitted=False,
+                       control_closure_complete=False, provider_qualified=False, supplied_modules_intact=True,
+                       sites=[site], ordered_module_identities_sha256=hashlib.sha256(encoded).hexdigest())
+        coverage["nonlocal_callback_bindings"] = receipt
+
+        def view():
+            raw = json.dumps(coverage).encode()
+            path.write_bytes(raw)
+            self.data["targets"][0]["lowering"].update(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+            self.write()
+            controls = viewer.summarize(self.root, True)["targets"][0]["nonlocal_control"]
+            return controls["callbacks"]
+
+        self.assertIsNone(view()["sites"][0]["argument_origins"])
+        self.assertIn("origins were not recorded", self.invoke(self.root, "--details").stdout)
+        origins = [dict(forwarded_parameter=0), None, dict(local_function_index=2), dict(forwarded_parameter=0)]
+        binding["argument_origins"] = origins
+        shown = view()
+        self.assertEqual(shown["sites"][0]["argument_origins"], origins)
+        self.assertFalse(shown["admitted"] or shown["independently_verified"])
+        self.assertIn("parameter 0, unknown, local function 2, parameter 0", self.invoke(self.root, "--details").stdout)
+        for row, key, altered in (
+            (receipt, "ordered_module_identities_sha256", "a" * 64),
+            (receipt, "supplied_modules_intact", False), (receipt, "provider_qualified", True),
+            (coverage["units"][0], "nonlocal_control_requirements", None), (coverage, "units", []),
+            (coverage, "required_lowering_unit_count", 2), (functions[2], "function_index", 999),
+            (receipt, "sites", []), (receipt, "sites", [site, site]), (target, "module_file_sha256", "a" * 64),
+            (binding, "argument_origins", None), (binding, "argument_origins", [dict(forwarded_parameter=False)]),
+            (binding, "argument_origins", origins[:-1]), (edge, "site", dict(direct["site"], instruction=999)),
+            (origins[0], "forwarded_parameter", 2), (origins[2], "local_function_index", 999),
+            (origins[0], "forwarded_parameter", 1), (callee, "id", 23), (value, "id", True),
+            (functions[0], "linkage", "internal"), (pointer, "address_space", False),
+            (direct, "candidate_returns_twice", True), (direct, "same_module_effective_returns_twice", True),
+            (functions[2], "symbol", "other"), (functions[2], "linkage", "external"),
+            (binding, "edges", [edge, edge]), (edge, "origin", dict(local_function_index=1)),
+            (binding, "parameter", 0), (binding, "targets", []), (site, "failure", "contradiction")):
+            old, row[key] = row[key], altered
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                view()
+            row[key] = old
+        # A second call from the receiver to itself requires a matching
+        # incoming edge, and cannot be used to create a forwarding cycle.
+        second = dict(direct, site=dict(direct["site"], caller_function_index=0, instruction=3))
+        info["calls"].append(second)
+        info["call_site_count"] = info["modules"][0]["call_site_count"] = 4
+        local = dict(functions[1]["call_sites"][0], site=second["site"])
+        functions[0]["call_sites"].append(local)
+        with self.assertRaises(ValueError):
+            view()
+        extra = dict(edge, caller=receiver, site=second["site"])
+        binding["edges"].append(extra)
+        self.assertEqual(view()["sites"][0]["incoming_edges"], 2)
+        extra["receiver_contract_sha256"] = "c" * 64
+        with self.assertRaises(ValueError):
+            view()
+        extra.update(receiver_contract_sha256=digest, origin=dict(forwarded_parameter=1))
+        local["original_arguments"] = [value, callee]
+        with self.assertRaises(ValueError):
+            view()
+        site.update(failure="no candidate", binding=None)
+        receipt["supplied_modules_intact"] = False
+        self.assertEqual(view()["sites"][0]["failure"], "no candidate")
+
     def test_details_include_only_local_nonlocal_counts(self):
         path = self.save_lowering()
         self.assertNotIn("nonlocal_control", viewer.summarize(self.root)["targets"][0])

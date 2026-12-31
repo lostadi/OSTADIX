@@ -1,0 +1,913 @@
+{
+  "schema": "ostadix.callback-arguments-checkpoint/v1",
+  "source_base": "95908d4a3ff91a93e4510030ca6a126549556d97",
+  "tested_tree_excluding_this_record": "a2edfb8a934ad59b7c6506018ecc06f600696a49",
+  "source_tree_at_capture_start": "39fa491d32d8151213b971b43d4e2256e99b79ab",
+  "scope": "On x86-64, AArch64 and RV64GC the protected Lua call reports the state and userdata as unchanged pointer parameters 0 and 2 in that order. Independent replay matched all three lanes and rejected 203 controls. All three original runtime and compiler checks remain RED.",
+  "source_inputs": {
+    "src/bin/olangc/native_runtime/control_set.rs": {
+      "sha256": "efc070f37f11d0a9cc43e8d6a10a8e6da05f45b827219e04547542c29bc2b8f3",
+      "bytes": 43240
+    },
+    "src/bin/olangc/native_runtime/control_set/callback.rs": {
+      "sha256": "6380491574cbb97c875ba4617ddada0a23a52fb8ec829b722ae33c8be424346d",
+      "bytes": 15500
+    },
+    "tools/ocore-runtime/acceptance/runtime_report.py": {
+      "sha256": "baed280cf362aee02c47d9160c3e6cd18acfe2725e6a3e31ce55f4df680a4053",
+      "bytes": 129632
+    }
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "execution": "Linux user space on native x86-64 and QEMU user mode for AArch64 and RV64GC. No system boot was tested.",
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot",
+    "compiler_build": "Cargo debug, locked, offline, incremental disabled, dev debug info disabled"
+  },
+  "tools": {
+    "olangc": {
+      "sha256": "369468c310a1b22d98e805108dde4ec79cca19041d248b36333607c0301deaf2",
+      "bytes": 82477136
+    },
+    "ocorec": {
+      "sha256": "bd550d6ed2a7459c66c09f0c1ec2bcc79d645fb3adf75b096ae6227a2627d7f5",
+      "bytes": 41885360
+    },
+    "llvm_library": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "inventory_helper": {
+      "sha256": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+      "bytes": 159490
+    },
+    "capture_verifier": {
+      "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "bytes": 405487
+    },
+    "nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    "dis": {
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "bytes": 4875816
+    },
+    "lld": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    },
+    "qemu_aarch64": {
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "bytes": 7108312
+    },
+    "qemu_riscv64": {
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "bytes": 4669656
+    },
+    "ar": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "ranlib": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "cc": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "sysroot_manifest": {
+      "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+      "bytes": 548307
+    }
+  },
+  "reports": "o runtime-report RUN --details or ostadix-mcp-client --compact --cli runtime-report RUN --details --json",
+  "check": "python3 -IBO tools/ocore-runtime/lua/test_nonlocal_inventory.py --require-arguments --report RUN/report.json --output NEW_DIR",
+  "limits": [
+    "The callback trace identifies syntactic values over the supplied verified modules. It cannot establish dynamic reachability, external callers, restore semantics or the lifetime of a saved stack frame.",
+    "The viewer checks saved metadata only. It cannot infer parameter positions from SSA IDs. Require independent replay for that check.",
+    "The provider closures and original program graphs remain open. Lua still requires verified cross-module returns-twice support. The hosted comparisons use external providers.",
+    "The compiler hosts produce x86-64 assembly. Compiler-generated programs are not routed or executed here. The default comparison still differs on six inputs. The signed character variant is a distinct predeclared profile. i686 and ARMv7 remain unmet."
+  ],
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "semantic_equivalence_qualified": false,
+  "compiler_output_routed_through_ocore": false,
+  "all_isa_identity_qualified": false,
+  "provider_closure_complete": false,
+  "review": {
+    "compiler": "An independent review of argument provenance and call constraints requested a local literal as an actual argument. The test now covers that case with identical private names across modules and deliberately non-positional SSA IDs. A constraint that names a receiver also blocks binding.",
+    "replay": "A separate checker reconstructs original callback targets and argument positions. Exchanging, repeating and dropping equivalent pointer arguments in the MIR or the receipt must fail. The documented strict command now requires origins.",
+    "viewer": "Independent review found the initial viewer displayed invented and omitted edges, cycles, conflicting receiver ABI hashes and impossible argument positions. The revised viewer reconciles these with saved calls, receiver contracts, one-to-one SSA value mappings and the counted local requirements. An independent replay rejected 17 alterations per ISA and retained three positive cases per ISA."
+  },
+  "checks": {
+    "acceptance_and_isa": 196,
+    "compiler_and_linker": 149,
+    "lua": 74,
+    "policy": 257,
+    "compiler": 457,
+    "html_exports": 117,
+    "viewer_mutations_rejected": 51,
+    "scope": "One ignored compiler browser bundle test requires a qualified fixture. Each hosted Lua lane rejected ten altered receipts. CLI and local MCP produced identical JSON for fresh details, Lua traces and next actions."
+  },
+  "inventories": {
+    "lua": {
+      "upstream": "https://github.com/lua/lua.git",
+      "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+      "recipe": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+      "profile": {
+        "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+        "bytes": 11543
+      },
+      "manifest": {
+        "sha256": "07ab4c72dc82e0cd1a5c053e9933710488934f5ff587a091bf15a22164002fc4",
+        "bytes": 5357
+      },
+      "prior_report": {
+        "sha256": "6ec6c25d8f0ad93f10e9e9c353659aa6cb252294d06a98fb1a6b36dedf54a59f",
+        "bytes": 2530161
+      },
+      "fresh_report": {
+        "sha256": "a2b3ebec611a6ba35b781ebc56b4e20b255c557442424d02404db0f9c7c3941e",
+        "bytes": 2506545
+      },
+      "mcp_job": {
+        "stdout": {
+          "sha256": "32f2e07173b08eb453cfd6cef0be7a5041a2f8c06777dd6003d692e4ef868b1f",
+          "bytes": 255
+        },
+        "stderr": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "status.json": {
+          "sha256": "b16195d7a080c8a1b537203fe5c38a08d5c4833c3ce4ea219b43598a36ec1188",
+          "bytes": 1313
+        }
+      },
+      "exit_code": 1,
+      "acceptance": "RED",
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "sha256": "0e46be530ab1170ca8adb3493e392ac33590b7403137d45e3de436fec3c6fcd7",
+            "bytes": 6644646
+          },
+          "source": {
+            "sha256": "83f92ca7c23ae04f874ead5680d6372d76064e2b5c05076b667c9c575b936091",
+            "bytes": 13884
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 34,
+          "bodies_checked": 34,
+          "units_green": 33,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "db05fc3acfb9574374d2a4d58baad323bfc6be9f09cbac752f27380786fa3348",
+            "bytes": 284128
+          },
+          "link_trace": {
+            "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5",
+            "bytes": 1577
+          },
+          "linked": 33,
+          "unselected": 1,
+          "name": "lua",
+          "format": "elf_pie",
+          "elf_machine": 243,
+          "elf_flags": 5,
+          "entry": 80944,
+          "interpreter": "/lib/ld-linux-riscv64-lp64d.so.1",
+          "needed": [
+            "libm.so.6",
+            "libc.so.6"
+          ],
+          "linked_units_green": 32,
+          "linked_red_members": [
+            "ldo.o"
+          ],
+          "library": {
+            "sha256": "dd3211b59a054788da05386e3f9e7fe395d66c0255cf478147ae63b7f2dd6cb0",
+            "bytes": 1240038
+          },
+          "library_members": 33,
+          "unselected_names": [
+            "ltests.o"
+          ],
+          "diagnostic": {
+            "sha256": "19fe6a33a2be0faff66d716f833df307e73565af9ef69998d3cc370be5057b35",
+            "bytes": 1512576
+          },
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exits": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "sha256": "b74fe693c2796cf5c1df6670858f80c0a6e80feb43960fc928892b1776ed4ba0",
+            "bytes": 9459604
+          },
+          "source": {
+            "sha256": "a1ce79f61a2bf5be4ddef9cdc865a99d7cbb3e00974209f101d39b434eb6ca54",
+            "bytes": 13882
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 34,
+          "bodies_checked": 34,
+          "units_green": 33,
+          "execution": "native",
+          "executable": {
+            "sha256": "013a9d89fe2a9aa576a261cdce29398e7fc3e8e68e3d6cf19349423398567475",
+            "bytes": 335456
+          },
+          "link_trace": {
+            "sha256": "15180b461de3255f07c1ad5d8ec0d735f97e13417f5d5837ba91bafd7089e9be",
+            "bytes": 77426
+          },
+          "linked": 33,
+          "unselected": 1,
+          "name": "lua",
+          "format": "elf_pie",
+          "elf_machine": 62,
+          "elf_flags": 0,
+          "entry": 30928,
+          "interpreter": "/lib64/ld-linux-x86-64.so.2",
+          "needed": [
+            "libm.so.6",
+            "libc.so.6"
+          ],
+          "linked_units_green": 32,
+          "linked_red_members": [
+            "ldo.o"
+          ],
+          "library": {
+            "sha256": "8c6655587fa32ddb1155dad0e39f55e8edaab203103ce20ab79412d1d6bb5a85",
+            "bytes": 563814
+          },
+          "library_members": 33,
+          "unselected_names": [
+            "ltests.o"
+          ],
+          "diagnostic": {
+            "sha256": "1c05581436a7a0f9491baf07f10ec399826894848f562f239d302e364156e64d",
+            "bytes": 1680632
+          },
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exits": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "sha256": "d0dcc9394ad51ac4b74cfe7890b8c4032a1faa567ffd8a9455097255d5822fb8",
+            "bytes": 7574657
+          },
+          "source": {
+            "sha256": "674fd9690ec29b415a99571c2f784184355ecc15c98e173e14bc5a4fabd145b4",
+            "bytes": 13884
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 34,
+          "bodies_checked": 34,
+          "units_green": 33,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "fe8ce1cdb6820ef472273ce8a6b7c35ef790882cf9f01db1ee1b9a6323cb697d",
+            "bytes": 337272
+          },
+          "link_trace": {
+            "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5",
+            "bytes": 1577
+          },
+          "linked": 33,
+          "unselected": 1,
+          "name": "lua",
+          "format": "elf_pie",
+          "elf_machine": 183,
+          "elf_flags": 0,
+          "entry": 142528,
+          "interpreter": "/lib/ld-linux-aarch64.so.1",
+          "needed": [
+            "libm.so.6",
+            "libc.so.6"
+          ],
+          "linked_units_green": 32,
+          "linked_red_members": [
+            "ldo.o"
+          ],
+          "library": {
+            "sha256": "cc0e3234dc4f2d48aec9410ca2e7641a572aea6cc1b6238ad695b9e51380a752",
+            "bytes": 525910
+          },
+          "library_members": 33,
+          "unselected_names": [
+            "ltests.o"
+          ],
+          "diagnostic": {
+            "sha256": "c3fc15e6ff5474b7e611e28c22beba4966a14000443469bd667c5dc3d72b1e0e",
+            "bytes": 2177216
+          },
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exits": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          }
+        }
+      },
+      "comparison": {
+        "status": "HOSTED_MATCH",
+        "failures": [],
+        "evidence": {
+          "sha256": "47ea3e351f2f2c6127d704d2f0b00428bfe37e9c05de98b85b4d601649d97036",
+          "bytes": 241885
+        },
+        "matched_pairs": 3
+      }
+    },
+    "chibicc": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "profile": {
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+        "bytes": 4454
+      },
+      "manifest": {
+        "sha256": "a8058c010465762fd4d357ce3d4701e0868c2b5937704caed72a7cf4bfca4b11",
+        "bytes": 4893
+      },
+      "prior_report": {
+        "sha256": "2594dfa6f68ee8039aac18cf64eb8923683ffbe2887e165f347672ca0e97a266",
+        "bytes": 869967
+      },
+      "fresh_report": {
+        "sha256": "0b05cbb2fd097ab177833c49c66019d7c779175c6e3cbf257f687ef1bbe42551",
+        "bytes": 862525
+      },
+      "mcp_job": {
+        "stdout": {
+          "sha256": "045f9b668f7278605e9c5f87e2bfd481510bc0d082c45c9cddb9fe499ab8a459",
+          "bytes": 258
+        },
+        "stderr": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "status.json": {
+          "sha256": "01c8faded26e03c5f5fa61d9fa3aaa3537768af33cd10ba807feeb0c19f87e34",
+          "bytes": 1312
+        }
+      },
+      "exit_code": 1,
+      "acceptance": "RED",
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "sha256": "09232738c5b2ccfdf32d6d3120b97a2032a56810c6317da80bd08fcaa8cb0ea8",
+            "bytes": 1523380
+          },
+          "source": {
+            "sha256": "e6d10162cb38fc86b2752645fdc6ba09905b98a73b9205af1acbc93563d8265a",
+            "bytes": 14067
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "299b362dafef522af810b4c7d30257672924f12cf8bcd6636b014fdee5cef761",
+            "bytes": 340456
+          },
+          "link_trace": {
+            "sha256": "934be17915066c534242c36207a47de82c16f821752fa68c1a3588e972b68ec1",
+            "bytes": 481
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 243,
+          "elf_flags": 5,
+          "entry": 41448,
+          "interpreter": "/lib/ld-linux-riscv64-lp64d.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "0620dd0759704714d2576b966ed9d9f15b3f71ae8856f57a269a01a8c0072d9c",
+            "bytes": 552632
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "sha256": "0e710c882f1df493b09e46ca0b989452847568bb0794cd6a9f8a0ee8581c1d10",
+            "bytes": 4933142
+          },
+          "source": {
+            "sha256": "fdf0b4bcc46e963521bdb256238dae76ff82ae507e91963f0d52a98f8f62b718",
+            "bytes": 14065
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "native",
+          "executable": {
+            "sha256": "2fa0f0ae9f42d93390d6d795d0f65358383a7cb8e5bd34ee9e77d0786a761462",
+            "bytes": 313928
+          },
+          "link_trace": {
+            "sha256": "41d6b79bbfd75f11d324d744782b4180b428220583ca2e5b966a6c403043fc51",
+            "bytes": 37725
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 62,
+          "elf_flags": 0,
+          "entry": 13136,
+          "interpreter": "/lib64/ld-linux-x86-64.so.2",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "4955a58a3bcd387400338bd0616595f08bdd8df309399896ea01dc2da8c76348",
+            "bytes": 556720
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "sha256": "df659a2969c5c5822e679b67680727071f92ee167bab47712011cfebef37c90a",
+            "bytes": 2521614
+          },
+          "source": {
+            "sha256": "73f415b1d6fdecd31d4f680e85f910cc0e0429072e31429e79ade17ee72b0096",
+            "bytes": 14067
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "73bf3e9b215f0552c7464526bc7df990ae6115517ea97e53b744e5d0d13aaf0c",
+            "bytes": 334216
+          },
+          "link_trace": {
+            "sha256": "a0ffe1ee5c4457ced301bc86d08f4a274e49ff6dcc85925479206bac048f64b4",
+            "bytes": 777
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 183,
+          "elf_flags": 0,
+          "entry": 101952,
+          "interpreter": "/lib/ld-linux-aarch64.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "13e41f620747b2e68b8eac1ec7a0391b094b15fc669efff4100475a7cfe8d883",
+            "bytes": 595608
+          }
+        }
+      },
+      "comparison": {
+        "status": "FAILED",
+        "failures": [
+          "raw output differences retained in comparisons"
+        ],
+        "evidence": {
+          "sha256": "18315f98776bfdf4d7c0c619ea61dcbe751776ad4a20109078f4d58dcb35e951",
+          "bytes": 1388659
+        },
+        "cases": 450,
+        "differences": 24,
+        "differing_inputs": [
+          "test/constexpr.c",
+          "test/literal.c",
+          "test/string.c",
+          "test/unicode.c",
+          "tokenize.c",
+          "unicode.c"
+        ]
+      }
+    },
+    "chibicc-signed": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "profile": {
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+        "bytes": 4454
+      },
+      "manifest": {
+        "sha256": "9f8b187c9298ee0624831bb49d921a697acff60945ee1e856e3442055550960a",
+        "bytes": 4960
+      },
+      "prior_report": {
+        "sha256": "62b24f14e80e9241b2f67d966ccd7dff8bc23d5445dc8b74ff4ab5355c56956c",
+        "bytes": 881784
+      },
+      "fresh_report": {
+        "sha256": "ee56e810046282c31aea66e4921b7f569cd9bba4036110f9ec06bf25e119e20a",
+        "bytes": 874367
+      },
+      "mcp_job": {
+        "stdout": {
+          "sha256": "b01a8d9d1f1bf7f4c6e7857aa96554beabf2dd0cce2e7abc48de38f757bdad85",
+          "bytes": 265
+        },
+        "stderr": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "status.json": {
+          "sha256": "34427dbf92371fd375ce5075355c5820c1fc0105ca300d5584d2ac4029e040a1",
+          "bytes": 1312
+        }
+      },
+      "exit_code": 1,
+      "acceptance": "RED",
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "sha256": "eefd85e741b955d0892b7f51ad371d6e13382eb6867dca239fdfababfce06fd4",
+            "bytes": 1532094
+          },
+          "source": {
+            "sha256": "2e0c60525a650b193d6bced4a3d31d9ff6c341054b7a3537fb23d0ba1cff2606",
+            "bytes": 14256
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "7a86398c7e903de2425ea97c8514e1e057686564b066ad06296c29bcb57f314c",
+            "bytes": 340488
+          },
+          "link_trace": {
+            "sha256": "934be17915066c534242c36207a47de82c16f821752fa68c1a3588e972b68ec1",
+            "bytes": 481
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 243,
+          "elf_flags": 5,
+          "entry": 41448,
+          "interpreter": "/lib/ld-linux-riscv64-lp64d.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "96c9954ad83693ad7cfd7f56b1a55c1c61eaef1835db8342d5a24ac50e5e63b4",
+            "bytes": 553208
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "sha256": "3c55ff65c0af6d273bc42a4fb179dcc04b6c2d2c78249caa1c80db92e1a0e3c0",
+            "bytes": 4953323
+          },
+          "source": {
+            "sha256": "16ed41fcba3a10cd85e7dfd9d8e974d7448ceb03a7ba0ae3a55741b22e7b3cb8",
+            "bytes": 14254
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "native",
+          "executable": {
+            "sha256": "141b11941ce92bdf65a984bfe11f217a3006f349195da36908908400a2490c3c",
+            "bytes": 313944
+          },
+          "link_trace": {
+            "sha256": "c7236481135c8a9212037e4834f9604a17b9fd96a0590ed0856d21499cb77052",
+            "bytes": 37725
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 62,
+          "elf_flags": 0,
+          "entry": 13136,
+          "interpreter": "/lib64/ld-linux-x86-64.so.2",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "4955a58a3bcd387400338bd0616595f08bdd8df309399896ea01dc2da8c76348",
+            "bytes": 556720
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "sha256": "dac687d56ea84a145e660cc111b9155cb3d9fb6ab0f85b15035bf61f0eae2d8e",
+            "bytes": 2533764
+          },
+          "source": {
+            "sha256": "927b88608f9ac8a5d5d36581f192f3fca2ef899d0544f247c9c8ba84edf4596b",
+            "bytes": 14256
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "6480fa3118c4a1067bf0651407824669cbd7e034a4e495f3cb9806ff5c4e38cc",
+            "bytes": 334232
+          },
+          "link_trace": {
+            "sha256": "a0ffe1ee5c4457ced301bc86d08f4a274e49ff6dcc85925479206bac048f64b4",
+            "bytes": 777
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 183,
+          "elf_flags": 0,
+          "entry": 101952,
+          "interpreter": "/lib/ld-linux-aarch64.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "ae2a73ea85e0dc6f47e86d66c12af60771a1c4ecbcb407b998d0b1970a9b72d7",
+            "bytes": 595976
+          }
+        }
+      },
+      "comparison": {
+        "status": "HOSTED_MATCH",
+        "failures": [],
+        "evidence": {
+          "sha256": "5592ffc58abef62da3828cefaeb9cb22a207c641d8815ba989898e4e72bd1527",
+          "bytes": 1419459
+        },
+        "cases": 450,
+        "differences": 0,
+        "differing_inputs": []
+      }
+    }
+  },
+  "historical_control": {
+    "report": {
+      "sha256": "f899bb0e9bfaa875451e13ce197f154cb22b637bf01db5ce5bc9fa973ef65bfc",
+      "bytes": 2121
+    },
+    "prior_run": {
+      "sha256": "6ec6c25d8f0ad93f10e9e9c353659aa6cb252294d06a98fb1a6b36dedf54a59f",
+      "bytes": 2530161
+    },
+    "failures": [
+      {
+        "location": "riscv64-lp64d",
+        "error": "ValueError",
+        "detail": "missing callback argument origins"
+      },
+      {
+        "location": "x86_64-sysv",
+        "error": "ValueError",
+        "detail": "missing callback argument origins"
+      },
+      {
+        "location": "aarch64-aapcs64",
+        "error": "ValueError",
+        "detail": "missing callback argument origins"
+      }
+    ]
+  },
+  "lua_callbacks": {
+    "oracle": {
+      "sha256": "2db17217c3b304fdb84efd12beec8f8dc159be7700a16ae1d94d6354604f3dc2",
+      "bytes": 12579
+    },
+    "rejected": 203,
+    "targets": {
+      "riscv64-lp64d": {
+        "lowering": {
+          "sha256": "3b49ab66305220543d9db031d48d2d2a93d91c27d3477487aa7f1da7166ef6e4",
+          "bytes": 31879083
+        },
+        "controls": 65,
+        "callback": {
+          "edges": 11,
+          "targets": 9,
+          "parameter": 1,
+          "forwarded": 1,
+          "contract_sha256": "4e48793a4f2d634d1aa906ab7cc8ea83d949ffd7eb0925ab0b2a373257d38fbc",
+          "admitted": false,
+          "argument_origins": [
+            {
+              "forwarded_parameter": 0
+            },
+            {
+              "forwarded_parameter": 2
+            }
+          ]
+        },
+        "ordered_modules": "8c2defa7636bf4e70e22f540dd5f74405862198476886cb622effb128f45876d",
+        "frame_controls": 86,
+        "local_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ]
+      },
+      "x86_64-sysv": {
+        "lowering": {
+          "sha256": "9ceed800d9c5bff6406d98e4075f24528889888fd137d567051b635198755585",
+          "bytes": 27294194
+        },
+        "controls": 65,
+        "callback": {
+          "edges": 11,
+          "targets": 9,
+          "parameter": 1,
+          "forwarded": 1,
+          "contract_sha256": "cace97ac40fcff296e3629b02a087a9610132c6e028affb82156d9f9c4479639",
+          "admitted": false,
+          "argument_origins": [
+            {
+              "forwarded_parameter": 0
+            },
+            {
+              "forwarded_parameter": 2
+            }
+          ]
+        },
+        "ordered_modules": "16bf31f0eecda1e693779b3017d4847a27934497ea0302af64e63c75b552ff91",
+        "frame_controls": 86,
+        "local_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ]
+      },
+      "aarch64-aapcs64": {
+        "lowering": {
+          "sha256": "509a4cc5ee59feebd3424e0904b6bd611d22d830367f76f96922beb93564ac53",
+          "bytes": 27629878
+        },
+        "controls": 65,
+        "callback": {
+          "edges": 11,
+          "targets": 9,
+          "parameter": 1,
+          "forwarded": 1,
+          "contract_sha256": "00db6e3610f7732fe63d6ee34c49e3da3f4cb31fb8ae23e897edeeb38749f80e",
+          "admitted": false,
+          "argument_origins": [
+            {
+              "forwarded_parameter": 0
+            },
+            {
+              "forwarded_parameter": 2
+            }
+          ]
+        },
+        "ordered_modules": "17d868c91622f3669a614247fa317d714ac1fbd4b0b55bb3bc6b036baa890589",
+        "frame_controls": 86,
+        "local_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ]
+      }
+    },
+    "frames": {
+      "sha256": "3761df8f353b38c59dae4dc6701f028a38f5dea9f2750b678b58f8cd1d8ea736",
+      "bytes": 58307
+    }
+  }
+}

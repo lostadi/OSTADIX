@@ -90,9 +90,16 @@ implemented targets. Unsupported profiles and missing targets fail.
 ```sh
 REPORT="$RUN/acceptance/report.json"
 o runtime-report "$REPORT" --details
+ostadix-mcp-client --compact --cli runtime-report "$REPORT" --details --json
 python3 -IB -O "$D/lua/test_nonlocal_inventory.py" \
-  --require-callbacks --report "$REPORT" --output "$RUN/nonlocal-check"
+  --require-arguments --report "$REPORT" --output "$RUN/nonlocal-check"
 ```
+
+The first two commands inspect the same saved report. The JSON result has
+one `nonlocal_control.callbacks.sites` list per target with a recorded
+binding inventory. Read the argument positions in call order, starting
+at zero. Older reports may lack positions. Use the third command for an
+independent check against the original inputs and verified MIR.
 
 For a current build, inspect `nonlocal_callback_bindings` in each lowering
 receipt. The compiler follows an unchanged function pointer parameter back
@@ -105,7 +112,18 @@ This diagnostic covers only the verified modules in the receipt.
 The Lua checker reconstructs the incoming calls to `luaD_rawrunprotected`
 and `luaD_pcall`, including the forwarded argument. It independently computes
 the three fixed ABI layouts and compares every caller, target and site.
-Omit `--require-callbacks` only to inspect older reports. A binding records
+The callback receives two pointers. The checker follows the actual SSA
+operands back to formal positions 0 and 2 of `luaD_rawrunprotected` in that
+order, for the Lua state and userdata. Exchanging them preserves the ABI
+but fails this check.
+
+`argument_origins` lists one entry per actual argument in call order.
+`forwarded_parameter` identifies an unchanged pointer formal by position.
+`local_function_index` identifies a function literal in the calling module.
+A null entry means the analysis could not identify either origin.
+For historical results, `--require-callbacks` allows bindings without this
+field. Omit both flags to read reports that predate callback bindings.
+The checker validates the origins whenever the field is present. A binding records
 possible values. It cannot show which code ran, prove that the saved frame
 is still live, or resolve the external jump providers.
 
