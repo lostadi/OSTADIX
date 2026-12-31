@@ -69,6 +69,17 @@ codex mcp add ostadix -- ostadix-mcp    # Codex
 
 Other clients can use the [`ostadix` entry in `.mcp.json`](.mcp.json) or [connect over HTTP](deployment/mcp/CLIENTS.md).
 
+You can try the same MCP tools from a shell before connecting an agent.
+These two commands parse a file and plan a piped program without executing either.
+
+```sh
+ostadix-mcp-client --compact --check examples/hello.O
+printf '%s\n' 'python^(1 + 1)_python' | ostadix-mcp-client --compact --plan -
+```
+
+Use `--execute` to run trusted input. The [local MCP client](mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell)
+also accepts tool arguments as JSON on standard input.
+
 Ask your agent to run the [benchmark version](benchmarks/fidelity/integer_precision.O), which also checks whether the number stays odd.
 
 > Use `o_execute` with `{"path":"benchmarks/fidelity/integer_precision.O"}`. Did the number stay odd? Show me the result and any warnings.

@@ -2,7 +2,9 @@
 """Persistent local MCP bridge for short-lived agent function invocations.
 
 Each binary/root/backends tuple owns one private Unix socket and one stdio MCP
-session. Run ``TOOL JSON``, ``--list-tools``, ``--status``, or ``--stop``. The
+session. Run ``TOOL JSON`` or pipe a JSON object into ``TOOL -``. To send a
+complete O document directly, use ``--check``, ``--plan`` or ``--execute`` with
+a path or ``-`` for UTF-8 source on standard input. The
 ``call_tool`` function remains compatible with existing aichat wrappers.
 Use ``--compact TOOL JSON`` for a JSON envelope without an exact duplicate
 of a successful tool's structuredContent. This only changes CLI output.
@@ -257,13 +259,15 @@ def _ensure_connection(config: Configuration) -> socket.socket:
 def request(method: str, params: dict[str, Any] | None = None, timeout: float | None = None, *, config: Configuration | None = None, start: bool = True) -> dict[str, Any]:
     config = config or Configuration.from_environment()
     timeout = _request_timeout(method, params or {}, timeout)
+    # Encoding can expand a short source (for example, many quotes) beyond
+    # the transport limit. Fail locally before starting or opening a bridge.
+    frame = _json_line({"method": method, "params": params or {}, "timeout": timeout})
     config.private_directory()
     connection = _ensure_connection(config) if start else _connect(config)
     if connection is None:
         return {"result": {"running": False, "socket": str(config.socket_path)}}
     with connection:
         connection.settimeout(timeout + 2.0 if timeout else None)
-        frame = _json_line({"method": method, "params": params or {}, "timeout": timeout})
         try:
             connection.sendall(frame)
             with connection.makefile("rb") as stream:
@@ -698,22 +702,73 @@ class _RequestProgress:
         return False
 
 
+def _stdin_text() -> str:
+    # A text wrapper would translate CRLF and change the program's identity.
+    data = sys.stdin.buffer.read(MAX_FRAME_BYTES + 1)
+    if len(data) > MAX_FRAME_BYTES:
+        raise BridgeError("standard input exceeds the 16 MiB transport bound")
+    text = data.decode("utf-8")
+    if not text.strip():
+        raise BridgeError("expected a complete document on standard input")
+    return text
+
+
+def _unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = dict(items)
+    if len(result) != len(items):
+        raise BridgeError("duplicate field in standard input JSON")
+    return result
+
+
+def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
+    for action in ("check", "plan", "execute"):
+        inputs = getattr(args, action)
+        if inputs is None:
+            continue
+        if len(inputs) != 1 or args.tool is not None:
+            raise BridgeError(f"--{action} takes one path or - without an additional tool or arguments")
+        origin = inputs[0]
+        if not origin:
+            raise BridgeError(f"--{action} requires a nonempty path or -")
+        if origin == "-":
+            return "o_execute", {"action": action, "source": _stdin_text(), "cwd": os.getcwd()}
+        # The persistent process can have started in a different directory.
+        # Absolute paths let the server apply its normal file/project cwd rules.
+        return "o_execute", {"action": action, "path": str(Path(origin).absolute())}
+
+    if args.arguments == "-":
+        value = json.loads(_stdin_text(), object_pairs_hook=_unique_fields)
+        # Refuse non-finite numbers, including exponent overflow, before dispatch.
+        json.dumps(value, allow_nan=False)
+    else:
+        value = json.loads(args.arguments)
+    if not isinstance(value, dict):
+        raise BridgeError("tool arguments must be a JSON object")
+    # Keep the original top-level normalization for optional tool arguments.
+    return args.tool, {key: item for key, item in value.items() if item is not None}
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--list-tools", action="store_true")
     action.add_argument("--status", action="store_true")
     action.add_argument("--stop", action="store_true")
     action.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
-    action.add_argument("--compact", action="store_true",
+    action.add_argument("--check", metavar="INPUT", action="append", help="Parse a path or piped O source (-) without execution.")
+    action.add_argument("--plan", metavar="INPUT", action="append", help="Plan a path or piped O source (-) without execution.")
+    action.add_argument("--execute", metavar="INPUT", action="append", help="Run a trusted path or piped O source (-).")
+    parser.add_argument("--compact", action="store_true",
                         help="Print tool results as JSON. Omit a sole plain text block only when it exactly repeats successful structuredContent.")
     parser.add_argument("--timeout", type=float, help="Explicit transport deadline in seconds; 0 disables it. Execution tools default to no deadline.")
     progress = parser.add_mutually_exclusive_group()
     progress.add_argument("--progress", dest="progress", action="store_true", default=None, help="Show execution request elapsed/countdown on stderr, including when redirected.")
     progress.add_argument("--no-progress", dest="progress", action="store_false", help="Suppress the execution request timer (normally shown on a terminal).")
     parser.add_argument("tool", nargs="?")
-    parser.add_argument("arguments", nargs="?", default="{}")
+    parser.add_argument("arguments", nargs="?", default="{}", help="JSON object, or - to read JSON from stdin")
     arguments = parser.parse_args(argv)
+    if arguments.compact and (arguments.list_tools or arguments.status or arguments.stop or arguments.serve):
+        parser.error("--compact requires a tool call")
     try:
         config = Configuration.from_environment()
         if arguments.serve:
@@ -735,20 +790,15 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.list_tools:
             print(json.dumps(_result(request("tools/list", timeout=_tool_timeout({}, arguments.timeout), config=config)), ensure_ascii=False))
             return 0
-        if not arguments.tool:
-            parser.error("provide TOOL JSON, --list-tools, --status, or --stop")
-        value = json.loads(arguments.arguments)
-        if not isinstance(value, dict):
-            raise BridgeError("tool arguments must be a JSON object")
-        # Some function callers send optional fields as null instead of omitting
-        # them. Preserve the original adapter's top-level normalization.
-        value = {key: item for key, item in value.items() if item is not None}
-        timeout = _tool_timeout(value, arguments.timeout, arguments.tool)
-        show_progress = _is_execution_tool(arguments.tool, value) and (
+        if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute)):
+            parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --list-tools, --status, or --stop")
+        tool, value = _tool_call(arguments)
+        timeout = _tool_timeout(value, arguments.timeout, tool)
+        show_progress = _is_execution_tool(tool, value) and (
             arguments.progress if arguments.progress is not None else sys.stderr.isatty()
         )
-        with _RequestProgress(arguments.tool, value, arguments.timeout, show_progress, sys.stderr):
-            result = _result(request("tools/call", {"name": arguments.tool, "arguments": value}, timeout, config=config))
+        with _RequestProgress(tool, value, arguments.timeout, show_progress, sys.stderr):
+            result = _result(request("tools/call", {"name": tool, "arguments": value}, timeout, config=config))
         print(_render_tool(result, compact=arguments.compact))
         return 1 if result.get("isError") is True else 0
     except (BridgeError, OSError, ValueError) as error:

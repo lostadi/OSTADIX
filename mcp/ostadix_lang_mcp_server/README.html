@@ -512,6 +512,25 @@ python3 scripts/ostadix_mcp_client.py o_job_list &#39;{}&#39;
 python3 scripts/ostadix_mcp_client.py --status
 python3 scripts/ostadix_mcp_client.py --stop
 </code></pre>
+<h3>Check, plan and run from a shell</h3>
+<p>The installed <code>ostadix-mcp-client</code> and the checkout script accept the same
+options. Each shortcut makes one <code>o_execute</code> request. Choose <code>--check</code> for
+parsing, <code>--plan</code> for a static plan or <code>--execute</code> to run trusted source.
+Use a path to a file or project, or <code>-</code> for one complete UTF-8 O document.</p>
+<pre><code class="language-sh">ostadix-mcp-client --compact --check examples/hello.O
+printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | ostadix-mcp-client --compact --plan -
+printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | ostadix-mcp-client --compact --execute -
+</code></pre>
+<p>Paths are absolute when sent to the server. Relative paths start in the
+invoking shell&#39;s directory. Piped programs use that directory as their
+working directory. The client preserves line endings and whitespace.
+Only one input is accepted. To set other options, use the regular tool
+form and supply its complete JSON object as the second argument. With
+<code>TOOL -</code> the client reads that JSON object from standard input instead.</p>
+<pre><code class="language-sh">printf &#39;%s\n&#39; &#39;{&quot;query&quot;:&quot;runtime report&quot;}&#39; | ostadix-mcp-client --compact o_capabilities -
+</code></pre>
+<p>The bridge&#39;s 16 MiB frame limit includes JSON quoting and the request
+envelope. Use a program or project path for larger source inputs.</p>
 <p>Use <code>--compact</code> when processing tool responses as JSON. For example, read the
 available actions before asking for a parse-only check.</p>
 <pre><code class="language-bash">python3 scripts/ostadix_mcp_client.py --compact o_capabilities &#39;{&quot;query&quot;:&quot;hello&quot;}&#39;

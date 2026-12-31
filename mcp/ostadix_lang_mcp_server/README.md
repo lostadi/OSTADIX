@@ -501,6 +501,33 @@ python3 scripts/ostadix_mcp_client.py --status
 python3 scripts/ostadix_mcp_client.py --stop
 ```
 
+### Check, plan and run from a shell
+
+The installed `ostadix-mcp-client` and the checkout script accept the same
+options. Each shortcut makes one `o_execute` request. Choose `--check` for
+parsing, `--plan` for a static plan or `--execute` to run trusted source.
+Use a path to a file or project, or `-` for one complete UTF-8 O document.
+
+```sh
+ostadix-mcp-client --compact --check examples/hello.O
+printf '%s\n' 'python^(1 + 1)_python' | ostadix-mcp-client --compact --plan -
+printf '%s\n' 'python^(1 + 1)_python' | ostadix-mcp-client --compact --execute -
+```
+
+Paths are absolute when sent to the server. Relative paths start in the
+invoking shell's directory. Piped programs use that directory as their
+working directory. The client preserves line endings and whitespace.
+Only one input is accepted. To set other options, use the regular tool
+form and supply its complete JSON object as the second argument. With
+`TOOL -` the client reads that JSON object from standard input instead.
+
+```sh
+printf '%s\n' '{"query":"runtime report"}' | ostadix-mcp-client --compact o_capabilities -
+```
+
+The bridge's 16 MiB frame limit includes JSON quoting and the request
+envelope. Use a program or project path for larger source inputs.
+
 Use `--compact` when processing tool responses as JSON. For example, read the
 available actions before asking for a parse-only check.
 

@@ -40,6 +40,13 @@ Use <code>o help check</code> for file options or <code>o capabilities &quot;com
 codex mcp add ostadix -- ostadix-mcp    # Codex
 </code></pre>
 <p>Other clients can use the <a href=".mcp.json"><code>ostadix</code> entry in <code>.mcp.json</code></a> or <a href="deployment/mcp/CLIENTS.md">connect over HTTP</a>.</p>
+<p>You can try the same MCP tools from a shell before connecting an agent.
+These two commands parse a file and plan a piped program without executing either.</p>
+<pre><code class="language-sh">ostadix-mcp-client --compact --check examples/hello.O
+printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | ostadix-mcp-client --compact --plan -
+</code></pre>
+<p>Use <code>--execute</code> to run trusted input. The <a href="mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell">local MCP client</a>
+also accepts tool arguments as JSON on standard input.</p>
 <p>Ask your agent to run the <a href="benchmarks/fidelity/integer_precision.O">benchmark version</a>, which also checks whether the number stays odd.</p>
 <blockquote>
 <p>Use <code>o_execute</code> with <code>{&quot;path&quot;:&quot;benchmarks/fidelity/integer_precision.O&quot;}</code>. Did the number stay odd? Show me the result and any warnings.</p>

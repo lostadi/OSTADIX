@@ -270,6 +270,78 @@ class PersistentBridgeTests(unittest.TestCase):
         catalog = client._result(client.request("tools/list", config=self.config))
         self.assertEqual(catalog["tools"][0]["name"], "echo")
 
+    def invoke_client(self, *args, data=b"", cwd=None):
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args], env=self.config.environment(),
+            cwd=cwd or self.root, capture_output=True, input=data, timeout=12,
+        )
+
+    def test_direct_input_preserves_source_and_resolves_per_caller(self):
+        previous = None
+        for action in ("check", "plan", "execute"):
+            origin = self.root / f"{action} folder"
+            origin.mkdir()
+            source = 'python^( "λ" )_python\r\n'.encode()
+            for operand, fields in [("-", {"source": source.decode(), "cwd": str(origin)}),
+                                    ("some path.O", {"path": str(origin / "some path.O")})]:
+                with self.subTest(action=action, operand=operand):
+                    result = self.invoke_client("--compact", "--" + action, operand, data=source, cwd=origin)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    envelope = json.loads(result.stdout)
+                    self.assertNotIn("content", envelope)
+                    call = envelope["structuredContent"]
+                    self.assertEqual(call["name"], "o_execute")
+                    self.assertEqual(call["args"], dict(fields, action=action))
+                    if previous is not None:
+                        self.assertEqual(call["pid"], previous)
+                    previous = call["pid"]
+
+    def test_piped_json_keeps_tool_contract_for_large_arguments(self):
+        data = {"payload": "O" * (256 * 1024), "optional": None, "nested": {"value": None}}
+        result = self.invoke_client("echo", "-", data=json.dumps(data).encode())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["structuredContent"]["args"],
+                         {"payload": data["payload"], "nested": data["nested"]})
+
+    def test_ambiguous_or_malformed_shortcuts_never_start_the_bridge(self):
+        for args, data in [
+            (["--check", "-", "--execute", "-"], b"irrelevant"),
+            (["--exe", "-"], b"irrelevant"),
+            (["--check=a.O", "--check=b.O"], b""),
+            (["--plan", "a.O", "--plan", "b.O"], b""),
+            (["--execute", "-", "--execute", "a.O"], b"trusted"),
+            (["--execute", "a.O", "--execute", "b.O"], b""),
+            (["--execute", ""], b""),
+            (["--execute", "-"], b" \r\n"),
+            (["--plan", "-"], b"invalid-utf8-\xff"),
+            (["--execute", "a.O", "another"], b""),
+            (["o_execute", "-"], b'{"action":"check","action":"execute"}'),
+            (["o_execute", "-"], b'{"source":"x","nested":{"n":1,"n":2}}'),
+            (["o_cli", "-"], b'{"timeout_secs":1e309}'),
+            (["o_execute", "-"], b'["not an object"]'),
+            (["o_execute", "-"], b""),
+        ]:
+            with self.subTest(args=args, data=data):
+                process = self.invoke_client(*args, data=data)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertNotIn(b"Traceback", process.stderr)
+                self.assertFalse((self.root / "launches").exists())
+
+    def test_encoded_request_limit_precedes_session_start(self):
+        with patch.object(client, "MAX_FRAME_BYTES", 256), patch.object(client, "_ensure_connection") as connect:
+            with self.assertRaisesRegex(client.BridgeError, "transport bound"):
+                client.request("tools/call", {"name": "o_execute", "arguments": {
+                    "source": '"' * 180, "action": "execute",
+                }}, config=self.config)
+            connect.assert_not_called()
+
+    def test_stdin_bound_is_applied_before_calling_the_server(self):
+        with patch.object(client, "MAX_FRAME_BYTES", 7), patch.object(
+            client.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(b"01234567"))
+        ):
+            with self.assertRaisesRegex(client.BridgeError, "transport bound"):
+                client._stdin_text()
+
     def test_compact_cli_preserves_success_data_and_full_errors(self) -> None:
         def invoke(name, *flags):
             process = subprocess.run(
