@@ -55,7 +55,10 @@ def pinned(path, pin, *, document=False):
             data = stream.read()
             size, digest = len(data), hashlib.sha256(data).hexdigest()
         else:
-            checksum = hashlib.sha256()
+            # Classify from the same stream we digest. Reopening a snapshot
+            # for this prefix could silently hide an input from the walk.
+            header = stream.read(18)
+            checksum = hashlib.sha256(header)
             for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                 checksum.update(chunk)
             size, digest = stream.tell(), checksum.hexdigest()
@@ -63,20 +66,23 @@ def pinned(path, pin, *, document=False):
             "object routing file differs from pin " + str(path))
     if document:
         return json.loads(data, object_pairs_hook=unique)
+    return header
 
 
 def check_provider(provider, generated, owned):
     original = provider["original"]
+    require(re.fullmatch(r"[0-9a-f]{64}", original["sha256"]), "invalid provider SHA-256")
     snapshot = generated / "capture/native-inputs" / original["sha256"]
     require(exact(provider["snapshot"]) == exact(dict(original, path=str(snapshot))),
             "provider snapshot differs from original identity")
-    pinned(snapshot, provider["snapshot"])
+    header = pinned(snapshot, provider["snapshot"])
     path = Path(original["path"])
     require(path.is_absolute() and path.resolve() == path, "noncanonical provider path")
     # The original build can consume transient system inputs. Each occurrence
     # still needs its captured bytes, including repeated external archives.
     if owned or path.exists() or path.is_symlink():
         pinned(path, original)
+    return header
 
 
 def compare_objects(owned, fresh, pin, diagnostic, target, check_object):
@@ -559,6 +565,17 @@ def link_trace(program, events, traces, members):
 
 def reference_pie(data, target, argv):
     """Recognize the observed ELF64 Linux PIE roles, without running the program or loader."""
+    require(isinstance(argv, list), "missing original link command")
+    return reference_dynamic_elf(data, target, argv)
+
+
+def reference_dso(data, target):
+    """Read a captured shared object's own SONAME and ordered dependencies."""
+    return reference_dynamic_elf(data, target, None)
+
+
+def reference_dynamic_elf(data, target, argv):
+    program = argv is not None
     profiles = {
         "x86_64": (62, "elf_x86_64", "/lib64/ld-linux-x86-64.so.2", None),
         "aarch64": (183, "aarch64linux", "/lib/ld-linux-aarch64.so.1", None),
@@ -570,10 +587,12 @@ def reference_pie(data, target, argv):
     native = target["native_target"]
     require(target["target"] == architecture + "-unknown-none"
             and native["triple"] == architecture + "-unknown-linux-gnu" and native["abi"] == abi
-            and native["pointer_bits"] == 64 and native["little_endian"] is True
-            and argv[argv.index("-m") + 1] == emulation
-            and argv[argv.index("-dynamic-linker") + 1] == interpreter,
-            "original linker emulation or interpreter differs from the target")
+            and native["pointer_bits"] == 64 and native["little_endian"] is True,
+            "original ELF target or ABI differs")
+    if program:
+        for flag, expected in (("-m", emulation), ("-dynamic-linker", interpreter)):
+            require(argv.count(flag) == 1 and argv[argv.index(flag) + 1:argv.index(flag) + 2] == [expected],
+                    "original linker emulation or interpreter differs from the target")
 
     require(len(data) >= 64 and data[:7] == b"\x7fELF\x02\x01\x01"
             and data[7] in (0, 3) and data[8] == 0, "expected original ELF64 LE program for Linux")
@@ -581,7 +600,7 @@ def reference_pie(data, target, argv):
     require(kind == 3 and arch == machine and version == 1 and ehsize == 64
             and (flags & ~1 == 4 if abi == "lp64d" else flags == 0)
             and 0 < count < 0xffff and phoff >= ehsize and phsize == 56 and phoff + phsize * count <= len(data),
-            "original PIE type, machine, ABI or program header table differs")
+            "original ELF type, machine, ABI or program header table differs")
 
     loads, special = [], {}
     for i in range(count):
@@ -601,17 +620,23 @@ def reference_pie(data, target, argv):
     def mapped(address, size, access):
         offsets = [offset + address - start for start, _, offset, length, mode in loads
                    if start <= address and address + size <= start + length and mode & access == access]
-        require(len(offsets) == 1, "PIE address lacks a unique file-backed load with required permissions")
+        require(len(offsets) == 1, "ELF address lacks a unique file-backed load with required permissions")
         return offsets[0]
 
-    require(entry and set(special) == {2, 3}, "PIE needs an entry point, PT_INTERP and PT_DYNAMIC")
+    require(2 in special and (not program or (entry and 3 in special)),
+            "dynamic ELF needs PT_DYNAMIC and a PIE needs an entry point and PT_INTERP")
     instruction_alignment = {"x86_64": 1, "aarch64": 4, "riscv64": 2}[architecture]
     require(entry % instruction_alignment == 0, "unaligned program entry")
-    mapped(entry, instruction_alignment, 1)  # PF_X
+    if entry:
+        mapped(entry, instruction_alignment, 1)  # PF_X
     for address, size, offset in special.values():
         require(mapped(address, size, 4) == offset, "ELF role segment differs from its file mapping")
-    _, size, offset = special[3]
-    require(data[offset:offset + size] == interpreter.encode() + b"\0", "crossed ELF interpreter")
+    # libc itself can name an interpreter even when loaded as a dependency.
+    if 3 in special:
+        _, size, offset = special[3]
+        require(data[offset:offset + size] == interpreter.encode() + b"\0", "crossed ELF interpreter")
+    else:
+        interpreter = None
 
     _, size, offset = special[2]
     require(size % 16 == 0, "partial ELF dynamic table entry")
@@ -620,23 +645,116 @@ def reference_pie(data, target, argv):
         if tag == 0:  # DT_NULL and padding
             terminated = True
             continue
-        require(not terminated and tag != 14, "unexpected tag after DT_NULL or shared object SONAME")
+        require(not terminated, "unexpected tag after DT_NULL")
         if tag == 1:
             names.append(value)
-        elif tag in (5, 10, 0x6ffffffb):  # DT_STRTAB, DT_STRSZ, DT_FLAGS_1
-            require(tag not in tags, "duplicate dynamic string table or flags")
+        elif tag in (5, 10, 14, 0x6ffffffb):  # DT_STRTAB, DT_STRSZ, DT_SONAME, DT_FLAGS_1
+            require(tag not in tags, "duplicate dynamic string table, SONAME or flags")
             tags[tag] = value
-    require(terminated and tags.get(0x6ffffffb, 0) & 0x08000000 and 5 in tags and tags.get(10) and names,
-            "missing DT_NULL, DF_1_PIE, string table or dynamic dependencies")
+    require(terminated and 5 in tags and tags.get(10), "missing DT_NULL or dynamic string table")
+    pie = bool(tags.get(0x6ffffffb, 0) & 0x08000000)
+    require((pie and names and 14 not in tags) if program else (not pie and 14 in tags),
+            "unexpected DF_1_PIE, DT_SONAME or dynamic dependencies")
     start = mapped(tags[5], tags[10], 4)
     strings = data[start:start + tags[10]]
     require(strings[0] == strings[-1] == 0, "unterminated dynamic string table")
-    needed = []
-    for position in names:
+
+    def link_name(position):
         end = strings.find(b"\0", position)
-        require(end > position, "invalid DT_NEEDED string")
-        needed.append(strings[position:end].decode("ascii"))
-    return dict(elf_machine=arch, elf_flags=flags, entry=entry, interpreter=interpreter, needed=needed)
+        require(end > position, "invalid dynamic library string")
+        name = strings[position:end].decode("ascii")
+        require(name not in (".", "..") and re.fullmatch(r"[A-Za-z0-9_.+-]+", name),
+                "unsupported dynamic library name")
+        return name
+
+    result = dict(elf_machine=arch, elf_flags=flags, interpreter=interpreter,
+                  needed=[link_name(position) for position in names])
+    if program:
+        return dict(result, entry=entry)
+    return dict(result, soname=link_name(tags[14]))
+
+
+def reference_dynamic_inputs(capture, target, roles, *, read_pin):
+    """Walk recorded ELF names after checking reference links and output roles.
+
+    The capture proves which files the linker saw. The runtime loader can
+    select different files, even for the same names.
+    """
+    build = Path(capture["build"])
+    specs = index(target["programs"], "name")
+    members = set(capture["runtime_output_membership"]["contributing_invocation_ids"])
+    events = index(capture["invocations"], "id")
+    traces = index((t for t in capture["native_linkage"]["actual_tool_traces"] if t["kind"] == "linker"),
+                   "invocation_id")
+    programs = []
+    for role in roles["programs"]:
+        spec = specs.pop(role["name"], None)
+        require(spec and spec["kind"] == role["kind"]
+                and str(build / spec["reference_output"]) == role["output"]["path"],
+                "crossed original program role")
+        if role["kind"] == "library":
+            require(role["format"] == "static_archive", "unexpected original library role")
+            continue
+        require(role["kind"] == "program" and role["format"] == "elf_pie",
+                "expected an observed original program")
+        require(role.get("linker") in traces, "missing original linker trace")
+        trace = traces.pop(role["linker"])
+        require(trace["complete"] is True, "incomplete original linker trace")
+        event = events.get(role["linker"])
+        require(event and event["kind"] == "linker"
+                and len(event["outputs"]) == 1 and event["native_linkage"]["complete"] is True
+                and exact(trace["providers"]) == exact(event["native_linkage"]["providers"]),
+                "linker provider occurrences differ")
+        check_action(event, members, role["output"])
+        _, data = read_pin(role["output"])
+        elf = reference_pie(data, target, trace["ordered_argv"])
+        require(trace["ordered_argv"] == event["expanded_argv"], "crossed linker arguments")
+        require(exact(elf) == exact({k: role[k] for k in elf}), "original program metadata changed")
+        candidates = {}
+        for i, provider in enumerate(trace["providers"]):
+            header = check_provider(provider, build.parent, False)
+            # Stream the pin check for archives and objects. Only dynamic
+            # files need a full independent parse of the very bytes checked.
+            snapshot = provider["snapshot"]
+            if header[:4] != b"\x7fELF":
+                continue
+            require(len(header) == 18 and header[4:6] == b"\x02\x01"
+                    and header[16:] in (b"\x01\0", b"\x03\0"), "unrecognized ELF input type")
+            if header[16] == 1:  # ET_REL
+                continue
+            _, raw = read_pin(snapshot)
+            shared = reference_dso(raw, target)
+            name = shared["soname"]
+            item = dict(**shared, original=provider["original"], snapshot=snapshot)
+            if name in candidates:
+                previous = candidates[name]
+                require(exact(item) == exact({k: previous[k] for k in item}),
+                        "ambiguous captured SONAME " + name)
+                previous["provider_indices"].append(i)
+            else:
+                candidates[name] = dict(item, provider_indices=[i])
+
+        # Keep order and multiplicity in the roots and per-object edges.
+        # Expand each matched name once, even in dependency cycles.
+        loader = Path(elf["interpreter"]).name
+        pending = [loader, *elf["needed"]]
+        reached = {}
+        for name in pending:
+            if name in reached:
+                continue
+            require(name in candidates, "missing captured SONAME " + name)
+            item = candidates[name]
+            reached[name] = item
+            pending.extend(item["needed"])
+        programs.append(dict(name=role["name"], linker=role["linker"], output=role["output"],
+                             interpreter=elf["interpreter"], needed=elf["needed"],
+                             reached=list(reached.values()),
+                             other_shared_inputs=[s for k, s in candidates.items() if k not in reached]))
+    require(not traces, "unmatched original linker trace")
+    require(programs and not specs, "missing declared reference program roles")
+    return dict(programs=programs, dependency_closure_complete=False, native_execution_qualified=False,
+                scope="Matches the original program interpreter and ordered DT_NEEDED edges to captured "
+                      "SONAMEs only. Loader selection, symbols, provider ownership and execution remain open.")
 
 
 def reference_output_roles(capture, target, outputs, links, archives, tools, declared, *, read_pin, check_object):

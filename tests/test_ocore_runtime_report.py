@@ -361,6 +361,114 @@ class ReportViewer(unittest.TestCase):
             with self.subTest(mutate=mutate), self.assertRaisesRegex(ValueError, "archive selection"):
                 viewer.summarize(self.root, True)
 
+    def dynamic_report(self):
+        target = self.data["targets"][0]
+        base = "/private/run/" + hashlib.sha256(b"native").hexdigest() + "/source-product"
+        target["capture"]["path"] = base + "/capture/report.json"
+        target["requested_target"] = "x86_64-unknown-none"
+        loader = "ld-linux-x86-64.so.2"
+        interpreter = "/lib64/" + loader
+
+        def pin(path, digest):
+            return dict(path=path, sha256=digest * 64, bytes=1200)
+
+        def shared(name, digest, indices, needed):
+            return dict(soname=name, elf_machine=62, elf_flags=0, provider_indices=indices, needed=needed,
+                        interpreter=interpreter if name == "libc.so.6" else None,
+                        original=pin("/private/system/" + name, digest),
+                        snapshot=pin(base + "/capture/native-inputs/" + digest * 64, digest))
+
+        program = dict(name="app", linker="link", output=pin(base + "/build/app", "1"))
+        link = dict(program, dependency_trace=pin(base + "/capture/units/link/link.d", "2"),
+                    inputs=[dict(provider_index=1, unit="app:0")], external_provider_indices=[0, 2, 3, 4, 5, 6, 7, 8],
+                    empty_external_archives=[dict(provider_index=5)])
+        program.update(interpreter=interpreter, needed=["libm.so.6", "libc.so.6"])
+        role = dict(program, kind="program", format="elf_pie", elf_machine=62, elf_flags=0,
+                    linked_units=["app:0"])
+        inputs = dict(program,
+                      reached=[shared(loader, "3", [6, 8], []), shared("libm.so.6", "4", [2], ["libc.so.6", loader]),
+                               shared("libc.so.6", "5", [4], [loader, "extra.so"]),
+                               shared("extra.so", "6", [3], ["libc.so.6"])],
+                      other_shared_inputs=[shared("libgcc_s.so.1", "7", [0], ["libc.so.6"]),
+                                           shared("libmvec.so.1", "8", [7], ["libm.so.6"])])
+        for key, item in (("link_inputs", link), ("output_roles", role), ("dynamic_inputs", inputs)):
+            evidence = dict(dependency_closure_complete=False, native_execution_qualified=False,
+                            programs=[deepcopy(item)])
+            if key != "dynamic_inputs":
+                evidence["complete_olangc_artifact"] = False
+            target["stages"].append(dict(name="observed_reference_" + key, status="GREEN", evidence=evidence))
+        return target
+
+    def test_saved_dynamic_names_preserve_needed_order_cycles_and_provider_occurrences(self):
+        target = self.dynamic_report()
+        self.write()
+        key = "reference_dynamic_inputs"
+        self.assertNotIn(key, viewer.summarize(self.root)["targets"][0])
+        with patch.object(Path, "open", side_effect=AssertionError("opened a saved path")):
+            graph, = viewer.dynamic_details(target)
+        result = self.invoke(self.root, "--details", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        details = json.loads(result.stdout)
+        self.assertEqual(details["reported_status"], "RED")
+        self.assertEqual(details["targets"][0][key], [graph])
+        self.assertEqual(graph["interpreter"], "ld-linux-x86-64.so.2")
+        self.assertEqual(graph["needed"], ["libm.so.6", "libc.so.6"])
+        self.assertEqual([s["provider_indices"] for s in graph["reached"]], [[6, 8], [2], [4], [3]])
+        self.assertEqual(graph["reached"][-1]["needed"], ["libc.so.6"])
+        self.assertEqual([s["soname"] for s in graph["other_shared_inputs"]], ["libgcc_s.so.1", "libmvec.so.1"])
+        self.assertNotIn("/", json.dumps(graph))
+        text = self.invoke(self.root, "--details").stdout
+        self.assertNotIn("/private", text)
+        for phrase in ("NEEDED  libm.so.6, libc.so.6", "provider indices [6, 8]",
+                       "Other shared input  libgcc_s.so.1", "Loader selection and provider closure remain unverified"):
+            self.assertIn(phrase, text)
+        for stage in target["stages"][-3:]:
+            stage["evidence"]["programs"][0]["name"] = "My app\nsecond line"
+        self.write()
+        self.assertIn(r"My app\nsecond line", self.invoke(self.root, "--details").stdout)
+        target["stages"][-1]["status"] = "UNVERIFIED"
+        self.write()
+        self.assertNotIn(key, viewer.summarize(self.root, True)["targets"][0])
+
+    def test_dynamic_details_reject_crossed_and_contradictory_saved_claims(self):
+        target = self.dynamic_report()
+        with self.assertRaises(ValueError):
+            viewer.dynamic_details(dict(target, requested_target="aarch64-unknown-none"))
+        for change in (
+            lambda l, r, d: l.update(linker="other"),
+            lambda l, r, d: r.update(interpreter="/lib64/other"),
+            lambda l, r, d: r["needed"].reverse(),
+            lambda l, r, d: r["output"].update(bytes=True),
+            lambda l, r, d: l["external_provider_indices"].reverse(),
+            lambda l, r, d: l.update(inputs=[], external_provider_indices=list(range(9))),
+            lambda l, r, d: r.update(linked_units=["different:0"]),
+            lambda l, r, d: d.update(name="other"),
+            lambda l, r, d: d["reached"][0].update(provider_indices=[1]),
+            lambda l, r, d: d["reached"][0].update(provider_indices=[5]),
+            lambda l, r, d: d["reached"][0].update(provider_indices=[6, 6]),
+            lambda l, r, d: d["reached"][0].update(provider_indices=[8, 6]),
+            lambda l, r, d: d["reached"][0].update(provider_indices=[False]),
+            lambda l, r, d: d["other_shared_inputs"][0].update(provider_indices=[6]),
+            lambda l, r, d: d["other_shared_inputs"].reverse(),
+            lambda l, r, d: d["other_shared_inputs"][0].update(soname="libc.so.6"),
+            lambda l, r, d: d["other_shared_inputs"][0].update(needed=["x\nunsafe"]),
+            lambda l, r, d: d["other_shared_inputs"][0]["snapshot"].update(path="/other"),
+            lambda l, r, d: d["reached"][0]["original"].update(sha256="b" * 64),
+            lambda l, r, d: d["reached"][0].update(elf_machine=183),
+            lambda l, r, d: d["reached"][1].update(elf_flags=False),
+            lambda l, r, d: d["reached"][2].update(needed=["absent.so"]),
+            lambda l, r, d: d["reached"][2].update(needed=["../unsafe"]),
+            lambda l, r, d: d["reached"].reverse(),
+            lambda l, r, d: d["other_shared_inputs"].append(d["reached"].pop()),
+        ):
+            clone = deepcopy(target)
+            change(*(s["evidence"]["programs"][0] for s in clone["stages"][-3:]))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                viewer.dynamic_details(clone)
+        target["stages"][-1]["evidence"]["dependency_closure_complete"] = True
+        self.write()
+        self.assertEqual(self.invoke(self.report, "--json", "--details").returncode, 2)
+
     def save_lowering(self, modify=lambda inventory: None):
         target = self.data["targets"][0]
         target["requested_target"] = "x86_64-unknown-none"

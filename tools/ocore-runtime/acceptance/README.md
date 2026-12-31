@@ -306,6 +306,30 @@ interpreter, executable entry mapping, dynamic table and PIE flag. It records
 the ordered `DT_NEEDED` names, direct and extracted units, and unused archive
 members separately. This stage does not execute the file.
 
+For each program, `observed_reference_dynamic_inputs` matches the
+interpreter and follows `DT_NEEDED` in order through the ELF shared
+objects captured by that same link. It matches names against `DT_SONAME`
+and checks the snapshots, target ABI and load mappings. A missing name
+or competing identities for one name fail the check. Each object is
+expanded once, even for cycles. Repeated edges and all zero-based
+positions in the original linker input list remain visible.
+
+In the stage evidence, `programs[].reached` lists these matches and
+`other_shared_inputs` lists the remaining shared objects from that
+link. A shared library such as libc can carry its own `PT_INTERP`.
+The walk records that field separately and starts with the program's
+interpreter. It does not run the loader or predict its search paths.
+See the [three-target comparison](../validation/dynamic-inputs-20261231.json)
+with GNU readelf.
+
+Use `o runtime-report RUN --details` to see each program's interpreter,
+ordered dependencies and shared input positions. The equivalent MCP
+call is `o_cli` with
+`{"command":"runtime-report","args":["RUN","--details","--json"]}`.
+Read `targets[].reference_dynamic_inputs` when the stage succeeded.
+These names and positions come from the saved report. This view does
+not open provider files or verify how a loader would resolve the names.
+
 The broader `original_program_graph` gate still requires transitive provider
 evidence. For example, a program can take a helper from an external static
 archive without naming that archive in `DT_NEEDED`. The original output

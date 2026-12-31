@@ -1753,10 +1753,19 @@ class Runner:
                 declared_program_units(capture, target["programs"]), read_pin=pinned_isa_buffer,
                 check_object=check_diagnostic_object)
         roles = self.stage(result, "observed_reference_output_roles", output_roles)
-        def complete_program_graph():
+        def dynamic_inputs():
             if roles["status"] != "GREEN":
                 raise Unverified("missing independently reconstructed reference inputs and output roles")
-            raise Unverified("original output roles do not establish transitive link and provider closure")
+            if not any(p["kind"] == "program" for p in roles["evidence"]["programs"]):
+                raise Unverified("no original executable for dynamic dependency inspection")
+            checked(result["capture"])
+            checker = routing_checker(self.record["isa_inputs_before"][str(OBJECT_ROUTING)])
+            return checker.reference_dynamic_inputs(capture, target, roles["evidence"], read_pin=pinned_isa_buffer)
+        dependencies = self.stage(result, "observed_reference_dynamic_inputs", dynamic_inputs)
+        def complete_program_graph():
+            if dependencies["status"] != "GREEN":
+                raise Unverified("missing original reference dynamic dependency evidence")
+            raise Unverified("matching captured SONAMEs does not establish loader selection or provider closure")
         self.stage(result, "original_program_graph", complete_program_graph)
         def original_bodies():
             require(selection["status"] == "GREEN", "missing admitted original unit selection")

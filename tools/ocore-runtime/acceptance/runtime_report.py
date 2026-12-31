@@ -641,6 +641,123 @@ def archive_details(target):
     return summaries
 
 
+def dynamic_details(target):
+    """Reconcile saved name edges only. No provider, trace or executable is opened."""
+    stages = {s["name"]: s for s in rows(target["stages"], "name")}
+    stage = stages.get("observed_reference_dynamic_inputs", {})
+    if stage.get("status") != "GREEN":
+        return []
+
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent reference dynamic inputs")
+
+    def safe(name):
+        return isinstance(name, str) and name not in (".", "..") and re.fullmatch(r"[a-zA-Z0-9_.+-]+", name)
+
+    def ordered(indices):
+        return (isinstance(indices, list) and all(type(i) is int and i >= 0 for i in indices)
+                and indices == sorted(set(indices)))
+
+    def programs(key):
+        record = stages.get("observed_reference_" + key, {})
+        check(record.get("status") == "GREEN")
+        evidence = record["evidence"]
+        check(evidence["dependency_closure_complete"] is False and evidence["native_execution_qualified"] is False)
+        if key == "dynamic_inputs":
+            check(set(evidence) <= {"programs", "dependency_closure_complete", "native_execution_qualified", "scope"})
+        else:
+            check(evidence["complete_olangc_artifact"] is False)
+        return rows(evidence["programs"], "name")
+
+    links, roles, dynamic = (programs(key) for key in ("link_inputs", "output_roles", "dynamic_inputs"))
+    # Match the ELF profiles recorded by reference_dynamic_elf. A consistent
+    # copy of a different target's rows would otherwise pass the joins below.
+    profile = {
+        "x86_64-unknown-none": (62, "/lib64/ld-linux-x86-64.so.2"),
+        "aarch64-unknown-none": (183, "/lib/ld-linux-aarch64.so.1"),
+        "riscv64-unknown-none": (243, "/lib/ld-linux-riscv64-lp64d.so.1"),
+    }.get(target["requested_target"])
+    check(profile is not None)
+    check([p["name"] for p in roles] == [p["name"] for p in links])
+    check(dynamic and [p["name"] for p in dynamic] == [r["name"] for r in roles if r["kind"] == "program"])
+    rows(dynamic, "linker")
+    check(saved_object_pin(target["capture"]))
+    capture = Path(target["capture"]["path"]).parent
+    check(capture.parts[-3:] == (hashlib.sha256(target["id"].encode()).hexdigest(), "source-product", "capture")
+          and target["capture"]["path"] == str(capture / "report.json"))
+    summaries = []
+    for link, role in zip(links, roles):
+        check(saved_object_pin(role["output"]) and saved_object_pin(link["output"])
+              and role["output"] == link["output"])
+        if role["kind"] == "library":
+            check(role["format"] == "static_archive" and "archive_members" in link)
+            continue
+        check(role["kind"] == "program" and role["format"] == "elf_pie")
+        p = dynamic[len(summaries)]
+        check(set(p) == {"name", "output", "linker", "interpreter", "needed", "reached", "other_shared_inputs"}
+              and saved_object_pin(p["output"]) and p["output"] == role["output"]
+              and capture.parent / "build" in Path(p["output"]["path"]).parents
+              and p["linker"] == role["linker"] == link["linker"] and safe(p["linker"])
+              and saved_object_pin(link["dependency_trace"], str(capture / "units" / p["linker"] / "link.d"))
+              and (role["elf_machine"], role["interpreter"]) == profile and p["interpreter"] == role["interpreter"]
+              and p["needed"] == role["needed"] and isinstance(p["needed"], list)
+              and p["needed"] and all(map(safe, p["needed"])))
+        loader = p["interpreter"].rsplit("/", 1)[1]
+        check(safe(loader))
+        external = link["external_provider_indices"]
+        inputs = rows(link["inputs"], "unit")
+        archives = link.get("source_archives", [])
+        units = [i["unit"] for i in inputs] + [u for a in archives for u in a["selected_units"]]
+        check(inputs and all(isinstance(a["selected_units"], list) for a in archives)
+              and all(isinstance(u, str) and u for u in units)
+              and len(set(units)) == len(units) and units == role["linked_units"])
+        direct = [i["provider_index"] for i in inputs + archives]
+        empty = [i["provider_index"] for i in link.get("empty_external_archives", [])]
+        check(ordered(external) and ordered(direct) and ordered(empty) and set(empty) <= set(external)
+              and sorted(external + direct) == list(range(len(external) + len(direct))))
+        available = set(external) - set(empty)
+        shared = {}
+        seen, paths = set(), set()
+        reached, other = p["reached"], p["other_shared_inputs"]
+        check(isinstance(reached, list) and isinstance(other, list))
+        for item in rows(reached + other, "soname"):
+            original, snapshot = item["original"], item["snapshot"]
+            name, indices, needed = item["soname"], item["provider_indices"], item["needed"]
+            check(set(item) == {"elf_machine", "elf_flags", "interpreter", "needed", "soname",
+                                "original", "snapshot", "provider_indices"}
+                  and safe(name) and isinstance(needed, list) and all(map(safe, needed))
+                  and item["interpreter"] in (None, p["interpreter"])
+                  and all(type(obj[k]) is int for obj in (item, role) for k in ("elf_machine", "elf_flags"))
+                  and item["elf_machine"] == role["elf_machine"] > 0
+                  and all(obj["elf_flags"] in ((4, 5) if role["elf_machine"] == 243 else (0,))
+                          for obj in (item, role))
+                  and saved_object_pin(original) and original["bytes"] >= 64
+                  and original["sha256"] not in seen and original["path"] not in paths
+                  and saved_object_pin(snapshot, str(capture / "native-inputs" / original["sha256"]))
+                  and all(original[k] == snapshot[k] for k in ("bytes", "sha256"))
+                  and indices and ordered(indices) and set(indices) <= available)
+            seen.add(original["sha256"])
+            paths.add(original["path"])
+            available.difference_update(indices)
+            shared[name] = dict(soname=name, provider_indices=indices, needed=needed)
+
+        # Follow the executable's interpreter and each ordered NEEDED list.
+        # A shared object can itself have PT_INTERP. It adds no program root.
+        pending = [loader, *p["needed"]]
+        walked = {}
+        for name in pending:
+            if name not in walked:
+                check(name in shared)
+                walked[name] = shared[name]
+                pending.extend(shared[name]["needed"])
+        check(list(walked) == [item["soname"] for item in reached]
+              and ordered([item["provider_indices"][0] for item in other]))
+        summaries.append(dict(program=p["name"], interpreter=loader, needed=p["needed"],
+                              reached=list(walked.values()), other_shared_inputs=[shared[s["soname"]] for s in other]))
+    return summaries
+
+
 def stages(items, details):
     result = []
     for row in rows(items, "name"):
@@ -884,6 +1001,9 @@ def summarize(path, details=False, trace=None):
             archives = archive_details(target)
             if archives:
                 result["targets"][-1]["reference_archives"] = archives
+            dynamic = dynamic_details(target)
+            if dynamic:
+                result["targets"][-1]["reference_dynamic_inputs"] = dynamic
         if inspect:
             controls = (control_details(path.parent, target, names, trace) if target.get("lowering")
                         else {"available": False, "reason": "No lowering report recorded"})
@@ -907,6 +1027,7 @@ STAGE_GUIDANCE = {
     "original_archive_membership": "Compare archive member names and digests with the original object inventory.",
     "observed_reference_link_inputs": "Check the original linker inputs and archive extraction reasons against source objects.",
     "observed_reference_output_roles": "Compare program and library roles with the pinned executable and archive evidence.",
+    "observed_reference_dynamic_inputs": "Check the interpreter and each needed library against the captured linker inputs.",
     "original_program_graph": "Follow transitive dependencies from each original program and library.",
     "independently_verified_original_bodies": "Inspect independent verification failures against each original input digest.",
     "all_original_units_independently_checked": "Check each open unit for missing lowering, verification or object evidence.",
@@ -1123,6 +1244,14 @@ def render(report, details=False):
                       f"{display(archive['archive'])}  {archive['selected']} of {archive['members']} members selected")
                 if archive["unselected_members"]:
                     print("    Unselected in archive order  " + ", ".join(map(display, archive["unselected_members"])))
+            for item in target.get("reference_dynamic_inputs", []):
+                print(f"  Reported ELF names for {display(item['program'])}  interpreter {item['interpreter']}")
+                print("    NEEDED  " + ", ".join(item["needed"]))
+                for group, label in (("reached", "Reached"), ("other_shared_inputs", "Other shared input")):
+                    for lib in item[group]:
+                        print(f"    {label}  {lib['soname']}  provider indices {lib['provider_indices']}  "
+                              f"NEEDED  {', '.join(lib['needed']) or 'none'}")
+                print("    Loader selection and provider closure remain unverified.")
             if controls and controls["available"]:
                 print(f"  Nonlocal control not admitted. {controls['modules']} modules, "
                       f"{controls['calls']} calls, {controls['unresolved_before_linking']} unresolved before linking, "
