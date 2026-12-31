@@ -1848,7 +1848,10 @@ class Runner:
 
 def unit_readmission_cli(arguments):
     """Diagnostic entry: successful unit identity never accepts a runtime."""
-    parser = argparse.ArgumentParser(description="Re-import one pinned LLVM unit and compare its complete typed body; diagnostic only")
+    parser = argparse.ArgumentParser(
+        prog="o runtime-check readmit-unit",
+        description="Re-import one pinned LLVM unit and compare its complete typed body. "
+                    "This diagnostic cannot establish runtime acceptance.")
     parser.add_argument("request", type=Path)
     parser.add_argument("--tools", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -1920,23 +1923,36 @@ def main():
         return runpy.run_path(str(module))["list_profiles"](sys.argv[1:], validate_profile_structure)
 
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""Find the profiles supplied with this checkout without running a build
+        prog="o runtime-check",
+        usage="""%(prog)s --list-profiles [--json]
+       %(prog)s PROFILE.json --tools TOOLS.json --output NEW_DIR
+                       [--source-checkout CHECKOUT]
+       %(prog)s readmit-unit --help""",
+        description="""Start with --list-profiles to read this checkout's profiles without building.
+Add --json for CLI arguments and matching MCP job templates.
+
+A check runs build commands. Use trusted profiles, sources and tools.
+RED means acceptance is unmet and the command exits nonzero.""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Discover profiles from the shell or the local MCP bridge
   o runtime-check --list-profiles
   ostadix-mcp-client --cli runtime-check --list-profiles --json
 
-Build only with trusted profiles and tools. From the repository root, see
+For Linux tool setup, run this from the repository root
   python3 -IB tools/ocore-runtime/c-compiler/prepare_linux_tools.py --help
-  o runtime-check PROFILE.json --source-checkout CHECKOUT --tools TOOLS.json --output NEW_DIR
 
-A RED result exits nonzero. If NEW_DIR/report.json exists, inspect it with
+Run a trusted profile. If NEW_DIR/report.json exists, inspect the result.
+  o runtime-check PROFILE.json --source-checkout CHECKOUT \\
+    --tools TOOLS.json --output NEW_DIR
   o runtime-report NEW_DIR --next
-  o runtime-report NEW_DIR --details
-See o guide compiler for background jobs and o guide reports for saved results.""")
-    parser.add_argument("profile", type=Path, help="acceptance profile JSON file from --list-profiles or a trusted project")
-    parser.add_argument("--source-checkout", type=Path, help="clean checkout of the pinned revision (overrides the profile path)")
-    parser.add_argument("--tools", type=Path, required=True, help="local toolchain JSON with compiler and frontend pins")
-    parser.add_argument("--output", type=Path, required=True, help="new directory outside the source checkout for report.json and build products")
+
+See o guide compiler for background jobs and o guide reports for saved results.
+For direct Python use, replace o runtime-check with
+  python3 -IB tools/ocore-runtime/acceptance/check_runtime.py""")
+    parser.add_argument("profile", type=Path, metavar="PROFILE.json", help="trusted profile path, such as one from --list-profiles")
+    parser.add_argument("--source-checkout", type=Path, metavar="CHECKOUT", help="override the profile path with a clean checkout of the pinned revision")
+    parser.add_argument("--tools", type=Path, required=True, metavar="TOOLS.json", help="toolchain manifest with compiler and frontend pins")
+    parser.add_argument("--output", type=Path, required=True, metavar="NEW_DIR", help="new directory outside the source checkout for report.json and build products")
     args = parser.parse_args()
     try:
         profile_pin, profile_source = pinned_isa_buffer(artifact(args.profile))

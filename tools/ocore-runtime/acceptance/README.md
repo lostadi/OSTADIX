@@ -1,6 +1,10 @@
 # Original runtime and compiler acceptance
 
-Run a profile with independently pinned tools from the repository root.
+Use `o help runtime-check` for discovery and build options. Listing profiles
+needs no tool manifest or output directory. Use `o help runtime-report` to
+choose a view for a saved result.
+
+To run the checker directly from the repository root, supply pinned tools.
 
     python3 tools/ocore-runtime/acceptance/check_runtime.py PROFILE.json \
       --tools TOOLCHAIN.json --output NEW_DIRECTORY

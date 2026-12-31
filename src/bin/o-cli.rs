@@ -119,7 +119,7 @@ Save python^(1 + 1)_python as hello.O. Check it, preview its plan, then run it.
   o plan hello.O
   o run hello.O
 
-Use 'o guide start' for a walkthrough or 'o help check' for file options.";
+Use 'o help start' or 'o guide start' for a walkthrough. Try 'o help check' for file options.";
 
 #[derive(Debug, Parser)]
 #[command(
@@ -8244,6 +8244,7 @@ mod tests {
                 "o plan hello.O",
                 "o run hello.O",
                 "o guide start",
+                "o help start",
             ] {
                 assert!(introduction.contains(example), "missing {example}:\n{help}");
             }

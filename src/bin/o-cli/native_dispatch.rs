@@ -456,10 +456,35 @@ Try python^(1 + 1)_python at the prompt. Type :? for help or :q to quit.";
 
 /// Returns only when the arguments belong to the in-process intent CLI.
 pub(super) fn dispatch() -> Result<()> {
-    dispatch_arguments(&env::args_os().skip(1).collect::<Vec<_>>())
+    let args = env::args_os().skip(1).collect::<Vec<_>>();
+    if let [first, topic, flags @ ..] = args.as_slice() {
+        if first == "help" {
+            let name = topic
+                .to_str()
+                .context("help expects a command or guide topic")?;
+            // Existing command help takes precedence where a name is shared.
+            if super::command_catalog::GUIDE_TOPICS.contains(&name)
+                && !matches!(name, "live" | "core" | "capacity" | "device")
+            {
+                let json = match flags {
+                    [] => false,
+                    [flag] if flag == "--json" => true,
+                    _ => bail!("usage: o help {name} [--json]"),
+                };
+                std::process::exit(super::guide_command(&super::GuideArgs {
+                    topic: name.into(),
+                    json,
+                })?);
+            }
+            let mut rest = args[1..].to_vec();
+            rest.push("--help".into());
+            return dispatch_arguments(&rest, true);
+        }
+    }
+    dispatch_arguments(&args, false)
 }
 
-fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
+fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
     let Some(first) = arguments.first() else {
         if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
             return delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", &[]);
@@ -475,6 +500,9 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
             "check" => Some(CHECK_HELP),
             "e" | "eval" => Some(EVAL_HELP),
             "repl" => Some(REPL_HELP),
+            "root" => Some("Usage: o root\nPrint the configured OSTADIX source checkout."),
+            "smoke" => Some("Usage: o smoke\nCheck the Python backend with 1 + 1. Expect 2."),
+            "why" => Some("Usage: o why FILE.O P<N> [compiler options]\nExplain one graph node."),
             _ => None,
         };
         if let Some(help) = help {
@@ -486,13 +514,16 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
         "capabilities" | "discover" | "guide" | "tool" | "run" | "routes" | "optimize" | "plan"
         | "explain" | "inspect" | "computation" | "object" | "operation" | "realizations"
         | "observe" | "replan" | "--help" | "-h" | "--version" | "-V" => Ok(()),
-        "runtime-check" | "runtime-report" => run_catalog_command(command, tail),
-        "help" if tail.is_empty() => Ok(()),
-        "help" => {
-            let mut args = tail.to_vec();
-            args.push("--help".into());
-            dispatch_arguments(&args)
+        "help" => Ok(()),
+        // Some operational scripts treat arguments before --help as work to
+        // perform. Only forward an extra selector for known parser help.
+        _ if help && tail.len() != 1
+            && !(command == "runtime-check"
+                && matches!(tail, [mode, _] if mode == "readmit-unit" || mode == "--list-profiles")) =>
+        {
+            bail!("usage: o help {command}")
         }
+        "runtime-check" | "runtime-report" => run_catalog_command(command, tail),
         "root" => {
             if !tail.is_empty() {
                 bail!("usage: o root");
@@ -644,6 +675,11 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
         "core" => delegate("ocorec", "O_LANG_OCOREC_BIN", tail),
         "banner" | "pulse" | "dash" | "fortune" | "flex" | "orbit" | "boxing" | "medieval"
         | "arena" | "demo" | "radar" => {
+            if matches!(tail, [flag] if flag == "--help" || flag == "-h") {
+                let options = if command == "arena" { " [boxing|medieval]" } else { "" };
+                println!("Usage: o {command}{options}\nRun the installed terminal program.");
+                std::process::exit(0);
+            }
             let directory = env::var_os("O_TERM_DIR")
                 .or_else(|| env::var_os("OSTADIX_TERM_DIR"))
                 .map(PathBuf::from)
@@ -696,6 +732,8 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
             args.extend_from_slice(tail);
             delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", &args)
         }
+        // A misspelled help topic must never dispatch a program of that name.
+        _ if help => bail!("unknown help topic {command:?}. Use o capabilities to find commands or o guide for topics."),
         _ => delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", arguments),
     }
 }

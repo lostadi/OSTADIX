@@ -40,6 +40,36 @@ class RuntimeProfiles(unittest.TestCase):
         self.assertEqual(proc.stderr, "")
         return proc.stdout
 
+    def test_help_distinguishes_discovery_build_and_readmission(self):
+        self.file.write_text("not a profile")
+        text = self.call("--help")
+        first = text.splitlines()[0]
+        self.assertIn("o runtime-check --list-profiles [--json]", first)
+        self.assertNotIn("--tools", first)
+        self.assertNotIn("--output", first)
+        self.assertIn("o runtime-check PROFILE.json --tools TOOLS.json --output NEW_DIR", text)
+        self.assertIn("o runtime-check readmit-unit --help", text)
+        self.assertIn("ostadix-mcp-client --cli runtime-check --list-profiles --json", text)
+        self.assertIn("o runtime-report NEW_DIR --next", text)
+        self.assertIn("tools/ocore-runtime/acceptance/check_runtime.py", text)
+        self.assertIn("o runtime-check", self.call("--list-profiles", "--help").splitlines()[0])
+        self.assertIn("o runtime-check readmit-unit", self.call("readmit-unit", "--help").splitlines()[0])
+        self.call(self.file, "--output", "NEW_DIR", code=2)
+        self.call(self.file, "--tools", "TOOLS.json", code=2)
+        self.assertFalse((self.cwd / "NEW_DIR").exists())
+
+    def test_report_help_separates_saved_inputs_without_opening_them(self):
+        viewer = ACCEPTANCE / "runtime_report.py"
+        result = subprocess.run([sys.executable, "-IB", viewer, "--help"],
+                                cwd=self.cwd, capture_output=True, text=True, timeout=8)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        for mode in ("RUN [--next | --details]", "RUN --trace SYMBOL", "INVENTORY --assembly",
+                     "FRAMES --frames", "CHECK --leaves [--selection SELECTION]"):
+            self.assertIn("o runtime-report " + mode, result.stdout)
+        self.assertIn("ostadix-mcp-client --cli runtime-report RUN --next --json", result.stdout)
+        self.assertIn("tools/ocore-runtime/acceptance/runtime_report.py", result.stdout)
+
     def test_fresh_checkout_from_unrelated_directory(self):
         (self.cwd / "outside.profile.json").write_text("{}")
         (self.root / "nested").mkdir()

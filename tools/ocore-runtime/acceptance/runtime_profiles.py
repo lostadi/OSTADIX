@@ -109,7 +109,10 @@ def render(data):
 
 
 def list_profiles(arguments, validate):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser = argparse.ArgumentParser(
+        prog="o runtime-check", allow_abbrev=False,
+        description="List profiles from this checkout without opening the files they reference.",
+        epilog="Run o runtime-check --help for build options and tool setup.")
     parser.add_argument("--list-profiles", action="count", required=True, help="show checkout profiles without building")
     parser.add_argument("--json", action="count", help="include CLI and background o_cli argument templates")
     args = parser.parse_args(arguments)

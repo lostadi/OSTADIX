@@ -45,7 +45,7 @@ o eval 'python^(1 + 1)_python'
 ```
 
 Add `--json` to any of these commands for structured output.
-Use `o guide start` for the same example as a file and as an MCP call.
+Use `o help start` or `o guide start` for the same example as a file and as an MCP call.
 Use `o help check` for file options or `o capabilities "compile wasm"` to search by task.
 
 To send a multiline O program from a pipeline, use `--stdin`. The CLI reads

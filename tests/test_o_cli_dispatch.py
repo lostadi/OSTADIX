@@ -229,6 +229,42 @@ class LowercaseCliDispatchTests(unittest.TestCase):
                     self.assertEqual(alias.returncode, 0, alias.stderr)
                     self.assertEqual(alias.stdout, result.stdout)
 
+    def test_help_finds_guides_and_keeps_compiler_tools_idle(self) -> None:
+        environment = self.environment.copy()
+        environment["O_LANG_KERNEL_CLI_BIN"] = str(self.fake)
+        environment["O_LANG_LINK_BIN"] = str(self.fake)
+        environment["O_LANG_OCLI_BIN"] = os.environ.get(
+            "O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli")
+        )
+        for topic in ("start", "reports", "jobs", "compiler", "agents"):
+            for options in ((), ("--json",)):
+                with self.subTest(topic=topic, options=options):
+                    guide = self.run_cli("guide", topic, *options)
+                    result = self.run_cli("help", topic, *options, environment=environment)
+                    self.assertEqual(guide.returncode, 0, guide.stderr)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, guide.stdout)
+                    self.assertNotIn("arg=<", result.stdout)
+        for command in ("root", "smoke", "why", "demo", "arena", "banner"):
+            result = self.run_cli("help", command, environment=environment)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Usage: o " + command, result.stdout)
+        for args in (("help", "statr"), ("help", "hello.O"), ("help", "eval", "hello.O"),
+                     ("help", "why", "hello.O"), ("help", "demo", "hello.O"),
+                     ("help", "kernel", "media")):
+            with self.subTest(args=args):
+                result = self.run_cli(*args, environment=environment)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("help", result.stderr)
+        # 'core' names both a topic and a command. Keep its existing tool help.
+        for command, prefix in (("core", []), ("node", ["node"]), ("receipt", []),
+                                ("link-run", ["--run"])):
+            with self.subTest(command=command):
+                result = self.run_cli("help", command, environment=environment)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "".join(f"arg=<{arg}>\n" for arg in [*prefix, "--help"]))
+
     def test_missing_input_shows_usage_without_opening_a_session(self) -> None:
         for args in [("check",), ("check", "--json"), ("eval",), ("e",)]:
             with self.subTest(args=args):

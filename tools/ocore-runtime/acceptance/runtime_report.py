@@ -1846,9 +1846,27 @@ def render_leaves(report):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     epilog="Use o guide reports for example commands and matching MCP calls.")
-    parser.add_argument("run", type=Path, help="saved report or output directory")
+    parser = argparse.ArgumentParser(
+        prog="o runtime-report",
+        usage="""%(prog)s RUN [--next | --details] [--json]
+       %(prog)s RUN --trace SYMBOL [--details] [--json]
+       %(prog)s INVENTORY --assembly [--source FILE] [--details] [--json]
+       %(prog)s FRAMES --frames [--source FILE] [--function NAME]
+                        [--details] [--json]
+       %(prog)s CHECK --leaves [--selection SELECTION]
+                        [--source FILE] [--function NAME] [--details] [--json]""",
+        description="""Read saved evidence without rerunning the build. A successful read can
+show a RED result. Use o runtime-check for the acceptance decision.""",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Inspect a saved runtime-check directory from the shell or local MCP bridge
+  o runtime-report RUN --next
+  ostadix-mcp-client --cli runtime-report RUN --next --json
+  o runtime-report RUN --trace lua_pcallk
+
+See o guide reports for examples and matching MCP calls.
+For direct Python use, replace o runtime-report with
+  python3 -IB tools/ocore-runtime/acceptance/runtime_report.py""")
+    parser.add_argument("run", type=Path, metavar="PATH", help="output directory or saved file for the chosen view")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--next", action="store_true", help="group open runtime-check stages and suggest evidence to inspect")
     inputs.add_argument("--leaves", action="store_true", help="inspect a saved integer leaf check directory or report.json")
