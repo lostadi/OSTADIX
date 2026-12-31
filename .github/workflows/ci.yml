@@ -101,10 +101,10 @@ jobs:
                    "tests.test_ocore_original_import_snapshot", "tests.test_ocore_original_build",
                    "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-          if suite.countTestCases() != 110:
-              raise SystemExit("all 110 acceptance, ISA catalog and provider-group controls are required")
+          if suite.countTestCases() != 116:
+              raise SystemExit("all 116 acceptance, ISA catalog and provider-group controls are required")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun != 110 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun != 116 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
       - name: Verify cross-build inventory, linker, sysroot and comparison controls
@@ -118,10 +118,20 @@ jobs:
                    "test_hosted_inputs", "test_prepare_linux_tools"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 57 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 70 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 57 hosted compiler controls must execute without skips")
+              raise SystemExit("all 70 hosted compiler controls must execute without skips")
           PYCROSS
+      - name: Verify original Lua inventory and cross-toolchain controls
+        run: |
+          python3 -B - <<'PYLUA'
+          import unittest
+          suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/lua", pattern="test_build_inventory.py")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (not result.wasSuccessful() or result.testsRun != 12 or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("all 12 Lua inventory controls must execute without skips")
+          PYLUA
 
   ocore-constrained-fp:
     name: Required original-source constrained FP
@@ -297,6 +307,18 @@ jobs:
           if not report["passed"]:
               raise SystemExit("all13 rejected-source diagnostic tests must execute without skips and with unchanged parser/compiler")
           PYCODE
+      - name: Verify fixed-vector transport with the pinned LLVM parser
+        run: |
+          python3 -B - <<'PYVECTOR'
+          import json, os, pathlib, unittest
+          setup = pathlib.Path("target/ocore-constrained-fp/setup/environment.json")
+          os.environ.update(json.loads(setup.read_text()))
+          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_ocore_llvm_vector_transport")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (not result.wasSuccessful() or result.testsRun != 7 or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("all 7 vector transport controls must execute without skips")
+          PYVECTOR
       - name: Retain exact prerequisite and original-source execution evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

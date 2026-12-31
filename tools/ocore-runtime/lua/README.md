@@ -8,7 +8,9 @@ setjmp/longjmp and dynamic module loading. No original C body is filtered,
 rewritten or replaced by a native executable supplied from another compiler.
 
 The build runs the original `makefile` with GNU Make `VPATH` in a separate empty
-directory. Only the compiler and archive tool paths select capture wrappers.
+directory. The compiler and archive tool paths select capture wrappers. Cross profiles
+also specify the Clang target, SDK, GCC installation, ISA and ABI where
+applicable. Only the final cross link requests LLD.
 The helper records all 111 tracked original source/data files, expands
 `CORE_O`, `AUX_O`, `LIB_O`, `LUA_O` and `ALL_O`, and captures every dry-run C
 producer. This pinned source has 34 whole C translation units, 33 archive
@@ -23,6 +25,73 @@ existing capture/import boundary. The source checkout must be clean at the
 pinned revision; the capture tool does not fetch or alter it. The runtime,
 build and capture directories must be separate, and this upstream VPATH route
 requires their paths to contain no whitespace or Make metacharacters.
+
+## Check the original source on three targets
+
+From a trusted Linux x86-64 checkout, start with `o capabilities "lua runtime"`
+or call `o_capabilities` with `{"query":"lua runtime"}`. Use
+`o tool runtime-check --help` or the equivalent MCP call
+`o_cli` with `{"command":"runtime-check","args":["--help"]}`.
+The commands below also work directly with Python.
+
+Prepare the [Linux SDK and tool variables](../c-compiler/README.md#compare-three-linux-compiler-builds).
+Use the [Noble sysroot](../c-compiler/linux-cross-noble.json), adjacent
+`olangc` and `ocorec` binaries built from this checkout, and LLVM 22.1.6
+including both `bin/llvm-ar` and `bin/llvm-ranlib`. The two names can
+resolve to the same executable. Their invocation names select different
+operations. Add `--library-path DIR` to the tools command if required by the SDK.
+Set `RUN` to a new absolute directory outside the Lua checkout.
+
+```sh
+D=tools/ocore-runtime
+mkdir "$RUN"
+git clone https://github.com/lua/lua.git "$RUN/lua"
+git -C "$RUN/lua" checkout --detach 0b29f408433e92953cc72b1d3e06c7ac8139e439
+python3 -B -I "$D/c-compiler/prepare_linux_tools.py" --archive-tools \
+  --sysroot "$SYSROOT" --llvm-root "$LLVM_ROOT" --llvm-library "$LLVM_LIBRARY" \
+  --bin-dir "$BIN" --qemu-bin "$QEMU_BIN" --output "$RUN/tools.json"
+python3 -B -I "$D/acceptance/check_runtime.py" "$D/acceptance/lua.profile.json" \
+  --source-checkout "$RUN/lua" --tools "$RUN/tools.json" --output "$RUN/acceptance"
+```
+
+The final command exits nonzero while required stages remain open. Read
+`$RUN/acceptance/report.json` after it exits. `original_archive_membership`
+checks all 33 original members including the empty configured `ltests.o`.
+Its evidence covers construction and indexing. The linker may extract a
+different subset. `independently_verified_original_bodies` checks all 34
+translation units again from the original inputs. It retains late failures,
+including the cross-module control effects and jump-provider obligations
+of `ldo.c`. That unit remains RED even when object emission succeeds.
+
+### Hosted diagnostics
+
+Run these only with trusted reports and binaries. They execute local code
+with the privileges of the caller. The Lua comparison links all 34 original
+`olangc` objects directly in a separate harness. It compares each with a fresh
+independent object first. The harness deliberately includes every archive
+member. It does not infer which members a linker would extract. The dynamic
+loader, C and math libraries, jump providers and host kernel remain external.
+A missing `_setjmp` provider must fail the link. A substituted `_longjmp`
+provider must change the defined outcomes of the protected calls, coroutine
+and close-handler cases. Compare exact exit status, stdout and stderr,
+including raw packed floating-point bytes.
+
+```sh
+REPORT="$RUN/acceptance/report.json"
+for target in x86_64-sysv aarch64-aapcs64 riscv64-lp64d; do
+  python3 -B -I "$D/lua/test_hosted_inputs.py" --report "$REPORT" --target-id "$target" || exit 1
+done
+python3 -B -I "$D/lua/compare_linux.py" --report "$REPORT" --output "$RUN/hosted"
+python3 -B -I "$D/lua/vector/compare.py" --report "$REPORT" --output "$RUN/vectors"
+```
+
+The separate vector fixture exercises both shuffle inputs, repeated indices,
+packed masks, pointers, signed zeros and NaN payloads. Its negative controls
+exercise verifier rejection and executable result comparison. Both harnesses
+run natively on x86-64 and under QEMU user mode on AArch64 and RISC-V
+(`-cpu rv64`). See the [validation record](../validation/lua-linux-20261231.json).
+Hosted results leave provider closure, compiler-output routing, the complete
+artifact and cross-ISA qualification open.
 
 ## One compiler invocation
 
@@ -63,8 +132,8 @@ With the current unresolved dependency declarations, the command is expected to
 retain the capture evidence and fail lowering until matching verified packages
 are supplied through repeated `--native-runtime-dependency PATH` options. Supplying
 those packages still requires every original Lua unit to pass the supported
-whole-unit import and native backend gates. The existing floating-point, variadic
-and computed-goto blockers below remain. This command does not establish a
+whole-unit import and native backend gates. The historical results below describe
+earlier compiler builds. This command does not establish a
 complete Lua runtime, OIR bundle, `.O` execution or native engine adapter.
 
 ## Separate capture and lowering
@@ -109,7 +178,9 @@ not claim a runtime-bearing OIR bundle or an OValue engine adapter. Full
 acceptance still requires verified dependency lowering, linking, scripts,
 engine/OS interfaces, and native OSTADIX execution on all three ISAs.
 
-The pinned LLVM 22.1.6 development run on RISC-V retained all 34 units,
+## Historical checkpoints
+
+The earlier LLVM 22.1.6 development run on RISC-V retained all 34 units,
 33 archive members and 111 source/data files. Independent capture verification
 and the original-engine smoke passed. The initial whole-unit diagnostic produced five
 verified owned objects and 29 explicit rejections for floating-point types,

@@ -1,4 +1,4 @@
-// Compile-time scalarization of verified fixed integer vectors. Source lanes
+// Compile-time scalarization of verified fixed vectors. Source lanes
 // remain packed at lane_index * lane_bits, including i1 masks. This emits only
 // the owned target instructions; no vector runtime, ABI surrogate or IR executor.
 use super::super::native_verify::FixedVectorLayout;
@@ -239,6 +239,17 @@ impl Emitter<'_> {
                     self.vector_spill_lane(out, result, lane);
                 }
             }
+            Operation::Cast { kind: CastOp::Bitcast, value }
+                if instruction.result.is_some_and(|result| self.is_vector(result.ty)) =>
+            {
+                // The verifier requires identical significant widths and little-endian
+                // lane order. Copy raw bits, including NaN payloads, with no FP op.
+                let result = instruction.result.unwrap();
+                for (leaf, bit) in self.value_chunks(result.ty) {
+                    self.operand_packed_chunk(out, 0, value, leaf, bit);
+                    self.spill_packed_chunk(out, result, leaf, bit);
+                }
+            }
             Operation::Cast { kind, value } if self.is_vector(self.ty(value)) => {
                 let result = instruction.result.unwrap();
                 let source = self.vector_layout(self.ty(value));
@@ -309,6 +320,22 @@ impl Emitter<'_> {
                     self.vector_spill_lane(out, result, lane);
                 }
                 writeln!(out, "{done}:").unwrap();
+            }
+            Operation::ShuffleVector { lhs, rhs, mask } => {
+                let result = instruction.result.unwrap();
+                let split = self.vector_layout(self.ty(lhs)).len;
+                // Refine only poison lanes to zero. Every defined mask entry
+                // addresses one original lane, including repeats and RHS lanes.
+                self.vector_zero(out, result);
+                for (lane, index) in mask.iter().enumerate() {
+                    let Some(index) = index.map(u64::from) else { continue };
+                    if index < split {
+                        self.vector_lane(out, 0, lhs, index);
+                    } else {
+                        self.vector_lane(out, 0, rhs, index - split);
+                    }
+                    self.vector_spill_lane(out, result, lane as u64);
+                }
             }
             Operation::VectorReduceAdd { value } => {
                 let result = instruction.result.unwrap();

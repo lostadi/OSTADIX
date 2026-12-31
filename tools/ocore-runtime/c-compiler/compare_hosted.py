@@ -174,7 +174,8 @@ def verify_capture_command(report, target, root, admission):
     check_command_logs(producers[0], directory, "verify-capture")
 
 
-def inputs(report_pin, target_id=TARGET):
+def validated_capture(report_pin, profile_path, revision, target_id):
+    """Reconstruct a trusted local source product before any hosted link."""
     require(target_id in MACHINES, "no hosted ELF profile for requested target")
     report = read_json(report_pin)
     require(isinstance(report, dict) and report.get("schema") == "ocore-original-runtime-acceptance-result-v1"
@@ -185,8 +186,8 @@ def inputs(report_pin, target_id=TARGET):
         require(report[before] == report[after], "tool or ISA inputs changed")
         for item in report[before].values():
             check.checked(item)
-    profile_pin = pin(ACCEPTANCE / "chibicc.profile.json")
-    require(report["profile"] == profile_pin, "expected repository chibicc profile")
+    profile_pin = pin(profile_path)
+    require(report["profile"] == profile_pin, "expected pinned repository profile")
     source = Path(report["selected_source_checkout"]).resolve(strict=True)
     profile = check.validate_profile(check.resolve_profile_inputs(
         read_json(profile_pin), Path(profile_pin["path"]), source))
@@ -205,13 +206,13 @@ def inputs(report_pin, target_id=TARGET):
     require(identity == evidence("original_sources_unchanged")
             and identity["source"] == str(source)
             and identity["origin"] == impl["upstream_url"]
-            and identity["revision"] == impl["revision"] == REVISION
+            and identity["revision"] == impl["revision"] == revision
             and identity["recipe"] == check.checked(impl["recipe"]), "source identity differs")
 
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=source, env=ENV, text=True).strip()
 
-    require(git("rev-parse", "HEAD") == REVISION and git("rev-parse", "HEAD^{tree}") == identity["tree"]
+    require(git("rev-parse", "HEAD") == revision and git("rev-parse", "HEAD^{tree}") == identity["tree"]
             and git("remote", "get-url", "origin") == identity["origin"]
             and not git("status", "--porcelain", "--untracked-files=all"), "source checkout changed")
     root = Path(report_pin["path"]).parent / hashlib.sha256(target_id.encode()).hexdigest()
@@ -235,6 +236,7 @@ def inputs(report_pin, target_id=TARGET):
     # Provider closure may fail after capture. Keep the actual exit and
     # diagnostics, and require the source receipt to agree about success.
     check_command_logs(command, root, "source-pipeline")
+    require(target["source_receipt"] == pin(product / "source-recipe.json"), "source receipt path or bytes differ")
     require(read_json(target["source_receipt"])["success"] is (command["exit_code"] == 0),
             "source pipeline status differs from receipt")
     clang_targets = read_json(report["toolchain"]).get("clang_targets", {})
@@ -251,6 +253,15 @@ def inputs(report_pin, target_id=TARGET):
         {"status": "GREEN", "evidence": admission}, flags, output_kind=check.lowering_kind(profile))
     require(check.exact_json(original) == check.exact_json(reconstructed),
             "original build evidence differs")
+    return report, spec, target, product, capture, inventory, evidence
+
+
+def inputs(report_pin, target_id=TARGET):
+    report, spec, target, product, capture, inventory, evidence = validated_capture(
+        report_pin, ACCEPTANCE / "chibicc.profile.json", REVISION, target_id)
+    root = product.parent
+    identity = evidence("pinned_source_and_recipe_identity")
+    original = evidence("original_source_and_build")
     selection = evidence("complete_original_unit_selection")
     require(selection["capture"] == target["capture"] and selection["required_units"] == 9
             and evidence("all_original_units_independently_checked")["checked"] == 9,
@@ -285,7 +296,7 @@ def inputs(report_pin, target_id=TARGET):
         row = lowered[name]
         require(row["lowered"] is True and row["verified"] is True,
                 f"original unit was not lowered and verified for {name}")
-        producer = actions[reconstructed["producers"][name]["invocation"]]
+        producer = actions[original["producers"][name]["invocation"]]
         snapshot = check.import_snapshot(
             product, target["capture"], originals[name], indices[name], producer, row, coverage,
             report["tools_before"]["ocorec"], spec, report["tools_before"]["llvm_library"])
@@ -311,7 +322,7 @@ def inputs(report_pin, target_id=TARGET):
     program = one(routing["programs"])
     require(program["unit_order"] == ordered and program["output"] == link["output"]
             and len(program["objects"]) == len(ordered), "unexpected ordered olangc object inputs")
-    return {"source": identity, "profile": profile_pin, "reference": link["output"],
+    return {"source": identity, "profile": report["profile"], "reference": link["output"],
             "unit_order": ordered, "objects": program["objects"], "routing": routing}
 
 

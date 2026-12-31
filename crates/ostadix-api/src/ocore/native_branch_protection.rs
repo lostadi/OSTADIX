@@ -400,7 +400,10 @@ mod tests {
                     .unwrap()
                     .trim()
                     .strip_prefix(".quad ")
-                    .unwrap();
+                    .unwrap()
+                    .split_once(" - ")
+                    .unwrap()
+                    .0;
                 assert!(assembly.contains(&format!("{target}:\n  hint #38 // bti jc\n")));
             }
         }

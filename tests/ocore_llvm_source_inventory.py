@@ -46,6 +46,9 @@ class Reader:
             "GlobalGetValueType": (P, [P]), "GetIntTypeWidth": (U, [P]),
             "GetPointerAddressSpace": (U, [P]), "GetElementType": (P, [P]),
             "GetArrayLength2": (Q, [P]), "GetVectorSize": (U, [P]), "CountStructElementTypes": (U, [P]),
+            "GetNumMaskElements": (U, [P]), "GetMaskValue": (c.c_int, [P, U]),
+            "GetUndefMaskElem": (c.c_int, []), "GetOrdering": (U, [P]),
+            "GetAllocatedType": (P, [P]), "GetTypeAttributeValue": (P, [P]),
             "GetStructElementTypes": (None, [P, c.POINTER(P)]), "IsPackedStruct": (c.c_int, [P]),
             "IsOpaqueStruct": (c.c_int, [P]), "GetStructName": (c.c_char_p, [P]),
             "CountParamTypes": (U, [P]), "GetParamTypes": (None, [P, c.POINTER(P)]),
@@ -159,6 +162,8 @@ class Reader:
             (self.GetCallSiteAttributes if call else self.GetAttributesAtIndex)(value, index, attrs)
             result = []
             for attr in attrs:
+                if self.IsTypeAttribute(attr) and self.has_vector(self.GetTypeAttributeValue(attr)):
+                    self.shape(self.GetTypeAttributeValue(attr))
                 if self.IsEnumAttribute(attr) and self.GetEnumAttributeKind(attr) in names:
                     if self.GetEnumAttributeValue(attr) != 0:
                         raise InventoryMismatch("malformed source integer extension attribute")
@@ -224,8 +229,8 @@ class Reader:
             raise InventoryMismatch("ambiguous original intrinsic return alignment")
         return alignments[0] if alignments else None
 
-    def operand(self, value, values):
-        ty = self.shape(self.TypeOf(value))
+    def operand(self, value, values, *, transport=False):
+        ty = self.shape(self.TypeOf(value), transport=transport)
         if value in values:
             return {"kind": "value", "id": values[value]}
         if self.IsAConstantInt(value):
@@ -239,6 +244,8 @@ class Reader:
         if ty["kind"] in {"struct", "array", "vector"}:
             if self.IsAConstantAggregateZero(value):
                 return {"kind": "aggregate_zero", "type": ty}
+            if ty["kind"] == "vector" and ty["element"]["kind"] != "int":
+                raise InventoryMismatch("explicit pointer or floating vector lanes require separate literal support")
             llvm_type = self.TypeOf(value)
             if ty["kind"] == "struct":
                 children = (c.c_void_p * self.CountStructElementTypes(llvm_type))()
@@ -416,7 +423,7 @@ class Reader:
                 "visibility": visibility.get(self.GetVisibility(value), "unsupported"),
                 "alignment": 0 if self.IsAGlobalAlias(value) else self.GetAlignment(value)}
 
-    def shape(self, ty):
+    def shape(self, ty, *, transport=False):
         kind = self.GetTypeKind(ty)
         if kind in (0, 14):
             return {"kind": "void" if kind == 0 else "metadata"}
@@ -427,7 +434,15 @@ class Reader:
         if kind == 12:
             return {"kind": "pointer", "address_space": self.GetPointerAddressSpace(ty)}
         if kind == 13:
-            return {"kind": "vector", "len": self.GetVectorSize(ty), "element": self.shape(self.GetElementType(ty))}
+            element = self.shape(self.GetElementType(ty))
+            if element["kind"] == "int":
+                if element["bits"] not in (1, 8, 16, 32, 64):
+                    raise InventoryMismatch("independent fixed vector integer width unsupported")
+            elif not transport or element not in ({"kind": "float", "bits": 32},
+                                                  {"kind": "float", "bits": 64},
+                                                  {"kind": "pointer", "address_space": 0}):
+                raise InventoryMismatch("independent vector lane type outside permitted transport site")
+            return {"kind": "vector", "len": self.GetVectorSize(ty), "element": element}
         if kind == 11:
             return {"kind": "array", "len": self.GetArrayLength2(ty), "element": self.shape(self.GetElementType(ty))}
         if kind == 10:
@@ -454,6 +469,8 @@ class Reader:
             if opcode != 29:
                 raise InventoryMismatch("unmapped source symbolic initializer expression")
             ty = self.GetGEPSourceElementType(value)
+            if self.has_vector(ty):
+                self.shape(ty)
             for index in range(1, self.GetNumOperands(value)):
                 number = self.integer(self.GetOperand(value, index))
                 if index == 1:
@@ -621,6 +638,8 @@ class Reader:
                   27: ("load", ["pointer"]), 28: ("store", ["value", "pointer"]),
                   29: ("gep", ["base"]), 42: ("i_cmp", ["lhs", "rhs"]),
                   46: ("select", ["condition", "on_true", "on_false"]),
+                  51: ("insert_element", ["vector", "value", "index"]),
+                  52: ("shuffle_vector", ["lhs", "rhs"]),
                   68: ("freeze", ["value"])}
         if opcode == 2 and self.GetNumSuccessors(instruction) == 2:
             fields[2] = ("branch", ["condition"])
@@ -676,11 +695,16 @@ class Reader:
 
     def vector_site(self, instruction, values, blocks, block_id):
         opcode = self.GetInstructionOpcode(instruction)
+        if opcode in (26, 29):
+            storage = (self.GetAllocatedType if opcode == 26 else self.GetGEPSourceElementType)(instruction)
+            if self.has_vector(storage):
+                self.shape(storage)
         operands = [self.GetOperand(instruction, index) for index in range(self.GetNumOperands(instruction))]
         if not (self.has_vector(self.TypeOf(instruction))
                 or any(self.has_vector(self.TypeOf(value)) for value in operands)):
             return None
-        arg = lambda index: self.operand(operands[index], values)
+        result = self.shape(self.TypeOf(instruction), transport=opcode in (51, 52))
+        arg = lambda index: self.operand(operands[index], values, transport=opcode in (28, 41, 51, 52))
         binary = {8:"add", 10:"sub", 12:"mul", 14:"u_div", 15:"s_div", 17:"u_rem", 18:"s_rem",
                   20:"shl", 21:"l_shr", 22:"a_shr", 23:"and", 24:"or", 25:"xor"}
         if opcode in binary:
@@ -697,6 +721,17 @@ class Reader:
             operation = {"op":"i_cmp", "predicate":predicates[self.GetICmpPredicate(instruction)], "lhs":arg(0), "rhs":arg(1)}
         elif opcode in (30,31,32):
             operation = {"op":"cast", "kind":{30:"trunc",31:"z_ext",32:"s_ext"}[opcode], "value":arg(0)}
+        elif opcode == 41:
+            source = self.shape(self.TypeOf(operands[0]), transport=True)
+            if source["kind"] == "float" and source["bits"] in (32, 64):
+                expected = {"kind": "vector", "len": source["bits"] // 8, "element": {"kind": "int", "bits": 8}}
+            elif source["kind"] == "vector" and source["element"]["kind"] == "float":
+                expected = {"kind": "vector", "len": source["len"], "element": {"kind": "int", "bits": source["element"]["bits"]}}
+            else:
+                raise InventoryMismatch("independent vector bitcast requires floating source")
+            if result != expected:
+                raise InventoryMismatch("independent vector bitcast changes floating bit transport")
+            operation = {"op": "cast", "kind": "bitcast", "value": arg(0)}
         elif opcode == 46:
             operation = {"op":"select", "condition":arg(0), "on_true":arg(1), "on_false":arg(2)}
         elif opcode == 68:
@@ -705,6 +740,18 @@ class Reader:
             operation = {"op":"extract_element" if opcode == 50 else "insert_element", "vector":arg(0), "index":arg(1 if opcode == 50 else 2)}
             if opcode == 51:
                 operation["value"] = arg(1)
+        elif opcode == 52:
+            # LLVM stores the shuffle mask on the instruction, separately
+            # from the two input vectors. Its length is the result width.
+            width = self.GetVectorSize(self.TypeOf(operands[0]))
+            if len(operands) != 2 or self.GetNumMaskElements(instruction) != result["len"]:
+                raise InventoryMismatch("independent vector shuffle arity or mask extent differs")
+            poison = self.GetUndefMaskElem()
+            mask = [self.GetMaskValue(instruction, i) for i in range(result["len"])]
+            if any(index != poison and index not in range(width * 2) for index in mask):
+                raise InventoryMismatch("independent vector shuffle selector outside both inputs")
+            operation = {"op": "shuffle_vector", "lhs": arg(0), "rhs": arg(1),
+                         "mask": [None if index == poison else index for index in mask]}
         elif opcode in (53,54):
             indices = self.GetIndices(instruction)
             operation = {"op":"extract_value" if opcode == 53 else "insert_value", "aggregate":arg(0),
@@ -714,6 +761,8 @@ class Reader:
         elif opcode == 27:
             operation = {"op":"load", "pointer":arg(0), "alignment":self.GetAlignment(instruction), "volatile":bool(self.GetVolatile(instruction))}
         elif opcode == 28:
+            if self.GetVolatile(instruction) or self.GetOrdering(instruction):
+                raise InventoryMismatch("independent vector store requires ordinary nonvolatile access")
             operation = {"op":"store", "pointer":arg(1), "value":arg(0), "alignment":self.GetAlignment(instruction), "volatile":bool(self.GetVolatile(instruction))}
         elif opcode == 44:
             incoming = {}
@@ -733,7 +782,7 @@ class Reader:
         else:
             raise InventoryMismatch(f"unmapped fixed vector source instruction {opcode}")
         return {"block":block_id, "result_id":values.get(instruction),
-                "result_type":self.shape(self.TypeOf(instruction)), "operation":operation}
+                "result_type":result, "operation":operation}
 
     def linux_syscall_site(self, instruction, callee, function, block, ordinal, values):
         # Independent CAPI inventory. No production recognizer, operation schema
@@ -1206,10 +1255,12 @@ def check_vector_sites(original, function, types):
             result, operation = instruction.get("result"), instruction["operation"]
             result_type = native_shape(types, result["ty"]) if result else {"kind": "void"}
             if (contains_vector(result_type) or vector_operand(operation)
-                    or operation["op"] in {"extract_element", "insert_element", "vector_reduce_add"}):
+                    or operation["op"] in {"extract_element", "insert_element", "shuffle_vector", "vector_reduce_add"}):
                 actual.append({"block": block["id"], "result_id": result["id"] if result else None,
                                "result_type": result_type, "operation": normalize(operation)})
-    if actual != original.get("vector_sites", []):
+    # JSON identity distinguishes integer lane selectors from bools and
+    # floating numbers, which Python would otherwise compare as equal.
+    if json.dumps(actual, sort_keys=True) != json.dumps(original.get("vector_sites", []), sort_keys=True):
         raise InventoryMismatch("fixed vector operation/type/operand inventory changed: " + function["name"])
     return len(actual)
 

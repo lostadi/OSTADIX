@@ -1173,6 +1173,7 @@ fn function_dependencies(
                 | Operation::FCmp { lhs, rhs, .. }
                 | Operation::IntegerOverflow { lhs, rhs, .. }
                 | Operation::IntegerMinMax { lhs, rhs, .. }
+                | Operation::ShuffleVector { lhs, rhs, .. }
                 | Operation::ICmp { lhs, rhs, .. } => {
                     operand(lhs);
                     operand(rhs);
@@ -2305,11 +2306,18 @@ fn object_inventory_with_reproduction(
     }
     let mut undefined_symbols = BTreeSet::new();
     let mut weak_undefined_symbols = BTreeSet::new();
-    let strong_data_imports: BTreeSet<_> = module
+    let strong_import_kinds: BTreeMap<_, _> = module
         .globals
         .iter()
         .filter(|g| g.linkage == "external" && g.initializer.is_none() && !g.thread_local)
-        .map(|g| g.name.as_str())
+        .map(|g| (g.name.as_str(), 1))
+        .chain(
+            module
+                .functions
+                .iter()
+                .filter(|f| f.linkage == "external" && f.entry.is_none() && f.intrinsic.is_none())
+                .map(|f| (f.name.as_str(), 2)),
+        )
         .collect();
     let weak_declaration_kinds: BTreeMap<_, _> = module
         .functions
@@ -2886,7 +2894,7 @@ fn object_inventory_with_reproduction(
                     bail!("ELF relocation addresses a compiler-only metadata declaration");
                 }
                 // GOT loads may address a typed weak import or an ordinary
-                // external data declaration. Inspect the actual symbol entry
+                // external declaration. Inspect the actual symbol entry
                 // to exclude even a same-name local alias or a TLS stand-in.
                 let got_address = matches!(
                     (arch, info as u32),
@@ -2896,12 +2904,12 @@ fn object_inventory_with_reproduction(
                     let symbol = &table[(info >> 32) as usize];
                     let name = symbol.name.as_str();
                     let declared = match (symbol.binding, symbol.kind) {
-                        (1, 1) => strong_data_imports.contains(name),
+                        (1, 1 | 2) => strong_import_kinds.get(name) == Some(&symbol.kind),
                         (2, 1 | 2) => weak_declaration_kinds.get(name) == Some(&symbol.kind),
                         _ => false,
                     };
                     if !declared || symbol.section != 0 || symbol.value != 0 || symbol.size != 0 {
-                        bail!("ELF GOT relocation must retain a typed extern_weak or external data declaration: {name}");
+                        bail!("ELF GOT relocation must retain a typed extern_weak or external declaration: {name}");
                     }
                 }
                 if initializer_sections.contains(&section.info) {
@@ -5249,6 +5257,14 @@ mod tests {
                     index: operand("insert_index"),
                 },
                 vec!["insert_vector", "insert_value", "insert_index"],
+            ),
+            (
+                Operation::ShuffleVector {
+                    lhs: operand("shuffle_left"),
+                    rhs: operand("shuffle_right"),
+                    mask: vec![Some(0), None],
+                },
+                vec!["shuffle_left", "shuffle_right"],
             ),
             (
                 Operation::VectorReduceAdd {

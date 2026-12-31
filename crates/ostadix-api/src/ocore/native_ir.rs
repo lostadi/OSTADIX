@@ -1225,6 +1225,12 @@ pub enum Operation {
         value: Operand,
         index: Operand,
     },
+    /// Index the concatenated input lanes. A missing index denotes a poison lane.
+    ShuffleVector {
+        lhs: Operand,
+        rhs: Operand,
+        mask: Vec<Option<u32>>,
+    },
     /// Source integer-lane-width modular addition across all fixed lanes.
     VectorReduceAdd {
         value: Operand,

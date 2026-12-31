@@ -132,8 +132,16 @@ and QEMU Linux user-mode binaries for AArch64 and RISC-V. The cross build
 uses the original Makefile and appends target options for each cross frontend.
 The hosted comparison executes the binaries produced by those builds.
 
-The [cross package manifest](linux-cross-packages.json) lists the ten Ubuntu
-archives used in the experiment. Verify each package's byte count and SHA-256
+Use the [Noble cross package manifest](linux-cross-noble.json) for the
+`-cpu rv64` RISC-V execution profile. The [previous Resolute package
+manifest](linux-cross-packages.json) includes hosted libraries requiring V
+and Zcb. Those binaries trapped on the narrower CPU even though Clang
+compiled the application units with `-march=rv64gc -mabi=lp64d`. Older
+default-CPU results cover only that hosted environment. To request a
+separate wider emulation profile explicitly, pass `--riscv-cpu max` to
+`compare_linux.py`. The harness never retries a failure on a wider CPU.
+
+Verify each package's byte count and SHA-256
 before extracting in manifest order with `dpkg-deb -x PACKAGE "$SYSROOT"`
 into one new directory. Preserve permissions and symbolic links. Compare
 the generated `.sysroot.json` SHA-256 with the manifest's `tree.sha256` for
@@ -193,6 +201,8 @@ repeats the full inventories after changing how the compiler addresses
 imported data. All six hosted compiler builds now access the provider's
 standard streams without copy relocations. The default profile still
 differs across targets on six files. The separate signed profile matches.
+The [Noble rerun](../validation/lua-linux-20261231.json) repeats both
+compiler profiles with the same toolchain as the Lua measurements.
 Wait for each acceptance process to finish before passing its report to
 the hosted tools. In-progress reports lack final tool and input checks.
 

@@ -303,7 +303,7 @@ mod tests {
             (
                 Target::X86_64UnknownNone,
                 "x86_64-unknown-linux-gnu",
-                "  mov rcx, qword ptr [rip + ",
+                "  mov rcx, qword ptr [r11]",
                 "  ud2\n",
             ),
             (
@@ -342,8 +342,8 @@ mod tests {
                 })
                 .unwrap();
             let dispatch = &assembly[site.assembly_start..site.assembly_end];
-            let first = "  .quad .Locore_native_0_1_b11+0\n";
-            let second = "  .quad .Locore_native_0_1_b23+0\n";
+            let first = "  .quad .Locore_native_0_1_b11+0 - ";
+            let second = "  .quad .Locore_native_0_1_b23+0 - ";
             let positions: Vec<_> = dispatch
                 .match_indices(first)
                 .map(|(offset, _)| offset)
@@ -363,17 +363,23 @@ mod tests {
             assert!(dispatch[trap_position + trap.len()..].contains(".Locore_native_0_1_b11"));
             assert!(dispatch[trap_position + trap.len()..].contains(".Locore_native_0_1_b23"));
             assert_eq!(dispatch.matches("  .quad ").count(), 9);
+            for pair in dispatch.lines().collect::<Vec<_>>().windows(2) {
+                if pair[1].starts_with("  .quad ") {
+                    let base = pair[0].strip_suffix(':').unwrap();
+                    assert!(pair[1].ends_with(&format!(" - {base}")));
+                }
+            }
             assert_eq!(
-                dispatch.matches("  .quad .Locore_native_0_1_b11\n").count(),
+                dispatch.matches("  .quad .Locore_native_0_1_b11 - ").count(),
                 2
             );
             assert_eq!(
-                dispatch.matches("  .quad .Locore_native_0_1_b23\n").count(),
+                dispatch.matches("  .quad .Locore_native_0_1_b23 - ").count(),
                 1
             );
             assert_eq!(dispatch.matches("  .balign 8\n").count(), 9);
             let transfer = match target {
-                Target::X86_64UnknownNone => "  jmp qword ptr [rip + ",
+                Target::X86_64UnknownNone => "  jmp r11\n",
                 Target::Aarch64UnknownNone => "  br x17\n",
                 Target::Riscv64UnknownNone => "  jr ra\n",
             };

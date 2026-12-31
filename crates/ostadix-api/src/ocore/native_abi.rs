@@ -218,6 +218,9 @@ fn fast_float_source(
                         | "zca"
                         | "zcd"
                         | "zicsr"
+                        // Clang's rv64gc includes the instruction-fetch fence.
+                        // It neither supplies F/D nor changes register transport.
+                        | "zifencei"
                         | "zmmul"
                         | "e"
                         | "zfinx"
@@ -2778,6 +2781,29 @@ mod tests {
                 assert_eq!(serde_json::to_value(&function).unwrap(), before);
             }
         }
+    }
+
+    #[test]
+    fn rv64gc_instruction_fence_does_not_supply_a_fast_floating_abi() {
+        let target = Target::Riscv64UnknownNone;
+        let (mut m, _, double, _) = floating_module(target, Some("lp64d"));
+        let pointer = push(&mut m, Type::Pointer { address_space: 0 });
+        let result = push(&mut m, Type::Int { bits: 32 });
+        let make = |features: &str| {
+            let mut witness = fast_witness(target);
+            witness.target_features = Some(features.to_owned());
+            fast_function(signature(vec![pointer, double], result, "fastcc"), Some(witness))
+        };
+        let flags = "+64bit,+a,+c,+d,+f,+i,+m,+relax,+zaamo,+zalrsc,+zca,+zcd,+zicsr,+zifencei,+zmmul,-e";
+        let f = make(flags);
+        let incoming = plan_function(&m, target, &f).unwrap();
+        assert_eq!(regs(&incoming.args), [AbiLocation::Register("a0"), AbiLocation::Register("fa0")]);
+        assert_eq!(regs(&incoming.results), [AbiLocation::Register("a0")]);
+        for extra in ["-f", "-d", "-zicsr", "+zfinx", "+v", "+unknown"] {
+            let altered = make(&format!("{flags},{extra},+zifencei"));
+            assert!(plan_function(&m, target, &altered).is_err(), "{extra}");
+        }
+        assert!(plan_function(&m, target, &make("+64bit,+zifencei")).is_err());
     }
 
     #[test]

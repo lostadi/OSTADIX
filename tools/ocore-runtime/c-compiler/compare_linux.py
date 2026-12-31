@@ -185,6 +185,15 @@ def command(result, directory, name, argv, cwd, env):
     return log
 
 
+def qemu_prefix(arch, emulator, loader, clock, riscv_cpu):
+    # The QEMU default may include V and Zcb, even for a -march=rv64gc build.
+    # Select a model explicitly and never retry a failed run on a wider CPU.
+    require(arch in {"aarch64", "riscv64"}, "no guarded emulator route")
+    require(riscv_cpu in {"rv64", "max"}, "unknown RISC-V CPU")
+    cpu = ["-cpu", riscv_cpu] if arch == "riscv64" else []
+    return [emulator, *cpu, "-L", loader, "-E", "LD_PRELOAD=" + str(clock)]
+
+
 def run_lane(result, out, inputs, toolchain, spec, sources):
     name = spec["id"]
     _, arch, machine = ROUTES[name]
@@ -227,7 +236,8 @@ def run_lane(result, out, inputs, toolchain, spec, sources):
     else:
         loader = Path(toolchain["clang_targets"][name]["sysroot"]) / "usr" / (arch + "-linux-gnu")
         emulator = check.checked(tools["qemu_" + arch])["path"]
-        prefix = [emulator, "-L", loader, "-E", "LD_PRELOAD=" + str(clock)]
+        lane["qemu_cpu"] = result["riscv_cpu"] if arch == "riscv64" else "default"
+        prefix = qemu_prefix(arch, emulator, loader, clock, result["riscv_cpu"])
     for kind, binary in [("reference", inputs["reference"]), ("diagnostic", lane["binary"])]:
         require(hosted.executable(Path(binary["path"]), machine) == binary, "compiler changed before run")
         logs = directory / kind
@@ -342,12 +352,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--riscv-cpu", choices=("rv64", "max"), default="rv64",
+                        help="QEMU CPU for both RISC-V compilers. The wider max model is a separate hosted profile.")
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True)
     result = {"schema": "ostadix.chibicc-linux-cc1/v1", "status": "FAILED", "clock_epoch": 1609459200,
               "profile": "Hosted PIE links of routed olangc objects, original x86-64 assembly output, fixed time(3) and UTC. Require no dynamic COPY relocations on either compiler. Compare successful exits, stdout, stderr and assembly bytes exactly.",
-              "commands": [], "lanes": {}, "failures": [], "runtime_accepted": False,
+              "riscv_cpu": args.riscv_cpu, "commands": [], "lanes": {}, "failures": [], "runtime_accepted": False,
               "native_execution_qualified": False, "compiler_output_routed_through_ocore": False,
               "all_isa_identity_qualified": False}
     try:

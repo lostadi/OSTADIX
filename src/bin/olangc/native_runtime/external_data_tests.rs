@@ -148,6 +148,37 @@ fn got_external_data_rejects_forged_symbol_kinds_bindings_and_storage() {
 
 fn assemble(directory: &Path, arch: &str) -> NativeModule {
     let mut source = consumer(arch);
+    // The same provider is both taken as a pointer and called directly.
+    let mut declaration = source.functions.last().unwrap().clone();
+    declaration.name = "shared_func".into();
+    declaration.entry = None;
+    declaration.blocks.clear();
+    let callee = Operand::Symbol {
+        ty: 2,
+        name: declaration.name.clone(),
+    };
+    let mut address = source.functions[0].clone();
+    address.name = "func_address".into();
+    address.blocks[0].terminator = Terminator::Return {
+        value: Some(callee.clone()),
+    };
+    let mut caller = source.functions.last().unwrap().clone();
+    caller.name = "direct_call".into();
+    caller.blocks[0].instructions = vec![Instruction {
+        result: Some(NativeValue { id: 0, ty: 1 }),
+        operation: Operation::Call {
+            control_effects: Default::default(),
+            callee,
+            signature: declaration.signature.clone(),
+            args: vec![],
+        },
+    }];
+    source
+        .functions
+        .extend([address, caller, declaration.clone()]);
+    declaration.name = "unused_func".into();
+    source.functions.push(declaration);
+    source.provenance.source_function_count = source.functions.len();
     // An unused declaration must not gain a symbol from a standalone .type.
     let mut unused = source.globals[1].clone();
     unused.name = "unused_import".into();
@@ -203,7 +234,7 @@ fn assembled_got_relocations_preserve_strong_and_weak_data_and_direct_definition
         let receipt = object_inventory(&fs::read(&object).unwrap(), arch, &module).unwrap();
         assert_eq!(
             receipt["undefined_symbols"],
-            json!(["optional_word", "shared_word"])
+            json!(["optional_word", "shared_func", "shared_word"])
         );
         assert_eq!(receipt["weak_undefined_symbols"], json!(["optional_word"]));
         let rows = relocations(&object);
@@ -243,10 +274,23 @@ fn assembled_got_relocations_preserve_strong_and_weak_data_and_direct_definition
             Target::Riscv64UnknownNone => {
                 assert_eq!(got, ["R_RISCV_GOT_HI20"], "{rows}");
                 assert_eq!(direct, ["R_RISCV_PCREL_HI20"], "{rows}");
-                assert_eq!(rows.matches("R_RISCV_PCREL_LO12_I").count(), 6, "{rows}");
+                assert_eq!(rows.matches("R_RISCV_PCREL_LO12_I").count(), 7, "{rows}");
             }
         }
         assert_eq!(kinds("shared_word"), got.repeat(4), "{rows}");
+        let function = kinds("shared_func");
+        assert_eq!(function.len(), got.len() + 1, "{rows}");
+        assert_eq!(&function[..got.len()], got.as_slice(), "{rows}");
+        let direct_call = function[got.len()];
+        assert!(
+            match target {
+                Target::X86_64UnknownNone => direct_call == "R_X86_64_PLT32",
+                Target::Aarch64UnknownNone => direct_call == "R_AARCH64_CALL26",
+                Target::Riscv64UnknownNone =>
+                    matches!(direct_call, "R_RISCV_CALL_PLT" | "R_RISCV_CALL"),
+            },
+            "{rows}"
+        );
     }
 }
 
@@ -270,6 +314,7 @@ fn native_pie_uses_original_shared_data_without_copy_relocations() {
         dir.join("provider.c"),
         r#"
         unsigned long shared_word = 41;
+        unsigned long shared_func(void) { return 83; }
         unsigned long *provider_address(void) { return &shared_word; }
     "#,
     )
@@ -281,6 +326,8 @@ fn native_pie_uses_original_shared_data_without_copy_relocations() {
         extern unsigned long *optional_address(void), *owned_address(void);
         extern unsigned char *shared_interior(void);
         extern unsigned long replace_shared(void);
+        extern unsigned long shared_func(void), direct_call(void);
+        extern unsigned long (*func_address(void))(void);
         int main(void) {
             unsigned long *word = provider_address();
             if (shared_address() != word || *word != 41) return 1;
@@ -289,6 +336,7 @@ fn native_pie_uses_original_shared_data_without_copy_relocations() {
             if (replace_shared() != 41 || *word != 67) return 4;
             *word = 93;
             if (replace_shared() != 93 || *word != 67) return 5;
+            if (func_address() != shared_func || func_address()() != 83 || direct_call() != 83) return 6;
             return 0;
         }
     "#,

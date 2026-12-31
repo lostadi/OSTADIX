@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pin a trusted local Linux x86-64 chibicc toolchain and Ubuntu cross sysroot.
+"""Pin a trusted local Linux x86-64 runtime build toolchain and Ubuntu cross sysroot.
 
 The toolchain contains resolved local paths. Its sibling FILE.sysroot.json
 uses only relative names and can be compared across fresh extractions.
@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 
 
@@ -117,6 +118,19 @@ def verify_sysroot(toolchain):
     return observed
 
 
+def archive_tools(llvm, search_path):
+    """Resolve the capture worker's two LLVM archive commands without running them."""
+    tools = {}
+    for role, name in (("ar", "llvm-ar"), ("ranlib", "llvm-ranlib")):
+        executable = shutil.which(name, path=search_path)
+        # Check the spelling before pin() resolves symlinks. LLVM commonly
+        # selects ranlib mode by invoking llvm-ar under the llvm-ranlib name.
+        if executable is None or Path(executable) != llvm / name:
+            raise ValueError(f"expected executable {llvm / name} on the capture PATH")
+        tools[role] = pin(executable)
+    return tools
+
+
 def prepare(args):
     llvm = directory(args.llvm_root) / "bin"
     binaries = directory(args.bin_dir)
@@ -141,6 +155,8 @@ def prepare(args):
         "qemu_aarch64": pin(qemu / "qemu-aarch64"),
         "qemu_riscv64": pin(qemu / "qemu-riscv64"),
     }
+    if args.archive_tools:
+        tools.update(archive_tools(llvm, environment["PATH"]))
     for role, driver in [("cc", "clang"), ("cxx", "clang++")]:
         compiler = pin(llvm / driver)
         for suffix in ("", "_aarch64", "_x86_64"):
@@ -169,6 +185,8 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--signed-char", action="store_true",
                         help="match the native Linux x86-64 signed plain char convention on both cross targets")
+    parser.add_argument("--archive-tools", action="store_true",
+                        help="pin llvm-ar and llvm-ranlib from the LLVM SDK for archive-building recipes")
     parser.add_argument("--library-path", type=Path, help="optional LLD compatibility library directory")
     args = parser.parse_args()
     try:

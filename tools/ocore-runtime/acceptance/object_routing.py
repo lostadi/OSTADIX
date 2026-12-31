@@ -5,6 +5,7 @@ unit readmission. This checks the routing and exact regenerated object bytes.
 It neither performs a link nor qualifies providers, an artifact or execution.
 """
 
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -161,6 +162,191 @@ def check_action(event, members, output):
             and event["exit_code"] == 0 and event["capture_errors"] == []
             and any(exact({k: o[k] for k in output}) == exact(output) for o in event["outputs"]),
             "failed or disconnected producer for " + output["path"])
+
+
+def archive_members(path, output):
+    """Recover regular GNU short-name members from the pinned bytes, including cold ones."""
+    data = path.read_bytes()
+    require(exact(output) == exact(dict(path=str(path), bytes=len(data), sha256=hashlib.sha256(data).hexdigest()))
+            and data.startswith(b"!<arch>\n"), "archive bytes differ from root identity")
+    offset, rows, names = 8, [], set()
+    while offset < len(data):
+        header = data[offset:offset + 60]
+        require(len(header) == 60 and header[58:] == b"`\n" and header[48:58].strip().isdigit(),
+                "malformed archive member header")
+        size = int(header[48:58])
+        start = offset + 60
+        end = start + size
+        require(end <= len(data) and (size % 2 == 0 or data[end:end + 1] == b"\n"),
+                "truncated archive member or invalid padding")
+        tag = header[:16].rstrip(b" ")
+        if offset == 8 and tag in (b"/", b"/SYM64/"):
+            # The archive symbol index describes neither source objects nor
+            # the members the final linker actually extracted.
+            offset = end + size % 2
+            continue
+        name = tag[:-1].decode("ascii")
+        require(tag.endswith(b"/") and name not in ("", ".", "..") and "/" not in name
+                and name.isprintable() and name not in names, "unsupported or duplicate archive member name")
+        names.add(name)
+        rows.append(dict(index=len(rows), member=name, bytes=size,
+                         sha256=hashlib.sha256(memoryview(data)[start:end]).hexdigest()))
+        offset = end + size % 2
+    require(rows, "empty source archive")
+    return rows
+
+
+def precedes(producer, consumer):
+    times = [event[key] for event in (producer, consumer) for key in ("started_ns", "finished_ns")]
+    require(all(type(t) is int and t >= 0 for t in times) and times == sorted(times),
+            "archive producer does not precede its consumer")
+
+
+def archive_action(kind, output, members, contributors, events, traces, build, originals, argv):
+    actions = [event for event in events.values() if event.get("kind") == kind
+               and any(item["path"] == output["path"] for item in event["outputs"])]
+    require(len(actions) == 1, "missing or ambiguous original " + kind + " producer")
+    event, = actions
+    check_action(event, contributors, output)
+    trace, native = traces[event["id"]], event["native_linkage"]
+    require(len(event["outputs"]) == 1 and event["cwd"] == str(build) and trace["kind"] == kind
+            and trace["complete"] is True and native["complete"] is True and native["issues"] == []
+            and trace["parent_invocation_id"] is event["parent_invocation_id"] is None
+            and exact(trace["tool"]) == exact(event["tool"])
+            and exact(trace["link_inputs"]) == exact(event["link_inputs"])
+            and exact(trace["archive_members"]) == exact(native["archive_members"]) == exact(members)
+            and exact(trace["providers"]) == exact(native["providers"])
+            and event["argv"] == event["expanded_argv"] == event["effective_argv"] == argv
+            and trace["ordered_argv"] == native["ordered_argv"] == trace["link_inputs"]["expanded_argv"] == argv,
+            "archive action, membership or trace differs for " + kind)
+    prefix = len(argv) - len(originals)
+    ordered = [dict(index=i, kind="argument", value=arg) for i, arg in enumerate(argv[:prefix])]
+    ordered += [dict(index=i, kind="file", artifact=item, spelling=argv[i])
+                for i, item in enumerate(originals, prefix)]
+    require(exact(trace["link_inputs"]["ordered"]) == exact(ordered)
+            and exact(trace["link_inputs"]["files"]) == exact(originals)
+            and len(trace["providers"]) == len(originals), "archive input order differs")
+    for provider, item in zip(trace["providers"], originals, strict=True):
+        require(exact(provider["original"]) == exact(item) and provider["spelling"] == item["path"]
+                and "role" not in provider, "archive provider differs or consumes an earlier archive")
+        check_provider(provider, build.parent, True)
+    return event
+
+
+def check_member_occurrences(output, members, ar, ranlib, proofs, traces, linkage, events, build):
+    # Each input to ranlib, each linker occurrence and the archive root yield
+    # full inventories. None identifies the linker's extracted subset.
+    consumers = []
+    for trace in linkage["actual_tool_traces"]:
+        for provider in trace["providers"]:
+            if provider["original"]["path"] != output["path"]:
+                continue
+            require(exact(provider["original"]) == exact(output), "archive identity changed between consumers")
+            if trace["invocation_id"] != ranlib["id"]:
+                require(trace["kind"] == "linker", "unsupported nested source archive")
+                precedes(ranlib, events[trace["invocation_id"]])
+                check_provider(provider, build.parent, True)
+            consumers.append(trace["invocation_id"])
+    consumers.append(None)  # Finalized root.
+    records = [p for p in linkage["archive_member_ownership"] if p["archive"]["path"] == output["path"]]
+    require(len(records) == len(consumers) * len(members), "missing or duplicate archive member observations")
+    providers = traces[ar["id"]]["providers"]
+    index_provider, = traces[ranlib["id"]]["providers"]
+    for ordinal, row in enumerate(records):
+        group, i = divmod(ordinal, len(members))
+        member = members[i]
+        candidates = proofs[i]["candidate_outputs"]
+        require(exact(row["archive"]) == exact(output) and exact(row["archive_member"]) == exact(member)
+                and all(row[k] is True for k in ("native_source_owned", "llvm_replay_owned", "complete"))
+                and exact(row["candidate_outputs"]) == exact([dict(c, observed_input_match=False) for c in candidates]),
+                "missing or crossed archive member ownership")
+        # Equal-content members can have different source paths. Replay all
+        # causal edges by ordinal, never select a producer by digest alone.
+        matches = [m for m in members if (m["bytes"], m["sha256"]) == (member["bytes"], member["sha256"])]
+        direct = [member]
+        expected = []
+        if consumers[group] != ranlib["id"]:
+            for prior in matches:
+                expected.append(dict(archive=output, archive_member=member, archive_producer_invocation_id=ranlib["id"],
+                                     provider_index=0, provider=index_provider, prior_archive_member=prior))
+                direct.append(prior)
+        for current in direct:
+            for other in matches:
+                j = other["index"]
+                expected.append(dict(archive=output, archive_member=current, archive_producer_invocation_id=ar["id"],
+                                     provider_index=j, provider=providers[j], candidate_outputs=proofs[j]["candidate_outputs"]))
+        require(Counter(map(exact, expected)) == Counter(map(exact, row["observed_input_edges"])),
+                "missing or crossed archive object input edge")
+
+
+def reference_archives(capture, inventory, build):
+    """Recognize a fresh ordinary ar rc and a byte-preserving ranlib pass.
+
+    A flat original_archive_members inventory can identify only one archive.
+    An accepted archive is a separate root, even if also opened by a linker.
+    """
+    try:
+        outputs = []
+        for pin in inventory["runtime_outputs"]:
+            path = Path(pin["path"])
+            require(build in path.parents, "archive inventory escaped original build")
+            regular(path)
+            with path.open("rb") as stream:
+                magic = stream.read(8)
+            require(magic != b"!<thin>\n", "thin archive is not a self-contained source output")
+            if magic == b"!<arch>\n":
+                outputs.append(pin)
+        if not outputs and "original_archive_members" not in inventory:
+            return []
+        require(len(outputs) == 1 and capture["build"] == str(build), "missing or ambiguous source archive root")
+        output, = outputs
+        path = Path(output["path"])
+        membership, linkage = capture["runtime_output_membership"], capture["native_linkage"]
+        require(path.parent == build and membership["complete"] is True and linkage["provider_identity_complete"] is True
+                and sum(exact(item) == exact(output) for item in membership["roots"]) == 1,
+                "archive lacks a unique contributing output")
+        members = archive_members(path, output)
+        originals = [dict(path=str(build / m["member"]), bytes=m["bytes"], sha256=m["sha256"]) for m in members]
+        declared = [dict(name=m["member"], object=o) for m, o in zip(members, originals, strict=True)]
+        observed = [m for m in membership["archive_members"] if m["archive"] == str(path)]
+        expected = [dict(m, archive=str(path), archive_sha256=output["sha256"], archive_bytes=output["bytes"])
+                    for m in members]
+        require(exact(inventory["original_archive_members"]) == exact(declared) and exact(observed) == exact(expected),
+                "archive member inventory differs from original bytes")
+        contributors = set(membership["contributing_invocation_ids"])
+        events = index(capture["invocations"], "id")
+        traces = index(linkage["actual_tool_traces"], "invocation_id")
+        common = (output, members, contributors, events, traces, build)
+        ar = archive_action("archive", *common, originals, ["rc", path.name, *(m["member"] for m in members)])
+        ranlib = archive_action("archive-index", *common, [output], [path.name])
+        precedes(ar, ranlib)
+        proofs = [p for p in linkage["provider_ownership"] if p.get("invocation_id") == ar["id"]]
+        require(len(proofs) == len(members), "missing or duplicate original archive providers")
+        selected = set(capture["lowering_unit_ids"])
+        used, edges = set(), []
+        for i, (proof, provider) in enumerate(zip(proofs, traces[ar["id"]]["providers"], strict=True)):
+            require(exact({k: proof[k] for k in provider}) == exact(provider)
+                    and proof["propagated_linker_invocation_ids"] == []
+                    and all(proof[k] is True for k in ("native_source_owned", "llvm_replay_owned", "complete")),
+                    "invalid source archive provider evidence")
+            matched = [c for c in proof["candidate_outputs"] if c["observed_input_match"] is True]
+            require(len(matched) == 1, "missing or ambiguous original archive object producer")
+            owner, = matched
+            producer = events[owner["invocation_id"]]
+            check_action(producer, contributors, originals[i])
+            precedes(producer, ar)
+            unit, = owner["llvm_replay_unit_ids"]
+            require(unit in selected and unit not in used and owner["native_source_owned"] is True
+                    and owner["llvm_replay_owned"] is True and exact(owner["output"]) == exact(originals[i])
+                    and [u["id"] for u in producer["units"]].count(unit) == 1,
+                    "missing, ambiguous or crossed source archive replay")
+            used.add(unit)
+            edges.append(dict(provider_index=i, producer=producer["id"], unit=unit, object=originals[i],
+                              archive_member=members[i]))
+        check_member_occurrences(output, members, ar, ranlib, proofs, traces, linkage, events, build)
+        return [dict(output=output, archiver=ar["id"], indexer=ranlib["id"], members=edges, extraction_verified=False)]
+    except (AttributeError, KeyError, TypeError, IndexError, OSError) as error:
+        raise ValueError(f"incomplete archive routing evidence: {error}") from error
 
 
 def link_trace(program, events, traces, members):

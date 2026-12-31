@@ -160,11 +160,18 @@ fn emit_impl(
             }
         }
     }
-    let external_data: BTreeSet<_> = module
+    let strong_imports: BTreeMap<_, _> = module
         .globals
         .iter()
         .filter(|g| g.linkage == "external" && g.initializer.is_none() && !g.thread_local)
-        .map(|g| g.name.as_str())
+        .map(|g| (g.name.as_str(), "@object"))
+        .chain(
+            module
+                .functions
+                .iter()
+                .filter(|f| f.linkage == "external" && f.entry.is_none() && f.intrinsic.is_none())
+                .map(|f| (f.name.as_str(), "@function")),
+        )
         .collect();
     let external_weak: BTreeSet<_> = module
         .globals
@@ -340,7 +347,7 @@ fn emit_impl(
                 target,
                 &label_prefix,
                 &external_weak,
-                &external_data,
+                &strong_imports,
                 &leaf_layouts,
                 &abi,
             )?
@@ -954,7 +961,7 @@ struct Emitter<'a> {
     label_counter: usize,
     label_prefix: &'a str,
     external_weak: &'a BTreeSet<String>,
-    external_data: &'a BTreeSet<&'a str>,
+    strong_imports: &'a BTreeMap<&'a str, &'static str>,
     exception_tables: Option<ExceptionTables<'a>>,
     call_sites: Vec<CallSite>,
     nonlocal_calls: Vec<NonlocalCallSiteProof>,
@@ -971,7 +978,7 @@ impl<'a> Emitter<'a> {
         target: Target,
         label_prefix: &'a str,
         external_weak: &'a BTreeSet<String>,
-        external_data: &'a BTreeSet<&'a str>,
+        strong_imports: &'a BTreeMap<&'a str, &'static str>,
         leaf_layouts: &'a BTreeMap<TypeId, Vec<(TypeId, u64)>>,
         abi: &'a AbiContext<'a>,
     ) -> Result<Self, Diagnostic> {
@@ -996,7 +1003,7 @@ impl<'a> Emitter<'a> {
             label_counter: 0,
             label_prefix,
             external_weak,
-            external_data,
+            strong_imports,
             exception_tables: (function.exception_handling.is_some()
                 || function
                     .blocks
@@ -1780,15 +1787,16 @@ impl<'a> Emitter<'a> {
         // Undefined-weak references must retain the final linker's real zero
         // or provider address. In particular, an AArch64 unresolved weak ADRP
         // relocation can resolve to the place's page, rather than address 0.
-        // Strong data imports also need the provider's address. Direct PC-relative
-        // references can create a COPY relocation in a hosted PIE, allocating
-        // different storage in the executable. Only type a declaration when
-        // referenced here, as .type by itself creates an undefined ELF symbol.
-        let external_data = self.external_data.contains(name);
-        if external_data {
-            writeln!(out, ".type {name}, @object").unwrap();
+        // A materialized strong import must have the provider's real address.
+        // Direct PC-relative references can create COPY relocations for data
+        // or fail a PIE link for function pointers. Direct calls use the
+        // ordinary call path. A standalone .type creates an undefined ELF
+        // symbol, so emit it only for actual uses here.
+        let imported = self.strong_imports.get(name);
+        if let Some(kind) = imported {
+            writeln!(out, ".type {name}, {kind}").unwrap();
         }
-        let use_got = external_data || self.external_weak.contains(name);
+        let use_got = imported.is_some() || self.external_weak.contains(name);
         match self.target {
             Target::X86_64UnknownNone => {
                 if use_got {
@@ -1831,29 +1839,37 @@ impl<'a> Emitter<'a> {
             }
         }
     }
-    /// Code block addresses use full64 relocations even when a function is too
-    /// large for a PC-relative reference to its distant target block. Only the
-    /// adjacent literal and the branch around it need PC-relative reach. Output
-    /// byte offsets provide a unique namespace without mutating operand state.
+    /// Keep full-width reach without absolute text relocations. Only the
+    /// adjacent literal needs PC-relative reach. Its signed delta to the
+    /// target (including the source addend) is added modulo 2^64 at use.
+    /// The output offset keeps labels unique without mutating operand state.
     fn block_address(&self, out: &mut String, reg: usize, label: &str, addend: i64) {
         let literal = format!("{}{}_a{}", self.label_prefix, self.index, out.len());
         let next = format!("{literal}_after");
         self.jump(out, &next);
         writeln!(
             out,
-            "  .balign 8\n{literal}:\n  .quad {label}{addend:+}\n{next}:"
+            "  .balign 8\n{literal}:\n  .quad {label}{addend:+} - {literal}\n{next}:"
         )
         .unwrap();
         let r = self.reg(reg);
         match self.target {
             Target::X86_64UnknownNone => {
-                writeln!(out, "  mov {r}, qword ptr [rip + {literal}]").unwrap();
+                writeln!(out, "  lea r11, [rip + {literal}]\n  mov {r}, qword ptr [r11]\n  lea {r}, [r11 + {r}]").unwrap();
             }
             Target::Aarch64UnknownNone => {
-                writeln!(out, "  ldr {r}, {literal}").unwrap();
+                writeln!(
+                    out,
+                    "  adr x17, {literal}\n  ldr {r}, [x17]\n  add {r}, {r}, x17"
+                )
+                .unwrap();
             }
             Target::Riscv64UnknownNone => {
-                writeln!(out, "  lla ra, {literal}\n  ld {r}, 0(ra)").unwrap();
+                writeln!(
+                    out,
+                    "  lla ra, {literal}\n  ld {r}, 0(ra)\n  add {r}, {r}, ra"
+                )
+                .unwrap();
             }
         }
     }
@@ -1931,25 +1947,36 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// Indirect edges may cross arbitrarily large PHI-copy stubs. Load a full
-    /// address from an adjacent literal instead of imposing a direct-branch
-    /// range on those edges. The literal belongs to this function's section
-    /// (and COMDAT, if any), and neither path can fall through into its bytes.
-    /// Absolute64 code relocations use the existing static ELF profile.
+    /// Keep the target delta with the edge's section and COMDAT. As with
+    /// block_address, arbitrarily large PHI copies cannot overflow a direct
+    /// branch. The selected edge consumes the comparison, so its scratch
+    /// registers are dead before the PHI copies or destination block.
     fn indirect_edge_jump(&mut self, out: &mut String, label: &str) {
         let literal = self.label();
         match self.target {
             Target::X86_64UnknownNone => {
-                writeln!(out, "  jmp qword ptr [rip + {literal}]").unwrap();
+                writeln!(
+                    out,
+                    "  lea r11, [rip + {literal}]\n  add r11, qword ptr [r11]\n  jmp r11"
+                )
+                .unwrap();
             }
             Target::Aarch64UnknownNone => {
-                writeln!(out, "  ldr x17, {literal}\n  br x17").unwrap();
+                writeln!(
+                    out,
+                    "  adr x17, {literal}\n  ldr x16, [x17]\n  add x17, x17, x16\n  br x17"
+                )
+                .unwrap();
             }
             Target::Riscv64UnknownNone => {
-                writeln!(out, "  lla ra, {literal}\n  ld ra, 0(ra)\n  jr ra").unwrap();
+                writeln!(
+                    out,
+                    "  lla ra, {literal}\n  ld t2, 0(ra)\n  add ra, ra, t2\n  jr ra"
+                )
+                .unwrap();
             }
         }
-        writeln!(out, "  .balign 8\n{literal}:\n  .quad {label}").unwrap();
+        writeln!(out, "  .balign 8\n{literal}:\n  .quad {label} - {literal}").unwrap();
     }
     fn zero_jump(&self, out: &mut String, reg: usize, label: &str, zero: bool) {
         let r = self.reg(reg);
@@ -2605,6 +2632,7 @@ impl<'a> Emitter<'a> {
         match &instruction.operation {
             Operation::ExtractElement { .. }
             | Operation::InsertElement { .. }
+            | Operation::ShuffleVector { .. }
             | Operation::VectorReduceAdd { .. } => unreachable!("fixed vector instruction handled"),
             Operation::FloatBinary { .. }
             | Operation::ConstrainedFloatBinary { .. }

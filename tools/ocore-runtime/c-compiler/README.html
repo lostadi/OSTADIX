@@ -106,8 +106,15 @@ Git, Make, binutils, glibc headers and libraries, Clang/LLVM and LLD 22.1.6,
 and QEMU Linux user-mode binaries for AArch64 and RISC-V. The cross build
 uses the original Makefile and appends target options for each cross frontend.
 The hosted comparison executes the binaries produced by those builds.</p>
-<p>The <a href="linux-cross-packages.json">cross package manifest</a> lists the ten Ubuntu
-archives used in the experiment. Verify each package&#39;s byte count and SHA-256
+<p>Use the <a href="linux-cross-noble.json">Noble cross package manifest</a> for the
+<code>-cpu rv64</code> RISC-V execution profile. The <a href="linux-cross-packages.json">previous Resolute package
+manifest</a> includes hosted libraries requiring V
+and Zcb. Those binaries trapped on the narrower CPU even though Clang
+compiled the application units with <code>-march=rv64gc -mabi=lp64d</code>. Older
+default-CPU results cover only that hosted environment. To request a
+separate wider emulation profile explicitly, pass <code>--riscv-cpu max</code> to
+<code>compare_linux.py</code>. The harness never retries a failure on a wider CPU.</p>
+<p>Verify each package&#39;s byte count and SHA-256
 before extracting in manifest order with <code>dpkg-deb -x PACKAGE &quot;$SYSROOT&quot;</code>
 into one new directory. Preserve permissions and symbolic links. Compare
 the generated <code>.sysroot.json</code> SHA-256 with the manifest&#39;s <code>tree.sha256</code> for
@@ -158,6 +165,8 @@ repeats the full inventories after changing how the compiler addresses
 imported data. All six hosted compiler builds now access the provider&#39;s
 standard streams without copy relocations. The default profile still
 differs across targets on six files. The separate signed profile matches.
+The <a href="../validation/lua-linux-20261231.json">Noble rerun</a> repeats both
+compiler profiles with the same toolchain as the Lua measurements.
 Wait for each acceptance process to finish before passing its report to
 the hosted tools. In-progress reports lack final tool and input checks.</p>
 <p><code>compare_linux.py</code> reads the pinned ELF64 PIE dynamic relocation tables

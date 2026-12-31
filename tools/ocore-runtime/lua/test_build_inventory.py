@@ -34,9 +34,11 @@ class OriginalLuaInventoryTests(unittest.TestCase):
             "CORE_T=liblua.a\nLUA_T=lua\nALL_T=$(CORE_T) $(LUA_T)\n"
             "ALL_O=$(CORE_O) $(LUA_O) $(AUX_O) $(LIB_O)\n"
             "CC=cc\nAR=ar rc\nRANLIB=ranlib\nCFLAGS=-O2\n"
+            "MYLDFLAGS=-Wl,-E\nLIBS=-lm\nMYLIBS=-ldl\n"
             "all: $(ALL_T)\n"
             "$(CORE_T): $(CORE_O) $(AUX_O) $(LIB_O)\n\t$(AR) $@ $?\n\t$(RANLIB) $@\n"
-            "$(LUA_T): $(LUA_O) $(CORE_T)\n\t$(CC) -o $@ $(LUA_O) $(CORE_T)\n")
+            "$(LUA_T): $(LUA_O) $(CORE_T)\n"
+            "\t$(CC) -o $@ $(MYLDFLAGS) $(LUA_O) $(CORE_T) $(LIBS) $(MYLIBS) $(DL)\n")
         self.identity_patch = patch.object(m, "source_identity", side_effect=self.identity)
         self.identity_patch.start()
         self.addCleanup(self.identity_patch.stop)
@@ -95,14 +97,14 @@ class OriginalLuaInventoryTests(unittest.TestCase):
             changed = copy.deepcopy(events)
             mutate(changed)
             with self.assertRaises(ValueError):
-                m.check_events(graph["entries"], changed, self.build)
+                m.check_events(graph, changed, self.build)
 
     def test_substituted_native_object_or_archive_member_rejects(self):
         graph, events = self.built()
         original = self.build / "cold.o"
         original.write_bytes((self.build / "core.o").read_bytes())
         with self.assertRaisesRegex(ValueError, "production evidence"):
-            m.check_events(graph["entries"], events, self.build)
+            m.check_events(graph, events, self.build)
         with self.assertRaisesRegex(ValueError, "archive member differs"):
             m.check_archive(self.build / "liblua.a", [self.build / name for name in
                 ["core.o", "cold.o", "aux.o", "math.o", "dyn.o"]])
@@ -144,6 +146,76 @@ class OriginalLuaInventoryTests(unittest.TestCase):
             m.make_argv(self.source, self.source / "build", "cc", "ar", "ranlib")
         with self.assertRaises(ValueError):
             m.make_argv(self.root / "source path", self.build, "cc", "ar", "ranlib")
+
+    def cross_flags(self):
+        return ["--target=riscv64-unknown-linux-gnu", "--sysroot=" + str(self.root.resolve()),
+                "--gcc-install-dir=" + str(self.source.resolve()), "-march=rv64gc", "-mabi=lp64d",
+                "-fuse-ld=lld"]
+
+    def test_cross_make_preserves_original_compile_and_link_flags(self):
+        rv = self.cross_flags()
+        arm = ["--target=aarch64-unknown-linux-gnu", *rv[1:3], rv[-1]]
+        cc = str(self.capture / "wrappers/cc")
+        for flags in (arm, rv, [*arm[:-1], "-fsigned-char", arm[-1]], [*rv[:-1], "-fsigned-char", rv[-1]]):
+            with self.subTest(flags=flags), patch.dict(os.environ, {
+                    "OCORE_CLANG_TARGET_FLAGS": json.dumps(flags), "DL": "-fuse-ld=bfd"}):
+                graph = self.planned()
+                self.assertEqual(m.checked_plan(self.source, self.build, self.capture), graph)
+                for row in graph["entries"]:
+                    self.assertEqual(row["argv"], [cc, *flags[:-1], "-O2", "-c", "-o",
+                                                   Path(row["output"]).name, row["source"]["path"]])
+                text = (self.build / "native-build-plan.stdout").read_text()
+                link = " ".join([cc, *flags, "-o", "lua", "-Wl,-E", "lua.o", "liblua.a", "-lm", "-ldl"])
+                self.assertEqual(text.splitlines()[-1].strip(), link)
+                for option in [*flags, "-Wl,-E", "-lm", "-ldl"]:
+                    with self.assertRaisesRegex(ValueError, "target profile"):
+                        m.compile_entries(text.replace(option, "", 1), self.source, self.build, cc, graph["groups"])
+                os.environ["OCORE_CLANG_TARGET_FLAGS"] = json.dumps(rv if flags == arm else arm)
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    m.checked_plan(self.source, self.build, self.capture)
+
+    def test_cross_flags_reject_make_expansions_shell_fragments_and_unpaired_options(self):
+        f = self.cross_flags()
+        for flags in (None, {}, [], [None] * 4, [*f[:-2], f[-1]], [*f[:-1], "-fuse-ld=bfd"],
+                      [f[0], f[2], f[1], *f[3:]], ["--target=aarch64;false", *f[1:]],
+                      [f[0], "--sysroot=/$(shell pwd)", *f[2:]], [f[0], "--sysroot=/a/..", *f[2:]],
+                      [*f[:3], "-march=rv64gc -O3", *f[4:]], [*f[:-1], "-funsigned-char", f[-1]]):
+            with self.subTest(flags=flags), patch.dict(os.environ, {
+                    "OCORE_CLANG_TARGET_FLAGS": json.dumps(flags)}), self.assertRaises(ValueError):
+                m.target_flags()
+
+    def test_cross_journal_requires_exact_clang_and_selected_lld_child(self):
+        flags = self.cross_flags()
+        with patch.dict(os.environ, {"OCORE_CLANG_TARGET_FLAGS": json.dumps(flags)}):
+            graph = self.planned()
+            # Synthetic output pins exercise journal validation only.
+            step = {"name": m.BUILD_STEP}
+            def event(args, sources, path):
+                path.write_bytes(path.name.encode())
+                return {"build_step": step, "kind": "clang", "driver_kind": "clang", "cwd": str(self.build),
+                        "argv": list(args), "expanded_argv": list(args), "sources": sources, "state": "finished",
+                        "exit_code": 0, "capture_errors": [], "outputs": [m.artifact(path)]}
+            compiles = [event(row["argv"][1:], [row["source"]], Path(row["output"])) for row in graph["entries"]]
+            link = event([*flags, "-o", "lua", "-Wl,-E", "lua.o", "liblua.a", "-lm", "-ldl"], [], self.build / "lua")
+            link.update(id="driver", native_tool_invocation_ids=["lld"], linkage_capture_required=True,
+                        selected_linker={"invoked_path": "/sdk/bin/ld.lld", "sha256": "1" * 64})
+            child = dict(link, kind="linker", driver_kind="ld.lld", id="lld", parent_invocation_id="driver",
+                         tool=link["selected_linker"])
+            archives = [{"build_step": step, "kind": kind, "sources": []} for kind in ("archive", "archive-index")]
+            events = [*compiles, *archives, link, child]
+            m.check_events(graph, events, self.build)
+            for index in [*range(len(compiles)), -2]:
+                for key in ("argv", "expanded_argv"):
+                    changed = copy.deepcopy(events)
+                    changed[index][key].remove("-mabi=lp64d")
+                    with self.assertRaisesRegex(ValueError, "Make plan"):
+                        m.check_events(graph, changed, self.build)
+            for bad in (events[:-1], events + [child], [dict(compiles[0], driver_kind="gcc"), *events[1:]],
+                        [*events[:-2], dict(link, native_tool_invocation_ids=[]), child],
+                        [*events[:-1], dict(child, driver_kind="ld")], [*events[:-1], dict(child, tool={})],
+                        [*events[:-1], dict(child, outputs=[])], [*events[:-1], dict(child, exit_code=1)]):
+                with self.assertRaises(ValueError):
+                    m.check_events(graph, bad, self.build)
 
 
 class RecipeTests(unittest.TestCase):

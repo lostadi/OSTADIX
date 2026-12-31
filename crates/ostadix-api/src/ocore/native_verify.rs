@@ -289,6 +289,13 @@ pub fn fixed_vector_layout(module: &NativeModule, ty: TypeId) -> Result<FixedVec
     fixed_vector_layout_with_data(module, ty, &DataLayout::parse(module)?)
 }
 
+// Layout support does not admit floating or pointer lanes to general vector
+// operations, ABI positions, nested storage, globals or literal initializers.
+fn transport_vector(module: &NativeModule, ty: TypeId) -> bool {
+    matches!(module.types.get(ty), Some(Type::Vector { element, .. })
+        if matches!(module.types.get(*element), Some(Type::Float { .. } | Type::Pointer { .. })))
+}
+
 fn fixed_vector_layout_with_data(
     module: &NativeModule,
     ty: TypeId,
@@ -306,7 +313,9 @@ fn fixed_vector_layout_with_data(
     }
     let lane_bits = match module.types.get(*element) {
         Some(Type::Int { bits: bits @ (1 | 8 | 16 | 32 | 64) }) => *bits,
-        _ => return Err(fail(context, "fixed vector elements require integer i1/i8/i16/i32/i64; floating, pointer, nested and other widths need explicit lowering")),
+        Some(Type::Float { bits: bits @ (32 | 64) }) => *bits,
+        Some(Type::Pointer { address_space: 0 }) if integral_default_pointer_profile(module, data) => 64,
+        _ => return Err(fail(context, "fixed vector elements require integer i1/i8/i16/i32/i64, f32/f64 or integral AS0 64-bit pointers")),
     };
     if *len == 0 {
         return Err(fail(context, "fixed vector lane count must be nonzero"));
@@ -908,6 +917,12 @@ fn layouts(module: &NativeModule) -> Result<Vec<Option<Layout>>> {
             for child in children.iter().rev() {
                 if *child >= module.types.len() {
                     return Err(fail(&context, format!("type {child} is out of bounds")));
+                }
+                if transport_vector(module, *child) {
+                    return Err(fail(
+                        &context,
+                        "aggregate storage of floating or pointer vectors is unsupported",
+                    ));
                 }
                 pending.push((*child, false));
             }
@@ -1865,6 +1880,16 @@ impl<'a> Verifier<'a> {
                 "variadic signatures require the C calling convention",
             ));
         }
+        if std::iter::once(sig.result)
+            .chain(sig.params.iter().copied())
+            .chain(sig.return_storage.iter().map(|storage| storage.ty))
+            .any(|ty| transport_vector(self.module, ty))
+        {
+            return Err(fail(
+                context,
+                "floating or pointer vector ABI is unsupported",
+            ));
+        }
         let result = self.ty(sig.result, context)?;
         if !matches!(result, Type::Void) {
             self.sized(sig.result, context)?;
@@ -2221,6 +2246,12 @@ impl<'a> Verifier<'a> {
                     return Err(fail(context, "aggregate constant contains an SSA value"));
                 }
                 Operand::Aggregate { ty, elements } => {
+                    if transport_vector(self.module, *ty) {
+                        return Err(fail(
+                            context,
+                            "floating or pointer vector literals require aggregate zero",
+                        ));
+                    }
                     self.sized(*ty, context)?;
                     match self.ty(*ty, context)? {
                         Type::Struct { fields, .. } => {
@@ -2887,6 +2918,7 @@ pub(crate) fn verify_strict_fp_profile(module: &NativeModule) -> Result<()> {
                     | Operation::FCmp { .. }
                     | Operation::ExtractElement { .. }
                     | Operation::InsertElement { .. }
+                    | Operation::ShuffleVector { .. }
                     | Operation::VectorReduceAdd { .. } => {
                         return Err(fail(
                             "strict_fp_profile",
@@ -3095,6 +3127,12 @@ impl<'a> Verifier<'a> {
 
     fn global(&self, global: &Global) -> Result<()> {
         let context = format!("global {:?}", global.name);
+        if transport_vector(self.module, global.ty) {
+            return Err(fail(
+                &context,
+                "floating or pointer vector globals are unsupported",
+            ));
+        }
         let layout = if matches!(self.ty(global.ty, &context)?, Type::OpaqueStruct { .. }) {
             None // opaque_declarations proved this is an unsized external declaration.
         } else {
@@ -4105,7 +4143,41 @@ impl<'a> Verifier<'a> {
         definitions: &HashMap<ValueId, Definition>,
         context: &str,
     ) -> Result<()> {
-        let operand = |o| self.operand(o, definitions, context);
+        let builds_vector = matches!(
+            instruction.operation,
+            Operation::InsertElement { .. } | Operation::ShuffleVector { .. }
+        );
+        if !builds_vector
+            && instruction
+                .result
+                .is_some_and(|v| transport_vector(self.module, v.ty))
+        {
+            return Err(fail(
+                context,
+                "unsupported floating or pointer vector result",
+            ));
+        }
+        let accepts_vector = builds_vector
+            || matches!(
+                instruction.operation,
+                Operation::Store {
+                    volatile: false,
+                    ..
+                } | Operation::Cast {
+                    kind: CastOp::Bitcast,
+                    ..
+                }
+            );
+        let operand = |o| {
+            let ty = self.operand(o, definitions, context)?;
+            if !accepts_vector && transport_vector(self.module, ty) {
+                return Err(fail(
+                    context,
+                    "unsupported floating or pointer vector operand",
+                ));
+            }
+            Ok(ty)
+        };
         let result = || {
             instruction
                 .result
@@ -4547,6 +4619,33 @@ impl<'a> Verifier<'a> {
                     (CastOp::IntToPtr, Type::Int { .. }, Type::Pointer { .. }) => true,
                     (
                         CastOp::Bitcast,
+                        Type::Vector {
+                            element: src,
+                            len: a,
+                        },
+                        Type::Vector {
+                            element: dst,
+                            len: b,
+                        },
+                    ) => {
+                        a == b
+                            && matches!(
+                                (self.ty(*src, context)?, self.ty(*dst, context)?),
+                                (Type::Float { bits: x @ (32 | 64) }, Type::Int { bits: y }) if x == y
+                            )
+                    }
+                    (
+                        CastOp::Bitcast,
+                        Type::Float {
+                            bits: bits @ (32 | 64),
+                        },
+                        Type::Vector { element, len },
+                    ) => {
+                        *len == u64::from(*bits) / 8
+                            && matches!(self.ty(*element, context)?, Type::Int { bits: 8 })
+                    }
+                    (
+                        CastOp::Bitcast,
                         Type::Pointer { address_space: a },
                         Type::Pointer { address_space: b },
                     ) => a == b,
@@ -4623,6 +4722,29 @@ impl<'a> Verifier<'a> {
                 }
                 self.same_type(shape.element, operand(value)?, context)?;
                 self.same_type(ty, result()?, context)?;
+            }
+            Operation::ShuffleVector { lhs, rhs, mask } => {
+                let ty = operand(lhs)?;
+                self.same_type(ty, operand(rhs)?, context)?;
+                let source = fixed_vector_layout(self.module, ty)?;
+                let dest = fixed_vector_layout(self.module, result()?)?;
+                self.same_type(source.element, dest.element, context)?;
+                if u64::try_from(mask.len()).ok() != Some(dest.len) {
+                    return Err(fail(
+                        context,
+                        "shuffle mask length must match the result lane count",
+                    ));
+                }
+                if mask
+                    .iter()
+                    .flatten()
+                    .any(|&index| u64::from(index) >= source.len.saturating_mul(2))
+                {
+                    return Err(fail(
+                        context,
+                        "shuffle index exceeds concatenated source lanes",
+                    ));
+                }
             }
             Operation::VectorReduceAdd { value } => {
                 let shape = fixed_vector_layout(self.module, operand(value)?)?;
@@ -5124,6 +5246,13 @@ impl<'a> Verifier<'a> {
         }
         for (index, arg) in args.iter().enumerate() {
             let actual = self.operand(arg, definitions, context)?;
+            // Variadic actuals are not covered by the fixed signature.
+            if transport_vector(self.module, actual) {
+                return Err(fail(
+                    context,
+                    "floating or pointer vector ABI is unsupported",
+                ));
+            }
             self.sized(actual, context)?;
             if signature.variadic {
                 self.attributes(&signature.param_attributes[index], actual, context)?;
@@ -5207,6 +5336,7 @@ pub(crate) fn instruction_operands(operation: &Operation) -> Vec<&Operand> {
         | Operation::FCmp { lhs, rhs, .. }
         | Operation::IntegerOverflow { lhs, rhs, .. }
         | Operation::IntegerMinMax { lhs, rhs, .. }
+        | Operation::ShuffleVector { lhs, rhs, .. }
         | Operation::ICmp { lhs, rhs, .. } => vec![lhs, rhs],
         Operation::Cast { value, .. }
         | Operation::FpRegisterBarrier { value, .. }
@@ -5731,6 +5861,292 @@ mod tests {
             }),
         });
         module.provenance.source_global_count += 1;
+    }
+
+    // Lane type 5, input <2 x lane> 6, output <4 x lane> 7. Use a scalar
+    // parameter to keep the vector entirely internal to this function.
+    fn shuffle_module(lane: Type) -> NativeModule {
+        let mut m = module();
+        m.types.extend([
+            lane,
+            Type::Vector { element: 5, len: 2 },
+            Type::Vector { element: 5, len: 4 },
+        ]);
+        let f = &mut m.functions[0];
+        f.signature.params.extend([5, 3]);
+        f.params
+            .extend([Value { id: 6, ty: 5 }, Value { id: 9, ty: 3 }]);
+        f.blocks[0].instructions.extend([
+            Instruction {
+                result: Some(Value { id: 11, ty: 6 }),
+                operation: Operation::InsertElement {
+                    vector: Operand::Poison { ty: 6 },
+                    value: value(6),
+                    index: integer(2, 0),
+                },
+            },
+            Instruction {
+                result: Some(Value { id: 12, ty: 7 }),
+                operation: Operation::ShuffleVector {
+                    lhs: value(11),
+                    rhs: Operand::AggregateZero { ty: 6 },
+                    mask: vec![Some(0), Some(3), None, Some(0)],
+                },
+            },
+            Instruction {
+                result: None,
+                operation: Operation::Store {
+                    pointer: value(9),
+                    value: value(12),
+                    alignment: 1,
+                    volatile: false,
+                },
+            },
+        ]);
+        m
+    }
+
+    #[test]
+    fn fixed_vector_shuffle_checks_lane_type_mask_and_both_uses() {
+        for lane in [
+            Type::Int { bits: 1 },
+            Type::Int { bits: 32 },
+            Type::Float { bits: 32 },
+            Type::Float { bits: 64 },
+            Type::Pointer { address_space: 0 },
+        ] {
+            let m = shuffle_module(lane);
+            verify(&m).unwrap();
+            let parsed = NativeModule::from_json(&m.to_json().unwrap()).unwrap();
+            verify(&parsed).unwrap();
+            let op = &parsed.functions[0].blocks[0].instructions[2].operation;
+            assert_eq!(instruction_operands(op).len(), 2);
+            for (mask, reason) in [
+                (vec![], "mask length"),
+                (vec![Some(0); 3], "mask length"),
+                (vec![Some(0); 5], "mask length"),
+                (vec![Some(4); 4], "shuffle index"),
+                (vec![Some(u32::MAX); 4], "shuffle index"),
+            ] {
+                let mut bad = m.clone();
+                bad.functions[0].blocks[0].instructions[2].operation = Operation::ShuffleVector {
+                    lhs: value(11),
+                    rhs: Operand::Undef { ty: 6 },
+                    mask,
+                };
+                rejects(&bad, reason);
+            }
+            let mut bad = m.clone();
+            bad.types[7] = Type::Vector { element: 5, len: 0 };
+            rejects(&bad, "nonzero");
+            let mut bad = m.clone();
+            bad.types[7] = Type::Vector { element: 2, len: 4 };
+            rejects(&bad, "type mismatch");
+            let mut bad = m.clone();
+            bad.functions[0].blocks[0].instructions[2].operation = Operation::ShuffleVector {
+                lhs: value(11),
+                rhs: Operand::Poison { ty: 7 },
+                mask: vec![None; 4],
+            };
+            rejects(&bad, "type mismatch");
+        }
+        let mut m = shuffle_module(Type::Int { bits: 32 });
+        m.functions[0].blocks[0].instructions[2].operation = Operation::ShuffleVector {
+            lhs: Operand::Undef { ty: 6 },
+            rhs: value(11),
+            mask: vec![Some(2); 4],
+        };
+        verify(&m).unwrap();
+        m.functions[0].blocks[0].instructions.swap(1, 2);
+        rejects(&m, "dominate");
+    }
+
+    #[test]
+    fn fixed_vector_bitcast_accepts_only_matching_fp_lane_and_byte_shapes() {
+        for bits in [32, 64] {
+            let mut m = shuffle_module(Type::Float { bits });
+            m.types.extend([
+                Type::Int { bits },
+                Type::Vector { element: 8, len: 4 },
+                Type::Vector {
+                    element: 4,
+                    len: u64::from(bits) / 8,
+                },
+                Type::Int { bits: 96 - bits },
+                Type::Vector {
+                    element: 11,
+                    len: 4,
+                },
+            ]);
+            let cast = |id, ty, source| Instruction {
+                result: Some(Value { id, ty }),
+                operation: Operation::Cast {
+                    kind: CastOp::Bitcast,
+                    value: value(source),
+                },
+            };
+            m.functions[0].blocks[0]
+                .instructions
+                .extend([cast(13, 9, 12), cast(14, 10, 6)]);
+            verify(&m).unwrap();
+            for (dest, src) in [(9, 11), (12, 12), (10, 12), (9, 6), (9, 13)] {
+                let mut bad = m.clone();
+                bad.functions[0].blocks[0]
+                    .instructions
+                    .push(cast(15, dest, src));
+                rejects(&bad, "invalid cast");
+            }
+            m.types[10] = Type::Vector { element: 4, len: 1 };
+            rejects(&m, "invalid cast");
+        }
+        let mut m = shuffle_module(Type::Pointer { address_space: 0 });
+        m.types.push(Type::Vector { element: 2, len: 4 });
+        m.functions[0].blocks[0].instructions.push(Instruction {
+            result: Some(Value { id: 13, ty: 8 }),
+            operation: Operation::Cast {
+                kind: CastOp::Bitcast,
+                value: value(12),
+            },
+        });
+        rejects(&m, "invalid cast");
+    }
+
+    #[test]
+    fn fixed_vector_transport_rejects_storage_abi_literal_and_operation_escape() {
+        for lane in [
+            Type::Float { bits: 32 },
+            Type::Float { bits: 64 },
+            Type::Pointer { address_space: 0 },
+        ] {
+            let literal = match &lane {
+                Type::Pointer { .. } => Operand::PointerBits {
+                    ty: 5,
+                    bits: "1".into(),
+                },
+                _ => Operand::Float {
+                    ty: 5,
+                    bits: "1".into(),
+                },
+            };
+            let m = shuffle_module(lane);
+            let mut bad = m.clone();
+            global(&mut bad);
+            bad.globals[0].ty = 7;
+            bad.globals[0].initializer = None;
+            rejects(&bad, "vector globals");
+            for nested in [
+                Type::Array { element: 7, len: 2 },
+                Type::Struct {
+                    fields: vec![7],
+                    packed: true,
+                },
+            ] {
+                let mut bad = m.clone();
+                bad.types.push(nested);
+                rejects(&bad, "aggregate storage");
+            }
+            let mut bad = m.clone();
+            bad.functions[0].signature.params[1] = 7;
+            rejects(&bad, "vector ABI");
+            let mut bad = m.clone();
+            bad.functions[0].signature.result = 7;
+            rejects(&bad, "vector ABI");
+            let mut bad = m.clone();
+            let mut sig = bad.functions[0].signature.clone();
+            sig.variadic = true;
+            sig.params.clear();
+            sig.param_attributes = vec![vec![]];
+            sig.result = 0;
+            bad.functions[0].blocks[0].instructions.push(Instruction {
+                result: None,
+                operation: Operation::Call {
+                    control_effects: Default::default(),
+                    callee: value(9),
+                    signature: sig,
+                    args: vec![value(12)],
+                },
+            });
+            rejects(&bad, "vector ABI");
+            for (result, operation, reason) in [
+                (
+                    None,
+                    Operation::Store {
+                        pointer: value(9),
+                        value: Operand::Aggregate {
+                            ty: 7,
+                            elements: vec![literal; 4],
+                        },
+                        alignment: 1,
+                        volatile: false,
+                    },
+                    "vector literals",
+                ),
+                (
+                    None,
+                    Operation::Store {
+                        pointer: value(9),
+                        value: value(12),
+                        alignment: 1,
+                        volatile: true,
+                    },
+                    "vector operand",
+                ),
+                (
+                    Some(7),
+                    Operation::Load {
+                        pointer: value(9),
+                        alignment: 1,
+                        volatile: false,
+                    },
+                    "vector result",
+                ),
+                (
+                    Some(7),
+                    Operation::Freeze { value: value(12) },
+                    "vector result",
+                ),
+                (
+                    Some(7),
+                    Operation::Binary {
+                        kind: BinaryOp::Add,
+                        lhs: value(12),
+                        rhs: value(12),
+                        flags: Default::default(),
+                    },
+                    "vector result",
+                ),
+                (
+                    Some(5),
+                    Operation::ExtractElement {
+                        vector: value(12),
+                        index: integer(2, 0),
+                    },
+                    "vector operand",
+                ),
+                (
+                    Some(5),
+                    Operation::VectorReduceAdd { value: value(12) },
+                    "vector operand",
+                ),
+            ] {
+                let mut bad = m.clone();
+                bad.functions[0].blocks[0].instructions.push(Instruction {
+                    result: result.map(|ty| Value { id: 13, ty }),
+                    operation,
+                });
+                rejects(&bad, reason);
+            }
+        }
+        for lane in [
+            Type::Pointer { address_space: 1 },
+            Type::Float { bits: 128 },
+        ] {
+            let m = shuffle_module(lane);
+            assert!(fixed_vector_layout(&m, 6).is_err());
+        }
+        let mut m = shuffle_module(Type::Pointer { address_space: 0 });
+        m.target.data_layout = "e-p:64:64:64:32-i64:64".into();
+        rejects(&m, "integral AS0");
     }
 
     fn opaque_module() -> NativeModule {

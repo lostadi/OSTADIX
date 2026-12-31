@@ -35,7 +35,7 @@ def environment() -> dict:
     # Neither a parent's make jobserver nor -e/-f overrides may change the
     # evaluated original graph. Compiler/linker environment stays in capture.
     for name in ("MAKEFLAGS", "MFLAGS", "GNUMAKEFLAGS", "MAKEFILES", "MAKEOVERRIDES", "MAKELEVEL",
-                 "CPPFLAGS", "TARGET_ARCH"):
+                 "CPPFLAGS", "TARGET_ARCH", "TESTS", "DL"):
         result.pop(name, None)
     return result
 
@@ -58,6 +58,29 @@ def source_identity(source: Path) -> dict:
             "files": [artifact(source / os.fsdecode(name)) for name in names if name]}
 
 
+def target_flags() -> list[str]:
+    """Validate the acceptance runner's literal Clang options before Make sees them."""
+    raw = os.environ.get("OCORE_CLANG_TARGET_FLAGS")
+    if raw is None:
+        return []
+    flags = json.loads(raw)
+    if (not isinstance(flags, list) or not all(isinstance(arg, str) for arg in flags)
+            or len(flags) < 4 or flags[-1] != "-fuse-ld=lld"
+            or not re.fullmatch(r"--target=[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+){2,3}", flags[0])):
+        raise ValueError("invalid original Lua target flags")
+    for option, arg in zip(("--sysroot=", "--gcc-install-dir="), flags[1:3]):
+        value = arg.removeprefix(option)
+        if (not arg.startswith(option) or not re.fullmatch(r"/[A-Za-z0-9_./+-]+", value)
+                or not Path(value).is_dir() or str(Path(value).resolve()) != value):
+            raise ValueError("expected a canonical Make-safe directory for " + option)
+    options = flags[3:-2] if flags[-2] == "-fsigned-char" else flags[3:-1]
+    if options and (len(options) != 2
+                    or not re.fullmatch(r"-march=[A-Za-z0-9][A-Za-z0-9_.+-]*", options[0])
+                    or not re.fullmatch(r"-mabi=[A-Za-z0-9][A-Za-z0-9_.+-]*", options[1])):
+        raise ValueError("invalid original Lua target options")
+    return flags
+
+
 def make_argv(source: Path, build: Path, cc: str, ar: str, ranlib: str) -> list[str]:
     # GNU Make VPATH is a whitespace/colon list. Reject ambiguous paths rather
     # than compile a different source when paths contain Make syntax.
@@ -66,16 +89,23 @@ def make_argv(source: Path, build: Path, cc: str, ar: str, ranlib: str) -> list[
             raise ValueError("Lua's original VPATH Make graph requires paths without Make metacharacters")
     if build == source or source in build.parents or build in source.parents:
         raise ValueError("Lua capture requires a separate out-of-tree build directory")
+    flags = target_flags()
+    if flags:
+        # Lua uses CC for both recipes but only its implicit compile rule
+        # sees CFLAGS. Preserve the original MYLDFLAGS and select LLD only
+        # when GNU Make expands CC for the interpreter link.
+        cc = " ".join([cc, *flags[:-1], "$(if $(filter $(LUA_T),$@),-fuse-ld=lld)"])
     return ["make", "--no-print-directory", "-f", str(source / "makefile"),
             "VPATH=" + str(source), "CC=" + cc, "AR=" + ar + " rc", "RANLIB=" + ranlib]
 
 
 def make_variables(argv: list[str], build: Path) -> dict:
-    extra = "\n".join("$(info OCORE_" + name + "=$(" + name + "))" for name in GROUPS)
+    names = GROUPS + (("CFLAGS", "MYLDFLAGS", "LIBS", "MYLIBS") if target_flags() else ())
+    extra = "\n".join("$(info OCORE_" + name + "=$(" + name + "))" for name in names)
     extra += "\n.PHONY: ocore-inventory\nocore-inventory:\n\t@:\n"
     text = command([*argv, "-f", "-", "ocore-inventory"], build, extra)
     rows = dict(re.findall(r"^OCORE_(\w+)=(.*)$", text, re.M))
-    if set(rows) != set(GROUPS):
+    if set(rows) != set(names):
         raise ValueError("original evaluated Make object/target groups are missing")
     groups = {name: value.split() for name, value in rows.items()}
     objects = sum((groups[name] for name in GROUPS[:4]), [])
@@ -88,24 +118,37 @@ def make_variables(argv: list[str], build: Path) -> dict:
     return groups
 
 
+def link_args(groups: dict, flags: list[str]) -> list[str]:
+    return [*flags, "-o", *groups["LUA_T"], *groups["MYLDFLAGS"], *groups["LUA_O"],
+            *groups["CORE_T"], *groups["LIBS"], *groups["MYLIBS"]]
+
+
 def compile_entries(text: str, source: Path, build: Path, cc: str, groups: dict) -> list[dict]:
-    entries = []
+    entries, links = [], []
+    flags = target_flags()
     for line in text.replace("\\\n", " ").splitlines():
         args = shlex.split(line)
-        if not args or args[0] != cc or "-c" not in args:
+        if not args or args[0] != cc:
             continue
         if any(arg in {";", "&&", "||", "|", ">", "<"} for arg in args):
             raise ValueError("unexpected shell operation in original frontend command")
+        if "-c" not in args:
+            links.append(args[1:])
+            continue
         inputs = [arg for arg in args if arg.endswith(".c") and not arg.startswith("-")]
         if len(inputs) != 1 or args.count("-o") != 1:
             raise ValueError("original frontend command must have one C source and one native output")
         path, output = (build / inputs[0]).resolve(), (build / args[args.index("-o") + 1]).resolve()
         if path.parent != source or output.parent != build or path.stem != output.stem:
             raise ValueError("original Lua source/object producer escaped its declared roots")
+        if flags and args != [cc, *flags[:-1], *groups["CFLAGS"], "-c", "-o", output.name, str(path)]:
+            raise ValueError("planned Lua compiler flags differ from target profile")
         entries.append({"source": artifact(path), "output": str(output), "argv": args})
     outputs = [Path(row["output"]).name for row in entries]
     if len(outputs) != len(set(outputs)) or set(outputs) != set(groups["ALL_O"]):
         raise ValueError("whole original Make graph has missing, duplicate or unexpected C producers")
+    if flags and links != [link_args(groups, flags)]:
+        raise ValueError("planned Lua link differs from target profile")
     return entries
 
 
@@ -146,11 +189,19 @@ def checked_plan(source: Path, build: Path, capture: Path) -> dict:
     return graph
 
 
-def check_events(entries: list[dict], events: list[dict], build: Path) -> None:
-    expected = {row["source"]["path"]: row for row in entries}
+def check_events(graph: dict, events: list[dict], build: Path) -> None:
+    flags = target_flags()
+    expected = {row["source"]["path"]: row for row in graph["entries"]}
     seen = set()
+    links, children = [], []
     for event in events:
-        if event.get("build_step", {}).get("name") != BUILD_STEP or not event.get("sources"):
+        if event.get("build_step", {}).get("name") != BUILD_STEP:
+            continue
+        if not event.get("sources"):
+            if event.get("kind") == "linker":
+                children.append(event)
+            elif event.get("kind") not in {"archive", "archive-index"}:
+                links.append(event)
             continue
         names = [row["path"] for row in event["sources"]]
         if len(names) != 1 or names[0] not in expected or names[0] in seen:
@@ -158,6 +209,8 @@ def check_events(entries: list[dict], events: list[dict], build: Path) -> None:
         seen.add(names[0])
         row = expected[names[0]]
         if (event.get("cwd") != str(build) or event.get("expanded_argv") != row["argv"][1:]
+                or (flags and (event.get("argv") != row["argv"][1:] or event.get("kind") != "clang"
+                               or event.get("driver_kind") != "clang"))
                 or event["sources"] != [row["source"]] or event.get("state") != "finished"
                 or event.get("exit_code") != 0 or event.get("capture_errors")):
             raise ValueError("actual original Lua frontend invocation differs from its complete Make plan")
@@ -167,6 +220,28 @@ def check_events(entries: list[dict], events: list[dict], build: Path) -> None:
             raise ValueError("original Lua object bytes lack matching captured production evidence")
     if seen != set(expected):
         raise ValueError("original Lua journal lacks required whole source units: " + str(sorted(set(expected) - seen)))
+    if flags:
+        if len(links) != 1 or len(children) != 1:
+            raise ValueError("cross Lua build requires exactly one Clang driver and LLD child")
+        driver, child = links[0], children[0]
+        expected_argv = link_args(graph["groups"], flags)
+        if (driver.get("kind") != "clang" or driver.get("driver_kind") != "clang"
+                or driver.get("argv") != expected_argv or driver.get("expanded_argv") != expected_argv):
+            raise ValueError("actual original Lua link differs from its Make plan")
+        if (not driver.get("id") or not child.get("id") or child.get("driver_kind") != "ld.lld"
+                or driver.get("linkage_capture_required") is not True
+                or driver.get("native_tool_invocation_ids") != [child["id"]]
+                or child.get("parent_invocation_id") != driver["id"]
+                or not isinstance(driver.get("selected_linker"), dict)
+                or not driver["selected_linker"] or driver["selected_linker"] != child.get("tool")):
+            raise ValueError("cross Lua build requires the actual driver-selected LLD child")
+        current = artifact(build / "lua")
+        for event in (driver, child):
+            if (event.get("cwd") != str(build) or event.get("state") != "finished"
+                    or event.get("exit_code") != 0 or event.get("capture_errors")
+                    or not any(all(output.get(key) == value for key, value in current.items())
+                               for output in event.get("outputs", []))):
+                raise ValueError("original Lua link lacks matching captured production evidence")
 
 
 def archive_members(archive: Path) -> list[tuple[str, bytes]]:
@@ -212,7 +287,7 @@ def check_archive(archive: Path, objects: list[Path]) -> list[dict]:
 def inventory(source: Path, build: Path, capture: Path) -> dict:
     graph = checked_plan(source, build, capture)
     events = [json.loads(path.read_text()) for path in sorted((capture / "events").glob("*.json"))]
-    check_events(graph["entries"], events, build)
+    check_events(graph, events, build)
     groups = graph["groups"]
     archive_objects = [build / name for name in sum((groups[name] for name in GROUPS[:3]), [])]
     members = check_archive(build / "liblua.a", archive_objects)

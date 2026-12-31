@@ -1,0 +1,127 @@
+{
+  "scope": "Uninstalled cross SDK for Linux hosted comparisons only. Selected Ubuntu Noble release packages used with Clang and LLD.",
+  "sources": {
+    "noble": {
+      "signer": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+      "release_sha256": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
+      "main/binary-amd64/Packages.xz": "2a6a199e1031a5c279cb346646d594993f35b1c03dd4a82aaa0323980dd92451"
+    }
+  },
+  "packages": [
+    {
+      "Package": "libc6-arm64-cross",
+      "Source": "cross-toolchain-base (68ubuntu5)",
+      "Version": "2.39-0ubuntu8cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-arm64-cross_2.39-0ubuntu8cross1_all.deb",
+      "SHA256": "76547cb8a4d7f057e23dcade45a17fc0f3d5c2fa0d3ff125bca56f7c4ecd7a07",
+      "Size": "1197434",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-arm64-cross_2.39-0ubuntu8cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "linux-libc-dev-arm64-cross",
+      "Source": "cross-toolchain-base (68ubuntu5)",
+      "Version": "6.8.0-25.25cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/linux-libc-dev-arm64-cross_6.8.0-25.25cross1_all.deb",
+      "SHA256": "6a5a00b8ba8de66862e05493def87a5cbbb23b949601e45a5e3cbde56505cb6b",
+      "Size": "1374680",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/linux-libc-dev-arm64-cross_6.8.0-25.25cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "libc6-dev-arm64-cross",
+      "Source": "cross-toolchain-base (68ubuntu5)",
+      "Version": "2.39-0ubuntu8cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-dev-arm64-cross_2.39-0ubuntu8cross1_all.deb",
+      "SHA256": "04c6956de42669a53e620ad04a32475ea0bd4325808c227bf5ba52498f0d3f90",
+      "Size": "1628660",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-dev-arm64-cross_2.39-0ubuntu8cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "libgcc-13-dev-arm64-cross",
+      "Source": "gcc-13-cross (14ubuntu4)",
+      "Version": "13.2.0-23ubuntu4cross1",
+      "Filename": "pool/main/g/gcc-13-cross/libgcc-13-dev-arm64-cross_13.2.0-23ubuntu4cross1_all.deb",
+      "SHA256": "281d290622cc9cb33ef5e2eeb5f80a8c372abcbbd68d42c2455e39e9606741a2",
+      "Size": "2472344",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-13-cross/libgcc-13-dev-arm64-cross_13.2.0-23ubuntu4cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "libgcc-s1-arm64-cross",
+      "Source": "gcc-14-cross (4ubuntu3)",
+      "Version": "14-20240412-0ubuntu1cross1",
+      "Filename": "pool/main/g/gcc-14-cross/libgcc-s1-arm64-cross_14-20240412-0ubuntu1cross1_all.deb",
+      "SHA256": "8429020abee5e84eadb5ff40e3b4c0b122134998b6c4c9bb392abf7b43daa058",
+      "Size": "61734",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14-cross/libgcc-s1-arm64-cross_14-20240412-0ubuntu1cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "libc6-riscv64-cross",
+      "Source": "cross-toolchain-base (68ubuntu5)",
+      "Version": "2.39-0ubuntu8cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-riscv64-cross_2.39-0ubuntu8cross1_all.deb",
+      "SHA256": "d0eabe13dbb68e914aa0485da0d4b28843bd80b5066d801cf34d4c00e5b61df2",
+      "Size": "1243500",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-riscv64-cross_2.39-0ubuntu8cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "linux-libc-dev-riscv64-cross",
+      "Source": "cross-toolchain-base (68ubuntu5)",
+      "Version": "6.8.0-25.25cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/linux-libc-dev-riscv64-cross_6.8.0-25.25cross1_all.deb",
+      "SHA256": "d21675d3b0b8865733f03eb50408d776d8d8da4ec71409ac7238ffeaf08b56bc",
+      "Size": "1370362",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/linux-libc-dev-riscv64-cross_6.8.0-25.25cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "libc6-dev-riscv64-cross",
+      "Source": "cross-toolchain-base (68ubuntu5)",
+      "Version": "2.39-0ubuntu8cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-dev-riscv64-cross_2.39-0ubuntu8cross1_all.deb",
+      "SHA256": "aa4e752b0cbd32902ec0835cc4f9dc464030c329eda1fb0349e5774acda77f20",
+      "Size": "3500990",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-dev-riscv64-cross_2.39-0ubuntu8cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "libgcc-13-dev-riscv64-cross",
+      "Source": "gcc-13-cross (14ubuntu4)",
+      "Version": "13.2.0-23ubuntu4cross1",
+      "Filename": "pool/main/g/gcc-13-cross/libgcc-13-dev-riscv64-cross_13.2.0-23ubuntu4cross1_all.deb",
+      "SHA256": "1a3ebffd6c023eea75100ddf0357ecfd8486a461893e949dffe6c9b2f0488b44",
+      "Size": "3859774",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-13-cross/libgcc-13-dev-riscv64-cross_13.2.0-23ubuntu4cross1_all.deb",
+      "suite": "noble"
+    },
+    {
+      "Package": "libgcc-s1-riscv64-cross",
+      "Source": "gcc-14-cross (4ubuntu3)",
+      "Version": "14-20240412-0ubuntu1cross1",
+      "Filename": "pool/main/g/gcc-14-cross/libgcc-s1-riscv64-cross_14-20240412-0ubuntu1cross1_all.deb",
+      "SHA256": "a412f1371018877fc31068f12d2616e0dcded7c66da8c89bed0625d83dd4705b",
+      "Size": "61198",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-14-cross/libgcc-s1-riscv64-cross_14-20240412-0ubuntu1cross1_all.deb",
+      "suite": "noble"
+    }
+  ],
+  "tree": {
+    "schema": "ostadix.linux-cross-sysroot/v1",
+    "entries": 3268,
+    "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+  }
+}

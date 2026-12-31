@@ -488,6 +488,7 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
                 )
                 patch = "capture['units'][0]['ir']=" + repr(acceptance.artifact(raw)) + "\n"
                 patch += "capture['required_units'][0].update(kind='clang',source='body.c')\n"
+                patch += "coverage['units'][0].pop('failure')\n"
                 patch += "coverage['units'][0].update(verified=True,lowered=True,module=" + repr(acceptance.artifact(module)) + ")\n"
                 patch += "(out/'build').mkdir();(out/'build/unit-inventory.json').write_text(" + repr(json.dumps({"schema":"ocore-runtime-unit-inventory-v1","complete":True,"units":[{"id":"inventory:cold","kind":"clang","source":"cold.c"}]})) + ")\n"
                 producer_path.write_text(producer.replace("for name,value in", patch + "for name,value in"))

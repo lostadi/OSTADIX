@@ -69,6 +69,7 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
+    script!("runtime-check", "compiler", "Check original runtime and compiler lowering from pinned source profiles such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
     script!("setup", "agents", "Canonical installer/build and dependency diagnostics; platform-specific setup remains owned by setup.sh.", "setup.sh", "bash", "agents", "setup.sh", "AGENTS.md"),
@@ -325,6 +326,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"static inspection without execution"
         }),
         json!({
+            "id":"runtime-check", "summary":"Inspect original runtime and compiler lowering options for Lua, chibicc and other source profiles.",
+            "guide_topic":"compiler", "human":"o tool runtime-check --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-check","args":["--help"]}},
+            "effect":"shows usage without building or executing a runtime"
+        }),
+        json!({
             "id":"compile-wasm", "summary":"Request a WebAssembly (WASI) build from an existing program.",
             "guide_topic":"compiler", "human":"o tool olangc program.O --target wasm -o program.wasm",
             "mcp":{"tool":"o_execute","arguments":{"path":"program.O","action":"compile","target":"wasm","output":"program.wasm"}},
@@ -435,6 +442,9 @@ const COMPILER_GUIDE: &str = r#"Compiler and runtime packaging
 Use o_execute with source or path and action plan for static inspection; action compile with target and output requests an artifact. Binary and WASM builds return a job by default. Poll o_job_status and read o_job_read before retrying, or set background=false to wait. Use a writable output outside a managed release. Inline compiler input is materialized privately by the server, preserving cwd and source lifetime. Native script target executes code, so use execution or the explicit expert compiler interface for it.
 Resolve source and output paths against an explicit cwd. olangc FILE --target ir|dot performs non-executing analysis; --target script executes. --target binary is native AOT, and --target wasm produces WASI for inline-only plans. Hosted operations need a provider through the browser bundle or image route. Supply --shim-dir ABSOLUTE_BACKENDS when selecting compatibility adapters.
 Source supports --materialize-only NEW_DIR for the exact generated Cargo project without Cargo, --browser-bundle NEW_DIR for the browser WASI host, and --runtime-bundle DIR for an explicitly supplied relocatable runtime tree. Check installed help first: binary builds can lag these source flags. AOT invokes Cargo; run long work as a managed job and use an isolated worktree/approved build environment when live development must be preserved.
+To check an original runtime or compiler from source, start with o tool runtime-check --help or o_cli with {"command":"runtime-check","args":["--help"]}. The project checkout and Python 3 are required.
+From the repository root, use o tool runtime-check tools/ocore-runtime/acceptance/lua.profile.json --source-checkout /path/to/lua --tools /path/to/tools.json --output /path/to/new-run. For chibicc choose chibicc.profile.json and its matching source checkout. Follow tools/ocore-runtime/acceptance/README.md to pin the frontend, compiler and build tools before running a trusted profile.
+For MCP, pass the same arguments after runtime-check as the o_cli args array, set cwd to the checkout and use background=true. Follow the job ID with o_job_status and o_job_read. A nonzero exit can leave useful per-unit evidence in the output directory's report.json. Check each stage before citing results. A verified body or a diagnostic link alone cannot establish runtime acceptance.
 Runtime bundles embed supplied files, not an inferred universal OS/library/service closure. The runtime-rootfs command provides the canonical Linux collector; inspect its help and docs/LINUX_RUNTIME_ROOTFS.md for its supported boundary. Current compiler internals embed a runtime snapshot, so rebuilding an app with an old compiler does not refresh that snapshot.
 Use compiler --route/--routes-policy for project routes and --project-trace-out for supported script evidence. `o plan INPUT --grounding` is the native front door for the same deterministic ordinary or project grounding report emitted by `olangc INPUT --target ir --grounding`; it performs no discovery, placement, authority grant or execution. Grounding is a standalone text view. Project World options are rejected because the hosted-unbound project plan has no placement snapshot or task map. Native O-core compilation is a separate ocorec command; see core guide."#;
 
@@ -569,6 +579,33 @@ mod tests {
             assert!(guide(topic).is_some());
         }
         assert!(guide("unknown-topic").is_none());
+    }
+
+    #[test]
+    fn source_profiles_expose_the_same_runtime_check_help_on_both_interfaces() {
+        for query in ["lua runtime", "chibicc lowering"] {
+            let found = catalog(Path::new("."), Some(query));
+            let command = found["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["id"] == "runtime-check")
+                .unwrap();
+            let recipe = found["recipes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["id"] == command["id"])
+                .unwrap();
+            assert_eq!(recipe["human"], "o tool runtime-check --help");
+            assert_eq!(
+                recipe["mcp"],
+                json!({"tool":"o_cli","arguments":{"command":"runtime-check","args":["--help"]}})
+            );
+            assert!(guide("compiler")
+                .unwrap()
+                .contains(recipe["human"].as_str().unwrap()));
+        }
     }
 
     #[test]

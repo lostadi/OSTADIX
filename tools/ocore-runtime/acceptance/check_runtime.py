@@ -492,7 +492,7 @@ def check_original_build(implementation, target, tools, generated, source_comman
 OBJECT_ROUTING = Path(__file__).resolve().with_name("object_routing.py")
 
 
-def check_object_routing(generated, target, result, links, tools, commands, checker_pin):
+def routing_checker(checker_pin):
     # Load the local verifier by the exact bytes recorded at admission. Never
     # import an executable path supplied by a report.
     require(checker_pin == artifact(OBJECT_ROUTING) and checker_pin["path"] == str(OBJECT_ROUTING),
@@ -501,12 +501,51 @@ def check_object_routing(generated, target, result, links, tools, commands, chec
     spec = importlib.util.spec_from_file_location("ocore_object_routing_" + pin["sha256"], pin["path"])
     module = importlib.util.module_from_spec(spec)
     exec(compile(source, str(OBJECT_ROUTING), "exec"), module.__dict__)
+    return module
+
+
+def check_reference_archives(capture, inventory, target, build, tools, checker_pin):
+    """Prove original archive construction independently of member extraction."""
+    checker = routing_checker(checker_pin)
+    records = checker.reference_archives(capture, inventory, build)
+    declared = declared_program_units(capture, target["programs"])
+    libraries = {str(build / p["reference_output"]): p["name"]
+                 for p in target["programs"] if p["kind"] == "library"}
+    require(records and len(records) == len(libraries)
+            and {record["output"]["path"] for record in records} == set(libraries),
+            "reference archive output inventory differs")
+    events = {event["id"]: event for event in capture["invocations"]}
+    for record in records:
+        name = libraries[record["output"]["path"]]
+        members = [entry["unit"] for entry in record["members"]]
+        require(len(set(members)) == len(members) and set(members) == declared[name]
+                and record["extraction_verified"] is False,
+                "declared original archive unit membership differs for " + name)
+        for field, role in (("archiver", "ar"), ("indexer", "ranlib")):
+            require(role in tools, "missing pinned archive tool: " + role)
+            pin = checked(tools[role])
+            event = events[record[field]]
+            driver = "llvm-" + role
+            actual = capture["native_tools"][driver]
+            invoked = Path(actual["invoked_path"])
+            require(event["driver_kind"] == driver and exact_json(actual) == exact_json(event["tool"])
+                    and invoked.name == driver and invoked.is_absolute()
+                    and str(invoked.resolve(strict=True)) == pin["path"]
+                    and all(actual[k] == v for k, v in pin.items()),
+                    "archive tool differs from pinned " + driver)
+    checked(checker_pin)
+    return {"archives": records, "extraction_verified": False, "dependency_closure_complete": False,
+            "complete_olangc_artifact": False, "native_execution_qualified": False}
+
+
+def check_object_routing(generated, target, result, links, tools, commands, checker_pin):
+    module = routing_checker(checker_pin)
     try:
         evidence = module.reconstruct(generated, target, result, links, tools, commands,
                                       check_object=check_diagnostic_object, import_snapshot=import_snapshot)
     except ValueError as error:
         raise Unmet(str(error)) from error
-    require(checked(pin) == pin, "object routing checker changed")
+    require(checked(checker_pin) == checker_pin, "object routing checker changed")
     return evidence
 
 
@@ -568,6 +607,97 @@ def object_symbols(routing, coverage, target, tools, observe):
             "incomplete or unstable emitted object symbol inspection")
     return {"scope": "ELF names only. Binding, visibility, version, archive selection and platform providers remain open.",
             "llvm_nm": nm, "units": records, "programs": programs, "dependency_closure_complete": False}
+
+
+def check_lowering_result(row):
+    require(row.get("verified") is True and type(row.get("lowered")) is bool,
+            "required original unit was not verified: " + str(row.get("failure")))
+    if row["lowered"]:
+        require("failure" not in row, "successful lowering contains a failure")
+    else:
+        require(isinstance(row.get("failure"), str) and row["failure"].strip()
+                and isinstance(row.get("source_action_contract"), dict),
+                "missing evidence for original unit rejection")
+
+
+def record_readmission(unit, row, result):
+    # A late symbol/provider rejection can occur after verification and ELF
+    # emission. Preserve independent evidence without upgrading the failed unit.
+    require(result.get("status") == "GREEN" and result.get("complete_olangc_artifact") is False,
+            "missing independent verification result")
+    unit.update({key: value for key, value in result.items() if key not in {"status", "id"}})
+    unit["body_independently_checked"] = True
+    if not row["lowered"]:
+        unit["lowering_failure"] = row["failure"]
+        raise Unmet("required original unit was not fully lowered: " + row["failure"])
+    unit["status"] = "GREEN"
+
+
+def recheck_body_evidence(unit, capture, seen):
+    """Later compiler invocations must not invalidate an earlier unit's evidence."""
+    def recheck(record):
+        pin = {k: record[k] for k in ("path", "bytes", "sha256")}
+        require(type(pin["bytes"]) is int, "invalid body evidence size")
+        # Rehash shared compiler, parser and capture files once per aggregate.
+        path = pin["path"]
+        if path not in seen:
+            seen[path] = checked(pin)
+        require(exact_json(pin) == exact_json(seen[path]), "conflicting body evidence pins")
+        return pin
+
+    failure = unit.get("lowering_failure")
+    if unit["status"] == "RED":
+        require(isinstance(failure, str) and failure.strip() and unit.get("error_type") == "Unmet"
+                and unit.get("diagnostic") == "required original unit was not fully lowered: " + failure,
+                "missing or contradictory late lowering diagnostic")
+    else:
+        require(unit["status"] == "GREEN" and not {"lowering_failure", "error_type", "diagnostic"}.intersection(unit),
+                "inconsistent successful lowering result")
+    require(unit.get("complete_olangc_artifact") is False, "diagnostic readmission cannot establish an artifact")
+
+    snapshot = unit["import_snapshot"]
+    proof = unique_json(pinned_isa_buffer(unit["original_ir_readmission"])[1])
+    metadata = unique_json(pinned_isa_buffer(unit["metadata_diagnostic_receipt"])[1])
+    require(proof["schema"] == "ocore-original-unit-body-readmission-v1"
+            and proof["same_typed_module"] is True and proof["runtime_accepted"] is False
+            and exact_json(proof["fresh_module"]) == exact_json(unit["module"])
+            and exact_json(snapshot["capture"]) == exact_json(capture)
+            and exact_json(snapshot["compiler"]) == exact_json(proof["compiler"])
+            and snapshot["original_llvm"] in unit["original_inputs"]
+            and exact_json(metadata["diagnostics"]) == exact_json(unit["metadata_diagnostics"])
+            and all(exact_json(proof[key]) == exact_json(unit[key]) for key in
+                    ("original_inputs", "claimed_module", "claimed_verification", "import_snapshot",
+                     "metadata_diagnostics", "metadata_diagnostic_receipt")),
+            "readmission no longer binds the same original body")
+    for key in ("original_ir_readmission", "claimed_module", "module", "source_inventory", "preservation",
+                "claimed_verification", "verification", "fresh_owned_diagnostic_object", "metadata_diagnostic_receipt"):
+        recheck(unit[key])
+    require(exact_json(recheck(unit["diagnostic_object_profile"])) == exact_json(unit["fresh_owned_diagnostic_object"]),
+            "diagnostic object identity differs from its ELF profile")
+    for key in ("original_llvm", "consumed_llvm", "compiler", "capture", "verification"):
+        recheck(snapshot[key])
+    for key in ("parser", "claimed_typed_canonical"):
+        recheck(proof[key])
+    # Includes the import and metadata discovery logs, raw metadata when
+    # requested, and every original LLVM alias retained by the reader.
+    for record in records_in([proof, metadata]):
+        recheck(record)
+
+
+def checked_original_bodies(selection, units, required):
+    require(selection.get("status") == "GREEN" and required and len(set(required)) == len(required)
+            and [unit["id"] for unit in units] == required
+            and all(unit.get("body_independently_checked") is True for unit in units),
+            "missing independent original body verification")
+    seen = {}
+    for unit in units:
+        try:
+            recheck_body_evidence(unit, selection["evidence"]["capture"], seen)
+        except (OSError, AttributeError, KeyError, TypeError, ValueError) as error:
+            raise Unmet(f"missing or invalid readmission evidence for {unit['id']}: {error}") from error
+    return {"count": len(units), "scope": "Independent source import, verification and diagnostic emission only",
+            "lowering_failures": [unit["id"] for unit in units if unit["status"] != "GREEN"],
+            "complete_olangc_artifact": False, "native_execution_qualified": False}
 
 
 def checked_complete_units(selection, units):
@@ -743,6 +873,8 @@ def reference_link_inputs(capture, programs, inventory, build):
                 "reference output is outside the build, duplicated or undeclared: " + name)
         root = checked(roots.pop(str(path)))
         require(root in membership["roots"], "reference output missing from reconstructed roots: " + name)
+        if program.get("kind") == "library" and pinned_isa_buffer(root)[1].startswith(b"!<arch>\n"):
+            raise Unverified("archive construction does not establish linker extraction: " + name)
         matches = links.get(str(path), [])
         require(len(matches) == 1, "expected exactly one actual reference linker for " + name)
         trace, event, output = matches[0]
@@ -1421,13 +1553,14 @@ class Runner:
                 try:
                     require(unit_id in native and unit_id in originals, "required unit is absent from original or native records")
                     row = native[unit_id]
-                    require(row.get("verified") is True and row.get("lowered") is True, "required original unit was not independently verified/lowered: " + str(row.get("failure")))
+                    check_lowering_result(row)
                     snapshot = None
                     if "source_action_contract" in row or coverage.get("schema") == "ocore-runtime-lowering-v1":
                         snapshot = import_snapshot(generated, result["capture"], originals[unit_id],
                                                    indices[unit_id], actions.get(unit_id), row, coverage, self.sibling,
                                                    target, self.tools["llvm_library"])
-                    unit.update(self.readmit_unit(originals[unit_id], row["module"], target, directory, snapshot=snapshot))
+                    admitted = self.readmit_unit(originals[unit_id], row["module"], target, directory, snapshot=snapshot)
+                    record_readmission(unit, row, admitted)
                 except Exception as error:
                     unit.update(error_type=type(error).__name__, diagnostic=str(error))
                 self.save()
@@ -1435,6 +1568,17 @@ class Runner:
         for rule in recipe.get("coverage", {}).get("required_units", []):
             if rule.get("id") not in observed_rules:
                 result["units"].append({"id": "missing-original-rule:" + str(rule.get("id")), "status": "RED", "diagnostic": "original recipe requires this implementation even though capture omitted it"})
+        if any(event.get("kind") in ("archive", "archive-index") for event in capture.get("invocations", [])):
+            def archive_evidence():
+                require(build["status"] == "GREEN" and admission["status"] == "GREEN",
+                        "archive membership needs independently admitted build evidence")
+                pin = self.record.setdefault("isa_inputs_before", {}).setdefault(
+                    str(OBJECT_ROUTING), artifact(OBJECT_ROUTING))
+                checked(admission["evidence"]["inventory"])
+                checked(result["capture"])
+                return check_reference_archives(capture, finalized_inventory, target,
+                                                generated / "build", self.tools, pin)
+            self.stage(result, "original_archive_membership", archive_evidence)
         def original_program_graph():
             check_recipe_partition(recipe, capture, finalized_inventory)
             declared = check_program_graph(capture, target["programs"])
@@ -1448,12 +1592,17 @@ class Runner:
                 raise Unverified("missing independently reconstructed reference link inputs")
             raise Unverified("direct source inputs do not establish final program/library roles or transitive link closure")
         self.stage(result, "original_program_graph", complete_program_graph)
+        def original_bodies():
+            require(selection["status"] == "GREEN", "missing admitted original unit selection")
+            checked(selection["evidence"]["capture"])
+            checked(result["lowering"])
+            checked(admission["evidence"]["inventory"])
+            return checked_original_bodies(selection, result["units"], capture["lowering_unit_ids"])
+        bodies = self.stage(result, "independently_verified_original_bodies", original_bodies)
         def all_units():
-            if selection["status"] == "GREEN":
-                checked(selection["evidence"]["capture"])
-                checked(result["lowering"])
-                checked(admission["evidence"]["inventory"])
-            return checked_complete_units(selection, result["units"])
+            checked_units = checked_complete_units(selection, result["units"])
+            require(bodies["status"] == "GREEN", "missing independently verified original bodies")
+            return checked_units
         independent = self.stage(result, "all_original_units_independently_checked", all_units)
         if output_kind == "obj":
             def original_objects():

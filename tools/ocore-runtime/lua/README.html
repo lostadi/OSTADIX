@@ -6,7 +6,9 @@ coroutines, every configured standard library, floating point, varargs,
 setjmp/longjmp and dynamic module loading. No original C body is filtered,
 rewritten or replaced by a native executable supplied from another compiler.</p>
 <p>The build runs the original <code>makefile</code> with GNU Make <code>VPATH</code> in a separate empty
-directory. Only the compiler and archive tool paths select capture wrappers.
+directory. The compiler and archive tool paths select capture wrappers. Cross profiles
+also specify the Clang target, SDK, GCC installation, ISA and ABI where
+applicable. Only the final cross link requests LLD.
 The helper records all 111 tracked original source/data files, expands
 <code>CORE_O</code>, <code>AUX_O</code>, <code>LIB_O</code>, <code>LUA_O</code> and <code>ALL_O</code>, and captures every dry-run C
 producer. This pinned source has 34 whole C translation units, 33 archive
@@ -20,6 +22,62 @@ existing capture/import boundary. The source checkout must be clean at the
 pinned revision; the capture tool does not fetch or alter it. The runtime,
 build and capture directories must be separate, and this upstream VPATH route
 requires their paths to contain no whitespace or Make metacharacters.</p>
+<h2>Check the original source on three targets</h2>
+<p>From a trusted Linux x86-64 checkout, start with <code>o capabilities &quot;lua runtime&quot;</code>
+or call <code>o_capabilities</code> with <code>{&quot;query&quot;:&quot;lua runtime&quot;}</code>. Use
+<code>o tool runtime-check --help</code> or the equivalent MCP call
+<code>o_cli</code> with <code>{&quot;command&quot;:&quot;runtime-check&quot;,&quot;args&quot;:[&quot;--help&quot;]}</code>.
+The commands below also work directly with Python.</p>
+<p>Prepare the <a href="../c-compiler/README.md#compare-three-linux-compiler-builds">Linux SDK and tool variables</a>.
+Use the <a href="../c-compiler/linux-cross-noble.json">Noble sysroot</a>, adjacent
+<code>olangc</code> and <code>ocorec</code> binaries built from this checkout, and LLVM 22.1.6
+including both <code>bin/llvm-ar</code> and <code>bin/llvm-ranlib</code>. The two names can
+resolve to the same executable. Their invocation names select different
+operations. Add <code>--library-path DIR</code> to the tools command if required by the SDK.
+Set <code>RUN</code> to a new absolute directory outside the Lua checkout.</p>
+<pre><code class="language-sh">D=tools/ocore-runtime
+mkdir &quot;$RUN&quot;
+git clone https://github.com/lua/lua.git &quot;$RUN/lua&quot;
+git -C &quot;$RUN/lua&quot; checkout --detach 0b29f408433e92953cc72b1d3e06c7ac8139e439
+python3 -B -I &quot;$D/c-compiler/prepare_linux_tools.py&quot; --archive-tools \
+  --sysroot &quot;$SYSROOT&quot; --llvm-root &quot;$LLVM_ROOT&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; \
+  --bin-dir &quot;$BIN&quot; --qemu-bin &quot;$QEMU_BIN&quot; --output &quot;$RUN/tools.json&quot;
+python3 -B -I &quot;$D/acceptance/check_runtime.py&quot; &quot;$D/acceptance/lua.profile.json&quot; \
+  --source-checkout &quot;$RUN/lua&quot; --tools &quot;$RUN/tools.json&quot; --output &quot;$RUN/acceptance&quot;
+</code></pre>
+<p>The final command exits nonzero while required stages remain open. Read
+<code>$RUN/acceptance/report.json</code> after it exits. <code>original_archive_membership</code>
+checks all 33 original members including the empty configured <code>ltests.o</code>.
+Its evidence covers construction and indexing. The linker may extract a
+different subset. <code>independently_verified_original_bodies</code> checks all 34
+translation units again from the original inputs. It retains late failures,
+including the cross-module control effects and jump-provider obligations
+of <code>ldo.c</code>. That unit remains RED even when object emission succeeds.</p>
+<h3>Hosted diagnostics</h3>
+<p>Run these only with trusted reports and binaries. They execute local code
+with the privileges of the caller. The Lua comparison links all 34 original
+<code>olangc</code> objects directly in a separate harness. It compares each with a fresh
+independent object first. The harness deliberately includes every archive
+member. It does not infer which members a linker would extract. The dynamic
+loader, C and math libraries, jump providers and host kernel remain external.
+A missing <code>_setjmp</code> provider must fail the link. A substituted <code>_longjmp</code>
+provider must change the defined outcomes of the protected calls, coroutine
+and close-handler cases. Compare exact exit status, stdout and stderr,
+including raw packed floating-point bytes.</p>
+<pre><code class="language-sh">REPORT=&quot;$RUN/acceptance/report.json&quot;
+for target in x86_64-sysv aarch64-aapcs64 riscv64-lp64d; do
+  python3 -B -I &quot;$D/lua/test_hosted_inputs.py&quot; --report &quot;$REPORT&quot; --target-id &quot;$target&quot; || exit 1
+done
+python3 -B -I &quot;$D/lua/compare_linux.py&quot; --report &quot;$REPORT&quot; --output &quot;$RUN/hosted&quot;
+python3 -B -I &quot;$D/lua/vector/compare.py&quot; --report &quot;$REPORT&quot; --output &quot;$RUN/vectors&quot;
+</code></pre>
+<p>The separate vector fixture exercises both shuffle inputs, repeated indices,
+packed masks, pointers, signed zeros and NaN payloads. Its negative controls
+exercise verifier rejection and executable result comparison. Both harnesses
+run natively on x86-64 and under QEMU user mode on AArch64 and RISC-V
+(<code>-cpu rv64</code>). See the <a href="../validation/lua-linux-20261231.json">validation record</a>.
+Hosted results leave provider closure, compiler-output routing, the complete
+artifact and cross-ISA qualification open.</p>
 <h2>One compiler invocation</h2>
 <p>The compiler can own the original source build, capture, independent re-admission
 and attempted O-core lowering from the recipe directly:</p>
@@ -53,8 +111,8 @@ O-core products belong under <code>lowered/</code>.</p>
 retain the capture evidence and fail lowering until matching verified packages
 are supplied through repeated <code>--native-runtime-dependency PATH</code> options. Supplying
 those packages still requires every original Lua unit to pass the supported
-whole-unit import and native backend gates. The existing floating-point, variadic
-and computed-goto blockers below remain. This command does not establish a
+whole-unit import and native backend gates. The historical results below describe
+earlier compiler builds. This command does not establish a
 complete Lua runtime, OIR bundle, <code>.O</code> execution or native engine adapter.</p>
 <h2>Separate capture and lowering</h2>
 <p>The existing explicit capture, re-admission and lowering workflow remains available:</p>
@@ -92,7 +150,8 @@ The source data manifest includes the original Lua tests and manual; it does
 not claim a runtime-bearing OIR bundle or an OValue engine adapter. Full
 acceptance still requires verified dependency lowering, linking, scripts,
 engine/OS interfaces, and native OSTADIX execution on all three ISAs.</p>
-<p>The pinned LLVM 22.1.6 development run on RISC-V retained all 34 units,
+<h2>Historical checkpoints</h2>
+<p>The earlier LLVM 22.1.6 development run on RISC-V retained all 34 units,
 33 archive members and 111 source/data files. Independent capture verification
 and the original-engine smoke passed. The initial whole-unit diagnostic produced five
 verified owned objects and 29 explicit rejections for floating-point types,

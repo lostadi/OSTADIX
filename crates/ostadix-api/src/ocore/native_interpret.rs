@@ -465,6 +465,7 @@ impl<'a> Prepared<'a> {
                         }
                         Operation::ExtractElement { .. }
                         | Operation::InsertElement { .. }
+                        | Operation::ShuffleVector { .. }
                         | Operation::VectorReduceAdd { .. } => {
                             return Err(fail("fixed-vector execution is not implemented by the scalar reference interpreter"));
                         }

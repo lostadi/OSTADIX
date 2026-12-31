@@ -12,6 +12,25 @@ result RED or UNVERIFIED and the command exits nonzero. The runner continues
 independent checks for available targets and units. Read `report.json` in
 the new directory for each stage, retained command, output pin and failure.
 
+## Discover and run source profiles
+
+`o capabilities "runtime lowering"` and `o_capabilities` with
+`{"query":"runtime lowering"}` list the shared command. Read `o guide compiler`
+or use `o_guide` with `{"topic":"compiler"}`. From a checkout, the CLI form is
+`o tool runtime-check PROFILE.json --tools TOOLCHAIN.json --output NEW_DIRECTORY`.
+With MCP use `o_cli` with `command` set to `runtime-check`, the arguments after
+the command as an array, an explicit checkout `cwd` and `background` set to true.
+Retain the job ID and read the terminal status, logs and finished report.
+Use trusted inputs only. Source profiles can run build commands.
+
+For an original language runtime follow the [Lua recipe](../lua/README.md#check-the-original-source-on-three-targets).
+Its [profile](lua.profile.json) records both the library and interpreter.
+The archive checker currently handles fresh GNU short-name archives and
+a byte-preserving index pass. A later rejection of symbol closure retains
+verified body evidence. Only an independently rechecked, complete ordered
+inventory can pass the body stage. Runtime acceptance still requires the
+separate link, provider, artifact, execution and semantic gates.
+
 ## Running the original chibicc profile
 
 Use a clean checkout of revision `90d1f7f199cc55b13c7fdb5839d1409806633fdb`

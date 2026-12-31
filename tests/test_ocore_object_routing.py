@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
 
@@ -258,3 +259,203 @@ class ObjectRoutingTests(unittest.TestCase):
         self.coverage["object_routing_issue"] = "missing implementation"
         with self.assertRaisesRegex(check.Unmet, "missing implementation"):
             self.verify()
+
+
+class ArchiveRoutingTests(unittest.TestCase):
+    """Real capture-journal reconstruction over inert ar rc / ranlib / ld inputs."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/ocore_runtime_capture.py"))
+        cls.archive_routes = staticmethod(runpy.run_path(str(check.OBJECT_ROUTING))["reference_archives"])
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.generated = Path(temporary.name).resolve()
+        (self.generated / "capture").mkdir()
+        self.build = self.generated / "build"
+        tool = write(self.generated / "tool", b"inert synthetic tool")
+        self.tool = dict(tool, invoked_path=tool["path"], version="fixture")
+        self.events = []
+        self.compile("lua", b"main")
+        # Equal payloads must not collapse different input paths, ordinals or
+        # compiler actions. The cold object also has to survive reconstruction.
+        objects = [self.compile(name, data) for name, data in
+                   (("lapi", b"same"), ("lvm", b"same"), ("cold", b"odd"))]
+        names = [Path(pin["path"]).name for pin in objects]
+        self.archive_path = self.build / "liblua.a"
+        ordered = self.worker["observed_link_inputs"](["rc", "liblua.a", *names], self.build)
+        payload = b"!<arch>\n" + self.record("/", bytes(4))
+        for name, pin in zip(names, objects, strict=True):
+            payload += self.record(name + "/", Path(pin["path"]).read_bytes())
+        self.archive = write(self.archive_path, payload)
+        self.members = self.worker["native_archive_members"](self.archive_path)
+        self.ar = self.native("archive", 3, self.archive, ordered)
+        self.ranlib = self.native("archive-index", 5, self.archive,
+                                  self.worker["observed_link_inputs"](["liblua.a"], self.build))
+        executable = write(self.build / "lua", b"reference")
+        self.ld = self.native("linker", 7, executable,
+                              self.worker["observed_link_inputs"](["lua.o", "liblua.a"], self.build))
+        self.inventory = dict(runtime_outputs=[self.archive, executable],
+                              original_archive_members=[dict(name=name, object=pin)
+                                                        for name, pin in zip(names, objects, strict=True)])
+        membership = self.worker["runtime_output_membership"]({"coverage": {}}, self.inventory, self.events, self.build)
+        linkage = self.worker["linkage_evidence"](self.events, membership)
+        self.capture = dict(build=str(self.build), invocations=self.events, runtime_output_membership=membership,
+                            lowering_unit_ids=[u["id"] for e in self.events for u in e["units"]],
+                            native_linkage=linkage)
+        self.proofs = linkage["archive_member_ownership"]
+
+    @staticmethod
+    def record(name, data):
+        header = f"{name:<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(data):<10}`\n".encode()
+        return header + data + (b"\n" if len(data) % 2 else b"")
+
+    def compile(self, name, data):
+        source = write(self.build / (name + ".c"), b"fixture")
+        obj = write(self.build / (name + ".o"), data)
+        path = self.build / (name + ".ll")
+        path.write_bytes(b'target triple = "x86_64-unknown-linux-gnu"\ntarget datalayout = "e-p:64:64"\n')
+        argv = ["-c", source["path"], "-o", obj["path"]]
+        compiler = self.tool["path"]
+        replay = [compiler, "-S", "-emit-llvm", "-MD", "-MF", str(path.with_suffix(".d")), "-o", str(path), source["path"]]
+        unit = dict(id=name + ":0", kind="clang", source=source, ir=self.worker["ir_info"](path), dependencies=[source],
+                    replay_argv=replay, replay_exit_code=0, frontend_version=self.tool["version"])
+        self.events.append(dict(id=name, state="finished", exit_code=0, kind="clang", started_ns=1, finished_ns=2,
+                                capture_worker=self.tool, frontend=self.tool, compiler=compiler, capture_errors=[],
+                                cwd=str(self.build), argv=argv, expanded_argv=argv, outputs=[obj], sources=[source],
+                                units=[unit], link_inputs={"files": []}))
+        return obj
+
+    def native(self, kind, start, output, ordered):
+        argv = ordered["expanded_argv"]
+        providers = [self.worker["preserve_native_input"](Path(pin["path"]), self.generated / "capture")
+                     for pin in ordered["files"]]
+        native = dict(complete=True, issues=[], providers=providers, ordered_argv=argv,
+                      archive_members=[] if kind == "linker" else self.members)
+        event = dict(id=kind, kind=kind, outputs=[output], cwd=str(self.build), state="finished", exit_code=0,
+                     started_ns=start, finished_ns=start + 1, tool=self.tool, capture_errors=[], units=[],
+                     sources=[], argv=argv, expanded_argv=argv, effective_argv=argv, link_inputs=ordered,
+                     parent_invocation_id=None, native_linkage=native)
+        self.events.append(event)
+        return event
+
+    def verify(self):
+        return self.archive_routes(self.capture, self.inventory, self.build)
+
+    def test_final_archive_root_keeps_each_source_without_claiming_extraction(self):
+        self.assertEqual(len(self.proofs), 9)  # ranlib, ld and the finalized archive.
+        route, = self.verify()
+        self.assertIs(route["extraction_verified"], False)
+        self.assertEqual(route["output"], self.archive)
+        self.assertEqual((route["archiver"], route["indexer"]), ("archive", "archive-index"))
+        self.assertEqual([m["provider_index"] for m in route["members"]], [0, 1, 2])
+        self.assertEqual([m["unit"] for m in route["members"]], ["lapi:0", "lvm:0", "cold:0"])
+        self.assertEqual([m["archive_member"] for m in route["members"]], self.members)
+
+    def test_cold_member_missing_or_reordered_despite_complete_capture(self):
+        self.inventory["original_archive_members"].reverse()
+        with self.assertRaisesRegex(ValueError, "inventory differs"):
+            self.verify()
+        self.inventory["original_archive_members"].reverse()
+        self.inventory["original_archive_members"].pop()
+        with self.assertRaisesRegex(ValueError, "inventory differs"):
+            self.verify()
+
+    def test_overlapping_or_failed_native_producers_are_rejected(self):
+        self.ranlib["started_ns"] = self.ar["started_ns"]
+        with self.assertRaisesRegex(ValueError, "precede"):
+            self.verify()
+        self.ranlib["started_ns"] = 5
+        self.ld["started_ns"] = 4
+        with self.assertRaisesRegex(ValueError, "precede"):
+            self.verify()
+        self.ld["started_ns"] = 7
+        self.ar["exit_code"] = False
+        with self.assertRaisesRegex(ValueError, "disconnected"):
+            self.verify()
+
+    def test_partial_or_crossed_member_occurrences_fail(self):
+        last = self.proofs.pop()
+        with self.assertRaisesRegex(ValueError, "member observations"):
+            self.verify()
+        self.proofs.append(last)
+        self.proofs[1]["archive_member"] = self.members[0]
+        with self.assertRaisesRegex(ValueError, "member ownership"):
+            self.verify()
+
+    def test_equal_content_cannot_swap_archive_ordinals_or_replace_index_proof(self):
+        edge = self.proofs[0]["observed_input_edges"][0]
+        ordinal = edge["provider_index"]
+        edge["provider_index"] = False
+        with self.assertRaisesRegex(ValueError, "object input edge"):
+            self.verify()
+        edge["provider_index"] = ordinal
+        self.proofs[-1]["observed_input_edges"] = self.proofs[2]["observed_input_edges"]
+        with self.assertRaisesRegex(ValueError, "object input edge"):
+            self.verify()
+
+    def test_wrong_ranlib_command_or_ar_input_order_fails(self):
+        self.ranlib["effective_argv"] = ["other.a"]
+        with self.assertRaisesRegex(ValueError, "archive action"):
+            self.verify()
+        self.ranlib["effective_argv"] = self.ranlib["argv"]
+        self.ar["link_inputs"]["ordered"][2:4] = self.ar["link_inputs"]["ordered"][3:1:-1]
+        with self.assertRaisesRegex(ValueError, "input order"):
+            self.verify()
+
+    def test_replaced_snapshot_rejected_even_for_matching_archive_root(self):
+        snapshot, = self.ranlib["native_linkage"]["providers"]
+        path = Path(snapshot["snapshot"]["path"])
+        path.unlink()
+        path.write_bytes(b"different archive")
+        with self.assertRaisesRegex(ValueError, "differs from pin"):
+            self.verify()
+
+    def test_thin_long_names_and_bad_padding_cannot_hide_members(self):
+        data = self.archive_path.read_bytes()
+        for changed in (b"!<thin>\n" + data[8:], data.replace(b"lapi.o/", b"//     "), data[:-1], data[:-1] + b"!"):
+            self.archive.update(write(self.archive_path, changed))
+            with self.subTest(size=len(changed)), self.assertRaises(ValueError):
+                self.verify()
+
+    def archive_check_inputs(self):
+        # LLVM can use the same binary for ar and ranlib. Pin the canonical
+        # file and keep the distinct invocation paths that select the mode.
+        self.capture["native_tools"] = {}
+        self.capture["required_units"] = [dict(id=u[:-2], captured_unit_ids=[u])
+                                          for u in self.capture["lowering_unit_ids"]]
+        tools = {}
+        for role, event in (("ar", self.ar), ("ranlib", self.ranlib)):
+            name = "llvm-" + role
+            invoked = self.generated / name
+            invoked.symlink_to(self.tool["path"])
+            tools[role] = check.artifact(invoked.resolve())
+            event["driver_kind"] = name
+            event["tool"] = self.capture["native_tools"][name] = dict(self.tool, invoked_path=str(invoked))
+            trace, = [t for t in self.capture["native_linkage"]["actual_tool_traces"] if t["invocation_id"] == event["id"]]
+            trace["tool"] = event["tool"]
+        target = {"programs": [
+            dict(name="library", kind="library", reference_output="liblua.a", required_units=["lapi", "lvm", "cold"]),
+            dict(name="lua", kind="program", reference_output="lua", required_units=["lua", "lapi", "lvm", "cold"])]}
+        return target, tools, check.artifact(check.OBJECT_ROUTING)
+
+    def test_pinned_library_membership_is_separate_from_linker_extraction(self):
+        target, tools, pin = self.archive_check_inputs()
+        report = check.check_reference_archives(self.capture, self.inventory, target, self.build, tools, pin)
+        self.assertEqual(report["archives"], self.verify())
+        for key in ("extraction_verified", "dependency_closure_complete", "complete_olangc_artifact",
+                    "native_execution_qualified"):
+            self.assertIs(report[key], False)
+        with self.assertRaisesRegex(check.Unverified, "archive"):
+            check.reference_link_inputs(self.capture, target["programs"], self.inventory, self.build)
+        target["programs"][0]["required_units"].remove("cold")
+        with self.assertRaisesRegex(check.Unmet, "membership differs"):
+            check.check_reference_archives(self.capture, self.inventory, target, self.build, tools, pin)
+
+    def test_wrong_indexer_invocation_fails_even_when_binary_bytes_match(self):
+        target, tools, pin = self.archive_check_inputs()
+        self.ranlib["tool"]["invoked_path"] = self.ar["tool"]["invoked_path"]
+        with self.assertRaisesRegex(check.Unmet, "archive tool"):
+            check.check_reference_archives(self.capture, self.inventory, target, self.build, tools, pin)

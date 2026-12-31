@@ -760,6 +760,7 @@ fn audit_operation(
         | Operation::FCmp { .. } => out.at(place, "float", "floating-point operation"),
         Operation::ExtractElement { .. }
         | Operation::InsertElement { .. }
+        | Operation::ShuffleVector { .. }
         | Operation::VectorReduceAdd { .. } => out.at(place, "vector", "fixed-vector operation"),
         Operation::ExtractValue { .. } | Operation::InsertValue { .. } => {
             out.at(place, "aggregate", "aggregate operation")

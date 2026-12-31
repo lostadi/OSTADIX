@@ -998,7 +998,7 @@ fn weak_address_got_relocations_cannot_target_strong_or_local_standins() {
                     &wrong,
                     arch,
                     &source,
-                    "GOT relocation must retain a typed extern_weak or external data declaration",
+                    "GOT relocation must retain a typed extern_weak or external declaration",
                 );
             }
         }

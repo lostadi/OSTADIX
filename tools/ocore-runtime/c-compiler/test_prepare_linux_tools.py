@@ -1,8 +1,11 @@
 """The Linux SDK evidence must include every file and link, independent of location."""
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -76,6 +79,57 @@ class SysrootTests(unittest.TestCase):
         self.manifest.write_bytes(b"{}")
         with self.assertRaises(ValueError):
             linux.verify_sysroot(self.tools)
+
+    def test_archive_tools_opt_in_preserves_invocation_roles(self):
+        base = self.root.parent
+        llvm = base / "llvm" / "bin"
+        llvm.mkdir(parents=True)
+        for name in ("clang", "clang++", "llvm-nm", "llvm-dis", "ld.lld", "libLLVM.so",
+                     "olangc", "ocorec", "qemu-aarch64", "qemu-riscv64"):
+            (llvm / name).write_text(name)
+        command = [sys.executable, "-I", "-B", linux.__file__, "--llvm-root", llvm.parent,
+                   "--llvm-library", llvm / "libLLVM.so", "--bin-dir", llvm,
+                   "--qemu-bin", llvm, "--sysroot", self.root]
+        original = base / "original.json"
+        subprocess.run([*command, "--output", original], capture_output=True, check=True)
+        default = json.loads(original.read_bytes())
+        self.assertTrue({"ar", "ranlib"}.isdisjoint(default["tools"]))
+        ar = llvm / "llvm-ar"
+        ar.write_text("#!/bin/sh\nexit 99\n")
+        ar.chmod(0o755)
+        output = base / "archive.json"
+        result = subprocess.run([*command, "--output", output, "--archive-tools"], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"llvm-ranlib", result.stderr)
+        self.assertFalse(output.exists())
+        self.assertFalse(output.with_name(output.name + ".sysroot.json").exists())
+        (llvm / "llvm-ranlib").symlink_to(ar.name)
+        subprocess.run([*command, "--output", output, "--archive-tools"], capture_output=True, check=True)
+        archive = json.loads(output.read_bytes())
+        self.assertEqual(archive["tools"]["ar"], linux.pin(ar))
+        self.assertEqual(archive["tools"]["ranlib"], linux.pin(ar))
+        self.assertEqual(archive["tools"]["inventory_helper"], default["tools"]["inventory_helper"])
+        self.assertEqual(archive["clang_targets"], default["clang_targets"])
+        linux.verify_sysroot(archive)
+
+    def test_archive_tools_reject_missing_and_shadowed_sdk_commands(self):
+        sdk, other = self.root.parent / "bin", self.root.parent / "other"
+        sdk.mkdir()
+        other.mkdir()
+        for directory in (sdk, other):
+            for name in ("llvm-ar", "llvm-ranlib"):
+                (directory / name).write_text(name)
+                (directory / name).chmod(0o755)
+        search = os.pathsep.join(map(str, (sdk, other)))
+        pins = linux.archive_tools(sdk, search)
+        self.assertEqual(pins["ranlib"], linux.pin(sdk / "llvm-ranlib"))
+        self.assertNotEqual(pins["ar"], pins["ranlib"])
+        for name in ("llvm-ar", "llvm-ranlib"):
+            (sdk / name).chmod(0o644)
+            for path in (str(sdk), search):
+                with self.assertRaisesRegex(ValueError, name):
+                    linux.archive_tools(sdk, path)
+            (sdk / name).chmod(0o755)
 
 
 if __name__ == "__main__":

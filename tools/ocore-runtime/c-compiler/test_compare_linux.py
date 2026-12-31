@@ -28,6 +28,18 @@ class Fixture(unittest.TestCase):
         return compare.pin(path)
 
 
+class EmulatorTests(unittest.TestCase):
+    def test_only_riscv_uses_the_explicit_model(self):
+        for cpu in ("rv64", "max"):
+            for arch in ("riscv64", "aarch64"):
+                args = compare.qemu_prefix(arch, "qemu", "root", "shim", cpu)
+                expected = ["-cpu", cpu] if arch == "riscv64" else []
+                self.assertEqual(args, ["qemu", *expected, "-L", "root", "-E", "LD_PRELOAD=shim"])
+        for arch, model in [("x86_64", "rv64"), ("riscv64", "default"), ("riscv64", "rv64,v=true")]:
+            with self.assertRaises(Unmet):
+                compare.qemu_prefix(arch, "qemu", "root", "shim", model)
+
+
 class CatalogTests(Fixture):
     def setUp(self):
         super().setUp()

@@ -455,6 +455,8 @@ class LLVM:
             "LLVMGetIntTypeWidth": (U, [P]), "LLVMGetPointerAddressSpace": (U, [P]),
             "LLVMGetArrayLength2": (Q, [P]), "LLVMGetElementType": (P, [P]),
             "LLVMGetVectorSize": (U, [P]),
+            "LLVMGetNumMaskElements": (U, [P]), "LLVMGetMaskValue": (B, [P, U]),
+            "LLVMGetUndefMaskElem": (B, []),
             "LLVMCountStructElementTypes": (U, [P]), "LLVMGetStructElementTypes": (None, [P, C.POINTER(P)]),
             "LLVMIsPackedStruct": (B, [P]), "LLVMIsOpaqueStruct": (B, [P]),
             "LLVMGetStructName": (C.c_char_p, [P]),
@@ -760,10 +762,15 @@ class Importer:
                 or self.a.GetPointerAddressSpace(self.a.TypeOf(value)) != 0):
             self.reject("vector reduction requires its exact pinned intrinsic identity and external AS0 declaration")
 
-    def ty(self, llvm_type):
+    def ty(self, llvm_type, *, vector_transport=False):
+        a, kind = self.a, self.a.GetTypeKind(llvm_type)
+        # Only direct operands/results of the transport operations may use
+        # pointer or floating lanes. Check before the cache, and never inherit
+        # permission in an aggregate field, ABI type, or global initializer.
+        if kind == 13 and not vector_transport and a.GetTypeKind(a.GetElementType(llvm_type)) != 8:
+            self.reject("fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64")
         if llvm_type in self.type_ids:
             return self.type_ids[llvm_type]
-        a, kind = self.a, self.a.GetTypeKind(llvm_type)
         ident = len(self.types)
         self.type_ids[llvm_type] = ident
         self.types.append(None)
@@ -792,10 +799,13 @@ class Importer:
             result = {"kind": "pointer", "address_space": space}
         elif kind == 13:
             element, count = a.GetElementType(llvm_type), a.GetVectorSize(llvm_type)
-            if (not count or a.GetTypeKind(element) != 8
-                    or a.GetIntTypeWidth(element) not in {1, 8, 16, 32, 64}):
+            lane_kind = a.GetTypeKind(element)
+            if lane_kind == 8:
+                lane_bits = a.GetIntTypeWidth(element)
+            else:
+                lane_bits = {2: 32, 3: 64, 12: 64}.get(lane_kind)
+            if not count or lane_bits not in {1, 8, 16, 32, 64}:
                 self.reject("fixed vectors require positive length and supported integer lanes i1/i8/i16/i32/i64")
-            lane_bits = a.GetIntTypeWidth(element)
             store = (count * lane_bits + 7) // 8
             if (a.StoreSizeOfType(self.layout, llvm_type) != store
                     or a.ABISizeOfType(self.layout, llvm_type) < store):
@@ -841,15 +851,17 @@ class Importer:
             self.reject("aggregate SSA/call values are unsupported")
         return ty
 
-    def value_type(self, llvm_type):
+    def value_type(self, llvm_type, *, vector_transport=False):
         """Preserve sized scalar or aggregate value types without ABI coercion."""
         kind = self.a.GetTypeKind(llvm_type)
         if kind in {10, 11, 13} and not self.a.TypeIsSized(llvm_type):
             self.reject("aggregate SSA requires a supported sized struct or array")
-        ty = self.ty(llvm_type)
+        ty = self.ty(llvm_type, vector_transport=vector_transport)
         if self.types[ty]["kind"] not in {"int", "float", "pointer", "struct", "array", "vector"}:
             self.reject("unsupported SSA value type")
-        if kind == 13:
+        if kind == 13 and self.a.GetTypeKind(self.a.GetElementType(llvm_type)) != 8:
+            self.refinements.add("fixed AS0 pointer and f32/f64 vectors retain ordered typed lanes in inserts, shuffles and ordinary stores; floating bitcasts retain original bits; no vector arithmetic or call ABI inferred")
+        elif kind == 13:
             self.refinements.add("fixed integer vector SSA preserves typed lanes, partial poison/undef and lane order; source memory packs lane significant bits at lane_index*lane_bits, with exact store size distinct from allocation stride and original ABI alignment; vector C/fastcc call ABI remains separately unsupported except exact owned intrinsic declarations")
         if kind in {10, 11}:
             self.refinements.add("aggregate SSA retains original nested struct fields and array elements, typed poison/undef, PHI/select and element-wise freeze; padding is not an SSA field; memory lowering requires original DataLayout leaf offsets and allocation strides; native aggregate C/fastcc ABI classification remains mandatory")
@@ -2554,10 +2566,10 @@ class Importer:
         return {name: bool(mask & (1 << bit)) for bit, name in
                 enumerate(("reassoc", "nnan", "ninf", "nsz", "arcp", "contract", "afn"))}
 
-    def operand(self, value):
+    def operand(self, value, *, vector_transport=False):
         a = self.a
         llvm_type = a.TypeOf(value)
-        ty = self.value_type(llvm_type)
+        ty = self.value_type(llvm_type, vector_transport=vector_transport)
         if value in self.values:
             return {"kind": "value", "id": self.values[value]}
         if a.IsAPoisonValue(value):
@@ -2567,6 +2579,8 @@ class Importer:
         if self.types[ty]["kind"] in {"struct", "array", "vector"}:
             if a.IsAConstantAggregateZero(value):
                 return {"kind": "aggregate_zero", "ty": ty}
+            if a.GetTypeKind(llvm_type) == 13 and a.GetTypeKind(a.GetElementType(llvm_type)) != 8:
+                self.reject("pointer and floating vector literals require whole-vector zero, poison or undef")
             if not a.IsAConstant(value):
                 self.reject("aggregate literal requires a constant; SSA construction uses insertvalue")
             if a.GetTypeKind(llvm_type) == 10:
@@ -3121,6 +3135,35 @@ class Importer:
                     self.reject("metadata-only variadic personality declaration cannot escape into ordinary uses")
             self.metadata_personalities.add(function)
 
+    def instruction_result_type(self, value):
+        return self.value_type(self.a.TypeOf(value),
+                               vector_transport=self.a.GetInstructionOpcode(value) in {51, 52})
+
+    def vector_bitcast(self, source, target):
+        """Same-width floating lanes to integers, or a scalar to little-endian bytes."""
+        a = self.a
+        if a.GetTypeKind(target) != 13 or a.GetTypeKind(a.GetElementType(target)) != 8:
+            return False
+        bits, count = a.GetIntTypeWidth(a.GetElementType(target)), a.GetVectorSize(target)
+        if a.GetTypeKind(source) == 13:
+            return (a.GetVectorSize(source) == count
+                    and {2: 32, 3: 64}.get(a.GetTypeKind(a.GetElementType(source))) == bits)
+        return bits == 8 and {2: 4, 3: 8}.get(a.GetTypeKind(source)) == count
+
+    def shuffle_mask(self, value):
+        a = self.a
+        width = a.GetVectorSize(a.TypeOf(a.GetOperand(value, 0)))
+        count, poison = a.GetNumMaskElements(value), a.GetUndefMaskElem()
+        if count != a.GetVectorSize(a.TypeOf(value)):
+            self.reject("shuffle mask length disagrees with result type")
+        mask = []
+        for index in range(count):
+            lane = a.GetMaskValue(value, index)
+            if lane != poison and not 0 <= lane < 2 * width:
+                self.reject("shuffle mask index outside concatenated input vectors")
+            mask.append(None if lane == poison else lane)
+        return mask
+
     def instruction(self, value, instructions):
         a, opcode = self.a, self.a.GetInstructionOpcode(value)
         self.metadata(value)
@@ -3131,7 +3174,7 @@ class Importer:
         if not fabs_call and opcode not in self.FLOAT_BIN and opcode not in {43, 66} and a.CanValueUseFastMathFlags(value):
             if any(self.fast_math(value).values()):
                 self.reject("nonzero fast-math flags on cast/select/phi/call require explicit flag representation")
-        operand = lambda i: self.operand(a.GetOperand(value, i))
+        operand = lambda i: self.operand(a.GetOperand(value, i), vector_transport=opcode in {28, 41, 51, 52})
         if opcode == 59:
             self.exception_aggregate(a.TypeOf(value))
             if self.exception_handling is None:
@@ -3185,8 +3228,10 @@ class Importer:
                 flags.append("disjoint")
             operation = {"op": "binary", "kind": self.BIN[opcode], "lhs": operand(0), "rhs": operand(1), "flags": flags}
         elif opcode in self.CAST:
-            if (a.GetTypeKind(a.TypeOf(value)) == 13 or a.GetTypeKind(a.TypeOf(a.GetOperand(value, 0))) == 13) and opcode not in {30, 31, 32}:
-                self.reject("fixed vectors currently require lane-wise integer trunc/zext/sext casts")
+            source, target = a.TypeOf(a.GetOperand(value, 0)), a.TypeOf(value)
+            if (a.GetTypeKind(target) == 13 or a.GetTypeKind(source) == 13) and opcode not in {30, 31, 32}:
+                if opcode != 41 or not self.vector_bitcast(source, target):
+                    self.reject("fixed vectors require lane-wise integer casts or exact floating bit transport")
             integer_type = a.TypeOf(value) if opcode in {33, 34} else a.TypeOf(a.GetOperand(value, 0))
             if (opcode in {33, 34, 35, 36} and a.GetTypeKind(integer_type) == 8
                     and a.GetIntTypeWidth(integer_type) > 64):
@@ -3209,6 +3254,9 @@ class Importer:
                          "index": operand(1 if opcode == 50 else 2)}
             if opcode == 51:
                 operation["value"] = operand(1)
+        elif opcode == 52:
+            operation = {"op": "shuffle_vector", "lhs": operand(0), "rhs": operand(1),
+                         "mask": self.shuffle_mask(value)}
         elif opcode in {53, 54}:
             # Extract/insert paths are unsigned integer metadata on the
             # instruction, not ordinary LLVM value operands or GEP indices.
@@ -3480,7 +3528,7 @@ class Importer:
         if opcode == 45 and operation["op"] == "call":
             self.aarch64_call_protection.append({"site": self.source_sites[value],
                 "callee": operation["callee"], "attributes": protection_attributes})
-        result = None if a.GetTypeKind(a.TypeOf(value)) == 0 else {"id": self.values[value], "ty": self.value_type(a.TypeOf(value))}
+        result = None if a.GetTypeKind(a.TypeOf(value)) == 0 else {"id": self.values[value], "ty": self.instruction_result_type(value)}
         instructions.append({"result": result, "operation": operation})
 
     def terminator(self, value):
@@ -3656,7 +3704,7 @@ class Importer:
             for ordinal, inst in enumerate(a.sequence(a.GetFirstInstruction, a.GetNextInstruction, block)):
                 self.instruction_positions[inst] = (self.block_ids[block], ordinal)
                 if a.GetTypeKind(a.TypeOf(inst)) != 0:
-                    self.value_type(a.TypeOf(inst))
+                    self.instruction_result_type(inst)
                     self.values[inst] = len(self.values)
         self.next_id = len(self.values)
         imported = []

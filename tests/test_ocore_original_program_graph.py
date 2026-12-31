@@ -13,6 +13,129 @@ checker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(checker)
 
 
+class OriginalBodyEvidence(unittest.TestCase):
+    def evidence(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name).resolve()
+
+        def pin(name, payload=None):
+            path = root / name
+            path.write_text(name if payload is None else json.dumps(payload))
+            return checker.artifact(path)
+
+        snapshot = {key: pin(key) for key in ("original_llvm", "consumed_llvm", "compiler", "capture", "verification")}
+        metadata = dict(pin("raw-metadata"), validated=True)
+        shared = dict(original_inputs=[snapshot["original_llvm"]], import_snapshot=snapshot,
+                      claimed_module=pin("claimed"), claimed_verification=pin("claimed-verification"),
+                      metadata_diagnostics=metadata, metadata_diagnostic_receipt=pin("diagnostics", {
+                          "diagnostics": metadata, "capability": {"command": {"stdout": pin("discovery-log")}}}))
+        proof = dict(schema="ocore-original-unit-body-readmission-v1", same_typed_module=True, runtime_accepted=False,
+                     fresh_module=pin("fresh"), claimed_typed_canonical=pin("canonical"),
+                     compiler=snapshot["compiler"], parser=pin("parser"),
+                     fresh_import_command={"stderr": pin("import-log")}, **shared)
+        obj = pin("diagnostic.o")
+        result = dict(status="GREEN", complete_olangc_artifact=False, module=proof["fresh_module"],
+                      original_ir_readmission=pin("proof", proof), verification=pin("fresh-verification"),
+                      source_inventory=pin("inventory"), preservation=pin("preservation"),
+                      fresh_owned_diagnostic_object=obj, diagnostic_object_profile=dict(obj, elf_type=1), **shared)
+        return {"status": "GREEN", "evidence": {"capture": snapshot["capture"]}}, result, root
+
+    def test_late_provider_rejection_keeps_only_body_evidence(self):
+        row = {"verified": True, "lowered": False, "failure": "unresolved jump provider",
+               "source_action_contract": {"final_byte_identity_stable": True}}
+        unit = {"id": "control", "status": "RED"}
+        checker.check_lowering_result(row)
+        selection, result, _ = self.evidence()
+        with self.assertRaisesRegex(checker.Unmet, "unresolved jump provider") as rejected:
+            checker.record_readmission(unit, row, result)
+        unit.update(error_type=type(rejected.exception).__name__, diagnostic=str(rejected.exception))
+        self.assertEqual(unit["lowering_failure"], row["failure"])
+        self.assertEqual(unit["status"], "RED")
+        proof = checker.checked_original_bodies(selection, [unit], ["control"])
+        self.assertEqual(proof["lowering_failures"], ["control"])
+        self.assertIs(proof["native_execution_qualified"], False)
+        with self.assertRaises(checker.Unmet):
+            checker.checked_complete_units(selection, [unit])
+
+        for fields in ({"lowering_failure": ""}, {"error_type": "ValueError"}, {"status": "GREEN"},
+                       {"diagnostic": "other"}, {"status": "UNKNOWN"}, {"complete_olangc_artifact": True}):
+            with self.subTest(fields=fields), self.assertRaises(checker.Unmet):
+                checker.checked_original_bodies(selection, [dict(unit, **fields)], ["control"])
+
+    def test_aggregation_rechecks_earlier_files_and_nested_readmission_pins(self):
+        selection, result, root = self.evidence()
+        unit = {"id": "control", "status": "RED"}
+        checker.record_readmission(unit, {"lowered": True}, result)
+        check = lambda: checker.checked_original_bodies(selection, [unit], ["control"])
+        self.assertEqual(check()["lowering_failures"], [])
+        for path in sorted(root.iterdir()):
+            data = path.read_bytes()
+            with self.subTest(file=path.name, change="deleted"), self.assertRaises(checker.Unmet):
+                path.unlink()
+                check()
+            with self.subTest(file=path.name, change="modified"), self.assertRaises(checker.Unmet):
+                path.write_bytes(bytes([data[0] ^ 1]) + data[1:])
+                check()
+            path.write_bytes(data)
+        self.assertEqual(check()["count"], 1)
+
+    def test_missing_or_crossed_receipt_rejected_despite_positive_body_flag(self):
+        selection, result, _ = self.evidence()
+        unit = dict(result, id="control", body_independently_checked=True)
+        for key in ("original_ir_readmission", "module", "verification", "source_inventory", "preservation",
+                    "claimed_module", "metadata_diagnostic_receipt", "fresh_owned_diagnostic_object", "import_snapshot"):
+            missing = dict(unit)
+            del missing[key]
+            with self.subTest(key=key), self.assertRaises(checker.Unmet):
+                checker.checked_original_bodies(selection, [missing], ["control"])
+        for fields in ({"module": unit["claimed_module"]}, {"fresh_owned_diagnostic_object": unit["module"]},
+                       {"verification": dict(unit["verification"], bytes=True)}):
+            with self.subTest(fields=fields), self.assertRaises(checker.Unmet):
+                checker.checked_original_bodies(selection, [dict(unit, **fields)], ["control"])
+
+    def test_contradictory_and_unverified_units_cannot_supply_body_evidence(self):
+        for fields in [{"verified": False}, {"verified": 1}, {"lowered": 0}, {"lowered": None},
+                       {"lowered": False}, {"failure": "late error"}, {"failure": None},
+                       {"lowered": False, "failure": {}, "source_action_contract": {}},
+                       {"lowered": False, "failure": " ", "source_action_contract": {}}]:
+            with self.subTest(fields=fields), self.assertRaises(checker.Unmet):
+                checker.check_lowering_result({"verified": True, "lowered": True, **fields})
+        for result in [{"status": "RED"}, {"status": "GREEN", "complete_olangc_artifact": True}]:
+            unit = {"id": "cold", "status": "RED"}
+            with self.assertRaises(checker.Unmet):
+                checker.record_readmission(unit, {"lowered": True}, result)
+            self.assertNotIn("body_independently_checked", unit)
+
+    def test_missing_empty_duplicate_or_reordered_unit_is_not_complete(self):
+        selection = {"status": "GREEN"}
+        rows = [{"id": name, "status": "GREEN", "body_independently_checked": True}
+                for name in ["active", "empty"]]
+        for selected, units in [(selection, []), (selection, rows[:1]), (selection, rows[::-1]),
+                                (selection, rows * 2), ({"status": "RED"}, rows),
+                                (selection, [rows[0], dict(rows[1], body_independently_checked=1)])]:
+            with self.assertRaises(checker.Unmet):
+                checker.checked_original_bodies(selected, units, ["active", "empty"])
+
+    def test_original_lua_runtime_profile_has_all_units_and_pins(self):
+        path = PATH.with_name("lua.profile.json")
+        profile = checker.validate_profile(json.loads(path.read_bytes()))
+        impl = checker.resolve_profile_inputs(profile, path, None)["implementation"]
+        recipe = json.loads(Path(checker.checked(impl["recipe"])["path"]).read_bytes())
+        self.assertEqual(recipe["source"]["revision"], impl["revision"])
+        self.assertEqual(impl["kind"], "runtime")
+        self.assertTrue(profile["requirements"]["compiler_output_routing"])
+        self.assertEqual({t["id"] for t in profile["targets"]},
+                         {"x86_64-sysv", "aarch64-aapcs64", "riscv64-lp64d"})
+        for target in profile["targets"]:
+            archive, program = target["programs"]
+            self.assertEqual(archive["kind"], "library")
+            self.assertEqual(len(archive["required_units"]), 33)
+            self.assertIn("original-lua-ltests", archive["required_units"])
+            self.assertIn("original-lua-ldo", archive["required_units"])
+            self.assertEqual(program["required_units"], archive["required_units"] + ["original-lua-lua"])
+
+
 class ReferenceLinks(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
