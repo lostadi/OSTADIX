@@ -79,14 +79,18 @@ codex mcp add ostadix -- ostadix-mcp    # Codex
 
 Other clients can use the [`ostadix` entry in `.mcp.json`](.mcp.json) or [connect over HTTP](deployment/mcp/CLIENTS.md).
 
-You can try the same MCP tools from a shell before connecting an agent.
-These two commands parse a file and plan a piped program without executing either.
+Try the MCP tools from a shell before connecting an agent. Read the first
+example, search for a task, then check and plan programs without running them.
 
 ```sh
+ostadix-mcp-client --compact --guide start
+ostadix-mcp-client --compact --find "compile wasm"
 ostadix-mcp-client --compact --check examples/hello.O
 printf '%s\n' 'python^(1 + 1)_python' | ostadix-mcp-client --compact --plan -
 ```
 
+Agents can call `o_guide` with `{"topic":"start"}` or `o_capabilities` with
+`{"query":"compile wasm"}` to get the same guide or search results.
 Use `--execute` to run trusted input. The [local MCP client](mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell)
 also accepts JSON on standard input. Use `ostadix-mcp-client --compact --cli o guide compiler`
 to pass a command and its arguments directly to `o_cli`.

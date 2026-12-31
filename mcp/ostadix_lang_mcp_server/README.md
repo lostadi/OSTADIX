@@ -509,6 +509,23 @@ python3 scripts/ostadix_mcp_client.py --status
 python3 scripts/ostadix_mcp_client.py --stop
 ```
 
+### Find a workflow from a shell
+
+To read a guide or find commands, use one shortcut per invocation.
+Quote a search phrase so it reaches the server as one query.
+
+| Shell | MCP tool | Arguments |
+|---|---|---|
+| `ostadix-mcp-client --compact --guide start` | `o_guide` | `{"topic":"start"}` |
+| `ostadix-mcp-client --compact --guide reports` | `o_guide` | `{"topic":"reports"}` |
+| `ostadix-mcp-client --compact --find "runtime report"` | `o_capabilities` | `{"query":"runtime report"}` |
+
+Read `structuredContent.guide` for the instructions or
+`structuredContent.recipes` for paired shell and MCP examples.
+Discovery never runs a recipe. The server's catalog reflects its own build.
+If you connect to an older server, check `structuredContent.guide_topics`
+in the search results for the topics it offers.
+
 ### Check, plan and run from a shell
 
 The installed `ostadix-mcp-client` and the checkout script accept the same

@@ -298,12 +298,31 @@ class PersistentBridgeTests(unittest.TestCase):
                         self.assertEqual(call["pid"], previous)
                     previous = call["pid"]
 
+    def test_discovery_shortcuts_match_raw_tool_calls_in_the_same_session(self):
+        for option, tool, fields in [
+            (["--guide", "reports"], "o_guide", {"topic": "reports"}),
+            (["--find", "runtime λ report"], "o_capabilities", {"query": "runtime λ report"}),
+            (["--find=--cli"], "o_capabilities", {"query": "--cli"}),
+        ]:
+            for flags in ([], ["--compact"]):
+                with self.subTest(option=option, flags=flags):
+                    raw = self.invoke_client(*flags, tool, json.dumps(fields))
+                    result = self.invoke_client(*flags, *option)
+                    self.assertEqual(raw.returncode, 0, raw.stderr)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout, raw.stdout)
+                    envelope = json.loads(result.stdout)
+                    self.assertEqual("content" in envelope, not flags)
+                    call = envelope["structuredContent"]
+                    self.assertEqual((call["name"], call["args"]), (tool, fields))
+
     def test_catalog_shortcut_preserves_native_tail_and_per_caller_cwd(self):
         previous = None
         for folder, command, args in [
             ("report directory", "runtime-report", ["saved copy", "--trace", "λ", "--json"]),
             ("second directory", "o", ["--check", "--timeout", "0", "", "$x", "a | b", "--", "--stop"]),
             ("third directory", "olangc", []),
+            ("native flags", "o", ["--guide", "start", "--find", "runtime report"]),
         ]:
             origin = self.root / folder
             origin.mkdir()
@@ -348,6 +367,18 @@ class PersistentBridgeTests(unittest.TestCase):
     def test_ambiguous_or_malformed_shortcuts_never_start_the_bridge(self):
         for args, data in [
             (["--check", "-", "--execute", "-"], b"irrelevant"),
+            (["--guide"], b""),
+            (["--find", " "], b""),
+            (["--guide", "start", "--find", "runtime"], b""),
+            (["--guide", "start", "--guide", "reports"], b""),
+            (["--find=a", "--find=b"], b""),
+            (["--find", "compiler", "--cli", "o"], b""),
+            (["--guide", "start", "--check", "-"], b"trusted"),
+            (["--background", "--guide", "start"], b""),
+            (["--find", "runtime", "--background"], b""),
+            (["--find", "runtime", "--offset", "1"], b""),
+            (["--guide", "start", "o_jobs", "{}"], b""),
+            (["o_capabilities", "--find", "runtime"], b""),
             (["--cli"], b""),
             (["--cli", ""], b""),
             (["--cli", "--stop"], b""),

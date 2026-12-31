@@ -47,12 +47,16 @@ printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | o eval --stdin
 codex mcp add ostadix -- ostadix-mcp    # Codex
 </code></pre>
 <p>Other clients can use the <a href=".mcp.json"><code>ostadix</code> entry in <code>.mcp.json</code></a> or <a href="deployment/mcp/CLIENTS.md">connect over HTTP</a>.</p>
-<p>You can try the same MCP tools from a shell before connecting an agent.
-These two commands parse a file and plan a piped program without executing either.</p>
-<pre><code class="language-sh">ostadix-mcp-client --compact --check examples/hello.O
+<p>Try the MCP tools from a shell before connecting an agent. Read the first
+example, search for a task, then check and plan programs without running them.</p>
+<pre><code class="language-sh">ostadix-mcp-client --compact --guide start
+ostadix-mcp-client --compact --find &quot;compile wasm&quot;
+ostadix-mcp-client --compact --check examples/hello.O
 printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | ostadix-mcp-client --compact --plan -
 </code></pre>
-<p>Use <code>--execute</code> to run trusted input. The <a href="mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell">local MCP client</a>
+<p>Agents can call <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;start&quot;}</code> or <code>o_capabilities</code> with
+<code>{&quot;query&quot;:&quot;compile wasm&quot;}</code> to get the same guide or search results.
+Use <code>--execute</code> to run trusted input. The <a href="mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell">local MCP client</a>
 also accepts JSON on standard input. Use <code>ostadix-mcp-client --compact --cli o guide compiler</code>
 to pass a command and its arguments directly to <code>o_cli</code>.
 For background work, use <code>o guide jobs</code>. Find existing jobs with

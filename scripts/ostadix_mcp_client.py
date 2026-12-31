@@ -5,7 +5,8 @@ Each binary/root/backends tuple owns one private Unix socket and one stdio MCP
 session. Run ``TOOL JSON`` or pipe a JSON object into ``TOOL -``. To send a
 complete O document directly, use ``--check``, ``--plan`` or ``--execute`` with
 a path or ``-`` for UTF-8 source on standard input.
-Use ``--cli COMMAND [ARGS...]`` for o_cli in the caller's working directory.
+Search the catalog with ``--find "runtime report"`` or read a workflow with
+``--guide start``. Use ``--cli COMMAND [ARGS...]`` for o_cli in the caller's working directory.
 Place client flags first. Every argument after COMMAND goes to that command.
 For longer runs, use ``--background --cli COMMAND [ARGS...]``. Keep the
 returned job_id and use ``--job-status ID`` or ``--job-read ID`` in the
@@ -751,6 +752,13 @@ def _unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
+    for action, tool, key in (("guide", "o_guide", "topic"), ("find", "o_capabilities", "query")):
+        values = getattr(args, action)
+        if values is not None:
+            if len(values) != 1 or args.tool is not None or not values[0].strip():
+                raise BridgeError(f"--{action} requires one nonempty {key} without extra arguments")
+            return tool, {key: values[0]}
+
     if args.jobs:
         if args.jobs != 1 or args.tool is not None:
             raise BridgeError("use --jobs once without extra arguments")
@@ -889,6 +897,10 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--status", action="store_true")
     action.add_argument("--stop", action="store_true")
     action.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
+    action.add_argument("--guide", metavar="TOPIC", action="append",
+                        help="Read a workflow via o_guide. Try --guide start or --guide reports.")
+    action.add_argument("--find", metavar="QUERY", action="append",
+                        help='Search the command catalog via o_capabilities. Quote phrases such as "runtime report".')
     action.add_argument("--check", metavar="INPUT", action="append", help="Parse a path or piped O source (-) without execution.")
     action.add_argument("--plan", metavar="INPUT", action="append", help="Plan a path or piped O source (-) without execution.")
     action.add_argument("--execute", metavar="INPUT", action="append", help="Run a trusted path or piped O source (-).")
@@ -966,9 +978,10 @@ def main(argv: list[str] | None = None) -> int:
             result = _export_job(config, arguments.timeout, job_id, Path(directory))
             print(_render_tool(result, compact=arguments.compact))
             return 0
-        if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute,
+        if not arguments.tool and all(v is None for v in (arguments.guide, arguments.find,
+                                                          arguments.check, arguments.plan, arguments.execute,
                                                           arguments.cli, arguments.jobs, arguments.job_read, arguments.job_status)):
-            parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, "
+            parser.error("provide TOOL JSON, --guide TOPIC, --find QUERY, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, "
                          "--jobs, --job-status ID, --job-read ID, --job-export ID DIRECTORY, --list-tools, --status, or --stop")
         tool, value = _tool_call(arguments)
         timeout = _tool_timeout(value, arguments.timeout, tool)

@@ -519,6 +519,38 @@ python3 scripts/ostadix_mcp_client.py o_job_list &#39;{}&#39;
 python3 scripts/ostadix_mcp_client.py --status
 python3 scripts/ostadix_mcp_client.py --stop
 </code></pre>
+<h3>Find a workflow from a shell</h3>
+<p>To read a guide or find commands, use one shortcut per invocation.
+Quote a search phrase so it reaches the server as one query.</p>
+<table>
+<thead>
+<tr>
+<th>Shell</th>
+<th>MCP tool</th>
+<th>Arguments</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ostadix-mcp-client --compact --guide start</code></td>
+<td><code>o_guide</code></td>
+<td><code>{&quot;topic&quot;:&quot;start&quot;}</code></td>
+</tr>
+<tr>
+<td><code>ostadix-mcp-client --compact --guide reports</code></td>
+<td><code>o_guide</code></td>
+<td><code>{&quot;topic&quot;:&quot;reports&quot;}</code></td>
+</tr>
+<tr>
+<td><code>ostadix-mcp-client --compact --find &quot;runtime report&quot;</code></td>
+<td><code>o_capabilities</code></td>
+<td><code>{&quot;query&quot;:&quot;runtime report&quot;}</code></td>
+</tr>
+</tbody></table>
+<p>Read <code>structuredContent.guide</code> for the instructions or
+<code>structuredContent.recipes</code> for paired shell and MCP examples.
+Discovery never runs a recipe. The server&#39;s catalog reflects its own build.
+If you connect to an older server, check <code>structuredContent.guide_topics</code>
+in the search results for the topics it offers.</p>
 <h3>Check, plan and run from a shell</h3>
 <p>The installed <code>ostadix-mcp-client</code> and the checkout script accept the same
 options. Each shortcut makes one <code>o_execute</code> request. Choose <code>--check</code> for
