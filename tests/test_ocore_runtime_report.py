@@ -361,6 +361,109 @@ class ReportViewer(unittest.TestCase):
             with self.subTest(mutate=mutate), self.assertRaisesRegex(ValueError, "archive selection"):
                 viewer.summarize(self.root, True)
 
+    def external_report(self):
+        target = self.dynamic_report()
+        capture = Path(target["capture"]["path"]).parent
+        link, role, _ = [s["evidence"]["programs"][0] for s in target["stages"][-3:]]
+        direct = dict(path=str(capture.parent / "build/main.o"), bytes=128, sha256="a" * 64)
+        link["inputs"][0].update(object=direct)
+        link["external_provider_indices"].extend([9, 10, 11])
+        role["archive_trace"] = dict(path=str(capture / "units/link/why-extract.tsv"), bytes=125, sha256="b" * 64)
+
+        def archive(name, indices, members, digest):
+            pin = dict(path="/private/lib/" + name, bytes=1200 if members else 8, sha256=digest)
+            return dict(original=pin, snapshot=dict(pin, path=str(capture / "native-inputs" / digest)),
+                        provider_indices=indices, member_count=members)
+
+        archives = [archive("libdl.a", [5], 0, hashlib.sha256(b"!<arch>\n").hexdigest()),
+                    archive("cold.a", [9, 11], 5, "c" * 64), archive("real-lib.a", [10], 3, "d" * 64)]
+        link["empty_external_archives"][0]["original"] = deepcopy(archives[0]["original"])
+        path = "/private/aliases/lib.a"
+        parent = path + "(a.o)"
+        selections, inspected = [], {}
+
+        def inspect(label, digest, defined, undefined):
+            obj = dict(bytes=128, sha256=digest, elf_machine=62, elf_type=1, elf_class_bits=64, little_endian=True,
+                       elf_flags=0, target_abi=None)
+            inspected[label] = dict(object=obj, defined=defined, undefined=undefined)
+
+        inspect("main.o", direct["sha256"], [], ["start"])
+        for ordinal, origin, name, symbol, digest in ((2, parent, "b.o", "nested", "e"), (0, "main.o", "a.o", "start", "f")):
+            label = path + "(" + name + ")"
+            member = dict(member=name, bytes=128, member_ordinal=ordinal, data_offset=68 + 188 * ordinal,
+                          sha256=digest * 64)
+            selections.append(dict(trace_index=len(selections), reference=origin, extracted=label, symbol=symbol,
+                                   provider_index=10, archive=path, member=member))
+            inspect(label, member["sha256"], [symbol], ["nested"] if label == parent else [])
+        program = dict(name="app", output=deepcopy(role["output"]), linker="link", style="lld",
+                       archive_trace=deepcopy(role["archive_trace"]), verified_source_rows=0,
+                       archives=archives, selections=selections, inspected=inspected)
+        target["stages"].append(dict(name="observed_reference_archive_inputs", status="GREEN",
+                                     evidence=dict(dependency_closure_complete=False, native_execution_qualified=False,
+                                                   source_provider_ownership_complete=False, programs=[program])))
+        return target
+
+    def test_external_reasons_preserve_trace_order_and_repeated_archive_counts(self):
+        target = self.external_report()
+        self.write()
+        key = "reference_archive_inputs"
+        self.assertNotIn(key, viewer.summarize(self.root)["targets"][0])
+        with patch.object(Path, "open", side_effect=AssertionError("followed recorded path")):
+            summary, = viewer.external_archive_details(target, viewer.dynamic_details(target))
+        details = json.loads(self.invoke(self.root, "--details", "--json").stdout)
+        self.assertEqual(details["reported_status"], "RED")
+        self.assertEqual(details["targets"][0][key], [summary])
+        self.assertEqual((summary["archive_occurrences"], summary["member_occurrences"]), (4, 13))
+        self.assertEqual(summary["archives"][1], dict(archive="cold.a", member_count=5, provider_indices=[9, 11]))
+        self.assertEqual(summary["archives"][2]["archive"], "real-lib.a")
+        self.assertEqual(summary["selections"][0], dict(trace_index=0, reference="lib.a(a.o)", symbol="nested",
+                         provider_index=10, archive="lib.a", member="b.o", member_ordinal=2))
+        self.assertNotIn("/", json.dumps(summary))
+        text = self.invoke(self.root, "--details").stdout
+        self.assertNotIn("/private", text)
+        self.assertLess(text.index("lib.a(a.o) needs nested"), text.index("main.o needs start"))
+        self.assertIn("provider 10, member ordinal 2", text)
+        self.assertIn(summary["scope"], text)
+        target["stages"][-1]["status"] = "RED"
+        self.write()
+        self.assertNotIn(key, viewer.summarize(self.root, True)["targets"][0])
+
+    def test_external_reasons_reject_inconsistent_saved_evidence(self):
+        target = self.external_report()
+        dynamic = viewer.dynamic_details(target)
+        for change in (
+            lambda p: p.update(linker="other"),
+            lambda p: p.update(style="gnu"),
+            lambda p: p["output"].update(bytes=True),
+            lambda p: p["archive_trace"].update(sha256="a" * 64),
+            lambda p: p.update(verified_source_rows=1),
+            lambda p: p["archives"][0].update(member_count=1),
+            lambda p: p["archives"][1].update(provider_indices=[1]),
+            lambda p: p["archives"][1].update(provider_indices=[7]),
+            lambda p: p["archives"][1].update(provider_indices=[9, 10]),
+            lambda p: p["archives"][1]["snapshot"].update(path="/other"),
+            lambda p: p["archives"][2].update(member_count=2),
+            lambda p: p["selections"].reverse(),
+            lambda p: p["selections"][0].update(provider_index=9),
+            lambda p: p["selections"][0].update(symbol="start"),
+            lambda p: p["selections"][0].update(reference="main.o"),
+            lambda p: p["selections"][0].update(trace_index=False),
+            lambda p: p["selections"][0]["member"].update(member_ordinal=0),
+            lambda p: p["selections"][0]["member"].update(data_offset=1198),
+            lambda p: p["selections"][0]["member"].update(member="b.o\nunsafe"),
+            lambda p: p["inspected"]["main.o"]["object"].update(bytes=129),
+            lambda p: p["inspected"]["main.o"]["object"].update(elf_flags=4),
+            lambda p: p["inspected"]["main.o"]["defined"].append("nested"),
+            lambda p: p["inspected"].pop("main.o"),
+        ):
+            clone = deepcopy(target)
+            change(clone["stages"][-1]["evidence"]["programs"][0])
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                viewer.external_archive_details(clone, dynamic)
+        target["stages"][-1]["evidence"]["source_provider_ownership_complete"] = True
+        self.write()
+        self.assertEqual(self.invoke(self.report, "--json", "--details").returncode, 2)
+
     def dynamic_report(self):
         target = self.data["targets"][0]
         base = "/private/run/" + hashlib.sha256(b"native").hexdigest() + "/source-product"

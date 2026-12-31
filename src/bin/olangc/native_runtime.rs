@@ -3394,6 +3394,57 @@ fn compile_with_compiler(
     Ok(())
 }
 
+/// Keep the receipt authoritative. Surface the first failed required unit
+/// and the independent provider gate, even when every unit was lowered.
+fn lowering_blockers(records: &[Value], provider: Option<&str>, issues: &[String]) -> String {
+    let mut reasons = Vec::new();
+    let failure = ["failure", "source_action_byte_identity_failure"]
+        .into_iter()
+        .find_map(|key| {
+            records
+                .iter()
+                .filter(|row| row["required_for_lowering"] == true)
+                .find_map(|row| Some((row, key, row[key].as_str()?)))
+        });
+    if let Some((row, key, error)) = failure {
+        let source = row
+            .pointer("/source_action_contract/original_unit/source/path")
+            .and_then(Value::as_str)
+            .and_then(|s| Path::new(s).file_name())
+            .and_then(|s| s.to_str())
+            .unwrap_or("source unavailable");
+        let issue = if key == "failure" {
+            "failed"
+        } else {
+            "failed the source identity check"
+        };
+        let id = row["id"].as_str().unwrap_or("<invalid-unit>");
+        reasons.push(format!("Unit {id} ({source}) {issue} because {error}"));
+    }
+    if let Some(problem) = provider {
+        reasons.push(format!("Provider admission failed because {problem}"));
+    }
+    if reasons.is_empty() {
+        if let Some(problem) = issues.first() {
+            reasons.push(problem.clone());
+        }
+    }
+    // A diagnostic may contain arbitrary frontend output or a source name.
+    // Bound each preview independently and keep control bytes out of it.
+    reasons
+        .into_iter()
+        .map(|reason| {
+            let mut chars = reason.escape_debug();
+            let preview: String = chars.by_ref().take(384).collect();
+            if chars.next().is_some() {
+                format!(". {preview}…")
+            } else {
+                format!(". {preview}")
+            }
+        })
+        .collect()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn lower_with_compiler(
     report: &Path,
@@ -4225,10 +4276,11 @@ fn lower_held_capture_with_compiler(
     fs::write(&receipt_path, serde_json::to_vec_pretty(&receipt)?)?;
     if !complete && !stage_only {
         bail!(
-            "native runtime lowering incomplete; {} units lowered of {}; see {}",
+            "native runtime lowering incomplete ({} of {} required units lowered){}. See {}",
             unit_ids.len(),
             selected.len(),
-            receipt_path.display()
+            lowering_blockers(&records, provider_admission_issue.as_deref(), &issues),
+            receipt_path.to_string_lossy().escape_debug()
         );
     }
     if !stage_only {
@@ -4265,6 +4317,54 @@ fn lower_held_capture_with_compiler(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incomplete_lowering_identifies_provider_after_successful_imports() {
+        let records = [json!({"id":"1","required_for_lowering":true,"lowered":true})];
+        assert_eq!(
+            lowering_blockers(
+                &records,
+                Some("missing module-set"),
+                &["unresolved name".into()]
+            ),
+            ". Provider admission failed because missing module-set"
+        );
+    }
+
+    #[test]
+    fn incomplete_lowering_reports_required_unit_and_separate_provider_error() {
+        let records = [
+            json!({"id":"cold","required_for_lowering":false,"failure":"outside selection"}),
+            json!({"id":"2:0","required_for_lowering":true,"failure":"unverified transfer",
+                "source_action_contract":{"original_unit":{"source":{"path":"/src/ldo.c"}}}}),
+            json!({"id":"3:0","required_for_lowering":true,"failure":"later"}),
+        ];
+        assert_eq!(
+            lowering_blockers(&records, Some("missing module-set"), &[]),
+            ". Unit 2:0 (ldo.c) failed because unverified transfer. Provider admission failed because missing module-set"
+        );
+    }
+
+    #[test]
+    fn incomplete_lowering_keeps_source_identity_failures_visible_after_emission() {
+        let records = [
+            json!({"id":"2:0", "required_for_lowering":true, "lowered":true,
+            "source_action_byte_identity_failure":"input changed"}),
+        ];
+        let text = lowering_blockers(&records, Some("missing module-set"), &[]);
+        assert!(text.contains("failed the source identity check because input changed"));
+        assert!(text.contains("Provider admission failed"));
+    }
+
+    #[test]
+    fn incomplete_lowering_bounds_frontend_output_without_breaking_utf8() {
+        let issue = format!("invalid\n\x1b\u{2028}\u{202e}{}", "λ".repeat(900));
+        let message = lowering_blockers(&[], None, &[issue]);
+        assert!(message.starts_with(r". invalid\n\u{1b}\u{2028}\u{202e}λ"));
+        assert!(message.ends_with('…'));
+        assert_eq!(message.chars().count(), 387);
+        assert_eq!(lowering_blockers(&[], None, &[]), "");
+    }
 
     fn symbol(unit: &str, name: &str, definition: bool, linkage: &str) -> Symbol {
         Symbol {

@@ -106,6 +106,13 @@ directory. It reads these fields from the report without opening the log
 or running the command. For the same view from the local MCP client, run
 `ostadix-mcp-client --compact --cli runtime-report RUN --next --json`.
 
+When lowering fails, `olangc` identifies the first required unit that
+failed and reports provider admission errors separately. Even if every
+unit lowered, a missing dependency can prevent a complete artifact.
+The error includes a short preview. Read `lowered/coverage.json` in
+the source product directory for the complete `units`, `issues` and
+`provider_admission_issue` records.
+
 In the JSON summary, read `targets[].source_command`. With `--next`, use
 `evidence.source_commands` keyed by target ID on the source pipeline
 action. Each available record includes the stderr byte count and SHA-256.
@@ -341,6 +348,16 @@ all linker input positions and member counts. The checker compares the
 ordered member names, sizes and hashes against the capture, including
 repeated inputs and unused members. It accepts regular GNU archives with
 short names or a filename table. Thin archives remain unsupported.
+
+The same `--details` command shows external archives. Repeated inputs
+count once per linker position. The text view shows the first eight
+reasons per program. For the full list, use `--details --json` and
+read `targets[].reference_archive_inputs[].selections`. Each reason
+identifies the requesting object, symbol, archive and selected member.
+A link with only source archive extractions can have external archives
+and zero external selections. See
+[the measured profiles](../validation/runtime-feedback-20261231.json)
+for examples.
 
 Read `selections` for external objects the linker reported extracting.
 Positions are zero-based. Each record names the requesting object and

@@ -641,23 +641,25 @@ def archive_details(target):
     return summaries
 
 
-def dynamic_details(target):
+def reference_name(name):
+    return isinstance(name, str) and name not in (".", "..") and re.fullmatch(r"[a-zA-Z0-9_.+-]+", name)
+
+
+def provider_indices(indices):
+    return (isinstance(indices, list) and all(type(i) is int and i >= 0 for i in indices)
+            and indices == sorted(set(indices)))
+
+
+def reference_inputs(target, category):
     """Reconcile saved name edges only. No provider, trace or executable is opened."""
     stages = {s["name"]: s for s in rows(target["stages"], "name")}
-    stage = stages.get("observed_reference_dynamic_inputs", {})
+    stage = stages.get("observed_reference_" + category, {})
     if stage.get("status") != "GREEN":
-        return []
+        return
 
     def check(ok):
         if not ok:
-            raise ValueError("inconsistent reference dynamic inputs")
-
-    def safe(name):
-        return isinstance(name, str) and name not in (".", "..") and re.fullmatch(r"[a-zA-Z0-9_.+-]+", name)
-
-    def ordered(indices):
-        return (isinstance(indices, list) and all(type(i) is int and i >= 0 for i in indices)
-                and indices == sorted(set(indices)))
+            raise ValueError("inconsistent reference " + category.replace("_", " "))
 
     def programs(key):
         record = stages.get("observed_reference_" + key, {})
@@ -666,11 +668,15 @@ def dynamic_details(target):
         check(evidence["dependency_closure_complete"] is False and evidence["native_execution_qualified"] is False)
         if key == "dynamic_inputs":
             check(set(evidence) <= {"programs", "dependency_closure_complete", "native_execution_qualified", "scope"})
+        elif key == "archive_inputs":
+            check(evidence["source_provider_ownership_complete"] is False and set(evidence) <= {
+                "programs", "source_provider_ownership_complete", "dependency_closure_complete",
+                "native_execution_qualified", "scope"})
         else:
             check(evidence["complete_olangc_artifact"] is False)
         return rows(evidence["programs"], "name")
 
-    links, roles, dynamic = (programs(key) for key in ("link_inputs", "output_roles", "dynamic_inputs"))
+    links, roles, recorded = (programs(key) for key in ("link_inputs", "output_roles", category))
     # Match the ELF profiles recorded by reference_dynamic_elf. A consistent
     # copy of a different target's rows would otherwise pass the joins below.
     profile = {
@@ -680,13 +686,13 @@ def dynamic_details(target):
     }.get(target["requested_target"])
     check(profile is not None)
     check([p["name"] for p in roles] == [p["name"] for p in links])
-    check(dynamic and [p["name"] for p in dynamic] == [r["name"] for r in roles if r["kind"] == "program"])
-    rows(dynamic, "linker")
+    check(recorded and [p["name"] for p in recorded] == [r["name"] for r in roles if r["kind"] == "program"])
+    rows(recorded, "linker")
     check(saved_object_pin(target["capture"]))
     capture = Path(target["capture"]["path"]).parent
     check(capture.parts[-3:] == (hashlib.sha256(target["id"].encode()).hexdigest(), "source-product", "capture")
           and target["capture"]["path"] == str(capture / "report.json"))
-    summaries = []
+    observations = iter(recorded)
     for link, role in zip(links, roles):
         check(saved_object_pin(role["output"]) and saved_object_pin(link["output"])
               and role["output"] == link["output"])
@@ -694,17 +700,12 @@ def dynamic_details(target):
             check(role["format"] == "static_archive" and "archive_members" in link)
             continue
         check(role["kind"] == "program" and role["format"] == "elf_pie")
-        p = dynamic[len(summaries)]
-        check(set(p) == {"name", "output", "linker", "interpreter", "needed", "reached", "other_shared_inputs"}
-              and saved_object_pin(p["output"]) and p["output"] == role["output"]
+        p = next(observations)
+        check(saved_object_pin(p["output"]) and p["output"] == role["output"]
               and capture.parent / "build" in Path(p["output"]["path"]).parents
-              and p["linker"] == role["linker"] == link["linker"] and safe(p["linker"])
+              and p["linker"] == role["linker"] == link["linker"] and reference_name(p["linker"])
               and saved_object_pin(link["dependency_trace"], str(capture / "units" / p["linker"] / "link.d"))
-              and (role["elf_machine"], role["interpreter"]) == profile and p["interpreter"] == role["interpreter"]
-              and p["needed"] == role["needed"] and isinstance(p["needed"], list)
-              and p["needed"] and all(map(safe, p["needed"])))
-        loader = p["interpreter"].rsplit("/", 1)[1]
-        check(safe(loader))
+              and (role["elf_machine"], role["interpreter"]) == profile)
         external = link["external_provider_indices"]
         inputs = rows(link["inputs"], "unit")
         archives = link.get("source_archives", [])
@@ -714,9 +715,26 @@ def dynamic_details(target):
               and len(set(units)) == len(units) and units == role["linked_units"])
         direct = [i["provider_index"] for i in inputs + archives]
         empty = [i["provider_index"] for i in link.get("empty_external_archives", [])]
-        check(ordered(external) and ordered(direct) and ordered(empty) and set(empty) <= set(external)
+        check(provider_indices(external) and provider_indices(direct)
+              and provider_indices(empty) and set(empty) <= set(external)
               and sorted(external + direct) == list(range(len(external) + len(direct))))
-        available = set(external) - set(empty)
+        yield link, role, p, capture
+
+
+def dynamic_details(target):
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent reference dynamic inputs")
+
+    summaries = []
+    for link, role, p, capture in reference_inputs(target, "dynamic_inputs"):
+        check(set(p) == {"name", "output", "linker", "interpreter", "needed", "reached", "other_shared_inputs"}
+              and p["interpreter"] == role["interpreter"] and p["needed"] == role["needed"]
+              and isinstance(p["needed"], list) and p["needed"] and all(map(reference_name, p["needed"])))
+        loader = p["interpreter"].rsplit("/", 1)[1]
+        check(reference_name(loader))
+        available = set(link["external_provider_indices"]) - {
+            i["provider_index"] for i in link.get("empty_external_archives", [])}
         shared = {}
         seen, paths = set(), set()
         reached, other = p["reached"], p["other_shared_inputs"]
@@ -726,7 +744,7 @@ def dynamic_details(target):
             name, indices, needed = item["soname"], item["provider_indices"], item["needed"]
             check(set(item) == {"elf_machine", "elf_flags", "interpreter", "needed", "soname",
                                 "original", "snapshot", "provider_indices"}
-                  and safe(name) and isinstance(needed, list) and all(map(safe, needed))
+                  and reference_name(name) and isinstance(needed, list) and all(map(reference_name, needed))
                   and item["interpreter"] in (None, p["interpreter"])
                   and all(type(obj[k]) is int for obj in (item, role) for k in ("elf_machine", "elf_flags"))
                   and item["elf_machine"] == role["elf_machine"] > 0
@@ -736,7 +754,7 @@ def dynamic_details(target):
                   and original["sha256"] not in seen and original["path"] not in paths
                   and saved_object_pin(snapshot, str(capture / "native-inputs" / original["sha256"]))
                   and all(original[k] == snapshot[k] for k in ("bytes", "sha256"))
-                  and indices and ordered(indices) and set(indices) <= available)
+                  and indices and provider_indices(indices) and set(indices) <= available)
             seen.add(original["sha256"])
             paths.add(original["path"])
             available.difference_update(indices)
@@ -752,9 +770,120 @@ def dynamic_details(target):
                 walked[name] = shared[name]
                 pending.extend(shared[name]["needed"])
         check(list(walked) == [item["soname"] for item in reached]
-              and ordered([item["provider_indices"][0] for item in other]))
+              and provider_indices([item["provider_indices"][0] for item in other]))
         summaries.append(dict(program=p["name"], interpreter=loader, needed=p["needed"],
                               reached=list(walked.values()), other_shared_inputs=[shared[s["soname"]] for s in other]))
+    return summaries
+
+
+def external_archive_details(target, dynamic):
+    """Project saved extraction reasons in trace order, without opening recorded paths."""
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent reference archive inputs")
+
+    summaries = []
+    for link, role, p, capture in reference_inputs(target, "archive_inputs"):
+        trace = {"gnu": "link.map", "lld": "why-extract.tsv"}.get(p["style"])
+        check(trace and reference_name(p["name"]) and saved_object_pin(role["archive_trace"])
+              and saved_object_pin(p["archive_trace"], str(capture / "units" / p["linker"] / trace))
+              and p["archive_trace"] == role["archive_trace"])
+        source = link.get("source_archives", [])
+        selected = rows(p["selections"], "extracted")
+        check(type(p["verified_source_rows"]) is int
+              and p["verified_source_rows"] == sum(len(a["reasons"]) for a in source)
+              and all(a["style"] == p["style"] and a["archive_trace"] == p["archive_trace"] for a in source)
+              and bool(selected) != bool(p["verified_source_rows"]))
+
+        # Repeated archive occurrences count once per position. A selection
+        # needs one unambiguous position, distinct from every shared object.
+        available = set(link["external_provider_indices"])
+        for graph in dynamic:
+            if graph["program"] == p["name"]:
+                for record in graph["reached"] + graph["other_shared_inputs"]:
+                    available.difference_update(record["provider_indices"])
+        empty = {i["provider_index"]: i["original"] for i in link.get("empty_external_archives", [])}
+        check(isinstance(p["archives"], list))
+        archives, by_index, originals = [], {}, {}
+        for a in p["archives"]:
+            original, snapshot = a["original"], a["snapshot"]
+            indices, count = a["provider_indices"], a["member_count"]
+            check(saved_object_pin(original) and original["path"] not in originals
+                  and saved_object_pin(snapshot, str(capture / "native-inputs" / original["sha256"]))
+                  and all(original[k] == snapshot[k] for k in ("bytes", "sha256"))
+                  and type(count) is int and count >= 0 and original["bytes"] >= 8 + 60 * count
+                  and indices and provider_indices(indices) and set(indices) <= available)
+            name = Path(original["path"]).name
+            check(reference_name(name))
+            originals[original["path"]] = indices
+            for i in indices:
+                if i in empty:
+                    check(original == empty.pop(i) and count == 0 and original["bytes"] == 8
+                          and original["sha256"] == hashlib.sha256(b"!<arch>\n").hexdigest())
+                else:
+                    check(count > 0)
+                by_index[i] = a
+            available.difference_update(indices)
+            archives.append(dict(archive=name, provider_indices=indices, member_count=count))
+        check(not empty and provider_indices([a["provider_indices"][0] for a in archives]))
+
+        direct = {Path(i["object"]["path"]).name: i["object"] for i in link["inputs"]}
+        check(len(direct) == len(link["inputs"]) and all(reference_name(name) and saved_object_pin(
+            pin, str(capture.parent / "build" / name)) for name, pin in direct.items()))
+        inspected = p["inspected"]
+        pins = dict(direct) if selected else {}
+        children, seen, reasons, aliases = {}, set(), [], {}
+        for pos, row in enumerate(selected):
+            i, member = row["provider_index"], row["member"]
+            ordinal, start, size = member["member_ordinal"], member["data_offset"], member["bytes"]
+            origin, label, symbol = row["reference"], row["extracted"], row["symbol"]
+            a = by_index.get(i)
+            # The trace can spell a symlink differently from its original.
+            # The provider position joins them. Never resolve the alias here.
+            alias = row["archive"]
+            check(re.fullmatch(r"/[^()\s]+", alias) and not alias.startswith("//")
+                  and str(Path(alias)) == alias and ".." not in Path(alias).parts and reference_name(Path(alias).name)
+                  and aliases.setdefault(i, alias) == alias and originals.setdefault(alias, [i]) == [i])
+            check(type(row["trace_index"]) is int and row["trace_index"] == pos
+                  and type(i) is int and a and a["provider_indices"] == [i]
+                  and type(ordinal) is int and 0 <= ordinal < a["member_count"] and (i, ordinal) not in seen
+                  and type(start) is int and start >= 68 + 60 * ordinal and start % 2 == 0
+                  and type(size) is int and size >= 64 and start + size <= a["original"]["bytes"]
+                  and re.fullmatch(r"[A-Za-z0-9_.$+-]+", member["member"]) and member["member"] not in (".", "..")
+                  and label == alias + "(" + member["member"] + ")"
+                  and re.fullmatch(r"[A-Za-z_.$][A-Za-z_.$0-9]*", symbol))
+            seen.add((i, ordinal))
+            pins[label] = member
+            children.setdefault(origin, []).append(label)
+            reasons.append(dict(trace_index=pos, reference=Path(origin).name, symbol=symbol, provider_index=i,
+                                archive=Path(alias).name, member=member["member"], member_ordinal=ordinal))
+        # LLD can report a nested extraction before its parent. Check the
+        # saved reasons form a rooted graph and agree with inspected symbols.
+        pending = list(direct)
+        while pending:
+            pending.extend(children.pop(pending.pop(), []))
+        check(not children and inspected.keys() == pins.keys())
+        owners = {}
+        for name, facts in inspected.items():
+            obj = facts["object"]
+            check(type(obj["bytes"]) is int and all(obj[k] == pins[name][k] for k in ("bytes", "sha256"))
+                  and frame_hash(obj["sha256"]) and obj["elf_machine"] == role["elf_machine"]
+                  and all(type(obj[k]) is int for k in ("elf_type", "elf_machine", "elf_class_bits", "elf_flags"))
+                  and obj["elf_type"] == 1 and obj["elf_class_bits"] == 64 and obj["little_endian"] is True
+                  and obj["elf_flags"] in ((4, 5) if obj["elf_machine"] == 243 else (0,))
+                  and obj["target_abi"] == ("lp64d" if obj["elf_machine"] == 243 else None)
+                  and all(isinstance(facts[key], list) and facts[key] == sorted(set(facts[key]))
+                          for key in ("defined", "undefined"))
+                  and not set(facts["defined"]).intersection(facts["undefined"]))
+            for symbol in facts["defined"]:
+                owners.setdefault(symbol, []).append(name)
+        for row in selected:
+            check(row["symbol"] in inspected[row["reference"]]["undefined"]
+                  and owners.get(row["symbol"]) == [row["extracted"]])
+        summaries.append(dict(program=p["name"], trace_style=p["style"], archive_occurrences=len(by_index),
+                              member_occurrences=sum(a["member_count"] for a in by_index.values()),
+                              archives=archives, selections=reasons,
+                              scope="Reported reasons only. Ownership and dependency closure remain unverified."))
     return summaries
 
 
@@ -1004,6 +1133,9 @@ def summarize(path, details=False, trace=None):
             dynamic = dynamic_details(target)
             if dynamic:
                 result["targets"][-1]["reference_dynamic_inputs"] = dynamic
+            external = external_archive_details(target, dynamic)
+            if external:
+                result["targets"][-1]["reference_archive_inputs"] = external
         if inspect:
             controls = (control_details(path.parent, target, names, trace) if target.get("lowering")
                         else {"available": False, "reason": "No lowering report recorded"})
@@ -1245,6 +1377,20 @@ def render(report, details=False):
                       f"{display(archive['archive'])}  {archive['selected']} of {archive['members']} members selected")
                 if archive["unselected_members"]:
                     print("    Unselected in archive order  " + ", ".join(map(display, archive["unselected_members"])))
+            for item in target.get("reference_archive_inputs", []):
+                reasons = item["selections"]
+                print(f"  Reported external archives for {item['program']}  {item['archive_occurrences']} occurrences, "
+                      f"{item['member_occurrences']} member occurrences, "
+                      f"{len(reasons)} extraction reason{'s' if len(reasons) != 1 else ''}")
+                for archive in item["archives"]:
+                    print(f"    {archive['archive']}  provider indices {archive['provider_indices']}  "
+                          f"members per occurrence {archive['member_count']}")
+                for row in reasons[:8]:
+                    print(f"    {row['reference']} needs {row['symbol']} -> {row['archive']}({row['member']})  "
+                          f"provider {row['provider_index']}, member ordinal {row['member_ordinal']}")
+                if len(reasons) > 8:
+                    print(f"    {len(reasons)-8} more reasons. Add --json for all rows in trace order.")
+                print("    " + item["scope"])
             for item in target.get("reference_dynamic_inputs", []):
                 print(f"  Reported ELF names for {display(item['program'])}  interpreter {item['interpreter']}")
                 print("    NEEDED  " + ", ".join(item["needed"]))
