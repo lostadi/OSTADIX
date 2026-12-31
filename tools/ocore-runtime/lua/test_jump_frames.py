@@ -111,13 +111,18 @@ def controls(target, lane, other, config):
     jump.fields(lane, frame=validate(*args, assembly, obj))
     count = receipt_controls(coverage, lane, witness, assembly, obj, target, config, lane["frame_evidence"])
 
-    def reject(label, expected, *changes, code=assembly, artifact=obj, check_handler=None):
+    absent = object()
+
+    def reject(label, expected, *changes, code=assembly, artifact=obj, check_handler=None, probe=None):
         nonlocal count
-        previous = [(row, key, row[key]) for row, key, _ in changes]
+        previous = [(row, key, row.get(key, absent) if isinstance(row, dict) else row[key])
+                    for row, key, _ in changes]
         try:
             for row, key, value in changes:
                 row[key] = value
-            if check_handler is not None:
+            if probe is not None:
+                probe()
+            elif check_handler is not None:
                 jump.handler(*check_handler)
             else:
                 validate(*args, code, artifact)
@@ -128,7 +133,10 @@ def controls(target, lane, other, config):
             return
         finally:
             for row, key, value in previous:
-                row[key] = value
+                if value is absent:
+                    del row[key]
+                else:
+                    row[key] = value
         raise AssertionError(f"accepted {label}")
 
     decoder = lane["decoder"]
@@ -140,27 +148,81 @@ def controls(target, lane, other, config):
         reject("changed decoder " + stream, "file bytes differ", (decoder[stream], "sha256", "0" * 64))
 
     module = jump.read_json(lane["module"])
-    ptr = module["types"].index(jump.PTR)
-    for name, saving, index in [(jump.SAVE, True, 6), (jump.THROW, False, 0)]:
+    types = module["types"]
+    arch = jump.linux.ROUTES[target["id"]][1]
+    for name, saving in [(jump.SAVE, True), (jump.THROW, False)]:
         body, = [f for f in module["functions"] if f["name"] == name]
-        entry = body["blocks"][0]
+        blocks = body["blocks"]
+        entry = blocks[0]
         ins = entry["instructions"]
-        args_handler = (body, ptr, saving)
-        reject(f"{name} handler field", "bits", (ins[index]["operation"]["offset"], "bits", "80"),
-               check_handler=args_handler)
+        args_handler = (body, types, arch, saving)
+        # Exercise the isolated typed-body checks, independent of file pins.
+        jump.handler(*args_handler)
+
+        def changed(label, row, key, replacement, expected="block"):
+            reject(f"{name} {label}", expected, (row, key, replacement), check_handler=args_handler)
+
+        def clear(address):
+            null = dict(kind="null", ty=types.index(jump.PTR))
+            return dict(result=None, operation=dict(op="store", pointer=jump.value(address),
+                                                    value=null, alignment=8, volatile=False))
+
+        index = 6 if saving else 0
+        changed("handler field", ins[index]["operation"]["offset"], "bits", "80")
+        changed("wrong entry", body, "entry", 1, "entry")
+        changed("changed alignment", body, "alignment", False, "alignment")
+        constraint = dict(site=dict(function=name, block=1 if saving else 5, instruction=0,
+                                    instruction_count=1, source_instruction=0), callees=[])
+        changed("invented indirect constraint", body, "call_target_constraints", [constraint],
+                "call_target_constraints")
+        caller, = [f for f in req["functions"] if f["symbol"] == name]
+        reject(f"{name} invented target set", "source_call_target_constraints",
+               (caller, "source_call_target_constraints", [constraint]))
+        changed("extra block", body, "blocks", blocks + [dict(blocks[-1], id=len(blocks))])
+        changed("duplicated block id", blocks[1], "id", 0)
+        changed("boolean offset type", ins[index]["operation"]["offset"], "ty", False)
+        changed("lost alignment", ins[index + 1]["operation"], "alignment", 1)
+        changed("misdirected guard", entry["terminator"], "on_true", entry["terminator"]["on_false"])
         if saving:
-            join = body["blocks"][2]["instructions"]
-            reject("previous handler", "value", (ins[8]["operation"], "value", jump.value(3)),
-                   check_handler=args_handler)
-            reject("handler publication", "pointer", (ins[9]["operation"], "pointer", jump.value(4)),
-                   check_handler=args_handler)
-            reject("handler restore", "value", (join[1]["operation"], "value", jump.value(3)),
-                   check_handler=args_handler)
-            reject("lost lifetime end", "end", (join[4]["operation"], "end", False),
-                   check_handler=args_handler)
+            callback = blocks[1]["instructions"]
+            join = blocks[2]["instructions"]
+            changed("previous handler", ins[8]["operation"], "value", jump.value(3))
+            changed("handler publication", ins[9]["operation"], "pointer", jump.value(4))
+            changed("handler restore", join[1]["operation"], "value", jump.value(3))
+            changed("lost lifetime end", join[4]["operation"], "end", False)
+            changed("premature end", blocks[1], "instructions", [join[4], *callback])
+            changed("lifetime restart", blocks[2], "instructions", [*join, ins[3]])
+            for address in (3, 7):
+                changed(f"clobbered link %{address}", blocks[1], "instructions", [*callback, clear(address)])
+            changed("premature publication", entry, "instructions", [*ins[:8], ins[9], ins[8], *ins[10:]])
+            changed("callback branch", blocks[1]["terminator"], "target", 0)
+            changed("callback state", callback[0]["operation"]["args"], 0, jump.value(2))
+            changed("callback target", callback[0]["operation"], "callee", jump.value(2))
+            changed("nCcalls restore", join[2]["operation"], "value", jump.value(10))
+            changed("status volatility", join[3]["operation"], "volatile", False)
+            changed("buffer offset", ins[10]["operation"]["offset"], "bits", "16")
         else:
-            reject("null handler", "on_true", (entry["terminator"], "on_true", 1),
-                   check_handler=args_handler)
+            def op(block, ordinal):
+                return blocks[block]["instructions"][ordinal]["operation"]
+
+            changed("clobbered lookup", entry, "instructions", [*ins, clear(2)])
+            throwing = blocks[1]["instructions"]
+            changed("jump tail", blocks[1], "instructions", [*throwing, throwing[1]])
+            changed("premature jump", blocks[1], "instructions", [throwing[i] for i in (0, 2, 3, 1)])
+            changed("status volatility", op(1, 1), "volatile", False)
+            changed("buffer offset", op(1, 2)["offset"], "bits", "16")
+            changed("reset state", op(2, 2)["args"], 0, jump.value(8))
+            changed("main handler", op(2, 5)["offset"], "bits", "88")
+            changed("null path reentry", blocks[2]["terminator"], "on_false", 1)
+            changed("copy distance", op(3, 7)["offset"], "bits", "16")
+            changed("copy width", blocks[3]["instructions"][8]["result"], "ty", types.index(jump.I32))
+            changed("rethrow thread", op(3, 14)["args"], 0, jump.value(0))
+            changed("rethrow status", op(3, 14)["args"], 1, jump.value(1))
+            changed("panic branch", blocks[4]["terminator"], "on_true", 5)
+            changed("panic argument", op(5, 0)["args"], 0, jump.value(8))
+            changed("panic ABI", op(5, 0)["signature"], "result_attributes",
+                    [] if arch == "riscv64" else ["signext"])
+            changed("lost abort", blocks[6], "instructions", [])
 
     # Recompute hashes so these cases exercise independent artifact and
     # instruction validation instead of trivial map hash mismatches.
@@ -212,7 +274,119 @@ def controls(target, lane, other, config):
     reject("resume inside call", "resume_assembly_start", (site, "resume_assembly_start", site["call_assembly_start"]))
     reject("capture before resume", "result_capture_after_resume", (site, "result_capture_after_resume", False))
     reject("early stack restore", "stack_restore_after_resume", (site, "stack_restore_after_resume", False))
+    original_controls(module, source, req, arch, reject)
+    rewind_controls(module, source, req, jump.linux.ROUTES[target["id"]][1], lane["frame"], reject)
     print(f"{target['id']}: verified jump frame and rejected {count} mutations")
+
+
+def original_controls(module, source, req, arch, reject):
+    """Exercise original-inventory checks in isolation, without file pins or the rewind check."""
+    for name, symbol, saving in [(jump.SAVE, "_setjmp", True), (jump.THROW, "_longjmp", False)]:
+        def check():
+            jump.call(module, source, req, arch, saving)
+
+        def invalid(label, why, *changes):
+            reject(f"{name} {label}", why, *changes, probe=check)
+
+        check()
+        caller = source["functions"][name]
+        decl = source["functions"][symbol]
+        claim, = [fn for fn in req["functions"] if fn["symbol"] == name]
+        for label, row in [("caller", caller), ("declaration", decl)]:
+            for key, bad in [("defined", not row["defined"]), ("source_abi", {}),
+                             ("visibility", "protected"), ("calling_convention", False),
+                             ("type", dict(row["type"], variadic=True))]:
+                invalid(f"{label} {key}", key, (row, key, bad))
+        invalid("wrong block order", "block_ids", (caller, "block_ids", caller["block_ids"][::-1]))
+        invalid("wrong entry extensions", "extension_attributes", (caller, "extension_attributes", {}))
+        invalid("wrong canonical entry", "canonical_signature", (claim, "canonical_signature", {}))
+
+        indirect, = caller["ssa_indirect_calls"]
+        control, = [s for s in caller["control_call_sites"] if s["callee"]["kind"] == "value"]
+        site, = [s for s in claim["call_sites"] if s["callee"]["kind"] == "non_direct_unresolved"]
+        invalid("missing callback", "ssa_indirect_calls", (caller, "ssa_indirect_calls", []))
+        invalid("duplicate callback", "control_call_sites",
+                (caller, "control_call_sites", caller["control_call_sites"] + [control]))
+        invalid("callback result", "result_id", (indirect, "result_id", 0))
+        invalid("callback target", "callee", (control, "callee", jump.value(0)))
+        invalid("callback state", "args", (control["args"], 0, jump.value(2)))
+        invalid("invented callback constraint", "callees", (indirect, "callees", []))
+        invalid("callback signature", "type", (indirect, "type", dict(indirect["type"], params=[])))
+        invalid("callback ordinal", "source_instruction", (indirect, "source_instruction", False))
+        invalid("callback pointer", "original_callee_operand", (site, "original_callee_operand", jump.value(0)))
+        invalid("invented callee", "callee", (site, "callee", dict(kind="direct_function", symbol=symbol)))
+        invalid("crossed callback args", "args", (indirect["args"], 0, jump.value(2)))
+        # Even coordinated substitutions in every original view must disagree with the checked MIR.
+        wrong = [jump.value(2), jump.value(2)] if saving else [jump.value(14)]
+        invalid("rebound callback args", "original_arguments", (indirect, "args", wrong),
+                (control, "args", wrong), (site, "original_arguments", wrong))
+        if not saving:
+            rethrow, = [s for s in caller["direct_call_sites"] if s["callee"] == jump.THROW]
+            recursive, = [s for s in claim["call_sites"] if s["callee"].get("symbol") == jump.THROW]
+            invalid("crossed rethrow index", "callee", (recursive["callee"], "function_index", 0))
+            invalid("rethrow on current state", "args", (rethrow["args"], 0, jump.value(0)))
+
+
+def rewind_controls(module, source, req, arch, frame, reject):
+    """Exercise the checker directly so changed MIR reaches it despite the outer pins."""
+    def check():
+        jump.fields(frame, handler_rewind=jump.handler_rewind(module, source, req, arch))
+
+    def invalid(label, why, *changes):
+        reject(label, why, *changes, probe=check)
+
+    original = source["functions"][jump.REWIND]
+    body, = [f for f in module["functions"] if f["name"] == jump.REWIND]
+    claim, = [f for f in req["functions"] if f["symbol"] == jump.REWIND]
+    blocks = body["blocks"]
+    entry, previous, loop, publish, forward = [b["instructions"] for b in blocks]
+    phi = loop[0]["operation"]
+    store = publish[0]["operation"]
+    call = forward[0]["operation"]
+    check()
+    for where, row in [("original", original["phis"][0]), ("MIR", phi)]:
+        incoming = row["incoming"]
+        try:
+            row["incoming"] = incoming[::-1]
+            check()  # List order has no meaning, the predecessor/value pairs do.
+        finally:
+            row["incoming"] = incoming
+        a, b = incoming
+        for label, bad in [("missing", [a]), ("duplicate", [b, b]),
+                           ("crossed", [dict(a, value=b["value"]), dict(b, value=a["value"])])]:
+            invalid(f"{where} {label} rewind PHI edges", "PHI edges", (row, "incoming", bad))
+    invalid("original PHI type", "result_type", (original["phis"][0], "result_type", jump.I32))
+    invalid("original state", "direct_call_sites",
+            (original["direct_call_sites"][0], "args", [jump.value(3), jump.value(1)]))
+    invalid("original status", "control_call_sites", (original["control_call_sites"][0], "args", [jump.value(0)]))
+    invalid("crossed throw requirement", "call_sites",
+            (claim["call_sites"][0]["callee"], "function_index", claim["function_index"]))
+    invalid("lost source ABI", "source_abi", (body, "source_abi", {}))
+    invalid("changed call extension", "operation", (call["signature"], "param_attributes", [[], ["signext"]]))
+    invalid("crossed rewind entry", "entry", (body, "entry", 1))
+    invalid("invented rewind constraint", "call_target_constraints", (body, "call_target_constraints", [{}]))
+    invalid("extra rewind block", "block shape", (body, "blocks", blocks + [blocks[-1]]))
+    invalid("early publication", "block shape", (blocks[1], "instructions", previous + publish))
+    invalid("different state field", "operation", (entry[0]["operation"]["offset"], "bits", "80"))
+    invalid("handler link on state", "operation", (previous[0]["operation"], "pointer", jump.value(0)))
+    invalid("wrong PHI type", "result", (loop[0]["result"], "ty", module["types"].index(jump.I32)))
+    invalid("no progress", "operation", (loop[1]["operation"], "pointer", jump.value(3)))
+    for i in range(3):
+        block = blocks[i]
+        invalid(f"rewind predicate {i}", "operation", (block["instructions"][-1]["operation"], "predicate", "ne"))
+        term = block["terminator"]
+        invalid(f"reversed guard {i}", "terminator",
+                (term, "on_true", term["on_false"]), (term, "on_false", term["on_true"]))
+    invalid("publish innermost handler", "operation", (store, "value", jump.value(3)))
+    invalid("publish null link", "operation", (store, "value", jump.value(8)))
+    invalid("overwrite previous", "operation", (store, "pointer", jump.value(7)))
+    invalid("repeat rewind", "terminator", (blocks[3]["terminator"], "target", 0))
+    invalid("throw on handler", "operation", (call, "args", [jump.value(3), jump.value(1)]))
+    invalid("replace status", "operation", (call, "args", [jump.value(0), jump.value(4)]))
+    invalid("recursive rewind", "operation", (call["callee"], "name", jump.REWIND))
+    invalid("assume throw returns", "terminator", (blocks[4], "terminator", dict(op="return", value=None)))
+    invalid("pair next restore with innermost save", "unexpected handler_rewind",
+            (frame["handler_rewind"], "restore_pairing", "innermost"))
 
 
 def main():

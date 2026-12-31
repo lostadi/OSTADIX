@@ -1,0 +1,741 @@
+{
+  "schema": "ostadix.lua-handler-rewind-checkpoint/v1",
+  "source_base": "ccad4b1c68684863ed2d05290acfa5c5dfeda1c5",
+  "tested_tree_excluding_this_record": "ad178243d4f0865e41241593590a027ff80defc7",
+  "source_tree_at_capture_start": "c3279062ece50a332caaee49cf6613bbad88c56c",
+  "scope": "The retained three-target Lua build reproduces the jump frames and passes checks on the protected call, throw and handler rewind. A throw can follow a store of the oldest handler. The live receiving frame remains unresolved. Runtime acceptance remains RED.",
+  "source_inputs": {
+    "tools/ocore-runtime/lua/jump_frames.py": {
+      "sha256": "3b94cb6ddd1337c064ca929fa78fe9dc07f8f49d13280a6aefd832f1646458ed",
+      "bytes": 49283
+    },
+    "tools/ocore-runtime/lua/test_jump_frames.py": {
+      "sha256": "94d9a93479a902c7fdb5792bc5bc0d93d1bc72450e9d9be3bd8deda7fa248add",
+      "bytes": 25533
+    },
+    "tools/ocore-runtime/lua/jump_edges.py": {
+      "sha256": "f2213ae71700b3818460494e740dcd0eeb9cff36bbcd557a76e1d52671d40df8",
+      "bytes": 23873
+    }
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "execution": "Static replay on native Linux x86-64. The retained Lua 0b29f408433e92953cc72b1d3e06c7ac8139e439 inventory covers 34 units per target. The prior hosted comparisons used native x86-64 and QEMU user mode for AArch64 and RV64GC. No new runtime execution or boot.",
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot",
+    "compiler_build": "Cargo debug, locked, offline, incremental disabled, dev debug info disabled"
+  },
+  "tools": {
+    "olangc": {
+      "sha256": "b01c2312f952367f41969dafd970571376abe5a45ab51c5b7567261cbe2ae130",
+      "bytes": 82605504
+    },
+    "ocorec": {
+      "sha256": "bd550d6ed2a7459c66c09f0c1ec2bcc79d645fb3adf75b096ae6227a2627d7f5",
+      "bytes": 41885360
+    },
+    "llvm_library": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "inventory_helper": {
+      "sha256": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+      "bytes": 159490
+    },
+    "capture_verifier": {
+      "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "bytes": 405487
+    },
+    "nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    "dis": {
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "bytes": 4875816
+    },
+    "lld": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    },
+    "qemu_aarch64": {
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "bytes": 7108312
+    },
+    "qemu_riscv64": {
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "bytes": 4669656
+    },
+    "ar": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "ranlib": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "cc": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "sysroot_manifest": {
+      "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+      "bytes": 548307
+    }
+  },
+  "steps": [
+    "jump_frames.py --require-frame-receipt --report REPORT --output FRAMES",
+    "test_jump_frames.py --frames FRAMES/frames.json",
+    "jump_providers.py --comparison HOSTED/comparison.json --output PROVIDERS",
+    "jump_host.py --inventory PROVIDERS/inventory.json --archives ARCHIVES --output HOST",
+    "jump_sources.py --inventory PROVIDERS/inventory.json --input-cache INPUTS --output CROSS",
+    "jump_edges.py --inventory PROVIDERS/inventory.json --frames FRAMES/frames.json --host HOST/host.json --cross CROSS/sources.json --objdump LLVM_OBJDUMP --output EDGES"
+  ],
+  "reports": {
+    "frames.json": {
+      "status": "FRAMES_MATCH",
+      "commands": 12,
+      "sha256": "0164d3694b50f6b17a1e67b3d094f158cf6337812b21f3628e7d2554bdfdf7d0",
+      "bytes": 63515
+    },
+    "inventory.json": {
+      "status": "HOSTED_OBSERVED",
+      "commands": 30,
+      "sha256": "5e72f17ed9f556817d4851dd2cbceca8c4487357a0b348f1530460d144c8705f",
+      "bytes": 96606
+    },
+    "host.json": {
+      "status": "HOST_SOURCE_CANDIDATES",
+      "commands": 6,
+      "sha256": "8664a7022d45b683ae3d6f111af1352cc046b78c1440845348f15049457671d4",
+      "bytes": 21899
+    },
+    "sources.json": {
+      "status": "SOURCES_MAPPED",
+      "commands": 43,
+      "sha256": "35273a8dd91fb0f8069c901820696e0e9d7f0d382642648cfa60d7b33b4045ac",
+      "bytes": 108485
+    },
+    "edges.json": {
+      "status": "STATIC_OBSERVATIONS",
+      "commands": 38,
+      "sha256": "3ad7fdc4d6714635094508451b98030cc64135afcd7090f7ee4f386d2ad52f2e",
+      "bytes": 85073
+    }
+  },
+  "targets": {
+    "aarch64-aapcs64": {
+      "isa": "aarch64",
+      "objects": {
+        "source": {
+          "sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+          "bytes": 40717
+        },
+        "original_llvm": {
+          "sha256": "2a2c859d24c92a41ab1f064701f79a4c20f4f19798f5c4f62dd273473d058fa6",
+          "bytes": 129440
+        },
+        "source_inventory": {
+          "sha256": "79b17768f3a0b1cf88b5734c1d14125e759d8e152ca7eeec2d3da75b1f54d20f",
+          "bytes": 443661
+        },
+        "module": {
+          "sha256": "934367cacbd7d00dad57a97345da7f0c36244944c9f8759e103893fcbf2e8ac2",
+          "bytes": 1135360
+        },
+        "lowering": {
+          "sha256": "565239865998484fe805048c2271ac479cbb8cb7429130412b8458fd42162109",
+          "bytes": 28224694
+        },
+        "object": {
+          "sha256": "08a2e289f92cb50eb7ab80412f734ba083d7db981375d505d509dd81ba34b7d9",
+          "bytes": 61168
+        },
+        "mapped.s": {
+          "sha256": "2845167ea0c7706b26b10f9d6dfad53bd2a6644acf6211a78424f6cb8fd9852a",
+          "bytes": 298696
+        }
+      },
+      "frame_evidence": {
+        "status": "REPRODUCED_FRAME_MATCH",
+        "schema": "ocore-native-nonlocal-frame-evidence-v1",
+        "frame_sha256": "9bf31374634f22b90e27ec52302a60163a3e3fcd3c75bcc52dab43bbf7325b78",
+        "receipt_sha256": "e7260a130f6911a26ee3d7bcf34ce1b5d1587e0c462918f387e1f3a69bc71874",
+        "verification_observations": 2,
+        "provider_qualified": false,
+        "library_exposure_admitted": false
+      },
+      "fixed_frame_bytes": 448,
+      "object_calls": {
+        "machine": 183,
+        "flags": 0,
+        "text_sha256": "3d35a7fd107b636e6c8ec9f80d76e22d33729de8f86de7671bbeb2bfef60aaf8",
+        "scope": "Unlinked .text windows. Provider binding and live continuation remain unverified.",
+        "instruction_boundaries_verified": true,
+        "provider_qualified": false,
+        "library_exposure_admitted": false,
+        "save": {
+          "caller": "luaD_rawrunprotected",
+          "function_start": 1592,
+          "function_end": 1984,
+          "symbol": "_setjmp",
+          "symbol_index": 31,
+          "relocation": "R_AARCH64_CALL26",
+          "relocation_offset": 1816,
+          "addend": 0,
+          "transport_start": 1804,
+          "call_start": 1816,
+          "call_end": 1820,
+          "transport_end": 1832,
+          "landing": "result_capture",
+          "function_instructions": 98
+        },
+        "restore": {
+          "caller": "luaD_throw",
+          "function_start": 500,
+          "function_end": 1256,
+          "symbol": "_longjmp",
+          "symbol_index": 26,
+          "relocation": "R_AARCH64_CALL26",
+          "relocation_offset": 712,
+          "addend": 0,
+          "transport_start": 684,
+          "call_start": 712,
+          "call_end": 716,
+          "transport_end": 720,
+          "landing": "trap",
+          "function_instructions": 189
+        }
+      },
+      "handler_rewind": {
+        "function": "luaD_throwbaselevel",
+        "state_handler_offset": 88,
+        "previous_offset": 0,
+        "phi": {
+          "block": 2,
+          "result_id": 7,
+          "result_type": {
+            "kind": "pointer",
+            "address_space": 0
+          },
+          "incoming": [
+            {
+              "block": 1,
+              "value": {
+                "kind": "value",
+                "id": 5
+              }
+            },
+            {
+              "block": 2,
+              "value": {
+                "kind": "value",
+                "id": 8
+              }
+            }
+          ]
+        },
+        "store": {
+          "block": 3,
+          "instruction": 0,
+          "pointer": {
+            "kind": "value",
+            "id": 2
+          },
+          "value": {
+            "kind": "value",
+            "id": 7
+          }
+        },
+        "forward": {
+          "site": {
+            "caller_function_index": 7,
+            "block": 4,
+            "instruction": 0,
+            "kind": "call"
+          },
+          "callee": "luaD_throw",
+          "callee_function_index": 3,
+          "arguments": [
+            {
+              "kind": "value",
+              "id": 0
+            },
+            {
+              "kind": "value",
+              "id": 1
+            }
+          ]
+        },
+        "restore_pairing": "unresolved"
+      },
+      "rejected_mutations": 217,
+      "hosted_provider": {
+        "libc": {
+          "sha256": "101106b8ae66601234e0b61f6ba21bcf0fed952ed8ceaa22fb2ada993c25ec3c",
+          "bytes": 1716480
+        },
+        "bodies": 12,
+        "direct_edges": 11,
+        "save_restore_pairs": 11,
+        "unresolved": [
+          {
+            "site": 502340,
+            "caller": "__libc_fatal",
+            "instruction": "bl 0x7a810",
+            "reason": "outside_source_map",
+            "debug_candidates": [
+              "__libc_message_impl"
+            ]
+          },
+          {
+            "site": 248112,
+            "caller": "__longjmp",
+            "instruction": "br x30",
+            "reason": "resume_pc"
+          },
+          {
+            "site": 539184,
+            "caller": "__pthread_cleanup_upto",
+            "instruction": "blr x2",
+            "reason": "indirect"
+          },
+          {
+            "site": 577080,
+            "caller": "__pthread_sigmask",
+            "instruction": "svc #0",
+            "reason": "system_call"
+          },
+          {
+            "site": 1019168,
+            "caller": "__stack_chk_fail",
+            "instruction": "bl 0xf7d50",
+            "reason": "outside_source_map",
+            "debug_candidates": [
+              "__GI___fortify_fail",
+              "__fortify_fail"
+            ]
+          }
+        ]
+      }
+    },
+    "riscv64-lp64d": {
+      "isa": "rv64gc",
+      "objects": {
+        "source": {
+          "sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+          "bytes": 40717
+        },
+        "original_llvm": {
+          "sha256": "ea6833a0bdedefe1b4329c554deadb84ca21f2b913ac3246d8ed2b05d0c1a189",
+          "bytes": 152377
+        },
+        "source_inventory": {
+          "sha256": "e8fc935611171d40c3e13d59bd9abe02d99f38482cc1dfcfd441d0ac113a0305",
+          "bytes": 571633
+        },
+        "module": {
+          "sha256": "7d9b202313a40efaa04026bcd2908e8c5a5b89855df95167f8f51b88086c9109",
+          "bytes": 1235901
+        },
+        "lowering": {
+          "sha256": "be5afac43ed02fa6481935f495f4ed3e08fdb69d22b2c9aa6716affc9c1e16ac",
+          "bytes": 32472091
+        },
+        "object": {
+          "sha256": "d3b10e49647682bb1849a04ba89c35666b9e5b9f22734eaadf3b6253ab3fd768",
+          "bytes": 51712
+        },
+        "mapped.s": {
+          "sha256": "06a715372e9d3a964f5ff17d4459bddbdf704b0a1e0c8c50e5c2cb947949516d",
+          "bytes": 235052
+        }
+      },
+      "frame_evidence": {
+        "status": "REPRODUCED_FRAME_MATCH",
+        "schema": "ocore-native-nonlocal-frame-evidence-v1",
+        "frame_sha256": "3d474e344d1ace75cfa2b52b2d9b05a4fff03d6f86a396fb96a7182a93474fb9",
+        "receipt_sha256": "a2118a0d04967d9ce6a27d3eb015c63087507d5089f48e1bf4e3d0f79eebebd5",
+        "verification_observations": 2,
+        "provider_qualified": false,
+        "library_exposure_admitted": false
+      },
+      "fixed_frame_bytes": 480,
+      "object_calls": {
+        "machine": 243,
+        "flags": 5,
+        "text_sha256": "4c8794f4835800259bce996a99d573e4eaef232b57ed514cd93b0b74130721fc",
+        "scope": "Unlinked .text windows. Provider binding and live continuation remain unverified.",
+        "instruction_boundaries_verified": true,
+        "provider_qualified": false,
+        "library_exposure_admitted": false,
+        "save": {
+          "caller": "luaD_rawrunprotected",
+          "function_start": 1616,
+          "function_end": 2008,
+          "symbol": "_setjmp",
+          "symbol_index": 74,
+          "relocation": "R_RISCV_CALL_PLT",
+          "relocation_offset": 1822,
+          "addend": 0,
+          "transport_start": 1812,
+          "call_start": 1822,
+          "call_end": 1830,
+          "transport_end": 1842,
+          "landing": "result_capture",
+          "function_instructions": 117
+        },
+        "restore": {
+          "caller": "luaD_throw",
+          "function_start": 480,
+          "function_end": 1222,
+          "symbol": "_longjmp",
+          "symbol_index": 69,
+          "relocation": "R_RISCV_CALL_PLT",
+          "relocation_offset": 700,
+          "addend": 0,
+          "transport_start": 674,
+          "call_start": 700,
+          "call_end": 708,
+          "transport_end": 710,
+          "landing": "trap",
+          "function_instructions": 220
+        }
+      },
+      "handler_rewind": {
+        "function": "luaD_throwbaselevel",
+        "state_handler_offset": 88,
+        "previous_offset": 0,
+        "phi": {
+          "block": 2,
+          "result_id": 7,
+          "result_type": {
+            "kind": "pointer",
+            "address_space": 0
+          },
+          "incoming": [
+            {
+              "block": 1,
+              "value": {
+                "kind": "value",
+                "id": 5
+              }
+            },
+            {
+              "block": 2,
+              "value": {
+                "kind": "value",
+                "id": 8
+              }
+            }
+          ]
+        },
+        "store": {
+          "block": 3,
+          "instruction": 0,
+          "pointer": {
+            "kind": "value",
+            "id": 2
+          },
+          "value": {
+            "kind": "value",
+            "id": 7
+          }
+        },
+        "forward": {
+          "site": {
+            "caller_function_index": 7,
+            "block": 4,
+            "instruction": 0,
+            "kind": "call"
+          },
+          "callee": "luaD_throw",
+          "callee_function_index": 3,
+          "arguments": [
+            {
+              "kind": "value",
+              "id": 0
+            },
+            {
+              "kind": "value",
+              "id": 1
+            }
+          ]
+        },
+        "restore_pairing": "unresolved"
+      },
+      "rejected_mutations": 217,
+      "hosted_provider": {
+        "libc": {
+          "sha256": "73f29732eec28317dbae63349c0a52f183fd8c1a5ff863cb8a947f6bebe8a88f",
+          "bytes": 1523848
+        },
+        "bodies": 11,
+        "direct_edges": 9,
+        "save_restore_pairs": 26,
+        "unresolved": [
+          {
+            "site": 430260,
+            "caller": "__libc_fatal",
+            "instruction": "jal 0x68f18",
+            "reason": "outside_source_map",
+            "debug_candidates": [
+              "__libc_message_impl"
+            ]
+          },
+          {
+            "site": 230622,
+            "caller": "__longjmp",
+            "instruction": "ret",
+            "reason": "resume_pc"
+          },
+          {
+            "site": 457260,
+            "caller": "__pthread_cleanup_upto",
+            "instruction": "jalr a5",
+            "reason": "indirect"
+          },
+          {
+            "site": 488294,
+            "caller": "__pthread_sigmask",
+            "instruction": "ecall",
+            "reason": "system_call"
+          },
+          {
+            "site": 840990,
+            "caller": "__stack_chk_fail",
+            "instruction": "jal 0xccaf4",
+            "reason": "outside_source_map",
+            "debug_candidates": [
+              "__GI___fortify_fail",
+              "__fortify_fail"
+            ]
+          }
+        ]
+      }
+    },
+    "x86_64-sysv": {
+      "isa": "x86_64",
+      "objects": {
+        "source": {
+          "sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+          "bytes": 40717
+        },
+        "original_llvm": {
+          "sha256": "c70591b44f968b755c50616ca45f63e027aa2f493f1112b9c6b5afc169cd24aa",
+          "bytes": 136356
+        },
+        "source_inventory": {
+          "sha256": "e36e3f60239c6e19fb883e0b1c9a2b0ca171b9ff691ff6a64a573ac5b14fcb18",
+          "bytes": 450514
+        },
+        "module": {
+          "sha256": "d13315f51a9c373a81ba91bb61282a2c093e7b02ac040a3e124eb24642af7f43",
+          "bytes": 1220888
+        },
+        "lowering": {
+          "sha256": "2cf9d05643cf62aa7c09e35a50294b6b67fb3e2effcecc5fe8f2c30d5d0c5f79",
+          "bytes": 27889917
+        },
+        "object": {
+          "sha256": "c4d7de4143dabcc6830ef83da21c4832b4ed0dcb7794b28b3a08604e2f536eae",
+          "bytes": 63480
+        },
+        "mapped.s": {
+          "sha256": "8ccda34a73ddebc54886846dfda846268fde16744a336d1850764e957404306e",
+          "bytes": 316777
+        }
+      },
+      "frame_evidence": {
+        "status": "REPRODUCED_FRAME_MATCH",
+        "schema": "ocore-native-nonlocal-frame-evidence-v1",
+        "frame_sha256": "e31e40ab1c2fc0e97e897f1c745d88efaaff3818832bd810eafd7d0cef261b45",
+        "receipt_sha256": "f677995703c59c8e812a7834c50548d8c06a01703480ba8856aade98fcde39b7",
+        "verification_observations": 2,
+        "provider_qualified": false,
+        "library_exposure_admitted": false
+      },
+      "fixed_frame_bytes": 336,
+      "object_calls": {
+        "machine": 62,
+        "flags": 0,
+        "text_sha256": "86057c5fa6202c80aff949c9061867f535f49cc1cda38bf2631015903bf88772",
+        "scope": "Unlinked .text windows. Provider binding and live continuation remain unverified.",
+        "instruction_boundaries_verified": true,
+        "provider_qualified": false,
+        "library_exposure_admitted": false,
+        "save": {
+          "caller": "luaD_rawrunprotected",
+          "function_start": 1680,
+          "function_end": 2056,
+          "symbol": "_setjmp",
+          "symbol_index": 28,
+          "relocation": "R_X86_64_PLT32",
+          "relocation_offset": 1907,
+          "addend": -4,
+          "transport_start": 1895,
+          "call_start": 1906,
+          "call_end": 1911,
+          "transport_end": 1920,
+          "landing": "result_capture",
+          "function_instructions": 100
+        },
+        "restore": {
+          "caller": "luaD_throw",
+          "function_start": 536,
+          "function_end": 1349,
+          "symbol": "_longjmp",
+          "symbol_index": 23,
+          "relocation": "R_X86_64_PLT32",
+          "relocation_offset": 748,
+          "addend": -4,
+          "transport_start": 722,
+          "call_start": 747,
+          "call_end": 752,
+          "transport_end": 754,
+          "landing": "trap",
+          "function_instructions": 187
+        }
+      },
+      "handler_rewind": {
+        "function": "luaD_throwbaselevel",
+        "state_handler_offset": 88,
+        "previous_offset": 0,
+        "phi": {
+          "block": 2,
+          "result_id": 7,
+          "result_type": {
+            "kind": "pointer",
+            "address_space": 0
+          },
+          "incoming": [
+            {
+              "block": 1,
+              "value": {
+                "kind": "value",
+                "id": 5
+              }
+            },
+            {
+              "block": 2,
+              "value": {
+                "kind": "value",
+                "id": 8
+              }
+            }
+          ]
+        },
+        "store": {
+          "block": 3,
+          "instruction": 0,
+          "pointer": {
+            "kind": "value",
+            "id": 2
+          },
+          "value": {
+            "kind": "value",
+            "id": 7
+          }
+        },
+        "forward": {
+          "site": {
+            "caller_function_index": 7,
+            "block": 4,
+            "instruction": 0,
+            "kind": "call"
+          },
+          "callee": "luaD_throw",
+          "callee_function_index": 3,
+          "arguments": [
+            {
+              "kind": "value",
+              "id": 0
+            },
+            {
+              "kind": "value",
+              "id": 1
+            }
+          ]
+        },
+        "restore_pairing": "unresolved"
+      },
+      "rejected_mutations": 217,
+      "hosted_provider": {
+        "libc": {
+          "sha256": "74e5624e4c170ab0583b76f7dd2ccbb84a97abdfbb3aeccd8b20780d2fcbfbfa",
+          "bytes": 2190608
+        },
+        "bodies": 9,
+        "direct_edges": 8,
+        "save_restore_pairs": 9,
+        "unresolved": [
+          {
+            "site": 665449,
+            "caller": "__pthread_cleanup_upto",
+            "instruction": "callq *(%rbx)",
+            "reason": "indirect"
+          },
+          {
+            "site": 702358,
+            "caller": "__pthread_sigmask",
+            "instruction": "syscall",
+            "reason": "system_call"
+          },
+          {
+            "site": 702506,
+            "caller": "__pthread_sigmask",
+            "instruction": "callq 0x1453e0",
+            "reason": "outside_source_map",
+            "debug_candidates": [
+              "__stack_chk_fail_local",
+              "__stack_chk_fail"
+            ]
+          },
+          {
+            "site": 285312,
+            "caller": "__longjmp",
+            "instruction": "jmpq *%rdx",
+            "reason": "resume_pc"
+          }
+        ]
+      }
+    }
+  },
+  "review": "Independent review confirmed the rewind against the original ldo.c and found that isolated checks accepted a changed original caller or jump declaration and an invented call target constraint. The revised guards reject incorrect source and MIR metadata, including a constraint with an empty target set. Full report replay and isolated negative tests are separate checks.",
+  "limits": [
+    "This replay checks the three pinned Lua caller bodies. Instruction boundary checks apply to the two jump sites in the unlinked object.",
+    "Matching state pointers do not establish dynamic handler identity, frame lifetime, provider closure, unwind behavior, exposure to OValue or runtime execution.",
+    "The original ldo.c nonlocal gate remains open for all three targets. i686 and ARMv7 remain unqualified."
+  ],
+  "provider_closure_complete": false,
+  "library_exposure_admitted": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

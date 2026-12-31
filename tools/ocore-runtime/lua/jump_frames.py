@@ -38,7 +38,7 @@ LAYOUT = {
     "aarch64": (328, "x29", "x30", "x0", "x0"),
     "riscv64": (360, "s0", "ra", "a0", "a0"),
 }
-SAVE, THROW = "luaD_rawrunprotected", "luaD_throw"
+SAVE, THROW, REWIND = "luaD_rawrunprotected", "luaD_throw", "luaD_throwbaselevel"
 PTR, I32 = dict(kind="pointer", address_space=0), dict(kind="int", bits=32)
 
 
@@ -59,33 +59,207 @@ def value(index):
     return dict(kind="value", id=index)
 
 
-def handler(body, ptr, saving):
-    """Check the pinned Lua state's handler chain on both branches."""
-    entry = body["blocks"][0]
-    ins = entry["instructions"]
-    field, start = (7, 6) if saving else (2, 0)
-    fields(ins[start], result=dict(id=field, ty=ptr))
-    address = ins[start]["operation"]
-    fields(address, op="gep", base=value(0), inbounds=True)
-    fields(address["offset"], kind="int", bits="88")
-    fields(ins[start + 1], result=dict(id=field + 1, ty=ptr))
-    fields(ins[start + 1]["operation"], op="load", pointer=value(field), alignment=8)
+def unconstrained(body):
+    # An empty list of target constraints is omitted by the MIR serializer.
+    # A constraint with an empty set of callees is a different claim.
+    fields(body, alignment=0)
+    require(body.get("call_target_constraints", []) == [], "unexpected call_target_constraints")
+
+
+def handler(body, types, arch, saving):
+    """Match the pinned caller's complete typed CFG, including the null fallback.
+
+    Equality of static address expressions does not identify the live handler
+    at run time. In particular the callback can change the handler chain.
+    """
+    # Resolve local type IDs without accepting False as address space zero.
+    encoded = [check.exact_json(t) for t in types]
+    ptr, void, bit, byte, word, wide = [
+        encoded.index(check.exact_json(t)) for t in
+        (PTR, dict(kind="void"), dict(kind="int", bits=1), dict(kind="int", bits=8), I32,
+         dict(kind="int", bits=64))]
+
+    def extension(ty):
+        if ty == byte and arch in ("riscv64", "x86_64"):
+            return ["zeroext"]
+        if ty == word and arch == "riscv64":
+            return ["signext"]
+        return []
+
+    def signature(result, *params):
+        return dict(params=list(params), result=result, abi="c", variadic=False, return_storage=None,
+                    param_attributes=[extension(t) for t in params], result_attributes=extension(result))
+
+    def ins(index, ty, op, **arguments):
+        result = None if ty == void else dict(id=index, ty=ty)
+        return dict(result=result, operation=dict(op=op, **arguments))
+
+    def gep(index, base, offset):
+        # Negative offsets in the downward stack reads are unsigned i64 bits.
+        return ins(index, ptr, "gep", base=value(base), inbounds=True,
+                   offset=dict(kind="int", ty=wide, bits=str(offset % (1 << 64))))
+
+    def load(index, address, ty=ptr, volatile=False):
+        return ins(index, ty, "load", pointer=value(address), alignment=8, volatile=volatile)
+
+    def store(address, operand, alignment=8, volatile=False):
+        return ins(None, void, "store", pointer=value(address), value=operand,
+                   alignment=alignment, volatile=volatile)
+
+    def call_ins(index, callee, sig, *args, **effects):
+        target = dict(kind="symbol", name=callee, ty=ptr) if isinstance(callee, str) else value(callee)
+        return ins(index, sig["result"], "call", callee=target, signature=sig, args=list(args), **effects)
+
+    def equal(index, lhs, rhs):
+        return ins(index, bit, "i_cmp", predicate="eq", lhs=value(lhs), rhs=rhs)
+
+    def branch(condition, yes, no):
+        return dict(op="branch", condition=value(condition), on_true=yes, on_false=no)
+
+    def block(index, instructions, terminator):
+        return dict(id=index, instructions=instructions, terminator=terminator)
+
+    size = LAYOUT[arch][0]
+    status = size - 8
+    handler_field = 88
     if saving:
-        # The previous handler goes in the first word of the new stack
-        # record. Either return path must restore it before lifetime.end.
-        fields(ins[3]["operation"], op="lifetime", pointer=value(3), end=False)
-        fields(ins[8]["operation"], op="store", pointer=value(3), value=value(8))
-        fields(ins[9]["operation"], op="store", pointer=value(field), value=value(3))
-        join = body["blocks"][2]["instructions"]
-        fields(join[0], result=dict(id=12, ty=ptr))
-        fields(join[0]["operation"], op="load", pointer=value(3))
-        fields(join[1]["operation"], op="store", pointer=value(field), value=value(12))
-        fields(join[4]["operation"], op="lifetime", pointer=value(3), end=True)
+        # Save nCcalls and the previous handler, publish the record, then
+        # on either return path restore both before reading the status.
+        sig = signature(byte, ptr, ptr, ptr)
+        blocks = [
+            block(0, [
+                ins(3, ptr, "alloca", size=size, alignment=8),
+                gep(4, 0, 176), load(5, 4, word),
+                ins(None, void, "lifetime", pointer=value(3), end=False),
+                gep(6, 3, status), store(6, dict(kind="int", ty=byte, bits="0"), volatile=True),
+                gep(7, 0, handler_field), load(8, 7), store(3, value(8)), store(7, value(3)),
+                gep(9, 3, 8),
+                call_ins(10, "_setjmp", signature(word, ptr), value(9), control_effects=dict(returns_twice=True)),
+                equal(11, 10, dict(kind="int", ty=word, bits="0")),
+            ], branch(11, 1, 2)),
+            block(1, [call_ins(None, 1, signature(void, ptr, ptr), value(0), value(2))], dict(op="jump", target=2)),
+            block(2, [
+                load(12, 3), store(7, value(12)), store(4, value(5)), load(13, 6, byte, volatile=True),
+                ins(None, void, "lifetime", pointer=value(3), end=True),
+            ], dict(op="return", value=value(13))),
+        ]
     else:
-        fields(ins[2]["result"], id=4)
-        fields(ins[2]["operation"], op="i_cmp", predicate="eq", lhs=value(3),
-               rhs=dict(kind="null", ty=ptr))
-        fields(entry["terminator"], op="branch", condition=value(4), on_true=2, on_false=1)
+        sig = signature(void, ptr, byte)
+        null = dict(kind="null", ty=ptr)
+        stop = dict(op="unreachable")
+        main = 1416  # main thread inside the pinned global_State layout
+        blocks = [
+            block(0, [gep(2, 0, handler_field), load(3, 2), equal(4, 3, null)], branch(4, 2, 1)),
+            block(1, [
+                gep(5, 3, status), store(5, value(1), volatile=True), gep(6, 3, 8),
+                call_ins(None, "_longjmp", signature(void, ptr, word), value(6), dict(kind="int", ty=word, bits="1")),
+            ], stop),
+            # Null handler: reset this thread. If the main thread has a
+            # handler, copy the error object to its stack and rethrow there.
+            block(2, [
+                gep(7, 0, 24), load(8, 7),
+                call_ins(9, "luaE_resetthread", signature(byte, ptr, byte), value(0), value(1)),
+                gep(10, 0, 11), store(10, value(9), alignment=1),
+                gep(11, 8, main + handler_field), load(12, 11), equal(13, 12, null),
+            ], branch(13, 4, 3)),
+            block(3, [
+                gep(14, 8, main), gep(15, 8, main + 16), load(16, 15), gep(17, 16, 16), store(15, value(17)),
+                gep(18, 0, 16), load(19, 18), gep(20, 19, -16), load(21, 20, wide), store(16, value(21)),
+                gep(22, 19, -8), load(23, 22, byte), gep(24, 16, 8), store(24, value(23)),
+                call_ins(None, THROW, sig, value(14), value(9)),
+            ], stop),
+            block(4, [gep(25, 8, 256), load(26, 25), equal(27, 26, null)], branch(27, 6, 5)),
+            block(5, [call_ins(28, 26, signature(word, ptr), value(0))], dict(op="jump", target=6)),
+            block(6, [call_ins(None, "abort", signature(void))], stop),
+        ]
+
+    unconstrained(body)
+    fields(body, name=SAVE if saving else THROW, entry=0, linkage="external", visibility="hidden",
+           comdat=None, managed_method=None, exception_handling=None, intrinsic=None, signature=sig,
+           params=[dict(id=i, ty=ty) for i, ty in enumerate(sig["params"])])
+    require(isinstance(body["blocks"], list) and len(body["blocks"]) == len(blocks),
+            f"unexpected {body['name']} block count")
+    for actual, expected in zip(body["blocks"], blocks):
+        require(check.exact_json(actual) == check.exact_json(expected),
+                f"unexpected {body['name']} block {expected['id']}")
+    fields(body.get("control_effects", {"returns_twice": False}), returns_twice=False)
+
+
+def original_caller(source, module, caller, ci):
+    """Project the checked handler's ordinary calls into the original LLVM inventories.
+
+    In these two bodies the instruction ordinals agree, including the lifetime
+    intrinsics. An indirect SSA operand identifies no particular live callee.
+    """
+    body, types = module["functions"][ci], module["types"]
+
+    def signature(sig):
+        kind = dict(kind="function", params=[types[t] for t in sig["params"]],
+                    result=types[sig["result"]], variadic=False)
+        attrs = dict(params=sig["param_attributes"], result=sig["result_attributes"])
+        return kind, attrs, dict(kind, abi="c", param_attributes=attrs["params"],
+                                 result_attributes=attrs["result"], return_storage=None)
+
+    def operand(arg):
+        raw = dict(arg)
+        if "ty" in raw:
+            raw["type"] = types[raw.pop("ty")]
+        return raw
+
+    ordinary = dict(returns_twice=False)
+    abi = body.get("source_abi")
+    require(isinstance(abi, dict) and all(isinstance(abi.get(k), str) and abi[k]
+                                         for k in ("target_cpu", "target_features")), "missing source_abi")
+    kind, attrs, canonical = signature(body["signature"])
+    fields(source, defined=True, linkage="external", visibility="hidden", alignment=0, intrinsic_id=0,
+           calling_convention=0, type=kind, extension_attributes=attrs, control_effects=ordinary,
+           source_abi=body["source_abi"], block_ids=[b["id"] for b in body["blocks"]],
+           indirect_branches=[], phis=[])
+    fields(caller, canonical_signature=canonical, linkage="external", raw_declaration_effects=ordinary)
+    direct, indirect, controls = [], [], []
+    sites = caller["call_sites"]
+    for block in body["blocks"]:
+        for ordinal, ins in enumerate(block["instructions"]):
+            op = ins["operation"]
+            if op["op"] != "call":
+                continue
+            kind, attrs, canonical = signature(op["signature"])
+            callee = operand(op["callee"])
+            args = [operand(a) for a in op["args"]]
+            result = ins["result"]["id"] if ins["result"] else None
+            effect = op.get("control_effects", ordinary)
+            require(len(controls) < len(sites), "missing call_sites")
+            claim = sites[len(controls)]
+            fields(claim, site=dict(caller_function_index=ci, block=block["id"], instruction=ordinal, kind="call"),
+                   original_callee_operand=op["callee"], original_arguments=op["args"],
+                   canonical_signature=canonical, raw_site_effects=effect)
+            controls.append(dict(op="call", block=block["id"], callee=callee, args=args,
+                                 result_id=result, result_type=kind["result"], control_effects=effect))
+            row = dict(block=block["id"], source_instruction=ordinal, result_id=result, type=kind,
+                       calling_convention=0, args=args, callees=None)
+            if callee["kind"] == "value":
+                indirect.append(dict(row, op="call", callee=callee))
+                fields(claim, callee=dict(kind="non_direct_unresolved"), raw_direct_declaration_effects=None,
+                       same_module_effective_returns_twice=False, nonlocal_call_abi_plan=None)
+            else:
+                direct.append(dict(row, kind="call", callee=callee["name"], arg_types=kind["params"],
+                                   extension_attributes=attrs, z_ext_producers={}))
+                matches = [(i, f) for i, f in enumerate(module["functions"]) if f["name"] == callee["name"]]
+                require(len(matches) == 1, "missing or duplicate direct callee")
+                index, target = matches[0]
+                fields(claim, callee=dict(kind="direct_function", symbol=callee["name"], function_index=index,
+                                          definition_present=target["entry"] is not None),
+                       raw_direct_declaration_effects=effect, same_module_effective_returns_twice=effect["returns_twice"])
+                if not effect["returns_twice"]:
+                    fields(claim, nonlocal_call_abi_plan=None)
+    require(len(controls) == len(sites), "extra call_sites")
+    for key, expected in (("direct_call_sites", direct), ("ssa_indirect_calls", indirect),
+                          ("control_call_sites", controls)):
+        rows = source[key]
+        require(isinstance(rows, list) and len(rows) == len(expected), f"unexpected {key}")
+        for row, wanted in zip(rows, expected):
+            fields(row, **wanted)
+            require(row.keys() == wanted.keys(), f"unexpected {key} fields")
 
 
 def call(module, original, requirements, arch, saving):
@@ -101,17 +275,10 @@ def call(module, original, requirements, arch, saving):
                 result=I32 if saving else dict(kind="void"))
     canonical = dict(kind, abi="c", param_attributes=attributes["params"],
                      result_attributes=attributes["result"], return_storage=None)
-    args = [value(9)] if saving else [value(6), dict(kind="int", type=I32, bits="1")]
-    result_id = 10 if saving else None
-    source = original["functions"][caller]
-    direct, = [c for c in source["direct_call_sites"] if c["callee"] == symbol]
-    control, = [c for c in source["control_call_sites"] if c["callee"].get("name") == symbol]
-    fields(original["functions"][symbol], defined=False, linkage="external", type=kind,
-           calling_convention=0, control_effects=effect, extension_attributes=attributes)
-    fields(direct, block=block, source_instruction=ordinal, kind="call", type=kind, arg_types=kind["params"],
-           args=args, result_id=result_id, calling_convention=0, extension_attributes=attributes)
-    fields(control, op="call", block=block, args=args, result_id=result_id, result_type=kind["result"],
-           control_effects=effect, callee=dict(kind="symbol", name=symbol, type=PTR))
+    fields(original["functions"][symbol], defined=False, linkage="external", visibility="default",
+           alignment=0, intrinsic_id=0, type=kind, calling_convention=0, control_effects=effect,
+           extension_attributes=attributes, source_abi=decl["source_abi"], block_ids=[],
+           direct_call_sites=[], control_call_sites=[], ssa_indirect_calls=[])
 
     types = module["types"]
     ptr, integer = types.index(PTR), types.index(I32)
@@ -121,8 +288,9 @@ def call(module, original, requirements, arch, saving):
     operand = dict(kind="symbol", name=symbol, ty=ptr)
     operands = [value(9)] if saving else [value(6), dict(kind="int", ty=integer, bits="1")]
     result = dict(id=10, ty=integer) if saving else None
-    handler(body, ptr, saving)
-    fields(decl, linkage="external", signature=signature, entry=None, blocks=[])
+    handler(body, types, arch, saving)
+    fields(decl, linkage="external", visibility="default", alignment=0, signature=signature,
+           entry=None, blocks=[], source_abi=body["source_abi"])
     fields(body["blocks"][block], id=block)
     instructions = body["blocks"][block]["instructions"]
     ins = instructions[ordinal]
@@ -130,36 +298,13 @@ def call(module, original, requirements, arch, saving):
     fields(ins["operation"], op="call", signature=signature, callee=operand, args=operands)
     for raw in (decl, ins["operation"]):
         fields(raw.get("control_effects", {"returns_twice": False}), **effect)
-    fields(instructions[ordinal - 1], result=dict(id=operands[0]["id"], ty=ptr))
-    buffer = instructions[ordinal - 1]["operation"]
-    fields(buffer, op="gep", base=value(3), inbounds=True)
-    fields(buffer["offset"], kind="int", bits="8")
-    # Lua writes a byte in the enclosing structure before the transfer. The
-    # branch on the resumed result must join the same volatile status load.
-    status, offset = (6, 4) if saving else (5, 0)
-    fields(instructions[offset], result=dict(id=status, ty=ptr))
-    address = instructions[offset]["operation"]
-    fields(address, op="gep", base=value(3), inbounds=True)
-    fields(address["offset"], kind="int", bits=str(LAYOUT[arch][0] - 8))
-    initial = dict(kind="int", ty=types.index(dict(kind="int", bits=8)), bits="0")
-    fields(instructions[offset + 1]["operation"], op="store", volatile=True,
-           pointer=value(status), value=initial if saving else value(1))
-    if saving:
-        fields(instructions[ordinal + 1]["operation"], op="i_cmp", predicate="eq", lhs=value(10),
-               rhs=dict(kind="int", ty=integer, bits="0"))
-        fields(body["blocks"][0]["terminator"], op="branch", condition=value(11), on_true=1, on_false=2)
-        fields(body["blocks"][1]["terminator"], op="jump", target=2)
-        read = body["blocks"][2]["instructions"][3]
-        fields(read["operation"], op="load", volatile=True, pointer=value(status))
-        fields(body["blocks"][2]["terminator"], op="return", value=value(read["result"]["id"]))
-    else:
-        fields(body["blocks"][block]["terminator"], op="unreachable")
-
     functions = requirements["functions"]
     fields(functions[di], function_index=di, symbol=symbol, definition_present=False,
            raw_declaration_effects=effect, canonical_signature=canonical, source_abi=decl["source_abi"])
-    fields(functions[ci], function_index=ci, symbol=caller, definition_present=True)
-    claim, = [c for c in functions[ci]["call_sites"] if c["callee"].get("symbol") == symbol]
+    fields(functions[ci], function_index=ci, symbol=caller, definition_present=True, source_abi=body["source_abi"],
+           source_call_target_constraints=[])
+    original_caller(original["functions"][caller], module, functions[ci], ci)
+    claim = functions[ci]["call_sites"][0]
     fields(claim, site=dict(site, kind="call"), original_arguments=operands, original_callee_operand=operand,
            callee=dict(kind="direct_function", symbol=symbol, function_index=di, definition_present=False),
            canonical_signature=canonical, raw_direct_declaration_effects=effect, raw_site_effects=effect,
@@ -277,6 +422,102 @@ def decoder_argv(arch, lane, library):
             "--decode-trusted", arch, library["path"], library["sha256"], obj["path"], obj["sha256"]]
 
 
+def handler_rewind(module, original, requirements, arch):
+    """Check the pinned ldo.c rewind in the inventory, verified MIR and call requirements."""
+    fields(original, target_triple=module["target"]["triple"], data_layout=module["target"]["data_layout"])
+    source = original["functions"][REWIND]
+    byte, void = dict(kind="int", bits=8), dict(kind="void")
+    encoded = [check.exact_json(t) for t in module["types"]]
+    ptr, status, flag, offset, result = [
+        encoded.index(check.exact_json(t)) for t in
+        (PTR, byte, dict(kind="int", bits=1), dict(kind="int", bits=64), void)]
+    attrs = dict(params=[[], [] if arch == "aarch64" else ["zeroext"]], result=[])
+    kind = dict(kind="function", params=[PTR, byte], result=void, variadic=False)
+    canonical = dict(kind, abi="c", param_attributes=attrs["params"], result_attributes=[], return_storage=None)
+    signature = dict(params=[ptr, status], result=result, variadic=False, abi="c",
+                     param_attributes=attrs["params"], result_attributes=[], return_storage=None)
+    effect = dict(returns_twice=False)
+    args = [value(0), value(1)]
+    operand = dict(kind="symbol", name=THROW, ty=ptr)
+
+    def definition(name):
+        matches = [(i, f) for i, f in enumerate(module["functions"]) if f["name"] == name]
+        require(len(matches) == 1, f"missing or duplicate {name}")
+        index, body = matches[0]
+        unconstrained(body)
+        fields(original["functions"][name], defined=True, linkage="external", visibility="hidden",
+               type=kind, calling_convention=0, extension_attributes=attrs, control_effects=effect,
+               source_abi=source["source_abi"])
+        fields(body, entry=0, linkage="external", visibility="hidden", comdat=None, intrinsic=None,
+               managed_method=None, exception_handling=None, signature=signature, source_abi=source["source_abi"],
+               params=[dict(id=0, ty=ptr), dict(id=1, ty=status)])
+        fields(body.get("control_effects", effect), **effect)
+        fields(requirements["functions"][index], function_index=index, symbol=name, definition_present=True,
+               linkage="external", raw_declaration_effects=effect, canonical_signature=canonical,
+               source_abi=source["source_abi"], nonlocal_entry_abi_plan=None)
+        return index, body
+
+    ci, body = definition(REWIND)
+    di, _ = definition(THROW)
+    site = dict(caller_function_index=ci, block=4, instruction=0, kind="call")
+    fields(source, block_ids=list(range(5)), primitive_graph_counts=dict(gep=1, i_cmp=3),
+           symbol_references=[THROW], ssa_indirect_calls=[], indirect_branches=[], intrinsic_sites=[],
+           direct_call_sites=[dict(callee=THROW, kind="call", block=4, source_instruction=0, result_id=None,
+                                   type=kind, calling_convention=0, extension_attributes=attrs,
+                                   arg_types=kind["params"], args=args, z_ext_producers={}, callees=None)],
+           control_call_sites=[dict(op="call", block=4, callee=dict(kind="symbol", name=THROW, type=PTR),
+                                    result_id=None, result_type=void, args=args, control_effects=effect)])
+    direct = dict(kind="direct_function", symbol=THROW, function_index=di, definition_present=True)
+    fields(requirements["functions"][ci], referenced_symbols=[THROW], direct_call_dependencies=[THROW],
+           source_call_target_constraints=[], block_address_dependencies=[],
+           call_sites=[dict(site=site, original_arguments=args, original_callee_operand=operand, callee=direct,
+                            canonical_signature=canonical, raw_site_effects=effect,
+                            raw_direct_declaration_effects=effect,
+                            same_module_effective_returns_twice=False, nonlocal_call_abi_plan=None)])
+
+    # Match the PHI by predecessor, preserving multiplicity. A missing backedge,
+    # a duplicate or crossed incoming values must fail regardless of list order.
+    incoming = [dict(block=1, value=value(5)), dict(block=2, value=value(8))]
+
+    def edges(row):
+        actual = row.get("incoming")
+        require(any(check.exact_json(actual) == check.exact_json(order) for order in (incoming, incoming[::-1])),
+                "wrong rewind PHI edges")
+        return actual
+
+    require(len(source["phis"]) == 1, "wrong rewind PHI inventory")
+    fields(source["phis"][0], block=2, result_id=7, result_type=PTR)
+    edges(source["phis"][0])
+    blocks = body["blocks"]
+    require([len(b["instructions"]) for b in blocks] == [3, 2, 3, 1, 1], "wrong rewind block shape")
+    for index, block in enumerate(blocks):
+        fields(block, id=index)
+
+    def ins(block, index, result, op, **operands):
+        fields(blocks[block]["instructions"][index], result=result, operation=dict(op=op, **operands))
+
+    ins(0, 0, dict(id=2, ty=ptr), "gep", base=value(0), inbounds=True,
+        offset=dict(kind="int", ty=offset, bits="88"))
+    phi = blocks[2]["instructions"][0]["operation"]
+    ins(2, 0, dict(id=7, ty=ptr), "phi", incoming=edges(phi))
+    # L->errorJmp and its first previous link may be null. Either bypasses
+    # the store. Only the loop's terminal *current* handler gets published.
+    for block, index, pointer, loaded, yes, no in [(0, 1, 2, 3, 4, 1), (1, 0, 3, 5, 4, 2), (2, 1, 7, 8, 3, 2)]:
+        ins(block, index, dict(id=loaded, ty=ptr), "load", pointer=value(pointer), alignment=8, volatile=False)
+        ins(block, index + 1, dict(id=loaded + 1, ty=flag), "i_cmp", predicate="eq",
+            lhs=value(loaded), rhs=dict(kind="null", ty=ptr))
+        fields(blocks[block], terminator=dict(op="branch", condition=value(loaded + 1), on_true=yes, on_false=no))
+    ins(3, 0, None, "store", pointer=value(2), value=value(7), alignment=8, volatile=False)
+    fields(blocks[3], terminator=dict(op="jump", target=4))
+    ins(4, 0, None, "call", callee=operand, signature=signature, args=args)
+    fields(blocks[4], terminator=dict(op="unreachable"))
+    return dict(function=REWIND, state_handler_offset=88, previous_offset=0,
+                phi=dict(block=2, result_id=7, result_type=PTR, incoming=incoming),
+                store=dict(block=3, instruction=0, pointer=value(2), value=value(7)),
+                forward=dict(site=site, callee=THROW, callee_function_index=di, arguments=args),
+                restore_pairing="unresolved")
+
+
 def validate(target, lane, requirements, original, witness, assembly, obj, *, library):
     arch = linux.ROUTES[target["id"]][1]
     raw = data(lane["claimed_module"])
@@ -328,7 +569,7 @@ def validate(target, lane, requirements, original, witness, assembly, obj, *, li
     fields(receipt, arch=arch, library_sha256=library["sha256"], object_sha256=digest(obj))
     relocations.boundaries(arch, calls, receipt["instructions"])
     return dict(save=dict(save, **expected), restore=dict(throw, **restore), fixed_frame_bytes=fixed,
-                object_calls=calls,
+                object_calls=calls, handler_rewind=handler_rewind(module, original, requirements, arch),
                 continuation_sp_from_fp=-fixed, resume_label=site["resume_label"], abi_plan=site["abi_plan"],
                 required_context=provider["required_context"], unmet=UNMET, **GATES)
 

@@ -244,6 +244,22 @@ chain through `lua_State.errorJmp`. The checks use the specific source,
 frontend and ABI profiles above. They do not prove that a later jump always
 targets a live frame.
 
+For this pinned build the checker compares the typed blocks in
+`luaD_rawrunprotected` and `luaD_throw`. It follows publication of the
+handler before `_setjmp`, the callback and both paths to the restore.
+It also checks what happens without a local handler, including the main
+thread, panic callback and abort paths.
+
+Inspect `frame.handler_rewind` for a reason the receiving handler remains
+unresolved. In `luaD_throwbaselevel`, a thread with nested handlers walks
+the previous links and publishes the oldest handler before calling
+`luaD_throw`. The check matches each loop input to its predecessor, the
+store back to the state and the arguments to the throw. A matching state
+pointer alone cannot tell which protected call will resume. These
+[observations](../validation/handler-rewind-20261231.json) cover the
+retained LLVM inventory and verified MIR. The object check below covers
+the jump sites.
+
 The trusted frame check also uses the declared LLVM shared library in
 a separate process. It requires disassembler support for the configured
 target. It locates each caller in the original relocatable object, checks
