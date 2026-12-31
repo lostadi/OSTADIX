@@ -195,7 +195,9 @@ Ordinary array indexing checks bounds before access and before evaluating an ass
 | How do I boot the development system? | [Boot guide](boot/README.md) · [Qualified package profile](docs/OKERNEL_PACKAGE_BOOT.md) · [Hosted World reference](docs/HOSTED_WORLD_REFERENCE_PROFILE.md) |
 | How do I verify a claim? | [Test guide](docs/REFERENCE.md#running-the-tests) · [Historical audit](docs/REFERENCE.md#validation-at-the-historical-audited-master) · [Whitepaper](Ostadix-lang_Technical_Whitepaper.pdf) and [source](docs/Ostadix-lang_Technical_Whitepaper.tex) |
 
-Use `o capabilities` and `o guide` to discover commands. Check the relevant runtime and its evidence before relying on it. Running an installed engine, compiling selected components and compiling the entire original runtime are separate milestones. Full equivalence across processor architectures remains open.
+Use `o capabilities` and `o guide` to discover commands. To inspect [original runtime and compiler profiles](tools/ocore-runtime/acceptance/README.md), run `o runtime-check --list-profiles`. If you have a saved run, `o runtime-report RUN --next` groups open checks and suggests what to inspect. Both commands accept `--json` through the CLI and MCP.
+
+Running an installed engine, compiling selected components and compiling the entire original runtime are separate milestones. Full equivalence across processor architectures remains open.
 
 The canonical repository is [lostadi/OSTADIX](https://github.com/lostadi/OSTADIX). The separate [lostadi/ostadix-BM](https://github.com/lostadi/ostadix-BM) development line requires repository access. Identify an artifact by repository and exact commit.
 

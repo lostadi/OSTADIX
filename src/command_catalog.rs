@@ -69,8 +69,8 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
-    script!("runtime-check", "compiler", "Check original runtime and compiler lowering from pinned source profiles such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
     script!("setup", "agents", "Canonical installer/build and dependency diagnostics; platform-specific setup remains owned by setup.sh.", "setup.sh", "bash", "agents", "setup.sh", "AGENTS.md"),
@@ -375,10 +375,23 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows usage without building or executing a runtime"
         }),
         json!({
+            "id":"runtime-profiles", "summary":"List available runtime and compiler source profiles, pinned revisions, targets and command templates.",
+            "guide_topic":"compiler", "human":"o runtime-check --list-profiles",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-check","args":["--list-profiles","--json"]}},
+            "effect":"reads profile declarations without building or qualifying an implementation"
+        }),
+        json!({
             "id":"runtime-report", "summary":"Inspect original runtime and compiler acceptance progress and identify failed source units.",
             "guide_topic":"reports", "human":"o runtime-report RUN",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--json"]}},
             "effect":"reads a run directory or report.json without executing the build",
+            "requires":"Replace RUN with an existing runtime-check output directory or report.json."
+        }),
+        json!({
+            "id":"runtime-next", "summary":"Find next actions for open stages in a saved runtime report.",
+            "guide_topic":"reports", "human":"o runtime-report RUN --next",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--next","--json"]}},
+            "effect":"suggests evidence to inspect without checking or retrying the build",
             "requires":"Replace RUN with an existing runtime-check output directory or report.json."
         }),
         json!({
@@ -575,7 +588,10 @@ Choose the file produced by the step you want to inspect. Replace RUN, INVENTORY
 report.json from runtime-check
   o runtime-report RUN
   o_cli {"command":"runtime-report","args":["RUN","--json"]}
-Check checkpoint and reported_status first. Read open_units by target. Add --details for stage diagnostics. To trace candidate calls from a Lua function, try
+Check checkpoint and reported_status first. Read open_units by target. To group open stages and find next actions, use
+  o runtime-report RUN --next
+  o_cli {"command":"runtime-report","args":["RUN","--next","--json"]}
+Each action points to saved evidence. Check the original job status before considering a retry. Use --details separately for diagnostics. To trace candidate calls from a Lua function, try
   o runtime-report RUN --trace lua_pcallk
   o_cli {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}
 An absent path leaves indirect calls and providers unresolved.
@@ -601,7 +617,11 @@ Read o guide reports or o_guide(topic="reports") to choose between acceptance, a
 Use o runtime-report RUN to inspect a runtime-check output directory or report.json. With MCP use o_cli with {"command":"runtime-report","args":["RUN","--json"]}. Replace RUN with the actual path. This reads the saved checkpoint, including incomplete runs. Reading a report successfully does not qualify the runtime. Use --details for stage diagnostics.
 For inventory_generated.py output, use o runtime-report INVENTORY --assembly or o_cli with {"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}. Add --source parse.c to inspect a single original input. These probes cover individual instructions. The original comparison status covers every input.
 For a saved Lua inventory, try o runtime-report RUN --trace lua_pcallk or o_cli with {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}. Replace the function name to inspect another caller. These candidate paths describe static calls. Missing paths leave indirect calls and external providers open.
-To check an original runtime or compiler from source, start with o runtime-check --help (also o tool runtime-check --help) or o_cli with {"command":"runtime-check","args":["--help"]}. The project checkout and Python 3 are required.
+To find the source profiles in this checkout, run
+  o runtime-check --list-profiles
+  o_cli {"command":"runtime-check","args":["--list-profiles","--json"]}
+Choose a pinned revision and replace the template paths with a clean source checkout, a tool manifest and a new output directory. Listing profiles does not run their builds or check prerequisites.
+For build options use o runtime-check --help (also o tool runtime-check --help) or o_cli with {"command":"runtime-check","args":["--help"]}. The project checkout and Python 3 are required.
 From the repository root, use o runtime-check tools/ocore-runtime/acceptance/lua.profile.json --source-checkout /path/to/lua --tools /path/to/tools.json --output /path/to/new-run. For chibicc choose chibicc.profile.json and its matching source checkout. Follow tools/ocore-runtime/acceptance/README.md to pin the frontend, compiler and build tools before running a trusted profile.
 For MCP, pass the same arguments after runtime-check as the o_cli args array, set cwd to the checkout and use background=true. Follow the job ID with o_job_status and o_job_read. A nonzero exit can leave useful per-unit evidence in the output directory's report.json. Check each stage before citing results. A verified body or a diagnostic link alone cannot establish runtime acceptance.
 Runtime bundles embed supplied files, not an inferred universal OS/library/service closure. The runtime-rootfs command provides the canonical Linux collector; inspect its help and docs/LINUX_RUNTIME_ROOTFS.md for its supported boundary. Current compiler internals embed a runtime snapshot, so rebuilding an app with an old compiler does not refresh that snapshot.
@@ -768,6 +788,31 @@ mod tests {
     }
 
     #[test]
+    fn profile_discovery_lists_templates_without_running_a_build() {
+        let query = "list source profiles";
+        let found = catalog(Path::new("."), Some(query));
+        assert!(found["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == "runtime-check"));
+        let recipe = found["recipes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["id"] == "runtime-profiles")
+            .unwrap();
+        assert_eq!(recipe["human"], "o runtime-check --list-profiles");
+        assert_eq!(
+            recipe["mcp"],
+            json!({"tool":"o_cli","arguments":{"command":"runtime-check","args":["--list-profiles","--json"]}})
+        );
+        let text = guide("compiler").unwrap();
+        assert!(text.contains(recipe["human"].as_str().unwrap()));
+        assert!(text.contains(r#"{"command":"runtime-check","args":["--list-profiles","--json"]}"#));
+    }
+
+    #[test]
     fn jobs_guide_pairs_the_list_and_read_commands_with_mcp() {
         let jobs = guide("jobs").unwrap();
         let entries = recipes("background job");
@@ -833,6 +878,7 @@ mod tests {
         assert!(GUIDE_TOPICS.contains(&"reports"));
         for (query, recipe_id, args) in [
             ("runtime progress", "runtime-report", vec!["RUN"]),
+            ("next actions", "runtime-next", vec!["RUN", "--next"]),
             (
                 "chibicc assembly",
                 "assembly-report",

@@ -590,6 +590,130 @@ def summarize(path, details=False, trace=None):
     return result
 
 
+# Suggestions are fixed text. Never turn report fields into shell or MCP calls.
+STAGE_GUIDANCE = {
+    "dynamic_isa_coverage_prerequisites": "Inspect isa_coverage for missing targets, ABI profiles, runners and reference pairs.",
+    "pinned_source_and_recipe_identity": "Compare the clean checkout revision and recipe digest with the profile pins.",
+    "olangc_owned_source_pipeline": "Inspect the recorded olangc exit code, stderr and reported lowering failures.",
+    "independent_capture_admission": "Compare the capture verifier log with the original frontend and tool pins.",
+    "original_source_and_build": "Inspect the upstream build log and compare its outputs with the declared recipe.",
+    "complete_original_unit_selection": "Compare required build rules with captured units, including generated sources.",
+    "original_archive_membership": "Compare archive member names and digests with the original object inventory.",
+    "observed_reference_link_inputs": "Check the original linker inputs and archive extraction reasons against source objects.",
+    "observed_reference_output_roles": "Compare program and library roles with the pinned executable and archive evidence.",
+    "original_program_graph": "Follow transitive dependencies from each original program and library.",
+    "independently_verified_original_bodies": "Inspect independent verification failures against each original input digest.",
+    "all_original_units_independently_checked": "Check each open unit for missing lowering, verification or object evidence.",
+    "ordered_olangc_object_inputs": "Compare ordered compiler object inputs with the observed reference link.",
+    "emitted_object_symbol_inventory": "Compare defined and undefined symbols for the recorded target ABI.",
+    "original_provider_and_native_symbol_closure": "Trace unresolved symbols to declared providers and check ABI compatibility.",
+    "complete_olangc_artifact": "Check the artifact manifest for missing modules, initializers, resources and bindings.",
+    "resources_and_reference_vs_owned_behavior": "Check resource pins and compare recorded original and owned outputs per target.",
+    "compiler_output_routing": "Follow compiler-generated outputs through O-core import and verification.",
+    "jit_generation": "Check generated code for a recorded O-core import and verification result.",
+    "jit_publication": "Inspect evidence for publishing verified code on each matching target.",
+    "jit_invalidation": "Check that the records cover invalidation of every published code version.",
+    "original_sources_unchanged": "Compare the original checkout and recipe identities before and after the run.",
+}
+
+
+def next_actions(report):
+    """Group open stages by recorded status without inferring progress or readiness."""
+    result = {k: report[k] for k in ("name", "reported_status", "checkpoint", "report_sha256", "inspection_only",
+                                     "required_isa_ids", "implemented_isa_ids")}
+    actions = []
+    result.update(schema="ostadix.runtime-actions/v1", actions=actions)
+
+    def add(kind, guidance, **evidence):
+        actions.append(dict(kind=kind, guidance=guidance, evidence=evidence))
+
+    finished = report["checkpoint"] == "finished"
+    if not finished:
+        add("checkpoint", "Check the original job status before any retry. The report may still be changing.",
+            checkpoint=report["checkpoint"])
+    stability = {k: report[k] for k in ("tools_stable", "isa_inputs_stable")
+                 if report[k] is False or (finished and report[k] is not True)}
+    if stability:
+        add("inputs", "Compare tool and ISA input digests before and after the run. Missing records leave stability unknown.",
+            **stability)
+    if report["failures"]:
+        add("failures", "Read the saved top-level failures before interpreting target results.",
+            count=len(report["failures"]))
+    if not report["targets"]:
+        add("targets", "No target results were recorded. Check the original runner log and profile.", recorded=0)
+
+    groups = {}
+
+    def collect(stages, target_id=None):
+        for stage in stages:
+            if stage["status"] == "GREEN":
+                continue
+            scope = "global" if target_id is None else "target"
+            ids = groups.setdefault((scope, stage["name"], stage["status"]), [])
+            if target_id is not None:
+                ids.append(target_id)
+
+    collect(report["global_stages"])
+    for target in report["targets"]:
+        collect(target["stages"], target["id"])
+        units = target["open_units"]
+        if units:
+            first = units[0]
+            add("units", "Use --details to inspect the open units.",
+                target=target["id"], count=len(units), first_id=first["id"], first_source=first["source"])
+        required, recorded = target["required_units"], target["recorded_units"]
+        if required is not None and recorded != required:
+            add("inventory", "Compare the recorded inventory with the required unit list. Counts alone cannot identify missing units.",
+                target=target["id"], recorded=recorded, required=required)
+        elif target["reported_status"] != "GREEN" and not units and all(s["status"] == "GREEN" for s in target["stages"]):
+            add("target", "Check the target log for missing stages or an interrupted inventory.",
+                target=target["id"], status=target["reported_status"])
+    for (scope, name, status), ids in groups.items():
+        hint = STAGE_GUIDANCE.get(name) if status in ("RED", "UNVERIFIED") else None
+        add("stage", hint or "Unrecognized stage or status. Inspect the saved diagnostic and runner version.",
+            scope=scope, stage=name, status=status, targets=ids)
+    if not actions and report["reported_status"] != "GREEN":
+        add("report", "No recorded open stage explains this result. Inspect the original report and runner log.",
+            status=report["reported_status"])
+    return result
+
+
+def render_actions(report):
+    print(f"{display(report['name'])}  {report['reported_status']}  ({report['checkpoint']} report)")
+    print("Saved evidence only. No build or verification was run.")
+    if report["required_isa_ids"] and report["implemented_isa_ids"]:
+        gaps = sorted(set(report["required_isa_ids"]) - set(report["implemented_isa_ids"]))
+        if gaps:
+            print("Required ISAs absent from saved backend list   " + ", ".join(map(display, gaps)))
+    if not report["actions"]:
+        print("No open stages recorded. This view does not verify acceptance.")
+    previous_scope = None
+    for item in report["actions"]:
+        data = item["evidence"]
+        if item["kind"] == "stage":
+            scope = (data["scope"], data["targets"])
+            if previous_scope != scope:
+                heading = "Targets  " + ", ".join(data["targets"]) if data["scope"] == "target" else "Global checks"
+                print(f"\n{display(heading)}")
+                previous_scope = scope
+            print(f"  {display(data['status']):<10}  {display(data['stage'])}")
+            print(f"    {item['guidance']}")
+            continue
+        elif item["kind"] == "units":
+            label = f"{data['target']}  {data['count']} open  {data['first_source'] or data['first_id']}"
+        elif item["kind"] == "inventory":
+            label = f"{data['target']}  {data['recorded']} recorded, {data['required']} required"
+        elif item["kind"] == "target":
+            label = f"{data['target']}  {data['status']}"
+        elif item["kind"] == "inputs":
+            label = ", ".join(data)
+        elif item["kind"] == "failures":
+            label = f"Recorded failures  {data['count']}"
+        else:
+            label = item["kind"]
+        print(f"  {display(label)}  {item['guidance']}")
+
+
 def display(value):
     # Keep diagnostics on a single line without terminal control sequences.
     return "".join(c if c.isprintable() else ascii(c)[1:-1] for c in str(value))
@@ -1324,6 +1448,7 @@ def main():
                                      epilog="Use o guide reports for example commands and matching MCP calls.")
     parser.add_argument("run", type=Path, help="saved report or output directory")
     inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--next", action="store_true", help="group open runtime-check stages and suggest evidence to inspect")
     inputs.add_argument("--frames", action="store_true", help="inspect a CC1 function probe directory or frames.json")
     inputs.add_argument("--assembly", action="store_true",
                         help="read a generated chibicc inventory directory or inventory.json")
@@ -1334,6 +1459,8 @@ def main():
     parser.add_argument("--trace", metavar="SYMBOL",
                         help="show saved candidate call paths from an exact function name to nonlocal control")
     args = parser.parse_args()
+    if args.next and (args.details or args.trace is not None):
+        parser.error("--next is a compact view. Use --details or --trace separately")
     if args.trace == "":
         parser.error("--trace needs a nonempty function name")
     if (args.assembly or args.frames) and args.trace is not None:
@@ -1346,8 +1473,12 @@ def main():
         result = (inspect_frames(args.run, args.source, args.function) if args.frames
                   else inspect_assembly(args.run, args.source) if args.assembly
                   else summarize(args.run, args.details, args.trace))
+        if args.next:
+            result = next_actions(result)
         if args.json:
             print(json.dumps(result, allow_nan=False))
+        elif args.next:
+            render_actions(result)
         elif args.frames:
             render_frames(result, args.details)
         elif args.assembly:

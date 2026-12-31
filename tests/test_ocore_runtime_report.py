@@ -82,6 +82,101 @@ class ReportViewer(unittest.TestCase):
         self.assertEqual(viewer.summarize(self.root)["checkpoint"], "incomplete")
         self.assertIn("No target results recorded", self.invoke(self.root).stdout)
 
+    def test_next_groups_only_matching_scope_stage_and_status(self):
+        self.data["global_stages"] = [{"name": "dynamic_isa_coverage_prerequisites", "status": "RED"}]
+        first = self.data["targets"][0]
+        first["stages"][-1].update(name="complete_olangc_artifact", diagnostic="do not run this")
+        for name, status in (("second", "UNVERIFIED"), ("third", "RED"), ("fourth", "GREEN")):
+            other = deepcopy(first)
+            other["id"] = name
+            other["stages"][-1]["status"] = status
+            self.data["targets"].append(other)
+        self.write()
+        summary = viewer.summarize(self.root)
+        result = self.invoke(self.root, "--next", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertEqual(plan["schema"], "ostadix.runtime-actions/v1")
+        self.assertTrue(plan["inspection_only"])
+        self.assertEqual(plan["reported_status"], "RED")
+        self.assertEqual(plan["report_sha256"], summary["report_sha256"])
+        self.assertNotIn("actions", summary)
+        self.assertNotIn("do not run this", result.stdout)
+        stages = [a["evidence"] for a in plan["actions"] if a["kind"] == "stage"]
+        self.assertEqual([(s["scope"], s["status"], s["targets"]) for s in stages],
+                         [("global", "RED", []), ("target", "UNVERIFIED", ["native", "second"]),
+                          ("target", "RED", ["third"])])
+        units = [a["evidence"] for a in plan["actions"] if a["kind"] == "units"]
+        self.assertEqual(units[0]["first_source"], "ldo.c")
+        self.assertIsNone(units[1]["first_source"])
+        text = self.invoke(self.root, "--next").stdout
+        self.assertIn("native, second", text)
+        self.assertIn("artifact manifest", text)
+        self.assertIn("armv7", text)
+
+    def test_next_handles_incomplete_unknown_and_legacy_records(self):
+        self.data.pop("finished_epoch")
+        self.data.pop("isa_inputs_stable")
+        self.data.pop("isa_coverage")
+        self.data.update(targets=[], failures=[{"diagnostic": "interrupted"}],
+                         global_stages=[{"name": "other\nphase", "status": "PENDING"}])
+        self.write()
+        plan = json.loads(self.invoke(self.report, "--next", "--json").stdout)
+        self.assertEqual(plan["checkpoint"], "incomplete")
+        self.assertEqual([a["kind"] for a in plan["actions"]], ["checkpoint", "failures", "targets", "stage"])
+        self.assertIn("Unrecognized", plan["actions"][-1]["guidance"])
+        text = self.invoke(self.report, "--next").stdout
+        self.assertIn("before any retry", text)
+        self.assertNotIn("other\nphase", text)
+        self.assertIn("No target results", text)
+
+    def test_next_distinguishes_jit_paths_and_does_not_mask_invalid_reports(self):
+        gates = ("compiler_output_routing", "jit_generation", "jit_publication", "jit_invalidation")
+        self.data["global_stages"] = []
+        self.data["targets"][0]["stages"] = [dict(name=name, status="RED") for name in gates]
+        self.data["tools_stable"] = False
+        self.write()
+        plan = viewer.next_actions(viewer.summarize(self.root))
+        self.assertEqual(plan["actions"][0]["evidence"], {"tools_stable": False})
+        guidance = [a["guidance"] for a in plan["actions"] if a["kind"] == "stage"]
+        self.assertEqual(len(set(guidance)), len(gates))
+        self.assertNotIn("Unrecognized", str(guidance))
+        for flag in ("--details", "--assembly", "--frames", "--trace=x", "--source=x", "--function=x"):
+            self.assertEqual(self.invoke(self.root, "--next", flag).returncode, 2)
+        self.data.update(status="GREEN")
+        self.write()
+        self.assertEqual(self.invoke(self.root, "--next", "--json").returncode, 2)
+
+    def test_next_reports_saved_count_gaps_without_guessing_a_missing_unit(self):
+        self.data.pop("finished_epoch")
+        self.data["targets"][0]["units"] = []
+        self.write()
+        actions = viewer.next_actions(viewer.summarize(self.root))["actions"]
+        gap, = [a["evidence"] for a in actions if a["kind"] == "inventory"]
+        self.assertEqual(gap, dict(target="native", recorded=0, required=1))
+        self.assertIn("0 recorded, 1 required", self.invoke(self.root, "--next").stdout)
+
+    def test_output_roles_and_transitive_provider_checks_have_distinct_guidance(self):
+        for name, status in (("native", "GREEN"), ("second", "UNVERIFIED"), ("third", "RED")):
+            target = deepcopy(self.data["targets"][0])
+            target.update(id=name, stages=[
+                {"name": "observed_reference_output_roles", "status": status},
+                {"name": "original_program_graph", "status": "UNVERIFIED"},
+            ])
+            if name == "native":
+                self.data["targets"].clear()
+            self.data["targets"].append(target)
+        self.write()
+        actions = viewer.next_actions(viewer.summarize(self.root))["actions"]
+        stages = [a for a in actions if a["kind"] == "stage" and a["evidence"]["scope"] == "target"]
+        self.assertEqual(len(stages), 3)
+        roles = {a["evidence"]["status"]: a["evidence"]["targets"] for a in stages
+                 if "program and library roles" in a["guidance"]}
+        self.assertEqual(roles, {"UNVERIFIED": ["second"], "RED": ["third"]})
+        graph, = [a for a in stages if a["evidence"]["stage"] == "original_program_graph"]
+        self.assertIn("transitive dependencies", graph["guidance"])
+        self.assertEqual(graph["evidence"]["targets"], ["native", "second", "third"])
+
     def test_changed_missing_or_symlinked_capture_keeps_ids(self):
         self.write()
         saved = self.capture.with_suffix(".saved")
@@ -496,6 +591,7 @@ class ReportViewer(unittest.TestCase):
         target["units"] = [{"id": "original", "status": "GREEN", "body_independently_checked": True}]
         self.write()
         self.assertTrue(viewer.summarize(self.root)["inspection_only"])
+        self.assertEqual(viewer.next_actions(viewer.summarize(self.root))["actions"], [])
         for obj, field, value in [(coverage, "semantic_equivalence_qualified", False),
                                   (coverage, "required_isa_ids", ["x86_64", "armv7"]),
                                   (coverage, "profile_rows", []), (target, "units", []),

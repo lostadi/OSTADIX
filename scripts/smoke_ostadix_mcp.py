@@ -403,6 +403,39 @@ def _run_agent_surface_smoke(
                                  for item in catalog.get("commands", [])]
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
+    # Follow only the read-only recipes. A build template must stay inert.
+    recipes = {row["id"]: row for row in capabilities["recipes"]}
+    pending = fixture / "pending report"
+    pending.mkdir()
+    (pending / "report.json").write_text(json.dumps({
+        "schema": "ocore-original-runtime-acceptance-result-v1",
+        "name": "interrupted", "status": "RED", "targets": [],
+    }), encoding="utf-8")
+    for key, command, args in (
+        ("runtime-profiles", "runtime-check", ["--list-profiles", "--json"]),
+        ("runtime-next", "runtime-report", ["RUN", "--next", "--json"]),
+    ):
+        recipe = recipes.get(key, {}).get("mcp")
+        if recipe != {"tool": "o_cli", "arguments": {"command": command, "args": args}}:
+            raise SmokeError(f"missing read-only {key} recipe")
+        argv = [str(pending) if arg == "RUN" else arg for arg in args]
+        results = []
+        for name, tokens in ((command, argv), ("o", [command, *argv])):
+            job = call("o_cli", {"command": name, "args": tokens, "cwd": str(fixture), "background": True})
+            wait_job(job["job_id"])
+            results.append(read_all(job["job_id"], "stdout", limit=8192))
+        if results[0] != results[1]:
+            raise SmokeError(f"native and MCP {key} output differs")
+        saved = json.loads(results[0])
+        if saved.get("inspection_only") is not True:
+            raise SmokeError(f"{key} omitted the inspection boundary")
+        if key == "runtime-profiles":
+            expected = sorted((root / "tools/ocore-runtime/acceptance").glob("*.profile.json"))
+            if not expected or [Path(p["path"]) for p in saved["profiles"]] != expected:
+                raise SmokeError("profile discovery lost or substituted checkout profiles")
+        elif (saved.get("reported_status") != "RED" or saved.get("checkpoint") != "incomplete"
+              or not any(action["kind"] == "checkpoint" for action in saved["actions"])):
+            raise SmokeError("runtime guidance lost an incomplete checkpoint")
     # Follow the exact structured discovery responses over the wire.
     invalid = call("o_execute", {}, error=True)
     if (invalid.get("dispatched") is not False

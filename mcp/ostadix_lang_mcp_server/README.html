@@ -603,9 +603,15 @@ Put bridge options before <code>--cli</code>. Everything after the command name 
 to that command, including flags and a literal <code>--</code>. The bridge never builds
 a shell command. The selected command keeps its usual permissions and effects.</p>
 <pre><code class="language-sh">ostadix-mcp-client --compact --cli o guide compiler
+ostadix-mcp-client --compact --cli runtime-check --list-profiles --json
+ostadix-mcp-client --compact --cli runtime-report RUN --next --json
 ostadix-mcp-client --compact --cli runtime-report RUN --trace lua_pcallk --json
 </code></pre>
-<p>Replace <code>RUN</code> with a saved Lua acceptance run. Check the exit status.
+<p>Profile discovery returns pinned revisions and argument templates for
+<a href="../../tools/ocore-runtime/acceptance/README.md">building original implementations</a>.
+Replace <code>RUN</code> with a saved acceptance run for <code>--next</code>, or a saved Lua run
+for the trace example. Check the exit status and the saved <code>reported_status</code>.
+Reading a RED report successfully leaves its original status intact.
 Read the JSON in <code>structuredContent.stdout.text</code> directly when both
 <code>stdout.complete</code> and <code>stdout.eof</code> are true. If either is false, read the
 job&#39;s full output from offset zero as described below. For a PTY, custom

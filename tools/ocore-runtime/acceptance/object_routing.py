@@ -10,6 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 
 
 BOUNDARY = {"dependency_closure_complete": False, "link_performed": False,
@@ -554,6 +555,188 @@ def link_trace(program, events, traces, members):
     require(len(paths) == len(direct) and exact(direct) == exact(actual),
             "direct objects disagree with ordered reference linker arguments")
     return trace
+
+
+def reference_pie(data, target, argv):
+    """Recognize the observed ELF64 Linux PIE roles, without running the program or loader."""
+    profiles = {
+        "x86_64": (62, "elf_x86_64", "/lib64/ld-linux-x86-64.so.2", None),
+        "aarch64": (183, "aarch64linux", "/lib/ld-linux-aarch64.so.1", None),
+        "riscv64": (243, "elf64lriscv", "/lib/ld-linux-riscv64-lp64d.so.1", "lp64d"),
+    }
+    architecture = target["target"].split("-", 1)[0]
+    require(architecture in profiles, "unsupported original executable architecture")
+    machine, emulation, interpreter, abi = profiles[architecture]
+    native = target["native_target"]
+    require(target["target"] == architecture + "-unknown-none"
+            and native["triple"] == architecture + "-unknown-linux-gnu" and native["abi"] == abi
+            and native["pointer_bits"] == 64 and native["little_endian"] is True
+            and argv[argv.index("-m") + 1] == emulation
+            and argv[argv.index("-dynamic-linker") + 1] == interpreter,
+            "original linker emulation or interpreter differs from the target")
+
+    require(len(data) >= 64 and data[:7] == b"\x7fELF\x02\x01\x01"
+            and data[7] in (0, 3) and data[8] == 0, "expected original ELF64 LE program for Linux")
+    kind, arch, version, entry, phoff, _, flags, ehsize, phsize, count = struct.unpack_from("<HHIQQQIHHH", data, 16)
+    require(kind == 3 and arch == machine and version == 1 and ehsize == 64
+            and (flags & ~1 == 4 if abi == "lp64d" else flags == 0)
+            and 0 < count < 0xffff and phoff >= ehsize and phsize == 56 and phoff + phsize * count <= len(data),
+            "original PIE type, machine, ABI or program header table differs")
+
+    loads, special = [], {}
+    for i in range(count):
+        tag, access, offset, address, _, size, memory, align = struct.unpack_from("<II6Q", data, phoff + i * phsize)
+        require(offset + size <= len(data) and address + memory <= 1 << 64,
+                "ELF segment outside file or address space")
+        if tag == 1:  # PT_LOAD
+            # Even p_align=1 cannot map unlike offsets within a Linux page.
+            require(size <= memory and address % 4096 == offset % 4096
+                    and (align <= 1 or align & (align - 1) == 0 and address % align == offset % align)
+                    and (not loads or loads[-1][1] <= address), "invalid or overlapping ELF load segments")
+            loads.append((address, address + memory, offset, size, access))
+        elif tag in (2, 3):  # PT_DYNAMIC, PT_INTERP
+            require(tag not in special and 0 < size <= memory, "duplicated or empty ELF role segment")
+            special[tag] = (address, size, offset)
+
+    def mapped(address, size, access):
+        offsets = [offset + address - start for start, _, offset, length, mode in loads
+                   if start <= address and address + size <= start + length and mode & access == access]
+        require(len(offsets) == 1, "PIE address lacks a unique file-backed load with required permissions")
+        return offsets[0]
+
+    require(entry and set(special) == {2, 3}, "PIE needs an entry point, PT_INTERP and PT_DYNAMIC")
+    instruction_alignment = {"x86_64": 1, "aarch64": 4, "riscv64": 2}[architecture]
+    require(entry % instruction_alignment == 0, "unaligned program entry")
+    mapped(entry, instruction_alignment, 1)  # PF_X
+    for address, size, offset in special.values():
+        require(mapped(address, size, 4) == offset, "ELF role segment differs from its file mapping")
+    _, size, offset = special[3]
+    require(data[offset:offset + size] == interpreter.encode() + b"\0", "crossed ELF interpreter")
+
+    _, size, offset = special[2]
+    require(size % 16 == 0, "partial ELF dynamic table entry")
+    tags, names, terminated = {}, [], False
+    for tag, value in struct.iter_unpack("<qQ", memoryview(data)[offset:offset + size]):
+        if tag == 0:  # DT_NULL and padding
+            terminated = True
+            continue
+        require(not terminated and tag != 14, "unexpected tag after DT_NULL or shared object SONAME")
+        if tag == 1:
+            names.append(value)
+        elif tag in (5, 10, 0x6ffffffb):  # DT_STRTAB, DT_STRSZ, DT_FLAGS_1
+            require(tag not in tags, "duplicate dynamic string table or flags")
+            tags[tag] = value
+    require(terminated and tags.get(0x6ffffffb, 0) & 0x08000000 and 5 in tags and tags.get(10) and names,
+            "missing DT_NULL, DF_1_PIE, string table or dynamic dependencies")
+    start = mapped(tags[5], tags[10], 4)
+    strings = data[start:start + tags[10]]
+    require(strings[0] == strings[-1] == 0, "unterminated dynamic string table")
+    needed = []
+    for position in names:
+        end = strings.find(b"\0", position)
+        require(end > position, "invalid DT_NEEDED string")
+        needed.append(strings[position:end].decode("ascii"))
+    return dict(elf_machine=arch, elf_flags=flags, entry=entry, interpreter=interpreter, needed=needed)
+
+
+def reference_output_roles(capture, target, outputs, links, archives, tools, declared, *, read_pin, check_object):
+    """Join fresh original-build and per-link evidence. External closure remains a separate gate."""
+    build = Path(capture["build"])
+    roots = index(outputs, "path")
+    programs = index(links["programs"], "name")
+    specs = index(target["programs"], "name")
+    libraries = {row["output"]["path"]: row for row in archives}
+    require(programs and programs.keys() == specs.keys() == declared.keys() and len(roots) == len(specs)
+            and len(libraries) == len(archives)
+            and set(libraries) == {str(build / p["reference_output"]) for p in specs.values() if p["kind"] == "library"},
+            "declared library or program outputs differ from admitted roots")
+    events = index(capture["invocations"], "id")
+    members = set(capture["runtime_output_membership"]["contributing_invocation_ids"])
+    traces = index((t for t in capture["native_linkage"]["actual_tool_traces"] if t["kind"] == "linker"),
+                   "invocation_id")
+    roles = []
+    for name, spec in specs.items():
+        path = build / spec["reference_output"]
+        program = programs[name]
+        output = roots.pop(str(path), None)
+        require(output and build in path.parents and exact(output) == exact(program["output"]),
+                "missing or crossed original output role for " + name)
+        role = dict(name=name, kind=spec["kind"], output=output)
+        if spec["kind"] == "library":
+            record = libraries[str(path)]
+            edges = record["members"]
+            require("linker" not in program and exact(record["output"]) == exact(output)
+                    and exact(program["archive_members"]) == exact(edges)
+                    and all(program[k] == record[k] for k in ("archiver", "indexer"))
+                    and exact(archive_members(path, output)) == exact([edge["archive_member"] for edge in edges]),
+                    "library differs from the complete original archive")
+            role.update(format="static_archive", archiver=record["archiver"], indexer=record["indexer"],
+                        member_units=[edge["unit"] for edge in edges])
+        else:
+            require(spec["kind"] == "program" and "linker" in program and "archive_members" not in program,
+                    "expected one original executable link")
+            trace = link_trace(program, events, traces, members)
+            event = events[program["linker"]]
+            driver = events[event["parent_invocation_id"]]
+            native = event["native_linkage"]
+            require(exact(driver["selected_linker"]) == exact(event["tool"])
+                    == exact(capture["native_tools"][event["driver_kind"]])
+                    and exact(program["dependency_trace"]) == exact(native["dependency_trace"]),
+                    "original program driver, selected linker or dependency trace differs")
+            pinned(Path(program["dependency_trace"]["path"]), program["dependency_trace"])
+            extraction_trace(event, build, tools)
+            _, data = read_pin(output)
+            elf = reference_pie(data, target, event["argv"])
+            edges = list(program["inputs"])
+            linked = [edge["unit"] for edge in edges]
+            cold = []
+            for edge in edges:
+                producer = events[edge["producer"]]
+                check_action(producer, members, edge["object"])
+                precedes(producer, event)
+                position = edge["provider_index"]
+                require(type(position) is int and 0 <= position < len(trace["providers"]), "invalid direct object index")
+                provider = trace["providers"][position]
+                require(exact(provider["original"]) == exact(edge["object"]), "crossed direct source object")
+                check_provider(provider, build.parent, True)
+            sources = program.get("source_archives", [])
+            observed = [i for i, provider in enumerate(trace["providers"])
+                        if provider["original"]["path"] in libraries]
+            require(exact([source["provider_index"] for source in sources]) == exact(observed),
+                    "original library occurrences differ from observed source archive links")
+            for source in sources:
+                pin = source["archive"]
+                record = libraries.get(pin["path"])
+                require(record and exact(pin) == exact(record["output"])
+                        == exact(trace["providers"][source["provider_index"]]["original"])
+                        and exact(source["archive_trace"]) == exact(native["archive_trace"]),
+                        "source archive differs from original library or link")
+                archive = Path(pin["path"]).name
+                selected = {row["extracted"] for row in source["reasons"]}
+                used, unused = [], []
+                for edge in record["members"]:
+                    spelling = archive + "(" + edge["archive_member"]["member"] + ")"
+                    (used if spelling in selected else unused).append(edge["unit"])
+                require(len(used) == len(selected) == len(source["reasons"])
+                        and used == source["selected_units"] and unused == source["unselected_units"],
+                        "selected and unselected archive members disagree with extraction evidence")
+                edges.extend(record["members"])
+                linked.extend(used)
+                cold.extend(unused)
+            role.update(format="elf_pie", linker=event["id"], archive_trace=native["archive_trace"],
+                        linked_units=linked, unselected_units=cold, **elf)
+        require(len(edges) == len(declared[name]) and {edge["unit"] for edge in edges} == declared[name],
+                "missing, duplicate or crossed required source unit for " + name)
+        for edge in edges:
+            pin = edge["object"]
+            header = check_object(pin["path"], target)
+            require(exact({k: header[k] for k in ("path", "bytes", "sha256")}) == exact(pin),
+                    "original object changed during role verification")
+        roles.append(role)
+    return dict(programs=roles, dependency_closure_complete=False, complete_olangc_artifact=False,
+                native_execution_qualified=False,
+                scope="Original static archives and dynamic ELF PIEs. Linked units list direct inputs then "
+                      "extracted units in archive order. DT_NEEDED names do not establish provider resolution.")
 
 
 def reconstruct(generated, target, result, links, tools, commands, *, check_object, import_snapshot):

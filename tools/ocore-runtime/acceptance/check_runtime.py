@@ -96,6 +96,16 @@ def validate_import_profiles(profiles, message):
 
 
 def validate_profile(profile):
+    validate_profile_structure(profile)
+    for target in profile["targets"]:
+        for program in target["programs"]:
+            if program["behavior_driver"] is not None:
+                checked(program["behavior_driver"])
+    return profile
+
+
+def validate_profile_structure(profile):
+    """Check declarations without opening any profile-supplied path."""
     required = {"schema", "name", "implementation", "requirements", "targets"}
     require(isinstance(profile, dict) and required <= set(profile) <= required | {"isa_coverage"}, "profile fields differ")
     require(profile["schema"] == SCHEMA, "unsupported acceptance profile schema")
@@ -137,8 +147,6 @@ def validate_profile(profile):
             require(all(isinstance(x, str) and x for x in program["required_units"]), "invalid original required-unit ID")
             require(isinstance(program["reference_output"], str) and program["reference_output"] and not Path(program["reference_output"]).is_absolute() and ".." not in Path(program["reference_output"]).parts, "reference output must belong to new source build")
             require(isinstance(program["upstream_targets"], list) and all(isinstance(x, str) and x for x in program["upstream_targets"]), "declare complete upstream behavior targets")
-            if program["behavior_driver"] is not None:
-                checked(program["behavior_driver"])
     return profile
 
 
@@ -1731,10 +1739,24 @@ class Runner:
             return reference_link_inputs(capture, target["programs"], finalized_inventory,
                                          generated / "build", archive_context=context)
         links = self.stage(result, "observed_reference_link_inputs", original_program_graph)
+        def output_roles():
+            if any(stage["status"] != "GREEN" for stage in (admission, build, links)):
+                raise Unverified("original output roles need admitted build and reference link evidence")
+            checked(result["capture"])
+            checked(admission["evidence"]["inventory"])
+            pin = self.record.setdefault("isa_inputs_before", {}).setdefault(
+                str(OBJECT_ROUTING), artifact(OBJECT_ROUTING))
+            checker = routing_checker(pin)
+            archives = archive_stage["evidence"]["archives"] if archive_stage is not None else []
+            return checker.reference_output_roles(
+                capture, target, build["evidence"]["reference_outputs"], links["evidence"], archives, self.tools,
+                declared_program_units(capture, target["programs"]), read_pin=pinned_isa_buffer,
+                check_object=check_diagnostic_object)
+        roles = self.stage(result, "observed_reference_output_roles", output_roles)
         def complete_program_graph():
-            if links["status"] != "GREEN":
-                raise Unverified("missing independently reconstructed reference link inputs")
-            raise Unverified("observed inputs do not establish final program/library roles or transitive link closure")
+            if roles["status"] != "GREEN":
+                raise Unverified("missing independently reconstructed reference inputs and output roles")
+            raise Unverified("original output roles do not establish transitive link and provider closure")
         self.stage(result, "original_program_graph", complete_program_graph)
         def original_bodies():
             require(selection["status"] == "GREEN", "missing admitted original unit selection")
@@ -1890,11 +1912,31 @@ def resolve_profile_inputs(profile, profile_path, source_checkout):
 def main():
     if sys.argv[1:2] == ["readmit-unit"]:
         return unit_readmission_cli(sys.argv[2:])
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile", type=Path)
-    parser.add_argument("--source-checkout", type=Path, help="locate the clean checkout of the pinned revision")
-    parser.add_argument("--tools", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    # Keep discovery separate from builds (including the readmit-unit entry).
+    options = sys.argv[1:sys.argv.index("--")] if "--" in sys.argv else sys.argv[1:]
+    if "--list-profiles" in options:
+        import runpy
+        module = Path(__file__).resolve().with_name("runtime_profiles.py")
+        return runpy.run_path(str(module))["list_profiles"](sys.argv[1:], validate_profile_structure)
+
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Find the profiles supplied with this checkout without running a build
+  o runtime-check --list-profiles
+  ostadix-mcp-client --cli runtime-check --list-profiles --json
+
+Build only with trusted profiles and tools. From the repository root, see
+  python3 -IB tools/ocore-runtime/c-compiler/prepare_linux_tools.py --help
+  o runtime-check PROFILE.json --source-checkout CHECKOUT --tools TOOLS.json --output NEW_DIR
+
+A RED result exits nonzero. If NEW_DIR/report.json exists, inspect it with
+  o runtime-report NEW_DIR --next
+  o runtime-report NEW_DIR --details
+See o guide compiler for background jobs and o guide reports for saved results.""")
+    parser.add_argument("profile", type=Path, help="acceptance profile JSON file from --list-profiles or a trusted project")
+    parser.add_argument("--source-checkout", type=Path, help="clean checkout of the pinned revision (overrides the profile path)")
+    parser.add_argument("--tools", type=Path, required=True, help="local toolchain JSON with compiler and frontend pins")
+    parser.add_argument("--output", type=Path, required=True, help="new directory outside the source checkout for report.json and build products")
     args = parser.parse_args()
     try:
         profile_pin, profile_source = pinned_isa_buffer(artifact(args.profile))

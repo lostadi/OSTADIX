@@ -14,6 +14,19 @@ the new directory for each stage, retained command, output pin and failure.
 
 ## Discover and run source profiles
 
+Run `o runtime-check --list-profiles` from any directory with the checkout
+configured. For the same inventory and argument arrays through MCP, use
+`o_cli` with `{"command":"runtime-check","args":["--list-profiles","--json"]}`.
+The `ostadix.runtime-profiles/v1` response lists each supplied profile's
+absolute path, upstream revision, required targets and outputs. Listing
+reads only the declarations. It leaves builds and qualification untouched.
+
+Choose a profile and replace `CHECKOUT`, `TOOLS.json` and `NEW_DIR` in its
+`cli` or `mcp.arguments.args` template with absolute paths. Use the listed
+revision, a pinned tool manifest and a fresh output directory. The Linux
+tool helper accepts `--archive-tools` for profiles with archive outputs.
+Additional trusted profiles can be passed by path without installing them.
+
 `o capabilities "runtime lowering"` and `o_capabilities` with
 `{"query":"runtime lowering"}` list the shared command. Read `o guide compiler`
 or use `o_guide` with `{"topic":"compiler"}`. From a checkout, the CLI form is
@@ -62,6 +75,15 @@ counts separately, including unresolved divide faults when recorded.
 Filters preserve the original comparison verdict. Lua's `jump_frames.py`
 creates a different `frames.json`. Inspect the Lua runtime-check
 `report.json` with `--trace lua_pcallk` to see candidate call paths.
+
+For a compact list of next actions, run `o runtime-report RUN --next`.
+With MCP, use `o_cli` with
+`{"command":"runtime-report","args":["RUN","--next","--json"]}`.
+Replace `RUN` with the original output directory or report file. The
+`ostadix.runtime-actions/v1` response groups stages by scope and saved status.
+Each action gives fixed guidance and the recorded evidence behind it.
+Use `--details` separately for full diagnostics. An incomplete checkpoint
+does not show whether a job is running. Check the original job before any retry.
 
 Inspect the run without starting any tools named in the report.
 
@@ -245,8 +267,20 @@ each reference output. It reads the linker's retained dependency rule, compares
 its output and ordered inputs including duplicates, and joins source producers
 to their captured LLVM units. External provider indices refer to the recorded
 linker input list. Nested links and ambiguous archive membership remain
-unverified. The broader `original_program_graph` gate still needs program and
-library role validation and transitive link evidence.
+unverified.
+
+`observed_reference_output_roles` checks how the original build used those
+inputs. In the supported Linux profile a library must match its complete
+static archive. A program must match the output of its declared linker and
+driver. The checker reads the pinned ELF64 file and verifies the target ABI,
+interpreter, executable entry mapping, dynamic table and PIE flag. It records
+the ordered `DT_NEEDED` names, direct and extracted units, and unused archive
+members separately. This stage does not execute the file.
+
+The broader `original_program_graph` gate still requires transitive provider
+evidence. For example, a program can take a helper from an external static
+archive without naming that archive in `DT_NEEDED`. The original output
+roles alone cannot establish a complete artifact produced by `olangc`.
 
 For a source archive, `original_archive_membership` first checks all member
 bytes and their original producer actions, including unused members. The

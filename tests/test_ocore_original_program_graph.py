@@ -2,6 +2,7 @@
 import copy
 import importlib.util
 import json
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -328,3 +329,157 @@ class ReferenceLinks(unittest.TestCase):
         coverage["non_lowering_units"].clear()
         with self.assertRaisesRegex(checker.Unmet, "non-lowering"):
             checker.check_selected_units(capture, coverage)
+
+
+class OriginalOutputRoles(unittest.TestCase):
+    """An inert ELF envelope, plus the ordinary admitted archive/link fixture."""
+
+    loader = "/lib/ld-linux-riscv64-lp64d.so.1"
+
+    @classmethod
+    def setUpClass(cls):
+        from tests import test_ocore_object_routing as fixtures
+        cls.fixtures = fixtures
+        fixtures.ArchiveRoutingTests.setUpClass()
+        cls.route = checker.routing_checker(checker.artifact(checker.OBJECT_ROUTING))
+
+    @classmethod
+    def pie(cls):
+        data = bytearray(512)
+        data[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HHIQQQIHHH", data, 16, 3, 243, 1, 496, 64, 0, 5, 64, 56, 3)
+        interp = cls.loader.encode() + b"\0"
+        strings = b"\0libm.so.6\0libc.so.6\0"
+        dynamic = [(1, 1), (1, 11), (5, 448), (10, len(strings)), (0x6ffffffb, 0x08000000), (0, 0)]
+        # PT_INTERP, PT_LOAD, PT_DYNAMIC. Zero-based virtual addresses match file offsets.
+        struct.pack_into("<II6Q", data, 64, 3, 4, 256, 256, 0, len(interp), len(interp), 1)
+        struct.pack_into("<II6Q", data, 120, 1, 5, 0, 0, 0, 512, 528, 4096)
+        struct.pack_into("<II6Q", data, 176, 2, 4, 320, 320, 0, 96, 96, 8)
+        data[256:256 + len(interp)] = interp
+        for i, entry in enumerate(dynamic):
+            struct.pack_into("<qQ", data, 320 + 16 * i, *entry)
+        data[448:448 + len(strings)] = strings
+        return data
+
+    def parse(self, data):
+        return self.route.reference_pie(data, self.fixtures.diagnostic_target(),
+                                        ["-m", "elf64lriscv", "-dynamic-linker", self.loader])
+
+    def test_pie_needs_exact_target_abi_interpreter_and_type(self):
+        for offset, value in [(4, 1), (5, 2), (7, 9), (8, 127), (16, 1), (18, 62),
+                              (20, 0), (48, 1), (256, 65)]:
+            data = self.pie()
+            data[offset] = value
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                self.parse(data)
+
+    def test_entry_and_dynamic_metadata_must_be_in_file_backed_loads(self):
+        data = self.pie()
+        struct.pack_into("<Q", data, 24, 497)
+        with self.assertRaisesRegex(ValueError, "unaligned"):
+            self.parse(data)
+        data = self.pie()
+        # Shifting both the entry and the segment by the same amount
+        # preserves their relative offsets but breaks page congruence.
+        for offset in (24, 80, 136, 192, 360):
+            value, = struct.unpack_from("<Q", data, offset)
+            struct.pack_into("<Q", data, offset, value + 2)
+        struct.pack_into("<Q", data, 168, 1)
+        with self.assertRaisesRegex(ValueError, "load segments"):
+            self.parse(data)
+        for offset, value in [(24, 0), (24, 513), (32, 512), (64, 2), (124, 4), (152, 513),
+                              (160, 400), (184, 321), (208, 95), (360, 510)]:
+            data = self.pie()
+            struct.pack_into("<I", data, offset, value)
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                self.parse(data)
+
+    def test_shared_object_truncated_or_unterminated_dynamic_table_is_rejected(self):
+        for offset, value in [(320, 14), (328, 500), (336, 5), (376, 20), (392, 0), (400, 1)]:
+            data = self.pie()
+            struct.pack_into("<Q", data, offset, value)
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                self.parse(data)
+        for size in (20, 64, 231, 511):
+            with self.subTest(size=size), self.assertRaises(ValueError):
+                self.parse(self.pie()[:size])
+
+    def prepare(self):
+        f = self.fixtures.ArchiveRoutingTests()
+        self.addCleanup(f.doCleanups)
+        f.setUp()
+        f.instrument_link()
+        output = f.ld["outputs"][0]
+        output.update(self.fixtures.write(Path(output["path"]), bytes(self.pie())))
+        for pin in f.capture["runtime_output_membership"]["roots"]:
+            if pin["path"] == output["path"]:
+                pin.update(output)
+        f.capture = json.loads(json.dumps(f.capture).replace("/fixture-loader", self.loader))
+        self.fixture = f
+        self.links = f.link_evidence()
+        self.archives = checker.check_reference_archives(
+            f.capture, f.inventory, f.target, f.build, f.tools, f.pin)["archives"]
+
+    def verify(self):
+        f = self.fixture
+        return self.route.reference_output_roles(
+            f.capture, f.target, f.inventory["runtime_outputs"], self.links, self.archives, f.tools,
+            checker.declared_program_units(f.capture, f.target["programs"]),
+            read_pin=checker.pinned_isa_buffer, check_object=checker.check_diagnostic_object)
+
+    def test_library_includes_cold_units_and_program_records_only_selected_units_as_linked(self):
+        self.prepare()
+        proof = self.verify()
+        library, program = proof["programs"]
+        self.assertEqual(library["member_units"], ["lapi:0", "lvm:0", "cold:0"])
+        self.assertEqual(program["linked_units"], ["lua:0", "lapi:0", "lvm:0"])
+        self.assertEqual(program["unselected_units"], ["cold:0"])
+        self.assertEqual(program["interpreter"], self.loader)
+        self.assertEqual(program["needed"], ["libm.so.6", "libc.so.6"])
+        for gate in ("dependency_closure_complete", "complete_olangc_artifact", "native_execution_qualified"):
+            self.assertIs(proof[gate], False)
+
+    def test_role_or_reference_output_swap_cannot_preserve_acceptance(self):
+        self.prepare()
+        library, program = self.fixture.target["programs"]
+        program["kind"] = "library"
+        with self.assertRaisesRegex(ValueError, "library"):
+            self.verify()
+        program["kind"] = "program"
+        library["reference_output"], program["reference_output"] = program["reference_output"], library["reference_output"]
+        with self.assertRaisesRegex(ValueError, "library"):
+            self.verify()
+
+    def test_dropped_source_archive_cannot_hide_behind_complete_library_coverage(self):
+        self.prepare()
+        self.links["programs"][1].pop("source_archives")
+        self.fixture.target["programs"][1]["required_units"] = ["lua"]
+        with self.assertRaisesRegex(ValueError, "library occurrences"):
+            self.verify()
+
+    def test_selection_must_partition_the_complete_verified_library(self):
+        self.prepare()
+        source, = self.links["programs"][1]["source_archives"]
+        for changes in ({"selected_units": ["lapi:0", "cold:0"], "unselected_units": ["lvm:0"]},
+                        {"unselected_units": []}, {"unselected_units": ["cold:0", "lvm:0"]},
+                        {"reasons": source["reasons"] * 2}):
+            before = source.copy()
+            source.update(changes)
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "extraction"):
+                self.verify()
+            source.update(before)
+        self.links["programs"][0]["archive_members"].pop()
+        with self.assertRaisesRegex(ValueError, "library"):
+            self.verify()
+
+    def test_missing_linker_identity_and_substituted_executable_fail(self):
+        self.prepare()
+        driver, = [e for e in self.fixture.capture["invocations"] if e["id"] == "driver"]
+        selected = driver["selected_linker"]
+        driver["selected_linker"] = {}
+        with self.assertRaisesRegex(ValueError, "selected linker"):
+            self.verify()
+        driver["selected_linker"] = selected
+        (self.fixture.build / "lua").write_bytes(bytes(self.pie()) + b"changed")
+        with self.assertRaisesRegex(ValueError, "pin"):
+            self.verify()

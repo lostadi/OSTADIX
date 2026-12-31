@@ -615,10 +615,16 @@ a shell command. The selected command keeps its usual permissions and effects.
 
 ```sh
 ostadix-mcp-client --compact --cli o guide compiler
+ostadix-mcp-client --compact --cli runtime-check --list-profiles --json
+ostadix-mcp-client --compact --cli runtime-report RUN --next --json
 ostadix-mcp-client --compact --cli runtime-report RUN --trace lua_pcallk --json
 ```
 
-Replace `RUN` with a saved Lua acceptance run. Check the exit status.
+Profile discovery returns pinned revisions and argument templates for
+[building original implementations](../../tools/ocore-runtime/acceptance/README.md).
+Replace `RUN` with a saved acceptance run for `--next`, or a saved Lua run
+for the trace example. Check the exit status and the saved `reported_status`.
+Reading a RED report successfully leaves its original status intact.
 Read the JSON in `structuredContent.stdout.text` directly when both
 `stdout.complete` and `stdout.eof` are true. If either is false, read the
 job's full output from offset zero as described below. For a PTY, custom
