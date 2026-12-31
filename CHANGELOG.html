@@ -18,8 +18,14 @@ a language that can have effects, where C17 used to accept it.</li>
 <li>C17 content identities now cover a value&#39;s type. They hashed the text the
 value renders to, so <code>1</code> and <code>&quot;1&quot;</code>, <code>true</code> and <code>&quot;true&quot;</code>, or HTML and plain
 text with the same characters shared one identity. They now hash the
-canonical bytes that the Rust runtime uses, so both editions give a value the
-same identity. C17 cache entries stored under the old ones are not reused.</li>
+canonical bytes for the types covered by the C17 tests. Old cache entries
+whose identities changed are no longer reused.</li>
+<li>C17 now uses Rust&#39;s request tags for evaluation and activation, including
+requests nested in lists. For example, both editions give
+<code>html{lazy}^(hello)_html{lazy}</code> an identity starting with <code>213fa017</code>.
+This comparison covers requests without a live authority or explicit
+permissions. C17 does not represent those fields. C17 also rejects malformed
+or repeated block attributes and attributes on <code>quote</code> and <code>O</code> before capture.</li>
 <li><code>ocorec --emit asm</code> and <code>--emit obj</code> put quotes around a symbol that an
 assembler would take for a register or a keyword, in small letters or in
 capitals. On x86-64, a program with a function called <code>rcx</code> or <code>byte</code> did not

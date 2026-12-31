@@ -895,6 +895,26 @@ static char *try_parse_var_ref(OParser *p) {
     return dup_range(p->source + name_start, end - name_start);
 }
 
+/* Match the Rust block attribute grammar. The raw spelling is still part
+ * of the closer. Only check syntax once a registered opener ends in }^(. */
+static bool valid_attribute_list(const char *s, const char *end) {
+    for (;;) {
+        while (s < end && (*s == ' ' || *s == '\t')) ++s;
+        if (s == end || (unsigned char)*s > 127 || !is_ident_start((unsigned char)*s)) return false;
+        do {
+            ++s;
+        } while (s < end && (unsigned char)*s < 128 && is_ident_continue((unsigned char)*s));
+        if (s < end && *s == '=') {
+            const char *value = ++s;
+            while (s < end && *s >= '!' && *s <= '~' && !strchr("{},=", *s)) ++s;
+            if (value == s) return false;
+        }
+        while (s < end && (*s == ' ' || *s == '\t')) ++s;
+        if (s == end) return true;
+        if (*s++ != ',') return false;
+    }
+}
+
 static Tag *try_parse_opener(OParser *p) {
     size_t start;
     size_t i;
@@ -1038,15 +1058,17 @@ static Tag *try_parse_opener(OParser *p) {
 
         i += 1;
         attr_body_start = i;
-        while (i < p->source_len && p->source[i] != '}') {
+        while (i < p->source_len && p->source[i] != '}' &&
+               p->source[i] != '\n' && p->source[i] != '\r') {
             i += 1;
         }
-        if (attr_body_start == i) {
+        if (p->source_len - i < 3 || memcmp(p->source + i, "}^(", 3) != 0) {
             free(lang);
             free(raw);
             return NULL;
         }
-        if (i >= p->source_len || p->source[i] != '}') {
+        if (!valid_attribute_list(p->source + attr_body_start, p->source + i)) {
+            parser_set_error(p, "Malformed or empty block attribute");
             free(lang);
             free(raw);
             return NULL;

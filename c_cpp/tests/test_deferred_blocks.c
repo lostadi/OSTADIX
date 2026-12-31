@@ -174,6 +174,51 @@ static void test_attributes(OEvaluator *evaluator, const StringSet *backends) {
                  "{defer} is refused on nix_expr, which is already lazy");
     expect_error(evaluator, backends, "O{lazy}^(text^(x)_text)_O{lazy}",
                  "{lazy} is refused on the structural O block");
+    expect_error(evaluator, backends, "O{network}^(text^(x)_text)_O{network}",
+                 "a permission without an evaluation policy is refused on O");
+    expect_error(evaluator, backends, "quote{lazy}^(abc)_quote{lazy}",
+                 "quote cannot bypass lazy validation");
+    expect_error(evaluator, backends, "quote{defer}^(abc)_quote{defer}",
+                 "quote cannot bypass defer validation");
+    expect_error(evaluator, backends, "quote{cap=x}^(abc)_quote{cap=x}",
+                 "quote refuses capability attributes");
+    expect_error(evaluator, backends, "text{lazy,lazy}^(x)_text{lazy,lazy}",
+                 "a cacheable policy cannot repeat");
+    expect_error(evaluator, backends,
+                 "python{defer, defer}^(python[23]^(touched=1; touched)_python[23])_python{defer, defer}",
+                 "a duplicate defer is rejected before capture");
+    expect(evaluator, backends, "python[23]^(globals().get('touched', 'clean'))_python[23]",
+           "{\"t\":\"str\",\"v\":\"clean\"}", "invalid attributes never run nested code");
+
+    const char *invalid[] = {
+        "lazy,defer", "defer,lazy", "defer,cap=x,cap=x", "defer,cap=x,cap=y",
+        "defer,cap=4bad", "defer,cap=bad-name", "defer,network, network",
+        "fs_read,defer,fs_read", "defer,fs_write,fs_write", "defer,process,process", "defer,unknown"
+    };
+    char source[256];
+    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
+        snprintf(source, sizeof(source), "python{%s}^(23)_python{%s}", invalid[i], invalid[i]);
+        expect_error(evaluator, backends, source, invalid[i]);
+    }
+    const char *malformed[] = {"", " ", "defer,", ",defer", "defer,,network", "defer, \t,network",
+                               "defer,\vnetwork", "defer,cap=", "defer,cap=x=y", "defer,cap=bad name"};
+    for (size_t i = 0; i < sizeof(malformed) / sizeof(malformed[0]); ++i) {
+        OParser parser;
+        snprintf(source, sizeof(source), "python{%s}^(23)_python{%s}", malformed[i], malformed[i]);
+        parser_init(&parser, source, backends);
+        ONodeList *nodes = parser_parse(&parser);
+        check(!nodes && parser.error_msg[0], source);
+        onode_list_free(nodes);
+    }
+    expect(evaluator, backends,
+           "let d = python{ defer, cap=_box1,fs_read, fs_write, network,process }^(20+3)"
+           "_python{ defer, cap=_box1,fs_read, fs_write, network,process }\nnow($d)",
+           "{\"t\":\"int\",\"v\":23}", "distinct attributes and an identifier are accepted");
+    expect(evaluator, backends, "text^(python{defer,} is text)_text",
+           "{\"t\":\"str\",\"v\":\"python{defer,} is text\"}", "ordinary braces are not openers");
+    expect(evaluator, backends, "text^(python{defer,\nnetwork}^(23)_python{defer,\nnetwork})_text",
+           "{\"t\":\"str\",\"v\":\"python{defer,\\nnetwork}^(23)_python{defer,\\nnetwork}\"}",
+           "an attribute opener never spans a line break");
 }
 
 /* Earlier versions stored an unrun request on disk as its own answer. */
@@ -203,7 +248,7 @@ static void test_unrun_requests_are_not_cached(OEvaluator *evaluator, const Stri
 }
 
 int main(int argc, char **argv) {
-    const char *languages[] = {"O", "text", "html", "python", "nix_expr"};
+    const char *languages[] = {"O", "text", "html", "python", "nix_expr", "quote"};
     char cache_home[] = "/tmp/o-deferred-test-XXXXXX";
     char *cache_dir;
     StringSet *backends;

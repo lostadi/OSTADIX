@@ -21,8 +21,14 @@ Package SemVer is only one of the independent coordinates documented in
 - C17 content identities now cover a value's type. They hashed the text the
   value renders to, so `1` and `"1"`, `true` and `"true"`, or HTML and plain
   text with the same characters shared one identity. They now hash the
-  canonical bytes that the Rust runtime uses, so both editions give a value the
-  same identity. C17 cache entries stored under the old ones are not reused.
+  canonical bytes for the types covered by the C17 tests. Old cache entries
+  whose identities changed are no longer reused.
+- C17 now uses Rust's request tags for evaluation and activation, including
+  requests nested in lists. For example, both editions give
+  `html{lazy}^(hello)_html{lazy}` an identity starting with `213fa017`.
+  This comparison covers requests without a live authority or explicit
+  permissions. C17 does not represent those fields. C17 also rejects malformed
+  or repeated block attributes and attributes on `quote` and `O` before capture.
 - `ocorec --emit asm` and `--emit obj` put quotes around a symbol that an
   assembler would take for a register or a keyword, in small letters or in
   capitals. On x86-64, a program with a function called `rcx` or `byte` did not

@@ -404,19 +404,21 @@ static char *kind_tag_string(const RequestKind *kind) {
             return dup_cstr("instantiate");
         case REQ_REALISE:
             return dup_cstr("realise");
+        /* Match Rust's request tag, including the absent authority and
+         * (for Eval) empty permission list represented by C17 requests. */
         case REQ_EVAL:
-            if (!sb_append_fmt(&sb, "eval|%s|%u|%d",
+            if (!sb_append_fmt(&sb, "eval|%s|%u|%s|none|",
                                kind->lang != NULL ? kind->lang : "",
                                (unsigned)kind->env_id,
-                               kind->cacheable ? 1 : 0)) {
+                               kind->cacheable ? "true" : "false")) {
                 sb_free(&sb);
                 return NULL;
             }
             break;
         case REQ_ACTIVATE:
-            if (!sb_append_fmt(&sb, "activate|%s|%d",
+            if (!sb_append_fmt(&sb, "activate|%s|%s|none",
                                kind->profile != NULL ? kind->profile : "",
-                               kind->dry_run ? 1 : 0)) {
+                               kind->dry_run ? "true" : "false")) {
                 sb_free(&sb);
                 return NULL;
             }
@@ -1576,7 +1578,7 @@ static bool canonical_request_kind(StringBuilder *sb, const RequestKind *kind) {
         case REQ_REALISE:
             return canonical_str(sb, "request_kind:realise");
         case REQ_EVAL:
-            /* This edition grants no authority and no permissions. */
+            /* C17 RequestKind has no live authority identity or permission fields. */
             return canonical_str(sb, "request_kind:eval") && canonical_str(sb, kind->lang) &&
                    canonical_u64(sb, kind->env_id) && sb_append_char(sb, kind->cacheable ? 1 : 0) &&
                    canonical_str(sb, "none") && canonical_u64(sb, 0U);

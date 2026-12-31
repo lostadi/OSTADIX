@@ -106,55 +106,71 @@ static char *trim_in_place(char *s) {
     return s;
 }
 
-static bool is_backend_authority_attr(const char *entry) {
-    return strcmp(entry, "fs_read") == 0 ||
-           strcmp(entry, "fs_write") == 0 ||
-           strcmp(entry, "network") == 0 ||
-           strcmp(entry, "process") == 0;
+static bool valid_binding_name(const char *name) {
+    const char *letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_";
+    if (!*name || !strchr(letters, *name)) return false;
+    for (++name; *name; ++name) {
+        if (!strchr(letters, *name) && !(*name >= '0' && *name <= '9')) return false;
+    }
+    return true;
 }
 
 static bool parse_block_options(const char *attr, const char *lang, BlockOptions *out) {
+    /* Check permission names and duplicates only. No authority is granted here. */
+    static const char *const permissions[] = {"fs_read", "fs_write", "network", "process"};
+    bool seen[sizeof(permissions) / sizeof(permissions[0])] = {false};
+    bool has_binding = false;
     out->lazy = false;
     out->defer = false;
     if (!attr) return true;
+    if (strcmp(lang, "quote") == 0 || strcmp(lang, "O") == 0) {
+        fprintf(stderr, "attributes are not valid on the structural `%s` backend\n", lang);
+        return false;
+    }
 
     char *copy = dup_cstr(attr);
     if (!copy) return false;
-
-    char *save = NULL;
-    for (char *tok = strtok_r(copy, ",", &save); tok; tok = strtok_r(NULL, ",", &save)) {
-        char *entry = trim_in_place(tok);
-        if (strcmp(entry, "lazy") == 0) {
-            if (out->defer) {
-                fprintf(stderr, "a block cannot combine lazy and defer\n");
-                free(copy);
-                return false;
+    char *next = copy;
+    while (next) {
+        char *entry = next;
+        next = strchr(entry, ',');
+        if (next) *next++ = '\0';
+        entry = trim_in_place(entry);
+        if (strcmp(entry, "lazy") == 0 || strcmp(entry, "defer") == 0) {
+            if (out->lazy || out->defer) {
+                fprintf(stderr, "a block can specify lazy or defer only once\n");
+                goto invalid;
             }
-            out->lazy = true;
-        } else if (strcmp(entry, "defer") == 0) {
-            if (out->lazy) {
-                fprintf(stderr, "a block cannot combine lazy and defer\n");
-                free(copy);
-                return false;
-            }
-            out->defer = true;
+            out->lazy = strcmp(entry, "lazy") == 0;
+            out->defer = !out->lazy;
         } else if (strncmp(entry, "cap=", 4) == 0) {
-            if (entry[4] == '\0') {
-                fprintf(stderr, "empty backend capability binding on %s^\n", lang ? lang : "<unknown>");
-                free(copy);
-                return false;
+            if (has_binding || !valid_binding_name(entry + 4)) {
+                fprintf(stderr, "expected a single cap=identifier binding on %s^\n", lang);
+                goto invalid;
             }
-        } else if (!is_backend_authority_attr(entry)) {
-            fprintf(stderr,
-                    "unknown block attribute {%s} on %s^. Known attributes: lazy, defer, cap=name, fs_read, fs_write, network, process\n",
-                    entry, lang ? lang : "<unknown>");
-            free(copy);
-            return false;
+            has_binding = true;
+        } else {
+            size_t i = 0;
+            while (i < sizeof(seen) / sizeof(seen[0]) && strcmp(permissions[i], entry) != 0) ++i;
+            if (i == sizeof(seen) / sizeof(seen[0])) {
+                fprintf(stderr,
+                        "unknown block attribute {%s} on %s^. Known attributes: lazy, defer, cap=name, fs_read, fs_write, network, process\n",
+                        entry, lang);
+                goto invalid;
+            }
+            if (seen[i]) {
+                fprintf(stderr, "duplicate block attribute {%s} on %s^\n", entry, lang);
+                goto invalid;
+            }
+            seen[i] = true;
         }
     }
-
     free(copy);
     return true;
+
+invalid:
+    free(copy);
+    return false;
 }
 
 /* ── render helpers (C ports of render_python/html etc) ────────────────── */
@@ -782,10 +798,7 @@ static char *splice_body(OEvaluator *ev, const char *lang, ONode **body, size_t 
  * and $vars are evaluated now, and their values become part of the request. */
 static OValue *capture_block(OEvaluator *ev, const char *lang, uint32_t env_id, bool lazy,
                              ONode **body, size_t body_len, bool *err) {
-    if (strcmp(lang, "O") == 0) {
-        fprintf(stderr, "attributes are not valid on the structural `O` backend\n");
-        *err = true;
-    } else if (strcmp(lang, "nix_expr") == 0) {
+    if (strcmp(lang, "nix_expr") == 0) {
         fprintf(stderr, "`nix_expr{%s}^` is redundant: nix_expr^ is already lazy\n", lazy ? "lazy" : "defer");
         *err = true;
     } else if (lazy && !is_pure_backend(lang)) {
@@ -814,17 +827,17 @@ static OValue *capture_block(OEvaluator *ev, const char *lang, uint32_t env_id, 
 
 static OValue *eval_typed_expr(OEvaluator *ev, const char *lang, uint32_t env_id,
                                const char *attr, ONode **body, size_t body_len, bool *err) {
+    BlockOptions options;
+    if (!parse_block_options(attr, lang, &options)) {
+        *err = true;
+        return NULL;
+    }
+
     if (strcmp(lang, "quote") == 0) {
         char *src = reconstruct_source(body, body_len);
         OValue *v = oval_expr(src ? src : "");
         free(src);
         return v;
-    }
-
-    BlockOptions options;
-    if (!parse_block_options(attr, lang, &options)) {
-        *err = true;
-        return NULL;
     }
 
     if (options.lazy || options.defer) return capture_block(ev, lang, env_id, options.lazy, body, body_len, err);
