@@ -1,0 +1,209 @@
+{
+  "schema": "ostadix.gcc-pipes/v1",
+  "scope": "GCC reproduced all six original glibc cxa_atexit objects and dependency files. Both assembly captures matched on every input. The assembly is not admitted through O-core. Earlier AArch64 and RV64GC Clang failures remain open.",
+  "source_base": "f3ae866c93369cae11f72f760b8232d93cb4250c",
+  "integration_tree_excluding_this_record": "f60fb697bc696ae3ffa7681e0023c83a009f82a4",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "commands": [
+    "python3 -IBO tools/ocore-runtime/c-compiler/probe_gcc_pipe.py --provider ORIGINAL_PROVIDER.json --output NEW_DIR",
+    "python3 -IBO tools/ocore-runtime/c-compiler/test_gcc_pipe_inputs.py -v",
+    "python3 -IBO tools/ocore-runtime/c-compiler/test_probe_gcc_pipe.py -v"
+  ],
+  "helpers": {
+    "probe_gcc_pipe": {
+      "sha256": "7c063b3c05187580201fd4f88f99d088dd4cd87d863764c77ca94327a099a93a",
+      "bytes": 11363
+    },
+    "gcc_pipe_inputs": {
+      "sha256": "b940f4226292432414c27f6b78aa68079509175f604fd69c800ac4b5909af21c",
+      "bytes": 17923
+    }
+  },
+  "runs": [
+    {
+      "profile": "chibicc",
+      "report": "b62255b4577a94d85d0f33cfe726c7d7aa03e3bb19c5cc3c78e90ee960bcdfcb",
+      "target": "aarch64-aapcs64",
+      "assembly": "4fd7b4de1f55d6d92f57a126c0aa8f8cd29d059fc098f27fdcea76fa6ad88686",
+      "object": "78081a556048cf4bf29783688d9a3e917655b3e9eb0cb5d7acc684089988f495",
+      "dep": "44e1933a35426c7318eababf4bbaf93ac7216a489acaa8a77f99a425ece786dd",
+      "instructions": 143,
+      "syntax_missing": 68,
+      "lift_rejected": 4,
+      "first": {
+        "kind": "UnsupportedDirective",
+        "reason": "directive has no supported typed syntax variant",
+        "token": ".arch"
+      },
+      "make_input": {
+        "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+        "bytes": 674373
+      },
+      "compiler": {
+        "sha256": "c8427dd0c47f8e4008e97b9d94010284354440eac6ffc451a8d3537a5bc02d75",
+        "bytes": 31312928
+      },
+      "assembler": {
+        "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+        "bytes": 1054448
+      }
+    },
+    {
+      "profile": "chibicc",
+      "report": "b62255b4577a94d85d0f33cfe726c7d7aa03e3bb19c5cc3c78e90ee960bcdfcb",
+      "target": "riscv64-lp64d",
+      "assembly": "323e339a134f41397055e3a53a212a41fce6082a25cd829a257191d6d3d99254",
+      "object": "356f6707348f6aa8617dd5e1f1baad2cb6131633430ee51be6a879f919f13942",
+      "dep": "a30179139164ac6543308c88be48419897064a7ac27b5227d80086b7435016f8",
+      "instructions": 151,
+      "syntax_missing": 32,
+      "lift_rejected": 8,
+      "first": {
+        "kind": "UnsupportedDirective",
+        "reason": "directive has no supported typed syntax variant",
+        "token": ".option"
+      },
+      "make_input": {
+        "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+        "bytes": 674373
+      },
+      "compiler": {
+        "sha256": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf",
+        "bytes": 27926056
+      },
+      "assembler": {
+        "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+        "bytes": 556664
+      }
+    },
+    {
+      "profile": "chibicc",
+      "report": "b62255b4577a94d85d0f33cfe726c7d7aa03e3bb19c5cc3c78e90ee960bcdfcb",
+      "target": "x86_64-sysv",
+      "assembly": "60b5f70b71d0cfa0a347e7d7c21d4da58841ccf1954fc97ab982e99ec822c520",
+      "object": "35d24f1ace132396aa34d17561907f7308cbd6bfa1a5dccd8e4d099f6c8cd923",
+      "dep": "99f8847c001dcc04fa52a0b55d941098de9966e61834fa12dedd8aabe6d8ad48",
+      "instructions": 212,
+      "syntax_missing": 31,
+      "lift_rejected": 38,
+      "first": {
+        "kind": "UnsupportedDirective",
+        "reason": "unsupported .file directory/checksum form",
+        "token": ".file"
+      },
+      "make_input": {
+        "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+        "bytes": 674373
+      },
+      "compiler": {
+        "sha256": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+        "bytes": 37475472
+      },
+      "assembler": {
+        "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+        "bytes": 826608
+      }
+    },
+    {
+      "profile": "chibicc-signed",
+      "report": "080b72b881a2856985793bbdddab60fc1736e573144bc39465a6d7e9d81f7bb3",
+      "target": "aarch64-aapcs64",
+      "assembly": "41c2caaa29cc1368ac313c43b788b884e8486112e18b9e142422a15b94f7cdf3",
+      "object": "4b1bf8cb1e2c40601fb188ef9ca28501d12a68e03d205f98e8a8e3e980f929e4",
+      "dep": "09534aa38c521d9a0f096a20d2046bb1dc9f6d7b36e9d8435e1c409eec457a1a",
+      "instructions": 143,
+      "syntax_missing": 68,
+      "lift_rejected": 4,
+      "first": {
+        "kind": "UnsupportedDirective",
+        "reason": "directive has no supported typed syntax variant",
+        "token": ".arch"
+      },
+      "make_input": {
+        "sha256": "dd8f4641e4b7ba770cfc8571c92c4d7e68642266895efa6db9dcc3d350a774e9",
+        "bytes": 678692
+      },
+      "compiler": {
+        "sha256": "c8427dd0c47f8e4008e97b9d94010284354440eac6ffc451a8d3537a5bc02d75",
+        "bytes": 31312928
+      },
+      "assembler": {
+        "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd",
+        "bytes": 1054448
+      }
+    },
+    {
+      "profile": "chibicc-signed",
+      "report": "080b72b881a2856985793bbdddab60fc1736e573144bc39465a6d7e9d81f7bb3",
+      "target": "riscv64-lp64d",
+      "assembly": "e3dddb7d3d3cbec9cb90c2709b5511fb889330784ac600bcb4ace2cce5479ef3",
+      "object": "a2ff19173a68d1acd1b7ea7e94ac3806abe91dd7c64f027be793e47feb1081e7",
+      "dep": "0bc225b21974876d81ac28f8b5b71fa5052b2b6e9352b474b943d43dc9404ddb",
+      "instructions": 151,
+      "syntax_missing": 32,
+      "lift_rejected": 8,
+      "first": {
+        "kind": "UnsupportedDirective",
+        "reason": "directive has no supported typed syntax variant",
+        "token": ".option"
+      },
+      "make_input": {
+        "sha256": "dd8f4641e4b7ba770cfc8571c92c4d7e68642266895efa6db9dcc3d350a774e9",
+        "bytes": 678692
+      },
+      "compiler": {
+        "sha256": "2c81c2740fce02e02ac578588626f4dbf197dd01021b2cd30186207c71074fdf",
+        "bytes": 27926056
+      },
+      "assembler": {
+        "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66",
+        "bytes": 556664
+      }
+    },
+    {
+      "profile": "chibicc-signed",
+      "report": "080b72b881a2856985793bbdddab60fc1736e573144bc39465a6d7e9d81f7bb3",
+      "target": "x86_64-sysv",
+      "assembly": "60b5f70b71d0cfa0a347e7d7c21d4da58841ccf1954fc97ab982e99ec822c520",
+      "object": "35d24f1ace132396aa34d17561907f7308cbd6bfa1a5dccd8e4d099f6c8cd923",
+      "dep": "55eabc9c4371bed6e5cc9be75327edd87d17d4f20de2c1a4ae0a241484470cf5",
+      "instructions": 212,
+      "syntax_missing": 31,
+      "lift_rejected": 38,
+      "first": {
+        "kind": "UnsupportedDirective",
+        "reason": "unsupported .file directory/checksum form",
+        "token": ".file"
+      },
+      "make_input": {
+        "sha256": "dd8f4641e4b7ba770cfc8571c92c4d7e68642266895efa6db9dcc3d350a774e9",
+        "bytes": 678692
+      },
+      "compiler": {
+        "sha256": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+        "bytes": 37475472
+      },
+      "assembler": {
+        "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+        "bytes": 826608
+      }
+    }
+  ],
+  "method": "Reconstructed both chibicc profiles with their original configured inputs and helper identities. Reran GCC, inspected the driver plan and separately captured and assembled each pipe twice. The independent comparison checked exact bytes and matched an additional GCC wrapper capture. Each path-specific digest is retained. No cross-ISA executable ran.",
+  "checks": {
+    "contracts": 925,
+    "focused_included": 15,
+    "commands": 36,
+    "distinct_pins": 775
+  },
+  "review": "Independent review identified a quoted reserved path marker before driver tokenization. The checker rejects these after tokenization and checks ordered arguments, tool identities and held dependencies. Reviewers rejected 32 changed input records. The exploratory assembly reader measured instruction and directive failures on the same bytes. Syntax counts and isolated lifting results do not establish original implementation support.",
+  "status": "GCC_PIPES_REPRODUCED",
+  "registered_producer": false,
+  "verified_ocore_import": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false
+}

@@ -455,6 +455,33 @@ successful inventory leaves provider resolution open. In the
 five of the 23 undefined symbols have relocations. A source location
 alone cannot establish which definition the linker selects.
 
+### Reproduce the original GCC assembly
+
+Use the retained three-target `provider.json` from the coherent RAM
+probe. The original sources, configured builds, compilers, tool manifests
+and helper files must still match their recorded identities. This Linux
+diagnostic uses bubblewrap and trusted local input. Choose a new directory
+outside the provider results.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/probe_gcc_pipe.py \
+  --provider "$RUN/atexit-coherent/provider.json" --output "$RUN/gcc-pipes"
+```
+
+The checker reconstructs the original GCC invocation from the build
+records and repeats it. It asks GCC for the selected `cc1` and GNU
+assembler arguments using `-###`, checks the exact plan and tools,
+then captures the assembly twice in fresh copies. Each assembly stream
+goes to the assembler on stdin. The resulting object and dependency file
+must match the original GCC files byte for byte.
+
+Inspect `pipes.json` for each target's commands, files and status.
+`GCC_PIPES_REPRODUCED` covers only this capture. The
+[recorded replays](../validation/gcc-pipes-20261231.json) retain the
+AArch64 and RV64GC Clang failures. The GCC assembly still needs a
+registered producer, complete import and verification before it can
+contribute to a runtime artifact.
+
 ### Earlier results
 
 The [six recorded probes](../validation/atexit-providers-20261231.json)

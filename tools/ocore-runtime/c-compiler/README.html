@@ -370,6 +370,27 @@ successful inventory leaves provider resolution open. In the
 <a href="../validation/cxa-requirements-20261231.json">recorded x86-64 results</a>
 five of the 23 undefined symbols have relocations. A source location
 alone cannot establish which definition the linker selects.</p>
+<h3>Reproduce the original GCC assembly</h3>
+<p>Use the retained three-target <code>provider.json</code> from the coherent RAM
+probe. The original sources, configured builds, compilers, tool manifests
+and helper files must still match their recorded identities. This Linux
+diagnostic uses bubblewrap and trusted local input. Choose a new directory
+outside the provider results.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/probe_gcc_pipe.py \
+  --provider &quot;$RUN/atexit-coherent/provider.json&quot; --output &quot;$RUN/gcc-pipes&quot;
+</code></pre>
+<p>The checker reconstructs the original GCC invocation from the build
+records and repeats it. It asks GCC for the selected <code>cc1</code> and GNU
+assembler arguments using <code>-###</code>, checks the exact plan and tools,
+then captures the assembly twice in fresh copies. Each assembly stream
+goes to the assembler on stdin. The resulting object and dependency file
+must match the original GCC files byte for byte.</p>
+<p>Inspect <code>pipes.json</code> for each target&#39;s commands, files and status.
+<code>GCC_PIPES_REPRODUCED</code> covers only this capture. The
+<a href="../validation/gcc-pipes-20261231.json">recorded replays</a> retain the
+AArch64 and RV64GC Clang failures. The GCC assembly still needs a
+registered producer, complete import and verification before it can
+contribute to a runtime artifact.</p>
 <h3>Earlier results</h3>
 <p>The <a href="../validation/atexit-providers-20261231.json">six recorded probes</a>
 remain blocked. The x86-64 importer rejects a call in the protected
