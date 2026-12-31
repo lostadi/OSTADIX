@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -79,6 +80,27 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         result = self.run_cli(*arguments, environment=environment)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), [f"arg=<{arg}>" for arg in expected])
+
+    def test_runtime_commands_reach_catalog_without_evaluator_or_build(self) -> None:
+        self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
+        for name, flag in [("runtime-check", "--source-checkout"), ("runtime-report", "--details")]:
+            help_text = self.run_cli(name, "--help")
+            self.assertEqual(help_text.returncode, 0, help_text.stderr)
+            self.assertIn(flag, help_text.stdout)
+            self.assertEqual(help_text.stdout, self.run_cli("tool", name, "--help").stdout)
+        run = Path(self.temporary.name) / "an interrupted run"
+        run.mkdir()
+        (run / "report.json").write_text(json.dumps({
+            "schema": "ocore-original-runtime-acceptance-result-v1",
+            "name": "interrupted", "status": "RED", "targets": [],
+        }))
+        result = self.run_cli("runtime-report", str(run), "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary["checkpoint"], "incomplete")
+        self.assertEqual(summary["reported_status"], "RED")
+        self.assertTrue(summary["inspection_only"])
+        self.assertEqual([item.name for item in run.iterdir()], ["report.json"])
 
     def test_intent_commands_route_whole_argv_to_the_compiled_front_door(self) -> None:
         for arguments in (

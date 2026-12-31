@@ -1,0 +1,208 @@
+{
+  "schema": "ostadix.original-lua-jump-linux-validation/v1",
+  "date": "2026-12-31",
+  "scope": "Caller maps for original Lua and observations of external hosted providers. No original glibc body lowering or provider admission.",
+  "source_base": "dbc9ca5f96cb4edff4881550bbd78646c2742d2b",
+  "source_changes": {
+    "tools/ocore-runtime/lua/jump_frames.py": "38cbf97fd685d5d61261f7c6ff7e5621edd3e10532b897d061fc590c995070a6",
+    "tools/ocore-runtime/lua/jump_providers.py": "fa69dc17aecb006f241f0fb75ae4f9ec6f7322fc4399ab4e1e92949f2bcbe757",
+    "tools/ocore-runtime/lua/test_jump_frames.py": "9696f38d9f91b812b1ff573896f483c07b0f3afc5d8eccb5ed0798e7cd909c49",
+    "tools/ocore-runtime/lua/test_jump_providers.py": "f4fa93385f915b24bb8c0fe5b0b9b46cec4bfe7299b8a592e5fb0ddbbeb1ef92"
+  },
+  "previous_record": {
+    "name": "lua-linux-20261231.json",
+    "sha256": "4632cdd81f0fd7ce241239fe2449d075ce85aad5d3604eadb638cc5cc93eda0c"
+  },
+  "lua_revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+  "ldo_c_sha256": "6dd1265ccbc686073580a49de19e7fb5af80133d5decee104fc012dbfaaab3b8",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tool_versions": [
+    "Clang/LLVM 22.1.6",
+    "QEMU user 10.2.1",
+    "GNU readelf 2.46"
+  ],
+  "tools_sha256": {
+    "olangc": "a6cd63426573ee868df6802c4b208dc76eff5508832c42ab5b7149aa2fa984f2",
+    "ocorec": "1520bf4cf823f608958dd189f5357736b3b0cb7f71f0362239830e9ba82725d3",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+    "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+    "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+    "readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538"
+  },
+  "reports_sha256": {
+    "runtime_check": "23c7768105632541b36c3c73fd2d02e5ed666c2798f879efa99cef8389b48d4f",
+    "hosted_comparison": "92b66b26919ca102417dbafc3f13e1817f9ffa207ae59f40223d012feedbf697",
+    "frames": "eef4d3865937b65d14d32cb18af45ec5fa98faccddb6baf294198508218e0b78",
+    "providers": "dc8f7bb6a46a64b890cc9481019d377d5a0c4bf02c4630f0c9f9e27966cb2f89"
+  },
+  "frames": {
+    "status": "FRAMES_MATCH",
+    "commands": 9,
+    "native_negative_map_rejections": 3,
+    "additional_mutations_rejected_per_target": 35,
+    "errorJmp_offset": 88,
+    "jmp_buf_offset_in_lua_longjmp": 8,
+    "sites": [
+      "luaD_rawrunprotected -> _setjmp",
+      "luaD_throw -> _longjmp"
+    ]
+  },
+  "providers": {
+    "status": "HOSTED_OBSERVED",
+    "commands": 30,
+    "binding_traces_per_target": [
+      "original Lua protected call",
+      "diagnostic Lua protected call",
+      "C ABI probe"
+    ],
+    "probe_inputs": [
+      0,
+      17,
+      -9
+    ],
+    "probe_returns": [
+      1,
+      17,
+      -9
+    ],
+    "sigusr1_after_longjmp": "blocked",
+    "sigusr1_after_siglongjmp_with_save": "unblocked"
+  },
+  "targets": {
+    "riscv64-lp64d": {
+      "execution": "qemu-user",
+      "glibc_symbol_version": "GLIBC_2.27",
+      "jmp_buf": {
+        "bytes": 344,
+        "alignment": 8,
+        "machine_bytes": 208,
+        "mask_flag_offset": 208,
+        "mask_offset": 216,
+        "mask_bytes": 128
+      },
+      "fixed_frame_bytes": 480,
+      "continuation_sp_from_fp": -480,
+      "ldo_object_sha256": "069d55fd5caaa5f322e466093701be15e28350eb57259704b12b50aeefad470e",
+      "caller_map_sha256": "a5a1713de9d98ce8e2ba38ffe47f68720dd88cd581af96f40775bae85554c775",
+      "binaries_sha256": {
+        "reference": "db05fc3acfb9574374d2a4d58baad323bfc6be9f09cbac752f27380786fa3348",
+        "diagnostic": "8ec480a292fb9f4c79daab5e8183425554b7e04bd213c5bfabec6a6511d6f936",
+        "probe": "18468bb52298363c25701c698f1d7004a2ea061088bfd0830bcb19853d052171",
+        "loader": "f5671b28c10dc386bfbcfc95582264fc6cba04258774c2d6a2288b7d059ed470",
+        "libc": "73f29732eec28317dbae63349c0a52f183fd8c1a5ff863cb8a947f6bebe8a88f"
+      },
+      "build_ids": {
+        "loader": "a4e90a4c3e2bc8e8e9b06c3add71284f6492fd2a",
+        "libc": "d63cdcf7a79385920fa7ceeb5a382d5a3f89dcef"
+      },
+      "exports": {
+        "_setjmp": "263: 0000000000038398 4 FUNC GLOBAL DEFAULT 12 _setjmp@@GLIBC_2.27",
+        "_longjmp": "1209: 0000000000038442 52 FUNC WEAK DEFAULT 12 _longjmp@@GLIBC_2.27"
+      },
+      "cpu": "rv64"
+    },
+    "x86_64-sysv": {
+      "execution": "native",
+      "glibc_symbol_version": "GLIBC_2.2.5",
+      "jmp_buf": {
+        "bytes": 200,
+        "alignment": 8,
+        "machine_bytes": 64,
+        "mask_flag_offset": 64,
+        "mask_offset": 72,
+        "mask_bytes": 128
+      },
+      "fixed_frame_bytes": 336,
+      "continuation_sp_from_fp": -336,
+      "ldo_object_sha256": "0c5489992a9f9ada9bd978fbd8b0c7cef50d69d86093e523434ccde4ec35308d",
+      "caller_map_sha256": "29e7463ae80266b94c9c8743ce2f93fc7fda727dbfbbf8a997b3c5c83fddd8de",
+      "binaries_sha256": {
+        "reference": "013a9d89fe2a9aa576a261cdce29398e7fc3e8e68e3d6cf19349423398567475",
+        "diagnostic": "678babbab180167dde46f2425ffec18de7b18358f5dcd1d7d4a2865a912573ef",
+        "probe": "809ab75c49133669a5669aa4c32ab00cabf17810358d1e027c384c012c2ed3c1",
+        "loader": "762c680e5d2f5c391602b431e5b6c5ee79ee360bf98b86fdc72863da6e98e0dc",
+        "libc": "74e5624e4c170ab0583b76f7dd2ccbb84a97abdfbb3aeccd8b20780d2fcbfbfa"
+      },
+      "build_ids": {
+        "loader": "dcd012f342c557e580b9c8f6f7dc5eb92784861f",
+        "libc": "c96de875d90910195ef443d3f35dd3e378f42bdd"
+      },
+      "exports": {
+        "_setjmp": "279: 0000000000045910 11 FUNC GLOBAL DEFAULT 15 _setjmp@@GLIBC_2.2.5",
+        "_longjmp": "1281: 0000000000045920 69 FUNC WEAK DEFAULT 15 _longjmp@@GLIBC_2.2.5"
+      }
+    },
+    "aarch64-aapcs64": {
+      "execution": "qemu-user",
+      "glibc_symbol_version": "GLIBC_2.17",
+      "jmp_buf": {
+        "bytes": 312,
+        "alignment": 8,
+        "machine_bytes": 176,
+        "mask_flag_offset": 176,
+        "mask_offset": 184,
+        "mask_bytes": 128
+      },
+      "fixed_frame_bytes": 448,
+      "continuation_sp_from_fp": -448,
+      "ldo_object_sha256": "01a35985c2450ecf4870ca5c66b03ddd95dc6d3d932a758a536c937eeacb09be",
+      "caller_map_sha256": "0cbbf08689e0f2303ee5743a4378825d69bcecd31fce85ecf8dfa10407f952d4",
+      "binaries_sha256": {
+        "reference": "fe8ce1cdb6820ef472273ce8a6b7c35ef790882cf9f01db1ee1b9a6323cb697d",
+        "diagnostic": "e1bd470d5afec8b529f8e9907e1330b0f0074c2226bd2eb1a5f6108ef9365510",
+        "probe": "3e4979877083c121a3172b5c57e51a0ea5e015b17283733d607e437ed8e1ac5f",
+        "loader": "142f02374792bf5f62293efc3500d472dbbe280dc658cc60480eff73ad46f33c",
+        "libc": "101106b8ae66601234e0b61f6ba21bcf0fed952ed8ceaa22fb2ada993c25ec3c"
+      },
+      "build_ids": {
+        "loader": "31bd62f561e5d671e274b58f3aa622e1396c5208",
+        "libc": "718b7b9dca45024f51ae2a1d7f0304a0648434a7"
+      },
+      "exports": {
+        "_setjmp": "266: 000000000003c740 12 FUNC GLOBAL DEFAULT 12 _setjmp@@GLIBC_2.17",
+        "_longjmp": "1226: 000000000003c840 68 FUNC WEAK DEFAULT 12 _longjmp@@GLIBC_2.17"
+      }
+    }
+  },
+  "independent_review": [
+    "Replayed the original 84 mutations and checked 39 command output pairs, per-object relocations and all nine binding traces.",
+    "Both paths used the same state field at offset 88. Added checks for the field, handler chain, null branch and lifetime with seven additional controls on each target. Independent replay rejected all 105 mutations on the final maps.",
+    "The report viewer displayed 22 retained RED runs and rejected truncated JSON. An inconsistent GREEN declaration is rejected."
+  ],
+  "blockers": [
+    {
+      "obligation": "original_provider_implementation_and_recursive_closure",
+      "status": "unmet"
+    },
+    {
+      "obligation": "original_jump_buffer_and_saved_state_abi",
+      "status": "unmet"
+    },
+    {
+      "obligation": "signal_tls_unwind_and_target_feature_compatibility",
+      "status": "unmet"
+    },
+    {
+      "obligation": "live_native_frames_and_rust_o_value_graph_boundary",
+      "status": "unmet"
+    },
+    {
+      "obligation": "cross_module_control_and_provider_compatibility",
+      "status": "unmet"
+    }
+  ],
+  "acceptance": "RED",
+  "diagnostic": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted",
+  "provider_closure": false,
+  "complete_artifact": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

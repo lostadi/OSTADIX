@@ -17,11 +17,31 @@ the new directory for each stage, retained command, output pin and failure.
 `o capabilities "runtime lowering"` and `o_capabilities` with
 `{"query":"runtime lowering"}` list the shared command. Read `o guide compiler`
 or use `o_guide` with `{"topic":"compiler"}`. From a checkout, the CLI form is
-`o tool runtime-check PROFILE.json --tools TOOLCHAIN.json --output NEW_DIRECTORY`.
+`o runtime-check PROFILE.json --tools TOOLCHAIN.json --output NEW_DIRECTORY`.
 With MCP use `o_cli` with `command` set to `runtime-check`, the arguments after
 the command as an array, an explicit checkout `cwd` and `background` set to true.
 Retain the job ID and read the terminal status, logs and finished report.
 Use trusted inputs only. Source profiles can run build commands.
+
+Inspect the run without starting any tools named in the report.
+
+```sh
+o runtime-report NEW_DIRECTORY
+o runtime-report NEW_DIRECTORY/report.json --details
+o runtime-report NEW_DIRECTORY --json
+```
+
+For MCP use `o_cli` with
+`{"command":"runtime-report","args":["NEW_DIRECTORY","--json"]}`. Replace
+`NEW_DIRECTORY` with the same output path. Parse `structuredContent.stdout.text`
+when `stdout.complete` is true, or use the supplied job cursor to read the
+remaining bytes. The viewer exits successfully when it reads a valid report,
+even for a RED run. Check `checkpoint`, `reported_status`, the listed ISAs,
+stage results and `open_units`. Incomplete snapshots may include a unit in
+progress. A standalone report retains unit IDs. Original filenames appear
+when the colocated capture still matches its recorded digest. The viewer
+does not revalidate the build or grant acceptance. Use the acceptance
+command's exit status for automated gates.
 
 For an original language runtime follow the [Lua recipe](../lua/README.md#check-the-original-source-on-three-targets).
 Its [profile](lua.profile.json) records both the library and interpreter.

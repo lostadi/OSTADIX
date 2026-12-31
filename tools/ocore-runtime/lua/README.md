@@ -30,7 +30,7 @@ requires their paths to contain no whitespace or Make metacharacters.
 
 From a trusted Linux x86-64 checkout, start with `o capabilities "lua runtime"`
 or call `o_capabilities` with `{"query":"lua runtime"}`. Use
-`o tool runtime-check --help` or the equivalent MCP call
+`o runtime-check --help` or the equivalent MCP call
 `o_cli` with `{"command":"runtime-check","args":["--help"]}`.
 The commands below also work directly with Python.
 
@@ -92,6 +92,40 @@ run natively on x86-64 and under QEMU user mode on AArch64 and RISC-V
 (`-cpu rv64`). See the [validation record](../validation/lua-linux-20261231.json).
 Hosted results leave provider closure, compiler-output routing, the complete
 artifact and cross-ISA qualification open.
+
+### Inspect the failing unit and trace its jump providers
+
+Use `o runtime-report "$RUN/acceptance"` for a quick summary or add
+`--details` for individual stage failures. With MCP, call `o_cli` with
+`{"command":"runtime-report","args":["RUN/acceptance","--json"]}`,
+replacing `RUN` with the actual output directory. This reads saved data.
+
+For a trusted run from the commands above, keep the same tools, sources,
+host libraries, sysroot and output directories available. The following
+diagnostics launch the host tools and target programs. They require GNU
+readelf, the matching glibc development headers and QEMU user mode for the
+two cross targets. Use new output directories for each attempt.
+
+```sh
+python3 -IB "$D/lua/jump_frames.py" --report "$REPORT" --output "$RUN/frames"
+python3 -IB "$D/lua/test_jump_frames.py" --frames "$RUN/frames/frames.json"
+python3 -IB "$D/lua/jump_providers.py" --comparison "$RUN/hosted/comparison.json" \
+  --output "$RUN/providers"
+```
+
+`FRAMES_MATCH` checks that remapping the original `ldo.c` through `ocorec`
+reproduces both prior object emissions. It checks the two call sites, ABI
+locations, fixed stack layout, continuation, volatile status and the handler
+chain through `lua_State.errorJmp`. The checks use the specific source,
+frontend and ABI profiles above. They do not prove that a later jump always
+targets a live frame.
+
+`HOSTED_OBSERVED` records the versioned libc bindings for the protected Lua
+call in each original and relinked diagnostic, plus a separate C probe. The
+probe checks the actual buffer layout, zero and signed return values and
+signal-mask behavior. A loader observation leaves provider source lowering,
+recursive dependencies, unwind safety and Rust or OValue crossings open.
+See the [caller and provider results](../validation/lua-jump-linux-20261231.json).
 
 ## One compiler invocation
 

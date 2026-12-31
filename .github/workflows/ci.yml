@@ -99,12 +99,13 @@ jobs:
           import unittest
           names = ["tests.test_ocore_original_runtime_acceptance", "tests.test_ocore_isa_catalog",
                    "tests.test_ocore_original_import_snapshot", "tests.test_ocore_original_build",
-                   "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs"]
+                   "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs",
+                   "tests.test_ocore_runtime_report"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-          if suite.countTestCases() != 116:
-              raise SystemExit("all 116 acceptance, ISA catalog and provider-group controls are required")
+          if suite.countTestCases() != 123:
+              raise SystemExit("all 123 acceptance, ISA catalog and provider-group controls are required")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun != 116 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun != 123 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
       - name: Verify cross-build inventory, linker, sysroot and comparison controls
@@ -126,11 +127,11 @@ jobs:
         run: |
           python3 -B - <<'PYLUA'
           import unittest
-          suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/lua", pattern="test_build_inventory.py")
+          suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/lua", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 12 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 18 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 12 Lua inventory controls must execute without skips")
+              raise SystemExit("all 18 Lua inventory and jump provider controls must execute without skips")
           PYLUA
 
   ocore-constrained-fp:

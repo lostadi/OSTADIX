@@ -484,6 +484,7 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
         "capabilities" | "discover" | "guide" | "tool" | "run" | "routes" | "optimize" | "plan"
         | "explain" | "inspect" | "computation" | "object" | "operation" | "realizations"
         | "observe" | "replan" | "--help" | "-h" | "--version" | "-V" => Ok(()),
+        "runtime-check" | "runtime-report" => run_catalog_command(command, tail),
         "help" if tail.is_empty() => Ok(()),
         "help" => {
             let mut args = tail.to_vec();
