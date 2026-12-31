@@ -1,0 +1,176 @@
+{
+  "schema": "ostadix.cpython-token-check/v1",
+  "source_base": "7f69e89e3046b0adc279f508dd195a3d5d7729c4",
+  "integration_tree_excluding_this_record": "6915a901d8601a115ba112085506a3be119746b1",
+  "scope": "The original CPython Parser/token.c object and its O-core counterpart matched all 16,843,008 byte tuples and 12,719 boundary cases on the hosted x86-64 Linux machine. The corrupted oracle exited 11. Full CPython lowering and cross-ISA qualification remain open.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "source": {
+    "url": "https://github.com/python/cpython.git",
+    "revision": "c35ca4cb6e296d1770fe45f9414b58eb06242e02",
+    "submodules": true
+  },
+  "recipe": {
+    "sha256": "cd16dc435b804b19a666d25b0b2f0c3a2356521f50c7e5415ac8e65d99b90dc4",
+    "bytes": 3889
+  },
+  "focused_recipe": {
+    "sha256": "eebb36442f5f9e8c0c0e404e65dc6fe9f646454d9c5753e2c96538e82602ec6d",
+    "bytes": 4845
+  },
+  "tools": {
+    "ocorec": {
+      "sha256": "43eb36d740676b2b2c34df9ad8b621f0400805d886989c395deb878c3bd7bae1",
+      "bytes": 42513536
+    },
+    "llvm": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "clang": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "clang++": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "llvm-nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    "llvm-objcopy": {
+      "sha256": "ddb27b7dfdbac5718aee57eda5b9ea974ca62b0aca8832b49586568e19d06a57",
+      "bytes": 8805312
+    },
+    "ld.lld": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    }
+  },
+  "command": "o cpython-token --source CHECKOUT --output NEW_DIR --ocorec OCOREC --llvm-bin LLVM_BIN --llvm-library LLVM_LIBRARY --llvm-sha256 LLVM_SHA256",
+  "mcp": "ostadix-mcp-client --background --cli cpython-token with the same arguments. Export the job before closing the bridge.",
+  "checks": {
+    "catalog": 17,
+    "bridge": 186,
+    "dispatch_and_structure": 46,
+    "whole_source": 4
+  },
+  "runtime_prerequisites": [
+    "This recipe captures a hosted source build; it does not port CPython or libc to the native OSTADIX kernel.",
+    "A build-generated inventory must account for all required standard-library extensions; successful configure omission is not full stdlib support.",
+    "Every external library must receive its own pinned source recipe and verified O-core dependency closure.",
+    "Floating-point, complete C ABI, TLS, native OS services, dynamic modules and all three native execution gates remain required.",
+    "Foreign Python scripts may be interpreted by the compiled CPython engine; compile()/py_compile() still require native compiler and writable-filesystem witnesses."
+  ],
+  "command_exit_codes": {
+    "capture": 1,
+    "import": 0,
+    "compile": 0,
+    "compare": 0
+  },
+  "build_steps": [
+    {
+      "name": "configure",
+      "exit_code": 0
+    },
+    {
+      "name": "build-original-Parser-token-only",
+      "exit_code": 0
+    }
+  ],
+  "producer": "clang-llvm-v1",
+  "target": {
+    "triple": "x86_64-unknown-linux-gnu",
+    "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128",
+    "pointer_bits": 64,
+    "little_endian": true,
+    "abi": null,
+    "tls_profile": null,
+    "atomic_profile": null
+  },
+  "dependency_pins": 270,
+  "dependency_contents_sha256": "6b60a0becd42f7248f60d5433a03b30dcedbc85e7d510e07b2e60ad9ffa6bd6c",
+  "comparison": {
+    "schema": "ocore-cpython-token-development-proof-v1",
+    "scope": "whole-upstream-token-source-hosted-x86-compiler-development-gate",
+    "capture": {
+      "sha256": "6ddcad5a92fcb38826508ac8ca08435ea5067b9dfa789757e093fe3fb7eb5e77",
+      "bytes": 27576051
+    },
+    "source": {
+      "sha256": "bb984e00f27d524340fe43e889e987ce4685c9cd8a016dce1bab1a631f10aa48",
+      "bytes": 4716
+    },
+    "llvm": {
+      "sha256": "b6b1b7aa5caf3b5e2334b6aec11701550920fa445d329cdbe8419bd2de034746",
+      "bytes": 15256
+    },
+    "original_oracle_object": {
+      "sha256": "41f83f84ff12d36f43ad59b3a2f92fa3f9723a65415538ce8c6490a35a0e7985",
+      "bytes": 10992
+    },
+    "native_module": {
+      "sha256": "7602c2e3f11a881508332694de33c368943e2650b037b71d186abd2478ca4249",
+      "bytes": 120262
+    },
+    "independent_verification": {
+      "sha256": "5959b04787dec2c3786d44831ff8bc57ecc66e23e3bb17d64cfeaa4114d5cd42",
+      "bytes": 938
+    },
+    "own_object": {
+      "sha256": "7dbc6e8a7d09e9dae57707cee8d3f0d671bc7467a1a9d8f8fc8b87594a6bdace",
+      "bytes": 10288
+    },
+    "compiler": {
+      "sha256": "43eb36d740676b2b2c34df9ad8b621f0400805d886989c395deb878c3bd7bae1",
+      "bytes": 42513536
+    },
+    "oracle_copy": {
+      "sha256": "4844e88875d147bf4624496dd362ea4a5bf9f1b6c3fd7d4527ea41c516effed6",
+      "bytes": 11016
+    },
+    "harness": {
+      "sha256": "658fca743c4d80353fcc33a6a88bd104ec5e31d0bbec9783df264b09ac4a70cd",
+      "bytes": 5046
+    },
+    "executable": {
+      "sha256": "c1d84438a8609f38879cd87bab2757c152640dceeb0ecd9c916656be9c763ff8",
+      "bytes": 14848
+    },
+    "output": "OCORE-CPYTHON-TOKEN digest=ca50f3d7524d5a30 byte_cases=16843008 edge_cases=12719",
+    "function_definitions": 3,
+    "globals": 69,
+    "token_name_count": 67,
+    "exhaustive_byte_cases": {
+      "one": 256,
+      "two": 65536,
+      "three": 16777216
+    },
+    "int32_boundary_cases": 12719,
+    "independently_corrupted_oracle_rejected": true,
+    "reproducible_own_object": true,
+    "matched_original_object": true,
+    "all_three_equivalent": false,
+    "full_runtime_capture_complete": false,
+    "dependency_closure_complete": false,
+    "native_execution_qualified": false,
+    "runtime_complete": false
+  },
+  "negative_oracle": {
+    "elf": {
+      "sha256": "8dfefb06b7fdf9ccf73d71be0dbeab0fb3380314531c74930381a26a6e7ad013",
+      "bytes": 14960
+    },
+    "exit_code": 11
+  },
+  "repeat": "A second capture under the same SDK and compiler produced byte-identical LLVM, reference and owned objects and linked executable. Per-run module paths differ.",
+  "review": "Independent review caught an output path that could change when replay dropped -o, incomplete producer and proof checks and a missing ELF check on the negative control. The gate now binds the build directory, capture worker, event journal, SDK, object, dependency paths, replay and proof contents. Both executables must have the expected ELF target before dispatch.",
+  "full_runtime_capture_complete": false,
+  "dependency_closure_complete": false,
+  "all_isa_identity_qualified": false,
+  "runtime_accepted": false
+}

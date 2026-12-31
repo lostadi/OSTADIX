@@ -78,3 +78,33 @@ separate required gates. A successful hosted build is not a completed native
 runtime or compiler.</p>
 <pre><code class="language-sh">python3 tools/ocore-runtime/cpython/test_build_inventory.py -v
 </code></pre>
+<h2>Compare the original token parser on x86-64 Linux</h2>
+<p>Use <code>o cpython-token --help</code> for a smaller development check. It runs the
+upstream configure script and builds <code>Parser/token.o</code> from a clean, trusted
+checkout at the revision above. The capture worker records Clang&#39;s inputs.
+<code>ocorec</code> imports and verifies the whole LLVM unit and emits a second object.
+The comparison runs the two implementations on the same inputs. A deliberately
+changed oracle must disagree.</p>
+<p>Use Python 3.10 or later, Git, GNU Make, the host C development tools and
+headers, and the LLVM 22.1.6 SDK with Clang, LLD, llvm-nm and llvm-objcopy.
+Set <code>CPYTHON</code> to the source checkout, <code>OUT</code> to a new directory outside it,
+<code>OCOREC</code> to this checkout&#39;s compiler, and <code>LLVM_BIN</code> to the SDK binary
+directory. Use absolute paths without spaces for the upstream build.
+The <a href="../../../docs/CI_POSTURE.md">CI toolchain notes</a> pin the LLVM reader
+library separately from the SDK programs. On the tested x86-64 Linux
+host, Rust 1.97.1 supplies the reader. From the OSTADIX root, set</p>
+<pre><code class="language-sh">LLVM_LIBRARY=&quot;$(rustc +1.97.1 --print sysroot)/lib/libLLVM.so.22.1-rust-1.97.1-stable&quot;
+LLVM_SHA256=ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09
+o cpython-token --source &quot;$CPYTHON&quot; --output &quot;$OUT&quot; --ocorec &quot;$OCOREC&quot; \
+  --llvm-bin &quot;$LLVM_BIN&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; --llvm-sha256 &quot;$LLVM_SHA256&quot;
+</code></pre>
+<p>Agents can inspect the same options through <code>o_cli</code> with
+<code>{&quot;command&quot;:&quot;cpython-token&quot;,&quot;args&quot;:[&quot;--help&quot;]}</code>. For the build, pass the
+expanded arguments as separate strings and set <code>background</code> to <code>true</code>.
+Keep the returned job ID to check progress.</p>
+<p>Read <code>oracle/proof.json</code> for the output, the negative control and the
+identities of both objects. The helper requires the original build steps to
+succeed. The underlying capture exits 1 because the recipe still requires
+the rest of CPython. Those failures remain in <code>capture/report.json</code>. A
+successful token comparison covers this unit on the host. The complete
+interpreter, libraries, dependency closure and cross-ISA results remain open.</p>

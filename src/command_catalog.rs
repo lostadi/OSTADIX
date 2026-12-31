@@ -71,6 +71,7 @@ static COMMANDS: &[Capability] = &[
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
     script!("setup", "agents", "Canonical installer/build and dependency diagnostics; platform-specific setup remains owned by setup.sh.", "setup.sh", "bash", "agents", "setup.sh", "AGENTS.md"),
@@ -381,6 +382,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows usage without building or executing a runtime"
         }),
         json!({
+            "id":"cpython-token", "summary":"Inspect prerequisites to compare CPython Parser/token.c on x86-64 Linux.",
+            "guide_topic":"compiler", "human":"o cpython-token --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"cpython-token","args":["--help"]}},
+            "effect":"lists pinned source and tool requirements without starting a build"
+        }),
+        json!({
             "id":"runtime-profiles", "summary":"List available runtime and compiler source profiles, pinned revisions, targets and command templates.",
             "guide_topic":"compiler", "human":"o runtime-check --list-profiles",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-check","args":["--list-profiles","--json"]}},
@@ -674,6 +681,10 @@ To find the source profiles in this checkout, run
   o runtime-check --list-profiles
   o_cli {"command":"runtime-check","args":["--list-profiles","--json"]}
 Choose a pinned revision and replace the template paths with a clean source checkout, a tool manifest and a new output directory. Listing profiles does not run their builds or check prerequisites.
+For the original CPython Parser/token.c comparison on x86-64 Linux, inspect the prerequisites first.
+  o cpython-token --help
+  o_cli {"command":"cpython-token","args":["--help"]}
+With a trusted pinned checkout and the listed tools, the check runs configure and make, lowers one source unit and compares its results with the original. It does not qualify the whole CPython runtime. For a build through o_cli, set background=true and retain the job ID.
 For build options use o runtime-check --help (also o tool runtime-check --help) or o_cli with {"command":"runtime-check","args":["--help"]}. The project checkout and Python 3 are required.
 From the repository root, use o runtime-check tools/ocore-runtime/acceptance/lua.profile.json --source-checkout /path/to/lua --tools /path/to/tools.json --output /path/to/new-run. For chibicc choose chibicc.profile.json and its matching source checkout. Follow tools/ocore-runtime/acceptance/README.md to pin the frontend, compiler and build tools before running a trusted profile.
 For MCP, pass the same arguments after runtime-check as the o_cli args array, set cwd to the checkout and use background=true. Follow the job ID with o_job_status and o_job_read. A nonzero exit can leave useful per-unit evidence in the output directory's report.json. Check each stage before citing results. A verified body or a diagnostic link alone cannot establish runtime acceptance.
@@ -839,6 +850,30 @@ mod tests {
             assert!(guide("compiler")
                 .unwrap()
                 .contains(recipe["human"].as_str().unwrap()));
+        }
+    }
+
+    #[test]
+    fn cpython_token_discovery_opens_help_before_any_build() {
+        let found = catalog(Path::new("."), Some("CPython token"));
+        for kind in ["commands", "recipes"] {
+            let entry = found[kind]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "cpython-token")
+                .unwrap();
+            assert_eq!(entry["guide_topic"], "compiler");
+            if kind == "recipes" {
+                assert_eq!(entry["human"], "o cpython-token --help");
+                assert_eq!(
+                    entry["mcp"],
+                    json!({"tool":"o_cli","arguments":{"command":"cpython-token","args":["--help"]}})
+                );
+                assert!(guide("compiler")
+                    .unwrap()
+                    .contains(entry["human"].as_str().unwrap()));
+            }
         }
     }
 

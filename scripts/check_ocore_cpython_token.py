@@ -126,6 +126,7 @@ def prove(args: argparse.Namespace, directory: Path) -> dict:
     wrapper.write_text("extern int uncorrupted__PyToken_OneChar(int);\nint oracle__PyToken_OneChar(int c) { return uncorrupted__PyToken_OneChar(c) ^ 1; }\n")
     negative = directory / "corrupted-token.elf"
     execute([*link, str(corrupted), str(wrapper), "-o", str(negative)], directory, "link-negative")
+    elf(negative, 2)
     rejected = execute([str(negative)], directory, "negative-oracle", expected=11)
     if not rejected.stdout.startswith(b"TOKEN-MISMATCH kind=0b args=00000000,"):
         raise ValueError("independently corrupted oracle did not identify the first differing byte case")

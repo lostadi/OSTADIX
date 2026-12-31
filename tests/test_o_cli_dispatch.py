@@ -83,7 +83,11 @@ class LowercaseCliDispatchTests(unittest.TestCase):
 
     def test_runtime_commands_reach_catalog_without_evaluator_or_build(self) -> None:
         self.environment["O_LANG_ROOT"] = str(PROJECT_ROOT)
-        for name, flag in [("runtime-check", "--source-checkout"), ("runtime-report", "--details")]:
+        for name, flag in [
+            ("runtime-check", "--source-checkout"),
+            ("runtime-report", "--details"),
+            ("cpython-token", "--llvm-sha256"),
+        ]:
             help_text = self.run_cli(name, "--help")
             self.assertEqual(help_text.returncode, 0, help_text.stderr)
             self.assertIn(flag, help_text.stdout)

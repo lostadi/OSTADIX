@@ -1316,6 +1316,7 @@ jobs:
           python3 tools/ocore-runtime/test_capture.py -v
           python3 -m unittest discover -s tools/ocore-runtime -p test_provider_sources.py -v
           python3 -m unittest discover -s tools/ocore-runtime -p test_dpkg_provider_catalog.py -v
+          python3 -m unittest discover -s tools/ocore-runtime/cpython -p test_check_token.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_build_inventory.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_stage_roles.py -v
           python3 -m unittest discover -s tools/ocore-runtime/rust -p test_observe_cargo.py -v
