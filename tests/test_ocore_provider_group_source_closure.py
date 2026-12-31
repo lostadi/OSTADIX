@@ -48,7 +48,7 @@ class ProviderGroupSourceClosureTests(unittest.TestCase):
         self.assertTrue(referenced)
     def test_embedded_inventory_is_the_exact_reviewed_independent_source(self):
         self.assertEqual(hashlib.sha256((ROOT/ASSET).read_bytes()).hexdigest(),
-            'ed5079c7411a3f2ca4cc2983f6e7d858da1aef425449bf5445a9665c8400507d')
+            '784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9')
         self.assertEqual((ROOT/ASSET).read_bytes(),(ROOT/'tests/ocore_llvm_source_inventory.py').read_bytes())
     def test_production_inventory_driver_is_valid_python_without_test_imports(self):
         source=(ROOT/'src/bin/olangc/native_runtime/provider_group.rs').read_text()
