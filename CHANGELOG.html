@@ -6,6 +6,11 @@ Package SemVer is only one of the independent coordinates documented in
 <h2><a href="https://github.com/lostadi/OSTADIX/compare/2083d83f9eaaf4a88a277d348779b00967d50bc8...HEAD">Unreleased</a></h2>
 <h3>Fixed</h3>
 <ul>
+<li>C17 content identities now cover a value&#39;s type. They hashed the text the
+value renders to, so <code>1</code> and <code>&quot;1&quot;</code>, <code>true</code> and <code>&quot;true&quot;</code>, or HTML and plain
+text with the same characters shared one identity. They now hash the
+canonical bytes that the Rust runtime uses, so both editions give a value the
+same identity. C17 cache entries stored under the old ones are not reused.</li>
 <li><code>ocorec --emit asm</code> and <code>--emit obj</code> put quotes around a symbol that an
 assembler would take for a register or a keyword, in small letters or in
 capitals. On x86-64, a program with a function called <code>rcx</code> or <code>byte</code> did not

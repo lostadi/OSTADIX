@@ -54,6 +54,7 @@
 /c_cpp/olangc
 /c_cpp/tests/test_fresh_env
 /c_cpp/tests/test_parser
+/c_cpp/tests/test_content_identity
 
 # Generated linker and extraction output
 /combined.O

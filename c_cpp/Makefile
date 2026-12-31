@@ -56,12 +56,12 @@ src/olangc.o: src/olangc.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f O olangc tests/test_fresh_env tests/test_parser tests/test_o_sequencing src/*.o src/main.o src/olangc.o
+	rm -f O olangc tests/test_fresh_env tests/test_parser tests/test_o_sequencing tests/test_content_identity src/*.o src/main.o src/olangc.o
 	@echo "Cleaned."
 
 # Smoke test core (no-nix) examples. Adjust path to backends if needed.
 # Run from c_cpp/ dir.
-test: all parser-test o-sequencing-test backend-test
+test: all parser-test o-sequencing-test identity-test backend-test
 	@echo "=== Testing manifest-selected C17 interpreter examples ==="
 	@python3 ../tests/example_manifest.py run \
 		--edition c17 --runner ./O --backends ../backends
@@ -77,6 +77,12 @@ tests/test_o_sequencing: $(CORE_OBJS) tests/test_o_sequencing.c
 
 o-sequencing-test: tests/test_o_sequencing
 	@./tests/test_o_sequencing ../backends
+
+tests/test_content_identity: $(CORE_OBJS) tests/test_content_identity.c
+	$(CC) $(CFLAGS) -o $@ tests/test_content_identity.c $(CORE_OBJS) $(LDFLAGS)
+
+identity-test: tests/test_content_identity
+	@./tests/test_content_identity
 
 tests/test_parser: src/parser.o tests/test_parser.c
 	$(CC) $(CFLAGS) -o $@ tests/test_parser.c src/parser.o $(LDFLAGS)
@@ -113,4 +119,4 @@ run:
 	@if [ -z "$(EX)" ]; then echo "Usage: make run EX=hello  (or bindings, html_basic, ...)"; exit 1; fi
 	@./O ../examples/$(EX).O ../backends
 
-.PHONY: all clean test fresh-env-test o-sequencing-test parser-test olangc-test path-test installed-path-test backend-test warnings-as-errors run
+.PHONY: all clean test fresh-env-test o-sequencing-test identity-test parser-test olangc-test path-test installed-path-test backend-test warnings-as-errors run

@@ -9,6 +9,11 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- C17 content identities now cover a value's type. They hashed the text the
+  value renders to, so `1` and `"1"`, `true` and `"true"`, or HTML and plain
+  text with the same characters shared one identity. They now hash the
+  canonical bytes that the Rust runtime uses, so both editions give a value the
+  same identity. C17 cache entries stored under the old ones are not reused.
 - `ocorec --emit asm` and `--emit obj` put quotes around a symbol that an
   assembler would take for a register or a keyword, in small letters or in
   capitals. On x86-64, a program with a function called `rcx` or `byte` did not

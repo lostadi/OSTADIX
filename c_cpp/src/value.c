@@ -1516,9 +1516,176 @@ char *oval_splice_repr(const OValue *v) {
     }
 }
 
+/* ── Canonical encoding ───────────────────────────────────────────────── */
+/* Type-tagged, length-prefixed bytes for content identities. They are the
+ * bytes the Rust runtime hashes (CanonicalEncode in
+ * crates/ostadix-api/src/value.rs), so both editions give a value the same
+ * identity. oval_splice_repr() can't do this job: it writes source text, where
+ * 1 and "1" look alike. */
+
+static bool canonical_u64(StringBuilder *sb, uint64_t value) {
+    int shift;
+
+    for (shift = 56; shift >= 0; shift -= 8) {
+        if (!sb_append_char(sb, (char)(unsigned char)(value >> shift))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool canonical_bytes(StringBuilder *sb, const char *bytes, size_t len) {
+    return canonical_u64(sb, (uint64_t)len) && sb_append_mem(sb, bytes, len);
+}
+
+static bool canonical_str(StringBuilder *sb, const char *s) {
+    return canonical_bytes(sb, s != NULL ? s : "", s != NULL ? strlen(s) : 0U);
+}
+
+static bool canonical_float(StringBuilder *sb, double value) {
+    uint64_t bits;
+
+    memcpy(&bits, &value, sizeof(bits));
+    return canonical_str(sb, "number:binary_float") && canonical_str(sb, "f64") &&
+           canonical_u64(sb, sizeof(bits)) && canonical_u64(sb, bits);
+}
+
+static bool canonical_blob(StringBuilder *sb, const OValue *v) {
+    const char *text = v->data.blob.data != NULL ? v->data.blob.data : "";
+    size_t len = 0U;
+    unsigned char *bytes = base64_decode(text, &len);
+    /* base64_decode() skips text after the padding and stray low bits, so only
+     * text that encodes back to itself stands for its bytes. */
+    char *again = bytes != NULL ? base64_encode(bytes, len) : NULL;
+    bool ok = canonical_str(sb, "blob") && canonical_str(sb, v->data.blob.mime);
+
+    if (again != NULL && strcmp(again, text) == 0) {
+        ok = ok && canonical_str(sb, "base64:decoded") && canonical_bytes(sb, (const char *)bytes, len);
+    } else {
+        ok = ok && canonical_str(sb, "base64:invalid") && canonical_str(sb, text);
+    }
+    free(again);
+    free(bytes);
+    return ok;
+}
+
+static bool canonical_request_kind(StringBuilder *sb, const RequestKind *kind) {
+    switch (kind->tag) {
+        case REQ_INSTANTIATE:
+            return canonical_str(sb, "request_kind:instantiate");
+        case REQ_REALISE:
+            return canonical_str(sb, "request_kind:realise");
+        case REQ_EVAL:
+            /* This edition grants no authority and no permissions. */
+            return canonical_str(sb, "request_kind:eval") && canonical_str(sb, kind->lang) &&
+                   canonical_u64(sb, kind->env_id) && sb_append_char(sb, kind->cacheable ? 1 : 0) &&
+                   canonical_str(sb, "none") && canonical_u64(sb, 0U);
+        case REQ_ACTIVATE:
+            return canonical_str(sb, "request_kind:activate") && canonical_str(sb, kind->profile) &&
+                   sb_append_char(sb, kind->dry_run ? 1 : 0) && canonical_str(sb, "none");
+        default:
+            return false;
+    }
+}
+
+static bool canonical_value(StringBuilder *sb, const OValue *v);
+
+static bool canonical_values(StringBuilder *sb, OValue *const *items, size_t len) {
+    size_t i;
+
+    if (!canonical_u64(sb, (uint64_t)len)) {
+        return false;
+    }
+    for (i = 0U; i < len; ++i) {
+        if (!canonical_value(sb, items[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool canonical_map(StringBuilder *sb, const OValueMap *map) {
+    size_t count = 0U;
+    MapEntryRef *refs = map_collect_sorted(map, &count);
+    size_t i;
+    bool ok;
+
+    if (refs == NULL && map != NULL && map->len != 0U) {
+        return false;
+    }
+    ok = canonical_str(sb, "map") && canonical_u64(sb, (uint64_t)count);
+    for (i = 0U; ok && i < count; ++i) {
+        ok = canonical_str(sb, refs[i].entry->key) && canonical_value(sb, refs[i].entry->value);
+    }
+    free(refs);
+    return ok;
+}
+
+static bool canonical_value(StringBuilder *sb, const OValue *v) {
+    char number[32];
+    size_t i;
+
+    if (v == NULL || !canonical_str(sb, "ovalue")) {
+        return false;
+    }
+    switch (v->tag) {
+        case OVAL_NULL:
+            return canonical_str(sb, "null");
+        case OVAL_BOOL:
+            return canonical_str(sb, "bool") && sb_append_char(sb, v->data.bool_val ? 1 : 0);
+        case OVAL_INT:
+            snprintf(number, sizeof(number), "%lld", (long long)v->data.int_val);
+            return canonical_str(sb, "number:int") && canonical_str(sb, number);
+        case OVAL_FLOAT:
+            return canonical_float(sb, v->data.float_val);
+        case OVAL_STR:
+            return canonical_str(sb, "text") && canonical_str(sb, v->data.str_val) &&
+                   canonical_str(sb, "some") && canonical_str(sb, "utf-8");
+        case OVAL_HTML:
+            return canonical_str(sb, "html") && canonical_str(sb, v->data.str_val);
+        case OVAL_STORE_PATH:
+            return canonical_str(sb, "store_path") && canonical_str(sb, v->data.str_val);
+        case OVAL_EXPR:
+            return canonical_str(sb, "expr") && canonical_str(sb, v->data.str_val);
+        case OVAL_SYSTEM:
+            return canonical_str(sb, "system") && canonical_str(sb, v->data.str_val);
+        case OVAL_LIST:
+            return canonical_str(sb, "list") &&
+                   canonical_values(sb, v->data.list.items, v->data.list.len);
+        case OVAL_MAP:
+            return canonical_map(sb, v->data.map);
+        case OVAL_BLOB:
+            return canonical_blob(sb, v);
+        case OVAL_NIX_EXPR:
+        case OVAL_THUNK:
+            return canonical_str(sb, v->tag == OVAL_THUNK ? "thunk" : "nix_expr") &&
+                   canonical_str(sb, v->data.nix_expr.body) &&
+                   canonical_values(sb, v->data.nix_expr.deps, v->data.nix_expr.deps_len) &&
+                   canonical_str(sb, v->data.nix_expr.fingerprint);
+        case OVAL_DERIVATION:
+            if (!canonical_str(sb, "derivation") || !canonical_str(sb, v->data.derivation.drv_path) ||
+                !canonical_u64(sb, (uint64_t)v->data.derivation.outputs_len)) {
+                return false;
+            }
+            for (i = 0U; i < v->data.derivation.outputs_len; ++i) {
+                if (!canonical_str(sb, v->data.derivation.outputs[i])) {
+                    return false;
+                }
+            }
+            return canonical_values(sb, v->data.derivation.deps, v->data.derivation.deps_len);
+        case OVAL_REQUEST:
+            return canonical_str(sb, "request") &&
+                   canonical_request_kind(sb, &v->data.request.kind) &&
+                   canonical_value(sb, v->data.request.source) &&
+                   canonical_str(sb, v->data.request.fingerprint);
+        default:
+            return false;
+    }
+}
+
 char *oval_content_identity(const OValue *v) {
-    char *repr;
-    char *hash;
+    StringBuilder sb = {0};
+    char *hash = NULL;
     const char *s;
 
     if (v == NULL) {
@@ -1538,12 +1705,10 @@ char *oval_content_identity(const OValue *v) {
         case OVAL_REQUEST:
             return dup_cstr(v->data.request.fingerprint != NULL ? v->data.request.fingerprint : "");
         default:
-            repr = oval_splice_repr(v);
-            if (repr == NULL) {
-                return NULL;
+            if (canonical_value(&sb, v)) {
+                hash = sha256_hex(sb.buf, sb.len);
             }
-            hash = sha256_hex(repr, strlen(repr));
-            free(repr);
+            sb_free(&sb);
             return hash;
     }
 }
