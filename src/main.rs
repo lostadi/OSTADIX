@@ -260,8 +260,14 @@ fn run_cli() -> Result<()> {
         }
         None => {
             let path = args.pop_front().unwrap();
-            let text = fs::read_to_string(&path)
-                .with_context(|| format!("failed to read input file: {}", path))?;
+            let text = match fs::read_to_string(&path) {
+                Err(err) if check_only && err.kind() == io::ErrorKind::IsADirectory => {
+                    return Err(err).context(
+                        "Use `o check FILE.O` for a single document or `o plan DIRECTORY` to preview a project without executing it.",
+                    );
+                }
+                result => result.with_context(|| format!("failed to read input file: {}", path))?,
+            };
             (path, text)
         }
     };

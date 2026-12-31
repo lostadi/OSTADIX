@@ -957,6 +957,52 @@ fn select_ordinary_executor(options: &PrepareExecutionOptionsV1) -> Result<Local
     }
 }
 
+fn no_project_routes(kind: IntentInputKindV1, bundle: &ProjectBundle) -> String {
+    let mut message = String::from("No project routes found (0 routes, 0 route sets).");
+    if bundle.default_route.is_some() {
+        message.push_str(" The configured default route has no matching declaration.");
+    }
+    if kind == IntentInputKindV1::LiftedProject {
+        message.push_str(
+            "\nDeclare a route in olang.project.toml in the source directory and rebuild the bundle. See `o guide projects`.",
+        );
+        return message;
+    }
+    message.push_str(
+        "\nTo preview an O file, pass its path to `o plan FILE.O` or `ostadix-mcp-client --plan FILE.O`.",
+    );
+    // Directory capture already sorted the entries and applied exclusions.
+    // Never probe a new path, follow a link or choose a document for the user.
+    let mut paths = bundle.files.iter().filter_map(|file| {
+        let path = file.path.as_str();
+        if file.is_symlink()
+            || path.len() > 160
+            || !path.ends_with(".O")
+            || path.split('/').any(|part| part.starts_with('.'))
+            || !path
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b'/' | b'.' | b'-' | b'_'))
+        {
+            return None;
+        }
+        let text = std::str::from_utf8(&file.bytes).ok()?;
+        (!crate::project::lower::has_embedded_bundle(text)).then_some(path)
+    });
+    for (index, path) in paths.by_ref().take(5).enumerate() {
+        if index == 0 {
+            message.push_str("\nPossible file paths from inside this directory");
+        }
+        message.push_str(&format!("\n  './{path}'"));
+    }
+    if paths.next().is_some() {
+        message.push_str("\n  (more paths omitted)");
+    }
+    message.push_str(
+        "\nFor a project, declare a route in olang.project.toml. See `o guide projects`.",
+    );
+    message
+}
+
 fn prepare_project_bundle(
     kind: IntentInputKindV1,
     input_path: PathBuf,
@@ -979,6 +1025,9 @@ fn prepare_project_bundle(
         && options.route_policy.is_none()
         && bundle.resolved_default().is_none()
     {
+        if bundle.routes.is_empty() && bundle.route_sets.is_empty() {
+            bail!(no_project_routes(kind, &bundle));
+        }
         bail!(
             "no unambiguous default route; select one with --route <ID>\n{}",
             bundle.route_table()

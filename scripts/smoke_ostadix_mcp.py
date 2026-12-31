@@ -672,6 +672,21 @@ def _run_unified_surface_smoke(
             time.sleep(0.05)
         raise SmokeError(f"operation job {job_id} did not finish within {timeout}s")
 
+    directory = fixture / "new folder"
+    directory.mkdir()
+    document = directory / "hello world.O"
+    document.write_text("text^(hello)_text", encoding="utf-8")
+    check = execute({"action": "check", "path": str(directory)}, error=True)
+    if ("--check FILE.O" not in check.get("error", "") or "--plan PROJECT" not in check["error"]
+            or "job_id" in check or document.name in check["error"]):
+        raise SmokeError(f"directory check lost file/project guidance: {check}")
+    plan = execute({"action": "plan", "path": str(directory)}, error=True)
+    message = plan.get("stderr", {}).get("text", "")
+    if "'./hello world.O'" not in message or "--route" in message:
+        raise SmokeError(f"empty route list gave unusable plan guidance: {plan}")
+    if execute({"action": "plan", "path": str(document)}).get("exit_code") != 0:
+        raise SmokeError("explicit O document plan failed")
+
     source = "python^( __oval_result__ = 6 * 7 )_python\n"
     program = fixture / "source with spaces.O"
     program.write_text(source, encoding="utf-8")

@@ -180,6 +180,100 @@ fn ambiguous_project_preflight_prints_routes_without_executing() {
 }
 
 #[test]
+fn no_routes_distinguishes_empty_directories_files_and_lifted_projects() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("new project");
+    fs::create_dir(&project).unwrap();
+    let diagnostic = |path| {
+        prepare_execution_intent(path, options(temp.path()))
+            .unwrap_err()
+            .to_string()
+    };
+    let empty = diagnostic(&project);
+    assert!(empty.contains("olang.project.toml") && empty.contains("o guide projects"));
+    assert!(!empty.contains("--route") && !empty.contains("Possible file paths"));
+
+    let manifest = project.join("olang.project.toml");
+    write(&manifest, "[project]\ndefault_route = \"private-name\"\n");
+    let missing = diagnostic(&project);
+    assert!(missing.contains("configured default route"), "{missing}");
+    assert!(!missing.contains("private-name"));
+    fs::remove_file(manifest).unwrap();
+
+    let file = project.join("my program.O");
+    write(&file, "text^(hello)_text");
+    let message = diagnostic(&project);
+    assert!(message.contains("'./my program.O'"), "{message}");
+    assert!(message.contains("o plan FILE.O") && message.contains("--plan FILE.O"));
+    assert!(!message.contains("--route") && !message.contains("new project"));
+    assert!(prepare_execution_intent(&file, options(temp.path())).is_ok());
+
+    let mut explicit = options(temp.path());
+    explicit.route = Some("absent".into());
+    let err = prepare_execution_intent(&project, explicit).unwrap_err();
+    assert!(format!("{err:#}").contains("no route or route set named `absent`"));
+
+    let bundle = o_lang::project::assemble(&project, "saved", &[]).unwrap();
+    let saved = temp.path().join("saved.O");
+    write(
+        &saved,
+        o_lang::project::lower::lower_to_o_validated(&bundle).unwrap(),
+    );
+    let lifted = diagnostic(&saved);
+    assert!(lifted.contains("rebuild the bundle"), "{lifted}");
+    assert!(!lifted.contains("my program.O") && !lifted.contains("--route"));
+}
+
+#[cfg(unix)]
+#[test]
+fn no_routes_bounds_suggestions_to_safe_captured_paths() {
+    let temp = tempfile::tempdir().unwrap();
+    let project = temp.path().join("$(unsafe)");
+    for path in [
+        "a 2.O",
+        "a 1.O",
+        "b.O",
+        "c.O",
+        "sub/d.O",
+        "z.O",
+        "a'\n\x1b[31m.O",
+        "$(touch ran).O",
+        ".private/a.O",
+        "ignored.O",
+    ] {
+        write(&project.join(path), "text^(hello)_text");
+    }
+    write(&project.join("0.O"), b"\xff");
+    write(
+        &project.join("1.O"),
+        "# O-PROJECT-BUNDLE-V1 BEGIN\n#olang-bundle-payload-begin",
+    );
+    std::os::unix::fs::symlink("b.O", project.join("2.O")).unwrap();
+    let mut opts = options(temp.path());
+    opts.excluded_project_paths.push(project.join("ignored.O"));
+    let error = prepare_execution_intent(&project, opts)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("more paths omitted"));
+    assert_eq!(
+        error
+            .lines()
+            .filter(|s| s.starts_with("  './"))
+            .collect::<Vec<_>>(),
+        [
+            "  './a 1.O'",
+            "  './a 2.O'",
+            "  './b.O'",
+            "  './c.O'",
+            "  './sub/d.O'"
+        ]
+    );
+    for bad in ["unsafe", "z.O", "touch", "\x1b", "ignored.O", ".private"] {
+        assert!(!error.contains(bad), "{error}");
+    }
+}
+
+#[test]
 fn ordinary_parallel_auto_is_local_only_even_with_poisoned_mesh_state() {
     let _serial = environment_lock().lock().unwrap();
     let temp = tempfile::tempdir().unwrap();

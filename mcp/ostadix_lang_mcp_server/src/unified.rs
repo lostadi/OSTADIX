@@ -614,7 +614,12 @@ impl OstadixMcp {
         }
         if input.project {
             if action == Action::Check {
-                return Err("project inputs support execute, plan, and compile; use plan for a non-executing project validation".into());
+                return Err(
+                    "To check one O document, set path to the file itself (--check FILE.O). \
+                     For a project directory or lifted bundle, use action plan (--plan PROJECT) \
+                     to preview it without execution."
+                        .into(),
+                );
             }
             if args.workers.is_some() {
                 return Err("project inputs use native project scheduling and do not accept workers; use o_cli for project-specific controls".into());

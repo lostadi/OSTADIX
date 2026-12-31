@@ -546,6 +546,36 @@ fn ordinary_run_human_errors_include_source_graph_without_changing_json_protocol
 }
 
 #[test]
+fn directory_check_and_plan_point_to_explicit_files_without_dispatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("new folder");
+    fs::create_dir(&project).unwrap();
+    fs::write(
+        project.join("main.O"),
+        "python^(open('ran', 'w').write('unexpected'))_python",
+    )
+    .unwrap();
+    for action in ["check", "plan"] {
+        let output = Command::new(FRONT)
+            .args([action, "new folder"])
+            .current_dir(dir.path())
+            .env("O_LANG_EVALUATOR_BIN", env!("CARGO_BIN_EXE_O"))
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        if action == "check" {
+            assert!(error.contains("o check FILE.O") && error.contains("o plan DIRECTORY"));
+            assert!(!error.contains("main.O"));
+        } else {
+            assert!(error.contains("'./main.O'") && !error.contains("--route"));
+        }
+        assert!(!dir.path().join("ran").exists() && !project.join("ran").exists());
+    }
+}
+
+#[test]
 fn piped_sources_keep_identity_and_require_explicit_evaluation() {
     use std::io::Write;
     let dir = tempfile::tempdir().unwrap();
