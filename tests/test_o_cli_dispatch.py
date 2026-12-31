@@ -31,6 +31,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             "O_LANG_OCLI_BIN",
             "O_LANG_OLANGC_BIN",
             "O_LANG_EVALUATOR_BIN",
+            "O_LANG_OCOREC_BIN",
             "O_LANG_DEVICE_BIN",
             "O_LANG_CAPACITY_BIN",
             "O_LANG_LIVE_BIN",
@@ -185,6 +186,50 @@ class LowercaseCliDispatchTests(unittest.TestCase):
         self.assert_dispatch(("help",), ["help"])
         self.assert_dispatch(("--help",), ["--help"])
         self.assert_dispatch(("-h",), ["-h"])
+
+    def test_evaluator_shortcuts_have_their_own_help_without_running_tools(self) -> None:
+        environment = self.environment.copy()
+        environment["O_LANG_OCLI_BIN"] = os.environ.get(
+            "O_LANG_NATIVE_CLI_BIN", str(PROJECT_ROOT / "target/debug/o-cli")
+        )
+        for command, example in (
+            ("check", "o check FILE.oc"),
+            ("eval", "o eval 'python^(1 + 1)_python'"),
+            ("e", "o e EXPR"),
+            ("repl", ":q to quit"),
+        ):
+            with self.subTest(command=command):
+                result = self.run_cli(command, "--help")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(example, result.stdout)
+                for args in [(command, "-h"), ("help", command)]:
+                    alias = self.run_cli(*args, environment=environment)
+                    self.assertEqual(alias.returncode, 0, alias.stderr)
+                    self.assertEqual(alias.stdout, result.stdout)
+
+    def test_missing_input_shows_usage_without_opening_a_session(self) -> None:
+        for args in [("check",), ("check", "--json"), ("eval",), ("e",)]:
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertEqual(result.returncode, 1)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("Usage: o ", result.stderr)
+        self.assert_dispatch(("repl",), ["--repl"])
+
+    def test_check_and_eval_forward_the_original_arguments(self) -> None:
+        self.assert_dispatch(("check", "--json", "a b.O"), ["--check", "--json", "a b.O"])
+        missing = str(self.fake.with_name("missing"))
+        self.assert_dispatch(
+            ("check", "a b.oc"), ["--check", "a b.oc"],
+            {**self.environment, "O_LANG_EVALUATOR_BIN": missing},
+        )
+        self.assert_dispatch(
+            ("check", "--eval", "file.oc"), ["--check", "--eval", "file.oc"],
+            {**self.environment, "O_LANG_OCOREC_BIN": missing},
+        )
+        expression = "python^(1 + 1)_python"
+        self.assert_dispatch(("check", "--eval", expression), ["--check", "--eval", expression])
+        self.assert_dispatch(("eval", expression, "--json"), ["--eval", expression, "--json"])
 
     def test_registry_and_live_commands_forward_exact_arguments(self) -> None:
         self.assert_dispatch(("registry", "verify", "--state", "store.cbor"), [

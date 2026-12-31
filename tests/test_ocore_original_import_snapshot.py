@@ -24,6 +24,7 @@ class OriginalImportSnapshotTests(unittest.TestCase):
         runner.output = self.root
         runner.record = {"targets": []}
         runner.profile = profile()
+        runner.clang_targets = {}
         runner.profile["implementation"]["recipe"] = write(self.root / "recipe", {
             "coverage": {"required_units": [{"id": "body"}]}})
         self.target = runner.profile["targets"][0]
@@ -101,7 +102,8 @@ class OriginalImportSnapshotTests(unittest.TestCase):
         return {"name": path.name, "target": self.target["native_target"],
                 "provenance": {"input_sha256": acceptance.digest(path)}}
 
-    def command(self, argv, directory, label):
+    def command(self, argv, directory, label, *, clang_flags=None):
+        self.assertIsNone(clang_flags, "native snapshot fixture received cross flags")
         if label == "source-pipeline":
             self.source_product(Path(argv[argv.index("-o") + 1]))
             return {"exit_code": 1}

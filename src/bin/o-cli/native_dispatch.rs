@@ -425,6 +425,33 @@ fn inspect_installation(mode: &str, arguments: &[OsString]) -> Result<()> {
     std::process::exit(if mode == "doctor" && !ready { 1 } else { 0 });
 }
 
+const CHECK_HELP: &str = "Check syntax without running the program.
+
+Usage: o check [--json] FILE.O
+       o check [--json] --eval EXPR
+       o check FILE.oc
+
+  o check --eval 'python^(1 + 1)_python'   # Parse inline O source
+  o check --json hello.O                   # Report the result as JSON
+  o check module.oc                        # Parse an O-core module with ocorec
+
+Use 'o plan hello.O' to preview the execution plan or 'o run hello.O' to run it.";
+
+const EVAL_HELP: &str = "Evaluate one inline O expression. Quote it as one shell argument.
+
+Usage: o eval EXPR [--json]
+       o e EXPR [--json]
+
+  o eval 'python^(1 + 1)_python'    # Expect 2
+
+Use 'o repl' for an interactive session or 'o run hello.O' for a file.";
+
+const REPL_HELP: &str = "Start an interactive O session.
+
+Usage: o repl [BACKENDS_DIR]
+
+Try python^(1 + 1)_python at the prompt. Type :? for help or :q to quit.";
+
 /// Returns only when the arguments belong to the in-process intent CLI.
 pub(super) fn dispatch() -> Result<()> {
     dispatch_arguments(&env::args_os().skip(1).collect::<Vec<_>>())
@@ -441,14 +468,17 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
         return delegate("ostadix-evaluator", "O_LANG_EVALUATOR_BIN", arguments);
     };
     let tail = &arguments[1..];
-    if matches!(command, "e" | "eval" | "repl" | "check")
-        && (tail == [OsString::from("--help")] || tail == [OsString::from("-h")])
-    {
-        return delegate(
-            "ostadix-evaluator",
-            "O_LANG_EVALUATOR_BIN",
-            &["--help".into()],
-        );
+    if matches!(tail, [flag] if flag == "--help" || flag == "-h") {
+        let help = match command {
+            "check" => Some(CHECK_HELP),
+            "e" | "eval" => Some(EVAL_HELP),
+            "repl" => Some(REPL_HELP),
+            _ => None,
+        };
+        if let Some(help) = help {
+            println!("{help}");
+            std::process::exit(0);
+        }
     }
     match command {
         "capabilities" | "discover" | "guide" | "tool" | "run" | "routes" | "optimize" | "plan"
@@ -538,6 +568,7 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
             args.extend_from_slice(&tail[2..]);
             delegate("olangc", "O_LANG_OLANGC_BIN", &args)
         }
+        "e" | "eval" if tail.is_empty() => bail!("missing O expression\n\n{EVAL_HELP}"),
         "e" | "eval" => delegate(
             "ostadix-evaluator",
             "O_LANG_EVALUATOR_BIN",
@@ -548,9 +579,15 @@ fn dispatch_arguments(arguments: &[OsString]) -> Result<()> {
             "O_LANG_EVALUATOR_BIN",
             &prepend(&["--repl"], tail),
         ),
+        // With no input the evaluator would enter its REPL on a terminal.
+        "check" if tail.iter().all(|arg| arg == "--json" || arg == "--quiet") => {
+            bail!("missing input file\n\n{CHECK_HELP}")
+        }
         "check" => {
+            // Inline source may itself end in .oc.
             let core = tail
                 .iter()
+                .take_while(|arg| *arg != "--eval" && *arg != "-e")
                 .any(|arg| Path::new(arg).extension() == Some(OsStr::new("oc")));
             delegate(
                 if core { "ocorec" } else { "ostadix-evaluator" },

@@ -122,6 +122,68 @@ stage. Read `comparison.json` for hashes and failures. A hosted match leaves
 host provider dependencies, complete artifact construction, compiler-output
 routing through O-core and cross-ISA qualification open.
 
+## Compare three Linux compiler builds
+
+Use a trusted Linux x86-64 builder with the source checkout and compiler
+tools from the [acceptance instructions](../acceptance/README.md), GNU tar,
+Git, Make, binutils, glibc headers and libraries, Clang/LLVM and LLD 22.1.6,
+and QEMU Linux user-mode binaries for AArch64 and RISC-V. The cross build
+uses the original Makefile and appends target options for each cross frontend.
+The hosted comparison executes the binaries produced by those builds.
+
+The [cross package manifest](linux-cross-packages.json) lists the ten Ubuntu
+archives used in the experiment. Verify each package's byte count and SHA-256
+before extracting in manifest order with `dpkg-deb -x PACKAGE "$SYSROOT"`
+into one new directory. Preserve permissions and symbolic links. Compare
+the generated `.sysroot.json` SHA-256 with the manifest's `tree.sha256` for
+this particular SDK. A toolchain generated from other packages describes
+a separate environment. The comparison rechecks the selected sysroot before
+and after execution. Host headers, linker inputs and libraries remain external.
+
+Set the variables below to absolute paths. Use a new `RUN` directory per
+experiment. The LLVM root contains `bin/clang`, `bin/ld.lld`, `bin/llvm-nm`
+and `bin/llvm-dis`. Add `--library-path DIR` to the first command if your
+linker needs a compatibility library directory.
+
+```sh
+D=tools/ocore-runtime
+python3 -B -I "$D/c-compiler/prepare_linux_tools.py" \
+  --sysroot "$SYSROOT" --llvm-root "$LLVM_ROOT" --llvm-library "$LLVM_LIBRARY" \
+  --bin-dir "$BIN" --qemu-bin "$QEMU_BIN" --output "$RUN/tools.json"
+python3 -B -I "$D/acceptance/check_runtime.py" "$D/acceptance/chibicc.profile.json" \
+  --tools "$RUN/tools.json" --source-checkout "$CHIBICC" --output "$RUN/acceptance"
+```
+
+The acceptance command currently exits nonzero. Keep that result. Inspect
+`report.json` for all three targets and nine independent original-unit checks
+per target. The following diagnostics require the original build and verification
+evidence and cannot turn a RED acceptance result green.
+
+```sh
+REPORT="$RUN/acceptance/report.json"
+for target in x86_64-sysv aarch64-aapcs64 riscv64-lp64d; do
+  python3 -B -I "$D/c-compiler/test_hosted_inputs.py" --report "$REPORT" --target-id "$target" || exit 1
+done
+python3 -B -I "$D/c-compiler/compare_linux.py" --report "$REPORT" --output "$RUN/cc1"
+```
+
+Each reference and diagnostic compiler processes all 50 upstream C files
+in `-cc1` mode. A clock probe checks the fixed UTC date and time for every
+compiler. The comparison retains exit status, stdout, stderr and x86-64
+assembly bytes without normalization. Each architecture is compared with its
+own upstream build. Both the upstream and diagnostic sets are also compared
+pairwise. Only x86-64 executes natively. QEMU runs the other two compiler
+bodies in user space. No generated assembly is run by this diagnostic.
+
+Keep the default experiment and its failures. To measure the effect of
+plain `char` signedness, start a separate run with `--signed-char` on the
+toolchain generator. It adds `-fsigned-char` on both cross targets and
+checks that the unchanged native frontend uses signed plain `char` too.
+The [recorded comparison](../validation/chibicc-linux-20261231.json) keeps
+both profiles separate. The hosted links still require external providers.
+These checks do not qualify whole-program artifacts, generated-code routing,
+native kernel execution, i686 or ARMv7.
+
 ## Execute a C program through O-core
 
 The opt-in language gate uses the same unchanged C fixture for a Clang
@@ -147,7 +209,7 @@ owned assembly/object/map, executables, commands, and hashes. The gate supports
 the current x86-64, AArch64, or RISC-V Linux host. These fixtures demonstrate
 the C language route and are separate from original compiler evidence.
 
-Run the nine lightweight synthetic inventory guards with:
+Run the lightweight synthetic inventory guards with:
 
 ```bash
 python3 -m unittest discover -s tools/ocore-runtime/c-compiler \

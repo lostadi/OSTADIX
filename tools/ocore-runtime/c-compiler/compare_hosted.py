@@ -25,6 +25,7 @@ require = check.require
 pin = check.artifact
 REVISION = "90d1f7f199cc55b13c7fdb5839d1409806633fdb"
 TARGET = "x86_64-sysv"
+MACHINES = {TARGET: 62, "aarch64-aapcs64": 183, "riscv64-lp64d": 243}
 # Freeze only time(3). The two fresh Git archives retain identical commit
 # timestamps for __TIMESTAMP__. No edits to the compiler, Makefile or tests.
 CLOCK = """#include <time.h>
@@ -47,25 +48,111 @@ def one(rows):
     return item
 
 
-def executable(path):
+def executable(path, machine=62):
+    require(machine in MACHINES.values(), "unknown executable target")
     require(path.is_file() and not path.is_symlink() and os.access(path, os.X_OK),
             f"expected executable file {path}")
     with path.open("rb") as stream:
         header = stream.read(64)
+    flags = int.from_bytes(header[48:52], "little")
+    # LP64D uses EF_RISCV_FLOAT_ABI_DOUBLE. Only EF_RISCV_RVC may vary.
     require(len(header) == 64 and header[:7] == b"\x7fELF\x02\x01\x01"
             and int.from_bytes(header[16:18], "little") in (2, 3)
-            and header[18:24] == b"\x3e\x00\x01\x00\x00\x00"
+            and int.from_bytes(header[18:20], "little") == machine
+            and int.from_bytes(header[20:24], "little") == 1
             and int.from_bytes(header[24:32], "little") > 0
-            and header[48:54] == b"\0\0\0\0\x40\0",
-            f"expected x86-64 ELF executable {path}")
+            and (flags & ~1 == 4 if machine == 243 else flags == 0)
+            and int.from_bytes(header[52:54], "little") == 64,
+            f"expected ELF64 executable with machine {machine} and matching ABI flags: {path}")
     return pin(path)
 
 
-def inputs(report_pin):
+def verify_readmission(unit, folder, snapshot, claimed, report, spec):
+    """Rejoin each independently verified body to its original ordered input."""
+    compiler = report["tools_before"]["ocorec"]
+    parser = report["tools_before"]["llvm_library"]
+
+    def material(record, filename):
+        expected = folder / filename
+        require(not expected.is_symlink() and record == pin(expected),
+                f"independent file pin differs for {filename}")
+        return read_json(record)
+
+    def successful(argv):
+        option = "--receipt" if "--receipt" in argv else "-o"
+        output = argv[argv.index(option) + 1]
+        # A second producer with different arguments invalidates this binding.
+        producers = [row for row in report["commands"] if output in row["argv"]
+                     and any(flag in ("-o", "--receipt") and arg == output
+                             for flag, arg in zip(row["argv"], row["argv"][1:]))]
+        require(len(producers) == 1 and producers[0]["argv"] == argv,
+                f"missing, ambiguous or different producer for {output}")
+        command = producers[0]
+        require(type(command["exit_code"]) is int and command["exit_code"] == 0
+                and not command.get("timed_out") and command["cwd"] == str(folder),
+                f"unsuccessful or misplaced diagnostic command for {unit['id']}")
+        for key in ("stdout", "stderr"):
+            check.checked(command[key])
+        return command
+
+    require(check.exact_json(unit.get("import_snapshot")) == check.exact_json(snapshot)
+            and unit.get("original_inputs") == [snapshot["original_llvm"]],
+            f"original or consumed LLVM snapshot differs for {unit['id']}")
+    proof = material(unit["original_ir_readmission"], "readmission.json")
+    require(proof["schema"] == "ocore-original-unit-body-readmission-v1"
+            and proof["same_typed_module"] is True and proof["compiler"] == compiler
+            and proof["parser"] == parser and proof["fresh_module"] == unit["module"]
+            and all(check.exact_json(proof[k]) == check.exact_json(unit[k]) for k in
+                    ("original_inputs", "claimed_module", "claimed_verification", "import_snapshot")),
+            f"independent readmission differs for {unit['id']}")
+    require(unit["claimed_module"] == check.checked({k: claimed[k] for k in ("path", "sha256")}),
+            "claimed module differs from original lowering")
+    for field, filename in [("source_inventory", "original.json"), ("preservation", "preservation.json")]:
+        inventory = material(unit[field], filename)
+        require(inventory["source"] == snapshot["original_llvm"] and inventory["llvm_library"] == parser,
+                f"independent {field} inputs differ")
+
+    module = material(unit["module"], "fresh-original.native-ir.json")
+    canonical = material(proof["claimed_typed_canonical"], "claimed-canonical.native-ir.json")
+    check.check_target(module, spec["native_target"])
+    require(module["provenance"]["input_sha256"] == snapshot["original_llvm"]["sha256"]
+            and check.exact_json(canonical) == check.exact_json(module),
+            "fresh module differs from original input or canonical body")
+    for key, field, filename in [("claimed_module", "claimed_verification", "claimed-verification.json"),
+                                 ("module", "verification", "verification.json")]:
+        receipt = material(unit[field], filename)
+        require(receipt["verified"] is True and receipt["module_sha256"] == unit[key]["sha256"]
+                and receipt["target"] == spec["native_target"], f"{field} is not bound to module")
+        successful([compiler["path"], unit[key]["path"], "--input-kind", "native-ir",
+                    "--verify-native", "--receipt", unit[field]["path"]])
+    successful([compiler["path"], claimed["path"], "--input-kind", "native-ir",
+                "--emit", "mir", "--target", spec["target"], "-o", proof["claimed_typed_canonical"]["path"]])
+    argv = [compiler["path"], snapshot["consumed_llvm"]["path"], "--input-kind", "llvm-ir",
+            "--emit", "mir", "--target", spec["target"], "--llvm-library", parser["path"],
+            "--llvm-sha256", parser["sha256"], "-o", unit["module"]["path"]]
+    for flag, value in spec["import_profiles"].items():
+        argv += [flag, value]
+    receipt = material(unit["metadata_diagnostic_receipt"], "llvm-metadata-diagnostics.receipt.json")
+    diagnostics = None
+    if receipt["capability"]["supported"] is True:
+        diagnostics = folder / "fresh-original.llvm-metadata-diagnostics.json"
+        argv += [check.RAW_METADATA_OPTION, str(diagnostics)]
+    require(receipt["diagnostics"] == unit["metadata_diagnostics"] == proof["metadata_diagnostics"]
+            == check.validate_metadata_diagnostics(diagnostics, module, snapshot["original_llvm"], parser),
+            "independent metadata diagnostics differ")
+    require(check.exact_json(proof["fresh_import_command"]) == check.exact_json(successful(argv)),
+            "fresh import command differs from readmission")
+    successful([compiler["path"], unit["module"]["path"], "--input-kind", "native-ir",
+                "--emit", "obj", "--target", spec["target"], "-o", str(folder / "diagnostic.o")])
+
+
+def inputs(report_pin, target_id=TARGET):
+    require(target_id in MACHINES, "no hosted ELF profile for requested target")
     report = read_json(report_pin)
     require(report["schema"] == "ocore-original-runtime-acceptance-result-v1"
             and report["tools_stable"] is True and report["isa_inputs_stable"] is True,
             "expected a stable original-runtime report")
+    require(report["runner"] == pin(check.__file__), "acceptance runner changed")
     for before, after in [("tools_before", "tools_after"), ("isa_inputs_before", "isa_inputs_after")]:
         require(report[before] == report[after], "tool or ISA inputs changed")
         for item in report[before].values():
@@ -75,9 +162,9 @@ def inputs(report_pin):
     source = Path(report["selected_source_checkout"]).resolve(strict=True)
     profile = check.validate_profile(check.resolve_profile_inputs(
         read_json(profile_pin), Path(profile_pin["path"]), source))
-    spec = one(t for t in profile["targets"] if t["id"] == TARGET)
-    target = one(t for t in report["targets"] if t["id"] == TARGET)
-    require(spec["target"] == target["requested_target"] == "x86_64-unknown-none",
+    spec = one(t for t in profile["targets"] if t["id"] == target_id)
+    target = one(t for t in report["targets"] if t["id"] == target_id)
+    require(spec["target"] == target["requested_target"],
             "wrong frontend profile")
 
     def evidence(name):
@@ -99,7 +186,7 @@ def inputs(report_pin):
     require(git("rev-parse", "HEAD") == REVISION and git("rev-parse", "HEAD^{tree}") == identity["tree"]
             and git("remote", "get-url", "origin") == identity["origin"]
             and not git("status", "--porcelain", "--untracked-files=all"), "source checkout changed")
-    root = Path(report_pin["path"]).parent / hashlib.sha256(TARGET.encode()).hexdigest()
+    root = Path(report_pin["path"]).parent / hashlib.sha256(target_id.encode()).hexdigest()
     product = root / "source-product"
     require(target["capture"] == pin(product / "capture/report.json"), "capture path differs")
     capture = read_json(target["capture"])
@@ -111,9 +198,20 @@ def inputs(report_pin):
     original = evidence("original_source_and_build")
     command = one(row for row in report["commands"] if "--native-runtime" in row["argv"]
                   and str(product) in row["argv"])
+    require(command["argv"][0] == report["tools_before"]["olangc"]["path"]
+            and command["cwd"] == str(root), "unexpected source pipeline compiler or directory")
+    clang_targets = read_json(report["toolchain"]).get("clang_targets", {})
+    flags = check.clang_target_flags(spec, clang_targets[target_id]) if target_id in clang_targets else None
+    if flags is None:
+        require(target_id == TARGET, "cross build needs explicit flags")
+        for argv in [*(event["expanded_argv"] for event in capture["invocations"] if event["kind"] == "clang"),
+                     *(unit["replay_argv"] for unit in capture["units"])]:
+            require(not set(argv).intersection({"-fsigned-char", "-funsigned-char",
+                                                "-fno-signed-char", "-fno-unsigned-char"}),
+                    "unexpected native plain char override")
     reconstructed = check.check_original_build(
         impl, spec, report["tools_before"], product, command, target["source_receipt"], capture,
-        {"status": "GREEN", "evidence": admission})
+        {"status": "GREEN", "evidence": admission}, flags)
     require(check.exact_json(original) == check.exact_json(reconstructed),
             "original build evidence differs")
     selection = evidence("complete_original_unit_selection")
@@ -124,13 +222,21 @@ def inputs(report_pin):
     require(links == evidence("observed_reference_link_inputs"), "observed link changed")
     link = one(links["programs"])
     reference = product / "build/chibicc"
-    require(link["output"] == one(original["reference_outputs"]) == executable(reference),
+    require(link["output"] == one(original["reference_outputs"]) == executable(reference, MACHINES[target_id]),
             "reference executable differs")
     units = {u["id"]: u for u in target["units"]}
     ordered = [edge["unit"] for edge in link["inputs"]]
     require(len(ordered) == len(units) == len(target["units"]) == len(capture["lowering_unit_ids"]) == 9
             and set(units) == set(ordered) == set(capture["lowering_unit_ids"]),
             "incomplete or duplicated diagnostic input")
+    require(target.get("lowering") == pin(product / "lowered/coverage.json")
+            == read_json(target["source_receipt"])["lowering_receipt"], "lowering pin differs")
+    coverage = read_json(target["lowering"])
+    require(coverage["schema"] == "ocore-runtime-lowering-v1"
+            and coverage["requested_target"] == spec["target"], "lowering target differs")
+    originals, lowered = check.check_selected_units(capture, coverage)
+    indices = {u["id"]: i for i, u in enumerate(capture["units"])}
+    actions = {a["id"]: a for a in capture["invocations"]}
     objects = []
     for name in ordered:
         unit = units[name]
@@ -140,23 +246,14 @@ def inputs(report_pin):
                 and unit["fresh_owned_diagnostic_object"] == pin(path)
                 and check.check_diagnostic_object(path, spec) == unit["diagnostic_object_profile"],
                 f"diagnostic object changed for {name}")
-        snapshot = unit["import_snapshot"]
-        require(check.checked(snapshot["original_llvm"]) == one(unit["original_inputs"])
-                and check.checked(snapshot["consumed_llvm"])["sha256"] == snapshot["original_llvm"]["sha256"]
-                and snapshot["capture"] == target["capture"]
-                and snapshot["compiler"] == report["tools_before"]["ocorec"],
-                f"original input or import pin differs for {name}")
-        module = check.checked(unit["module"])
-        verification = read_json(unit["verification"])
-        require(module == pin(folder / "fresh-original.native-ir.json")
-                and unit["verification"] == pin(folder / "verification.json")
-                and verification["verified"] is True and verification["module_sha256"] == module["sha256"],
-                f"diagnostic module verification differs for {name}")
-        check.check_target(read_json(module), spec["native_target"])
-        command = one(row for row in report["commands"] if row["argv"][-1:] == [str(path)])
-        require(command["exit_code"] == 0 and command["argv"] == [
-            report["tools_before"]["ocorec"]["path"], module["path"], "--input-kind", "native-ir",
-            "--emit", "obj", "--target", spec["target"], "-o", str(path)], "object producer differs")
+        row = lowered[name]
+        require(row["lowered"] is True and row["verified"] is True,
+                f"original unit was not lowered and verified for {name}")
+        producer = actions[reconstructed["producers"][name]["invocation"]]
+        snapshot = check.import_snapshot(
+            product, target["capture"], originals[name], indices[name], producer, row, coverage,
+            report["tools_before"]["ocorec"], spec, report["tools_before"]["llvm_library"])
+        verify_readmission(unit, folder, snapshot, row["module"], report, spec)
         objects.append(unit["fresh_owned_diagnostic_object"])
     return {"source": identity, "profile": profile_pin, "reference": link["output"],
             "unit_order": ordered, "objects": objects}

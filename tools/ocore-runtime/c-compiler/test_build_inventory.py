@@ -74,6 +74,80 @@ class InventoryTests(unittest.TestCase):
         self.assertFalse(graph["runtime_complete"])
         self.assertFalse(graph["compiler_output_routed_through_ocore"])
 
+    def cross_flags(self):
+        return ["--target=riscv64-unknown-linux-gnu", "--sysroot=" + str(self.root.resolve()),
+                "--gcc-install-dir=" + str(self.root.resolve()), "-march=rv64gc", "-mabi=lp64d",
+                "-fuse-ld=lld"]
+
+    def test_cross_make_carries_original_flags_into_every_translation_and_link(self):
+        rv = self.cross_flags()
+        arm = ["--target=aarch64-unknown-linux-gnu", *rv[1:3], rv[-1]]
+        for flags in (rv, arm, [*rv[:-1], "-fsigned-char", rv[-1]], [*arm[:-1], "-fsigned-char", arm[-1]]):
+            with self.subTest(flags=flags), mock.patch.dict(os.environ, {
+                    "OCORE_CLANG_TARGET_FLAGS": json.dumps(flags), "LDFLAGS": ""}):
+                graph = self.plan()
+                self.assertEqual(m.checked_plan(self.source, self.build, self.capture), graph)
+                self.assertEqual(graph["groups"]["CFLAGS"], ["-std=c11", "-g"])
+                for row in graph["entries"]:
+                    self.assertEqual(row["argv"][1:-4], ["-std=c11", "-g", *flags[:-1]])
+                    self.assertNotIn("-fuse-ld=lld", row["argv"])
+                self.assertEqual(graph["link_argv"][1:], [
+                    "-std=c11", "-g", *flags[:-1], "-o", "chibicc", "alpha.o", "beta.o", flags[-1]])
+                text = (self.build / "native-build-plan.stdout").read_text()
+                for option in flags:
+                    with self.assertRaisesRegex(ValueError, "flags differ"):
+                        m.compile_entries(text.replace(option, "", 1), self.source, self.build,
+                                          str(self.capture / "wrappers/cc"), graph["groups"])
+                os.environ["OCORE_CLANG_TARGET_FLAGS"] = json.dumps(arm if flags == rv else rv)
+                with self.assertRaisesRegex(ValueError, "changed"):
+                    m.checked_plan(self.source, self.build, self.capture)
+
+    def test_cross_flags_reject_make_expansions_shell_syntax_missing_and_reordered_values(self):
+        f = self.cross_flags()
+        invalid = [[*f[:-1], "-funsigned-char", f[-1]], [*f[:-1], "-fsigned-char", "-fsigned-char", f[-1]],
+                   None, {}, [], [None] * 4, [*f[:-2], f[-1]], [*f[:-1], "-fuse-ld=/tmp/ld"],
+                   [f[0], f[2], f[1], *f[3:]], [*f[:3], f[4], f[3], f[5]],
+                   ["--target=arm;false", *f[1:]], [*f[:3], "-march=rv64gc -O3", *f[4:]],
+                   [*f[:4], "-mabi=lp64d\n", f[-1]]]
+        for value in ["relative", str(self.root / "missing"), str(self.root / "source" / "engine.h"),
+                      str(self.root / "source" / ".."), "unsafe value", "$(shell whoami)", "a;false"]:
+            invalid.append([f[0], "--sysroot=" + value, *f[2:]])
+        for flags in invalid:
+            with self.subTest(flags=flags), mock.patch.dict(os.environ, {
+                    "OCORE_CLANG_TARGET_FLAGS": json.dumps(flags)}), self.assertRaises(ValueError):
+                m.target_flags()
+        with mock.patch.dict(os.environ, {"OCORE_CLANG_TARGET_FLAGS": json.dumps(f),
+                                          "LDFLAGS": "-fuse-ld=bfd"}), self.assertRaisesRegex(
+                                              ValueError, "unexpected linker flags"):
+            self.plan()
+
+    def test_cross_events_require_exact_raw_arguments_and_driver_selected_lld(self):
+        with mock.patch.dict(os.environ, {"OCORE_CLANG_TARGET_FLAGS": json.dumps(self.cross_flags()),
+                                          "LDFLAGS": ""}):
+            graph = self.plan()
+            events = self.events(graph)
+            for event in events:
+                event["argv"] = list(event["expanded_argv"])
+            link = events[-1]
+            link.update(id="driver", native_tool_invocation_ids=["actual"], linkage_capture_required=True,
+                        selected_linker={"invoked_path": "/sdk/bin/ld.lld", "sha256": "1" * 64})
+            child = {"build_step": {"name": m.BUILD_STEP}, "id": "actual", "parent_invocation_id": "driver",
+                     "kind": "linker", "driver_kind": "ld.lld", "tool": copy.deepcopy(link["selected_linker"]),
+                     "classification": "native-tool", "sources": [], "cwd": str(self.build),
+                     "state": "finished", "exit_code": 0, "capture_errors": [], "outputs": link["outputs"]}
+            m.check_events(graph, [*events, child], self.build)
+            for changed in [dict(child, driver_kind="ld"), dict(child, tool={"sha256": "2" * 64})]:
+                with self.assertRaisesRegex(ValueError, "LLD child"):
+                    m.check_events(graph, [*events, changed], self.build)
+            for i in range(len(events)):
+                changed = copy.deepcopy(events)
+                changed[i]["argv"].remove("-mabi=lp64d")
+                with self.assertRaisesRegex(ValueError, "differs from its Make plan"):
+                    m.check_events(graph, [*changed, child], self.build)
+            link["native_tool_invocation_ids"] = []
+            with self.assertRaisesRegex(ValueError, "LLD child"):
+                m.check_events(graph, events, self.build)
+
     def test_missing_duplicate_or_unplanned_make_producers_reject(self):
         graph = self.plan()
         text = (self.build / "native-build-plan.stdout").read_text()

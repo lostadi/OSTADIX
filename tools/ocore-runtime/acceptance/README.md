@@ -43,8 +43,16 @@ digests. Pin these tools for the example.
 * The RV64 frontend roles are `cc`, `cxx`, `nm` and `dis`. For x86-64 Linux SysV,
   use `cc_x86_64` and `cxx_x86_64` with `nm` and `dis` from the matching
   LLVM 22.1.6 distribution. Use resolved absolute tool paths. The AArch64
-  build needs `cc_aarch64`, `cxx_aarch64` and a matching environment. Its
-  native profile remains unpinned. Missing roles appear in the target results.
+  build needs `cc_aarch64`, `cxx_aarch64` and a matching environment.
+  The profile pins Linux AArch64 layout and the AAPCS64 target. Missing roles
+  appear in the target results.
+* For cross builds use the [Linux toolchain generator](../c-compiler/README.md#compare-three-linux-compiler-builds).
+  Optional `clang_targets` entries are keyed by profile target ID. Each supplies
+  canonical `sysroot` and `gcc_install_dir` paths, plus `march` and `mabi` together
+  where required. The signed plain char experiment adds `plain_char: "signed"`.
+  Pin `lld` as well. The runner derives the Clang triple from the profile and
+  checks compile, replay and link arguments, including the actual LLD child.
+  Ambient `OCORE_CLANG_TARGET_FLAGS` cannot override the selected profile.
 
 ## Reading the evidence
 

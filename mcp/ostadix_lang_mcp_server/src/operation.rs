@@ -195,14 +195,7 @@ impl OstadixMcp {
                 .and_then(|stdout| super::unified::native_json(&stdout));
             match projection {
                 Ok(native) => result["result"] = native,
-                Err(error) => {
-                    result["result"] = Value::Null;
-                    result["result_projection_error"] = json!(error);
-                    result["result_retrieval"] = json!({
-                        "tool": "o_job_read", "job_id": result["job_id"],
-                        "stream": "stdout", "offset": 0, "full_output_retained": true,
-                    });
-                }
+                Err(error) => super::unified::record_projection_error(&mut result, error),
             }
         }
         if (result["state"] == "running"

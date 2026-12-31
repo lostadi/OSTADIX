@@ -25,7 +25,7 @@ class OriginalBuildTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
-        self.command = {"started_epoch": 1.0, "finished_epoch": 4.0, "exit_code": 1}
+        self.command = {"argv": ["/olangc"], "started_epoch": 1.0, "finished_epoch": 4.0, "exit_code": 1}
         self.recipe = {"commands": [
             {"name": "plan", "argv": ["plan", "{source}"], "cwd": "{recipe_dir}"},
             {"name": "build", "argv": ["{cc}", "engine.c", "-o", "engine"]}]}
@@ -35,7 +35,7 @@ class OriginalBuildTests(unittest.TestCase):
         self.target = {"target": "x86_64-unknown-none", "jobs": 2, "native_target": native,
                        "programs": [{"reference_output": "engine"}], "frontend_tools": {"--native-runtime-cc": "cc"}}
         frontend = self.write("clang", "clang")
-        self.tools = {"cc": frontend}
+        self.tools = {"cc": frontend, "olangc": {"path": "/olangc"}}
         build, capture = str(self.root / "build"), str(self.root / "capture")
         output = self.write("build/engine", "reference program")
         self.inventory = {"runtime_outputs": [output]}
@@ -104,6 +104,10 @@ class OriginalBuildTests(unittest.TestCase):
             self.assertIs(proof[key], False)
 
     def test_requires_independent_replay_and_worker_identity(self):
+        self.command["argv"][0] = "/other"
+        with self.assertRaisesRegex(checker.Unmet, "driver differs"):
+            self.check()
+        self.command["argv"][0] = "/olangc"
         self.admission["status"] = "RED"
         with self.assertRaises(checker.Unverified):
             self.check()

@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Compare trusted local chibicc builds on x86-64 Linux and QEMU user mode.
+
+Runs each original compiler and its diagnostic counterpart in cc1 mode over
+every original implementation and test translation unit. The generated x86-64
+assembly is compared as data. No generated program is executed here.
+"""
+import argparse
+import importlib.util
+import itertools
+import json
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import sys
+
+
+def helper(name, folder=Path(__file__).parent):
+    spec = importlib.util.spec_from_file_location(name, folder / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+hosted = helper("compare_hosted")
+linux = helper("prepare_linux_tools")
+isa = helper("isa_coverage", hosted.ACCEPTANCE)
+REGISTRY = linux.ROOT / "crates/ostadix-api/src/ocore/common.rs"
+check = hosted.check
+pin = check.artifact
+require = check.require
+ROUTES = {
+    "x86_64-sysv": ("x86_64", "x86_64", 62),
+    "aarch64-aapcs64": ("aarch64", "aarch64", 183),
+    "riscv64-lp64d": ("rv64gc", "riscv64", 243),
+}
+
+
+def check_catalog(report, profile):
+    coverage = report["isa_coverage"]
+    compiler = report["tools_before"]["ocorec"]
+    command = coverage["catalog_command"]
+    argv = [compiler["path"], "--list-targets"]
+    producers = [row for row in report["commands"] if row["argv"] == argv]
+    require(coverage["compiler"] == compiler and check.exact_json(producers) == check.exact_json([command])
+            and command["argv"] == argv and type(command["exit_code"]) is int
+            and command["exit_code"] == 0 and not command.get("timed_out")
+            and coverage["catalog"] == command["stdout"], "invalid compiler catalog invocation")
+    retained = report["isa_inputs_before"]
+    for item in (pin(isa.__file__), coverage["source_registry"], command["stdout"], command["stderr"]):
+        require(retained.get(item["path"]) == item, "catalog input is not bound to the original report")
+    registry, data = check.pinned_isa_buffer(coverage["source_registry"])
+    require(registry["path"] == str(REGISTRY), "unexpected canonical source registry")
+    source = isa.registry_catalog(data.decode("utf-8"))
+    catalog = hosted.read_json(coverage["catalog"])
+    ids = sorted(isa.validate_catalog(catalog))
+    require(coverage["source_catalog_observed"] is True and coverage["catalog_observed"] is True
+            and coverage["source_catalog"] == source and not isa.catalog_differences(source, catalog)
+            and coverage["catalog_differences"] == {} and coverage["catalogs_match"] is True
+            and coverage["source_isa_ids"] == coverage["implemented_isa_ids"] == ids,
+            "compiler and canonical source registry differ")
+    expected = {(isa, arch, arch + "-unknown-none") for isa, arch, _ in ROUTES.values()}
+    observed = {(row["id"], row["architecture"], row["target"]) for row in catalog["targets"]}
+    require(observed == expected,
+            "compiler or source registry has an uncovered backend")
+    targets = {row["id"]: row for row in profile["targets"]}
+    require(len(targets) == len(profile["targets"]) and targets.keys() == ROUTES.keys()
+            and all(targets[name]["target"] == arch + "-unknown-none"
+                    and hosted.MACHINES[name] == machine
+                    for name, (_, arch, machine) in ROUTES.items()),
+            "missing or unexpected compiler target profile")
+    return targets
+
+
+def command(result, directory, name, argv, cwd, env):
+    log = {"argv": list(map(str, argv)), "cwd": str(cwd), "environment": env}
+    result["commands"].append(log)
+    stdout, stderr = [directory / (name + suffix) for suffix in (".stdout", ".stderr")]
+    with stdout.open("xb") as out, stderr.open("xb") as err:
+        log["status"] = subprocess.run(argv, env=env, cwd=cwd, stdout=out, stderr=err).returncode
+    log.update(stdout=pin(stdout), stderr=pin(stderr))
+    return log
+
+
+def run_lane(result, out, inputs, toolchain, spec, sources):
+    name = spec["id"]
+    _, arch, machine = ROUTES[name]
+    directory = out / name
+    directory.mkdir()
+    tools = toolchain["tools"]
+    lane = result["lanes"][name] = {"inputs": inputs, "execution": "native" if machine == 62 else "qemu-user",
+                                    "reference": {}, "diagnostic": {}}
+    build_env = dict(hosted.ENV, **toolchain["environment"])
+    compiler = tools[spec["frontend_tools"]["--native-runtime-cc"]]["path"]
+    flags = []
+    if machine != 62:
+        flags = check.clang_target_flags(spec, toolchain["clang_targets"][name])
+    probe_flags = flags[:-1] if flags else []
+    macros = command(result, directory, "predefines",
+                     [compiler, *probe_flags, "-std=c11", "-dM", "-E", "-x", "c", "/dev/null"],
+                     directory, build_env)
+    raw = check.pinned_isa_buffer(macros["stdout"])[1].splitlines()
+    require(macros["status"] == 0 and b"#define __CHAR_BIT__ 8" in raw,
+            f"plain char probe failed on {name}")
+    unsigned = [line for line in raw if line.startswith(b"#define __CHAR_UNSIGNED__")]
+    require(unsigned in ([], [b"#define __CHAR_UNSIGNED__ 1"]), "unexpected plain char definition")
+    lane["plain_char"] = "unsigned" if unsigned else "signed"
+    if result["plain_char_profile"] == "signed":
+        require(lane["plain_char"] == "signed", f"plain char differs from profile on {name}")
+    clock = directory / "clock.so"
+    diagnostic = directory / "diagnostic-chibicc"
+    for label, args in [("clock", ["-shared", "-fPIC", out / "clock.c", "-o", clock]),
+                        ("link", ["-no-pie", *(o["path"] for o in inputs["objects"]), "-o", diagnostic])]:
+        row = command(result, directory, label, [compiler, *flags, *args], directory, build_env)
+        require(row["status"] == 0, f"{label} failed for {name}")
+    lane["clock"] = pin(clock)
+    lane["binary"] = hosted.executable(diagnostic, machine)
+    # QEMU receives target LD_PRELOAD only through -E, never in its own environment.
+    run_env = dict(hosted.ENV)
+    prefix = []
+    if machine == 62:
+        run_env["LD_PRELOAD"] = str(clock)
+    else:
+        loader = Path(toolchain["clang_targets"][name]["sysroot"]) / "usr" / (arch + "-linux-gnu")
+        emulator = check.checked(tools["qemu_" + arch])["path"]
+        prefix = [emulator, "-L", loader, "-E", "LD_PRELOAD=" + str(clock)]
+    for kind, binary in [("reference", inputs["reference"]), ("diagnostic", lane["binary"])]:
+        require(hosted.executable(Path(binary["path"]), machine) == binary, "compiler changed before run")
+        logs = directory / kind
+        logs.mkdir()
+        probe = command(result, logs, "time", [*prefix, binary["path"], "-cc1", "-E",
+                        "-cc1-input", out / "probe.c", out / "probe.c"], out / "source", run_env)
+        require(probe["status"] == 0 and check.pinned_isa_buffer(probe["stdout"])[1]
+                == b'"Jan  1 2021" , "00:00:00"\n' and probe["stderr"]["bytes"] == 0,
+                f"uncontrolled clock in {name} {kind}")
+        for source in sources:
+            key = source.replace("/", "-")
+            output = logs / (key + ".s")
+            argv = [*prefix, binary["path"], "-cc1", "-Iinclude", "-Itest", "-cc1-input",
+                    source, "-cc1-output", output, source]
+            row = command(result, logs, key, argv, out / "source", run_env)
+            lane[kind][source] = row
+            if row["status"] != 0 or not output.is_file() or not output.stat().st_size:
+                result["failures"].append(f"{name} {kind} failed to compile {source}")
+            else:
+                row["assembly"] = pin(output)
+        check.checked(binary)
+    check.checked(lane["clock"])
+
+
+def compare_outputs(lanes, sources):
+    """Every comparison is ordered by the same source inventory, even on failure."""
+    require(lanes.keys() == ROUTES.keys() and sources and len(set(sources)) == len(sources),
+            "incomplete lane or case inventory")
+    pairs = [((name, "reference"), (name, "diagnostic")) for name in ROUTES]
+    for kind in ("diagnostic", "reference"):
+        pairs.extend(itertools.combinations(((name, kind) for name in ROUTES), 2))
+    for left, right in pairs:
+        a, b = [lanes[name][kind] for name, kind in (left, right)]
+        require(set(a) == set(b) == set(sources), "compiler output inventory differs")
+        differences = {}
+        for source in sources:
+            mismatch = []
+            for row in [a[source], b[source]]:
+                if type(row.get("status")) is not int or row["status"] != 0:
+                    mismatch.append("exit")
+                    break
+            for key in ("stdout", "stderr", "assembly"):
+                records = [row.get(key) for row in (a[source], b[source])]
+                if any(record is None for record in records):
+                    mismatch.append(key)
+                    continue
+                first, second = [check.pinned_isa_buffer(record)[1] for record in records]
+                if first != second or (key == "assembly" and not first):
+                    mismatch.append(key)
+            if mismatch:
+                differences[source] = mismatch
+        yield {"left": list(left), "right": list(right), "cases": len(sources), "differences": differences}
+
+
+def compare(report_pin, out, result):
+    require((platform.system(), platform.machine(), sys.maxsize) == ("Linux", "x86_64", 2**63 - 1),
+            "requires native x86-64 Linux with QEMU user mode")
+    require(not any(c.isspace() or c in ":$" for c in str(out)), "unsafe dynamic loader path")
+    result["host"] = {"isa": platform.machine(), "kernel": platform.release(),
+                      "cpu": next(line.partition(":")[2].strip() for line in
+                                  Path("/proc/cpuinfo").read_text().splitlines() if line.startswith("model name"))}
+    report = hosted.read_json(report_pin)
+    targets = check_catalog(report, hosted.read_json(report["profile"]))
+    config = hosted.read_json(report["toolchain"])
+    require(config["tools"] == report["tools_before"], "selected tools differ from capture")
+    require(set(config["environment"]) <= {"PATH", "LD_LIBRARY_PATH"},
+            "unexpected build environment")
+    result["host_tools"] = {tool: pin(Path(shutil.which(tool, path=hosted.ENV["PATH"])).resolve())
+                            for tool in ("git", "tar", "ld")}
+    result["sysroot"] = linux.verify_sysroot(config)
+    # The signed experiment leaves x86-64 unchanged and explicitly requests
+    # signed plain char on both cross targets. Keep default results separate.
+    result["plain_char_profile"] = config["clang_targets"]["riscv64-lp64d"].get("plain_char", "target-default")
+    result["tools"] = config["tools"]
+    result["helpers"] = [pin(path) for path in (__file__, hosted.__file__, linux.__file__, check.__file__, isa.__file__, REGISTRY)]
+    source = Path(report["selected_source_checkout"])
+    require(out != source and source not in out.parents, "write results outside the source checkout")
+    work = out / "source"
+    work.mkdir()
+    archive = command(result, out, "archive", ["git", "archive", "--format=tar", hosted.REVISION], source, hosted.ENV)
+    require(archive["status"] == 0, "source archive failed")
+    extract = command(result, out, "extract", ["tar", "-xf", archive["stdout"]["path"]], work, hosted.ENV)
+    require(extract["status"] == 0, "source extraction failed")
+    sources = sorted(p.relative_to(work).as_posix() for p in work.rglob("*.c"))
+    require(len(sources) == 50 and sum(n.startswith("test/") for n in sources) == 41,
+            "unexpected pinned upstream C files")
+    result["sources"] = {p.relative_to(work).as_posix(): pin(p) for p in sorted(work.rglob("*"))
+                         if p.is_file()}
+    (out / "probe.c").write_text("__DATE__ , __TIME__\n")
+    result["probe"] = pin(out / "probe.c")
+    (out / "clock.c").write_text(hosted.CLOCK)
+    result["clock_source"] = pin(out / "clock.c")
+    for name, spec in targets.items():
+        try:
+            inputs = hosted.inputs(report_pin, name)
+            run_lane(result, out, inputs, config, spec, sources)
+        except Exception as error:
+            result["failures"].append(f"{name}: {type(error).__name__}: {error}")
+    result["comparisons"] = list(compare_outputs(result["lanes"], sources))
+    if any(row["differences"] for row in result["comparisons"]):
+        result["failures"].append("raw output differences retained in comparisons")
+    for item in [report_pin, result["probe"], *result["host_tools"].values(), *result["helpers"], *result["sources"].values(),
+                 *result["tools"].values(), result["clock_source"]]:
+        check.checked(item)
+    for lane in result["lanes"].values():
+        for item in [*lane["inputs"]["objects"], lane["inputs"]["reference"], lane["binary"], lane["clock"]]:
+            check.checked(item)
+    linux.verify_sysroot(config)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    out = args.output.resolve()
+    out.mkdir(parents=True)
+    result = {"schema": "ostadix.chibicc-linux-cc1/v1", "status": "FAILED", "clock_epoch": 1609459200,
+              "profile": "Hosted compiler bodies, original x86-64 assembly output, fixed time(3) and UTC. Compare successful exits, stdout, stderr and assembly bytes exactly.",
+              "commands": [], "lanes": {}, "failures": [], "runtime_accepted": False,
+              "native_execution_qualified": False, "compiler_output_routed_through_ocore": False,
+              "all_isa_identity_qualified": False}
+    try:
+        result["report"] = pin(args.report)
+        compare(result["report"], out, result)
+        if not result["failures"]:
+            result["status"] = "HOSTED_MATCH"
+    except Exception as error:
+        result["failures"].append(f"{type(error).__name__}: {error}")
+    (out / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
+    print(json.dumps({"output": str(out), "status": result["status"], "failures": result["failures"]}))
+    return int(result["status"] != "HOSTED_MATCH")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

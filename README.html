@@ -20,6 +20,11 @@ cd OSTADIX
 ./install minimal
 . &quot;$HOME/.config/ostadix/env.sh&quot;
 </code></pre>
+<h3>Run your first program</h3>
+<p>With Python 3 installed, run <code>o eval &#39;python^(1 + 1)_python&#39;</code>. Expect the number <code>2</code>.
+Use <code>o guide start</code> for the same example as a file and as an MCP call.
+For a syntax check without execution, try <code>o check --eval &#39;python^(1 + 1)_python&#39;</code>.
+Use <code>o help check</code> for file options or <code>o capabilities &quot;compile wasm&quot;</code> to search by task.</p>
 <h3>Reproduce the rounding</h3>
 <p>With Python 3 and Node.js installed, save the opening example as <code>crossing.O</code> in the repository root.</p>
 <pre><code class="language-sh">O crossing.O &quot;$PWD/backends&quot;

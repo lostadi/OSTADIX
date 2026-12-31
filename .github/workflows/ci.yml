@@ -107,6 +107,20 @@ jobs:
           if not result.wasSuccessful() or result.testsRun != 109 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
+      - name: Verify cross-build inventory, linker, sysroot and comparison controls
+        run: |
+          python3 -B - <<'PYCROSS'
+          import sys
+          import unittest
+          sys.path.insert(0, "tools/ocore-runtime/c-compiler")
+          names = ["tests.test_ocore_cross_build", "test_build_inventory", "test_compare_linux",
+                   "test_hosted_inputs", "test_prepare_linux_tools"]
+          suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          if (not result.wasSuccessful() or result.testsRun != 39 or result.skipped
+                  or result.expectedFailures or result.unexpectedSuccesses):
+              raise SystemExit("all 39 hosted compiler controls must execute without skips")
+          PYCROSS
 
   ocore-constrained-fp:
     name: Required original-source constrained FP

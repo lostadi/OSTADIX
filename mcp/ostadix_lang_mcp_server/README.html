@@ -63,7 +63,7 @@ introduced by this transport.</p>
 </tr>
 <tr>
 <td><code>o_guide</code></td>
-<td>Read the same task guide as human <code>o guide</code>; <code>topic</code> defaults to the overview, with operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance</td>
+<td>Read the same task guide as human <code>o guide</code>; <code>topic</code> defaults to the overview, with start/operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance</td>
 </tr>
 <tr>
 <td><code>o_lean_check</code></td>
@@ -197,6 +197,27 @@ joined by newlines when there are several. A paraphrase stays unverified.
 finds the exact <code>excerpt</code>; that does not verify the statement. A statement
 with no mode stays <code>unproved</code>. Repeat the returned status and do not upgrade it.</p>
 <h2>Agent workflow</h2>
+<p>Start with <code>o_guide</code> and <code>{&quot;topic&quot;:&quot;start&quot;}</code>, or read <code>ostadix://guide/start</code>.
+To get a runnable first example, call <code>o_capabilities</code> with <code>{&quot;query&quot;:&quot;hello&quot;}</code>.
+Pass the <code>start</code> recipe&#39;s <code>mcp.arguments</code> to <code>o_execute</code>. It checks O syntax.
+Inspect <code>result.source_structure.backend_syntax_checks</code> for backend diagnostics.
+A successful O parse can carry a <code>backend_syntax_warning</code>. After resolving
+any errors, use <code>&quot;action&quot;:&quot;plan&quot;</code> for static inspection or <code>&quot;action&quot;:&quot;execute&quot;</code>
+to run the example. Search terms can occur in any order, as in
+<code>{&quot;query&quot;:&quot;compile wasm&quot;}</code> or <code>{&quot;query&quot;:&quot;runtime compiler&quot;}</code>.</p>
+<p>When <code>o_execute</code> rejects a field combination before dispatch, the response
+includes <code>code: &quot;invalid_request&quot;</code>, <code>dispatched: false</code>, and a read-only guide
+in <code>follow_up</code>. A missing or duplicate input also returns a parse-only
+<code>example</code>. Each suggestion has a <code>tool</code> and a ready-to-send <code>arguments</code> object.
+A missing response or interrupted remote job has an unknown outcome. Preserve
+the original receipt and avoid resubmission.</p>
+<p>For a running job, use the returned <code>o_job_status</code> call. Terminal status suggests
+initial reads of nonempty streams. If you already started reading, keep the
+cursor for each stream. Follow the <code>o_job_read</code> continuation with its exact
+<code>next_offset</code>, encoding and page size. Use <code>encoding: &quot;base64&quot;</code> to reconstruct
+exact bytes. An active producer can append more output after <code>eof: true</code>.
+Finish a stream when both <code>complete</code> and <code>eof</code> are true. Use <code>limit</code> or its
+alias <code>limit_bytes</code> once per call. Unknown read arguments are rejected.</p>
 <p>For paired terminal and MCP examples, call
 <code>o_guide</code> with <code>{&quot;topic&quot;:&quot;operations&quot;}</code>. Human <code>o capabilities</code> and
 <code>o guide</code> compile the same catalog, recipes, and guide topics as MCP discovery.

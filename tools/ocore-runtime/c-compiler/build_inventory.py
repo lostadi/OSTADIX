@@ -77,6 +77,30 @@ def make_groups(source: Path) -> dict:
     return groups
 
 
+def target_flags() -> list[str]:
+    """Admit only literal Clang options safe in both Make and its recipe shell."""
+    raw = os.environ.get("OCORE_CLANG_TARGET_FLAGS")
+    if raw is None:
+        return []
+    flags = json.loads(raw)
+    signed = isinstance(flags, list) and flags[-2:-1] == ["-fsigned-char"]
+    if (not isinstance(flags, list) or len(flags) - signed not in (4, 6)
+            or not all(isinstance(arg, str) for arg in flags)
+            or not re.fullmatch(r"--target=[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+){2,3}", flags[0])
+            or flags[-1] != "-fuse-ld=lld"):
+        raise ValueError("invalid original compiler target flags")
+    for option, arg in zip(("--sysroot=", "--gcc-install-dir="), flags[1:3]):
+        value = arg.removeprefix(option)
+        if (not arg.startswith(option) or not re.fullmatch(r"/[A-Za-z0-9_./+-]+", value)
+                or not Path(value).is_dir() or str(Path(value).resolve()) != value):
+            raise ValueError("expected a canonical Make-safe directory for " + option)
+    if len(flags) - signed == 6:
+        for name, arg in zip(("-march=", "-mabi="), flags[3:5]):
+            if not re.fullmatch(name + r"[A-Za-z0-9][A-Za-z0-9_.+-]*", arg):
+                raise ValueError("invalid original target option " + name)
+    return flags
+
+
 def make_argv(source: Path, build: Path, capture: Path, groups: dict) -> list[str]:
     for path in (source, build, capture):
         if re.search(r"[\s:#$\\]", str(path)):
@@ -87,9 +111,18 @@ def make_argv(source: Path, build: Path, capture: Path, groups: dict) -> list[st
     # Evaluate wildcards in the original source cwd above, then preserve that
     # complete result in the separate build cwd. No source body is copied or
     # rewritten, and no object list is chosen by this helper.
-    return ["make", "--no-print-directory", "-f", str(source / "Makefile"),
+    argv = ["make", "--no-print-directory", "-f", str(source / "Makefile"),
             "VPATH=" + str(source), "CC=" + str(capture / "wrappers/cc"),
             "SRCS=" + " ".join(groups["SRCS"]), "OBJS=" + " ".join(groups["OBJS"])]
+    flags = target_flags()
+    if flags:
+        # The original Makefile assigns CFLAGS itself, then uses it in both
+        # compilation and the final driver link. Keep LLD selection link-only.
+        if groups["LDFLAGS"]:
+            raise ValueError("unexpected linker flags in original cross build")
+        argv += ["CFLAGS=" + " ".join([*groups["CFLAGS"], *flags[:-1]]),
+                 "LDFLAGS=" + flags[-1]]
+    return argv
 
 
 def compile_entries(text: str, source: Path, build: Path, cc: str, groups: dict) -> tuple[list, list]:
@@ -118,6 +151,14 @@ def compile_entries(text: str, source: Path, build: Path, cc: str, groups: dict)
     outputs = [Path(row["output"]).name for row in entries]
     if len(outputs) != len(set(outputs)) or set(outputs) != set(groups["OBJS"]) or len(links) != 1:
         raise ValueError("whole original Make graph has missing, duplicate or unexpected producers")
+    flags = target_flags()
+    if flags:
+        prefix = [cc, *groups["CFLAGS"], *flags[:-1]]
+        for row in entries:
+            if row["argv"] != [*prefix, "-c", "-o", Path(row["output"]).name, row["source"]["path"]]:
+                raise ValueError("planned compiler flags differ from target profile")
+        if links[0] != [*prefix, "-o", "chibicc", *groups["OBJS"], flags[-1]]:
+            raise ValueError("planned linker flags differ from target profile")
     return entries, links[0]
 
 
@@ -168,6 +209,7 @@ def checked_plan(source: Path, build: Path, capture: Path) -> dict:
 
 def check_event(event: dict, argv: list[str], sources: list[dict], output: Path, build: Path) -> None:
     if (event.get("cwd") != str(build) or event.get("expanded_argv") != argv[1:]
+            or (target_flags() and event.get("argv") != argv[1:])
             or event.get("sources", []) != sources or event.get("state") != "finished"
             or event.get("exit_code") != 0 or event.get("capture_errors")):
         raise ValueError("actual original frontend invocation differs from its Make plan")
@@ -210,6 +252,12 @@ def check_events(graph: dict, events: list[dict], build: Path) -> None:
     if (len(child_ids) != len(set(child_ids)) or len(declared) != len(set(declared))
             or set(child_ids) != set(declared)):
         raise ValueError("original linker child inventory differs from its driver evidence")
+    if target_flags():
+        selected = link.get("selected_linker")
+        if (len(native) != 1 or native[0].get("driver_kind") != "ld.lld"
+                or not isinstance(selected, dict) or not selected
+                or native[0].get("tool") != selected or link.get("linkage_capture_required") is not True):
+            raise ValueError("cross build requires the actual driver-selected LLD child")
     current = artifact(build / "chibicc")
     for event in native:
         if (not event.get("id") or not link.get("id")

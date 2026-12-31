@@ -19,6 +19,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 
@@ -316,8 +317,85 @@ def check_capture_command(receipt, capture, verifier, tools, target, generated):
             and capture["capture_complete"] is True, "original capture process failed or its inputs changed")
 
 
+def clang_target_flags(target, settings):
+    """Build target options from deployment paths, never from shell fragments."""
+    native = target["native_target"]
+    require(isinstance(native, dict), "cross compilation requires an exact native target")
+    triple = native["triple"]
+    require(re.fullmatch(r"[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+){2,3}", triple)
+            and triple.split("-", 1)[0] == target["target"].split("-", 1)[0],
+            "cross frontend triple and requested architecture differ")
+    keys = {"sysroot", "gcc_install_dir"}
+    require(isinstance(settings, dict) and set(settings) - {"plain_char"} in (keys, keys | {"march", "mabi"}),
+            "cross frontend requires sysroot, GCC installation and optional march/mabi pair")
+    flags = ["--target=" + triple]
+    for key in ("sysroot", "gcc_install_dir"):
+        value = settings[key]
+        require(isinstance(value, str) and re.fullmatch(r"/[A-Za-z0-9_./+-]+", value)
+                and str(Path(value).resolve(strict=True)) == value and Path(value).is_dir(),
+                "expected canonical Make-safe cross directory for " + key)
+        flags.append("--" + key.replace("_", "-") + "=" + value)
+    if "march" in settings:
+        for key in ("march", "mabi"):
+            value = settings[key]
+            require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", value),
+                    "invalid cross frontend " + key)
+            flags.append("-" + key + "=" + value)
+    if native.get("abi"):
+        require(settings.get("mabi") == native["abi"], "cross frontend ABI differs from target")
+    if "plain_char" in settings:
+        require(settings["plain_char"] == "signed", "unsupported plain char profile")
+        flags.append("-fsigned-char")
+    return [*flags, "-fuse-ld=lld"]
+
+
+def check_cross_commands(capture, producers, flags, linker):
+    """Require the selected target on each original compilation, replay and link."""
+    def check_flags(argv, link=False):
+        expected = flags if link else flags[:-1]
+        observed = [arg for arg in argv if arg.startswith(("--target", "-target", "--sysroot",
+                    "-isysroot", "--gcc-install-dir", "--gcc-toolchain", "-march", "-mabi",
+                    "-fuse-ld", "--ld-path", "-fsigned-char", "-funsigned-char",
+                    "-fno-signed-char", "-fno-unsigned-char"))]
+        require(observed == expected, "cross frontend flags differ on compile, replay or link")
+
+    events = {event["id"]: event for event in capture["invocations"]}
+    for unit in capture["units"]:
+        if unit["id"] in producers:
+            producer = events[producers[unit["id"]]["invocation"]]
+            check_flags(producer["expanded_argv"])
+            check_flags(unit["replay_argv"])
+    # Linux Clang emits a specific GNU ld emulation for each target. The
+    # frontend triple alone cannot establish which linker mode actually ran.
+    architecture = flags[0].removeprefix("--target=").split("-", 1)[0]
+    emulation = {"riscv64": "elf64lriscv", "aarch64": "aarch64linux", "x86_64": "elf_x86_64",
+                 "i686": "elf_i386", "armv7": "armelf_linux_eabi"}.get(architecture)
+    require(emulation, "unverified cross linker emulation for " + architecture)
+    contributors = set(capture["runtime_output_membership"]["contributing_invocation_ids"])
+    links = [event for event in events.values() if event["kind"] == "linker" and event["id"] in contributors]
+    require(links, "missing cross linker evidence")
+    for child in links:
+        parent = events.get(child.get("parent_invocation_id"))
+        require(parent and parent["id"] in contributors and parent["kind"] == "clang"
+                and child["driver_kind"] == "ld.lld"
+                and child["id"] in parent["native_tool_invocation_ids"]
+                and all(child["tool"][k] == parent["selected_linker"][k] == v for k, v in linker.items()),
+                "cross linker differs from pinned LLD")
+        for event in (parent, child):
+            require(event["state"] == "finished" and type(event["exit_code"]) is int
+                    and event["exit_code"] == 0 and event["capture_errors"] == [],
+                    "unsuccessful cross linker or driver")
+        argv = child["effective_argv"]
+        require([arg for arg in argv if arg.startswith("--sysroot")] == [flags[1]],
+                "cross linker sysroot differs from frontend")
+        modes = [argv[i:i + 2] for i, arg in enumerate(argv) if arg.startswith(("-m", "--emulation"))]
+        require(modes == [["-m", emulation]],
+                "cross linker emulation differs from frontend")
+        check_flags(parent["expanded_argv"], link=True)
+
+
 def check_original_build(implementation, target, tools, generated, source_command, receipt_pin,
-                         capture, admission):
+                         capture, admission, expected_flags=None):
     """Check a fresh olangc build using the independently admitted capture.
 
     The outer command can fail during lowering after its capture child succeeded.
@@ -325,6 +403,10 @@ def check_original_build(implementation, target, tools, generated, source_comman
     """
     if admission["status"] != "GREEN":
         raise Unverified("Pinned source and recipe identity does not prove original build execution without independent capture admission")
+    require(source_command and source_command["argv"][0] == tools["olangc"]["path"],
+            "original build driver differs from selected compiler")
+    require(source_command.get("clang_target_flags") == expected_flags,
+            "cross frontend command differs from selected configuration")
     evidence = admission["evidence"]
     build, directory = generated / "build", generated / "capture"
     recipe_pin, raw = pinned_isa_buffer(implementation["recipe"])
@@ -367,6 +449,8 @@ def check_original_build(implementation, target, tools, generated, source_comman
             values[name] = frontends[name]["path"]
     steps = check_build_steps(recipe, capture, values, source_command)
     producers = check_build_producers(capture, target, implementation["build_step"], steps, frontends)
+    if expected_flags is not None:
+        check_cross_commands(capture, producers, expected_flags, checked(tools["lld"]))
     outputs = capture["unit_inventory"]["definition"]["runtime_outputs"]
     membership = capture["runtime_output_membership"]
     expected_outputs = {str(build / program["reference_output"]) for program in target["programs"]}
@@ -878,7 +962,13 @@ def validate_metadata_diagnostics(path, module, input_pin, parser_pin):
 class Runner:
     def __init__(self, profile, toolchain, output):
         self.profile = validate_profile(profile)
-        exact_keys(toolchain, ["schema", "tools", "environment"], "toolchain")
+        required = {"schema", "tools", "environment"}
+        require(isinstance(toolchain, dict) and required <= set(toolchain) <= required | {"clang_targets"},
+                "toolchain fields differ")
+        self.clang_targets = toolchain.get("clang_targets", {})
+        require(isinstance(self.clang_targets, dict)
+                and self.clang_targets.keys() <= {t["id"] for t in profile["targets"]},
+                "unknown cross frontend target")
         require(toolchain["schema"] == TOOL_SCHEMA and isinstance(toolchain["tools"], dict), "unsupported pinned toolchain")
         self.tools = {name: checked(pin) for name, pin in toolchain["tools"].items()}
         require({"olangc", "ocorec", "llvm_library", "inventory_helper"} <= set(self.tools), "missing required actual compiler/parser/inventory tools")
@@ -887,7 +977,10 @@ class Runner:
         self.sibling = artifact(sibling)
         self.python = artifact(sys.executable)
         require(isinstance(toolchain["environment"], dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in toolchain["environment"].items()), "invalid explicit tool environment")
+        require("OCORE_CLANG_TARGET_FLAGS" not in toolchain["environment"],
+                "declare per-target Clang flags through clang_targets")
         self.environment = dict(os.environ, **toolchain["environment"])
+        self.environment.pop("OCORE_CLANG_TARGET_FLAGS", None)
         self.output = Path(output).resolve()
         source = Path(profile["implementation"]["source_checkout"]).resolve()
         recipe = Path(profile["implementation"]["recipe"]["path"]).resolve()
@@ -935,18 +1028,38 @@ class Runner:
                 "semantic_equivalence_qualified": False}
 
     def save(self):
-        (self.output / "report.json").write_text(json.dumps(self.record, indent=2) + "\n")
+        # A full disk during a later stage must leave the last checkpoint readable.
+        with tempfile.NamedTemporaryFile(dir=self.output, delete=False, mode="w",
+                                         encoding="utf-8") as stream:
+            pending = Path(stream.name)
+            try:
+                stream.write(json.dumps(self.record, indent=2) + "\n")
+                stream.close()
+                pending.replace(self.output / "report.json")
+            finally:
+                pending.unlink(missing_ok=True)
 
-    def command(self, argv, directory, label, timeout=None):
+    def command(self, argv, directory, label, timeout=None, *, clang_flags=None):
         directory.mkdir(parents=True, exist_ok=True)
         stdout, stderr = directory / (label + ".stdout"), directory / (label + ".stderr")
         row = {"argv": list(map(str, argv)), "cwd": str(directory), "started_epoch": time.time()}
+        environment = self.environment
+        if clang_flags is not None:
+            row["clang_target_flags"] = clang_flags
+            environment = dict(environment, OCORE_CLANG_TARGET_FLAGS=json.dumps(clang_flags))
         self.record["commands"].append(row)
         self.save()
         with stdout.open("wb") as out, stderr.open("wb") as err:
-            process = subprocess.Popen(list(map(str, argv)), cwd=directory, env=self.environment, stdout=out, stderr=err)
+            process = subprocess.Popen(list(map(str, argv)), cwd=directory, env=environment, stdout=out, stderr=err)
             row["pid_in_launcher_namespace"] = process.pid
-            self.save()
+            try:
+                self.save()
+            except OSError as error:
+                # Keep supervising a child already started, including its
+                # timeout, before propagating a failed PID checkpoint.
+                checkpoint_error = error
+            else:
+                checkpoint_error = None
             try:
                 row["exit_code"] = process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -959,6 +1072,8 @@ class Runner:
                     row["exit_code"] = process.wait()
 
         row.update(stdout=artifact(stdout), stderr=artifact(stderr), finished_epoch=time.time())
+        if checkpoint_error is not None:
+            raise checkpoint_error
         self.save()
         return row
 
@@ -1100,12 +1215,13 @@ class Runner:
         identity = self.stage(result, "pinned_source_and_recipe_identity", self.source_identity)
         identity["scope"] = "Selected local source revision and recipe metadata only; no build execution."
         source_command = None
+        clang_flags = None
         generated = path / "source-product"
         capture_path = generated / "capture/report.json"
         coverage_path = generated / "lowered/coverage.json"
         source_path = generated / "source-recipe.json"
         def source_pipeline():
-            nonlocal source_command
+            nonlocal source_command, clang_flags
             require(identity["status"] == "GREEN", "original source identity failed")
             # An incomplete coverage matrix does not suppress source work. A
             # changed selected executable must not be invoked as a trusted tool.
@@ -1117,7 +1233,13 @@ class Runner:
                 argv += [flag, checked(self.tools[role])["path"]]
             for flag, value in target["import_profiles"].items():
                 argv += [flag, value]
-            source_command = self.command(argv, path, "source-pipeline")
+            if target["id"] in self.clang_targets:
+                clang_flags = clang_target_flags(target, self.clang_targets[target["id"]])
+                require("lld" in self.tools, "cross build requires pinned lld")
+                linker = shutil.which("ld.lld", path=self.environment.get("PATH"))
+                require(linker and artifact(linker) == checked(self.tools["lld"]),
+                        "selected ld.lld differs from pin")
+            source_command = self.command(argv, path, "source-pipeline", clang_flags=clang_flags)
             require(source_path.is_file(), "actual olangc produced no source-recipe receipt")
             source_receipt = json.loads(source_path.read_text())
             result["source_receipt"] = artifact(source_path)
@@ -1156,7 +1278,7 @@ class Runner:
         def original_build():
             require(identity["status"] == "GREEN", "original source identity failed")
             return check_original_build(self.profile["implementation"], target, self.tools, generated,
-                                        source_command, result.get("source_receipt"), capture, admission)
+                                        source_command, result.get("source_receipt"), capture, admission, clang_flags)
         self.stage(result, "original_source_and_build", original_build)
         result["original_recipe_required_rules"] = recipe.get("coverage", {}).get("required_units", [])
         unit_maps = None
@@ -1303,6 +1425,8 @@ def unit_readmission_cli(arguments):
     require(isinstance(target["target"], str) and isinstance(target["native_target"], dict), "explicit target profile required")
     validate_import_profiles(target["import_profiles"], "unknown or malformed import profile")
     toolchain = json.loads(args.tools.read_text())
+    # Standalone unit readmission invokes no frontend.
+    toolchain.pop("clang_targets", None)
     exact_keys(toolchain, ["schema", "tools", "environment"], "unit toolchain")
     require(toolchain["schema"] == TOOL_SCHEMA and isinstance(toolchain["tools"], dict), "unsupported pinned tools")
     runner = Runner.__new__(Runner)

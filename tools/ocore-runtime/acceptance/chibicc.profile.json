@@ -8,7 +8,7 @@
     "source_checkout": "../../../target/chibicc-source",
     "recipe": {
       "path": "../c-compiler/chibicc.recipe.json",
-      "sha256": "b6f7feea9476cec7b694fac27c5f3738fa3b04aa1d5c0e2f62f9d6b6b6b655c4",
+      "sha256": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
       "bytes": 4777
     },
     "build_step": "build-original-chibicc"
@@ -115,7 +115,15 @@
     {
       "id": "aarch64-aapcs64",
       "target": "aarch64-unknown-none",
-      "native_target": null,
+      "native_target": {
+        "triple": "aarch64-unknown-linux-gnu",
+        "data_layout": "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32",
+        "pointer_bits": 64,
+        "little_endian": true,
+        "abi": null,
+        "tls_profile": null,
+        "atomic_profile": null
+      },
       "jobs": 1,
       "unit_inventory": "unit-inventory.json",
       "frontend_tools": {

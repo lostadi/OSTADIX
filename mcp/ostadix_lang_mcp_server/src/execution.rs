@@ -316,7 +316,23 @@ impl JobManager {
 
     pub async fn status(&self, id: &str) -> Result<Value, String> {
         let job = self.job(id)?;
-        snapshot(&job).await
+        let mut status = snapshot(&job).await?;
+        let mut follow_up = Vec::new();
+        if status["state"] == "running" {
+            follow_up.push(json!({"tool": "o_job_status", "arguments": {"job_id": id}}));
+        } else {
+            // Status has no reader cursor. Offer initial reads only for logs
+            // with bytes. A reader in progress keeps the cursor from its page.
+            for stream in ["stdout", "stderr"] {
+                if status[stream]["bytes"].as_u64().is_some_and(|n| n > 0) {
+                    follow_up.push(json!({"tool": "o_job_read", "arguments": {
+                        "job_id": id, "stream": stream, "offset": 0,
+                    }}));
+                }
+            }
+        }
+        status["follow_up"] = json!(follow_up);
+        Ok(status)
     }
 
     pub async fn list(&self) -> Result<Value, String> {
@@ -379,6 +395,10 @@ impl JobManager {
             _ => return Err("stream must be stdout or stderr".into()),
         };
         let limit = limit.clamp(1, MAX_READ_BYTES);
+        // Sample terminal state before the file length. Otherwise a final write
+        // between metadata() and the completion check could hide the last page
+        // behind complete=true and eof=true. A live read may need one more poll.
+        let complete = job.state.borrow()["state"] != "running";
         let mut file = tokio::fs::File::open(path)
             .await
             .map_err(|e| format!("open log: {e}"))?;
@@ -396,13 +416,24 @@ impl JobManager {
             .await
             .map_err(|e| format!("read log: {e}"))?;
         let next_offset = offset + bytes.len() as u64;
+        let eof = next_offset == total_bytes;
+        let mut follow_up = Vec::new();
+        if eof && !complete {
+            follow_up.push(json!({"tool": "o_job_status", "arguments": {"job_id": id}}));
+        }
+        if !eof || !complete {
+            follow_up.push(json!({"tool": "o_job_read", "arguments": {
+                "job_id": id, "stream": stream, "offset": next_offset,
+                "limit": limit, "encoding": encoding,
+            }}));
+        }
         let mut result = json!({
             "job_id": id, "stream": stream, "path": path,
             "offset": offset, "next_offset": next_offset,
             "encoding": encoding,
             "bytes_read": bytes.len(), "total_bytes": total_bytes,
-            "limit_bytes": limit, "eof": next_offset >= total_bytes,
-            "complete": !job.running.load(Ordering::Acquire),
+            "limit_bytes": limit, "eof": eof, "complete": complete,
+            "follow_up": follow_up,
             "merged_into": if job.pty && stream == "stderr" { Some("stdout") } else { None },
         });
         if encoding == "base64" {
@@ -1190,6 +1221,7 @@ mod tests {
         assert_eq!(status["state"], "completed");
         assert_eq!(status["cleanup"], done["cleanup"]);
         assert!(status["stdout"]["error"].is_string());
+        assert_eq!(status["follow_up"], json!([]));
         assert!(jobs.read(id(&one), "stdout", 0, 10).await.is_err());
         assert_eq!(
             jobs.list().await.unwrap()["jobs"].as_array().unwrap().len(),
@@ -1221,6 +1253,119 @@ mod tests {
         assert_eq!(
             jobs.read(id(&second), "stdout", 0, 100).await.unwrap()["text"],
             "second"
+        );
+    }
+
+    #[tokio::test]
+    async fn terminal_status_offers_only_existing_output_and_never_replays() {
+        let jobs = JobManager::new();
+        let empty = jobs.start(shell("exit 1")).await.unwrap();
+        jobs.wait(id(&empty)).await.unwrap();
+        let status = jobs.status(id(&empty)).await.unwrap();
+        assert_eq!(status["state"], "failed");
+        assert_eq!(status["follow_up"], json!([]));
+
+        let start = jobs
+            .start(shell("printf output; printf diagnostic >&2; exit 1"))
+            .await
+            .unwrap();
+        let job_id = id(&start);
+        jobs.wait(job_id).await.unwrap();
+        let status = jobs.status(job_id).await.unwrap();
+        assert_eq!(status["state"], "failed");
+        assert_eq!(
+            status["follow_up"],
+            json!([
+                {"tool":"o_job_read", "arguments":{"job_id":job_id,"stream":"stdout","offset":0}},
+                {"tool":"o_job_read", "arguments":{"job_id":job_id,"stream":"stderr","offset":0}},
+            ])
+        );
+    }
+
+    #[tokio::test]
+    async fn live_eof_and_terminal_pages_offer_exact_continuations() {
+        let jobs = JobManager::new();
+        let start = jobs
+            .start(shell("read line; printf abcd >&2"))
+            .await
+            .unwrap();
+        let job_id = id(&start);
+        assert_eq!(
+            jobs.status(job_id).await.unwrap()["follow_up"],
+            json!([{"tool":"o_job_status", "arguments":{"job_id":job_id}}])
+        );
+        let read_call = |offset| {
+            json!({"tool":"o_job_read","arguments":{
+                "job_id":job_id, "stream":"stderr", "offset":offset, "limit":3, "encoding":"base64"
+            }})
+        };
+        let live = jobs
+            .read_encoded(job_id, "stderr", 0, 3, "base64")
+            .await
+            .unwrap();
+        assert_eq!(live["eof"], true);
+        assert_eq!(live["complete"], false);
+        assert_eq!(
+            live["follow_up"],
+            json!([{"tool":"o_job_status", "arguments":{"job_id":job_id}}, read_call(0)])
+        );
+        jobs.write(job_id, "go\n", true).await.unwrap();
+        jobs.wait(job_id).await.unwrap();
+        assert_eq!(
+            jobs.status(job_id).await.unwrap()["follow_up"],
+            json!([{"tool":"o_job_read", "arguments":{"job_id":job_id,"stream":"stderr","offset":0}}])
+        );
+        let first = jobs
+            .read_encoded(job_id, "stderr", 0, 3, "base64")
+            .await
+            .unwrap();
+        assert_eq!(first["complete"], true);
+        assert_eq!(first["eof"], false);
+        assert_eq!(first["data"], "YWJj");
+        assert_eq!(first["follow_up"], json!([read_call(3)]));
+        let last = jobs
+            .read_encoded(job_id, "stderr", 3, 3, "base64")
+            .await
+            .unwrap();
+        assert_eq!(last["complete"], true);
+        assert_eq!(last["eof"], true);
+        assert_eq!(last["data"], "ZA==");
+        assert_eq!(last["follow_up"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn a_read_started_before_the_final_write_requires_another_poll() {
+        let jobs = JobManager::new();
+        let start = jobs.start(shell("read line; printf final")).await.unwrap();
+        let job_id = id(&start);
+        let read = jobs.read(job_id, "stdout", 0, 16);
+        tokio::pin!(read);
+        // Start the read against a live job. Let the child finish before any
+        // pending file I/O resumes, without relying on a timer or scheduler.
+        let ready = tokio::select! {
+            biased;
+            page = &mut read => Some(page),
+            _ = std::future::ready(()) => None,
+        };
+        jobs.write(job_id, "go\n", true).await.unwrap();
+        jobs.wait(job_id).await.unwrap();
+        let page = match ready {
+            Some(page) => page,
+            None => read.await,
+        }
+        .unwrap();
+        assert_eq!(page["complete"], false);
+        let offset = page["next_offset"].as_u64().unwrap();
+        let tail = jobs.read(job_id, "stdout", offset, 16).await.unwrap();
+        assert_eq!(tail["complete"], true);
+        assert_eq!(tail["eof"], true);
+        assert_eq!(
+            [
+                page["text"].as_str().unwrap(),
+                tail["text"].as_str().unwrap()
+            ]
+            .concat(),
+            "final"
         );
     }
 

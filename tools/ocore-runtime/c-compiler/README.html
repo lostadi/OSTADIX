@@ -98,6 +98,57 @@ status, stdout, stderr, the stage-two compiler and 41 test executables in each
 stage. Read <code>comparison.json</code> for hashes and failures. A hosted match leaves
 host provider dependencies, complete artifact construction, compiler-output
 routing through O-core and cross-ISA qualification open.</p>
+<h2>Compare three Linux compiler builds</h2>
+<p>Use a trusted Linux x86-64 builder with the source checkout and compiler
+tools from the <a href="../acceptance/README.md">acceptance instructions</a>, GNU tar,
+Git, Make, binutils, glibc headers and libraries, Clang/LLVM and LLD 22.1.6,
+and QEMU Linux user-mode binaries for AArch64 and RISC-V. The cross build
+uses the original Makefile and appends target options for each cross frontend.
+The hosted comparison executes the binaries produced by those builds.</p>
+<p>The <a href="linux-cross-packages.json">cross package manifest</a> lists the ten Ubuntu
+archives used in the experiment. Verify each package&#39;s byte count and SHA-256
+before extracting in manifest order with <code>dpkg-deb -x PACKAGE &quot;$SYSROOT&quot;</code>
+into one new directory. Preserve permissions and symbolic links. Compare
+the generated <code>.sysroot.json</code> SHA-256 with the manifest&#39;s <code>tree.sha256</code> for
+this particular SDK. A toolchain generated from other packages describes
+a separate environment. The comparison rechecks the selected sysroot before
+and after execution. Host headers, linker inputs and libraries remain external.</p>
+<p>Set the variables below to absolute paths. Use a new <code>RUN</code> directory per
+experiment. The LLVM root contains <code>bin/clang</code>, <code>bin/ld.lld</code>, <code>bin/llvm-nm</code>
+and <code>bin/llvm-dis</code>. Add <code>--library-path DIR</code> to the first command if your
+linker needs a compatibility library directory.</p>
+<pre><code class="language-sh">D=tools/ocore-runtime
+python3 -B -I &quot;$D/c-compiler/prepare_linux_tools.py&quot; \
+  --sysroot &quot;$SYSROOT&quot; --llvm-root &quot;$LLVM_ROOT&quot; --llvm-library &quot;$LLVM_LIBRARY&quot; \
+  --bin-dir &quot;$BIN&quot; --qemu-bin &quot;$QEMU_BIN&quot; --output &quot;$RUN/tools.json&quot;
+python3 -B -I &quot;$D/acceptance/check_runtime.py&quot; &quot;$D/acceptance/chibicc.profile.json&quot; \
+  --tools &quot;$RUN/tools.json&quot; --source-checkout &quot;$CHIBICC&quot; --output &quot;$RUN/acceptance&quot;
+</code></pre>
+<p>The acceptance command currently exits nonzero. Keep that result. Inspect
+<code>report.json</code> for all three targets and nine independent original-unit checks
+per target. The following diagnostics require the original build and verification
+evidence and cannot turn a RED acceptance result green.</p>
+<pre><code class="language-sh">REPORT=&quot;$RUN/acceptance/report.json&quot;
+for target in x86_64-sysv aarch64-aapcs64 riscv64-lp64d; do
+  python3 -B -I &quot;$D/c-compiler/test_hosted_inputs.py&quot; --report &quot;$REPORT&quot; --target-id &quot;$target&quot; || exit 1
+done
+python3 -B -I &quot;$D/c-compiler/compare_linux.py&quot; --report &quot;$REPORT&quot; --output &quot;$RUN/cc1&quot;
+</code></pre>
+<p>Each reference and diagnostic compiler processes all 50 upstream C files
+in <code>-cc1</code> mode. A clock probe checks the fixed UTC date and time for every
+compiler. The comparison retains exit status, stdout, stderr and x86-64
+assembly bytes without normalization. Each architecture is compared with its
+own upstream build. Both the upstream and diagnostic sets are also compared
+pairwise. Only x86-64 executes natively. QEMU runs the other two compiler
+bodies in user space. No generated assembly is run by this diagnostic.</p>
+<p>Keep the default experiment and its failures. To measure the effect of
+plain <code>char</code> signedness, start a separate run with <code>--signed-char</code> on the
+toolchain generator. It adds <code>-fsigned-char</code> on both cross targets and
+checks that the unchanged native frontend uses signed plain <code>char</code> too.
+The <a href="../validation/chibicc-linux-20261231.json">recorded comparison</a> keeps
+both profiles separate. The hosted links still require external providers.
+These checks do not qualify whole-program artifacts, generated-code routing,
+native kernel execution, i686 or ARMv7.</p>
 <h2>Execute a C program through O-core</h2>
 <p>The opt-in language gate uses the same unchanged C fixture for a Clang
 reference object and LLVM IR. Its pointer, stack storage, loop, and non-inlined
@@ -118,7 +169,7 @@ python3 -m unittest discover -s tools/ocore-runtime/c-compiler \
 owned assembly/object/map, executables, commands, and hashes. The gate supports
 the current x86-64, AArch64, or RISC-V Linux host. These fixtures demonstrate
 the C language route and are separate from original compiler evidence.</p>
-<p>Run the nine lightweight synthetic inventory guards with:</p>
+<p>Run the lightweight synthetic inventory guards with:</p>
 <pre><code class="language-bash">python3 -m unittest discover -s tools/ocore-runtime/c-compiler \
   -p test_build_inventory.py -v
 </code></pre>

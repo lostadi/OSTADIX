@@ -98,12 +98,10 @@ impl OstadixMcp {
                     result["result"] = receipt;
                 }
                 native => {
-                    result["result"] = Value::Null;
-                    result["result_projection_error"] = json!(native.err().unwrap_or_else(|| {
+                    let error = native.err().unwrap_or_else(|| {
                         "native node client did not return a hosted V1 receipt".into()
-                    }));
-                    result["result_retrieval"] = json!({"tool":"o_job_read", "job_id":result["job_id"],
-                        "stream":"stdout", "offset":0, "full_output_retained":true});
+                    });
+                    record_projection_error(&mut result, error);
                 }
             }
         }

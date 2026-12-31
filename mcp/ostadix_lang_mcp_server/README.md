@@ -55,7 +55,7 @@ introduced by this transport.
 | `o_execute` | Primary source-or-path computation interface: execute, parse-only check, static plan, or compile; automatic same-intent gating for ordinary O with `mode: admitted`, native project placement, structured runtime output and job evidence |
 | `o_operation` | Typed marked-operation lifecycle: describe, realizations, plan, explain, run, observe, replan; native JSON reports and retained job evidence, with execution only for explicit `action: run` |
 | `o_capabilities` | Search the command catalog, resolved executable availability, documentation paths, and related guide topics; optional `query` filters the inventory |
-| `o_guide` | Read the same task guide as human `o guide`; `topic` defaults to the overview, with operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance |
+| `o_guide` | Read the same task guide as human `o guide`; `topic` defaults to the overview, with start/operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance |
 | `o_lean_check` | Elaborate and type-check one complete Lean 4 module or existing file with a real `lean` executable; return exact source and toolchain identities without claiming proof verification |
 | `o_lean_verify` | Require named declarations to elaborate and pass Lean kernel checking, inspect each with `#print axioms`, reject `sorryAx` and disallowed dependencies, and return per-declaration evidence |
 | `o_claim` | Judge one non-code conclusion. `statement_verified` is true only when `formal` succeeds and the statement is exactly Lean's proposition. A paraphrase stays unverified. `citation` accepts only an exact excerpt and does not verify the statement. A bare statement stays `unproved` |
@@ -140,6 +140,30 @@ finds the exact `excerpt`; that does not verify the statement. A statement
 with no mode stays `unproved`. Repeat the returned status and do not upgrade it.
 
 ## Agent workflow
+
+Start with `o_guide` and `{"topic":"start"}`, or read `ostadix://guide/start`.
+To get a runnable first example, call `o_capabilities` with `{"query":"hello"}`.
+Pass the `start` recipe's `mcp.arguments` to `o_execute`. It checks O syntax.
+Inspect `result.source_structure.backend_syntax_checks` for backend diagnostics.
+A successful O parse can carry a `backend_syntax_warning`. After resolving
+any errors, use `"action":"plan"` for static inspection or `"action":"execute"`
+to run the example. Search terms can occur in any order, as in
+`{"query":"compile wasm"}` or `{"query":"runtime compiler"}`.
+
+When `o_execute` rejects a field combination before dispatch, the response
+includes `code: "invalid_request"`, `dispatched: false`, and a read-only guide
+in `follow_up`. A missing or duplicate input also returns a parse-only
+`example`. Each suggestion has a `tool` and a ready-to-send `arguments` object.
+A missing response or interrupted remote job has an unknown outcome. Preserve
+the original receipt and avoid resubmission.
+
+For a running job, use the returned `o_job_status` call. Terminal status suggests
+initial reads of nonempty streams. If you already started reading, keep the
+cursor for each stream. Follow the `o_job_read` continuation with its exact
+`next_offset`, encoding and page size. Use `encoding: "base64"` to reconstruct
+exact bytes. An active producer can append more output after `eof: true`.
+Finish a stream when both `complete` and `eof` are true. Use `limit` or its
+alias `limit_bytes` once per call. Unknown read arguments are rejected.
 
 For paired terminal and MCP examples, call
 `o_guide` with `{"topic":"operations"}`. Human `o capabilities` and

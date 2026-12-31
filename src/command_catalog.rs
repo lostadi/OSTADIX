@@ -52,7 +52,7 @@ static COMMANDS: &[Capability] = &[
     },
     binary!("O", "runtime", "Evaluate or parse O source; inline expressions, JSON, REPL, graph workers, morphism contracts and crossing evidence.", true, "runtime", "src/main.rs", "README.md"),
     binary!("o-cli", "projects", "Full intent CLI: run, routes, optimize, plan, explain, inspect, computation, objects, operation, realizations, observe and replan.", true, "projects", "src/bin/o-cli.rs", "docs/OPERATION_PLANNING_V1.md"),
-    binary!("olangc", "compiler", "Native AOT, WASI, browser bundles, generated-project materialization, runtime bundles, script execution, IR/DOT and schedule analysis.", true, "compiler", "src/bin/olangc.rs", "docs/EMBEDDED_RUNTIME_BUNDLES.md", "docs/LINUX_RUNTIME_ROOTFS.md"),
+    binary!("olangc", "compiler", "Native AOT, WebAssembly (wasm/WASI), browser bundles, native-runtime source lowering, runtime bundles, generated projects, script execution, IR/DOT and schedules.", true, "compiler", "src/bin/olangc.rs", "docs/EMBEDDED_RUNTIME_BUNDLES.md", "docs/LINUX_RUNTIME_ROOTFS.md"),
     binary!("ocorec", "core", "Compile O-core modules to AST, HIR, MIR, assembly or objects for x86_64, aarch64 and riscv64 freestanding targets, or to a standalone Linux executable with --emit exe.", true, "core", "src/bin/ocorec.rs", "docs/OCORE.md"),
     binary!("o-link", "projects", "Literal linking, inert project lifting, route discovery and policies, parallel groups, mesh execution and trace/selection receipts.", true, "projects", "src/bin/olink.rs", "docs/PROJECT_MESH_V1.md"),
     binary!("o-unlink", "projects", "Recover source files from linked O documents or project bundles; dry-run lists files without extraction.", true, "projects", "src/bin/ounlink.rs", "README.md"),
@@ -81,6 +81,7 @@ static COMMANDS: &[Capability] = &[
 
 pub const GUIDE_TOPICS: &[&str] = &[
     "all",
+    "start",
     "runtime",
     "returns",
     "compiler",
@@ -234,6 +235,13 @@ pub fn resolve_command(root: &Path, name: &str) -> Result<(PathBuf, Vec<String>)
     resolve(root, command)
 }
 
+// Match each search word independently so "runtime compiler" also finds
+// entries where these terms appear in different fields or in reverse order.
+fn matches_query(text: &str, query: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    query.split_whitespace().all(|term| text.contains(term))
+}
+
 /// Return compact source-backed capabilities plus current executable discovery.
 /// This performs filesystem/PATH lookup only, including for optional tools.
 pub fn catalog(root: &Path, query: Option<&str>) -> Value {
@@ -241,8 +249,8 @@ pub fn catalog(root: &Path, query: Option<&str>) -> Value {
     let commands: Vec<Value> = COMMANDS
         .iter()
         .filter(|entry| {
-            query.is_empty()
-                || format!(
+            matches_query(
+                &format!(
                     "{} {} {} {} {} {}",
                     entry.id,
                     entry.family,
@@ -250,9 +258,9 @@ pub fn catalog(root: &Path, query: Option<&str>) -> Value {
                     entry.program,
                     entry.guide,
                     entry.docs.join(" ")
-                )
-                .to_ascii_lowercase()
-                .contains(&query)
+                ),
+                &query,
+            )
         })
         .map(|entry| {
             let resolution = resolve(root, entry);
@@ -299,9 +307,30 @@ O^(
   python^([$total, $distance, $copy])_python
 )_O"#;
 
+pub const START_SOURCE: &str = "python^(1 + 1)_python";
+
 /// Task recipes describe literal invocations; discovery never runs them.
 fn recipes(query: &str) -> Vec<Value> {
     let entries = [
+        json!({
+            "id":"start", "summary":"Check a first hello program without executing it.",
+            "guide_topic":"start", "human":format!("o check --eval '{START_SOURCE}'"),
+            "mcp":{"tool":"o_execute","arguments":{"source":START_SOURCE, "action":"check"}},
+            "effect":"parse only"
+        }),
+        json!({
+            "id":"compile-wasm", "summary":"Request a WebAssembly (WASI) build from an existing program.",
+            "guide_topic":"compiler", "human":"o tool olangc program.O --target wasm -o program.wasm",
+            "mcp":{"tool":"o_execute","arguments":{"path":"program.O","action":"compile","target":"wasm","output":"program.wasm"}},
+            "effect":"builds an artifact and writes a file, subject to compiler support",
+            "follow_up":["o_job_status(job_id)", "o_job_read(job_id)"]
+        }),
+        json!({
+            "id":"admitted", "summary":"Execute an existing program with fresh native admission.",
+            "guide_topic":"runtime", "human":r#"ostadix-mcp-client o_execute '{"path":"program.O","mode":"admitted"}'"#,
+            "mcp":{"tool":"o_execute","arguments":{"path":"program.O","mode":"admitted"}},
+            "effect":"executes supplied code after admission"
+        }),
         json!({"id":"compose", "summary":"Hand a complete nested polyglot computation to the runtime.", "guide_topic":"runtime", "human":"o eval 'python^(1 + 1)_python'", "mcp":{"tool":"o_execute","arguments":{"source":"python^(1 + 1)_python"}}, "effect":"executes supplied code"}),
         json!({
             "id":"returns-v1",
@@ -329,7 +358,7 @@ fn recipes(query: &str) -> Vec<Value> {
     ];
     entries
         .into_iter()
-        .filter(|entry| query.is_empty() || entry.to_string().to_ascii_lowercase().contains(query))
+        .filter(|entry| matches_query(&entry.to_string(), query))
         .collect()
 }
 
@@ -337,6 +366,7 @@ fn recipes(query: &str) -> Vec<Value> {
 pub fn guide(topic: &str) -> Option<&'static str> {
     match topic {
         "all" => Some(ALL_GUIDE),
+        "start" => Some(START_GUIDE),
         "runtime" | "backends" | "graph" | "notebook" => Some(RUNTIME_GUIDE),
         "returns" => Some(RETURNS_GUIDE),
         "compiler" | "packaging" | "wasm" => Some(COMPILER_GUIDE),
@@ -352,7 +382,25 @@ pub fn guide(topic: &str) -> Option<&'static str> {
     }
 }
 
+const START_GUIDE: &str = r#"Your first O program
+With the Python backend installed, run this command. Expect the number 2.
+  o eval 'python^(1 + 1)_python'
+
+For a file, save python^(1 + 1)_python as hello.O, then use these commands.
+  o check hello.O    # Parse the O program
+  o plan hello.O     # Inspect its static plan
+  o run hello.O      # Execute it
+
+In MCP, call o_execute with one of these argument objects at a time.
+  {"action":"check","source":"python^(1 + 1)_python"}
+  {"action":"plan","source":"python^(1 + 1)_python"}
+  {"action":"execute","source":"python^(1 + 1)_python"}
+Supply either source or an existing path on the server. Relative paths use cwd or the server root. Use plan for project directories. Check validates O syntax. Inspect result.source_structure.backend_syntax_checks for separate language diagnostics. Only execute runs the program.
+
+Search by task with o capabilities "compile wasm" or o_capabilities with {"query":"compile wasm"}. For installation issues use o doctor or o_doctor. For build options use o guide compiler or o_guide with {"topic":"compiler"}. For a running job, follow o_job_status and o_job_read with the returned job_id before considering another submission."#;
+
 const ALL_GUIDE: &str = r#"Ostadix human and agent workflow
+For a first program use o guide start or o_guide with {"topic":"start"}.
 Discover the shared command catalog with o capabilities [QUERY] or o_capabilities(query). Read the same guide with o guide TOPIC or o_guide(topic). Catalog recipes pair human commands with structured MCP calls. Every listed command, including repository scripts, is available to humans through o tool COMMAND [ARGS...] and to LLMs through o_cli(command, args). Use o tool COMMAND --help when the catalog lists supported help. Both use the same command resolver and preserve native flags; the human shell still requires normal argument quoting.
 For a marked operation project, use o operation/realizations/plan/run/observe/replan or o_operation(action, path); read the operations guide for this lifecycle.
 Prefer o_execute with exactly one source or path for a complete polyglot computation. action defaults to execute; check parses without executing, plan inspects statically, and compile requests a compiler artifact. Keep cwd explicit when relative filesystem context matters. mode admitted automatically binds ordinary source and graph intent before fresh native admission. Existing files and linked projects remain first-class inputs.
@@ -547,6 +595,38 @@ mod tests {
         for topic in ["all", "agents", "runtime"] {
             assert!(guide(topic).unwrap().contains("returns"));
         }
+    }
+
+    #[test]
+    fn first_program_and_multiterm_discovery() {
+        let start = &recipes("hello")[0];
+        assert_eq!(start["id"], "start");
+        assert_eq!(
+            start["mcp"]["arguments"],
+            json!({"source":START_SOURCE,"action":"check"})
+        );
+        assert!(start["human"].as_str().unwrap().contains(START_SOURCE));
+        assert!(guide("start").unwrap().contains(START_SOURCE));
+        assert!(guide("all").unwrap().contains("guide start"));
+        for term in [
+            "WASM",
+            "native-runtime",
+            "runtime  compiler",
+            "compiler runtime",
+        ] {
+            let found = catalog(Path::new("."), Some(term));
+            assert!(found["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["id"] == "olangc"));
+        }
+        assert!(recipes("compile wasm")
+            .iter()
+            .any(|row| row["id"] == "compile-wasm"));
+        assert!(recipes("admitted")
+            .iter()
+            .any(|row| row["id"] == "admitted"));
     }
 
     #[test]

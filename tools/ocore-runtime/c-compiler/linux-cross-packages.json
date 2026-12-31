@@ -1,0 +1,132 @@
+{
+  "scope": "Uninstalled Linux cross development input files for Clang and LLD. Selected packages only. Not full cross GCC or provider builds.",
+  "sources": {
+    "resolute": {
+      "signer": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+      "release_sha256": "45f95ce276cdba3e41870516a130e03c58b8b7a79e9546b0efe9e526d255740c",
+      "main/binary-amd64/Packages": "92eb335c0ed27983d41a5a0efdf0edce3e67bfa34e8e987af9df260ca72d9bf9"
+    },
+    "resolute-updates": {
+      "signer": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+      "release_sha256": "a2b06a7be02afcd813b92dacdb62965fd9ef087c50aba47c8916d0c2a7972484",
+      "main/binary-amd64/Packages": "135709f57c932288ab46b3465711f50fbc4cdd12c2f945521095fada71bb5243"
+    }
+  },
+  "packages": [
+    {
+      "Package": "libc6-arm64-cross",
+      "Source": "cross-toolchain-base (80ubuntu3)",
+      "Version": "2.43-2ubuntu2cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-arm64-cross_2.43-2ubuntu2cross1_all.deb",
+      "SHA256": "43dc16e207bfc1423088240c8ce7b6387acc48a21057b998d8f7bb95dca20253",
+      "Size": "1399438",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-arm64-cross_2.43-2ubuntu2cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "linux-libc-dev-arm64-cross",
+      "Source": "cross-toolchain-base (80ubuntu3)",
+      "Version": "7.0.0-13.13cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/linux-libc-dev-arm64-cross_7.0.0-13.13cross1_all.deb",
+      "SHA256": "3752af8900d16be48d042b232b0dac75e47411305ecb486b544ac77eb8759ac4",
+      "Size": "1515582",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/linux-libc-dev-arm64-cross_7.0.0-13.13cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "libc6-dev-arm64-cross",
+      "Source": "cross-toolchain-base (80ubuntu3)",
+      "Version": "2.43-2ubuntu2cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-dev-arm64-cross_2.43-2ubuntu2cross1_all.deb",
+      "SHA256": "5057ab46f4bf3f4e2aa9f84745f903c26301c541fcce1704bc511aa4aadf7a1a",
+      "Size": "1861118",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-dev-arm64-cross_2.43-2ubuntu2cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "libgcc-15-dev-arm64-cross",
+      "Source": "gcc-15-cross (15ubuntu1)",
+      "Version": "15.2.0-16ubuntu1cross1",
+      "Filename": "pool/main/g/gcc-15-cross/libgcc-15-dev-arm64-cross_15.2.0-16ubuntu1cross1_all.deb",
+      "SHA256": "b5064dd69c4ca98f319084186530265f0cfbf4b97dabcebab2bb003928562dbf",
+      "Size": "2741678",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-15-cross/libgcc-15-dev-arm64-cross_15.2.0-16ubuntu1cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "libgcc-s1-arm64-cross",
+      "Source": "gcc-16-cross (9ubuntu1.1)",
+      "Version": "16-20260322-1ubuntu1.1cross1",
+      "Filename": "pool/main/g/gcc-16-cross/libgcc-s1-arm64-cross_16-20260322-1ubuntu1.1cross1_all.deb",
+      "SHA256": "04b33a60a7dc81346c449494a09ed899ca7c705144661b5963df4754aa9fb5ea",
+      "Size": "61066",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16-cross/libgcc-s1-arm64-cross_16-20260322-1ubuntu1.1cross1_all.deb",
+      "suite": "resolute-updates"
+    },
+    {
+      "Package": "libc6-riscv64-cross",
+      "Source": "cross-toolchain-base (80ubuntu3)",
+      "Version": "2.43-2ubuntu2cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-riscv64-cross_2.43-2ubuntu2cross1_all.deb",
+      "SHA256": "ede35a119f1cdba5b2d4093ea4a64801b137e380c9adc9963b04c7b6fe2ae2c5",
+      "Size": "1356848",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-riscv64-cross_2.43-2ubuntu2cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "linux-libc-dev-riscv64-cross",
+      "Source": "cross-toolchain-base (80ubuntu3)",
+      "Version": "7.0.0-13.13cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/linux-libc-dev-riscv64-cross_7.0.0-13.13cross1_all.deb",
+      "SHA256": "47ecf11a8e6d4d09ee7dccc1cb83de8d2a424b4e0cd7e5e325b8dea7aa6f701e",
+      "Size": "1510712",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/linux-libc-dev-riscv64-cross_7.0.0-13.13cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "libc6-dev-riscv64-cross",
+      "Source": "cross-toolchain-base (80ubuntu3)",
+      "Version": "2.43-2ubuntu2cross1",
+      "Filename": "pool/main/c/cross-toolchain-base/libc6-dev-riscv64-cross_2.43-2ubuntu2cross1_all.deb",
+      "SHA256": "134df7386b22367c1b59019c0b44ef97043cdfe14e28de84e43a3840852a0f24",
+      "Size": "4107336",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/c/cross-toolchain-base/libc6-dev-riscv64-cross_2.43-2ubuntu2cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "libgcc-15-dev-riscv64-cross",
+      "Source": "gcc-15-cross (15ubuntu1)",
+      "Version": "15.2.0-16ubuntu1cross1",
+      "Filename": "pool/main/g/gcc-15-cross/libgcc-15-dev-riscv64-cross_15.2.0-16ubuntu1cross1_all.deb",
+      "SHA256": "3410681ad2ecc95b521a651b5fe9e1ae4ce050de11ef170ebfda50c5f40f88ee",
+      "Size": "3265146",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-15-cross/libgcc-15-dev-riscv64-cross_15.2.0-16ubuntu1cross1_all.deb",
+      "suite": "resolute"
+    },
+    {
+      "Package": "libgcc-s1-riscv64-cross",
+      "Source": "gcc-16-cross (9ubuntu1.1)",
+      "Version": "16-20260322-1ubuntu1.1cross1",
+      "Filename": "pool/main/g/gcc-16-cross/libgcc-s1-riscv64-cross_16-20260322-1ubuntu1.1cross1_all.deb",
+      "SHA256": "2a3af08fc1c63ebb1af4e525802b19f77b7cac7de5d93a3680b2b806ea67b47e",
+      "Size": "76946",
+      "Architecture": "all",
+      "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16-cross/libgcc-s1-riscv64-cross_16-20260322-1ubuntu1.1cross1_all.deb",
+      "suite": "resolute-updates"
+    }
+  ],
+  "tree": {
+    "schema": "ostadix.linux-cross-sysroot/v1",
+    "entries": 3422,
+    "sha256": "a4cf77466f304c256f138f69a3ed3524902a9dd8ce53ff939646ca9bf3d47cb3"
+  }
+}

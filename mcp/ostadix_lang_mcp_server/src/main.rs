@@ -2006,7 +2006,7 @@ struct CapabilityArgs {
 
 #[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
 struct GuideArgs {
-    /// Workflow topic: all, operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, agents.
+    /// Workflow topic: all, start, operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, agents.
     topic: Option<String>,
 }
 
@@ -2060,16 +2060,34 @@ struct JobArgs {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(transform = JobReadArgs::include_limit_alias)]
 struct JobReadArgs {
     job_id: String,
     /// stdout (default) or stderr; PTY output is merged in stdout.
     stream: Option<String>,
-    /// Byte cursor from a previous read; default zero.
+    /// Byte cursor from next_offset, default zero. Use follow_up until both
+    /// complete (job stopped) and eof (no more bytes on this stream) are true.
+    /// Keep this cursor when polling status, which suggests reads from the start.
     offset: Option<u64>,
-    /// Maximum bytes in this page, default 65536, maximum 262144. Full logs remain on disk.
+    /// Maximum bytes in this page, default 65536, clamped to 1..262144.
+    /// The response field limit_bytes is accepted as an alias. Supply only one.
+    #[serde(alias = "limit_bytes")]
     limit: Option<usize>,
     /// utf8_lossy (default) for text previews, or base64 for lossless binary/UTF-8 byte retrieval.
     encoding: Option<String>,
+}
+
+impl JobReadArgs {
+    // Schemars omits serde aliases. Strict clients otherwise reject the same
+    // limit_bytes field the server advertises and accepts.
+    fn include_limit_alias(schema: &mut schemars::Schema) {
+        if let Some(properties) = schema.get_mut("properties") {
+            properties["limit_bytes"] = properties["limit"].clone();
+            properties["limit_bytes"]["description"] =
+                "Alias for limit. Omit this field when supplying limit.".into();
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -2545,7 +2563,7 @@ fn sanitize_information_head_output(stdout: &str, expected_head: &str) -> Result
 #[tool_router]
 impl OstadixMcp {
     #[tool(
-        description = "Discover every Ostadix command family, resolved executables, help invocations, and task guides. Filter with query to keep context compact.",
+        description = "Discover every Ostadix command family, resolved executables, help invocations, and task guides. Search with one or more words, such as hello, compile wasm or runtime compiler. Use o_guide with topic start for a first program.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn o_capabilities(
@@ -2559,7 +2577,7 @@ impl OstadixMcp {
     }
 
     #[tool(
-        description = "Read shared human and LLM workflows for operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
+        description = "Read shared human and LLM workflows. Use topic start for the first program and exact o_execute examples. Other topics include operations, runtime, returns, compiler, projects, mesh, core, live, capacity, device, or agents. Defaults to topic all; the human CLI exposes the same content with o guide.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn o_guide(
@@ -2637,7 +2655,7 @@ impl OstadixMcp {
     }
 
     #[tool(
-        description = "Primary Ostadix computation interface. Supply exactly one complete O source or existing program/project path. Execute by default, or check syntax, plan, or compile an artifact. Preserves native runtime admission, project placement, structured results and job evidence; route selects project work and node sends a complete ordinary document to one authenticated peer. mode admitted binds local ordinary O source and intent before fresh admission. Expert CLI tools remain available.",
+        description = "Primary Ostadix computation interface. Supply exactly one complete O source or existing program/project path. Execute by default. Use action check to parse O and inspect backend_syntax_checks, plan for static inspection, or compile for an artifact. Preserves native runtime admission, project placement, structured results and job evidence; route selects project work and node sends a complete ordinary document to one authenticated peer. mode admitted binds local ordinary O source and intent before fresh admission. Expert CLI tools remain available.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -3903,6 +3921,31 @@ mod tests {
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     pub(super) struct Fixture(pub(super) PathBuf);
+
+    #[test]
+    fn job_read_accepts_the_response_limit_name_and_rejects_mistyped_cursors() {
+        use super::JobReadArgs;
+        use serde_json::{from_value, json};
+        let schema = schemars::schema_for!(JobReadArgs);
+        assert_eq!(schema.as_value()["additionalProperties"], false);
+        for name in ["limit", "limit_bytes"] {
+            assert_eq!(
+                schema.as_value()["properties"][name]["type"],
+                json!(["integer", "null"])
+            );
+            let args: JobReadArgs = from_value(json!({"job_id":"test", name:16})).unwrap();
+            assert_eq!(args.limit, Some(16));
+        }
+        for invalid in [
+            json!({"job_id":"test", "limit":4, "limit_bytes":4}),
+            json!({"job_id":"test", "next_offset":17}),
+            json!({"job_id":"test", "offset":-1}),
+            json!({"job_id":"test", "limit_bytes":"16"}),
+            json!({"job_id":"test", "steam":"stderr"}),
+        ] {
+            assert!(from_value::<JobReadArgs>(invalid).is_err());
+        }
+    }
 
     impl Fixture {
         pub(super) fn new() -> Self {

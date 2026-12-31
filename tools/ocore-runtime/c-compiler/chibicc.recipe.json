@@ -18,7 +18,7 @@
   ],
   "source_inventory_helper": {
     "path": "build_inventory.py",
-    "sha256": "617f984603da21008370a1a10b001dbdab7bc3df7f8a2dbb4131cf559a521789"
+    "sha256": "655a9db9f5dbd4f713e67315eae95601253294a62c2e7f83a2cf93127fce8958"
   },
   "commands": [
     {
@@ -34,7 +34,7 @@
         "--capture",
         "{output}",
         "--expected-helper-sha256",
-        "617f984603da21008370a1a10b001dbdab7bc3df7f8a2dbb4131cf559a521789",
+        "655a9db9f5dbd4f713e67315eae95601253294a62c2e7f83a2cf93127fce8958",
         "--output",
         "{build}/native-build-plan.json"
       ]
@@ -52,7 +52,7 @@
         "--capture",
         "{output}",
         "--expected-helper-sha256",
-        "617f984603da21008370a1a10b001dbdab7bc3df7f8a2dbb4131cf559a521789",
+        "655a9db9f5dbd4f713e67315eae95601253294a62c2e7f83a2cf93127fce8958",
         "--jobs",
         "{jobs}"
       ]
@@ -70,7 +70,7 @@
         "--capture",
         "{output}",
         "--expected-helper-sha256",
-        "617f984603da21008370a1a10b001dbdab7bc3df7f8a2dbb4131cf559a521789",
+        "655a9db9f5dbd4f713e67315eae95601253294a62c2e7f83a2cf93127fce8958",
         "--output",
         "{build}/unit-inventory.json"
       ]

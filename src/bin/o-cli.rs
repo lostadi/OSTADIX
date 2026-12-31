@@ -108,13 +108,24 @@ const OPERATION_DIAGNOSTIC_TRUNCATION_SUFFIX: &str = "...[truncated]";
 /// metadata walks, reads, and retained decoded values independently of ARG_MAX.
 const MAX_OPERATION_VERIFICATION_TOTAL_BYTES_V1: u64 = 64 * 1024 * 1024;
 const OPERATIONAL_COMMANDS: &str = "Shared discovery:\n  o capabilities [QUERY] [--json]       commands and human/MCP task recipes\n  o guide [TOPIC] [--json]              embedded workflow guides\n  o tool COMMAND [ARGS...]             full native argv for any catalog command\n\nRun highlights:\n  o run FILE.O --parallel auto          local HGraph workers only\n  o run PROJECT --parallel auto         mesh prefer with safe local fallback\n  o run PROJECT --mesh=required         authenticated remote placement required\n  o routes PROJECT                      inspect routes without executing them\n  o optimize PROJECT --route ROUTE_SET  measure and validate every alternative\n  o run PROJECT --selection-run RUN_ID  execute one exact validated winner\n  Mesh controls include --mesh-retries, --mesh-local-fallback, and --closed-registry.\n\nOperation-project vertical slice:\n  o operation PROJECT                   describe one explicitly marked project\n  o realizations PROJECT                list declared realization/route bindings\n  o plan PROJECT --explain              select and explain without dispatch\n  o run PROJECT                         plan, bind one route, execute, and record\n  o observe PROJECT                     inspect a content-verified retained decision\n  o replan PROJECT --without-target ID  derive a new plan without dispatch\n\nSemantic operation records:\n  o operation inspect KIND FILE         validate and inspect one inert record\n  o operation verify --contract FILE --interface FILE --descriptor FILE --set FILE\n                                        check exact referential consistency only\n\nBoot-object commands:\n  o object root|list|stat|get|verify     typed read-only boot CAS\n\nNative operational commands:\n  doctor|which|editions [--json]        inspect installed tools and readiness\n  smoke                                run Python 1 + 1 (expects 2)\n  root                                 print the configured checkout\n  node start|stop|status|restart|pair|list|use|profile|doctor|run|session ...\n  node-host <command> ...\n  registry <command> ...\n  info <command> ...\n  live <command> ...\n  receipt [ogit arguments]\n  kernel <command>\n  why FILE.O P<N> [olangc options]\n  eval EXPR | repl | check FILE.O|FILE.oc  parse-only checks\n  ir|script|wasm FILE.O | aot|ship FILE.O -o OUT\n  graph|dot FILE.O [-o GRAPH.dot]       emit the complete HGraph\n  link|unlink ... | mir|hir|asm|obj FILE.oc\n\nNode shortcuts: -n ID selects an identity; -a HOST:PORT changes its route.\nUnknown command forms retain historical evaluator behavior.";
+const FIRST_STEPS: &str = "Run Ostadix programs and inspect how they work.
+
+Try a Python expression (expect 2)
+  o eval 'python^(1 + 1)_python'
+
+Save python^(1 + 1)_python as hello.O. Check it, preview its plan, then run it.
+  o check hello.O
+  o plan hello.O
+  o run hello.O
+
+Use 'o guide start' for a walkthrough or 'o help check' for file options.";
+
 #[derive(Debug, Parser)]
 #[command(
     name = "o",
     bin_name = "o",
     version,
-    about = "One intent-oriented front door for Ostadix execution and evidence",
-    long_about = "Run or plan an Ostadix document or source-closed heterogeneous project, then explain or inspect retained execution evidence.",
+    about = FIRST_STEPS,
     after_long_help = OPERATIONAL_COMMANDS,
     disable_help_subcommand = false,
     arg_required_else_help = true
@@ -8078,6 +8089,28 @@ mod tests {
         assert!(rendered.ends_with(OPERATION_DIAGNOSTIC_TRUNCATION_SUFFIX));
         assert!(!rendered.contains('\n'));
         assert!(!rendered.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn first_steps_are_visible_in_short_long_and_missing_command_help() {
+        for args in [
+            vec!["o", "-h"],
+            vec!["o", "--help"],
+            vec!["o", "help"],
+            vec!["o"],
+        ] {
+            let help = Cli::try_parse_from(args).unwrap_err().to_string();
+            let introduction = help.split("Usage:").next().unwrap();
+            for example in [
+                "o eval 'python^(1 + 1)_python'",
+                "o check hello.O",
+                "o plan hello.O",
+                "o run hello.O",
+                "o guide start",
+            ] {
+                assert!(introduction.contains(example), "missing {example}:\n{help}");
+            }
+        }
     }
 
     #[test]

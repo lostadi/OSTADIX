@@ -108,6 +108,33 @@ impl ExecuteArgs {
         )
     }
 
+    // Only pre-dispatch validation can promise that nothing ran. Never
+    // turn a native failure or unknown remote outcome into a retry request.
+    fn invalid_request(&self, error: String) -> CallToolResult {
+        let topic = if self.source.is_some() == self.path.is_some() {
+            "start"
+        } else if self.node.is_some() || self.placement != Placement::Auto {
+            "mesh"
+        } else if self.route.is_some() {
+            "projects"
+        } else if self.action == Action::Compile || self.target.is_some() || self.output.is_some() {
+            "compiler"
+        } else {
+            "runtime"
+        };
+        let mut details = json!({
+            "error": error, "code":"invalid_request", "dispatched":false,
+            "follow_up":[{"tool":"o_guide","arguments":{"topic":topic}}]
+        });
+        if topic == "start" {
+            // Do not echo source, stdin, environment or any other caller data.
+            details["example"] = json!({"tool":"o_execute","arguments":{
+                "source":capabilities::START_SOURCE, "action":"check"
+            }});
+        }
+        CallToolResult::structured_error(details)
+    }
+
     fn validate(&self) -> Result<(), String> {
         if self.source.is_some() == self.path.is_some() {
             return Err("supply exactly one of source or path".into());
@@ -340,6 +367,48 @@ fn call_value(result: CallToolResult) -> Result<Value, String> {
         .ok_or("native command returned no structured job evidence".into())
 }
 
+pub(super) fn record_projection_error(result: &mut Value, error: String) {
+    result["result"] = Value::Null;
+    result["result_projection_error"] = json!(error);
+    // Keep the original flat metadata for existing clients. Only the nested
+    // arguments are valid input to the strict o_job_read schema.
+    result["result_retrieval"] = json!({
+        "tool": "o_job_read", "job_id": result["job_id"],
+        "stream": "stdout", "offset": 0, "full_output_retained": true,
+    });
+    if let Some(id) = result["job_id"].as_str() {
+        result["follow_up"] = json!([{"tool":"o_job_read","arguments":{
+            "job_id":id, "stream":"stdout", "offset":0,
+        }}]);
+    }
+}
+
+fn add_execution_guidance(value: &mut Value) {
+    if value["state"] == "running" {
+        if let Some(id) = value["job_id"].as_str() {
+            value["follow_up"] = json!([{"tool":"o_job_status","arguments":{"job_id":id}}]);
+        }
+    } else if value["action"] == "check" {
+        // A successful O parse may still contain diagnostics from a backend.
+        // Preserve native success and all original diagnostics, including
+        // unavailable checks. Never infer readiness from an empty list.
+        if let Some(checks) =
+            value["result"]["source_structure"]["backend_syntax_checks"].as_array()
+        {
+            let invalid = checks
+                .iter()
+                .filter(|item| item["state"] == "invalid")
+                .count();
+            if invalid > 0 {
+                value["backend_syntax_warning"] = json!({
+                    "invalid":invalid, "diagnostics":"result.source_structure.backend_syntax_checks",
+                    "message":"Resolve invalid backend syntax before executing this program."
+                });
+            }
+        }
+    }
+}
+
 fn completed(value: &Value) -> bool {
     value["state"] == "completed" && value["exit_code"] == 0
 }
@@ -408,9 +477,13 @@ impl OstadixMcp {
         context: &RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
         if let Err(error) = args.validate() {
-            return structured_failure(error);
+            return Ok(args.invalid_request(error));
         }
-        match self.computation(args, context).await {
+        let response = self.computation(args, context).await.map(|mut value| {
+            add_execution_guidance(&mut value);
+            value
+        });
+        match response {
             Ok(value)
                 if (value["state"] == "running" || completed(&value))
                     && value.get("error").is_none_or(Value::is_null) =>
@@ -725,12 +798,7 @@ impl OstadixMcp {
                 });
             match projection {
                 Ok(native) => result["result"] = native,
-                Err(error) => {
-                    result["result"] = Value::Null;
-                    result["result_projection_error"] = json!(error);
-                    result["result_retrieval"] = json!({ "tool": "o_job_read", "job_id": result["job_id"],
-                        "stream": "stdout", "offset": 0, "full_output_retained": true });
-                }
+                Err(error) => record_projection_error(&mut result, error),
             }
             if let Some(output) = &args.output {
                 let target = args.target.as_deref().unwrap_or("binary");
@@ -828,21 +896,30 @@ pub(super) async fn bounded_stdout(job: &Value, allow_final_line: bool) -> Resul
     if tail && !allow_final_line {
         return Err(format!("native output is {bytes} bytes, beyond the {MAX_PROJECTED_RESULT_BYTES}-byte inline projection; retrieve full output with o_job_read"));
     }
+    // Include one boundary byte so a final line exactly at the limit
+    // survives when its preceding newline is just outside the window.
+    let window = MAX_PROJECTED_RESULT_BYTES + u64::from(tail);
     if tail {
-        file.seek(std::io::SeekFrom::Start(bytes - MAX_PROJECTED_RESULT_BYTES))
+        file.seek(std::io::SeekFrom::Start(bytes - window))
             .await
             .map_err(|e| e.to_string())?;
     }
     let mut buffer = Vec::new();
-    file.take(MAX_PROJECTED_RESULT_BYTES)
+    file.take(window)
         .read_to_end(&mut buffer)
         .await
         .map_err(|e| e.to_string())?;
     if tail {
         // Drop the first, potentially partial UTF-8 / JSON line in the tail.
-        let first_newline = buffer.iter().position(|byte| *byte == b'\n').ok_or(
-            "native final result exceeds the inline projection; retrieve full output with o_job_read")?;
+        let oversized = "native final result exceeds the inline projection, retrieve full output with o_job_read";
+        let first_newline = buffer
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .ok_or(oversized)?;
         buffer.drain(..=first_newline);
+        if buffer.iter().all(u8::is_ascii_whitespace) {
+            return Err(oversized.into());
+        }
     }
     String::from_utf8(buffer).map_err(|e| format!("native stdout is not UTF-8: {e}; lossless bytes remain available with o_job_read encoding base64"))
 }
@@ -853,6 +930,90 @@ mod tests {
 
     fn args(value: Value) -> ExecuteArgs {
         serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn invalid_requests_suggest_only_read_only_guidance() {
+        for (request, topic) in [
+            (json!({}), "start"),
+            (
+                json!({"source":"private", "path":"private", "env":{"SECRET":"private"}}),
+                "start",
+            ),
+            (json!({"source":"private", "action":"compile"}), "compiler"),
+            (
+                json!({"source":"private", "action":"check", "node":"private"}),
+                "mesh",
+            ),
+            (
+                json!({"source":"private", "action":"check", "route":"private"}),
+                "projects",
+            ),
+            (json!({"source":"private", "workers":0}), "runtime"),
+        ] {
+            let args = args(request);
+            let response = args.invalid_request(args.validate().unwrap_err());
+            assert_eq!(response.is_error, Some(true));
+            let details = response.structured_content.unwrap();
+            assert!(!details.to_string().contains("private"));
+            assert_eq!(details["dispatched"], false);
+            assert_eq!(
+                details["follow_up"],
+                json!([{"tool":"o_guide","arguments":{"topic":topic}}])
+            );
+            assert!(capabilities::guide(topic).is_some());
+            if topic == "start" {
+                let sample: ExecuteArgs =
+                    serde_json::from_value(details["example"]["arguments"].clone()).unwrap();
+                assert!(sample.validate().is_ok());
+                assert_eq!(sample.action, Action::Check);
+            }
+        }
+    }
+
+    #[test]
+    fn projection_error_preserves_metadata_and_offers_a_valid_read() {
+        let mut result = json!({"state":"completed","action":"check","job_id":"job-42"});
+        record_projection_error(&mut result, "inline limit".into());
+        add_execution_guidance(&mut result);
+        assert_eq!(result["result"], Value::Null);
+        assert_eq!(result["result_projection_error"], "inline limit");
+        assert_eq!(
+            result["result_retrieval"],
+            json!({"tool":"o_job_read","job_id":"job-42","stream":"stdout",
+                "offset":0,"full_output_retained":true})
+        );
+        let calls = result["follow_up"].as_array().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0]["tool"], "o_job_read");
+        let args: JobReadArgs = serde_json::from_value(calls[0]["arguments"].clone()).unwrap();
+        assert_eq!(args.job_id, "job-42");
+        assert_eq!(args.stream.as_deref(), Some("stdout"));
+        assert_eq!(args.offset, Some(0));
+    }
+
+    #[test]
+    fn guidance_preserves_native_results_and_never_replays_a_job() {
+        let mut running = json!({"state":"running","job_id":"job-42"});
+        add_execution_guidance(&mut running);
+        assert_eq!(
+            running["follow_up"],
+            json!([{"tool":"o_job_status","arguments":{"job_id":"job-42"}}])
+        );
+        let mut failed = json!({"state":"failed","job_id":"job-43","action":"execute"});
+        add_execution_guidance(&mut failed);
+        assert!(failed.get("follow_up").is_none());
+        for state in ["invalid", "valid", "unavailable"] {
+            let native =
+                json!({"ok":true,"source_structure":{"backend_syntax_checks":[{"state":state}]}});
+            let mut check = json!({"action":"check","result":native});
+            add_execution_guidance(&mut check);
+            assert_eq!(check["result"], native);
+            assert_eq!(
+                check.get("backend_syntax_warning").is_some(),
+                state == "invalid"
+            );
+        }
     }
 
     #[test]
@@ -1061,7 +1222,17 @@ mod tests {
         ))
         .unwrap();
         let job = json!({"stdout":{"path":snapshot.path}});
-        assert!(native_json(&bounded_stdout(&job, true).await.unwrap()).is_err());
+        let error = bounded_stdout(&job, true).await.unwrap_err();
+        assert!(error.contains("exceeds the inline projection") && error.contains("o_job_read"));
+    }
+
+    #[tokio::test]
+    async fn final_json_line_exactly_at_limit_fits_after_an_earlier_line() {
+        let size = MAX_PROJECTED_RESULT_BYTES as usize;
+        let line = format!("\"{}\"\n", "x".repeat(size - 3));
+        let snapshot = SourceSnapshot::new(&format!("prefix\n{line}")).unwrap();
+        let job = json!({"stdout":{"path":snapshot.path}});
+        assert_eq!(bounded_stdout(&job, true).await.unwrap(), line);
     }
 
     #[tokio::test]

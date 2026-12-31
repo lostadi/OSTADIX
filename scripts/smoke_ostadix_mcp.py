@@ -403,6 +403,29 @@ def _run_agent_surface_smoke(
                                  for item in catalog.get("commands", [])]
     if projected(human_catalog) != projected(capabilities):
         raise SmokeError("human and MCP command catalogs disagree")
+    # Follow the exact structured discovery responses over the wire.
+    invalid = call("o_execute", {}, error=True)
+    if (invalid.get("dispatched") is not False
+            or invalid.get("follow_up") != [{"tool": "o_guide", "arguments": {"topic": "start"}}]):
+        raise SmokeError(f"missing input did not offer read-only guidance: {invalid}")
+    guide_call = invalid["follow_up"][0]
+    start = call(guide_call["tool"], guide_call["arguments"])
+    first = call("o_capabilities", {"query": "hello"})
+    example = next((r["mcp"] for r in first["recipes"] if r["id"] == "start"), None)
+    if not example or invalid.get("example") != example or example["arguments"].get("action") != "check":
+        raise SmokeError("the first-program recipe must match the parse-only validation example")
+    if example["arguments"]["source"] not in start["guide"]:
+        raise SmokeError("the start guide omitted the first example")
+    check = call(example["tool"], example["arguments"])
+    if check.get("exit_code") != 0 or check.get("result", {}).get("ok") is not True:
+        raise SmokeError(f"first-program check failed: {check}")
+    page = call("o_job_read", {"job_id": check["job_id"], "limit_bytes": 3, "encoding": "base64"})
+    expected = {"job_id": check["job_id"], "stream": "stdout", "offset": 3, "limit": 3, "encoding": "base64"}
+    if page.get("follow_up") != [{"tool": "o_job_read", "arguments": expected}]:
+        raise SmokeError(f"lossless first page did not return its next read: {page}")
+    continuation = page["follow_up"][0]
+    if call(continuation["tool"], continuation["arguments"]).get("next_offset") != 6:
+        raise SmokeError("second page did not advance three more bytes")
     operations_guide = call("o_guide", {"topic": "operations"})
     human_guide_job = call("o_cli", {
         "command": "o", "args": ["guide", "operations", "--json"],
