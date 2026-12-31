@@ -255,33 +255,106 @@ fn js_encode(a: &str, c: &ByteBoundary) -> String {
     )
 }
 
+fn emit_source(source: &str, out: &ByteBoundary) -> String {
+    let import = if source == DYNAMIC { "import os\n" } else { "" };
+    format!(
+        "python^(\n{import}a = {source}\n{}\n)_python",
+        py_encode(out)
+    )
+}
+
+fn emit_reader(input: &str, expr: &str, cut: &ByteBoundary, next: Option<&ByteBoundary>) -> String {
+    if cut.to == "javascript" {
+        let a = format!("({}).map(x => ({expr}))", js_decode(input, cut));
+        let out = next.map_or_else(|| a.clone(), |c| js_encode(&a, c));
+        format!("javascript^( {out} )_javascript")
+    } else {
+        let mut b = py_decode(input, cut);
+        b += &format!("a = [({expr}) for x in a]\n");
+        b += &next.map_or_else(|| "a".to_owned(), py_encode);
+        format!("python^(\n{b}\n)_python")
+    }
+}
+
 fn emit(
     source: &str,
     exprs: &BTreeMap<PlanNodeId, String>,
     cuts: &[ByteBoundary],
+    scoped: bool,
 ) -> Result<String> {
-    let mut body = if source == DYNAMIC {
-        "import os\n".to_owned()
-    } else {
-        String::new()
-    };
-    body += &format!("a = {source}\n{}", py_encode(&cuts[0]));
-    let mut program = format!("python^(\n{body}\n)_python");
-    for (i, cut) in cuts.iter().enumerate() {
-        let expr = exprs.get(&cut.reader).context("missing scalar reader")?;
-        let next = cuts.get(i + 1);
-        program = if cut.to == "javascript" {
-            let a = format!("({}).map(x => ({expr}))", js_decode(&program, cut));
-            let out = next.map_or_else(|| a.clone(), |c| js_encode(&a, c));
-            format!("javascript^( {out} )_javascript")
-        } else {
-            let mut b = py_decode(&program, cut);
-            b += &format!("a = [({expr}) for x in a]\n");
-            b += &next.map_or_else(|| "a".to_owned(), py_encode);
-            format!("python^(\n{b}\n)_python")
-        };
+    let first = cuts.first().context("missing byte boundary")?;
+    let mut program = emit_source(source, first);
+    if !scoped {
+        for (i, cut) in cuts.iter().enumerate() {
+            ensure!(
+                i == 0 || cuts[i - 1].reader == cut.producer,
+                "expected a single byte path"
+            );
+            program = emit_reader(&program, &exprs[&cut.reader], cut, cuts.get(i + 1));
+        }
+        return Ok(program + "\n");
     }
-    Ok(program + "\n")
+
+    // A private binding is encoded once. Name only generated bindings in the
+    // decoders to avoid capturing user names such as 'int' or 'Buffer'.
+    let name = |id: PlanNodeId| format!("hg_bytes_{}", id.0);
+    let mut result = format!("O^(\nlet {} = {program}\n", name(first.producer));
+    let mut members = Vec::new();
+    let mut stages: Vec<_> = cuts.iter().collect();
+    // Plan IDs are in OIR preorder. In this profile Stores occur in source
+    // order, followed by exactly the all() members, also in source order.
+    stages.sort_by_key(|c| c.reader);
+    for cut in stages {
+        let next = cuts.iter().find(|c| c.producer == cut.reader);
+        let block = emit_reader(&name(cut.producer), &exprs[&cut.reader], cut, next);
+        if next.is_some() {
+            result += &format!("let {} = {block}\n", name(cut.reader));
+        } else {
+            members.push(block);
+        }
+    }
+    Ok(format!("{result}all({})\n)_O\n", members.join(", ")))
+}
+
+// Exactly one direct, bare binding. Never splice, evaluate or normalize an
+// arbitrary guest body. Use the same scalar grammar as the nested frontend.
+fn bound_reader(text: &str, name: &str, js: bool) -> Result<String> {
+    let text = text.trim();
+    ensure!(
+        !text.contains(['\n', '\r']) && text.is_ascii(),
+        "expected a single-line binding reader"
+    );
+    // These bindings must be safe in the original program too. Lowercase
+    // initials exclude JS builtins like Number, and exclude the Python and
+    // JS result slots (both start with underscores). Do not shadow CommonJS
+    // bindings, keywords, or the scalar formal parameter.
+    const RESERVED: &str = "x and as assert async await break case catch class const continue \
+        debugger def default del delete do elif else enum eval except export extends false finally \
+        for from function global if implements import in instanceof interface is lambda let new \
+        nonlocal not null of or package pass private protected public raise return static super \
+        switch this throw true try typeof var void while with yield arguments exports module \
+        require undefined";
+    ensure!(
+        name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            && !RESERVED.split_ascii_whitespace().any(|word| word == name),
+        "expected a portable private byte binding"
+    );
+    if js {
+        let tail = text
+            .strip_prefix(&format!("({name})"))
+            .or_else(|| text.strip_prefix(name))
+            .context("expected bound JS vector")?;
+        reader("(", &format!("){tail}"), true)
+    } else {
+        let head = text
+            .strip_suffix(&format!("({name})]"))
+            .or_else(|| text.strip_suffix(&format!("{name}]")))
+            .context("expected bound Python vector")?;
+        reader(&format!("{head}("), ")]", false)
+    }
 }
 
 pub(super) fn compile(source: &str) -> Result<(String, Value)> {
@@ -293,12 +366,15 @@ pub(super) fn compile(source: &str) -> Result<(String, Value)> {
     let roots: Vec<_> = ir
         .nodes
         .iter()
-        .filter(|n| !matches!(n,OIr::Text(t) if t.trim().is_empty()))
+        .filter(|n| !matches!(n, OIr::Text(t) if t.trim().is_empty()))
         .collect();
-    ensure!(
-        matches!(roots.as_slice(), [OIr::Exec { .. }]),
-        "expected one observable backend result"
-    );
+    let [OIr::Exec {
+        lang, attr: None, ..
+    }] = roots.as_slice()
+    else {
+        bail!("expected one observable backend result")
+    };
+    let scoped = lang == "O";
     ensure!(
         (2..=32).contains(&graph.execution_operation_count()),
         "expected 2..32 operations"
@@ -307,13 +383,22 @@ pub(super) fn compile(source: &str) -> Result<(String, Value)> {
     let mut exprs = BTreeMap::new();
     let mut input = None;
     for op in graph.exec_ops_ordered() {
+        let node = flat[op.plan_node.0];
+        if scoped
+            && (matches!(node, OIr::Store { .. } | OIr::Invoke { .. })
+                || matches!(node, OIr::Exec { lang, .. } if lang == "O"))
+        {
+            // The graph planner validates the exact wrapper, every Store,
+            // and the ordered group before any emission.
+            continue;
+        }
         let OIr::Exec {
             lang,
             env_id,
             attr: None,
             body,
             ..
-        } = flat[op.plan_node.0]
+        } = node
         else {
             bail!("expected a plain guest operation")
         };
@@ -322,12 +407,31 @@ pub(super) fn compile(source: &str) -> Result<(String, Value)> {
                 && matches!(lang.as_str(), "python" | "javascript"),
             "unsupported or stateful backend"
         );
+        let js = lang == "javascript";
         match body.as_slice() {
-            [OIr::Text(t)] if lang == "python" && input.is_none() => input = Some(producer(t)?),
-            [OIr::Text(a), OIr::Exec { lang: child, .. }, OIr::Text(b)] if child != lang => {
-                exprs.insert(op.plan_node, reader(a, b, lang == "javascript")?);
+            [OIr::Text(t)] if !js && input.is_none() => input = Some(producer(t)?),
+            [OIr::Text(t)] if scoped => {
+                let mut names = op
+                    .inputs
+                    .iter()
+                    .filter_map(|&id| graph.ir_map.get(&id))
+                    .filter_map(|n| {
+                        if let OIr::Store { name, .. } = n {
+                            Some(name)
+                        } else {
+                            None
+                        }
+                    });
+                let name = names.next().context("expected a private byte binding")?;
+                ensure!(names.next().is_none(), "ambiguous byte input");
+                exprs.insert(op.plan_node, bound_reader(t, name, js)?);
             }
-            _ => bail!("expected a closed byte chain alternating Python and JavaScript"),
+            [OIr::Text(a), OIr::Exec { lang: child, .. }, OIr::Text(b)]
+                if !scoped && child != lang =>
+            {
+                exprs.insert(op.plan_node, reader(a, b, js)?);
+            }
+            _ => bail!("expected a closed byte path or private mapped bindings"),
         }
     }
     let input = input.context("missing byte source")?;
@@ -342,7 +446,7 @@ pub(super) fn compile(source: &str) -> Result<(String, Value)> {
     let generated = if cuts.iter().all(|c| c.bits == 8) {
         source.to_owned()
     } else {
-        emit(&input, &exprs, &cuts)?
+        emit(&input, &exprs, &cuts, scoped)?
     };
     let (out, plan2, graph2) = super::inspect_ir(&generated)?;
     graph2
@@ -356,16 +460,16 @@ pub(super) fn compile(source: &str) -> Result<(String, Value)> {
         "value":c.value.0,"crossing":c.crossing.0,"producer":c.producer.0,"reader":c.reader.0,
         "from":c.from,"to":c.to,"immediate_classes":c.immediate_classes,
         "classes":c.representatives.len(),"bits_per_element":c.bits,"rewritten":c.bits<8,
-        "representatives":c.representatives,"encoder":c.encoder
+        "reachable":c.reachable,"representatives":c.representatives,"encoder":c.encoder
     })).collect::<Vec<_>>();
     Ok((
         generated,
-        json!({"schema":"ostadix.boundary-retention/v1","domain":"independent u8 per cut",
+        json!({"schema":"ostadix.boundary-retention/v2",
+        "domain":"all source bytes, forward image per value, joint classes across readers",
         "codec":"fixed-width lsb-first, q:length:base64 when rewritten",
         "cuts":report}),
     ))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;

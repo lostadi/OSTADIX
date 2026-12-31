@@ -441,7 +441,7 @@ struct Cli {
     ])]
     tensor_retention: bool,
 
-    /// Derive packed byte crossings along a closed HGraph path. Emit an
+    /// Derive packed byte crossings for closed HGraph paths and fan-out. Emit an
     /// ordinary .O program and the corresponding JSON plan on stderr.
     #[arg(long, conflicts_with_all = [
         "tensor_retention", "native_runtime", "target", "output", "materialize_only", "browser_bundle",

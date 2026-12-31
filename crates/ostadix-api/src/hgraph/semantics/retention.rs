@@ -21,7 +21,7 @@ pub struct FiniteRetention {
     steps: BTreeMap<PlanNodeId, Vec<usize>>,
 }
 
-fn labels<T: Ord>(keys: impl Iterator<Item = T>) -> Vec<u64> {
+pub(super) fn labels<T: Ord>(keys: impl Iterator<Item = T>) -> Vec<u64> {
     let mut ids = BTreeMap::new();
     keys.map(|key| {
         let next = ids.len() as u64;
