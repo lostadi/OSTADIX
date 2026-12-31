@@ -48,6 +48,13 @@ fn lift(
     match (b.profile().architecture,*opcode) {
         (Architecture::X86_64,Opcode::X86 {operation,width}) => {
             use super::native_machine_asm_reader::{self as asm, X86Opcode};
+            if operation == X86Opcode::RepeatStoreByte || spelling == "rep" {
+                if !whole || !asm::matches_x86_instruction(text, &record.syntax) {
+                    return Err(b.fail("REP STOSB requires exact reconstructed DF-clear frame syntax"));
+                }
+                b.repeat_store_byte()?;
+                return Ok(LiftFlow::Continue);
+            }
             if matches!(operation, X86Opcode::Divide { .. } | X86Opcode::SignExtendAccumulator)
                 || asm::x86_division_opcode(spelling).is_some()
             {

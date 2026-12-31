@@ -181,7 +181,28 @@ fn probe(source: &SourceWitness, name: &str, raw: &[u8], broad: bool) -> Result<
     ensure!(obs.bodies.len() == 1, "missing or extra body");
     let body = obs.bodies.into_iter().next().context("missing body")?;
     let required = obs.declarations.context("missing declarations")?;
-    let interface = interface();
+    // Only the narrower diagnostic may request this additional entry
+    // precondition. Keep it visible in the output and inventory digest.
+    let repeats: Vec<_> = parsed
+        .records
+        .iter()
+        .filter(|r| {
+            matches!(
+                r.syntax,
+                reader::Syntax::Instruction {
+                    opcode: reader::Opcode::X86 {
+                        operation: reader::X86Opcode::RepeatStoreByte,
+                        ..
+                    },
+                    ..
+                }
+            )
+        })
+        .collect();
+    let mut interface = interface();
+    if !broad && !repeats.is_empty() {
+        interface.entry.policy = EntryPolicy::SysvDfClearPrivateFrame;
+    }
     let identity = digest(&serde_json::to_vec(&(
         source,
         name,
@@ -265,12 +286,24 @@ fn probe(source: &SourceWitness, name: &str, raw: &[u8], broad: bool) -> Result<
             signed: *signed,
         });
     }
-    let format = if expected.is_empty() {
+    let format = if !repeats.is_empty() {
+        REPEAT_CONTROL_FORMAT
+    } else if expected.is_empty() {
         FRAME_CONTROL_FORMAT
     } else {
         DIVIDE_CONTROL_FORMAT
     };
     let report = &built.report;
+    ensure!(
+        report
+            .unresolved_x86_repeat_stores
+            .iter()
+            .map(|s| (s.body, s.record, s.span))
+            .eq(repeats
+                .iter()
+                .map(|r| (body.id, r.required.id, r.required.span))),
+        "changed or lost REP STOSB site"
+    );
     ensure!(
         report.unresolved_x86_divide_faults == expected,
         "changed or lost divide site"
@@ -309,6 +342,10 @@ fn probe(source: &SourceWitness, name: &str, raw: &[u8], broad: bool) -> Result<
     );
     let mut result = json!({"stage":"constructed","format":format,"records":parsed.records.len(),"locations":locations,
               "unresolved":report.unresolved_x86_rip_references.len(),"digest":digest(&serde_json::to_vec(&built.unit)?)});
+    if !repeats.is_empty() {
+        result["entry_policy"] = json!(built.unit.bodies[0].contract.interface.entry.policy);
+        result["unresolved_x86_repeat_stores"] = json!(report.unresolved_x86_repeat_stores);
+    }
     if !expected.is_empty() {
         result["unresolved_x86_divide_faults"] = json!(report.unresolved_x86_divide_faults);
     }
@@ -454,6 +491,35 @@ mod tests {
         assert_eq!(functions[1]["broad"]["stage"], "rejected");
         assert_eq!(functions[2]["integer"]["stage"], "rejected");
         assert_eq!(row["unit_admitted"], false);
+    }
+    #[test]
+    fn forward_repeat_requires_private_frame_and_retains_both_fault_types() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().canonicalize().unwrap().join("input.s");
+        let range = FUNCTION.replace(
+            "mov $1, %rax",
+            "mov $1, %rax\n  mov $8, %rcx\n  lea -8(%rbp), %rdi\n  mov $0, %al\n  rep stosb\n  cqo\n  idiv %rdi"
+        );
+        let bytes = format!(
+            "{range}{}",
+            range.replace("foo", "bad").replace("$8, %rcx", "$9, %rcx")
+        );
+        fs::write(&path, &bytes).unwrap();
+        let pin = digest(bytes.as_bytes());
+        let input = json!({"unit":"input.s","assembly":{"path":path,"bytes":pin.bytes,"sha256":pin.sha256},"event":pin,"configuration":pin});
+        let row = inspect(&input).unwrap();
+        let functions = &row["functions"];
+        let integer = &functions[0]["integer"];
+        assert_eq!(integer["format"], REPEAT_CONTROL_FORMAT, "{functions}");
+        assert_eq!(integer["entry_policy"], "sysv_df_clear_private_frame");
+        let start = range.find("rep stosb").unwrap();
+        assert_eq!(
+            integer["unresolved_x86_repeat_stores"],
+            json!([{"body":0,"record":12,"span":{"start":start,"end":start+9},"setup":{"count":8,"rbp_offset":-8,"byte":0}}])
+        );
+        assert_eq!(integer["unresolved_x86_divide_faults"][0]["record"], 14);
+        assert_eq!(functions[0]["broad"]["stage"], "rejected");
+        assert_eq!(functions[1]["integer"]["stage"], "rejected");
     }
     #[test]
     fn broad_failure_stays_separate_from_integer_probe() {

@@ -62,6 +62,7 @@ fn profile(value: &MachineProfile, target: Target) -> Result<()> {
 mod stack {
     include!("native_machine_stack.rs");
 }
+pub(super) use stack::repeat_setup;
 
 /// Structural branch-class/profile agreement only; not source or native proof.
 pub(super) fn return_mechanism(profile: &MachineProfile, mechanism: ReturnMechanism) -> Result<()> {
@@ -544,7 +545,8 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
 /// separate original-source producer and semantic lift are independently proven.
 fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, target: Target, initial_cie: Option<&CfiInitialCie>, tail_targets: &[DirectTailTarget], reconstructed: bool) -> Result<(StructuralReport,CfiSourceProgram)> {
     let direct_tail_control = body.format == DIRECT_TAIL_CONTROL_FORMAT;
-    let divide_control = reconstructed && body.format == DIVIDE_CONTROL_FORMAT;
+    let repeat_control = reconstructed && body.format == REPEAT_CONTROL_FORMAT;
+    let divide_control = repeat_control || (reconstructed && body.format == DIVIDE_CONTROL_FORMAT);
     let frame_control = divide_control || (reconstructed && body.format == FRAME_CONTROL_FORMAT);
     let unit_rip = frame_control || (reconstructed && body.format == RIP_CONTROL_FORMAT);
     let stack_control = body.format == STACK_CONTROL_FORMAT || unit_rip;
@@ -553,7 +555,13 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     identity(&inventory.identity)?; source(&body.source)?; profile(&body.profile,target)?; symbol(&body.symbol)?;
     require(body.selected_inventory == inventory.identity && body.source == inventory.source && body.symbol == inventory.symbol && body.profile == inventory.profile && body.interface == inventory.interface, "body differs from separately selected inventory/source/profile/interface contract")?;
     if let Some(initial)=initial_cie { validate_initial_cie(initial,body)?; }
-    require(body.interface.entry.policy == EntryPolicy::NoImplicitFrameOrScratch, "ordinary prologue/unverified entry snapshot cannot realize machine entry state")?;
+    if repeat_control {
+        require(body.profile.abi == MachineAbi::SysvAmd64
+            && body.interface.entry.policy == EntryPolicy::SysvDfClearPrivateFrame,
+            "REP STOSB requires explicit SysV entry DF=0")?;
+    } else {
+        require(body.interface.entry.policy == EntryPolicy::NoImplicitFrameOrScratch, "ordinary prologue/unverified entry snapshot cannot realize machine entry state")?;
+    }
     require(direct_tail_control == !tail_targets.is_empty(),
         "V4 tails require nonempty separately held selections; legacy bodies cannot carry them")?;
     let mut selected_tails = BTreeMap::new();
@@ -630,11 +638,17 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
                     require(unit_rip, "unresolved x86 RIP-relative symbol, layout and relocation")?;
                     result(i,64)?;
                 }
+                MachineOperation::X86RepeatStoreByte {count,address,byte} => {
+                    no_result(i)?;
+                    require(repeat_control && body.interface.entry.memory == MemoryInterface::OrderedProcessData
+                        && available(&values,*count)? == 64 && available(&values,*address)? == 64
+                        && available(&values,*byte)? == 8, "REP STOSB requires reconstructed V9 and ordered memory")?;
+                }
                 MachineOperation::X86Divide {high,low,divisor,..} => {
                     let n = available(&values,*low)?;
                     require(divide_control && matches!(n, 32 | 64)
                         && available(&values,*high)? == n && available(&values,*divisor)? == n,
-                        "x86 division requires reconstructed V8 and equal 32 or 64-bit words")?;
+                        "x86 division requires reconstructed V8 or V9 and equal 32 or 64-bit words")?;
                     result(i,2*n)?;
                 }
                 MachineOperation::RestoreX86Frame {value} => {
@@ -734,7 +748,7 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     for item in items.values() { require(used.get(&item.id).copied().unwrap_or(0)>0,"missing independently selected original instruction/directive/label coverage")?; }
     if stack_control { stack::verify(body, &blocks, &exits)?; }
     let cfi_program=cfi(body,inventory,initial_cie)?;
-    Ok((StructuralReport { format:if divide_control {"ocore-machine-structure-relative-inventory-v8"} else if frame_control {"ocore-machine-structure-relative-inventory-v7"} else if unit_rip {"ocore-machine-structure-relative-inventory-v6"} else if stack_control {"ocore-machine-structure-relative-inventory-v5"} else if direct_tail_control {"ocore-machine-structure-relative-inventory-v4"} else if computed_control {"ocore-machine-structure-relative-inventory-v3"} else {"ocore-machine-structure-relative-inventory-v2"},target:target.id(),checked_inventory_items:items.len(),checked_instruction_sites:sites,structural_coverage_relative_to_supplied_inventory:true,source_custody_verified:false,inventory_authority_verified:false,original_unit_completeness_verified:false,instruction_semantics_verified:false,native_realization_verified:false,cfi_semantics_verified:false,memory_access_validity_verified:false,entry_state_realization_verified:false,provider_qualified:false,runtime_qualified:false,isa_equivalence_qualified:false,ordinary_native_admission:false },cfi_program))
+    Ok((StructuralReport { format:if repeat_control {"ocore-machine-structure-relative-inventory-v9"} else if divide_control {"ocore-machine-structure-relative-inventory-v8"} else if frame_control {"ocore-machine-structure-relative-inventory-v7"} else if unit_rip {"ocore-machine-structure-relative-inventory-v6"} else if stack_control {"ocore-machine-structure-relative-inventory-v5"} else if direct_tail_control {"ocore-machine-structure-relative-inventory-v4"} else if computed_control {"ocore-machine-structure-relative-inventory-v3"} else {"ocore-machine-structure-relative-inventory-v2"},target:target.id(),checked_inventory_items:items.len(),checked_instruction_sites:sites,structural_coverage_relative_to_supplied_inventory:true,source_custody_verified:false,inventory_authority_verified:false,original_unit_completeness_verified:false,instruction_semantics_verified:false,native_realization_verified:false,cfi_semantics_verified:false,memory_access_validity_verified:false,entry_state_realization_verified:false,provider_qualified:false,runtime_qualified:false,isa_equivalence_qualified:false,ordinary_native_admission:false },cfi_program))
 }
 
 fn verify_with_cfi_input(

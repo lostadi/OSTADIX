@@ -900,3 +900,38 @@ class FrameViewer(unittest.TestCase):
                 self.write()
                 self.assertRaises(ValueError, viewer.inspect_frames, self.root, "a.c")
                 obj[key] = old
+
+    def test_v3_private_frame_retains_repeat_and_divide_sites(self):
+        self.data["schema"] = "ostadix.chibicc-cc1-frames/v3"
+        setup = dict(count=12, rbp_offset=-12, byte=0)
+        store = dict(body=0, record=16, span=dict(start=60, end=69), setup=setup)
+        divide = dict(body=0, record=20, signed=True, bits=32, span=dict(start=80, end=89))
+        result = self.rows[-1]["result"]["functions"][0]["integer"]
+        result.update(format="ocore-machine-body-contract-v9", records=25,
+                      entry_policy="sysv_df_clear_private_frame", unresolved_x86_repeat_stores=[store])
+        counts = [self.data["counts"], self.data["lanes"]["native"]["counts"]]
+        for row in counts:
+            row.update(unresolved_x86_repeat_stores=1, unresolved_x86_divide_faults=0)
+        self.write()
+        report = viewer.inspect_frames(self.root)
+        self.assertEqual(report["schema"], "ostadix.frame-report/v3")
+        self.assertEqual(report["first"]["unresolved_x86_repeat_stores"]["start"], 65)
+        self.assertFalse(report["unit_admitted"])
+        self.assertEqual(viewer.inspect_frames(self.root, "a.c")["counts"]["unresolved_x86_repeat_stores"], 0)
+        result["unresolved_x86_divide_faults"] = [divide]
+        for row in counts:
+            row["unresolved_x86_divide_faults"] = 1
+        self.write()
+        self.assertEqual(viewer.inspect_frames(self.root)["counts"]["unresolved_x86_divide_faults"], 1)
+        for obj, key, bad in [(setup, "rbp_offset", 0), (setup, "rbp_offset", -(1 << 31)),
+                              (setup, "count", 13), (setup, "count", True), (setup, "count", 0),
+                              (setup, "byte", 256), (setup, "byte", -1), (setup, "byte", False),
+                              (result, "entry_policy", "unknown"), (store, "record", 20), (store, "record", 9),
+                              (store["span"], "end", 68), (store["span"], "end", 81),
+                              (result, "unresolved_x86_repeat_stores", []), (counts[1], "unresolved_x86_repeat_stores", 2),
+                              (self.data, "schema", "ostadix.chibicc-cc1-frames/v2")]:
+            with self.subTest(key=key):
+                old, obj[key] = obj[key], bad
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_frames, self.root, "a.c")
+                obj[key] = old

@@ -1,8 +1,8 @@
-// Structural V5–V8 stack checks after ordinary SSA, entry and edge verification.
+// Structural V5–V9 stack checks after ordinary SSA, entry and edge verification.
 // The relative depth is a mathematical displacement, never an assertion of
 // mapped stack capacity, trusted return contents or unwind/fault equivalence.
 use super::super::native_machine_ir::{
-    BinaryKind, FRAME_CONTROL_FORMAT, DIVIDE_CONTROL_FORMAT, MachineInstruction, WriteMode,
+    BinaryKind, FRAME_CONTROL_FORMAT, DIVIDE_CONTROL_FORMAT, REPEAT_CONTROL_FORMAT, X86RepeatSetup, MachineInstruction, WriteMode,
     Architecture, CfiPolicy, Edge, ExitInterface, MachineBlock, MachineBodyContract,
     MachineControl, MachineOperation, MemoryInterface, PhysicalRegister, RegisterView,
     ReturnMechanism, Scalar, X86Gpr as Gpr,
@@ -39,7 +39,7 @@ fn check_return(block: &MachineBlock, target: usize, sp: RegisterView) -> Result
     )
 }
 
-// V7 and V8 are only checked on a fresh lift. A unique entry capture dominates
+// V7 through V9 are only checked on a fresh lift. A unique entry capture dominates
 // every reachable access. A frame cannot be re-established on a backedge:
 // the entry expects displacement zero, all interior edges are below -8.
 struct FixedFrame {
@@ -58,6 +58,129 @@ fn rbp() -> RegisterView {
 fn read(i: &MachineInstruction, view: RegisterView, id: usize) -> bool {
     i.result == Some(Scalar { id, bits: 64 })
         && i.operation == MachineOperation::ReadRegister { view }
+}
+
+// Only this straight-line sequence establishes an extent. Joining blocks,
+// altering any alias or reading the setup through memory is not accepted.
+// All operands are SSA and source reconstruction binds the entire sequence.
+pub(in super::super) fn repeat_setup(
+    prefix: &[MachineInstruction],
+    effect: &MachineInstruction,
+) -> Option<X86RepeatSetup> {
+    use MachineOperation::*;
+    let [.., length, write_count, disp, base, add, write_address, pattern, write_byte, rcx, rdi, al] =
+        prefix
+    else {
+        return None;
+    };
+    let X86RepeatStoreByte {
+        count,
+        address,
+        byte,
+    } = effect.operation
+    else {
+        return None;
+    };
+    let operand = |name, bits| RegisterView {
+        register: PhysicalRegister::X86Gpr { name },
+        low_bit: 0,
+        bits,
+    };
+    let rcx_view = operand(Gpr::Rcx, 64);
+    let rdi_view = operand(Gpr::Rdi, 64);
+    let al_view = operand(Gpr::Rax, 8);
+    let write = |ins: &MachineInstruction,
+                 source: &MachineInstruction,
+                 expected: RegisterView,
+                 mode| {
+        matches!(ins.operation, WriteRegister {view, value, mode:m}
+            if view == expected && m == mode && source.result == Some(Scalar{id:value,bits:view.bits}))
+    };
+    let number = |input: &MachineInstruction| {
+        let Constant { little_endian } = &input.operation else {
+            return None;
+        };
+        Some(i64::from_le_bytes(
+            little_endian.as_slice().try_into().ok()?,
+        ))
+    };
+    let Constant { little_endian } = &pattern.operation else {
+        return None;
+    };
+    let &[value] = little_endian.as_slice() else {
+        return None;
+    };
+    if !write(write_count, length, rcx_view, WriteMode::WholeStorage)
+        || !write(write_address, add, rdi_view, WriteMode::WholeStorage)
+        || !write(write_byte, pattern, al_view, WriteMode::PreserveOtherBits)
+        || !matches!(add.operation, Binary {kind:BinaryKind::WrappingAdd,lhs,rhs}
+            if disp.result == Some(Scalar {id:lhs,bits:64}) && read(base,rbp(),rhs))
+        || !read(rcx, rcx_view, count)
+        || !read(rdi, rdi_view, address)
+        || al.result != Some(Scalar { id: byte, bits: 8 })
+        || al.operation != (ReadRegister { view: al_view })
+        || [rcx, rdi, al]
+            .iter()
+            .any(|read| read.source_item != effect.source_item)
+    {
+        return None;
+    }
+    Some(X86RepeatSetup {
+        count: u32::try_from(number(length)?).ok().filter(|n| *n != 0)?,
+        rbp_offset: i32::try_from(number(disp)?).ok()?,
+        byte: value,
+    })
+}
+
+// V9 explicitly requires an externally unmodified temporary stack. Keep
+// only same-block full GPR aliases into fixed locals and at most one exact
+// PUSH/POP word. Never infer a pointer from incoming registers, local loads
+// or earlier blocks. Every intervening write to memory discards the word.
+#[derive(Default)]
+struct LocalAliases {
+    registers: BTreeMap<PhysicalRegister, i64>,
+    pushed: Option<(i64, i64)>, // (temporary stack slot, local displacement)
+}
+
+impl LocalAliases {
+    fn address(
+        &self,
+        ins: &MachineInstruction,
+        next: Option<&MachineInstruction>,
+        offset: i64,
+        values: &BTreeMap<usize, (u16, Option<Address>)>,
+    ) -> Option<Address> {
+        use Address::*;
+        if ins.result?.bits != 64 {
+            return None;
+        }
+        match ins.operation {
+            MachineOperation::ReadRegister { view } if view.low_bit == 0 && view.bits == 64 => {
+                self.registers.get(&view.register).copied().map(Stack)
+            }
+            MachineOperation::Binary {
+                kind: BinaryKind::WrappingAdd,
+                lhs,
+                rhs,
+            } => {
+                let (Stack(base), Constant(n)) = (values.get(&lhs)?.1?, values.get(&rhs)?.1?)
+                else {
+                    return None;
+                };
+                base.checked_add(n).map(Stack)
+            }
+            MachineOperation::Load { address, .. } => {
+                let (slot, local) = self.pushed?;
+                let next = next?;
+                (slot == offset
+                    && matches!(values.get(&address)?.1?,Stack(n) if n==slot)
+                    && next.source_item == ins.source_item
+                    && next.operation == MachineOperation::AdjustStack { bytes: 8 })
+                .then_some(Stack(local))
+            }
+            _ => None,
+        }
+    }
 }
 
 impl FixedFrame {
@@ -121,6 +244,7 @@ impl FixedFrame {
         entry: bool,
         mut offset: i64,
         sp: RegisterView,
+        private_frame: bool,
     ) -> Result<i64> {
         use MachineOperation::*;
         let mut body = block.instructions.as_slice();
@@ -149,12 +273,28 @@ impl FixedFrame {
             body = prefix;
         }
         let mut values = BTreeMap::<usize, (u16, Option<Address>)>::new();
+        let mut aliases = LocalAliases::default();
         for (i, ins) in body.iter().enumerate() {
             match ins.operation {
                 WriteRegister { view, .. } | InvalidateRegister { view }
                     if view.register == rbp().register =>
                 {
                     return Err(fail("live frame RBP or alias clobber"))
+                }
+                WriteRegister { view, value, mode } if private_frame => {
+                    aliases.registers.remove(&view.register);
+                    if mode == WriteMode::WholeStorage && view.bits == 64
+                        && matches!(view.register,PhysicalRegister::X86Gpr { .. })
+                    {
+                        if let Some((64,Some(Address::Stack(local)))) = values.get(&value).copied() {
+                            if (self.depth..-8).contains(&local) {
+                                aliases.registers.insert(view.register,local);
+                            }
+                        }
+                    }
+                }
+                InvalidateRegister { view } => {
+                    aliases.registers.remove(&view.register);
                 }
                 RestoreX86Frame { .. } => {
                     return Err(fail("frame restore outside return sequence"))
@@ -163,10 +303,23 @@ impl FixedFrame {
                     offset = offset
                         .checked_add(bytes)
                         .ok_or_else(|| fail("stack displacement overflow"))?;
+                    if !matches!(aliases.pushed,Some((slot,_)) if bytes == -8 && slot == offset) {
+                        aliases.pushed = None;
+                    }
                     require(
                         offset <= self.depth && offset % 8 == 0,
                         "fixed frame extent or stack word alignment lost",
                     )?;
+                }
+                X86RepeatStoreByte { .. } => {
+                    aliases.pushed = None;
+                    let setup = repeat_setup(&body[..i],ins)
+                        .ok_or_else(|| fail("REP STOSB needs same-block constant RCX, frame RDI and AL"))?;
+                    // RBP = entry RSP - 8. Only fixed locals are writable,
+                    // never the saved base, return address or temporary pushes.
+                    let start = i64::from(setup.rbp_offset) - 8;
+                    require(self.depth <= start && start + i64::from(setup.count) <= -8,
+                        "REP STOSB would leave fixed locals")?;
                 }
                 Store { address, value, .. } => {
                     // Only a PUSH can write below the current RSP. Its next
@@ -185,6 +338,14 @@ impl FixedFrame {
                     let &(width, _) = values
                         .get(&value)
                         .ok_or_else(|| fail("missing frame store value"))?;
+                    aliases.pushed = None;
+                    if private_frame && push && start == lower {
+                        if let Some((64,Some(Address::Stack(local)))) = values.get(&value).copied() {
+                            if (self.depth..-8).contains(&local) {
+                                aliases.pushed = Some((start,local));
+                            }
+                        }
+                    }
                     require(
                         lower <= start
                             && start
@@ -196,7 +357,10 @@ impl FixedFrame {
                 _ => {}
             }
             if let Some(result) = ins.result {
-                let address = frame_address(&ins.operation, sp, offset, &values);
+                let mut address = frame_address(&ins.operation, sp, offset, &values);
+                if private_frame && address.is_none() {
+                    address = aliases.address(ins, body.get(i + 1), offset, &values);
+                }
                 values.insert(result.id, (result.bits, address));
             }
         }
@@ -212,8 +376,8 @@ impl FixedFrame {
     }
 }
 
-// Only one unscaled frame register plus displacement or PUSH. Scaled, indirect,
-// derived or wrapping stores need stronger provenance and remain rejected.
+// Direct addressing shared with V7/V8. Additional V9 aliases are handled
+// separately above, under the private-frame precondition.
 #[derive(Clone, Copy)]
 enum Address {
     Stack(i64),
@@ -264,7 +428,7 @@ pub(super) fn verify(
         low_bit: 0,
         bits: 64,
     };
-    let fixed = matches!(body.format.as_str(), FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT)
+    let fixed = matches!(body.format.as_str(), FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT)
         .then(|| FixedFrame::entry(blocks[&body.entry], sp)).transpose()?;
     let mut offsets = BTreeMap::from([(body.entry, 0i64)]);
     let mut pending = vec![body.entry];
@@ -294,7 +458,8 @@ pub(super) fn verify(
             _ => return Err(fail("unsupported V5 terminal")),
         };
         if let Some(fixed) = &fixed {
-            offset = fixed.check_block(block, id == body.entry, offset, sp)?;
+            offset = fixed.check_block(block, id == body.entry, offset, sp,
+                body.format == REPEAT_CONTROL_FORMAT)?;
         } else {
             for instruction in frame {
                 if let MachineOperation::AdjustStack { bytes } = instruction.operation {

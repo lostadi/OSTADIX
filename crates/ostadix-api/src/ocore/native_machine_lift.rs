@@ -301,6 +301,33 @@ impl<'a> BlockLifter<'a> {
         )
         .map(|_| ())
     }
+    // The operation represents a restartable effect, never an atomic memset.
+    // Only normal completion proceeds to the final register writes.
+    pub(super) fn repeat_store_byte(&mut self) -> Result<(), LiftError> {
+        let operand = |name, bits| RegisterView {
+            register: PhysicalRegister::X86Gpr { name },
+            low_bit: 0,
+            bits,
+        };
+        let rcx = operand(X86Gpr::Rcx, 64);
+        let rdi = operand(X86Gpr::Rdi, 64);
+        let count = self.read_register(rcx)?;
+        let address = self.read_register(rdi)?;
+        let byte = self.read_register(operand(X86Gpr::Rax, 8))?;
+        self.emit(
+            MachineOperation::X86RepeatStoreByte {
+                count: count.id,
+                address: address.id,
+                byte: byte.id,
+            },
+            None,
+        )?;
+        let end = self.binary(BinaryKind::WrappingAdd, address, count)?;
+        let zero = self.constant(64, 0)?;
+        self.write_register(rdi, end, WriteMode::WholeStorage)?;
+        self.write_register(rcx, zero, WriteMode::WholeStorage)
+    }
+
     pub(super) fn x86_divide(
         &mut self, signed: bool, high: Scalar, low: Scalar, divisor: Scalar,
     ) -> Result<Scalar, LiftError> {

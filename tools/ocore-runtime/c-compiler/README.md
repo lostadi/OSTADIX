@@ -478,6 +478,51 @@ The replay compares a test model of lifted operations to these fixed inputs.
 Native fault delivery by compiled O-core, memory divisors, 8-bit and 16-bit
 forms, other ISAs and whole-program execution remain unqualified.
 
+### Diagnose repeated byte stores in fixed frames
+
+Use a v3 function report to see whether a compiler-generated zero fill
+still needs a fault and restart implementation.
+
+```sh
+o runtime-report "$RUN/function-frames" --frames --function struct_test34 --details
+```
+
+Agents can call `o_cli` with the same arguments and `--json`. Inspect
+`counts.unresolved_x86_repeat_stores` and the first reported byte range.
+V1 and v2 reports do not contain this count. Check the full ledger for
+all sites, including possible divide faults in the same function.
+
+The V9 diagnostic assumes a clear direction flag and private stack storage
+at entry. The checker follows a constant RCX, a fixed RBP-relative RDI and
+an immediate byte in AL into `rep stosb`. The whole write must fit in the
+allocated local stack area. A full-width register or a single temporary
+push and pop can preserve a local address within a basic block. Incoming
+registers, joins and arbitrary memory reads cannot supply that evidence.
+Each constructed body retains its entry assumption and unresolved sites.
+
+For the native observation use the same prerequisites as the divide
+probe, a 4096-byte page size and permission to change the protection of a
+private data mapping. Run from the repository root.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/stosb_oracle.py --output "$RUN/stores"
+export OCORE_X86_STOSB_REPORT="$(realpath "$RUN/stores/observations.json")"
+export OCORE_X86_STOSB_REPORT_SHA256="$(sha256sum "$OCORE_X86_STOSB_REPORT" | cut -d' ' -f1)"
+cargo +1.97.1 test --locked -p ostadix-api --lib -- --ignored --exact \
+  ocore::native_machine_lift_x86_64::tests::replay_pinned_stosb_observations
+```
+
+Expect 20 uninterrupted stores, 86 interrupted stores and one passing
+Rust replay. The probe uses a private two-page mapping with a read-only
+second page. On the expected write fault the handler records the registers
+and memory, marks the written prefix and enables writes to the second page.
+Returning from the handler retries the same instruction. The marker must
+survive and the remaining bytes must match AL. These observations test
+the hardware operation and a lifted model. They leave compiled O-core
+fault delivery and whole-program execution unqualified.
+The [retained results](../validation/repeat-stores-20261231.json) include
+the remaining blockers and both character profiles.
+
 ## Execute a C program through O-core
 
 The opt-in language gate uses the same unchanged C fixture for a Clang

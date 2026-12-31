@@ -630,6 +630,7 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             write_place(Place::Register(*dst), result, b)?;
             arithmetic_flags(zero, original, result, true, None, b)?;
         }
+        RepeatStoreByte => return reject(b, "REP STOSB requires a reconstructed DF-clear frame"),
         Divide { .. } => return reject(b, "division requires a reconstructed frame and #DE site"),
         SignExtendAccumulator => {
             let bits = selected_width.ok_or_else(|| b.fail("missing accumulator width"))?;

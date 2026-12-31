@@ -86,19 +86,61 @@ def divide_faults(raw, records):
         yield dict(body=0, record=ordinal, span=dict(start=start, end=end), bits=bits, signed=match[1] == b"idiv")
 
 
+STORES = "unresolved_x86_repeat_stores"
+ENTRY = "sysv_df_clear_private_frame"
+
+
+def repeat_stores(raw, records):
+    """Independently bind the decimal, frame-relative setup emitted by CC1."""
+    visible = []
+    for ordinal, (start, end, instruction) in enumerate(records):
+        text = raw[start:end]
+        if re.match(rb"\.loc[ \t]", text):
+            continue
+        visible.append(text)
+        # An adjacent label can leave a mnemonic in an apparent directive.
+        if not instruction and not re.match(rb"[^:\s]+:\s*\S", text):
+            continue
+        if (not re.search(rb"(?<![a-z0-9_.])stos[bwlq]?(?![a-z0-9_])", text, re.I)
+                or inventory.RIP_FORM.fullmatch(text)
+                or re.fullmatch(rb"(?:j[a-z]+|callq?)[ \t]+stos[bwlq]?(?:\.[a-z0-9_.]*)?", text, re.I)):
+            continue
+        require(re.fullmatch(rb"rep[ \t]+stosb", text) and len(visible) >= 11,
+                "unsupported x86 string store")
+        require(re.fullmatch(rb"pushq?[ \t]+%rbp", visible[4])
+                and re.fullmatch(rb"movq?[ \t]+%rsp,[ \t]*%rbp", visible[5]), "unexpected REP STOSB frame")
+        allocation = re.fullmatch(rb"subq?[ \t]+\$([1-9][0-9]*),[ \t]*%rsp", visible[6])
+        count = re.fullmatch(rb"movq?[ \t]+\$([1-9][0-9]*),[ \t]*%rcx", visible[-4])
+        dest = re.fullmatch(rb"leaq?[ \t]+(-[1-9][0-9]*)\(%rbp\),[ \t]*%rdi", visible[-3])
+        byte = re.fullmatch(rb"movb?[ \t]+\$(0|-?[1-9][0-9]*),[ \t]*%al", visible[-2])
+        require(all((allocation, count, dest, byte)), "missing REP STOSB setup")
+        size, n, displacement, value = (int(m[1]) for m in (allocation, count, dest, byte))
+        require(size % 16 == 0 and size < 2**31 and -size <= displacement <= -n
+                and -128 <= value <= 255, "out-of-frame or unencodable REP STOSB setup")
+        yield dict(body=0, record=ordinal, span=dict(start=start, end=end),
+                   setup=dict(count=n, rbp_offset=displacement, byte=value & 255))
+
+
 def observation(profile, row, raw, records):
     if row["stage"] == "rejected":
         viewer.check_frame_rejection(row, len(records))
         return "rejected"
     faults = list(divide_faults(raw, records))
+    stores = list(repeat_stores(raw, records))
     fields = {"stage", "format", "records", "locations", "unresolved", "digest"}
     if faults:
         fields.add(FAULTS)
+    if stores:
+        fields.update(("entry_policy", STORES))
+    version = "v9" if stores else "v8" if faults else "v7"
     require(profile == "integer" and row["stage"] == "constructed" and set(row) == fields
-            and row["format"] == ("ocore-machine-body-contract-v8" if faults else "ocore-machine-body-contract-v7"),
+            and row["format"] == "ocore-machine-body-contract-" + version,
             "unexpected frame construction")
     if faults:
         same(row[FAULTS], faults, "missing, changed or misordered divide fault sites")
+    if stores:
+        require(row["entry_policy"] == ENTRY, "missing SysV DF=0 or private-frame requirement")
+        same(row[STORES], stores, "missing, changed or misordered REP STOSB sites")
     digest = row["digest"]
     require(set(digest) == {"bytes", "sha256"} and type(digest["bytes"]) is int and digest["bytes"] > 0
             and viewer.frame_hash(digest["sha256"]), "invalid frame digest")
@@ -125,6 +167,7 @@ def reconcile(event, response):
         for profile in PROFILES:
             counts[profile + "_" + observation(profile, row[profile], raw, records)] += 1
         counts[FAULTS] += len(row["integer"].get(FAULTS, ()))
+        counts[STORES] += len(row["integer"].get(STORES, ()))
         counts["functions"] += 1
     return counts
 
@@ -176,7 +219,7 @@ def batch(result, path, lane, events):
     command = dict(argv=[result["example"]["path"], "--stdin-jsonl"], cwd=str(path),
                    environment=inventory.hosted.ENV, stdin=pin(source))
     entry = result["lanes"][lane] = dict(command=command, requested=len(events), recorded=0,
-                                         counts=Counter(unresolved_x86_divide_faults=0))
+                                         counts=Counter(unresolved_x86_divide_faults=0, unresolved_x86_repeat_stores=0))
     checked(result["example"])
     command["exit"] = None
     try:
@@ -233,7 +276,8 @@ def probe(result, root, output):
             inventory.failure(result, item["path"], exc)
     result["recorded"] = sum(row["recorded"] for row in result["lanes"].values())
     counts = result["counts"] = Counter(functions=0, broad_constructed=0, broad_rejected=0,
-                                        integer_constructed=0, integer_rejected=0, unresolved_x86_divide_faults=0)
+                                        integer_constructed=0, integer_rejected=0, unresolved_x86_divide_faults=0,
+                                        unresolved_x86_repeat_stores=0)
     for row in result["lanes"].values():
         counts.update(row["counts"])
     require(result["recorded"] == result["expected"] > 0 and counts["functions"] > 0
@@ -251,7 +295,7 @@ def main():
     if root in output.parents or output == root or output.exists():
         parser.error("use a new output directory outside the inventory")
     output.mkdir(mode=0o700)
-    result = dict(schema="ostadix.chibicc-cc1-frames/v2", status="FAILED", lanes={}, failures=[],
+    result = dict(schema="ostadix.chibicc-cc1-frames/v3", status="FAILED", lanes={}, failures=[],
                   scope="Original function ranges. Integer-only probes do not establish full-profile support.",
                   generated_program_lowered=False, native_execution_qualified=False,
                   all_isa_identity_qualified=False, **GATES)

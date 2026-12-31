@@ -546,8 +546,20 @@ pub struct X86DivideFault {
     pub signed: bool,
 }
 
+/// A structurally bounded REP STOSB still requires an actual DF-clear
+/// entry, mapped stack, ordered effects and restartable fault delivery.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct X86RepeatSite {
+    pub body: BodyId,
+    pub record: SourceItemId,
+    pub span: SourceSpan,
+    pub setup: X86RepeatSetup,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_x86_repeat_stores: Vec<X86RepeatSite>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unresolved_x86_divide_faults: Vec<X86DivideFault>,
     pub format: &'static str,
@@ -1313,8 +1325,8 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
-        // Only the source replay below may check V6 through V8, never the standalone verifier.
-        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT) {
+        // Only the source replay below may check V6 through V9, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1353,9 +1365,20 @@ pub fn verify_unit(
     let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_x86_source(
         unit, &floor, configured_assembly, target,
     ).map_err(UnitError)?;
+    let mut unresolved_x86_repeat_stores = Vec::new();
     let mut unresolved_x86_divide_faults = Vec::new();
     for body in &unit.bodies {
-        for i in body.contract.blocks.iter().flat_map(|block| &block.instructions) {
+        for (prefix, i) in body.contract.blocks.iter().flat_map(|block| {
+            block.instructions.iter().enumerate().map(|(index, i)| (&block.instructions[..index], i))
+        }) {
+            if let MachineOperation::X86RepeatStoreByte { .. } = i.operation {
+                let setup = native_machine_verify::repeat_setup(prefix,i)
+                    .ok_or_else(|| UnitError("missing REP STOSB setup".into()))?;
+                let source = records.get(&i.source_item).ok_or_else(|| UnitError("missing REP STOSB record".into()))?;
+                unresolved_x86_repeat_stores.push(X86RepeatSite {
+                    body: body.id, record: i.source_item, span: source.span, setup,
+                });
+            }
             if let MachineOperation::X86Divide { signed, .. } = i.operation {
                 let result = i.result.ok_or_else(|| UnitError("missing divide result".into()))?;
                 let source = records.get(&i.source_item).ok_or_else(|| UnitError("missing divide record".into()))?;
@@ -1365,8 +1388,10 @@ pub fn verify_unit(
             }
         }
     }
+    unresolved_x86_repeat_stores.sort_by_key(|site| site.span.start);
     unresolved_x86_divide_faults.sort_by_key(|site| site.span.start);
     Ok(UnitReport {
+        unresolved_x86_repeat_stores,
         unresolved_x86_divide_faults,
         unresolved_x86_rip_references,
         format: if unit.format == UNIT_FORMAT_V3 {

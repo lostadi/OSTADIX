@@ -1263,3 +1263,249 @@ fn legacy_unit_cannot_hide_a_divide_error() {
         assert!(!mentions_x86_divide(text));
     }
 }
+
+const REPEAT_SETUP: &[&str] = &[
+    "mov $8,%rcx",
+    "lea -8(%rbp),%rdi",
+    "mov $165,%al",
+    "rep stosb",
+];
+
+fn private_frame(extra: &[&str]) -> Fixture {
+    let mut f = fixed_frame(extra);
+    let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    inv.interface.entry.policy = EntryPolicy::SysvDfClearPrivateFrame;
+    f.body_raw = serde_json::to_vec(&inv).unwrap();
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    floor.bodies[0].inventory = artifact(&f.body_raw);
+    f.unit_raw = serde_json::to_vec(&floor).unwrap();
+    f.whole.inventory = artifact(&f.unit_raw);
+    f
+}
+
+#[test]
+fn repeat_store_requires_df_clear_and_replays_every_source_site() {
+    let target = Target::X86_64UnknownNone;
+    assert!(fixed_frame(REPEAT_SETUP)
+        .construct()
+        .unwrap_err()
+        .issues
+        .iter()
+        .any(|e| e.reason.contains("DF=0")));
+    assert!(private_frame(&[]).construct().is_err());
+    let mut code = REPEAT_SETUP.to_vec();
+    code.extend([
+        "mov $1,%rcx",
+        "lea -16(%rbp),%rdi",
+        "mov $0,%al",
+        "rep\tstosb",
+        "cqo",
+        "idiv %rdi",
+    ]);
+    let f = private_frame(&code);
+    let built = f.construct().unwrap();
+    let body = &built.unit.bodies[0].contract;
+    assert_eq!(body.format, REPEAT_CONTROL_FORMAT);
+    assert_eq!(built.report.unresolved_x86_divide_faults.len(), 1);
+    let sites = &built.report.unresolved_x86_repeat_stores;
+    assert_eq!(sites.len(), 2);
+    for (site, (record, count, rbp_offset, byte)) in
+        sites.iter().zip([(11, 8, -8, 165), (15, 1, -16, 0)])
+    {
+        assert_eq!(site.body, 0);
+        assert_eq!(site.record, record);
+        assert_eq!(
+            site.span,
+            built.parsed.records[record as usize].required.span
+        );
+        assert_eq!(
+            site.setup,
+            X86RepeatSetup {
+                count,
+                rbp_offset,
+                byte
+            }
+        );
+    }
+    assert!(!built.report.native_realization_verified && !built.report.ordinary_native_admission);
+    assert!(!built.report.instruction_semantics_verified && !built.report.provider_qualified);
+    let inv = serde_json::from_slice(&f.body_raw).unwrap();
+    assert!(super::super::native_machine_verify::verify(body, &inv, target).is_err());
+    for case in 0..7 {
+        let mut candidate = built.unit.clone();
+        let body = &mut candidate.bodies[0].contract;
+        let code = &mut body.blocks[0].instructions;
+        let i = code
+            .iter()
+            .position(|i| matches!(i.operation, MachineOperation::X86RepeatStoreByte { .. }))
+            .unwrap();
+        let MachineOperation::X86RepeatStoreByte { count, address, .. } = &mut code[i].operation
+        else {
+            unreachable!()
+        };
+        match case {
+            0 => std::mem::swap(count, address),
+            1 => code[i].source_item += 1,
+            2 => code[i].state_in += 1,
+            3 => {
+                code.remove(i + 4);
+            }
+            4 => body.interface.entry.policy = EntryPolicy::NoImplicitFrameOrScratch,
+            5 => body.format = DIVIDE_CONTROL_FORMAT.into(),
+            _ => body.format = FRAME_CONTROL_FORMAT.into(),
+        }
+        assert!(unit::verify_unit(&candidate, &f.whole, &f.unit_raw, &f.raw, target).is_err());
+    }
+}
+
+#[test]
+fn repeat_stores_refuse_unbounded_or_redirected_writes() {
+    for (at, replacement) in [
+        (0, "mov $0,%rcx"),
+        (0, "mov $9,%rcx"),
+        (0, "mov $-1,%rcx"),
+        (0, "mov $4294967297,%rcx"),
+        (0, "mov $8,%ecx"),
+        (0, "mov %rdi,%rcx"),
+        (1, "lea -17(%rbp),%rdi"),
+        (1, "lea -7(%rbp),%rdi"),
+        (1, "lea 0(%rbp),%rdi"),
+        (1, "lea -8(%rsp),%rdi"),
+        (1, "lea -8(%rbp,%rax),%rdi"),
+        (1, "mov %rax,%rdi"),
+        (2, "mov $0,%ah"),
+        (2, "mov %dil,%al"),
+        (2, "mov $0,%eax"),
+        (3, "rep stosq"),
+        (3, "rep stosb %al,(%rdi)"),
+        (3, "addr32 rep stosb"),
+        (3, "repe stosb"),
+        (3, "rep/stosb"),
+        (3, "rep\u{a0}stosb"),
+    ] {
+        let mut code = REPEAT_SETUP.to_vec();
+        code[at] = replacement;
+        assert!(private_frame(&code).construct().is_err(), "{code:?}");
+    }
+    for instruction in [
+        "mov $1,%cl",
+        "mov %eax,%edi",
+        "mov $0,%ah",
+        "std",
+        "popfq",
+        "1:",
+    ] {
+        let mut code = REPEAT_SETUP.to_vec();
+        code.insert(3, instruction);
+        assert!(private_frame(&code).construct().is_err(), "{code:?}");
+    }
+    for (n, offset) in [(1, -1), (2, -16), (16, -16)] {
+        let mut code = REPEAT_SETUP.to_vec();
+        let length = format!("mov ${n},%rcx");
+        let addr = format!("lea {offset}(%rbp),%rdi");
+        code[0] = &length;
+        code[1] = &addr;
+        private_frame(&code).construct().unwrap();
+    }
+}
+
+#[test]
+fn repeat_private_frame_remembers_only_one_unmodified_temporary_word() {
+    let make = |extra: &[&str]| private_frame(&[REPEAT_SETUP, extra].concat()).construct();
+    make(&[
+        "lea -12(%rbp),%rax",
+        "add $4,%rax",
+        "push %rax",
+        "mov $7,%eax",
+        "pop %rdi",
+        "mov %rax,(%rdi)",
+    ])
+    .unwrap();
+    make(&["lea -16(%rbp),%rax", "mov %rax,%rdi", "mov %edi,12(%rdi)"]).unwrap();
+    for extra in [
+        &["mov %rax,(%rdi)"][..],
+        &[
+            "lea -7(%rbp),%rax",
+            "push %rax",
+            "pop %rdi",
+            "mov %rax,(%rdi)",
+        ],
+        &[
+            "lea -8(%rbp),%rax",
+            "push %rax",
+            "mov %al,7(%rsp)",
+            "pop %rdi",
+            "mov %rax,(%rdi)",
+        ],
+        &[
+            "lea -8(%rbp),%rax",
+            "push %rax",
+            "add $8,%rsp",
+            "sub $8,%rsp",
+            "pop %rdi",
+            "mov %rax,(%rdi)",
+        ],
+        &[
+            "lea -8(%rbp),%rax",
+            "push %rax",
+            "push %rax",
+            "pop %rdi",
+            "pop %rdi",
+            "mov %rax,(%rdi)",
+        ],
+        &[
+            "lea -8(%rbp),%rax",
+            "push %rax",
+            "1:",
+            "pop %rdi",
+            "mov %rax,(%rdi)",
+        ],
+        &["lea -8(%rbp),%rax", "1:", "mov %rax,(%rax)"],
+        &[
+            "lea -8(%rbp),%rax",
+            "mov %rax,-16(%rbp)",
+            "mov -16(%rbp),%rdi",
+            "mov %rax,(%rdi)",
+        ],
+        &["lea -8(%rbp),%rax", "add $1,%rax", "mov %rax,(%rax)"],
+        &["lea -8(%rbp),%rax", "mov %dil,%ah", "mov %rax,(%rax)"],
+        &["lea -8(%rbp),%rax", "mov %eax,%eax", "mov %rax,(%rax)"],
+        &[
+            "lea -8(%rbp),%rax",
+            "mov %rax,%rdi",
+            "mov %al,%dil",
+            "mov %rax,(%rdi)",
+        ],
+    ] {
+        assert!(make(extra).is_err(), "{extra:?}");
+    }
+}
+
+#[test]
+fn legacy_source_cannot_hide_rep_stosb() {
+    let target = Target::X86_64UnknownNone;
+    for text in [
+        "rep stosb",
+        "REP STOSB",
+        "addr32 rep stosb",
+        "rep/stosb",
+        "rep stosb.d8",
+        "rep stosb.d32",
+        "rep stosb.s",
+        "rep stosw",
+        "{rex}rep stosb",
+    ] {
+        let f = fixture_for(&["mov %rdi,%rax", text, "ret"], target);
+        let replacement = format!("negq{}%rax", " ".repeat(text.len() - 8));
+        let other = fixture_for(&["mov %rdi,%rax", &replacement, "ret"], target);
+        let mut candidate = other.construct().unwrap().unit;
+        candidate.source = f.whole.source.clone();
+        candidate.selected_inventory = f.whole.inventory.clone();
+        candidate.bodies[0].contract.source = f.whole.source.clone();
+        candidate.bodies[0].selected_inventory_json = f.body_raw.clone();
+        assert!(
+            unit::verify_unit(&candidate, &f.whole, &f.unit_raw, &f.raw, target).is_err(),
+            "{text}"
+        );
+    }
+}

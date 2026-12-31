@@ -407,7 +407,8 @@ def check_reported_success(report, summary, coverage):
 REPORT_MODES = {
     "report.json": ("without --assembly or --frames", ("ocore-original-runtime-acceptance-result-v1",)),
     "inventory.json": ("with --assembly", ("ostadix.chibicc-cc1-inventory/v1", "ostadix.chibicc-cc1-inventory/v2")),
-    "frames.json": ("with --frames", ("ostadix.chibicc-cc1-frames/v1", "ostadix.chibicc-cc1-frames/v2")),
+    "frames.json": ("with --frames", ("ostadix.chibicc-cc1-frames/v1", "ostadix.chibicc-cc1-frames/v2",
+                                        "ostadix.chibicc-cc1-frames/v3")),
 }
 LUA_FRAME_NOTE = "Lua jump_frames.py uses a separate format. For Lua control paths use runtime-check report.json and --trace."
 
@@ -1006,51 +1007,85 @@ def frame_hash(value):
 DIVIDE_FAULTS = "unresolved_x86_divide_faults"
 
 
-def frame_divides(result, size):
-    """Check saved source positions only. The live probe binds them to opcodes."""
-    faults = result[DIVIDE_FAULTS]
-    frame_require(isinstance(faults, list) and faults, "V8 construction without a divide site")
-    # Four header records precede the first instruction. A final ret closes each range.
-    end, previous = 0, 3
-    for site in faults:
-        span = site["span"]
-        record = frame_number(site["record"])
-        frame_require(set(site) == {"record", "body", "span", "signed", "bits"}
-                      and frame_number(site["body"]) == 0 and previous < record < result["records"] - 1
-                      and frame_number(site["bits"]) in (32, 64) and type(site["signed"]) is bool
-                      and set(span) == {"start", "end"}
-                      and end <= frame_number(span["start"]) < frame_number(span["end"]) <= size,
-                      "invalid or overlapping divide fault site")
-        # Shortest spellings are div %r8 (64-bit) and div %eax (32-bit). IDIV adds one byte.
-        frame_require(span["end"] - span["start"] >= 7 + int(site["signed"]) + int(site["bits"] == 32),
-                      "divide fault span cannot contain the reported instruction")
-        end, previous = span["end"], record
-    frame_require(len(faults) + result["locations"] + result["unresolved"] < result["records"],
-                  "divide site count exceeds function records")
+REPEAT_STORES = "unresolved_x86_repeat_stores"
+FRAME_SITES = (DIVIDE_FAULTS, REPEAT_STORES)
 
 
-def frame_stage(profile, result, size, v2=False):
+def frame_sites(result, size, kinds):
+    """Check the saved shape only. The live probe binds sites to the assembly."""
+    positions = []
+    for kind in kinds:
+        sites = result[kind]
+        frame_require(isinstance(sites, list) and sites, "missing frame site")
+        previous = 3  # Four header records precede the first instruction.
+        for site in sites:
+            span = site["span"]
+            record = frame_number(site["record"])
+            fields = {"bits", "signed"} if kind == DIVIDE_FAULTS else {"setup"}
+            frame_require(set(site) == {"record", "body", "span"} | fields
+                          and frame_number(site["body"]) == 0 and previous < record < result["records"] - 1
+                          and set(span) == {"start", "end"}
+                          and frame_number(span["start"]) < frame_number(span["end"]) <= size,
+                          "invalid frame site or record order")
+            if kind == DIVIDE_FAULTS:
+                frame_require(frame_number(site["bits"]) in (32, 64) and type(site["signed"]) is bool,
+                              "invalid divide width or sign")
+                # Shortest spellings are div %r8 (64-bit) and div %eax (32-bit).
+                minimum = 7 + int(site["signed"]) + int(site["bits"] == 32)
+            else:
+                setup = site["setup"]
+                offset = setup["rbp_offset"]
+                frame_require(set(setup) == {"count", "rbp_offset", "byte"}
+                              and type(offset) is int and -(1 << 31) < offset < 0
+                              and 0 < frame_number(setup["count"]) <= -offset
+                              and frame_number(setup["byte"]) < 256,
+                              "invalid repeat store or write beyond the frame")
+                minimum = len("rep stosb")
+            frame_require(span["end"] - span["start"] >= minimum, "site cannot contain the reported instruction")
+            positions.append((record, span["start"], span["end"], kind))
+            previous = record
+    # A V9 frame can contain both kinds, interleaved in source order.
+    previous, end = 3, 0
+    for record, start, stop, kind in sorted(positions):
+        if kind == REPEAT_STORES:
+            # Four headers, the prologue and the three contiguous setup operations.
+            frame_require(record >= 10 and previous < record - 3, "missing space for repeat setup")
+        frame_require(previous < record and end <= start, "overlapping or out-of-order frame sites")
+        previous, end = record, stop
+    frame_require(len(positions) + result["locations"] + result["unresolved"] < result["records"],
+                  "site count exceeds function records")
+
+
+def frame_stage(profile, result, size, version=1):
     if result["stage"] == "rejected":
         check_frame_rejection(result, size)
         return result["reason"]
     fields = {"stage", "format", "records", "locations", "unresolved", "digest"}
-    divides = v2 and result["format"] == "ocore-machine-body-contract-v8"
-    if divides:
-        fields.add(DIVIDE_FAULTS)
+    kinds = []
+    if version >= 3 and result["format"] == "ocore-machine-body-contract-v9":
+        frame_require(result.get("entry_policy") == "sysv_df_clear_private_frame",
+                      "missing private frame or direction flag assumption")
+        fields.add("entry_policy")
+        kinds.append(REPEAT_STORES)
+        if DIVIDE_FAULTS in result:
+            kinds.append(DIVIDE_FAULTS)
+    elif version >= 2 and result["format"] == "ocore-machine-body-contract-v8":
+        kinds.append(DIVIDE_FAULTS)
+    fields.update(kinds)
     frame_require(profile == "integer" and result["stage"] == "constructed" and set(result) == fields
-                  and (divides or result["format"] == "ocore-machine-body-contract-v7")
+                  and (kinds or result["format"] == "ocore-machine-body-contract-v7")
                   and 5 <= frame_number(result["records"]) <= size
                   and result["records"] > frame_number(result["locations"]) + frame_number(result["unresolved"])
                   and set(result["digest"]) == {"bytes", "sha256"} and frame_number(result["digest"]["bytes"]) > 0
                   and frame_hash(result["digest"]["sha256"]), "invalid frame construction")
-    if divides:
-        frame_divides(result, size)
+    if kinds:
+        frame_sites(result, size, kinds)
     return "constructed"
 
 
 def frame_counts(counts, expected, fields):
     frame_require(set(counts) <= set(fields)
-                  and (DIVIDE_FAULTS not in fields or DIVIDE_FAULTS in counts)
+                  and all(k in counts for k in FRAME_SITES if k in fields)
                   and all(frame_number(counts.get(k, 0)) == expected[k] for k in fields),
                   "inconsistent frame totals")
 
@@ -1059,9 +1094,11 @@ def inspect_frames(path, source=None, function=None):
     """Summarize saved observations. Never inspect external assembly or run the probe."""
     path, raw, report = saved_input(path, "frames.json")
     differences = frame_number(report["comparison_differences"])
-    v2 = report["schema"] == "ostadix.chibicc-cc1-frames/v2"
-    fields = (*FRAME_COUNTS, DIVIDE_FAULTS) if v2 else FRAME_COUNTS
-    frame_require((v2 or report["schema"] == "ostadix.chibicc-cc1-frames/v1") and report["status"] == "FRAME_PROBES_RECORDED"
+    schemas = REPORT_MODES["frames.json"][1]
+    frame_require(report["schema"] in schemas, "unknown CC1 frame report schema")
+    version = schemas.index(report["schema"]) + 1
+    fields = (*FRAME_COUNTS, *FRAME_SITES[:version - 1])
+    frame_require(report["status"] == "FRAME_PROBES_RECORDED"
                   and report["failures"] == [] and all(report[k] is False for k in FRAME_GATES)
                   and report["plain_char_profile"] in ("target-default", "signed")
                   and report["comparison_status"] == ("FAILED" if differences else "HOSTED_MATCH"),
@@ -1129,13 +1166,15 @@ def inspect_frames(path, source=None, function=None):
                 signature.append((name, start, end, item["sha256"]))
                 for profile in ("broad", "integer"):
                     value = item[profile]
-                    outcome = frame_stage(profile, value, end - start, v2)
-                    if DIVIDE_FAULTS in value:
-                        sites = value[DIVIDE_FAULTS]
-                        counts[DIVIDE_FAULTS] += len(sites)
+                    outcome = frame_stage(profile, value, end - start, version)
+                    for group in FRAME_SITES:
+                        if group not in value:
+                            continue
+                        sites = value[group]
+                        counts[group] += len(sites)
                         if include:
-                            selected[DIVIDE_FAULTS] += len(sites)
-                            samples.setdefault(DIVIDE_FAULTS, dict(unit=unit, name=name,
+                            selected[group] += len(sites)
+                            samples.setdefault(group, dict(unit=unit, name=name,
                                                start=start + sites[0]["span"]["start"],
                                                end=start + sites[0]["span"]["end"], first_issue=None))
                     key = profile + ("_constructed" if outcome == "constructed" else "_rejected")
@@ -1165,7 +1204,7 @@ def inspect_frames(path, source=None, function=None):
                   and total["functions"] > 0, "empty or incomplete frame inventory")
     frame_require((source is None or source in available) and (function is None or selected["functions"]),
                   "unknown frame source or function")
-    return dict(schema="ostadix.frame-report/v2" if v2 else "ostadix.frame-report/v1",
+    return dict(schema=f"ostadix.frame-report/v{version}",
                 inspection_only=True, independently_verified=False,
                 report_sha256=hashlib.sha256(raw).hexdigest(), comparison_status=report["comparison_status"],
                 comparison_differences=differences, plain_char_profile=report["plain_char_profile"],
@@ -1183,10 +1222,12 @@ def render_frames(report, details):
         print(f"  {profile:8}   {counts[profile + '_constructed']} constructed   {counts[profile + '_rejected']} rejected")
     if DIVIDE_FAULTS in counts:
         print(f"  {counts[DIVIDE_FAULTS]} unresolved integer divide fault sites. No native fault delivery verified.")
+    if REPEAT_STORES in counts:
+        print(f"  {counts[REPEAT_STORES]} unresolved repeat stores. Assumes private stack storage and a clear direction flag.")
     print("Structural observations only. Whole-file lowering and native execution remain unverified.")
     if details:
         for stage, sample in sorted(report["first"].items()):
-            count = counts[stage] if stage == DIVIDE_FAULTS else report["stages"][stage]
+            count = counts[stage] if stage in FRAME_SITES else report["stages"][stage]
             print(f"  {stage} ({count})   {display(sample['unit'])}   "
                   f"{display(sample['name'])}   bytes [{sample['start']}, {sample['end']})")
             if sample["first_issue"]:

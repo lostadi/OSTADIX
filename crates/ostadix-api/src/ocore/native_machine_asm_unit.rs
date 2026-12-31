@@ -1809,6 +1809,11 @@ fn build_body(
         .any(|i| matches!(i.operation, MachineOperation::RestoreX86Frame { .. }));
     let divides = blocks.iter().flat_map(|b| &b.instructions)
         .any(|i| matches!(i.operation, MachineOperation::X86Divide { .. }));
+    let repeats = blocks.iter().flat_map(|b| &b.instructions)
+        .any(|i| matches!(i.operation, MachineOperation::X86RepeatStoreByte { .. }));
+    if repeats && !framed {
+        return Err(vec![error(None, "REP STOSB requires a reconstructed fixed frame".into())]);
+    }
     if divides && !framed {
         return Err(vec![error(None, "division requires a reconstructed fixed frame".into())]);
     }
@@ -1836,6 +1841,8 @@ fn build_body(
         format: if blocks.iter().any(|block: &MachineBlock| matches!(&block.terminator.control,
             MachineControl::DirectTailTransfer { .. })) {
             DIRECT_TAIL_CONTROL_FORMAT
+        } else if repeats {
+            REPEAT_CONTROL_FORMAT
         } else if divides {
             DIVIDE_CONTROL_FORMAT
         } else if framed {
@@ -1875,6 +1882,12 @@ fn build_body(
 // prefix. Unsupported forms trigger re-parsing and rejection, never selection.
 // Once a known opcode is encountered, operands such as "call div" are names.
 fn mentions_x86_divide(text: &str) -> bool {
+    mentions_x86_opcode(text, |m| matches!(m,
+        "div" | "divb" | "divw" | "divl" | "divq"
+        | "idiv" | "idivb" | "idivw" | "idivl" | "idivq"))
+}
+
+fn mentions_x86_opcode(text: &str, matches: impl Fn(&str) -> bool) -> bool {
     // GAS also accepts prefixes joined by slash or directly after a brace.
     let boundary = |c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.'));
     for part in text.split(boundary).filter(|s| !s.is_empty()) {
@@ -1882,19 +1895,7 @@ fn mentions_x86_divide(text: &str) -> bool {
         // GAS accepts dotted encoding suffixes, e.g. idiv.d8 and divq.s.
         // Keep leading dots in labels distinct from mnemonic suffixes.
         let m = m.split_once('.').map_or(m.as_str(), |(op, _)| op);
-        if matches!(
-            m,
-            "div"
-                | "divb"
-                | "divw"
-                | "divl"
-                | "divq"
-                | "idiv"
-                | "idivb"
-                | "idivw"
-                | "idivl"
-                | "idivq"
-        ) {
+        if matches(m) {
             return true;
         }
         if asm::opcode(m, Architecture::X86_64).is_some()
@@ -1907,7 +1908,7 @@ fn mentions_x86_divide(text: &str) -> bool {
     false
 }
 
-/// Recheck the complete V6 through V8 lift, even for deserialized MachineUnit inputs.
+/// Recheck the complete V6 through V9 lift, even for deserialized MachineUnit inputs.
 /// The consumed unit floor supplies every selector, including nonmonotonic
 /// record IDs. No successful instruction or body chooses its own membership.
 pub(super) fn verify_x86_source(
@@ -1917,13 +1918,14 @@ pub(super) fn verify_x86_source(
     target: Target,
 ) -> Check<Vec<unit::X86RipReference>> {
     let replay = candidate.bodies.iter().any(|body| matches!(
-        body.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT
+        body.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT
     ));
     let has_rip = |text: &[u8]| text.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rip"));
     if !replay && (floor.profile.architecture != Architecture::X86_64
         || (!has_rip(configured)
             && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"%rbp"))
-            && !configured.windows(3).any(|w| w.eq_ignore_ascii_case(b"div")))) {
+            && !configured.windows(3).any(|w| w.eq_ignore_ascii_case(b"div"))
+            && !configured.windows(4).any(|w| w.eq_ignore_ascii_case(b"stos")))) {
         return Ok(Vec::new());
     }
     // A forged downgrade cannot hide a selected reference or frame restore
@@ -1933,14 +1935,17 @@ pub(super) fn verify_x86_source(
     let mut rip = false;
     let mut frame = false;
     let mut divide = false;
+    let mut repeat = false;
     for (_, text) in &statements {
         if asm::kind(text) == asm::SyntaxKind::Instruction {
             rip |= has_rip(text.as_bytes());
             frame |= frame_restore(text);
             divide |= mentions_x86_divide(text);
+            repeat |= mentions_x86_opcode(text, |m| matches!(m,
+                "stos" | "stosb" | "stosw" | "stosl" | "stosq"));
         }
     }
-    if !replay && !rip && !frame && !divide {
+    if !replay && !rip && !frame && !divide && !repeat {
         return Ok(Vec::new());
     }
     require(
@@ -2010,7 +2015,7 @@ pub(super) fn verify_x86_source(
         "x86 declarations differ from configured source",
     )?;
 
-    // Only a fresh lift can enter the V6 through V8 structural guard. Equality covers the
+    // Only a fresh lift can enter the V6 through V9 structural guard. Equality covers the
     // whole SSA/state chain, including the separate GOT load, destination write,
     // control flow, and any later uses of the address or loaded value.
     let bodies: BTreeMap<_, _> = candidate.bodies.iter().map(|b| (b.id, b)).collect();
@@ -2097,9 +2102,12 @@ pub(super) fn verify_x86_source(
     }
     require(
         replay && rip != rows.is_empty() && addresses.is_empty()
-            && divide == candidate.bodies.iter().any(|body| body.contract.format == DIVIDE_CONTROL_FORMAT)
-            && frame == candidate.bodies.iter().any(|body| matches!(body.contract.format.as_str(), FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT)),
-        "missing or extra x86 RIP, frame or divide site",
+            && divide == candidate.bodies.iter().flat_map(|b| &b.contract.blocks)
+                .flat_map(|b| &b.instructions).any(|i| matches!(i.operation, MachineOperation::X86Divide { .. }))
+            && repeat == candidate.bodies.iter().any(|body| body.contract.format == REPEAT_CONTROL_FORMAT)
+            && frame == candidate.bodies.iter().any(|body| matches!(body.contract.format.as_str(),
+                FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT | REPEAT_CONTROL_FORMAT)),
+        "missing or extra x86 RIP, frame, divide or repeat site",
     )?;
     Ok(rows)
 }

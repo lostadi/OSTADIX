@@ -1,0 +1,1004 @@
+{
+  "schema": "ostadix.repeat-stores/v1",
+  "date": "2026-12-31",
+  "source_base": "8a9c7b76884df37c10e81f305b4b0c4d9364d647",
+  "source_sha256": {
+    "crates/ostadix-api/examples/ocore_cc1_frames.rs": "bc1990ad67ec6011900f9dd1f613a959132642031757bc297426c76926b45015",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs": "15ab1dbcd0de6441f33d9676aa4b116b7d41f2d1863a8ecfdbc1f606e064211d",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit.rs": "d300c8a2661b566ed558f00d2c6e1ad5e3cad11fcd0027693a9edeab29dca50d",
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit_tests.rs": "208f28d77c9c1aa57e9ba7708ff4cb766c6067e150f1a4e498c2ce6b2163797c",
+    "crates/ostadix-api/src/ocore/native_machine_ir.rs": "85778f2570f3f759ec94452cfaad7a40a71426d228d7c5e8ea4e6e202155f412",
+    "crates/ostadix-api/src/ocore/native_machine_lift.rs": "2e769bd4270ff9e9383d853c75b3d23a87b003bb88931fc0e4a8fb61356f43f0",
+    "crates/ostadix-api/src/ocore/native_machine_lift_dispatch.rs": "8d11eb8630a911d1f54577abcb7edcd8cbef74d58a0f61f2ef57882c001bca18",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64.rs": "30042637388adf6ca2ed68d9d9fc75e2e0b8b72ca102024e54c400141a51aa30",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64_tests.rs": "6434af00b50b3661bc390675fa1e9901da2a4847bce4f7a12481312a364f9bee",
+    "crates/ostadix-api/src/ocore/native_machine_stack.rs": "7392582cadcdf7681c6785dcb47f04fc1b2273a5345b6f5287c95f5780ce86e1",
+    "crates/ostadix-api/src/ocore/native_machine_transfer.rs": "52a693daa80cb32c546b63385584d1b580a996614c6c2af26b875e2c2c17e675",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_layout.rs": "28b658d1e08e9534c7b3d8fdb2a422cef9399adc31b1224ba9e7bd98162658f5",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_selection.rs": "799180598c567916e09c6805013c1f40035b61e4d0203861902698a415067249",
+    "crates/ostadix-api/src/ocore/native_machine_unit.rs": "9196527471678663de6d8367d4ae1cd8f16c0c4b06b97a92ccd8d1ae1b20cc48",
+    "crates/ostadix-api/src/ocore/native_machine_verify.rs": "b68005c7b6e006e8f92ed511e74afd23e0c8992012f3e35ef5a374186c4850c4",
+    "src/command_catalog.rs": "a42f574cb6fa15f34de29d0645829a78bc9529198aff19d5526e07985566f13d",
+    "tests/test_ocore_runtime_report.py": "020973c61c218de4bfa44ea7f22ae4726de15ee93c0fe0d93e58b85c5f9e89f5",
+    "tools/ocore-runtime/acceptance/runtime_report.py": "2ed1f901a93d933497e256f3e33456e2336b6c91c069d60f663aa097234795fd",
+    "tools/ocore-runtime/c-compiler/probe_frames.py": "535ee3824dd964d5e7ddc4b79cbcf7d0086374cb1a15650adca94b526e823d6c",
+    "tools/ocore-runtime/c-compiler/stosb_oracle.c": "6bcf6fd4bd802049d9578256b81314de43cfd07d4cfb4ab28faddf98bbd7a4ca",
+    "tools/ocore-runtime/c-compiler/stosb_oracle.py": "d671124c852d146e0925d4b37a2ce08f20c122e83908293bf139529a3512f38f",
+    "tools/ocore-runtime/c-compiler/test_probe_frames.py": "0e7efb3cef7a54e2f958ca88b78432f0a438c905188d4f679d2c32fddfa0c968"
+  },
+  "scope": "Original chibicc and Lua diagnostics. Three hosted compiler profiles produce x86-64 assembly under both character modes. The reference x86-64 assembler is external and runs on the development host. Neither object observations nor libc static graphs establish O-core emission, provider closure or execution.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot"
+  },
+  "runtime_accepted": false,
+  "compiler_output_routed_through_ocore": false,
+  "all_isa_identity_qualified": false,
+  "native_execution_qualified": false,
+  "control_closure_complete": false,
+  "divide_sites_sha256": "e1121a1b05c27061a2f8a153e1bfd85db59b912617b99074ce1026a0fa715fba",
+  "repeat_store_probe": {
+    "status": "OBSERVED",
+    "bytes": 444444,
+    "sha256": "388941b75025992a7aaac58fd849f820d35518727ce627ae96bd8f012436c23d",
+    "probe_sha256": "ff21aaa6678ad64a1d2d1924523c8b5547dfa296fc737e49268b5022aa7da236",
+    "workload_sha256": "1688c4231564a0687f67c063059ca73df319a0a35b73763973ca9e7dbd5bd4e3",
+    "host": {
+      "system": "Linux",
+      "kernel": "7.0.14-38-ostadix-native",
+      "machine": "x86_64"
+    },
+    "cpu": {
+      "model name": "Intel(R) Core(TM) Ultra 5 226V",
+      "microcode": "0x125",
+      "vendor_id": "GenuineIntel",
+      "stepping": "1"
+    },
+    "compiler": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "input_sha256": {
+      "stosb_oracle.py": "d671124c852d146e0925d4b37a2ce08f20c122e83908293bf139529a3512f38f",
+      "stosb_oracle.c": "6bcf6fd4bd802049d9578256b81314de43cfd07d4cfb4ab28faddf98bbd7a4ca",
+      "python3.14": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "x86_64-linux-gnu-gcc-15": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+      "x86_64-linux-gnu-objdump": "3df41b6f5929f1f3ae1d932ef6bffbde1333451808263bdccf2d6c43a14d5bd5",
+      "x86_64-linux-gnu-as": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+      "x86_64-linux-gnu-ld.bfd": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+      "libc.a": "e40497ee886d5e52b0cc95c460563dd69ee869abe6148917847bda79320de271"
+    },
+    "summary": {
+      "restarted": 86,
+      "normal": 20
+    },
+    "observation_negative_controls": 9408,
+    "binary_negative_controls": 2,
+    "generated_code_tested": false,
+    "compiler_semantics_qualified": false,
+    "host_probe_only": true
+  },
+  "compiler_profiles": {
+    "target-default": {
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "reported_status": "RED",
+      "sha256": "824e8f87222b0c067a52c8178df76d222109e8835a4d56e7763189dfe58caf4f",
+      "targets": {
+        "riscv64-lp64d": {
+          "verified": 9,
+          "green": 9,
+          "reported_status": "RED"
+        },
+        "x86_64-sysv": {
+          "verified": 9,
+          "green": 9,
+          "reported_status": "RED"
+        },
+        "aarch64-aapcs64": {
+          "verified": 9,
+          "green": 9,
+          "reported_status": "RED"
+        }
+      },
+      "open_units": {
+        "riscv64-lp64d": [],
+        "x86_64-sysv": [],
+        "aarch64-aapcs64": []
+      },
+      "open_stages": {
+        "olangc_owned_source_pipeline": {
+          "diagnostic": "actual original-source pipeline is incomplete: native runtime lowering incomplete; 9 units lowered of 9",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "original_program_graph": {
+          "diagnostic": "direct source inputs do not establish final program/library roles or transitive link closure",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "original_provider_and_native_symbol_closure": {
+          "diagnostic": "original implementation/provider native symbol closure is incomplete",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "complete_olangc_artifact": {
+          "diagnostic": "olangc source workflow did not construct a complete runtime artifact",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "resources_and_reference_vs_owned_behavior": {
+          "diagnostic": "requires an admitted complete olangc artifact, explicit resource bindings, and complete unchanged upstream behavior; original reference build executables are not owned products",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "compiler_output_routing": {
+          "diagnostic": "required compiler_output_routing needs its distinct actual olangc generated-code/artifact path",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        }
+      },
+      "tools_sha256": {
+        "olangc": "3e8b091122d796dbbeb1b7e5855f6746a2eef11715570f2a761eef587962935e",
+        "ocorec": "88facaab9b1e4648155a67ee41a2e66e5706193a5f7892a2a6a7ec878ebcae90",
+        "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+        "inventory_helper": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+        "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+        "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+        "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+        "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+        "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+        "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+      },
+      "comparison_status": "FAILED",
+      "comparison_sha256": "5d019cec473408da2afb6ede8d2fae55066703fc31f885674ad6af1e4640b9ea",
+      "commands": 317,
+      "differences": 24,
+      "differing_pairs": [
+        {
+          "left": [
+            "x86_64-sysv",
+            "diagnostic"
+          ],
+          "right": [
+            "aarch64-aapcs64",
+            "diagnostic"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "diagnostic"
+          ],
+          "right": [
+            "riscv64-lp64d",
+            "diagnostic"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "reference"
+          ],
+          "right": [
+            "aarch64-aapcs64",
+            "reference"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        },
+        {
+          "left": [
+            "x86_64-sysv",
+            "reference"
+          ],
+          "right": [
+            "riscv64-lp64d",
+            "reference"
+          ],
+          "cases": 50,
+          "differences": {
+            "test/constexpr.c": [
+              "assembly"
+            ],
+            "test/literal.c": [
+              "assembly"
+            ],
+            "test/string.c": [
+              "assembly"
+            ],
+            "test/unicode.c": [
+              "assembly"
+            ],
+            "tokenize.c": [
+              "assembly"
+            ],
+            "unicode.c": [
+              "assembly"
+            ]
+          }
+        }
+      ],
+      "same_target_matches": 150,
+      "comparisons": 450,
+      "inventory": {
+        "status": "INVENTORIED",
+        "bytes": 774555,
+        "sha256": "2f8ec5c65903582a939fda170c7051b58c48dfbca512518880f8ead00c8fc71c",
+        "reader_sha256": "4c7fbd452fd11f1314d7143a759971b07947d514f58b13eb6e0627b57c71ada7",
+        "recorded": 300,
+        "generated_target": "x86_64-sysv",
+        "unit_admitted": false,
+        "compiler_hosts": {
+          "riscv64-lp64d": {
+            "selected_object_forms": {
+              "pc32_section": 6242,
+              "same_section": 2834,
+              "gotpcrel": 5110,
+              "pc32_symbol": 872
+            },
+            "unselected_text_relocations_by_type": {
+              "23": 20,
+              "2": 2
+            },
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 2624,
+              "instruction_syntax_unavailable": 2504,
+              "isolated_lift_rejected": 27336,
+              "isolated_lift_supported": 232304,
+              "symbolic_lift_unresolved": 15058
+            },
+            "identical_inputs": 100,
+            "sites_no_longer_unsupported_instructions": {
+              "rep": 2310
+            },
+            "repeat_sites_still_rejected_at_instruction_lift": 2310,
+            "unresolved_references": {
+              "direct_pc_rel32": 9948,
+              "got_slot_pc_rel32": 5110
+            },
+            "controls_rejected": 13,
+            "ledger_sha256": "49638bcbf9541225121a1ef641101572c0d953449829a7a3e93489648894d429"
+          },
+          "x86_64-sysv": {
+            "selected_object_forms": {
+              "pc32_section": 6242,
+              "same_section": 2834,
+              "gotpcrel": 5110,
+              "pc32_symbol": 872
+            },
+            "unselected_text_relocations_by_type": {
+              "23": 20,
+              "2": 2
+            },
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 2624,
+              "instruction_syntax_unavailable": 2504,
+              "isolated_lift_rejected": 27336,
+              "isolated_lift_supported": 232304,
+              "symbolic_lift_unresolved": 15058
+            },
+            "identical_inputs": 100,
+            "sites_no_longer_unsupported_instructions": {
+              "rep": 2310
+            },
+            "repeat_sites_still_rejected_at_instruction_lift": 2310,
+            "unresolved_references": {
+              "direct_pc_rel32": 9948,
+              "got_slot_pc_rel32": 5110
+            },
+            "controls_rejected": 13,
+            "ledger_sha256": "4c1f83ca4c8bb6bb6858640dd70568936a73454e8534b1957256070d6ec720d9"
+          },
+          "aarch64-aapcs64": {
+            "selected_object_forms": {
+              "pc32_section": 6242,
+              "same_section": 2834,
+              "gotpcrel": 5110,
+              "pc32_symbol": 872
+            },
+            "unselected_text_relocations_by_type": {
+              "23": 20,
+              "2": 2
+            },
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 2624,
+              "instruction_syntax_unavailable": 2504,
+              "isolated_lift_rejected": 27336,
+              "isolated_lift_supported": 232304,
+              "symbolic_lift_unresolved": 15058
+            },
+            "identical_inputs": 100,
+            "sites_no_longer_unsupported_instructions": {
+              "rep": 2310
+            },
+            "repeat_sites_still_rejected_at_instruction_lift": 2310,
+            "unresolved_references": {
+              "direct_pc_rel32": 9948,
+              "got_slot_pc_rel32": 5110
+            },
+            "controls_rejected": 13,
+            "ledger_sha256": "38b12d16e950cb8bc4520cc52328271246931c6ad99d530c2ddaf32ae557fd5b"
+          }
+        },
+        "reference_assembler_sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+      },
+      "ranges": {
+        "status": "FRAME_PROBES_RECORDED",
+        "bytes": 11260,
+        "sha256": "af89a0647b19e22eb467f7785e8bb53756a8dd7815cfc566ce3264668dcb6bc8",
+        "example_sha256": "d1d563f998f143e073002556b3431415fea9b106beb1b612daaadc8d36cef058",
+        "counts": {
+          "functions": 2586,
+          "broad_constructed": 0,
+          "broad_rejected": 2586,
+          "integer_constructed": 186,
+          "integer_rejected": 2400,
+          "unresolved_x86_divide_faults": 18,
+          "unresolved_x86_repeat_stores": 12
+        },
+        "comparison_status": "FAILED",
+        "inventory_sha256": "2f8ec5c65903582a939fda170c7051b58c48dfbca512518880f8ead00c8fc71c",
+        "hosts": {
+          "riscv64-lp64d": {
+            "counts": {
+              "integer_construction": 656,
+              "broad_construction": 720,
+              "integer_constructed": 62,
+              "integer_syntax": 144,
+              "broad_syntax": 142
+            },
+            "ledger_sha256": "ccf21742a115d710b5004296971bee5fd02c6aa0c8e28720ae91eef410695a3b",
+            "preserved_constructions": 58,
+            "new_repeat_sites": {
+              "struct_test34": 2,
+              "is_integer": 2
+            }
+          },
+          "x86_64-sysv": {
+            "counts": {
+              "integer_construction": 656,
+              "broad_construction": 720,
+              "integer_constructed": 62,
+              "integer_syntax": 144,
+              "broad_syntax": 142
+            },
+            "ledger_sha256": "7bf3982e01b77d4abb01fb585efebfd8ab218521b13b6f4efd3a0c1ec47b984e",
+            "preserved_constructions": 58,
+            "new_repeat_sites": {
+              "struct_test34": 2,
+              "is_integer": 2
+            }
+          },
+          "aarch64-aapcs64": {
+            "counts": {
+              "integer_construction": 656,
+              "broad_construction": 720,
+              "integer_constructed": 62,
+              "integer_syntax": 144,
+              "broad_syntax": 142
+            },
+            "ledger_sha256": "719af4c09816e16db975d13ff9972508fa4792eab01d008633a634b349d4f390",
+            "preserved_constructions": 58,
+            "new_repeat_sites": {
+              "struct_test34": 2,
+              "is_integer": 2
+            }
+          }
+        }
+      }
+    },
+    "signed": {
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "reported_status": "RED",
+      "sha256": "f27c52c8385e4b83297dc34cb1d58a0e4db83cb7c6fa70a237fb663d2f930837",
+      "targets": {
+        "riscv64-lp64d": {
+          "verified": 9,
+          "green": 9,
+          "reported_status": "RED"
+        },
+        "x86_64-sysv": {
+          "verified": 9,
+          "green": 9,
+          "reported_status": "RED"
+        },
+        "aarch64-aapcs64": {
+          "verified": 9,
+          "green": 9,
+          "reported_status": "RED"
+        }
+      },
+      "open_units": {
+        "riscv64-lp64d": [],
+        "x86_64-sysv": [],
+        "aarch64-aapcs64": []
+      },
+      "open_stages": {
+        "olangc_owned_source_pipeline": {
+          "diagnostic": "actual original-source pipeline is incomplete: native runtime lowering incomplete; 9 units lowered of 9",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "original_program_graph": {
+          "diagnostic": "direct source inputs do not establish final program/library roles or transitive link closure",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "original_provider_and_native_symbol_closure": {
+          "diagnostic": "original implementation/provider native symbol closure is incomplete",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "complete_olangc_artifact": {
+          "diagnostic": "olangc source workflow did not construct a complete runtime artifact",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "resources_and_reference_vs_owned_behavior": {
+          "diagnostic": "requires an admitted complete olangc artifact, explicit resource bindings, and complete unchanged upstream behavior; original reference build executables are not owned products",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        },
+        "compiler_output_routing": {
+          "diagnostic": "required compiler_output_routing needs its distinct actual olangc generated-code/artifact path",
+          "targets": [
+            "riscv64-lp64d",
+            "x86_64-sysv",
+            "aarch64-aapcs64"
+          ]
+        }
+      },
+      "tools_sha256": {
+        "olangc": "3e8b091122d796dbbeb1b7e5855f6746a2eef11715570f2a761eef587962935e",
+        "ocorec": "88facaab9b1e4648155a67ee41a2e66e5706193a5f7892a2a6a7ec878ebcae90",
+        "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+        "inventory_helper": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+        "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+        "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+        "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+        "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+        "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+        "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+        "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+        "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+      },
+      "comparison_status": "HOSTED_MATCH",
+      "comparison_sha256": "ef8c6f6e338d031855cb2e1f9b095b81147edf769a4f430819764474cabde12d",
+      "commands": 317,
+      "differences": 0,
+      "differing_pairs": [],
+      "same_target_matches": 150,
+      "comparisons": 450,
+      "inventory": {
+        "status": "INVENTORIED",
+        "bytes": 787870,
+        "sha256": "3bed6f8e313f703c4085fd7619fd9e207666239e14ffece505f9a6122046bb46",
+        "reader_sha256": "4c7fbd452fd11f1314d7143a759971b07947d514f58b13eb6e0627b57c71ada7",
+        "recorded": 300,
+        "generated_target": "x86_64-sysv",
+        "unit_admitted": false,
+        "compiler_hosts": {
+          "riscv64-lp64d": {
+            "selected_object_forms": {
+              "pc32_section": 6242,
+              "same_section": 2834,
+              "gotpcrel": 5110,
+              "pc32_symbol": 872
+            },
+            "unselected_text_relocations_by_type": {
+              "23": 20,
+              "2": 2
+            },
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 2624,
+              "instruction_syntax_unavailable": 2504,
+              "isolated_lift_rejected": 27336,
+              "isolated_lift_supported": 232304,
+              "symbolic_lift_unresolved": 15058
+            },
+            "identical_inputs": 100,
+            "sites_no_longer_unsupported_instructions": {
+              "rep": 2310
+            },
+            "repeat_sites_still_rejected_at_instruction_lift": 2310,
+            "unresolved_references": {
+              "direct_pc_rel32": 9948,
+              "got_slot_pc_rel32": 5110
+            },
+            "controls_rejected": 13,
+            "ledger_sha256": "54d1fde2eede4e1c6b7bdbf9a26a2b9094225ac67d16e17efc84aa7ec00aa750"
+          },
+          "x86_64-sysv": {
+            "selected_object_forms": {
+              "pc32_section": 6242,
+              "same_section": 2834,
+              "gotpcrel": 5110,
+              "pc32_symbol": 872
+            },
+            "unselected_text_relocations_by_type": {
+              "23": 20,
+              "2": 2
+            },
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 2624,
+              "instruction_syntax_unavailable": 2504,
+              "isolated_lift_rejected": 27336,
+              "isolated_lift_supported": 232304,
+              "symbolic_lift_unresolved": 15058
+            },
+            "identical_inputs": 100,
+            "sites_no_longer_unsupported_instructions": {
+              "rep": 2310
+            },
+            "repeat_sites_still_rejected_at_instruction_lift": 2310,
+            "unresolved_references": {
+              "direct_pc_rel32": 9948,
+              "got_slot_pc_rel32": 5110
+            },
+            "controls_rejected": 13,
+            "ledger_sha256": "9b74a2fbc96dff631e8c206de02fc0b921d5cea16d6518b4dde58cd6a4a2f2f7"
+          },
+          "aarch64-aapcs64": {
+            "selected_object_forms": {
+              "pc32_section": 6242,
+              "same_section": 2834,
+              "gotpcrel": 5110,
+              "pc32_symbol": 872
+            },
+            "unselected_text_relocations_by_type": {
+              "23": 20,
+              "2": 2
+            },
+            "counts": {
+              "records": 645266,
+              "instructions": 262144,
+              "syntax_problems": 2624,
+              "instruction_syntax_unavailable": 2504,
+              "isolated_lift_rejected": 27336,
+              "isolated_lift_supported": 232304,
+              "symbolic_lift_unresolved": 15058
+            },
+            "identical_inputs": 100,
+            "sites_no_longer_unsupported_instructions": {
+              "rep": 2310
+            },
+            "repeat_sites_still_rejected_at_instruction_lift": 2310,
+            "unresolved_references": {
+              "direct_pc_rel32": 9948,
+              "got_slot_pc_rel32": 5110
+            },
+            "controls_rejected": 13,
+            "ledger_sha256": "4b55c06e070cdf85d32269e3cb84d60daba223542abfc954a67aad0d4177fda0"
+          }
+        },
+        "reference_assembler_sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+      },
+      "ranges": {
+        "status": "FRAME_PROBES_RECORDED",
+        "bytes": 9923,
+        "sha256": "ad5487edaedfdb47164c4d1fb6766e5170c47110a19e467d851131e5b2aa366f",
+        "example_sha256": "d1d563f998f143e073002556b3431415fea9b106beb1b612daaadc8d36cef058",
+        "counts": {
+          "functions": 2586,
+          "broad_constructed": 0,
+          "broad_rejected": 2586,
+          "integer_constructed": 186,
+          "integer_rejected": 2400,
+          "unresolved_x86_divide_faults": 18,
+          "unresolved_x86_repeat_stores": 12
+        },
+        "comparison_status": "HOSTED_MATCH",
+        "inventory_sha256": "3bed6f8e313f703c4085fd7619fd9e207666239e14ffece505f9a6122046bb46",
+        "hosts": {
+          "riscv64-lp64d": {
+            "counts": {
+              "integer_construction": 656,
+              "broad_construction": 720,
+              "integer_constructed": 62,
+              "integer_syntax": 144,
+              "broad_syntax": 142
+            },
+            "ledger_sha256": "bbe340e901356ed7232e36e46f62745f85b664ec7ab1e221f9c752b50dfc4982",
+            "preserved_constructions": 58,
+            "new_repeat_sites": {
+              "struct_test34": 2,
+              "is_integer": 2
+            }
+          },
+          "x86_64-sysv": {
+            "counts": {
+              "integer_construction": 656,
+              "broad_construction": 720,
+              "integer_constructed": 62,
+              "integer_syntax": 144,
+              "broad_syntax": 142
+            },
+            "ledger_sha256": "5e2328ee39beb50eaf25c09f32a0536b5de27a5c3736e4b2e393f0d19df6c653",
+            "preserved_constructions": 58,
+            "new_repeat_sites": {
+              "struct_test34": 2,
+              "is_integer": 2
+            }
+          },
+          "aarch64-aapcs64": {
+            "counts": {
+              "integer_construction": 656,
+              "broad_construction": 720,
+              "integer_constructed": 62,
+              "integer_syntax": 144,
+              "broad_syntax": 142
+            },
+            "ledger_sha256": "caddbb042c3fff603489bc0779d6367c6a0c467d341f1fbfeeea7ec5f1666c1b",
+            "preserved_constructions": 58,
+            "new_repeat_sites": {
+              "struct_test34": 2,
+              "is_integer": 2
+            }
+          }
+        }
+      }
+    }
+  },
+  "distinct_function_ranges": {
+    "sha256_identities": 432,
+    "integer_constructed": 31,
+    "open_repeat_sites": {
+      "struct_test34": {
+        "sha256": "58265dce1a14805bc40d8a3497db8fe8f0152a3987ebf0e39192e7a45b057832",
+        "site": {
+          "body": 0,
+          "record": 16,
+          "span": {
+            "start": 265,
+            "end": 274
+          },
+          "setup": {
+            "count": 12,
+            "rbp_offset": -12,
+            "byte": 0
+          }
+        },
+        "instruction": "rep stosb"
+      },
+      "is_integer": {
+        "sha256": "d5f1958a45e1edca4bd44e2dd284018c95babbc4214e1b88bf7f6dc9d8a88b5d",
+        "site": {
+          "body": 0,
+          "record": 19,
+          "span": {
+            "start": 295,
+            "end": 304
+          },
+          "setup": {
+            "count": 4,
+            "rbp_offset": -4,
+            "byte": 0
+          }
+        },
+        "instruction": "rep stosb"
+      }
+    },
+    "broad_constructed": 0,
+    "constructed_records": 1360,
+    "constructed_locations": 388,
+    "unresolved_rip_references": 4
+  },
+  "object_observations": {
+    "objects": 600,
+    "distinct_assembly_sha256": 56,
+    "unique_identity_map_sha256": "bb36d163217ea59d77993b457c156e9bb83908c6b176d071ede82ee76bd32e42",
+    "assembler": "GNU assembler (GNU Binutils for Ubuntu) 2.46",
+    "selected": 90348,
+    "forms": {
+      "pc32_section": 37452,
+      "same_section": 17004,
+      "gotpcrel": 30660,
+      "pc32_symbol": 5232
+    },
+    "unselected_text_relocations": {
+      "R_X86_64_TPOFF32": 120,
+      "R_X86_64_PC32": 12
+    }
+  },
+  "lua": {
+    "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+    "reported_status": "RED",
+    "sha256": "614445f75ea4888c314ee016b61ce38022e24bfec75066719e59bec885227dbd",
+    "targets": {
+      "riscv64-lp64d": {
+        "verified": 34,
+        "green": 33,
+        "reported_status": "RED"
+      },
+      "x86_64-sysv": {
+        "verified": 34,
+        "green": 33,
+        "reported_status": "RED"
+      },
+      "aarch64-aapcs64": {
+        "verified": 34,
+        "green": 33,
+        "reported_status": "RED"
+      }
+    },
+    "open_units": {
+      "riscv64-lp64d": [
+        {
+          "id": "fb0aba368055418dbccb01726327dde8:0",
+          "source": "ldo.c",
+          "diagnostic": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted"
+        }
+      ],
+      "x86_64-sysv": [
+        {
+          "id": "4c48e0953eec4fc78af83fccf0520a2d:0",
+          "source": "ldo.c",
+          "diagnostic": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted"
+        }
+      ],
+      "aarch64-aapcs64": [
+        {
+          "id": "560c097677a0463f858965a583fb29b3:0",
+          "source": "ldo.c",
+          "diagnostic": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted"
+        }
+      ]
+    },
+    "open_stages": {
+      "olangc_owned_source_pipeline": {
+        "diagnostic": "actual original-source pipeline is incomplete: native runtime lowering incomplete; 33 units lowered of 34",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "observed_reference_link_inputs": {
+        "diagnostic": "archive construction does not establish linker extraction: liblua.a",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "original_program_graph": {
+        "diagnostic": "missing independently reconstructed reference link inputs",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "all_original_units_independently_checked": {
+        "diagnostic": "some required original units lack source accounting/verification/owned diagnostic objects",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "ordered_olangc_object_inputs": {
+        "diagnostic": "object routing needs admitted build, reference link and all original units",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "emitted_object_symbol_inventory": {
+        "diagnostic": "missing original object routes",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "original_provider_and_native_symbol_closure": {
+        "diagnostic": "provider closure cannot ignore failed or missing original implementation units",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "complete_olangc_artifact": {
+        "diagnostic": "olangc source workflow did not construct a complete runtime artifact",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "resources_and_reference_vs_owned_behavior": {
+        "diagnostic": "requires an admitted complete olangc artifact, explicit resource bindings, and complete unchanged upstream behavior; original reference build executables are not owned products",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      },
+      "compiler_output_routing": {
+        "diagnostic": "required compiler_output_routing needs its distinct actual olangc generated-code/artifact path",
+        "targets": [
+          "riscv64-lp64d",
+          "x86_64-sysv",
+          "aarch64-aapcs64"
+        ]
+      }
+    },
+    "tools_sha256": {
+      "olangc": "3e8b091122d796dbbeb1b7e5855f6746a2eef11715570f2a761eef587962935e",
+      "ocorec": "88facaab9b1e4648155a67ee41a2e66e5706193a5f7892a2a6a7ec878ebcae90",
+      "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "inventory_helper": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+      "capture_verifier": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "nm": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "dis": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "ar": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "ranlib": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cc_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_aarch64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "cxx_x86_64": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+    },
+    "frames": {
+      "status": "FRAMES_MATCH",
+      "bytes": 44292,
+      "sha256": "69e9dcd75730c2342abc149a5c34e72884b6436f0de354f9adf82e58866e2309"
+    },
+    "hosted": {
+      "status": "HOSTED_MATCH",
+      "bytes": 229554,
+      "sha256": "3ec556a2572f87afac36466655ca6f3c26af15d6b77529240220eab6105ef8a1"
+    },
+    "vectors": {
+      "status": "FIXTURE_MATCH",
+      "bytes": 71258,
+      "sha256": "de34f927b322a159fab21bd1db7eb209d3e7a941dadca47ceea0c40cf473519b"
+    },
+    "providers": {
+      "status": "HOSTED_OBSERVED",
+      "bytes": 91294,
+      "sha256": "78849b2cd15ab817c8b654d53c2d13677a20cb436f0cabc2868ff28730ffb04c"
+    }
+  },
+  "native_comparison": {
+    "status": "HOSTED_MATCH",
+    "bytes": 102027,
+    "sha256": "96cf2017aaf1e279d5afafa2197ae553a895ab757dc9c987af02e3beac156818"
+  },
+  "review": [
+    "The private frame contract explicitly requires DF clear and no external modification of temporary storage during ordinary execution. Full-width same-block aliases, checked local extents and an exact temporary push and pop are required. Unsupported directions, widths and unknown addresses stay unresolved.",
+    "Independent native observations check both the state at a protection fault and the result after resuming the original instruction. All 86 interrupted cases preserve the prefix marker. Neither this private data mapping nor the lifted test model is an emitted O-core execution.",
+    "The report reader checks v1 through v3 separately. It rejects missing entry policy, unsupported bounds, duplicate records and overlapping repeat and divide sites. Review caught a missing default argument for existing rejection checks. Restoring the legacy default allowed the original suite to pass.",
+    "The two new distinct integer constructions retain unresolved repeat stores. A broad profile, native fault delivery, generated program routing, a complete runtime artifact and cross-ISA equivalence remain open.",
+    "The first Cargo run reused the earlier library test executable. Its 2246 passing tests were excluded from this checkpoint. A fresh build ran 2251 tests with six ignored by default. All three explicit hardware replays then ran separately and passed. The remaining ignored library tests require Nix or NixOS.",
+    "The aggregate counts cover all 600 original assembly files from both profiles. Each profile retained 18 possible integer divide errors and exposed 12 additional repeat sites. The saved v3 viewer also checked the exact struct_test34 range against the MCP result. No source comparison differences were removed."
+  ]
+}

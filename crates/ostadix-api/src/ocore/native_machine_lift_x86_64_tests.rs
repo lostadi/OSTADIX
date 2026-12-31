@@ -74,6 +74,7 @@ struct Model {
     flags_valid: u128,
     values: BTreeMap<usize, (u16, u128)>,
     memory: BTreeMap<u64, u8>,
+    repeat_stop: Option<u64>,
     symbol: Option<(X86RipAddressKind, &'static str, u64)>,
 }
 impl Model {
@@ -140,6 +141,21 @@ impl Model {
                         return Err("wrong symbolic binding".into());
                     }
                     Some(address.into())
+                }
+                MachineOperation::X86RepeatStoreByte { count, address, byte } => {
+                    let (64,n) = self.value(*count)? else { return Err("bad count".into()) };
+                    let (64,d) = self.value(*address)? else { return Err("bad address".into()) };
+                    let (8,b) = self.value(*byte)? else { return Err("bad byte".into()) };
+                    for k in 0..n as u64 {
+                        let next = (d as u64).wrapping_add(k);
+                        if self.repeat_stop == Some(next) {
+                            self.gpr(X86Gpr::Rcx, n-u128::from(k));
+                            self.gpr(X86Gpr::Rdi, u128::from(next));
+                            return Err("restart".into());
+                        }
+                        self.memory.insert(next,b as u8);
+                    }
+                    None
                 }
                 MachineOperation::X86Divide { signed, high, low, divisor } => {
                     let (width, upper) = self.value(*high)?;
@@ -2330,4 +2346,159 @@ fn replay_pinned_x86_divide_observations() {
         counts,
         [[12, 10, 14], [12, 10, 14], [29, 14, 23], [29, 14, 23]]
     );
+}
+
+// Test only the primitive, with no assumption of a real stack or ABI entry.
+fn repeat_observation(n: u64, k: u64, rax: u64) -> Vec<u8> {
+    use X86Gpr::*;
+    const START: u64 = 0x1000;
+    assert!((1..=288).contains(&n) && k <= n);
+    let code = divide_stream("rep stosb").unwrap();
+    let mut model = Model::initialized();
+    model.registers.insert(PhysicalRegister::X86Flags, 0x810);
+    model.gpr(Rcx, n.into());
+    model.gpr(Rax, rax.into());
+    model.gpr(Rdi, START.into());
+    for x in START - 16..START + 304 {
+        model.memory.insert(x, 0x5a);
+    }
+    let mut bytes = Vec::new();
+    let mut snapshot = |m: &Model, fault: bool| {
+        let read = |name| m.registers[&PhysicalRegister::X86Gpr { name }] as u64;
+        let header = if fault { [11u64, 2, 14, 1, 1] } else { [0; 5] };
+        assert_eq!(m.flags_valid, FLAGS);
+        for word in
+            header
+                .into_iter()
+                .chain([m.flags() as u64, read(Rax), read(Rdi) - START, read(Rcx)])
+        {
+            bytes.extend(word.to_le_bytes());
+        }
+        assert_eq!(m.memory.len(), 320);
+        bytes.extend(m.memory.values());
+    };
+    if k < n {
+        model.repeat_stop = Some(START + k);
+        assert_eq!(model.execute(&code).unwrap_err(), "restart");
+        snapshot(&model, true);
+        // Mark the completed prefix. Re-executing the same site must resume
+        // with the residual RCX and RDI, without touching the prefix again.
+        for x in START..START + k {
+            model.memory.insert(x, 0x7b);
+        }
+        model.repeat_stop = None;
+        model.values.clear();
+    }
+    model.execute(&code).unwrap();
+    snapshot(&model, false);
+    bytes
+}
+
+#[test]
+fn repeat_stosb_preserves_flags_and_every_completed_prefix() {
+    assert!(instruction_stream("rep stosb").is_err());
+    for n in [1, 3, 8, 12, 16, 20, 64, 128, 288] {
+        for k in 0..=n {
+            let rax = 0xbadc_0ffe_edca_fea5;
+            let bytes = repeat_observation(n, k, rax);
+            assert_eq!(bytes.len(), if k == n { 392 } else { 784 });
+            for (index, chunk) in bytes.chunks_exact(392).enumerate() {
+                let fault = index == 0 && k < n;
+                let done = if fault { k } else { n };
+                let words = chunk[40..72]
+                    .chunks_exact(8)
+                    .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
+                    .collect::<Vec<_>>();
+                assert_eq!(words, [0x810, rax, done, n - done]);
+                let mut expected = [0x5a; 320];
+                expected[16..16 + done as usize].fill(0xa5);
+                if !fault && k < n {
+                    expected[16..16 + k as usize].fill(0x7b);
+                }
+                assert_eq!(&chunk[72..], expected);
+            }
+        }
+    }
+}
+
+// Replay only the pinned data. No executable, path or command in this report
+// is dispatched. The host fault headers are an independent Linux observation,
+// not a claim that O-core already provides a page fault or signal handler.
+#[test]
+#[ignore = "requires OCORE_X86_STOSB_REPORT and its SHA256 from the independent native probe"]
+fn replay_pinned_stosb_observations() {
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+    use std::{env, fs};
+    let bytes = fs::read(env::var_os("OCORE_X86_STOSB_REPORT").unwrap()).unwrap();
+    assert_eq!(
+        hex::encode(Sha256::digest(&bytes)),
+        env::var("OCORE_X86_STOSB_REPORT_SHA256").unwrap()
+    );
+    let report: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(report["schema"], "x86-stosb-restart-probe/v1");
+    assert_eq!(report["status"], "OBSERVED");
+    assert_eq!(report["failures"], json!([]));
+    assert_eq!(report["host_probe_only"], true);
+    assert_eq!(report["generated_code_tested"], false);
+    assert_eq!(report["compiler_semantics_qualified"], false);
+    assert_eq!(report["binary_negative_controls"], 2);
+    assert_eq!(report["observation_negative_controls"], 9408);
+    assert_eq!(
+        report["register_order"],
+        json!([
+            "signal",
+            "si_code",
+            "trapno",
+            "site",
+            "si_addr_at_boundary",
+            "arithmetic_flags_and_df",
+            "rax",
+            "rdi_delta",
+            "rcx"
+        ])
+    );
+    let mut workload = Sha256::new();
+    let (mut normal, mut restarted) = (0, 0);
+    for row in report["cases"].as_array().unwrap() {
+        let [n, k, rax] = ["count", "prefix", "rax"].map(|f| row[f].as_u64().unwrap());
+        for x in [n, k, rax] {
+            workload.update(x.to_le_bytes());
+        }
+        assert_eq!(
+            row["argv"],
+            json!([
+                report["probe"]["path"],
+                n.to_string(),
+                k.to_string(),
+                format!("0x{rax:x}")
+            ])
+        );
+        assert_eq!(row["status"], 0);
+        assert_eq!(row["stderr"], "");
+        assert_eq!(row["matched"], true);
+        let actual = hex::decode(row["stdout"].as_str().unwrap()).unwrap();
+        let words = actual
+            .chunks_exact(8)
+            .map(|w| u64::from_le_bytes(w.try_into().unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(row["observed"], json!(words));
+        assert_eq!(actual, repeat_observation(n, k, rax));
+        if n == k {
+            normal += 1;
+        } else {
+            restarted += 1;
+        }
+    }
+    assert_eq!((normal, restarted), (20, 86));
+    assert_eq!(
+        report["summary"],
+        json!({"normal":normal,"restarted":restarted})
+    );
+    let digest = hex::encode(workload.finalize());
+    assert_eq!(
+        digest,
+        "1688c4231564a0687f67c063059ca73df319a0a35b73763973ca9e7dbd5bd4e3"
+    );
+    assert_eq!(report["workload_sha256"], digest);
 }

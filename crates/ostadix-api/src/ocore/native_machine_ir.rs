@@ -27,6 +27,9 @@ pub const FRAME_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v7";
 /// V8 extends only reconstructed V7 frames, recording possible divide
 /// faults explicitly. No provider for #DE is admitted.
 pub const DIVIDE_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v8";
+/// V9 adds bounded forward REP STOSB in an explicitly selected SysV
+/// DF-clear frame. Fault delivery and entry realization remain unresolved.
+pub const REPEAT_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v9";
 pub const SOURCE_FORMAT: &str = "ocore-machine-original-source-claim-v1";
 pub const INVENTORY_FORMAT: &str = "ocore-selected-machine-inventory-contract-v1";
 pub type StateId = usize;
@@ -133,6 +136,13 @@ pub enum WriteMode { WholeStorage, PreserveOtherBits, ZeroExtendStorage }
 #[serde(rename_all = "snake_case")]
 pub enum EntryPolicy {
     NoImplicitFrameOrScratch,
+    /// As NoImplicitFrameOrScratch, with an explicit SysV AMD64 entry
+    /// precondition DF=0 and private stack storage (no external changes
+    /// to live locals or temporaries). On an explicit fault/retry path
+    /// only the already written prefix may be edited. The saved execution
+    /// context, stack spills and remaining destination bytes stay intact.
+    /// Reconstructed V9 frames only.
+    SysvDfClearPrivateFrame,
     OrdinaryCompilerPrologue,
     UnverifiedEntrySnapshot,
 }
@@ -218,6 +228,13 @@ pub enum X86RipAddressKind {
     /// Address of its GOT slot. Reading that slot is a separate Load.
     GotSlotPcRel32,
 }
+/// Extent established by the immediate register setup in the same block.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+pub struct X86RepeatSetup {
+    pub count: u32,
+    pub rbp_offset: i32,
+    pub byte: u8,
+}
 /// No raw-assembly, binary-blob, arbitrary opcode or host callback variant.
 /// These are explicit bit/state primitives, NOT proven meanings of an original
 /// ISA instruction. A future decoder must supply a separately checked lift.
@@ -226,18 +243,18 @@ pub enum X86RipAddressKind {
 pub enum MachineOperation {
     Constant { little_endian: Vec<u8> },
     /// Unresolved instruction operand 0, atom 0 at the owning source item.
-    /// V6 through V8 whole-unit structural verification binds the source occurrence
+    /// V6 through V9 whole-unit structural verification binds the source occurrence
     /// and symbol. Layout, relocation and provider resolution remain open.
     X86RipAddress { kind: X86RipAddressKind, symbol: String },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
-    /// V5 through V8 only. Add a signed byte delta to the architectural stack pointer
+    /// V5 through V9 only. Add a signed byte delta to the architectural stack pointer
     /// modulo 2^64. Memory accesses, flags and the branch are separate effects.
     AdjustStack { bytes: i64 },
-    /// V7 and V8 only. Set RSP from the checked full-width RBP read, with no
+    /// V7 through V9 only. Set RSP from the checked full-width RBP read, with no
     /// implicit load, pop, flag change, CFI or return.
     RestoreX86Frame { value: ValueId },
-    /// V8 only. Divide high:low by divisor (all three input words are
+    /// V8 and V9 only. Divide high:low by divisor (all three input words are
     /// 32 or 64 bits). Signed division truncates toward zero and remainder
     /// has the dividend's sign or is zero. If divisor is zero or quotient
     /// does not fit one word, raise #DE at this source item: no scalar,
@@ -245,6 +262,13 @@ pub enum MachineOperation {
     /// Otherwise return remainder:quotient as one double-width scalar.
     /// Subsequent writes and flag invalidations run only on success.
     X86Divide { signed: bool, high: ValueId, low: ValueId, divisor: ValueId },
+    /// V9 only. With DF=0, store AL at RDI+i for i in 0..RCX in order.
+    /// After k completed stores, an interruption or fault before the next
+    /// store leaves that prefix written, RDI=address+k, RCX=count-k and
+    /// RIP at this instruction for restart. All address arithmetic wraps at
+    /// 64 bits. RAX and flags are unchanged. Only successful completion
+    /// reaches the explicit final RDI and RCX writes. No atomicity assumed.
+    X86RepeatStoreByte { count: ValueId, address: ValueId, byte: ValueId },
     /// Arithmetic flag views only; privileged/control/reserved flags excluded.
     ReadFlags { view: RegisterView },
     WriteFlags { view: RegisterView, value: ValueId },

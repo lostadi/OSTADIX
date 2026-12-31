@@ -185,6 +185,7 @@ pub enum X86Opcode {
     SignedMultiply,
     /// CDQ/CLTD or CQO/CQTO: sign-extend the low accumulator into EDX/RDX.
     SignExtendAccumulator,
+    RepeatStoreByte,
     Divide { signed: bool },
     Add,
     AddWithCarry,
@@ -2226,6 +2227,12 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
             .map_err(|e| (ProblemKind::UnsupportedDirective, e));
     }
     if a == Architecture::X86_64 {
+        if m == "rep" && args == "stosb" {
+            return Ok(Syntax::Instruction {
+                opcode: Opcode::X86 { operation: X86Opcode::RepeatStoreByte, width: Some(8) },
+                operands: vec![],
+            });
+        }
         if matches!(m, "imul" | "imulw" | "imull" | "imulq") {
             let operands = instruction_operands(args, a, 2, 3)?;
             let width = x86_imul_width(m, &operands)

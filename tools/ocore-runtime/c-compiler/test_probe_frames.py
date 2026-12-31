@@ -53,7 +53,7 @@ class FrameProbes(unittest.TestCase):
     def test_both_profiles_and_all_fields_are_required(self):
         self.assertEqual(probe.reconcile(self.event, self.response),
                          dict(functions=2, broad_rejected=2, integer_constructed=1, integer_rejected=1,
-                              unresolved_x86_divide_faults=0))
+                              unresolved_x86_divide_faults=0, unresolved_x86_repeat_stores=0))
         result = self.response["result"]
         first, last = self.functions
         for owner, key, wrong in [
@@ -102,6 +102,51 @@ class FrameProbes(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaises(ValueError):
                 self.functions[0]["broad"] = dict(self.reject, reason=reason, detail=[issue])
                 probe.reconcile(self.event, self.response)
+
+    def test_private_frame_repeat_requires_ordered_bounds_and_explicit_policy(self):
+        first = b"  mov $12, %rcx\n  lea -12(%rbp), %rdi\n  mov $0, %al\n  rep stosb\n"
+        second = b"  mov $1, %rcx\n  lea -16(%rbp), %rdi\n  mov $165, %al\n  rep\tstosb\n"
+        text = ONE.replace(b"  mov %rbp", first + second + b"  mov %rbp")
+        sites = []
+        for op, ordinal, n, offset, byte in [(b"rep stosb", 12, 12, -12, 0), (b"rep\tstosb", 16, 1, -16, 165)]:
+            start = text.index(op)
+            sites.append(dict(body=0, record=ordinal, span=dict(start=start, end=start+len(op)),
+                              setup=dict(count=n, rbp_offset=offset, byte=byte)))
+        row = dict(self.good, format="ocore-machine-body-contract-v9", records=20,
+                   entry_policy="sysv_df_clear_private_frame", unresolved_x86_repeat_stores=sites)
+
+        def check(data, result):
+            return probe.observation("integer", result, data, list(probe.inventory.generated_records(data)))
+
+        self.assertEqual(check(text, row), "constructed")
+        for version in ("v7", "v8"):
+            with self.assertRaises(UNMET):
+                check(text, dict(self.good, format="ocore-machine-body-contract-" + version, records=20))
+        for field in ("entry_policy", probe.STORES):
+            with self.assertRaises(UNMET):
+                check(text, {k: v for k, v in row.items() if k != field})
+        for bad in [None, [], sites[:1], sites[::-1], sites * 2, [sites[0], sites[0]]]:
+            with self.assertRaises(UNMET):
+                check(text, dict(row, unresolved_x86_repeat_stores=bad))
+        with self.assertRaises(UNMET):
+            check(text, dict(row, entry_policy="no_implicit_frame_or_scratch"))
+        for key, value in [("count", 11), ("count", 12.0), ("rbp_offset", -13), ("byte", False),
+                           ("qualified", True), ("byte", 256)]:
+            changed = deepcopy(row)
+            changed[probe.STORES][0]["setup"][key] = value
+            with self.subTest(key=key, value=value), self.assertRaises(UNMET):
+                check(text, changed)
+        for before, after in [(b"rep stosb", b"REP STOSB"), (b"rep stosb", b"addr32 rep stosb"),
+                              (b"rep stosb", b"rep stosq"), (b"rep stosb", b"{rex}rep stosb"),
+                              (b"rep stosb", b"rep stosb.s"), (b"rep stosb", b"rep stosb.d32"),
+                              (b"rep stosb", b".L0:.L1:rep stosb"), (b"rep stosb", b"1: rep stosb"),
+                              (b"$12", b"$13"), (b"$12", b"$012"), (b"$12", b"$0"),
+                              (b"$16", b"$15"), (b"$0", b"$256"), (b"-16(", b"-17("),
+                              (b"%rcx", b"%ecx"), (b"%al", b"%ah"), (b"%rdi", b"%rax"),
+                              (b"push %rbp", b"push %rdi")]:
+            data = text.replace(before, after, 1)
+            with self.subTest(after=after), self.assertRaises(UNMET):
+                list(probe.repeat_stores(data, probe.inventory.generated_records(data)))
 
     def test_v8_requires_every_divide_site_in_source_order(self):
         raw = ONE.replace(b"  mov %rbp", b"  cltd\n  idiv %EDI; cqto\n  divq %r8  # retained\n  mov %rbp")
