@@ -79,6 +79,25 @@ and embedded capture worker
 It also binds the source receipt and successful separate C-program execution
 gate on the actual RV64 Linux host. These results leave original compiler
 lowering and runtime/provider qualification incomplete.</p>
+<h2>Compare the hosted x86-64 compilers</h2>
+<p>Run the <a href="../acceptance/README.md">original-runtime checker</a> with the x86-64
+Linux frontend and a clean pinned checkout. Keep the entire results directory.
+A RED overall result can still include independent verification of all nine
+implementation units. On native Linux x86-64 with GNU Make, Git, tar,
+binutils and a hosted C toolchain, run the following command on a trusted
+local report only. It executes the compilers and their generated programs.</p>
+<pre><code class="language-bash">python3 -B -I tools/ocore-runtime/c-compiler/compare_hosted.py \
+  --report /absolute/results/report.json --output /absolute/new/comparison
+</code></pre>
+<p>The diagnostic link uses host <code>cc</code> and the nine freshly verified O-core
+objects in original link order. Both compilers run the unchanged upstream
+<code>test-all</code> target from fresh source archives at the same path. The comparison
+uses one Make job and supplies a fixed <code>time(3)</code> via <code>LD_PRELOAD</code> for both runs
+so that <code>__TIME__</code> is reproducible. It retains raw logs and compares exit
+status, stdout, stderr, the stage-two compiler and 41 test executables in each
+stage. Read <code>comparison.json</code> for hashes and failures. A hosted match leaves
+host provider dependencies, complete artifact construction, compiler-output
+routing through O-core and cross-ISA qualification open.</p>
 <h2>Execute a C program through O-core</h2>
 <p>The opt-in language gate uses the same unchanged C fixture for a Clang
 reference object and LLVM IR. Its pointer, stack storage, loop, and non-inlined

@@ -10,7 +10,7 @@ from unittest import mock
 HISTORICAL_WORKER_SHA = '758bec4a31a3384113d31f4517d2a9ef16ddbf6a1824dc071aace756433c7c36'  # Original Debian25 provenance; never a current-worker fallback.
 # Historical provenance only; never a current-loader fallback.
 PAX_PREDECESSOR_WORKER_SHA = "26788e75cfd6906193a759ecf1e207df7369b04adeeb1afe8931e754d514f540"
-WORKER_SHA = '69309fd55d5b674f1bc9610ad26dcab679777dc74b8cb9cbe42bb8d4a18810b7'
+WORKER_SHA = 'bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f'
 # Parse the frozen legacy source with the selected Python so optional AST
 # dump-field formatting differences across recipient Python versions are harmless.
 GIT_VERIFY_SOURCE = r'''def verify_source(recipe: dict, source: Path) -> dict:
@@ -92,6 +92,15 @@ class DebianSourceOriginTests(unittest.TestCase):
         p=self.root/('capture-'+next(tempfile._get_candidate_names())); p.mkdir(); return p
     def materialize(self):
         return capture.verify_source_origin(self.recipe,self.bundle,directory=self.owner())
+    def add_detached_signature(self):
+        source=self.recipe['source']
+        name=source['archives'][0]['file']+'.asc'
+        # A framing fixture. Neither the worker nor this test authenticates it.
+        (self.bundle/name).write_bytes(b'-----BEGIN PGP SIGNATURE-----\n\nZml4dHVyZQ==\n-----END PGP SIGNATURE-----\n')
+        source['archives'].insert(1,self.descriptor(name))
+        self.write_dsc(source['archives'])
+        source['dsc']=self.descriptor('tiny.dsc')
+        return name
     def before_tool_refusal(self,reason):
         with mock.patch.object(capture.subprocess,'run',side_effect=AssertionError('fresh extractor unexpectedly reached')) as run:
             with self.assertRaisesRegex(capture.CaptureError,reason): self.materialize()
@@ -111,6 +120,29 @@ class DebianSourceOriginTests(unittest.TestCase):
         self.assertNotIn('revision',state); self.assertNotIn('commit_timestamp',state)
         self.assertEqual(capture.verify_source_origin(self.recipe,Path(state['path']),context=state),state)
         self.assertFalse(state['authentication']['signed_metadata_verified'])
+        with self.subTest(detached_signature=True):
+            name=self.add_detached_signature()
+            signed=self.materialize()
+            self.assertEqual(state['tree']['sha256'],signed['tree']['sha256'])
+            self.assertEqual(signed['inputs'][2]['selected'],self.descriptor(name))
+            self.assertFalse(signed['authentication']['signed_metadata_verified'])
+            self.assertEqual(capture.verify_source_origin(self.recipe,Path(signed['path']),context=signed),signed)
+            receipt=Path(signed['materialization']['path'])
+            record=json.loads(receipt.read_text())
+            self.assertEqual(record['archive_safety']['archives'],2)
+            self.assertEqual(record['archive_safety']['detached_signatures'],[
+                {'file':name,'archive':'tiny_1.0.orig.tar.xz','verified':False}])
+            record['signed_metadata_authentication_verified']=True
+            capture.write_json(receipt,record)
+            signed['materialization']=capture._debian_pin(receipt)
+            with self.assertRaisesRegex(capture.CaptureError,'materialization qualification claim differs'):
+                capture.verify_source_origin(self.recipe,Path(signed['path']),context=signed)
+            record['signed_metadata_authentication_verified']=False
+            record['archive_safety']['detached_signatures'][0]['verified']=True
+            capture.write_json(receipt,record)
+            signed['materialization']=capture._debian_pin(receipt)
+            with self.assertRaisesRegex(capture.CaptureError,'detached signature inventory differs'):
+                capture.verify_source_origin(self.recipe,Path(signed['path']),context=signed)
     def test_actual_capture_dispatch_retains_realized_tree_before_frontend_stop(self):
         output,session=self.ordinary_capture(); source=session['source']
         self.assertEqual(source['kind'],'debian-source-v1'); self.assertNotEqual(source['path'],str(self.bundle))
@@ -144,6 +176,25 @@ class DebianSourceOriginTests(unittest.TestCase):
         self.assertCountEqual(before,self.recipe['source']['archives']); self.assertNotEqual(before,self.recipe['source']['archives'])
         self.before_tool_refusal('complete ordered dsc archive list differs')
     def test_archive_byte_mismatch_fails_before_fresh_extractor(self):
+        name=self.add_detached_signature()
+        path=self.bundle/name
+        original=path.read_bytes()
+        for invalid,reason in [(b'not a signature', 'malformed detached signature'),
+                               (original+b'x', 'trailing data')]:
+            with self.subTest(reason=reason):
+                path.write_bytes(invalid)
+                source=self.recipe['source']
+                source['archives'][1]=self.descriptor(name)
+                self.write_dsc(source['archives'])
+                source['dsc']=self.descriptor('tiny.dsc')
+                self.before_tool_refusal(reason)
+        path.write_bytes(original)
+        source['archives'][1]=self.descriptor(name)
+        self.write_dsc(source['archives'])
+        source['dsc']=self.descriptor('tiny.dsc')
+        path.write_bytes(original+b'x')
+        self.before_tool_refusal('selected input bytes/SHA256 differ')
+        path.write_bytes(original)
         path=self.bundle/self.recipe['source']['archives'][0]['file']; path.write_bytes(path.read_bytes()+b'x')
         self.before_tool_refusal('selected input bytes/SHA256 differ')
     def test_malformed_dsc_checksum_row_is_reached_after_valid_pin(self):

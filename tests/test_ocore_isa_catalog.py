@@ -17,8 +17,13 @@ exec(compile(COVERAGE.read_bytes(), str(COVERAGE), "exec"), coverage.__dict__)
 
 
 def fixture_requirements(catalog):
-    return {"target_profiles": [{"id": row["id"]} for row in catalog["targets"]],
-            "mechanism_matrix": [{"id": "fixture-mechanism-only"}]}
+    ids = sorted(coverage.validate_catalog(catalog))
+    return {"target_profiles": [{"id": isa} for isa in ids],
+            "scope": {"mandatory_primary_profiles": ids, "additional_required_expansion_profiles": []},
+            "all_implemented_isa_semantic_equivalence": {"required_isa_set": {
+                "minimum_mandatory_primary_profiles": ids, "minimum_additional_required_expansion_profiles": []}},
+            "status_policy": {"initial_status": "pending", "allowed_subsequent_statuses": []},
+            "mechanism_matrix": [{"id": "fixture-mechanism-only", "status_by_isa": dict.fromkeys(ids, "pending")}]}
 
 
 def fixture_coverage(catalog, requirements):
@@ -108,6 +113,22 @@ class CanonicalIsaSourceControls(unittest.TestCase):
             self.assertIn("synthetic_extra_isa", result["missing"][category])
         self.assertEqual(len(result["missing"]["owned_pairs"]), len(self.catalog["targets"]))
         self.assertTrue(any(row[0] == "synthetic_extra_isa" for row in result["missing"]["mechanism_declarations"]))
+        # Even a full set of declarations must not hide a missing matrix column.
+        declared = fixture_coverage(extended, self.requirements)
+        result = coverage.assess_declared_coverage(extended, self.requirements, declared)
+        self.assertEqual(result["status"], "RED")
+        self.assertEqual(result["matrix_gaps"], {"synthetic_extra_isa": [
+            "required ISA absent from target_profiles", "missing mechanism matrix cell: fixture-mechanism-only"]})
+        self.requirements["target_profiles"].append({"id": "synthetic_extra_isa"})
+        cells = self.requirements["mechanism_matrix"][0]["status_by_isa"]
+        cells["synthetic_extra_isa"] = "skip"
+        result = coverage.assess_declared_coverage(extended, self.requirements, declared)
+        self.assertEqual(result["status"], "RED")
+        self.assertIn("invalid mechanism matrix status", result["matrix_gaps"]["synthetic_extra_isa"][0])
+        cells["synthetic_extra_isa"] = "pending"
+        result = coverage.assess_declared_coverage(extended, self.requirements, declared)
+        self.assertEqual(result["status"], "DECLARED_COVERAGE_COMPLETE")
+        self.assertFalse(result["all_isa_identity_qualified"])
 
     def test_required_32bit_foundations_remain_red_even_if_listed(self):
         requirements = json.loads((ROOT / "tools/ocore-runtime/isa.requirements.json").read_text())
@@ -119,6 +140,14 @@ class CanonicalIsaSourceControls(unittest.TestCase):
         self.assertTrue(all(not values for values in result["missing"].values()))
 
     def test_omitted_mechanism_and_owned_pair_are_retained(self):
+        shortened = copy.deepcopy(self.declared)
+        for row in shortened["mechanism_cases"][1:]:
+            row["cases"].append("second-required-case")
+        result = coverage.assess_declared_coverage(self.catalog, self.requirements, shortened)
+        self.assertEqual(result["status"], "RED")
+        first = shortened["mechanism_cases"][0]
+        self.assertEqual(result["missing"]["matching_case_ids"],
+                         [[first["isa"], first["mechanism"], "second-required-case"]])
         omitted = self.declared["mechanism_cases"].pop()
         pair = self.declared["owned_pairs"].pop()
         result = coverage.assess_declared_coverage(self.catalog, self.requirements, self.declared)

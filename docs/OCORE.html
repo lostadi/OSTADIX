@@ -1337,7 +1337,9 @@ unit before code artifacts are written. Scalar floating-point computation and
 call classification are implemented but not qualified: f32 and f64 arithmetic,
 comparison and conversion are emitted inline, binary128 arithmetic and
 conversion call named compiler-rt helpers that remain external provider
-obligations, and x87 values are transported on x86-64 only. Floating remainder,
+obligations, and x87 values are supported on x86-64 for transport and direct
+<code>fptrunc</code> to f32 or f64. The x87 store rounds once at the destination width
+with the caller&#39;s control word. Other x87 numeric conversions, floating remainder,
 x87 arithmetic, floating-point aggregates and HFA classification, <code>byval</code>,
 vector call ABI, variadic aggregate ABI forms outside the profile above,
 dynamic TLS/DSO loading, additional unwind models,

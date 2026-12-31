@@ -683,8 +683,29 @@ def _debian_dsc(raw, source):
 
 def _debian_archive_preflight(paths):
     entries=[]; links={}; primary=0; packaging=0
+    names={path.name for path in paths}
+    signatures=[]
     for path in paths:
         name=path.name
+        # A quilt source may list detached signatures between its tarballs.
+        # These are dsc-bound inputs, included in all snapshots and postguards.
+        # Only the corresponding orig tar is unpacked. Armor is not authentication.
+        if name.endswith(".asc"):
+            archive_name=name[:-4]
+            _debian_need(archive_name in names and re.fullmatch(
+                r".+\.orig(?:-[A-Za-z0-9][A-Za-z0-9-]*)?\.tar\.(?:gz|bz2|xz|lzma|zst)", archive_name),
+                "detached signature lacks a matching orig archive")
+            with path.open("rb") as stream:
+                _debian_need(stream.readline().rstrip(b"\r\n")==b"-----BEGIN PGP SIGNATURE-----",
+                             "malformed detached signature armor")
+                for line in stream:
+                    if line.rstrip(b"\r\n")==b"-----END PGP SIGNATURE-----":
+                        _debian_need(not stream.read(1),"trailing data in detached signature armor")
+                        break
+                else:
+                    raise CaptureError("Debian source origin: malformed detached signature armor")
+            signatures.append({"file":name,"archive":archive_name,"verified":False})
+            continue
         if ".debian.tar" in name: role="debian"; packaging+=1; component=""
         elif ".orig.tar" in name: role="orig"; primary+=1; component=""
         elif ".orig-" in name and ".tar" in name:
@@ -733,7 +754,11 @@ def _debian_archive_preflight(paths):
                 seen.add(state); stack.pop(); pending=links[key].split("/")+pending
         return stack
     for name in entries: resolve(name.split("/"))
-    return {"archives":len(paths),"members":len(entries),"special_files_allowed":False,"escaping_links_allowed":False}
+    safety={"archives":len(paths)-len(signatures),"members":len(entries),
+            "special_files_allowed":False,"escaping_links_allowed":False}
+    if signatures:
+        safety["detached_signatures"]=signatures
+    return safety
 
 def debian_source_tree(root):
     root=Path(root); _debian_need(root.is_absolute() and root.resolve()==root and root.is_dir(),"materialized tree root differs")
@@ -839,6 +864,7 @@ def _debian_revalidate(recipe,source,context):
     root=Path(context["input_root"])
     for expected,item in zip(selected,context["inputs"]):
         _debian_need(item["selected"]==expected and item["original"]["path"]==str(root/expected["file"]),"source input selection/root differs")
+        _debian_need(Path(item["snapshot"]["path"]).name==expected["file"],"source input snapshot filename differs")
         for key in ("original","snapshot"):
             _debian_need(_debian_pin(Path(item[key]["path"]),expected)==item[key],"source origin input postguard failed")
     _debian_dsc(Path(context["inputs"][0]["snapshot"]["path"]).read_bytes(),recipe["source"])
@@ -851,6 +877,15 @@ def _debian_revalidate(recipe,source,context):
     _debian_need(type(receipt.get("exit_code")) is int and receipt["exit_code"]==0,"materialization exit_code must be exact integer zero")
     _debian_need(type(receipt.get("errors")) is list and receipt["errors"]==[],"materialization errors must be an actual empty list")
     _debian_need(receipt.get("inputs")==context["inputs"] and receipt.get("extractor")==tool and receipt.get("source_root")==str(source),"materialization evidence join differs")
+    _debian_need(all(receipt.get(key) is False for key in (
+        "signed_metadata_authentication_verified","interpreter_helper_closure_qualified",
+        "source_ownership_qualified","runtime_qualified")),"materialization qualification claim differs")
+    recorded=receipt.get("archive_safety")
+    _debian_need(isinstance(recorded,dict),"archive safety receipt missing")
+    if any(p["file"].endswith(".asc") for p in selected) or "detached_signatures" in recorded:
+        safety=_debian_archive_preflight([Path(item["snapshot"]["path"]) for item in context["inputs"][1:]])
+        _debian_need(json.dumps(recorded,sort_keys=True)==json.dumps(safety,sort_keys=True),
+                     "archive or detached signature inventory differs")
     actual=debian_source_tree(source)
     _debian_need(actual["sha256"]==recipe["source"]["expected_tree_sha256"] and actual==context["tree"],"complete source tree bytes/modes/membership/identity changed")
     _debian_need(_debian_patch_evidence(source)==context["patches"],"source quilt patch evidence changed")

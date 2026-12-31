@@ -413,6 +413,21 @@ impl Emitter<'_> {
         let source_bits = self.bits(value);
         let result_bits = scalar_bits(self.module, result.ty)?;
         match kind {
+            CastOp::FpTrunc
+                if self.target == Target::X86_64UnknownNone
+                    && source_bits == 80
+                    && matches!(result_bits, 32 | 64) =>
+            {
+                // Store directly at the destination precision. Passing through
+                // binary64 first can double-round a binary32 result. FSTP uses
+                // the caller's x87 control word and balances the FLD stack push.
+                self.load_x87(out, value, 0, 0);
+                out.push_str(if result_bits == 32 {
+                    "  fstp dword ptr [r11]\n  mov eax, dword ptr [r11]\n"
+                } else {
+                    "  fstp qword ptr [r11]\n  mov rax, qword ptr [r11]\n"
+                });
+            }
             CastOp::FpTrunc | CastOp::FpExt => {
                 if !matches!((source_bits, result_bits), (32, 64) | (64, 32)) {
                     return Err(error_diagnostic(

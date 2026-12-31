@@ -10,9 +10,24 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
+
+
+def load_helper(name: str, path: Path):
+    """Use repository implementations even when running under python3 -I."""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+HERE = Path(__file__).resolve().parent
+# This reader decodes byte ranges independently of capture.native_archive_members.
+payload = load_helper("payload_inventory", HERE / "rust/payload_inventory.py")
+capture = load_helper("ocore_runtime_capture", HERE.parents[1] / "scripts/ocore_runtime_capture.py")
 
 
 def artifact(path: Path) -> dict:
@@ -72,16 +87,76 @@ def source_archives(stanza: dict) -> list[dict]:
         sha, size, name = parts
         if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
             raise ValueError("invalid source archive SHA-256")
-        if Path(name).name != name or name in {".", ".."}:
+        if (Path(name).name != name or name in {".", ".."} or "\\" in name
+                or any(ord(c) < 32 for c in name)):
             raise ValueError("source archive name is not a single filename")
-        size = int(size)
-        if size < 0:
-            raise ValueError("source archive size is negative")
-        result.append({"filename": name, "bytes": size, "sha256": sha,
+        if not re.fullmatch(r"0|[1-9][0-9]*", size):
+            raise ValueError("invalid source archive size")
+        result.append({"filename": name, "bytes": int(size), "sha256": sha,
                        "repository_path": stanza.get("Directory", "") + "/" + name})
     if not result:
         raise ValueError("source package lacks SHA-256 archive metadata")
     return result
+
+
+def debian_source_inputs(metadata: dict, directory: Path) -> dict:
+    """Bind source pins in capture order. No signature, extraction or build claim."""
+    descriptors, archives = [], []
+    for archive in metadata["archives"]:
+        pin = {"file": archive["filename"], "bytes": archive["bytes"], "sha256": archive["sha256"]}
+        (descriptors if pin["file"].endswith(".dsc") else archives).append(pin)
+    if len(descriptors) != 1:
+        raise ValueError("expected exactly one Debian source descriptor")
+    dsc, = descriptors
+    raw, observed = read_input(directory / dsc["file"])
+    if any(observed[k] != dsc[k] for k in ("bytes", "sha256")):
+        raise ValueError("Debian source descriptor changed before parsing")
+    fields = metadata["fields"]
+    selected = {"package": fields["Package"], "version": fields["Version"],
+                "dsc": dsc, "archives": archives}
+    parsed = capture._debian_dsc(raw, selected)
+    if "Format" in fields and parsed["Format"] != fields["Format"]:
+        raise ValueError("source format differs from index")
+    return selected
+
+
+def verify_archive_members(entry: dict, gaps: list) -> None:
+    """Check each reported member, keeping unowned subsets and repeated uses."""
+    grouped = {}
+    for position, ref in enumerate(entry["occurrences"]):
+        if "archive_member" in ref:
+            ref["archive_member_matches_recorded"] = False
+            grouped.setdefault(ref["observation_index"], []).append(position)
+    for index, positions in grouped.items():
+        observation = entry["observations"][index]
+        if not observation["matches"]:
+            continue  # The enclosing provider has its own gap.
+        gap = {"kind": "archive_member_unverified", "provider": entry["provider"],
+               "observation_index": index}
+        try:
+            with payload.mapped_artifact(observation["observed"]) as data:
+                members = payload.archive_members(data)
+        except (ValueError, OSError) as error:
+            gaps.append(dict(gap, occurrence_indices=positions, diagnostic=str(error)))
+            continue
+        failures = []
+        for position in positions:
+            ref = entry["occurrences"][position]
+            claim = ref["archive_member"]
+            number = claim.get("index") if isinstance(claim, dict) else None
+            if type(number) is not int or not 0 <= number < len(members):
+                failures.append(position)
+                continue
+            actual = members[number]
+            if (type(claim.get("bytes")) is not int or claim["bytes"] != actual["bytes"]
+                    or claim.get("member") != actual["name"] or claim.get("sha256") != actual["sha256"]):
+                failures.append(position)
+                continue
+            ref["archive_member_matches_recorded"] = True
+            ref["archive_member_data_offset"] = actual["data_offset"]
+        if failures:
+            gaps.append(dict(gap, occurrence_indices=failures,
+                             diagnostic="member index, name, size or SHA-256 differs from archive"))
 
 
 def valid_identity(item) -> bool:
@@ -133,6 +208,7 @@ def inventory(reports: list[Path], catalog_path: Path, metadata_paths: list[Path
               provenance_paths: list[Path] | None = None,
               observation_paths: list[Path] | None = None) -> dict:
     gaps, providers, inputs, observation_indices = [], {}, [], {}
+    seen_members = set()
     for report_path, input_kind in [(path, "capture") for path in reports] + [
             (path, "hosted-loader-observation") for path in (observation_paths or [])]:
         raw, identity = read_input(report_path)
@@ -175,8 +251,11 @@ def inventory(reports: list[Path], catalog_path: Path, metadata_paths: list[Path
             if "snapshot" in occurrence and "snapshot" not in entry:
                 entry["snapshot"] = expected
                 entry["snapshot_observation_index"] = reference["observation_index"]
-            if "archive_member" in occurrence and occurrence["archive_member"] not in entry["archive_members"]:
-                entry["archive_members"].append(occurrence["archive_member"])
+            if "archive_member" in occurrence:
+                member_key = (key, json.dumps(occurrence["archive_member"], sort_keys=True))
+                if member_key not in seen_members:
+                    seen_members.add(member_key)
+                    entry["archive_members"].append(occurrence["archive_member"])
 
     if not providers:
         gaps.append({"kind": "no_identified_providers"})
@@ -218,6 +297,7 @@ def inventory(reports: list[Path], catalog_path: Path, metadata_paths: list[Path
         if failed:
             gaps.append({"kind": "provider_bytes_unverified", "provider": entry["provider"],
                          "observation_indices": failed})
+        verify_archive_members(entry, gaps)
         for index, package in packages:
             owned = [claim for claim in package.get("providers", [])
                      if claim.get("path") == entry["provider"]["path"]]
@@ -253,6 +333,8 @@ def inventory(reports: list[Path], catalog_path: Path, metadata_paths: list[Path
                     continue
                 path = archives_directory / archive["filename"]
                 try:
+                    if path.is_symlink() or not path.is_file():
+                        raise OSError("expected a regular source archive, not a symlink")
                     observed = artifact(path)
                     archive["observed"] = observed
                     archive["available_and_sha256_verified"] = observed["stable_during_read"] and all(
@@ -262,10 +344,20 @@ def inventory(reports: list[Path], catalog_path: Path, metadata_paths: list[Path
                     archive["observation_error"] = str(error)
                 if not archive["available_and_sha256_verified"]:
                     gaps.append({"kind": "source_archive_unavailable_or_mismatched", "archive": archive})
+            if all(a["available_and_sha256_verified"] for a in metadata["archives"]):
+                try:
+                    metadata["debian_source_inputs"] = debian_source_inputs(metadata, archives_directory)
+                except (capture.CaptureError, OSError, ValueError) as error:
+                    gaps.append({"kind": "debian_source_inputs_unverified", "package": source[0],
+                                 "version": source[1], "diagnostic": str(error),
+                                 "metadata_artifact_sha256": metadata["metadata_artifact_sha256"],
+                                 "stanza_index": metadata["stanza_index"]})
 
     provenance = [artifact(path) for path in (provenance_paths or [])]
     return {"schema": "ocore-native-provider-source-candidates-v1",
             "producer": artifact(Path(__file__)),
+            "archive_reader": artifact(Path(payload.__file__)),
+            "debian_source_reader": artifact(Path(capture.__file__)),
             "scope": "hash-bound diagnostic candidates; package claims and source-index provenance are not source/lowering admission",
             "input_artifacts": inputs, "source_index_provenance_inputs": provenance,
             "providers": list(providers.values()), "source_packages": list(sources.values()),

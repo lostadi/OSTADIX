@@ -124,6 +124,17 @@ impl Emitter<'_> {
         Ok(())
     }
 
+    pub(super) fn load_x87(&self, out: &mut String, value: &Operand, leaf: usize, bit_offset: u16) {
+        debug_assert_eq!(self.target, Target::X86_64UnknownNone);
+        for bit in [0u16, 64] {
+            self.operand_chunk(out, 0, value, leaf, bit_offset + bit);
+            self.mask(out, 0, (80 - bit).min(64));
+            self.stack_store(out, 0, self.floating_scratch + i64::from(bit / 8));
+        }
+        self.stack_address(out, self.floating_scratch);
+        out.push_str("  fld tbyte ptr [r11]\n");
+    }
+
     pub(super) fn place_abi_part(
         &self,
         out: &mut String,
@@ -139,14 +150,7 @@ impl Emitter<'_> {
                     self.mov(out, register, self.reg(0));
                 }
                 AbiClass::X87 => {
-                    debug_assert_eq!(self.target, Target::X86_64UnknownNone);
-                    for bit in [0u16, 64] {
-                        self.operand_chunk(out, 0, value, part.leaf, part.bit_offset + bit);
-                        self.mask(out, 0, (80 - bit).min(64));
-                        self.stack_store(out, 0, self.floating_scratch + i64::from(bit / 8));
-                    }
-                    self.stack_address(out, self.floating_scratch);
-                    out.push_str("  fld tbyte ptr [r11]\n");
+                    self.load_x87(out, value, part.leaf, part.bit_offset);
                 }
             },
             AbiLocation::Stack { offset } => {

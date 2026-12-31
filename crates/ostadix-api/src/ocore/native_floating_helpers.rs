@@ -222,10 +222,16 @@ pub fn operation_requirement(
         {
             let source = operand_type(module, value, value_types)?;
             let destination = result_type()?;
-            if source == (Float { bits: 80 }) || destination == (Float { bits: 80 }) {
-                return Err(fail("x87 numeric conversion is not implemented"));
-            }
             match (*kind, source, destination) {
+                (CastOp::FpTrunc, Float { bits: 80 }, Float { bits: 32 | 64 })
+                    if target == Target::X86_64UnknownNone =>
+                {
+                    target_profile(module, target)?;
+                    None
+                }
+                (_, Float { bits: 80 }, _) | (_, _, Float { bits: 80 }) => {
+                    return Err(fail("unsupported x87 numeric conversion"));
+                }
                 (CastOp::FpTrunc, Float { bits: 128 }, Float { bits: 32 }) => {
                     Some(helper("__trunctfsf2", destination, &[source]))
                 }
@@ -628,13 +634,26 @@ mod tests {
             &BTreeMap::new()
         )
         .is_err());
-        assert!(operation_requirement(
-            &m,
-            target,
-            &cast(CastOp::FpTrunc, 7, 5, 0),
-            &BTreeMap::new()
-        )
-        .is_err());
+        for to in [4, 5] {
+            let trunc = cast(CastOp::FpTrunc, 7, to, 0);
+            assert_eq!(
+                operation_requirement(&m, target, &trunc, &BTreeMap::new()).unwrap(),
+                None
+            );
+            for other in [Target::Aarch64UnknownNone, Target::Riscv64UnknownNone] {
+                let mut foreign = module(other, None);
+                foreign.types.push(Type::Float { bits: 80 });
+                assert!(operation_requirement(&foreign, other, &trunc, &BTreeMap::new()).is_err());
+                assert!(operation_requirement(&foreign, target, &trunc, &BTreeMap::new()).is_err());
+            }
+        }
+        for unsupported in [
+            cast(CastOp::FpExt, 4, 7, 0),
+            cast(CastOp::FpToSi, 7, 3, 0),
+            cast(CastOp::FpTrunc, 6, 7, 0),
+        ] {
+            assert!(operation_requirement(&m, target, &unsupported, &BTreeMap::new()).is_err());
+        }
     }
 
     #[test]

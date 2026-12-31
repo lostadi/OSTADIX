@@ -424,7 +424,7 @@ class OriginalRuntimeAcceptanceControls(unittest.TestCase):
             acceptance.check_recipe_partition(original, capture, finalized)
 
     def _forged_cli(self, pinned_worker, partial_valid=False, catalog_mode=None, target_count=1,
-                    prerequisite_mode=None, source_registry=None):
+                    prerequisite_mode=None, source_registry=None, isa_requirements=None):
         # Exact retained adversarial producer: a real child process forges flags
         # while omitting a required original unit. This is not a runtime fixture.
         producer = """#!/usr/bin/python3
@@ -519,7 +519,7 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
             toolchain = root / "tools.json"; toolchain.write_text(json.dumps({"schema": acceptance.TOOL_SCHEMA, "tools": tools, "environment": {}}))
             output = root / "result"
             checker = PATH
-            if source_registry is not None:
+            if source_registry is not None or isa_requirements is not None:
                 # Use a disposable checkout layout. The production runner has
                 # no profile or environment override for the canonical source.
                 checkout = root / "synthetic-checkout"
@@ -530,7 +530,10 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
                     shutil.copyfile(path, destination)
                 registry = checkout / "crates/ostadix-api/src/ocore/common.rs"
                 registry.parent.mkdir(parents=True)
-                registry.write_text(source_registry)
+                registry.write_text(source_registry if source_registry is not None else
+                                    (PATH.parents[3] / "crates/ostadix-api/src/ocore/common.rs").read_text())
+                if isa_requirements is not None:
+                    (checkout / "tools/ocore-runtime/isa.requirements.json").write_text(json.dumps(isa_requirements))
                 checker = checkout / PATH.relative_to(PATH.parents[3])
             argv = [sys.executable, "-I", str(checker), str(profile_path), "--tools", str(toolchain), "--output", str(output)]
             process = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -769,6 +772,30 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
     def test_actual_cli_missing_mechanism_remains_unmet(self):
         report = self._forged_cli(False, partial_valid=True, catalog_mode="base", prerequisite_mode="missing_mechanism")
         self.assertIn("required mechanisms are omitted", report["isa_coverage"]["profile_rows"][0]["gaps"][0])
+        # The target declaration is complete here. The requirements themselves
+        # omit one cell and mention a further ISA only in a matrix column.
+        requirements = json.loads((PATH.parent.parent / "isa.requirements.json").read_text())
+        mechanism = requirements["mechanism_matrix"][0]
+        mechanism["status_by_isa"]["matrix_only"] = mechanism["status_by_isa"].pop("rv64gc")
+        report = self._forged_cli(False, partial_valid=True, catalog_mode="base", prerequisite_mode="ready",
+                                  isa_requirements=requirements)
+        summary = report["isa_coverage"]
+        self.assertTrue(summary["catalogs_match"])
+        self.assertIn("matrix_only", summary["required_isa_ids"])
+        self.assertNotIn("matrix_only", summary["implemented_isa_ids"])
+        rows = {row["isa"]: row for row in summary["isa_rows"]}
+        self.assertIn("required ISA absent from target_profiles", rows["matrix_only"]["gaps"])
+        self.assertEqual(rows["rv64gc"]["status"], "RED")
+        self.assertIn("missing mechanism matrix cell: " + mechanism["id"], rows["rv64gc"]["gaps"])
+        self.assertEqual(report["targets"][0]["units"][0]["status"], "GREEN")
+        inventory = requirements["all_implemented_isa_semantic_equivalence"]["required_isa_set"]
+        inventory["ci_and_acceptance_coverage_gate"]["required"] = False
+        report = self._forged_cli(False, partial_valid=True, catalog_mode="base", prerequisite_mode="ready",
+                                  isa_requirements=requirements)
+        disabled = report["isa_coverage"]
+        self.assertIn("coverage gate is not enabled", " ".join(disabled["global_gaps"]))
+        self.assertEqual(disabled["required_isa_ids"], summary["required_isa_ids"])
+        self.assertEqual(disabled["matrix_gaps"], summary["matrix_gaps"])
 
     def test_actual_cli_zero_required_cases_is_unmet(self):
         report = self._forged_cli(False, partial_valid=True, catalog_mode="base", prerequisite_mode="zero_cases")

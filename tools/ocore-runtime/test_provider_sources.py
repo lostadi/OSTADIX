@@ -13,16 +13,26 @@ spec.loader.exec_module(module)
 
 
 class ProviderSourceTests(unittest.TestCase):
+    @staticmethod
+    def checksum(path):
+        return f" {hashlib.sha256(path.read_bytes()).hexdigest()} {path.stat().st_size} {path.name}\n"
+
     def fixture(self, root):
         provider = root / "libcandidate.a"
-        provider.write_bytes(b"original archive provider")
+        # Ordinary ar, with two distinct same-named members and odd-byte padding.
+        content = bytearray(b"!<arch>\n")
+        claims = []
+        for index, body in enumerate((b"first member", b"second member")):
+            content.extend(f"{'same.o/':<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(body):<10}`\n".encode())
+            content.extend(body)
+            if len(body) % 2:
+                content.extend(b"\n")
+            claims.append({"index": index, "member": "same.o", "sha256": hashlib.sha256(body).hexdigest(),
+                           "bytes": len(body)})
+        provider.write_bytes(content)
         a = {k: v for k, v in module.artifact(provider).items() if k != "stable_during_read"}
-        occurrences = [{"original": a, "snapshot": a, "invocation_id": "first",
-                        "archive_member": {"index": 0, "member": "same.o", "sha256": "a" * 64, "bytes": 12}},
-                       {"original": a, "snapshot": a, "invocation_id": "second",
-                        "archive_member": {"index": 1, "member": "same.o", "sha256": "b" * 64, "bytes": 13}},
-                       {"original": a, "snapshot": a, "invocation_id": "third",
-                        "archive_member": {"index": 0, "member": "same.o", "sha256": "a" * 64, "bytes": 12}}]
+        occurrences = [{"original": a, "snapshot": a, "invocation_id": invocation, "archive_member": claims[index]}
+                       for invocation, index in [("first", 0), ("second", 1), ("third", 0)]]
         report = root / "capture.json"
         report.write_text(json.dumps({"schema": "ocore-runtime-capture-v1", "native_linkage": {"unowned_native_providers": occurrences}}))
         catalog = root / "packages.json"
@@ -31,8 +41,14 @@ class ProviderSourceTests(unittest.TestCase):
              "source_version": "8", "providers": [{**a, "ownership": "installed-package-database-claim"}]}]}))
         archive = root / "candidate_8.orig.tar.xz"
         archive.write_bytes(b"original source archive")
+        package = root / "candidate_8.debian.tar.xz"
+        package.write_bytes(b"packaging and patches")
+        descriptor = root / "candidate_8.dsc"
+        rows = self.checksum(archive) + self.checksum(package)
+        descriptor.write_text("Format: 3.0 (quilt)\nSource: candidate\nVersion: 8\nChecksums-Sha256:\n" + rows)
         metadata = root / "Sources"
-        metadata.write_text("Package: candidate\nVersion: 8\nDirectory: pool/main/c/candidate\nChecksums-Sha256:\n " + hashlib.sha256(archive.read_bytes()).hexdigest() + " " + str(archive.stat().st_size) + " " + archive.name + "\n")
+        metadata.write_text("Package: candidate\nVersion: 8\nDirectory: pool/main/c/candidate\n"
+                            "Format: 3.0 (quilt)\nChecksums-Sha256:\n" + self.checksum(descriptor) + rows)
         return provider, report, catalog, metadata, archive
 
     def test_missing_occurrence_lists_are_not_empty_observations(self):
@@ -89,6 +105,83 @@ class ProviderSourceTests(unittest.TestCase):
                         "ocore_lowering_complete", "native_execution_qualified", "runtime_complete"]:
                 self.assertFalse(result[key])
             self.assertFalse(result["providers"][0]["package_candidates"][0]["source_ownership_admitted"])
+
+    def test_member_matches_actual_archive_range_and_reused_index(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            provider, report, catalog, metadata, _ = self.fixture(root)
+            result = module.inventory([report], catalog, [metadata], root)
+            self.assertEqual(result["gaps"], [])
+            rows = result["providers"][0]["occurrences"]
+            self.assertTrue(all(row["archive_member_matches_recorded"] for row in rows))
+            self.assertEqual([row["archive_member_data_offset"] for row in rows], [68, 140, 68])
+            self.assertEqual(provider.read_bytes()[140:153], b"second member")
+            captured = json.loads(report.read_text())
+            middle = captured["native_linkage"]["unowned_native_providers"][1]
+            original = middle["archive_member"]
+            for invalid in (None, dict(original, index=True), dict(original, index=0),
+                            dict(original, index=-1), dict(original, index=2),
+                            dict(original, member="other.o"), dict(original, sha256="1" * 64),
+                            dict(original, bytes=13.0)):
+                with self.subTest(invalid=invalid):
+                    middle["archive_member"] = invalid
+                    report.write_text(json.dumps(captured))
+                    result = module.inventory([report], catalog, [metadata], root)
+                    gap, = result["gaps"]
+                    self.assertEqual(gap["kind"], "archive_member_unverified")
+                    self.assertEqual(gap["occurrence_indices"], [1])
+                    rows = result["providers"][0]["occurrences"]
+                    self.assertEqual([row["archive_member_matches_recorded"] for row in rows], [True, False, True])
+                    self.assertNotIn("archive_member_data_offset", rows[1])
+
+    def test_descriptor_binds_source_package_version_and_ordered_archive_pins(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, archive = self.fixture(root)
+            descriptor = root / "candidate_8.dsc"
+            package = root / "candidate_8.debian.tar.xz"
+            original = descriptor.read_text()
+            index = metadata.read_text()
+            dsc_row = self.checksum(descriptor)
+            result = module.inventory([report], catalog, [metadata], root)
+            candidate = result["source_packages"][0]["metadata_candidates"][0]
+            inputs = candidate["debian_source_inputs"]
+            self.assertEqual((inputs["package"], inputs["version"]), ("candidate", "8"))
+            self.assertEqual(inputs["dsc"]["file"], descriptor.name)
+            self.assertEqual([a["file"] for a in inputs["archives"]], [archive.name, package.name])
+            self.assertNotIn("authentication", inputs)
+            for value in [original.replace("Source: candidate", "Source: other"),
+                          original.replace("Version: 8", "Version: 9"),
+                          original.replace("3.0 (quilt)", "1.0"),
+                          original.replace(self.checksum(package), ""),
+                          original.replace(self.checksum(archive), self.checksum(package)),
+                          original.replace(self.checksum(archive) + self.checksum(package),
+                                           self.checksum(package) + self.checksum(archive))]:
+                with self.subTest(value=value):
+                    descriptor.write_text(value)
+                    # Pin even the altered dsc in the index. Its contents must still agree.
+                    metadata.write_text(index.replace(dsc_row, self.checksum(descriptor)))
+                    result = module.inventory([report], catalog, [metadata], root)
+                    gap, = result["gaps"]
+                    self.assertEqual(gap["kind"], "debian_source_inputs_unverified")
+                    candidate = result["source_packages"][0]["metadata_candidates"][0]
+                    self.assertNotIn("debian_source_inputs", candidate)
+
+    def test_missing_descriptor_and_symlink_are_not_source_inputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _, report, catalog, metadata, archive = self.fixture(root)
+            descriptor = root / "candidate_8.dsc"
+            index = metadata.read_text()
+            metadata.write_text(index.replace(self.checksum(descriptor), ""))
+            result = module.inventory([report], catalog, [metadata], root)
+            self.assertEqual(result["gaps"][0]["kind"], "debian_source_inputs_unverified")
+            metadata.write_text(index)
+            copy = archive.rename(root / "copy")
+            archive.symlink_to(copy)
+            result = module.inventory([report], catalog, [metadata], root)
+            self.assertEqual(result["gaps"][0]["kind"], "source_archive_unavailable_or_mismatched")
+            self.assertNotIn("debian_source_inputs", result["source_packages"][0]["metadata_candidates"][0])
 
     def test_exact_source_version_does_not_substitute_latest(self):
         with tempfile.TemporaryDirectory() as temporary:

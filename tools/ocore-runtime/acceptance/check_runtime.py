@@ -199,6 +199,188 @@ def check_capture_replay(receipt, report_pin, capture, recipe, recipe_pin,
     return finalized
 
 
+def check_build_steps(recipe, capture, values, source_command):
+    """Replay recipe expansion against the sequential, retained build journal."""
+    require(source_command and not source_command.get("timed_out"), "missing or timed-out source command")
+    commands, steps = recipe["commands"], capture["build_steps"]
+    require(commands and len(commands) == len(steps), "original recipe step inventory differs")
+    names = set()
+    previous = 0
+    for index, (command, step) in enumerate(zip(commands, steps)):
+        name = command.get("name", str(index))
+        require(name not in names and step["name"] == name, "missing, reordered or duplicate build step")
+        names.add(name)
+        argv = [arg.format_map(values) for arg in command["argv"]]
+        cwd = str(Path(command.get("cwd", "{build}").format_map(values)))
+        require(step["argv"] == argv and step["cwd"] == cwd, "original recipe command differs: " + name)
+        start, finish = step["started_ns"], step["finished_ns"]
+        require(type(start) is type(finish) is int and previous <= start < finish
+                and source_command["started_epoch"] <= start / 1e9
+                and finish / 1e9 <= source_command["finished_epoch"],
+                "build step outside the original command or out of order: " + name)
+        previous = finish
+        require(type(step["exit_code"]) is int and step["exit_code"] == 0,
+                "unsuccessful original build step: " + name)
+        log = str(Path(values["output"]) / f"build-{index}.log")
+        require(step["log"] == step["log_artifact"]["path"] == log
+                and exact_json(checked(step["log_artifact"])) == exact_json(step["log_artifact"]),
+                "build log is not bound to its step: " + name)
+    return steps
+
+
+def check_build_producers(capture, target, build_step, steps, frontends):
+    """Join each selected implementation unit to one successful producer."""
+    native = target["native_target"]
+    if not native:
+        raise Unverified("original build needs a pinned frontend triple and data layout")
+    require(native["triple"].split("-", 1)[0] == target["target"].split("-", 1)[0],
+            "original build architecture differs from requested target")
+    selected = set(capture["lowering_unit_ids"])
+    units = {unit["id"]: unit for unit in capture["units"]}
+    require(selected and selected <= units.keys() and len(selected) == len(capture["lowering_unit_ids"])
+            and len(units) == len(capture["units"]), "empty or duplicate original unit inventory")
+    contributors = set(capture["runtime_output_membership"]["contributing_invocation_ids"])
+    require(len({event["id"] for event in capture["invocations"]}) == len(capture["invocations"]),
+            "duplicate original build invocation")
+    producers = {}
+    for event in capture["invocations"]:
+        for unit in event.get("units", []):
+            key = unit["id"]
+            if key not in selected:
+                continue
+            require(key not in producers and exact_json(unit) == exact_json(units[key]),
+                    "duplicate or inconsistent original unit producer: " + key)
+            require(event["id"] in contributors, "producer disconnected from original outputs: " + key)
+            require(event["state"] == "finished" and type(event["exit_code"]) is int
+                    and event["exit_code"] == 0 and event["capture_errors"] == [],
+                    "unsuccessful original unit producer: " + key)
+            driver = event["driver_kind"]
+            if driver not in frontends or event["compiler"] != frontends[driver]["path"]:
+                raise Unverified("producer needs an independently pinned executing compiler: " + key)
+            require(exact_json(event["frontend"]) == exact_json(capture["tools"][driver]) and event["kind"] == unit["kind"]
+                    and event["producer"] == unit["producer"], "original frontend identity differs: " + key)
+            require(unit["ir"]["target_triple"] == native["triple"]
+                    and unit["ir"]["data_layout"] == native["data_layout"],
+                    "original unit triple or data layout differs: " + key)
+            ref = event["build_step"]
+            index = ref["index"]
+            require(type(index) is int and 0 <= index < len(steps), "invalid producer build step")
+            step = steps[index]
+            require(ref["name"] == step["name"] and type(event["started_ns"]) is int
+                    and type(event["finished_ns"]) is int
+                    and step["started_ns"] <= event["started_ns"] < event["finished_ns"] <= step["finished_ns"],
+                    "original unit producer outside its declared step: " + key)
+            producers[key] = {"invocation": event["id"], "step": step["name"], "driver": driver}
+    require(producers.keys() == selected, "missing selected original unit producer")
+    require(any(row["step"] == build_step for row in producers.values()),
+            "declared original build step produced no selected units")
+    for rule in capture["required_units"]:
+        if rule.get("build_step"):
+            require(all(producers[key]["step"] == rule["build_step"]
+                        for key in selected.intersection(rule["captured_unit_ids"])),
+                    "required original unit came from a different step: " + rule["id"])
+    return producers
+
+
+def check_capture_command(receipt, capture, verifier, tools, target, generated):
+    """Bind the compiler's child command to the independently replayed worker."""
+    process, invocation = receipt["capture_process"], receipt["capture_invocation"]
+    worker = checked(receipt["capture_worker"])
+    require(worker["path"] == str(generated / "driver/scripts/ocore_runtime_capture.py")
+            and worker == capture["capture_worker"]["source"] and worker["sha256"] == verifier["sha256"],
+            "capture worker differs from independently admitted worker")
+    logical = [worker["path"], "capture", receipt["recipe"]["path"], "--source", receipt["source"],
+               "--build", receipt["build"], "--output", receipt["capture_directory"],
+               "--jobs", str(target["jobs"]), "--unit-inventory", receipt["unit_inventory"]]
+    # Keep olangc's defaults for tools unused by the recipe. Every executing
+    # frontend must separately match a pinned role below.
+    for name, default in [("cc", "clang"), ("cxx", "clang++"), ("rustc", "rustc"), ("cargo", "cargo"),
+                          ("llvm-nm", "llvm-nm"), ("llvm-dis", "llvm-dis")]:
+        role = target["frontend_tools"].get("--native-runtime-" + name)
+        logical.extend(["--" + name, tools[role]["path"] if role is not None else default])
+    argv = process["argv"]
+    execution = invocation["worker_execution"]
+    require(invocation["schema"] == "ocore-source-capture-invocation-v1"
+            and invocation["program"] == process["program"] and invocation["argv"] == argv
+            and invocation["requested_target"] == target["target"]
+            and invocation["requested_output_kind"] == receipt["output_kind"] == "ir"
+            and invocation["source_root"] == receipt["source"] and invocation["logical_worker_argv"] == logical
+            and execution["mode"] == "hash-bound-consumed-buffer-v1"
+            and len(argv) >= 6 and argv[:2] == ["-I", "-c"]
+            and hashlib.sha256(argv[2].encode()).hexdigest() == execution["launcher_sha256"]
+            and argv[3:] == [worker["path"], str(worker["bytes"]), worker["sha256"], *logical[1:]],
+            "capture command differs from original source request")
+    require(type(process["exit_code"]) is int and process["exit_code"] == 0
+            and process["success"] is True and process["input_postguards"]["success"] is True
+            and process["input_postguards"]["errors"] == [] and receipt["worker_capture_complete"] is True
+            and capture["capture_complete"] is True, "original capture process failed or its inputs changed")
+
+
+def check_original_build(implementation, target, tools, generated, source_command, receipt_pin,
+                         capture, admission):
+    """Check a fresh olangc build using the independently admitted capture.
+
+    The outer command can fail during lowering after its capture child succeeded.
+    Build provenance does not depend on that later result.
+    """
+    if admission["status"] != "GREEN":
+        raise Unverified("Pinned source and recipe identity does not prove original build execution without independent capture admission")
+    evidence = admission["evidence"]
+    build, directory = generated / "build", generated / "capture"
+    recipe_pin, raw = pinned_isa_buffer(implementation["recipe"])
+    recipe = unique_json(raw)
+    _, raw = pinned_isa_buffer(receipt_pin)
+    receipt = unique_json(raw)
+    report = checked(evidence["report"])
+    inventory = checked(evidence["inventory"])
+    source = implementation["source_checkout"]
+    require(receipt_pin["path"] == str(generated / "source-recipe.json")
+            and receipt["schema"] == "ocore-native-source-recipe-v1"
+            and receipt["recipe"] == recipe_pin == capture["manifest"]
+            and receipt["capture_report"] == report and report["path"] == str(directory / "report.json")
+            and receipt["unit_inventory"] == inventory["path"]
+            and receipt["build"] == capture["build"] == str(build)
+            and receipt["capture_directory"] == str(directory)
+            and receipt["source"] == capture["source"]["path"] == source
+            and capture["source"]["clean_at_start"] is True
+            and capture["source"]["revision"] == implementation["revision"]
+            and capture["source"]["url"] == implementation["upstream_url"]
+            and receipt["requested_target"] == target["target"],
+            "original build receipt, source, recipe or admitted capture differs")
+    check_capture_command(receipt, capture, evidence["capture_verifier"], tools, target, generated)
+    roles = {"clang": "cc", "nm": "llvm-nm", "llvm_dis": "llvm-dis"}
+    frontends = {}
+    for name, tool in capture["tools"].items():
+        role = target["frontend_tools"].get("--native-runtime-" + roles.get(name, name))
+        require(role in tools and tool["invoked_path"] == tools[role]["path"]
+                and all(tool[key] == value for key, value in tools[role].items()),
+                "captured frontend differs from selected tool: " + name)
+        frontends[name] = tools[role]
+    wrappers = {"cc": "cc", "cxx": "cxx", "rustc_wrapper": "rustc-wrapper", "ar": "ar",
+                "ranlib": "ranlib", "llvm_ar": "llvm-ar", "llvm_ranlib": "llvm-ranlib",
+                "linker": "ld", "lld": "ld.lld"}
+    values = {name: str(directory / "wrappers" / file) for name, file in wrappers.items()}
+    values.update(source=source, build=str(build), output=str(directory), jobs=str(target["jobs"]),
+                  recipe_dir=str(Path(recipe_pin["path"]).parent))
+    for name in ("cargo", "rustc"):
+        if name in frontends:
+            values[name] = frontends[name]["path"]
+    steps = check_build_steps(recipe, capture, values, source_command)
+    producers = check_build_producers(capture, target, implementation["build_step"], steps, frontends)
+    outputs = capture["unit_inventory"]["definition"]["runtime_outputs"]
+    membership = capture["runtime_output_membership"]
+    expected_outputs = {str(build / program["reference_output"]) for program in target["programs"]}
+    require(outputs and membership["complete"] is True
+            and len(outputs) == len(expected_outputs) == len(target["programs"])
+            and {pin["path"] for pin in outputs} == expected_outputs
+            and all(checked(pin) in membership["roots"] and build in Path(pin["path"]).parents for pin in outputs),
+            "missing or unbound original build outputs")
+    return {"scope": "Original recipe argv, working directories, logs, frontend producers and reference output identities only.",
+            "source_receipt": receipt_pin, "capture": report, "inventory": inventory, "steps": steps,
+            "frontends": frontends, "producers": producers, "reference_outputs": outputs,
+            "dependency_closure_complete": False, "runtime_complete": False, "native_execution_qualified": False}
+
+
 def checked_complete_units(selection, units):
     if selection.get("status") != "GREEN":
         raise Unverified("available-unit checks do not establish the complete original inventory without trusted capture admission")
@@ -917,15 +1099,13 @@ class Runner:
         self.record["targets"].append(result)
         identity = self.stage(result, "pinned_source_and_recipe_identity", self.source_identity)
         identity["scope"] = "Selected local source revision and recipe metadata only; no build execution."
-        def original_build():
-            require(identity["status"] == "GREEN", "original source identity failed")
-            raise Unverified("Pinned source and recipe identity does not prove original build execution; genuinely admitted owned build/capture evidence is required")
-        self.stage(result, "original_source_and_build", original_build)
+        source_command = None
         generated = path / "source-product"
         capture_path = generated / "capture/report.json"
         coverage_path = generated / "lowered/coverage.json"
         source_path = generated / "source-recipe.json"
         def source_pipeline():
+            nonlocal source_command
             require(identity["status"] == "GREEN", "original source identity failed")
             # An incomplete coverage matrix does not suppress source work. A
             # changed selected executable must not be invoked as a trusted tool.
@@ -934,17 +1114,17 @@ class Runner:
             argv = [self.tools["olangc"]["path"], self.profile["implementation"]["recipe"]["path"], "--native-runtime", "--native-runtime-source", self.profile["implementation"]["source_checkout"], "--native-runtime-output", "ir", "--native-isa", target["target"], "--native-runtime-unit-inventory", target["unit_inventory"], "--native-runtime-jobs", str(target["jobs"]), "--llvm-library", self.tools["llvm_library"]["path"], "--llvm-sha256", self.tools["llvm_library"]["sha256"], "-o", str(generated)]
             for flag, role in target["frontend_tools"].items():
                 require(role in self.tools, "selected frontend tool is unpinned: " + role)
-                argv += [flag, self.tools[role]["path"]]
+                argv += [flag, checked(self.tools[role])["path"]]
             for flag, value in target["import_profiles"].items():
                 argv += [flag, value]
-            row = self.command(argv, path, "source-pipeline")
+            source_command = self.command(argv, path, "source-pipeline")
             require(source_path.is_file(), "actual olangc produced no source-recipe receipt")
             source_receipt = json.loads(source_path.read_text())
             result["source_receipt"] = artifact(source_path)
             for key, item in [("capture", capture_path), ("lowering", coverage_path)]:
                 if item.is_file():
                     result[key] = artifact(item)
-            require(row["exit_code"] == 0 and source_receipt.get("success") is True, "actual original-source pipeline is incomplete: " + str(source_receipt.get("error", "see retained compiler diagnostics")))
+            require(source_command["exit_code"] == 0 and source_receipt.get("success") is True, "actual original-source pipeline is incomplete: " + str(source_receipt.get("error", "see retained compiler diagnostics")))
             raise Unverified("source command exited successfully; receipt flags do not prove frontend/import/verification activity")
         self.stage(result, "olangc_owned_source_pipeline", source_pipeline)
         capture = json.loads(capture_path.read_text()) if capture_path.is_file() else {}
@@ -969,10 +1149,15 @@ class Runner:
             receipt = json.loads(receipt_path.read_text())
             finalized_inventory = check_capture_replay(receipt, report_pin, capture, recipe, recipe_pin,
                                                        self.profile["implementation"]["source_checkout"], expected_inventory, verifier)
-            return {"verification": artifact(receipt_path), "command": command, "capture_verifier": verifier,
+            return {"verification": artifact(receipt_path), "report": report_pin, "command": command, "capture_verifier": verifier,
                     "inventory": checked(receipt["inventory"]), "scope": receipt["scope"],
                     "dependency_closure_complete": False, "runtime_complete": False, "native_execution_qualified": False}
         admission = self.stage(result, "independent_capture_admission", source_admission)
+        def original_build():
+            require(identity["status"] == "GREEN", "original source identity failed")
+            return check_original_build(self.profile["implementation"], target, self.tools, generated,
+                                        source_command, result.get("source_receipt"), capture, admission)
+        self.stage(result, "original_source_and_build", original_build)
         result["original_recipe_required_rules"] = recipe.get("coverage", {}).get("required_units", [])
         unit_maps = None
         if isinstance(capture.get("lowering_unit_ids"), list) and capture["lowering_unit_ids"]:

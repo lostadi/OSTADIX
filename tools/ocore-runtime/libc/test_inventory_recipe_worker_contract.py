@@ -16,8 +16,9 @@ SPEC = importlib.util.spec_from_file_location("musl_recipe_worker_contract", DIR
 inventory = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(inventory)
 
-CURRENT_WORKER = "69309fd55d5b674f1bc9610ad26dcab679777dc74b8cb9cbe42bb8d4a18810b7"
+CURRENT_WORKER = "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f"
 HISTORICAL_WORKERS = {
+    "69309fd55d5b674f1bc9610ad26dcab679777dc74b8cb9cbe42bb8d4a18810b7",
     "035c953a7ea2da9202e3bef63113ac4bb0a40ba41741defe04fde1a89049d106",
     "17c3a8bd39cef8b395a0fe848d2ffbb11dcec47d1f2f18cd97e9d270f53f5655",
     "dda68b5b5f41b1996b1555973482430f53aa2194cd85b21439239e84eb505f56",
@@ -63,7 +64,7 @@ class RecipeWorkerContractTests(unittest.TestCase):
             source, build, capture = (root / name for name in ("source", "build", "capture"))
             for directory in (source, build, capture):
                 directory.mkdir()
-            for stale in (PREVIOUS_HELPER, "b391e25cfed46c4b888fd7025537be02214f1770d4b202499a30825c6aef4b70", "46b91f139439f79dc983c7c21391a936809504a2b23e7c43e73b2dc5085c64ea", "66aa0554fcb6ad2672fa81c1895d3cc08a17496208c12f5a4ac68880963ac2e5", "1d7e611c7f416a526acc5ba1d4d290434185822c6f5ab8cd0143f397deb5aca7", "1e2fe1217fe1164cb7cf1f41a98b45220d0cfaa60290818f79e3623d70a4dd72", "85991149c42f8a4132e7b2439ffaa80a0b9ced1ece86c12a4fcad57e783350bd", "7299f5932bbbb65f69ec126f870fbdd964e3b3401df8b6c15b527f4fb452b668", "c4c6d7987a9ef5bd4c5bc7da80c2dc8aaaa689b4415bae5e37e952d0b6be284d", "0" * 64):
+            for stale in (PREVIOUS_HELPER, "1b0eaa95d878cb1557c0add52f773801d8cc3f4bac80fcafe4f5cd9effa2d7c1", "b391e25cfed46c4b888fd7025537be02214f1770d4b202499a30825c6aef4b70", "46b91f139439f79dc983c7c21391a936809504a2b23e7c43e73b2dc5085c64ea", "66aa0554fcb6ad2672fa81c1895d3cc08a17496208c12f5a4ac68880963ac2e5", "1d7e611c7f416a526acc5ba1d4d290434185822c6f5ab8cd0143f397deb5aca7", "1e2fe1217fe1164cb7cf1f41a98b45220d0cfaa60290818f79e3623d70a4dd72", "85991149c42f8a4132e7b2439ffaa80a0b9ced1ece86c12a4fcad57e783350bd", "7299f5932bbbb65f69ec126f870fbdd964e3b3401df8b6c15b527f4fb452b668", "c4c6d7987a9ef5bd4c5bc7da80c2dc8aaaa689b4415bae5e37e952d0b6be284d", "0" * 64):
                 with self.subTest(expected=stale):
                     result = subprocess.run(
                         [sys.executable, str(DIRECTORY / "build_inventory.py"), "configure",

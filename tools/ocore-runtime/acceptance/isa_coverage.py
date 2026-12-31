@@ -107,6 +107,42 @@ def catalog_differences(source, compiler):
     return differences
 
 
+def matrix_coverage(requirements, discovered):
+    """A status cell records an obligation. Its value cannot establish support."""
+    scope = requirements["scope"]
+    inventory = requirements["all_implemented_isa_semantic_equivalence"]["required_isa_set"]
+    profiles = identifiers([row["id"] for row in requirements["target_profiles"]], "target profiles")
+    minimum = profiles.copy()
+    for key in ["mandatory_primary_profiles", "additional_required_expansion_profiles"]:
+        minimum.update(identifiers(scope[key], key))
+        minimum.update(identifiers(inventory["minimum_" + key], "minimum_" + key))
+    policy = requirements["status_policy"]
+    statuses = identifiers(policy["allowed_subsequent_statuses"], "subsequent matrix statuses")
+    statuses.update(identifiers([policy["initial_status"]], "initial matrix status"))
+    matrix = requirements["mechanism_matrix"]
+    mechanisms = identifiers([row["id"] for row in matrix], "required mechanisms")
+    require(minimum and mechanisms, "required profile/mechanism matrices cannot be empty")
+    # A partial column must remain visible even if neither catalog lists it.
+    columns = set()
+    for row in matrix:
+        cells = row.get("status_by_isa")
+        if isinstance(cells, dict):
+            columns.update(identifiers(list(cells), "matrix columns"))
+    required = minimum | columns | discovered
+    gaps = {}
+    for isa in sorted(required):
+        missing = [] if isa in profiles else ["required ISA absent from target_profiles"]
+        for row in matrix:
+            cells = row.get("status_by_isa")
+            if not isinstance(cells, dict) or isa not in cells:
+                missing.append("missing mechanism matrix cell: " + row["id"])
+            elif not isinstance(cells[isa], str) or cells[isa] not in statuses:
+                missing.append("invalid mechanism matrix status: " + row["id"] + " = " + repr(cells[isa]))
+        if missing:
+            gaps[isa] = missing
+    return minimum, required, mechanisms, gaps
+
+
 def assess_declared_coverage(catalog, requirements, declared):
     """Return bounded omissions, retaining every unsupported required foundation.
 
@@ -115,10 +151,7 @@ def assess_declared_coverage(catalog, requirements, declared):
     accept a runtime or qualify all-ISA functional identity.
     """
     implemented = validate_catalog(catalog)
-    minimum = identifiers([row["id"] for row in requirements["target_profiles"]], "minimum profiles")
-    mechanisms = identifiers([row["id"] for row in requirements["mechanism_matrix"]], "mechanisms")
-    require(minimum and mechanisms, "required profile/mechanism matrices cannot be empty")
-    required = implemented | minimum
+    _, required, mechanisms, matrix_gaps = matrix_coverage(requirements, implemented)
     require(isinstance(declared, dict) and set(declared) == {
         "target_profiles", "guarded_runners", "original_reference_oracles", "mechanism_cases", "owned_pairs"
     }, "coverage declaration fields differ")
@@ -128,7 +161,8 @@ def assess_declared_coverage(catalog, requirements, declared):
         require(not observed - required, "unknown ISA in " + field)
         missing[field] = sorted(required - observed)
     require(isinstance(declared["mechanism_cases"], list), "mechanism cases must be explicit")
-    observed = set()
+    observed = {}
+    shared_cases = {mechanism: set() for mechanism in mechanisms}
     for row in declared["mechanism_cases"]:
         require(isinstance(row, dict) and set(row) == {"isa", "mechanism", "cases"},
                 "mechanism case fields differ")
@@ -137,9 +171,16 @@ def assess_declared_coverage(catalog, requirements, declared):
                 "unknown or duplicate mechanism/ISA declaration")
         cases = identifiers(row["cases"], "mechanism case IDs")
         require(cases, "required mechanism cannot declare zero cases")
-        observed.add(pair)
+        observed[pair] = cases
+        if pair[0] in implemented:
+            shared_cases[pair[1]].update(cases)
     missing["mechanism_declarations"] = [list(pair) for pair in sorted(
-        set(itertools.product(required, mechanisms)) - observed)]
+        set(itertools.product(required, mechanisms)) - observed.keys())]
+    # Nonempty lists can still omit a case present on another implemented ISA.
+    # Agreement cannot detect a case missing from every declaration.
+    missing["matching_case_ids"] = [
+        [isa, mechanism, case] for (isa, mechanism), cases in sorted(observed.items())
+        if isa in implemented for case in sorted(shared_cases[mechanism] - cases)]
     require(isinstance(declared["owned_pairs"], list), "owned pairs must be explicit")
     pairs = set()
     for row in declared["owned_pairs"]:
@@ -150,14 +191,14 @@ def assess_declared_coverage(catalog, requirements, declared):
         pairs.add(pair)
     expected_pairs = set(itertools.combinations(sorted(implemented), 2))
     missing["owned_pairs"] = [list(pair) for pair in sorted(expected_pairs - pairs)]
-    missing_foundations = sorted(minimum - implemented)
-    complete = not missing_foundations and not any(missing.values())
+    missing_foundations = sorted(required - implemented)
+    complete = not matrix_gaps and not missing_foundations and not any(missing.values())
     return {
         "schema": "ocore-isa-declared-coverage-v1",
         "scope": "ISA and nonempty mechanism-case declarations only; no exact ABI/case completeness or execution admission",
         "status": "DECLARED_COVERAGE_COMPLETE" if complete else "RED",
         "implemented_isa_ids": sorted(implemented), "required_isa_ids": sorted(required),
-        "required_foundations_missing": missing_foundations, "missing": missing,
+        "required_foundations_missing": missing_foundations, "matrix_gaps": matrix_gaps, "missing": missing,
         "catalog_input_admitted": False, "exact_case_inventory_admitted": False,
         "runtime_accepted": False, "native_execution_qualified": False,
         "all_isa_identity_qualified": False,

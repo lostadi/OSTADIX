@@ -68,7 +68,7 @@ def evaluate(runner):
         "scope": "source registry, selected-compiler declarations and prerequisites; no build or execution admission",
         "catalog_status": "UNVERIFIED", "catalog_observed": False,
         "source_catalog_observed": False, "source_isa_ids": [],
-        "catalogs_match": None, "catalog_differences": {},
+        "catalogs_match": None, "catalog_differences": {}, "matrix_gaps": {},
         "minimum_isa_ids": [], "implemented_isa_ids": [], "required_isa_ids": [],
         "isa_rows": [], "profile_rows": [], "global_gaps": [], "owned_pair_gaps": [],
         "source_build_catalog_admitted": False, "exact_case_inventory_admitted": False,
@@ -84,15 +84,16 @@ def evaluate(runner):
         pin, requirements = document(runner, runner.isa_artifact(path))
         require(requirements.get("kind") == "ostadix-all-mechanism-isa-expansion-requirements",
                 "not the ISA expansion requirements contract")
+        summary["requirements"] = pin
+        # Keep these floor obligations even if the matrix helper is unavailable.
         inventory = requirements["all_implemented_isa_semantic_equivalence"]["required_isa_set"]
-        gate = inventory["ci_and_acceptance_coverage_gate"]
-        require(gate.get("required") is True, "required dynamic coverage gate is not enabled in the contract")
         minimum = names(inventory["minimum_mandatory_primary_profiles"] + inventory["minimum_additional_required_expansion_profiles"], "minimum ISA profiles")
         minimum |= names([row["id"] for row in requirements["target_profiles"]], "profile matrix IDs")
-        summary["coverage_gate_contract"] = gate
-        mechanisms = names([row["id"] for row in requirements["mechanism_matrix"]], "required mechanisms")
-        summary["requirements"] = pin
         summary["minimum_isa_ids"] = sorted(minimum)
+        mechanisms = names([row["id"] for row in requirements["mechanism_matrix"]], "required mechanisms")
+        gate = inventory["ci_and_acceptance_coverage_gate"]
+        summary["coverage_gate_contract"] = gate
+        require(gate.get("required") is True, "required dynamic coverage gate is not enabled in the contract")
     except Exception as error:
         summary["global_gaps"].append("ISA requirements unavailable/invalid: " + str(error))
     helper = None
@@ -142,6 +143,12 @@ def evaluate(runner):
                                           ", ".join(sorted(differences)))
     discovered = source_isas | implemented
     required = minimum | discovered
+    if helper and "requirements" in summary:
+        try:
+            minimum, required, mechanisms, gaps = helper.matrix_coverage(requirements, discovered)
+            summary.update(minimum_isa_ids=sorted(minimum), matrix_gaps=gaps)
+        except Exception as error:
+            summary["global_gaps"].append("ISA mechanism matrix unavailable/invalid: " + str(error))
     summary["required_isa_ids"] = sorted(required)
     summary["required_mechanism_ids"] = sorted(mechanisms)
     alias_to_isa = {alias: row["id"] for row in catalog["targets"] for alias in row["aliases"]} if catalog else {}
@@ -159,6 +166,7 @@ def evaluate(runner):
         if not source_catalog:
             row["gaps"].append("source target registry unavailable; declaration status is unverified")
         row["gaps"].extend(summary["catalog_differences"].get(row["isa"], []))
+        row["gaps"].extend(summary["matrix_gaps"].get(row["isa"], []))
         if not catalog:
             row["gaps"].append("selected compiler catalog unavailable; foundation status is unverified")
         elif not row["implemented_in_catalog"]:

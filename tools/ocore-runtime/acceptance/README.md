@@ -40,10 +40,11 @@ digests. Pin these tools for the example.
 * `inventory_helper` selects `tests/ocore_llvm_source_inventory.py`.
 * `capture_verifier` selects `scripts/ocore_runtime_capture.py` matching the
   worker embedded in `olangc`. Without it capture admission stays UNVERIFIED.
-* The RV64 frontend roles are `cc`, `cxx`, `nm` and `dis`. The other declared
-  builds need their own `cc_x86_64`, `cxx_x86_64`, `cc_aarch64` and
-  `cxx_aarch64` roles and matching target environments. Their ABI profiles
-  remain unpinned in this example. Missing roles appear in the target results.
+* The RV64 frontend roles are `cc`, `cxx`, `nm` and `dis`. For x86-64 Linux SysV,
+  use `cc_x86_64` and `cxx_x86_64` with `nm` and `dis` from the matching
+  LLVM 22.1.6 distribution. Use resolved absolute tool paths. The AArch64
+  build needs `cc_aarch64`, `cxx_aarch64` and a matching environment. Its
+  native profile remains unpinned. Missing roles appear in the target results.
 
 ## Reading the evidence
 
@@ -58,6 +59,13 @@ and finalized inventory with `verify-report`. Recipe rules form a mandatory
 minimum. Build-generated rules may add requirements. The checker retains
 excluded host tools and probes as provenance and rejects evidence that assigns
 them to the runtime.
+
+After independent capture admission, `original_source_and_build` checks the
+worker and arguments, the ordered recipe commands, directories, time intervals,
+exit codes and retained logs. It joins selected units to their recorded
+producers, pinned tools, frontend triples, data layouts and reference outputs.
+A later lowering failure leaves this evidence available. The check does not
+certify the entire build environment or establish provider closure.
 
 For each required unit the checker inventories the original LLVM input.
 It verifies that the exact file consumed by `olangc` has the captured bytes,
@@ -94,6 +102,14 @@ paths and the same installed provider files that the linker used.
       --report "$CAPTURE" --package-catalog packages.json \
       --source-metadata Sources --source-archives archives \
       --source-index-provenance index-receipt.json --output candidates.json
+
+For each reported archive member, `archive_member_matches_recorded` compares
+the index, name, size and digest with an independent reading of the retained
+archive. A match records `archive_member_data_offset`. With complete local source
+files the candidate's `debian_source_inputs` binds the descriptor and ordered
+archives to the selected package and version. The capture worker retains
+matching detached `.asc` inputs as pinned bytes without extracting them. The
+signature remains unverified.
 
 The catalog checks the current file before and after the package lookup.
 It records exact binary and source versions and leaves ambiguous ownership,
