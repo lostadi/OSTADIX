@@ -1,0 +1,676 @@
+{
+  "schema": "ostadix.chibicc-glibc-atexit-rebuild/v1",
+  "source_base": "df9e2e9c1e6a15b3798ca86c787b09eba2bed9a0",
+  "helpers": {
+    "tools/ocore-runtime/c-compiler/rebuild_atexit.py": {
+      "bytes": 21219,
+      "sha256": "642a36ee5d028870f32f3fee5eb110215a7d53526a799517616867a312f079c0"
+    },
+    "tools/ocore-runtime/lua/jump_glibc.py": {
+      "bytes": 15056,
+      "sha256": "b582b3d7d85b172f9e5c3afa48b5de204010f8addcf91098fbd6a3eab56e43fb"
+    },
+    "tools/ocore-runtime/lua/jump_lse.py": {
+      "bytes": 14607,
+      "sha256": "3fbf65d1d76faae88eb1a21d4c8a74cca94996dff8aff8710e862d4c4a91a31f"
+    },
+    "tools/ocore-runtime/lua/jump_sources.py": {
+      "bytes": 24450,
+      "sha256": "67d87280db3ca170bce3eeb32853add691ecc700c62604d93f066c485fb752ec"
+    },
+    "tools/ocore-runtime/c-compiler/compare_linux.py": {
+      "bytes": 21016,
+      "sha256": "ed2c4c8687494fd06e1aa8105047b471d42a5cf45d1d75801b7cc2a3be88057c"
+    },
+    "tools/ocore-runtime/c-compiler/prepare_linux_tools.py": {
+      "bytes": 8818,
+      "sha256": "680b396cb91b62b7a0de775c50d7e0abed3c580b04573d3c0ee8c24187efef86"
+    },
+    "tools/ocore-runtime/acceptance/isa_coverage.py": {
+      "bytes": 11025,
+      "sha256": "c725661d46a53c77891b0910c84772d7f0be09d61fcb4cadae1ddfe5863cfd63"
+    },
+    "tools/ocore-runtime/c-compiler/compare_hosted.py": {
+      "bytes": 25931,
+      "sha256": "c3bc6c237583b63e60598c5b874002965d7ea7c3d58f4d0095e57e799d4c00f0"
+    },
+    "tools/ocore-runtime/acceptance/check_runtime.py": {
+      "bytes": 133309,
+      "sha256": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534"
+    },
+    "tools/ocore-runtime/acceptance/object_routing.py": {
+      "bytes": 73115,
+      "sha256": "e7e5ae0ebf60b26cd97da5170e4cb0a68b54f5bf1419f4d20ecc5c61d4dc5fce"
+    }
+  },
+  "scope": "Both chibicc profiles reproduced the selected glibc atexit.oS bytes after the recorded strip step on all three Linux targets. This checks an isolated provider object built with GCC. O-core provider admission and execution remain open.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "execution": "Built on the x86-64 host with configured target toolchains. No target executable ran.",
+  "source_trees": {
+    "source": {
+      "entries": 22804,
+      "sha256": "e5b61cd04214d5daab3f0facf4820851afebbe13910607654eca7a7e1ebd5365"
+    },
+    "glibc-2.39": {
+      "entries": 20733,
+      "sha256": "73fab27be883366a5889b25586cdb48646eee9e7a7076083768546425ea38117"
+    }
+  },
+  "sdk_trees": {
+    "awk": {
+      "entries": 185,
+      "sha256": "2cbb5373e39b2606edb07507d88850b8e6196f9d8b3b40eec9dd3f979ead7fc0"
+    },
+    "aarch64": {
+      "entries": 473,
+      "sha256": "a6c48112b7899c1f1175d1abae70489a7722129aadc9ca686c8414c074a91c2d"
+    },
+    "riscv64": {
+      "entries": 444,
+      "sha256": "8cc1cbe4ea039e51711280dc614527a4c6826992eb7fe377268ad88def2ea180"
+    }
+  },
+  "noble_signer": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+  "signed_inputs": {
+    "InRelease": {
+      "bytes": 255850,
+      "sha256": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0"
+    },
+    "Sources.xz": {
+      "bytes": 1383940,
+      "sha256": "4f8e45d8f84dd2a6b7ce87695c70336114b9e96e6fd6db066c115f758e39308e"
+    },
+    "Packages.xz": {
+      "bytes": 1401160,
+      "sha256": "2a6a199e1031a5c279cb346646d594993f35b1c03dd4a82aaa0323980dd92451"
+    },
+    "Universe.xz": {
+      "bytes": 15037908,
+      "sha256": "ba9057fa1b91438cc8a1d26808d00c85389fe101d0c1496254df97236405599a"
+    },
+    "gawk_5.2.1-2build3_amd64.deb": {
+      "bytes": 462772,
+      "sha256": "4b662062e90f62ece26ca7adfcd3a33207c7862f3dc77b8df515b5680ee00ca9"
+    },
+    "libsigsegv2_2.14-1ubuntu2_amd64.deb": {
+      "bytes": 15042,
+      "sha256": "889f338bea4ebfd999939d946da4ac0a45668264a5aae78e023feeb0529505b8"
+    },
+    "gcc-13-aarch64-linux-gnu_13.2.0-23ubuntu4cross1_amd64.deb": {
+      "bytes": 21021914,
+      "sha256": "4b51c73c765a663d24302f9548180c28c8ba129b43c139cbdd2d42fef3025545"
+    },
+    "cpp-13-aarch64-linux-gnu_13.2.0-23ubuntu4cross1_amd64.deb": {
+      "bytes": 10746724,
+      "sha256": "c5712899bcb4b81e26532f2717c1148aa89fbbd2862dae8f022306dec885c662"
+    },
+    "libgcc-13-dev-arm64-cross_13.2.0-23ubuntu4cross1_all.deb": {
+      "bytes": 2472344,
+      "sha256": "281d290622cc9cb33ef5e2eeb5f80a8c372abcbbd68d42c2455e39e9606741a2"
+    },
+    "binutils-aarch64-linux-gnu_2.42-4ubuntu2_amd64.deb": {
+      "bytes": 3737884,
+      "sha256": "2628d4f91d41da925add56392e1dd5289929db70413d29115b81c74397b5f16f"
+    },
+    "libsframe1_2.42-4ubuntu2_amd64.deb": {
+      "bytes": 14790,
+      "sha256": "0b8d3e9338b2d47a523532463e341962edd1e669fb1760f12d82d7a68b33096a"
+    },
+    "gcc-13-riscv64-linux-gnu_13.2.0-23ubuntu4cross1_amd64.deb": {
+      "bytes": 19248192,
+      "sha256": "0336b9beb59dbbe62018c38db8fcad5543d672d1b8cc66d61010f711e05b4483"
+    },
+    "cpp-13-riscv64-linux-gnu_13.2.0-23ubuntu4cross1_amd64.deb": {
+      "bytes": 9992422,
+      "sha256": "48f72d2a31e8711f75902cd3560281cee7de1478620d183c7ad3629948781759"
+    },
+    "libgcc-13-dev-riscv64-cross_13.2.0-23ubuntu4cross1_all.deb": {
+      "bytes": 3859774,
+      "sha256": "1a3ebffd6c023eea75100ddf0357ecfd8486a461893e949dffe6c9b2f0488b44"
+    },
+    "binutils-riscv64-linux-gnu_2.42-4ubuntu2_amd64.deb": {
+      "bytes": 1422012,
+      "sha256": "3a231c7c034488900110a1f6a70528016b2ae1a649a8e078d1bf02dc49c924e7"
+    }
+  },
+  "recipe": "Use the retained glibc sources, Debian host header generation, upstream configure and the stdlib Make target for atexit.oS. Keep the original archive payload and unstripped rebuild separate.",
+  "strip_flags": [
+    "--strip-debug",
+    "--remove-section=.comment",
+    "--remove-section=.note"
+  ],
+  "targets": {
+    "riscv64-lp64d": {
+      "elf": {
+        "elf_machine": 243,
+        "elf_flags": 5,
+        "target_abi": "lp64d",
+        "elf_type": 1,
+        "elf_class_bits": 64,
+        "little_endian": true
+      },
+      "original_source": {
+        "bytes": 1954,
+        "sha256": "a226f4c173ff3e41fc9003b71613c74461665da80f89ae0e7f093a4bfd524167"
+      },
+      "archive": {
+        "bytes": 8626,
+        "sha256": "a66db7e728e98a15eb1d1c7940878a35c91ecef85f44deeea1ffc530e96913b8"
+      },
+      "member": {
+        "member": "atexit.oS",
+        "member_ordinal": 1,
+        "data_offset": 2514,
+        "bytes": 2096,
+        "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f"
+      },
+      "action_sha256": "c37cc5f8cf6ca6e660f500639fd24d2e70070eca34db2180fea52dd162cdeb14",
+      "tracked_inputs": 271,
+      "compiler_and_tools": {
+        "riscv64-linux-gnu-gcc-13": {
+          "bytes": 2506824,
+          "sha256": "84a75ae52c136be17eaee5d2e25b46e5765d5f22c4f2eca3150c6198baefd88b"
+        },
+        "riscv64-linux-gnu-strip": {
+          "bytes": 199288,
+          "sha256": "685943267852106bdb92ccc208f5b105e796c8e01bcd5ed9ebebaec966a6f2e9"
+        },
+        "riscv64-linux-gnu-as": {
+          "bytes": 556664,
+          "sha256": "28c12cf258993445acd3bc79183d9d5a6a24e6876d8157fa822813061eaebf66"
+        },
+        "gawk": {
+          "bytes": 739840,
+          "sha256": "b951dad211e5b2fcb1fa989a483c52ca3ce80b9353668307989826b114ce8e0c"
+        },
+        "bwrap": {
+          "bytes": 80424,
+          "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6"
+        },
+        "make": {
+          "bytes": 295120,
+          "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49"
+        },
+        "x86_64-linux-gnu-gcc-15": {
+          "bytes": 1305304,
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88"
+        },
+        "bison": {
+          "bytes": 516408,
+          "sha256": "04ac29615a8e61878e03c6af45add6c24c42de9f6af993c78c851a45c898b1d0"
+        },
+        "python3.14": {
+          "bytes": 7477160,
+          "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+        },
+        "bash": {
+          "bytes": 1540520,
+          "sha256": "3efccc187bafa75ff1e37d246270ab3e7aa559f242c7a52bf3ec2a1b5450bdbd"
+        },
+        "dash": {
+          "bytes": 129856,
+          "sha256": "c626229526bb58ec2d0f585f3c3ae1412e6f973b4353385042d11c38d8426917"
+        }
+      }
+    },
+    "x86_64-sysv": {
+      "elf": {
+        "elf_machine": 62,
+        "elf_flags": 0,
+        "target_abi": null,
+        "elf_type": 1,
+        "elf_class_bits": 64,
+        "little_endian": true
+      },
+      "original_source": {
+        "bytes": 1954,
+        "sha256": "37debd0c9414187d7e32745d6bd9dc3b740233cf333d6ffe7c225731dbed8b38"
+      },
+      "archive": {
+        "bytes": 5594,
+        "sha256": "8fc3f78f6a5cac0cbe80a4fd96a00dcf5269425941fa33a0f2b7d25b96941662"
+      },
+      "member": {
+        "member": "atexit.oS",
+        "member_ordinal": 1,
+        "data_offset": 1674,
+        "bytes": 1264,
+        "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19"
+      },
+      "action_sha256": "f4abe5037c4f871c201ea70b8a1d79829f34c8c431af097b6244edc5d35ad5a0",
+      "tracked_inputs": 287,
+      "compiler_and_tools": {
+        "x86_64-linux-gnu-gcc-15": {
+          "bytes": 1305304,
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88"
+        },
+        "x86_64-linux-gnu-strip": {
+          "bytes": 130504,
+          "sha256": "35c7ecd884ae8bab9b4e5920e3425139b5c2140e82656fd4007867f16e9bd554"
+        },
+        "x86_64-linux-gnu-as": {
+          "bytes": 826608,
+          "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8"
+        },
+        "gawk": {
+          "bytes": 739840,
+          "sha256": "b951dad211e5b2fcb1fa989a483c52ca3ce80b9353668307989826b114ce8e0c"
+        },
+        "bwrap": {
+          "bytes": 80424,
+          "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6"
+        },
+        "make": {
+          "bytes": 295120,
+          "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49"
+        },
+        "bison": {
+          "bytes": 516408,
+          "sha256": "04ac29615a8e61878e03c6af45add6c24c42de9f6af993c78c851a45c898b1d0"
+        },
+        "python3.14": {
+          "bytes": 7477160,
+          "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+        },
+        "bash": {
+          "bytes": 1540520,
+          "sha256": "3efccc187bafa75ff1e37d246270ab3e7aa559f242c7a52bf3ec2a1b5450bdbd"
+        },
+        "dash": {
+          "bytes": 129856,
+          "sha256": "c626229526bb58ec2d0f585f3c3ae1412e6f973b4353385042d11c38d8426917"
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "elf": {
+        "elf_machine": 183,
+        "elf_flags": 0,
+        "target_abi": null,
+        "elf_type": 1,
+        "elf_class_bits": 64,
+        "little_endian": true
+      },
+      "original_source": {
+        "bytes": 1954,
+        "sha256": "a226f4c173ff3e41fc9003b71613c74461665da80f89ae0e7f093a4bfd524167"
+      },
+      "archive": {
+        "bytes": 5426,
+        "sha256": "7a0595e07a7542493525a2fe4947272ab1840509d86d480ed6d239447c06d1ac"
+      },
+      "member": {
+        "member": "atexit.oS",
+        "member_ordinal": 1,
+        "data_offset": 1642,
+        "bytes": 1240,
+        "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f"
+      },
+      "action_sha256": "169ced2f2cc7586d00dfbd8795253f543552c785eb8b34d0dfb4cf507b093141",
+      "tracked_inputs": 280,
+      "compiler_and_tools": {
+        "aarch64-linux-gnu-gcc-13": {
+          "bytes": 1723768,
+          "sha256": "8487ff08df4a785d6f596663a0b1416afe18638c75cf5fa34f036e3d51324515"
+        },
+        "aarch64-linux-gnu-strip": {
+          "bytes": 199288,
+          "sha256": "ceafa7832ff7f8856a9b0fd29d9ea44c43566870dbb625cc7e0565f2434ebcea"
+        },
+        "aarch64-linux-gnu-as": {
+          "bytes": 1054448,
+          "sha256": "68132279f9d768ecfac383270213c2f857601996e0b7ef476a2f3533bae36ccd"
+        },
+        "gawk": {
+          "bytes": 739840,
+          "sha256": "b951dad211e5b2fcb1fa989a483c52ca3ce80b9353668307989826b114ce8e0c"
+        },
+        "bwrap": {
+          "bytes": 80424,
+          "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6"
+        },
+        "make": {
+          "bytes": 295120,
+          "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49"
+        },
+        "x86_64-linux-gnu-gcc-15": {
+          "bytes": 1305304,
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88"
+        },
+        "bison": {
+          "bytes": 516408,
+          "sha256": "04ac29615a8e61878e03c6af45add6c24c42de9f6af993c78c851a45c898b1d0"
+        },
+        "python3.14": {
+          "bytes": 7477160,
+          "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41"
+        },
+        "bash": {
+          "bytes": 1540520,
+          "sha256": "3efccc187bafa75ff1e37d246270ab3e7aa559f242c7a52bf3ec2a1b5450bdbd"
+        },
+        "dash": {
+          "bytes": 129856,
+          "sha256": "c626229526bb58ec2d0f585f3c3ae1412e6f973b4353385042d11c38d8426917"
+        }
+      }
+    }
+  },
+  "reports": {
+    "chibicc": {
+      "original_report": {
+        "bytes": 1073547,
+        "sha256": "27d8b0ef185b21829d478739f35f2ac8f3ad7777cf803992873acc624c174e9d"
+      },
+      "comparison": {
+        "bytes": 345564,
+        "sha256": "c74b52864198f76f84dec21de35d52728ac01caf50e71c20aebd5a9180b5eb81"
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "archive_position": 17,
+          "unstripped": {
+            "bytes": 7304,
+            "sha256": "911b47bb31ab987b199bd57ee6b92eafaf37494eb88d33569623256519b4fc7a"
+          },
+          "stripped": {
+            "bytes": 2096,
+            "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f"
+          },
+          "log_files": [
+            {
+              "stdout": {
+                "bytes": 6929,
+                "sha256": "8f3ec21e6895fb33d1ab71f49737163ab681fa20889e0ff52bc397d7489b01ae"
+              },
+              "stderr": {
+                "bytes": 257,
+                "sha256": "00c1aca6af76a09aa1d83811b88adec76025e73ba5c161b4ec1c281a75f7dd80"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 33149,
+                "sha256": "85df12ae5e84de7fe440c1126de7649457a59eb5b1869d174cdf40e8d153bb5e"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            }
+          ]
+        },
+        "x86_64-sysv": {
+          "archive_position": 22,
+          "unstripped": {
+            "bytes": 4608,
+            "sha256": "a82379b6a83d7ced8ef09df5c071eb968fe2801fe5c1f0351a488316609448e5"
+          },
+          "stripped": {
+            "bytes": 1264,
+            "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19"
+          },
+          "log_files": [
+            {
+              "stdout": {
+                "bytes": 633,
+                "sha256": "248327239d02813ae62d3aa1b9cdd2ed4df5e38b66eba9aa83782d6ef9d03834"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 8083,
+                "sha256": "6e5fb813c36a638c01c6a034e5213ce1b8cb19ad938b32b71f70a1d339570702"
+              },
+              "stderr": {
+                "bytes": 198,
+                "sha256": "6521fc9461e665571edaa1f10a5b62dee0fd447d78c602c706bea7051312a050"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 35467,
+                "sha256": "cf45bb0405e6e94bbe4a49b3d3ee2f86b02d40722375d1204645615c6ffbc4a4"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            }
+          ]
+        },
+        "aarch64-aapcs64": {
+          "archive_position": 17,
+          "unstripped": {
+            "bytes": 4608,
+            "sha256": "4ab8b2c7a0c863a0a660266ce36b021bf32c22f2fa16397cb1892cb23e84d930"
+          },
+          "stripped": {
+            "bytes": 1240,
+            "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f"
+          },
+          "log_files": [
+            {
+              "stdout": {
+                "bytes": 6941,
+                "sha256": "13ee086d66eb8f29d80dffcd600cbdd6d10fce7dd203f99b8864a869f8ecfb1d"
+              },
+              "stderr": {
+                "bytes": 256,
+                "sha256": "dccb4d10b5cd7d198332886dd9baa35902f1840f4a8827248a9d531084cdcefe"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 32124,
+                "sha256": "cbeea923ced661df3b96153eda33de65653361ae914cb9744a53bfcf156502c1"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "chibicc-signed": {
+      "original_report": {
+        "bytes": 1087240,
+        "sha256": "2a4dcadaaa8bdc1fe724a145ee0c0b31b6e3d5b815bdc91c187b733e3c604842"
+      },
+      "comparison": {
+        "bytes": 347797,
+        "sha256": "d76a5dcb6bfec87189aeb4cb99431b91d53049194df9da10d6d5a5b7de4f5f64"
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "archive_position": 17,
+          "unstripped": {
+            "bytes": 7304,
+            "sha256": "911b47bb31ab987b199bd57ee6b92eafaf37494eb88d33569623256519b4fc7a"
+          },
+          "stripped": {
+            "bytes": 2096,
+            "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f"
+          },
+          "log_files": [
+            {
+              "stdout": {
+                "bytes": 6985,
+                "sha256": "cf88824d4b1111d0c1658020b565b1bc84c389ce8cfb1af0f26da384a669c9bd"
+              },
+              "stderr": {
+                "bytes": 257,
+                "sha256": "00c1aca6af76a09aa1d83811b88adec76025e73ba5c161b4ec1c281a75f7dd80"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 34101,
+                "sha256": "1a932919da572d8120705181fae077e29fc433bdf12b66f0e9759b022ade05f6"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            }
+          ]
+        },
+        "x86_64-sysv": {
+          "archive_position": 22,
+          "unstripped": {
+            "bytes": 4608,
+            "sha256": "a82379b6a83d7ced8ef09df5c071eb968fe2801fe5c1f0351a488316609448e5"
+          },
+          "stripped": {
+            "bytes": 1264,
+            "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19"
+          },
+          "log_files": [
+            {
+              "stdout": {
+                "bytes": 633,
+                "sha256": "248327239d02813ae62d3aa1b9cdd2ed4df5e38b66eba9aa83782d6ef9d03834"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 8083,
+                "sha256": "6e5fb813c36a638c01c6a034e5213ce1b8cb19ad938b32b71f70a1d339570702"
+              },
+              "stderr": {
+                "bytes": 198,
+                "sha256": "6521fc9461e665571edaa1f10a5b62dee0fd447d78c602c706bea7051312a050"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 36314,
+                "sha256": "3cd4606d1d18c6857742651a1efc7df9bc576880af8fb7a7d4a813176cb4799e"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            }
+          ]
+        },
+        "aarch64-aapcs64": {
+          "archive_position": 17,
+          "unstripped": {
+            "bytes": 4608,
+            "sha256": "4ab8b2c7a0c863a0a660266ce36b021bf32c22f2fa16397cb1892cb23e84d930"
+          },
+          "stripped": {
+            "bytes": 1240,
+            "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f"
+          },
+          "log_files": [
+            {
+              "stdout": {
+                "bytes": 6997,
+                "sha256": "eba188d75cee9338597593f0d6509a241c4489eac285f00d5e7d1f93bf5f0e42"
+              },
+              "stderr": {
+                "bytes": 256,
+                "sha256": "dccb4d10b5cd7d198332886dd9baa35902f1840f4a8827248a9d531084cdcefe"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 33076,
+                "sha256": "4c9759c3b768b0c4b09f2cfc0e6fa566d12ca8650e06a017f2d6bd3228dc140a"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            },
+            {
+              "stdout": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              },
+              "stderr": {
+                "bytes": 0,
+                "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "review": "Review reproduced a false match when the original object replaced the rebuild in a saved record. The helper now checks the exact independent file identities and bytes again. GNU ar independently extracted the same six member payloads.",
+  "limits": [
+    "Host header setup initially failed to find asm/types.h. The upstream Debian make rule now combines the Linux and multiarch headers. The signed SDK selection includes the gawk package epoch.",
+    "Neither a complete libc source build nor the __cxa_atexit and __dso_handle provider implementations are verified here. Module import, final linking and execution require separate evidence."
+  ],
+  "source_provider_ownership_complete": false,
+  "dependency_closure_complete": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false
+}

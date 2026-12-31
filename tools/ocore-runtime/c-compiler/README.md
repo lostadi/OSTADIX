@@ -245,6 +245,43 @@ import. External providers remain required.
 These checks do not qualify whole-program artifacts, generated-code routing,
 native kernel execution, i686 or ARMv7.
 
+## Rebuild the selected glibc atexit member
+
+`o runtime-report RUN --details` shows why the original linker extracted
+`atexit.oS` from `libc_nonshared.a`. To compare that exact member with
+a fresh upstream build, keep the original chibicc run, tools, source
+checkout and sysroot in place. Use the same checkout of OSTADIX that
+produced the report. Use trusted local inputs only. The check runs Git,
+glibc configure and GNU Make, with the host filesystem visible read-only
+to the isolated build.
+
+Use the [glibc source preparation instructions](../lua/README.md)
+for `jump_host.py` and `jump_sources.py`. Set `HOST_GLIBC` to the host
+`source` directory and `CROSS_GLIBC` to `trees/glibc-2.39` in the cross
+output. This profile uses the captured x86-64 Ubuntu glibc 2.43 source
+and Noble 2.39 cross sources. Install GCC, binutils, bison, GNU Make,
+Linux and multiarch headers, Python with python3-debian, dpkg tools,
+curl, gpgv, ubuntu-keyring and bubblewrap with user namespaces enabled.
+Use absolute paths without spaces.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/rebuild_atexit.py \
+  --report "$REPORT" --host-source "$HOST_GLIBC" \
+  --cross-source "$CROSS_GLIBC" --output "$RUN/atexit"
+```
+
+The first run obtains signed Noble indexes and selected tool packages.
+For an offline repeat, supply the saved inputs with `--cache DIRECTORY`
+and choose a new output directory. Read `objects.json` for every target's
+compile action, header inventory, commands, logs, unstripped object,
+target strip invocation and final comparison with the selected bytes.
+
+`SELECTED_OBJECTS_MATCHED` means that the rebuilt members matched after
+the recorded stripping step. The [six comparisons](../validation/atexit-objects-20261231.json)
+cover both chibicc profiles. They leave `__cxa_atexit` and `__dso_handle`
+unresolved. O-core import, source provider admission, full linkage and
+execution remain separate checks.
+
 ## Find the instructions blocking compiler output
 
 Start with a finished `compare_linux.py` directory from the previous section.
