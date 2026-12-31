@@ -368,10 +368,25 @@ fn memory(
     if operands.len() != count + 1 && operands.len() != count + 2 {
         return Err(b.fail("A64 memory operand count differs"));
     }
-    let bits = width(b, &operands[0], false)?;
-    if pair && width(b, &operands[1], false)? != bits {
-        return Err(b.fail("A64 pair register widths differ"));
-    }
+    // D-register pairs transport raw low 64 bits. LDP clears the high
+    // 64 bits of each V register. Never mix GPR and SIMD register banks.
+    let doubles = match (&operands[0], &operands[1]) {
+        (syntax::Operand::Register(first), syntax::Operand::Register(second))
+            if pair && matches!(m, "ldp" | "stp") && [first, second].iter().all(|r| {
+                matches!(r.register, PhysicalRegister::Aarch64Vector { index } if index < 32)
+                    && r.low_bit == 0 && r.bits == 64
+            }) => Some([*first, *second]),
+        _ => None,
+    };
+    let bits = if doubles.is_some() {
+        64
+    } else {
+        let bits = width(b, &operands[0], false)?;
+        if pair && width(b, &operands[1], false)? != bits {
+            return Err(b.fail("A64 pair register widths differ"));
+        }
+        bits
+    };
     let (base, offset, pre) = match &operands[count] {
         syntax::Operand::Address(syntax::Address::Aarch64 {
             base,
@@ -475,15 +490,21 @@ fn memory(
             }
             loaded.push(x);
         } else {
-            let mut x = value(b, operand, bits, false)?;
+            let mut x = match doubles {
+                Some(regs) => b.read_register(regs[index])?,
+                None => value(b, operand, bits, false)?,
+            };
             if x.bits != access {
                 x = b.cast(x, access, ExtensionKind::Truncate)?;
             }
             b.store(addr, x, 1)?;
         }
     }
-    for (o, x) in operands[..count].iter().zip(loaded) {
-        write(b, o, x, false)?;
+    for (index, (o, x)) in operands[..count].iter().zip(loaded).enumerate() {
+        match doubles {
+            Some(regs) => b.write_register(regs[index], x, WriteMode::ZeroExtendStorage)?,
+            None => write(b, o, x, false)?,
+        }
     }
     if wb {
         let updated = if let Some(off) = post {
@@ -535,6 +556,23 @@ pub(super) fn lower_aarch64(
             }
             let x = value(b, &operands[1], bits, true)?;
             write(b, &operands[0], x, true)?;
+            Ok(LiftFlow::Continue)
+        }
+        ConditionalSelectIncrement(c) if m == "csinc" && operands.len() == 3 => {
+            let bits = width(b, &operands[0], false)?;
+            if width(b, &operands[1], false)? != bits || width(b, &operands[2], false)? != bits {
+                return Err(b.fail("A64 CSINC register widths differ"));
+            }
+            let yes = value(b, &operands[1], bits, false)?;
+            let other = value(b, &operands[2], bits, false)?;
+            let one = b.constant(bits, 1)?;
+            let no = b.binary(BinaryKind::WrappingAdd, other, one)?;
+            let predicate = condition(b, &c)?;
+            let mask = b.cast(predicate, bits, ExtensionKind::SignExtend)?;
+            let delta = b.binary(BinaryKind::Xor, yes, no)?;
+            let selected = b.binary(BinaryKind::And, delta, mask)?;
+            let result = b.binary(BinaryKind::Xor, no, selected)?;
+            write(b, &operands[0], result, false)?;
             Ok(LiftFlow::Continue)
         }
         Add | Subtract => {

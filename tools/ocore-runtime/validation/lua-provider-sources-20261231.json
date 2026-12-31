@@ -1,0 +1,443 @@
+{
+  "schema": "ostadix.glibc-jump-source-locations/v1",
+  "date": "2026-12-31",
+  "source_base": "5fbfadf2055a982c16e34b96bd12b799e817b527",
+  "scope": "Selected glibc source candidates for observed Lua declarations and provider bindings. No configured build, transitive call graph, provider lowering or ownership proof.",
+  "source_changes": {
+    "tools/ocore-runtime/lua/jump_host.py": "d3577d746bdcf8bc5849f3dafc6b55993344a4ff34b9d930954499ba120cedef",
+    "tools/ocore-runtime/lua/jump_sources.py": "67d87280db3ca170bce3eeb32853add691ecc700c62604d93f066c485fb752ec",
+    "tools/ocore-runtime/lua/test_jump_host.py": "7e2dc3c0871ed73ac8f754213fc2ade0bec6c4169762b2070950d0fc388060ef",
+    "tools/ocore-runtime/lua/test_jump_sources.py": "575d2c0b69c90d41a212b8bc6d3cc94b5f10d4d848d2b6c0439c1bdd54eeb74d"
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "report_sha256": {
+    "lua": "9f8f31e51cae4eb15e1f53da6539e6e9e3352677385899503a35b18dde8d8462",
+    "hosted": "c76d80011c73e48b7f325ae234d42750c12200a93db17a60dc316ca5436e8f98",
+    "observations": "de3cf277d25631f5050cddc1e82eebb9f55d0f1f332915cae78f0fae9e702a46",
+    "host": "da1acb7598cebfec4237756e2935bc780ff8b652caa05aea7dc59a6fcb08f733",
+    "cross": "ebeaf1a7f2126bfe8336007ead41a5b0a10225720f86f64bb4f7872f35594971"
+  },
+  "commands": {
+    "observations": 30,
+    "host": 6,
+    "cross_offline": 43
+  },
+  "host_release": {
+    "suite": "resolute-updates",
+    "signed_index_sha256": "905f873e22ed3c4d33581931a90635a08a98b4d802d32fe632855e409973a9e0",
+    "main_sources_sha256": "d0b8743d36545ac6f3809ba0118f1725673e7ac86d79f2c056ca9e0534ec20ed",
+    "signer": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+    "glibc": "2.43-2ubuntu2.9",
+    "source_archives_sha256": {
+      "glibc_2.43-2ubuntu2.9.dsc": "8aba6e16af8ccfdf52bbbbe6304f1a31020e9d3587933a4935ffe88c884723f5",
+      "glibc_2.43.orig.tar.xz": "d9c86c6b5dbddb43a3e08270c5844fc5177d19442cf5b8df4be7c07cd5fa3831",
+      "glibc_2.43.orig.tar.xz.asc": "0a725eb20ceb526abf52d3129f03e0399afa0d97ffa1dd779bed42958ab23326",
+      "glibc_2.43-2ubuntu2.9.debian.tar.xz": "527606cbb3554357616563798dd2c5ee90c63a88c443b2a8e159bd88befe0963"
+    },
+    "tools_sha256": {
+      "readelf": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+      "dpkg-source": "59ce23971dcffd0255baeff1fce8c4aa136db0902f3d0596a41ee006e2543fa4",
+      "llvm-dwarfdump": "667672b4b5105ae13e068f11dd509f9fdcb7e68f0930c58310ab0fe3567b7ae0",
+      "llvm-symbolizer": "639862033e195313032307c6397a8bb07759847310c816b52f0b1328d5d6b113"
+    }
+  },
+  "cross_release": {
+    "suite": "noble",
+    "signer": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+    "upstream_signer": "7273542B39962DF7B299931416792B4EA25340F8",
+    "sources": {
+      "glibc": {
+        "version": "2.39-0ubuntu8",
+        "archives": [
+          "glibc_2.39-0ubuntu8.dsc",
+          "glibc_2.39.orig.tar.xz",
+          "glibc_2.39.orig.tar.xz.asc",
+          "glibc_2.39-0ubuntu8.debian.tar.xz"
+        ]
+      },
+      "cross-toolchain-base": {
+        "version": "68ubuntu5",
+        "archives": [
+          "cross-toolchain-base_68ubuntu5.dsc",
+          "cross-toolchain-base_68ubuntu5.tar.xz"
+        ]
+      }
+    },
+    "packages": {
+      "glibc-source": {
+        "version": "2.39-0ubuntu8",
+        "source": "glibc",
+        "archive": "glibc-source_2.39-0ubuntu8_all.deb",
+        "built_using": null
+      },
+      "libc6-arm64-cross": {
+        "version": "2.39-0ubuntu8cross1",
+        "source": "cross-toolchain-base (68ubuntu5)",
+        "archive": "libc6-arm64-cross_2.39-0ubuntu8cross1_all.deb",
+        "built_using": "binutils (= 2.42-4ubuntu2), linux (= 6.8.0-25.25), gcc-13 (= 13.2.0-23ubuntu4), glibc (= 2.39-0ubuntu8)"
+      },
+      "libc6-dev-arm64-cross": {
+        "version": "2.39-0ubuntu8cross1",
+        "source": "cross-toolchain-base (68ubuntu5)",
+        "archive": "libc6-dev-arm64-cross_2.39-0ubuntu8cross1_all.deb",
+        "built_using": "binutils (= 2.42-4ubuntu2), linux (= 6.8.0-25.25), gcc-13 (= 13.2.0-23ubuntu4), glibc (= 2.39-0ubuntu8)"
+      },
+      "libc6-dbg-arm64-cross": {
+        "version": "2.39-0ubuntu8cross1",
+        "source": "cross-toolchain-base (68ubuntu5)",
+        "archive": "libc6-dbg-arm64-cross_2.39-0ubuntu8cross1_all.deb",
+        "built_using": "binutils (= 2.42-4ubuntu2), linux (= 6.8.0-25.25), gcc-13 (= 13.2.0-23ubuntu4), glibc (= 2.39-0ubuntu8)"
+      },
+      "libc6-riscv64-cross": {
+        "version": "2.39-0ubuntu8cross1",
+        "source": "cross-toolchain-base (68ubuntu5)",
+        "archive": "libc6-riscv64-cross_2.39-0ubuntu8cross1_all.deb",
+        "built_using": "binutils (= 2.42-4ubuntu2), linux (= 6.8.0-25.25), gcc-13 (= 13.2.0-23ubuntu4), glibc (= 2.39-0ubuntu8)"
+      },
+      "libc6-dev-riscv64-cross": {
+        "version": "2.39-0ubuntu8cross1",
+        "source": "cross-toolchain-base (68ubuntu5)",
+        "archive": "libc6-dev-riscv64-cross_2.39-0ubuntu8cross1_all.deb",
+        "built_using": "binutils (= 2.42-4ubuntu2), linux (= 6.8.0-25.25), gcc-13 (= 13.2.0-23ubuntu4), glibc (= 2.39-0ubuntu8)"
+      },
+      "libc6-dbg-riscv64-cross": {
+        "version": "2.39-0ubuntu8cross1",
+        "source": "cross-toolchain-base (68ubuntu5)",
+        "archive": "libc6-dbg-riscv64-cross_2.39-0ubuntu8cross1_all.deb",
+        "built_using": "binutils (= 2.42-4ubuntu2), linux (= 6.8.0-25.25), gcc-13 (= 13.2.0-23ubuntu4), glibc (= 2.39-0ubuntu8)"
+      }
+    },
+    "inputs_sha256": {
+      "InRelease": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0",
+      "Sources.xz": "4f8e45d8f84dd2a6b7ce87695c70336114b9e96e6fd6db066c115f758e39308e",
+      "Packages.xz": "2a6a199e1031a5c279cb346646d594993f35b1c03dd4a82aaa0323980dd92451",
+      "Universe.xz": "ba9057fa1b91438cc8a1d26808d00c85389fe101d0c1496254df97236405599a",
+      "sources/glibc_2.39-0ubuntu8.dsc": "af44b50b4aba75916f920337523d89698c465fafb720268bb87b2555000bea7a",
+      "sources/glibc_2.39.orig.tar.xz": "f77bd47cf8170c57365ae7bf86696c118adb3b120d3259c64c502d3dc1e2d926",
+      "sources/glibc_2.39.orig.tar.xz.asc": "2cce427ef7933c17379f5514e4f0ccf8dffae5bf8c72f0f7e0bf8b8401f34be5",
+      "sources/glibc_2.39-0ubuntu8.debian.tar.xz": "24d8627f34850f05554158b085499d255c67af27be9762d6a911b168852c1dd2",
+      "sources/cross-toolchain-base_68ubuntu5.dsc": "f58e282297625b3dd0f0e2af3f15aef5fae1096a15b2508210f61066e7c5aef4",
+      "sources/cross-toolchain-base_68ubuntu5.tar.xz": "4ddf068036ba9b93356a9102df531c8cfd02f739f2ec2a975c246ee1a5e9e00f",
+      "binary/glibc-source_2.39-0ubuntu8_all.deb": "8853580f1e73ab13115a7a643781f979186f592d2c18a38804c53780dac3a5af",
+      "binary/libc6-arm64-cross_2.39-0ubuntu8cross1_all.deb": "76547cb8a4d7f057e23dcade45a17fc0f3d5c2fa0d3ff125bca56f7c4ecd7a07",
+      "binary/libc6-dev-arm64-cross_2.39-0ubuntu8cross1_all.deb": "04c6956de42669a53e620ad04a32475ea0bd4325808c227bf5ba52498f0d3f90",
+      "binary/libc6-dbg-arm64-cross_2.39-0ubuntu8cross1_all.deb": "f12ab62818d82eec475945b2eedbc9e3f70c15d189748d0429d1e8561a48bd04",
+      "binary/libc6-riscv64-cross_2.39-0ubuntu8cross1_all.deb": "d0eabe13dbb68e914aa0485da0d4b28843bd80b5066d801cf34d4c00e5b61df2",
+      "binary/libc6-dev-riscv64-cross_2.39-0ubuntu8cross1_all.deb": "aa4e752b0cbd32902ec0835cc4f9dc464030c329eda1fb0349e5774acda77f20",
+      "binary/libc6-dbg-riscv64-cross_2.39-0ubuntu8cross1_all.deb": "c2f2a2a1788d8af85285c5c97664a5dc5eadf484a32554143069bb55a9c1f976"
+    }
+  },
+  "targets": {
+    "riscv64-lp64d": {
+      "execution": "qemu-user",
+      "libc_sha256": "73f29732eec28317dbae63349c0a52f183fd8c1a5ff863cb8a947f6bebe8a88f",
+      "build_id": "d63cdcf7a79385920fa7ceeb5a382d5a3f89dcef",
+      "debug_sha256": "54616a2f8ecefec442b5b6fb440f1f9ad3fc9047f5f615167b8b94a4628e31d3",
+      "calls": [
+        "00000000000002bc  0000004500000013 R_RISCV_CALL_PLT       0000000000000000 _longjmp + 0",
+        "000000000000071e  0000004a00000013 R_RISCV_CALL_PLT       0000000000000000 _setjmp + 0"
+      ],
+      "entries": {
+        "__libc_fatal": {
+          "address": 430242,
+          "size": 22,
+          "line_file": "sysdeps/posix/libc_fatal.c",
+          "line": 138
+        },
+        "__longjmp": {
+          "address": 230520,
+          "size": 104,
+          "line_file": "sysdeps/riscv/__longjmp.S",
+          "line": 23
+        },
+        "__pthread_cleanup_upto": {
+          "address": 457208,
+          "size": 102,
+          "line_file": "nptl/pthread_cleanup_upto.c",
+          "line": 25
+        },
+        "__pthread_sigmask": {
+          "address": 488244,
+          "size": 166,
+          "line_file": "nptl/pthread_sigmask.c",
+          "line": 25
+        },
+        "__sigjmp_save": {
+          "address": 230404,
+          "size": 62,
+          "line_file": "setjmp/sigjmp.c",
+          "line": 28
+        },
+        "__sigprocmask": {
+          "address": 231158,
+          "size": 38,
+          "line_file": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "line": 24
+        },
+        "__sigsetjmp": {
+          "address": 230304,
+          "size": 100,
+          "line_file": "sysdeps/riscv/setjmp.S",
+          "line": 31
+        },
+        "__stack_chk_fail": {
+          "address": 840974,
+          "size": 20,
+          "line_file": "debug/stack_chk_fail.c",
+          "line": 23
+        },
+        "_longjmp": {
+          "address": 230466,
+          "size": 52,
+          "line_file": "setjmp/longjmp.c",
+          "line": 30
+        },
+        "_longjmp_unwind": {
+          "address": 230626,
+          "size": 16,
+          "line_file": "sysdeps/nptl/jmp-unwind.c",
+          "line": 26
+        },
+        "_setjmp": {
+          "address": 230296,
+          "size": 4,
+          "line_file": "sysdeps/riscv/setjmp.S",
+          "line": 23
+        }
+      },
+      "source_sha256": {
+        "sysdeps/posix/libc_fatal.c": "849edfa97e5277a87cd6534622c3e117d1ce4cba6ee4b6b58d00011838dc6b8c",
+        "sysdeps/riscv/__longjmp.S": "a079ee12e4c4039bf0d2cb78efe387477b4a8fdd1604f490daaef2f52292b542",
+        "nptl/pthread_cleanup_upto.c": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+        "nptl/pthread_sigmask.c": "d97ef1ecf4d47cd62ff3a7c31da96cf6daa2c8fd5bb5ddcae33a9cd23587656b",
+        "setjmp/sigjmp.c": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b",
+        "sysdeps/unix/sysv/linux/sigprocmask.c": "913f4a33d7f8c4f13dda7a6140ab5096350637edf64b0383265f6ae16ec773e8",
+        "sysdeps/riscv/setjmp.S": "ac7109ff7bb2c30f096ca17b5f4d269b66d399e2b9a4a5514f69fe50e1bfe2a2",
+        "debug/stack_chk_fail.c": "749a63ed61c231dd5bfd2be0c64a86e6cdcf58efc8c842cc3314e0f25056ab64",
+        "setjmp/longjmp.c": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9",
+        "sysdeps/nptl/jmp-unwind.c": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63"
+      }
+    },
+    "x86_64-sysv": {
+      "execution": "native",
+      "libc_sha256": "74e5624e4c170ab0583b76f7dd2ccbb84a97abdfbb3aeccd8b20780d2fcbfbfa",
+      "build_id": "c96de875d90910195ef443d3f35dd3e378f42bdd",
+      "debug_sha256": "2af04625aa026b9d03b537874483ae5c5dd7a47816449d6bea72de684c90c3a2",
+      "calls": [
+        "00000000000002ec  0000001700000004 R_X86_64_PLT32         0000000000000000 _longjmp - 4",
+        "0000000000000773  0000001c00000004 R_X86_64_PLT32         0000000000000000 _setjmp - 4"
+      ],
+      "entries": {
+        "__pthread_cleanup_upto": {
+          "address": 665376,
+          "size": 140,
+          "unit": "nptl/pthread_cleanup_upto.c",
+          "line_file": "nptl/pthread_cleanup_upto.c",
+          "line": 25
+        },
+        "__longjmp_cancel": {
+          "address": 285360,
+          "size": 86,
+          "unit": "sysdeps/x86_64/__longjmp.S",
+          "line_file": "sysdeps/x86_64/__longjmp.S",
+          "line": 38
+        },
+        "__libc_siglongjmp": {
+          "address": 284960,
+          "size": 69,
+          "unit": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "line_file": "setjmp/longjmp.c",
+          "line": 30
+        },
+        "__libc_longjmp": {
+          "address": 285040,
+          "size": 75,
+          "unit": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "line_file": "sysdeps/x86/longjmp.c",
+          "line": 32
+        },
+        "__pthread_sigmask": {
+          "address": 702288,
+          "size": 223,
+          "unit": "nptl/pthread_sigmask.c",
+          "line_file": "nptl/pthread_sigmask.c",
+          "line": 25
+        },
+        "_longjmp_unwind": {
+          "address": 285328,
+          "size": 17,
+          "unit": "sysdeps/nptl/jmp-unwind.c",
+          "line_file": "sysdeps/nptl/jmp-unwind.c",
+          "line": 26
+        },
+        "__longjmp": {
+          "address": 285120,
+          "size": 194,
+          "unit": "sysdeps/x86_64/__longjmp.S",
+          "line_file": "sysdeps/x86_64/__longjmp.S",
+          "line": 38
+        },
+        "__sigprocmask": {
+          "address": 286432,
+          "size": 41,
+          "unit": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "line_file": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "line": 24
+        },
+        "__sigjmp_save": {
+          "address": 284864,
+          "size": 60,
+          "unit": "setjmp/sigjmp.c",
+          "line_file": "setjmp/sigjmp.c",
+          "line": 28
+        },
+        "__sigsetjmp": {
+          "address": 284736,
+          "size": 115,
+          "unit": "sysdeps/x86_64/setjmp.S",
+          "line_file": "sysdeps/x86_64/setjmp.S",
+          "line": 31
+        },
+        "_setjmp": {
+          "address": 284944,
+          "size": 11,
+          "unit": "sysdeps/x86_64/bsd-_setjmp.S",
+          "line_file": "sysdeps/x86_64/bsd-_setjmp.S",
+          "line": 28
+        },
+        "_longjmp": {
+          "address": 284960,
+          "size": 69,
+          "unit": "sysdeps/unix/sysv/linux/x86/longjmp.c",
+          "line_file": "setjmp/longjmp.c",
+          "line": 30
+        }
+      },
+      "source_sha256": {
+        "debian/patches/series": "2d9cfd19e92ff0f9b4f113ca132b7524342eb43df8048df127b457218415049d",
+        "nptl/pthread_cleanup_upto.c": "01f04dbf9d57476819d40fff722a122f0dd46866bfaa5a588aa63bb42c48b792",
+        "nptl/pthread_sigmask.c": "e8579f9874a86e0e7c7c6f681a469ebdc2bc49c964fc7eed487af5ec66e6573d",
+        "setjmp/longjmp.c": "4f5e92ebc12d16ef5d67ad713d27b847e5b400d139997f4aeefb7dda0ae01b36",
+        "setjmp/sigjmp.c": "507a4bfc625c860b40e5e1c77c1d17b13585b9a555b7e25250e2c6325a8f048a",
+        "sysdeps/nptl/jmp-unwind.c": "ebaf83053382a5993970a9666810ad575489ca9b1bc5220ec129d91baad21b11",
+        "sysdeps/unix/sysv/linux/sigprocmask.c": "a0215914d7ef65cf68dec9062e4abc3367208fa4b5e0a40321e730497f815a53",
+        "sysdeps/unix/sysv/linux/x86/longjmp.c": "4195f52bb87441fe095d596f7b958f86859b907458212588161476d6bfd2cbf5",
+        "sysdeps/x86/__longjmp_cancel.S": "1ba935649c600c0d82ec4b0b0dafa5f4e6b2f9a0b1097902db25e826f165b5c0",
+        "sysdeps/x86/longjmp.c": "109288ee69aefaee503f95cf13dc2065f194ca62385d2b4865c48e6ec2f1e83f",
+        "sysdeps/x86_64/__longjmp.S": "28a0ce000919cca02020e53a9f092863201957961b0f841ab747ff9eaf037187",
+        "sysdeps/x86_64/bsd-_setjmp.S": "2e1db92e90e7fbb0383587067afef1c83a74f9e89450014d4836a73697264f6d",
+        "sysdeps/x86_64/setjmp.S": "de25cd770b488572c320588ef2ad94b5f41c4f8cef2599a4d383dd98607ac01c"
+      }
+    },
+    "aarch64-aapcs64": {
+      "execution": "qemu-user",
+      "libc_sha256": "101106b8ae66601234e0b61f6ba21bcf0fed952ed8ceaa22fb2ada993c25ec3c",
+      "build_id": "718b7b9dca45024f51ae2a1d7f0304a0648434a7",
+      "debug_sha256": "4774fb1787a85f6f55fb6471aaee85c5a572ab9d049ecf5dcc3ac8bcc77e4763",
+      "calls": [
+        "00000000000002c8  0000001a0000011b R_AARCH64_CALL26       0000000000000000 _longjmp + 0",
+        "0000000000000718  0000001f0000011b R_AARCH64_CALL26       0000000000000000 _setjmp + 0"
+      ],
+      "entries": {
+        "__libc_arm_za_disable": {
+          "address": 971840,
+          "size": 184,
+          "line_file": "sysdeps/aarch64/__arm_za_disable.S",
+          "line": 33
+        },
+        "__libc_fatal": {
+          "address": 502320,
+          "size": 24,
+          "line_file": "sysdeps/posix/libc_fatal.c",
+          "line": 138
+        },
+        "__longjmp": {
+          "address": 248000,
+          "size": 116,
+          "line_file": "sysdeps/aarch64/__longjmp.S",
+          "line": 26
+        },
+        "__pthread_cleanup_upto": {
+          "address": 539104,
+          "size": 172,
+          "line_file": "nptl/pthread_cleanup_upto.c",
+          "line": 25
+        },
+        "__pthread_sigmask": {
+          "address": 577008,
+          "size": 180,
+          "line_file": "nptl/pthread_sigmask.c",
+          "line": 25
+        },
+        "__sigjmp_save": {
+          "address": 247776,
+          "size": 84,
+          "line_file": "setjmp/sigjmp.c",
+          "line": 28
+        },
+        "__sigprocmask": {
+          "address": 248912,
+          "size": 48,
+          "line_file": "sysdeps/unix/sysv/linux/sigprocmask.c",
+          "line": 24
+        },
+        "__sigsetjmp": {
+          "address": 247680,
+          "size": 88,
+          "line_file": "sysdeps/aarch64/setjmp.S",
+          "line": 36
+        },
+        "__stack_chk_fail": {
+          "address": 1019152,
+          "size": 20,
+          "line_file": "debug/stack_chk_fail.c",
+          "line": 23
+        },
+        "_longjmp": {
+          "address": 247872,
+          "size": 68,
+          "line_file": "setjmp/longjmp.c",
+          "line": 30
+        },
+        "_longjmp_unwind": {
+          "address": 248128,
+          "size": 20,
+          "line_file": "sysdeps/nptl/jmp-unwind.c",
+          "line": 26
+        },
+        "_setjmp": {
+          "address": 247616,
+          "size": 12,
+          "line_file": "sysdeps/aarch64/setjmp.S",
+          "line": 30
+        }
+      },
+      "source_sha256": {
+        "sysdeps/aarch64/__arm_za_disable.S": "e465936a4684c95bce0c196e7b7e3e1b6d4294a2255e3b861f603811c226578d",
+        "sysdeps/posix/libc_fatal.c": "849edfa97e5277a87cd6534622c3e117d1ce4cba6ee4b6b58d00011838dc6b8c",
+        "sysdeps/aarch64/__longjmp.S": "94012aa6b4b5cb087ce11f55ee200676dab0bee2fcb148136c1fe9d3185b3ed6",
+        "nptl/pthread_cleanup_upto.c": "66c25dd1830152fb2501b0edf885a9c57bbe1c104e617e5004eed97c91e2a5fc",
+        "nptl/pthread_sigmask.c": "d97ef1ecf4d47cd62ff3a7c31da96cf6daa2c8fd5bb5ddcae33a9cd23587656b",
+        "setjmp/sigjmp.c": "3932dbdd652bdad10f6f8086d332faf513c13a2fe42b9a30b27600328fa4480b",
+        "sysdeps/unix/sysv/linux/sigprocmask.c": "913f4a33d7f8c4f13dda7a6140ab5096350637edf64b0383265f6ae16ec773e8",
+        "sysdeps/aarch64/setjmp.S": "77b6ece6e2fc26f5afd3474edeea9fbc8c82e92f678210ec2279acdbb0af3453",
+        "debug/stack_chk_fail.c": "749a63ed61c231dd5bfd2be0c64a86e6cdcf58efc8c842cc3314e0f25056ab64",
+        "setjmp/longjmp.c": "e0ca6e84edebe814a2ea135d796607dd8cb817ec5ba00f798169a6fb338b4bd9",
+        "sysdeps/nptl/jmp-unwind.c": "66957010d5b8d96cd575e3ce05c64aff7b281de1c7cb750638d2bcbbe73ebe63"
+      }
+    }
+  },
+  "review": [
+    "Checked all 35 entry locations independently with GNU addr2line. Retained both the compilation unit and included source when they differ.",
+    "Added checks for exact function starts and original object equality. Rejected shifted starts, wrong loader build IDs, changed declarations, crossed ldo.c objects and a changed signed index input."
+  ],
+  "uploader_signatures_verified": false,
+  "configured_build_complete": false,
+  "provider_closure": false,
+  "runtime_accepted": false,
+  "all_isa_identity_qualified": false
+}

@@ -501,6 +501,21 @@ python3 scripts/ostadix_mcp_client.py --status
 python3 scripts/ostadix_mcp_client.py --stop
 ```
 
+Use `--compact` when processing tool responses as JSON. For example, read the
+available actions before asking for a parse-only check.
+
+```bash
+python3 scripts/ostadix_mcp_client.py --compact o_capabilities '{"query":"hello"}'
+python3 scripts/ostadix_mcp_client.py --compact o_execute '{"source":"python^(1 + 1)_python","action":"check"}'
+```
+
+Read `isError` and the process exit code before consuming `structuredContent`.
+Compact mode omits `content` only for an explicit success whose sole plain
+text block repeats the structured object exactly as compact UTF-8 JSON.
+Errors, distinct text, annotations and multimodal blocks stay available.
+This option affects the local CLI display only. It preserves the MCP protocol,
+job IDs, server limits and existing Python API.
+
 The bridge uses `OSTADIX_MCP` for the server executable and honors explicit
 `O_LANG_ROOT` and `O_BACKENDS_DIR`. Without those overrides it reads adjacent
 `ostadix-install.json`, then uses the checkout discovery described below.

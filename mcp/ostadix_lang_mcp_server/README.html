@@ -512,6 +512,17 @@ python3 scripts/ostadix_mcp_client.py o_job_list &#39;{}&#39;
 python3 scripts/ostadix_mcp_client.py --status
 python3 scripts/ostadix_mcp_client.py --stop
 </code></pre>
+<p>Use <code>--compact</code> when processing tool responses as JSON. For example, read the
+available actions before asking for a parse-only check.</p>
+<pre><code class="language-bash">python3 scripts/ostadix_mcp_client.py --compact o_capabilities &#39;{&quot;query&quot;:&quot;hello&quot;}&#39;
+python3 scripts/ostadix_mcp_client.py --compact o_execute &#39;{&quot;source&quot;:&quot;python^(1 + 1)_python&quot;,&quot;action&quot;:&quot;check&quot;}&#39;
+</code></pre>
+<p>Read <code>isError</code> and the process exit code before consuming <code>structuredContent</code>.
+Compact mode omits <code>content</code> only for an explicit success whose sole plain
+text block repeats the structured object exactly as compact UTF-8 JSON.
+Errors, distinct text, annotations and multimodal blocks stay available.
+This option affects the local CLI display only. It preserves the MCP protocol,
+job IDs, server limits and existing Python API.</p>
 <p>The bridge uses <code>OSTADIX_MCP</code> for the server executable and honors explicit
 <code>O_LANG_ROOT</code> and <code>O_BACKENDS_DIR</code>. Without those overrides it reads adjacent
 <code>ostadix-install.json</code>, then uses the checkout discovery described below.

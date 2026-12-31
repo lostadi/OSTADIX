@@ -242,13 +242,16 @@ impl Model {
 // Independent arithmetic oracle uses mathematical signed ranges and nibble
 // carries/borrows, not the expander's XOR/sign-bit equations.
 fn expected_arithmetic(a: u128, c: u128, bits: u16, sub: bool) -> (u128, u128) {
+    expected_with_carry(a, c, bits, sub, 0)
+}
+fn expected_with_carry(a: u128, c: u128, bits: u16, sub: bool, cf: u128) -> (u128, u128) {
     let m = mask(bits);
     let a = a & m;
     let c = c & m;
     let r = if sub {
         a.wrapping_sub(c) & m
     } else {
-        (a + c) & m
+        (a + c + cf) & m
     };
     let signed = |n: u128| {
         if n & (1 << (bits - 1)) == 0 {
@@ -260,13 +263,13 @@ fn expected_arithmetic(a: u128, c: u128, bits: u16, sub: bool) -> (u128, u128) {
     let math = if sub {
         signed(a) - signed(c)
     } else {
-        signed(a) + signed(c)
+        signed(a) + signed(c) + cf as i128
     };
-    let carry = if sub { a < c } else { a + c > m };
+    let carry = if sub { a < c } else { a + c + cf > m };
     let auxiliary = if sub {
         (a & 15) < (c & 15)
     } else {
-        (a & 15) + (c & 15) > 15
+        (a & 15) + (c & 15) + cf > 15
     };
     let overflow = math < -(1i128 << (bits - 1)) || math > (1i128 << (bits - 1)) - 1;
     let flags = ((carry as u128) << CF)
@@ -679,5 +682,33 @@ fn shifts_are_explicitly_unmet_instead_of_preserving_undefined_flags() {
                 .to_string()
                 .contains("not implemented")
         );
+    }
+}
+
+#[test]
+fn adc_consumes_defined_cf_and_sets_all_six_flags() {
+    for bits in [8, 16, 32, 64] {
+        let m = mask(bits);
+        let sign = 1u128 << (bits - 1);
+        let args = [reg(X86Gpr::Rsi, bits, 0), reg(X86Gpr::Rax, bits, 0)];
+        let (_, code) = lift(X86Opcode::AddWithCarry, None, "adc", &args).unwrap();
+        for (a, c) in [(0, 0), (0, m), (m, 0), (sign, sign), (sign - 1, 0), (7, 8), (1, m)] {
+            for cf in [0, 1] {
+                let (result, flags) = expected_with_carry(a, c, bits, false, cf);
+                let mut s = Model::initialized();
+                s.gpr(X86Gpr::Rax, a);
+                s.gpr(X86Gpr::Rsi, c);
+                s.registers.insert(PhysicalRegister::X86Flags, cf);
+                s.execute(&code).unwrap();
+                let Operand::Register(dst) = args[1] else { unreachable!() };
+                assert_eq!((s.register(dst).unwrap(), s.flags()), (result, flags));
+            }
+        }
+        let mut s = Model::initialized();
+        s.gpr(X86Gpr::Rax, 0);
+        s.gpr(X86Gpr::Rsi, 1);
+        s.flags_valid &= !(1 << CF);
+        assert!(s.execute(&code).unwrap_err().contains("undefined x86 flag"));
+        assert!(lift(X86Opcode::AddWithCarry, None, "add", &args).is_err());
     }
 }

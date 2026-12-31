@@ -212,3 +212,16 @@ fn rv_byte_half_unadmitted_symbol_displacement_is_not_an_offset(){
   assert!(matches!(&symbol,Operand::Address(syntax::Address::Riscv{displacement:Expression{first:syntax::ExprAtom::Symbol(s),..},..})if s=="unadmitted_provider_slot"));refusal(op,name,&[r(10),symbol],"authenticated symbol/relocation binding");
  }
 }
+
+#[test]
+fn rv_seqz_tests_all_xlen_bits_and_zero_extends_the_predicate() {
+    let op = RiscvOpcode::SetEqualZero;
+    for value in [0, 1, 1 << 32, 1 << 63, u64::MAX as u128] {
+        let (_, state, _) = run(op, "seqz", &[r(10), r(11)], &[(g(11), value)], &[]);
+        assert_eq!(state.reg(g(10)), u128::from(value == 0));
+    }
+    let (_, state, _) = run(op, "seqz", &[r(0), r(0)], &[], &[]);
+    assert!(state.writes.is_empty());
+    refusal(op, "snez", &[r(10), r(11)], "spelling");
+    refusal(op, "seqz", &[r(10), i(0)], "integer register");
+}

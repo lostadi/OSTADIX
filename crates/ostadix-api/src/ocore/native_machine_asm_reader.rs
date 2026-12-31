@@ -179,6 +179,7 @@ pub enum X86Opcode {
     Move,
     Lea,
     Add,
+    AddWithCarry,
     Subtract,
     Xor,
     And,
@@ -222,6 +223,7 @@ pub enum Aarch64Opcode {
     TestBranchNonzero,
     Nop,
     ConditionalBranch(Condition),
+    ConditionalSelectIncrement(Condition),
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RiscvOpcode {
@@ -239,6 +241,7 @@ pub enum RiscvOpcode {
     StoreFloatDouble,
     Move,
     LoadImmediate,
+    SetEqualZero,
     AddImmediate,
     Add,
     Subtract,
@@ -1020,15 +1023,26 @@ fn view(register: PhysicalRegister, bits: u16) -> RegisterView {
         bits,
     }
 }
+// A register suffix is a canonical decimal index. Rust integer parsing
+// alone also accepts signs and leading zeros, which can turn symbols and
+// expressions into registers in the selected syntax.
+fn register_index(s: &str) -> Option<u8> {
+    if !s.bytes().all(|b| b.is_ascii_digit()) || (s.len() > 1 && s.starts_with('0')) {
+        return None;
+    }
+    s.parse().ok()
+}
+
 fn register(s: &str, architecture: Architecture) -> Option<RegisterView> {
     let s = s.trim();
     // Fixed GNU default AT&T dialect: bare names such as rax/xmm0 are symbols.
     // .intel_syntax / .att_syntax noprefix are unsupported unit records, not
     // permission to change operand interpretation implicitly.
-    if architecture == Architecture::X86_64 && !s.starts_with('%') {
-        return None;
-    }
-    let s = s.strip_prefix('%').unwrap_or(s).to_ascii_lowercase();
+    let s = if architecture == Architecture::X86_64 {
+        s.strip_prefix('%')?
+    } else {
+        s
+    }.to_ascii_lowercase();
     match architecture {
         Architecture::X86_64 => {
             for (i, names) in [
@@ -1067,7 +1081,7 @@ fn register(s: &str, architecture: Architecture) -> Option<RegisterView> {
             }
             if let Some(v) = s
                 .strip_prefix("xmm")
-                .and_then(|s| s.parse::<u8>().ok())
+                .and_then(register_index)
                 .filter(|i| *i < 16)
             {
                 return Some(view(PhysicalRegister::X86Xmm { index: v }, 128));
@@ -1115,7 +1129,7 @@ fn register(s: &str, architecture: Architecture) -> Option<RegisterView> {
             ] {
                 if let Some(i) = s
                     .strip_prefix(prefix)
-                    .and_then(|x| x.parse::<u8>().ok())
+                    .and_then(register_index)
                     .filter(|i| *i < if vector { 32 } else { 31 })
                 {
                     return Some(view(
@@ -1133,14 +1147,14 @@ fn register(s: &str, architecture: Architecture) -> Option<RegisterView> {
         Architecture::Rv64 => {
             if let Some(i) = s
                 .strip_prefix('x')
-                .and_then(|x| x.parse::<u8>().ok())
+                .and_then(register_index)
                 .filter(|i| *i < 32)
             {
                 return Some(view(PhysicalRegister::RiscvGpr { index: i }, 64));
             }
             if let Some(i) = s
                 .strip_prefix('f')
-                .and_then(|x| x.parse::<u8>().ok())
+                .and_then(register_index)
                 .filter(|i| *i < 32)
             {
                 return Some(view(PhysicalRegister::RiscvFpr { index: i }, 64));
@@ -1253,6 +1267,9 @@ fn operand(s: &str, a: Architecture) -> Result<Operand, String> {
             } else {
                 None
             };
+            if writeback && offset.is_none() {
+                return Err("AArch64 pre-indexed writeback requires an explicit offset".into());
+            }
             return Ok(Operand::Address(Address::Aarch64 {
                 base,
                 offset,
@@ -1424,6 +1441,7 @@ fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)> {
                 "mov" => (X86Opcode::Move, 2, 2),
                 "lea" => (X86Opcode::Lea, 2, 2),
                 "add" => (X86Opcode::Add, 2, 2),
+                "adc" => (X86Opcode::AddWithCarry, 2, 2),
                 "sub" => (X86Opcode::Subtract, 2, 2),
                 "xor" => (X86Opcode::Xor, 2, 2),
                 "and" => (X86Opcode::And, 2, 2),
@@ -1503,6 +1521,7 @@ fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)> {
                 "fsd" => (RiscvOpcode::StoreFloatDouble, 2),
                 "mv" => (RiscvOpcode::Move, 2),
                 "li" => (RiscvOpcode::LoadImmediate, 2),
+                "seqz" => (RiscvOpcode::SetEqualZero, 2),
                 "addi" | "addiw" => (RiscvOpcode::AddImmediate, 3),
                 "add" | "addw" => (RiscvOpcode::Add, 3),
                 "sub" | "subw" => (RiscvOpcode::Subtract, 3),
@@ -2042,12 +2061,21 @@ fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemK
             .map(Syntax::Directive)
             .map_err(|e| (ProblemKind::UnsupportedDirective, e));
     }
-    let (opcode, min, max) = opcode(m, a).ok_or_else(|| {
-        (
-            ProblemKind::UnsupportedInstruction,
-            "instruction has no supported typed syntax variant".into(),
-        )
-    })?;
+    // The last operand selects a condition, never a symbol reference.
+    let ((opcode, min, max), args) = if a == Architecture::Aarch64 && m == "csinc" {
+        let (registers, suffix) = args.rsplit_once(',')
+            .ok_or_else(|| (ProblemKind::Operand, "missing CSINC condition".into()))?;
+        let condition = aarch64_condition(suffix.trim())
+            .ok_or_else(|| (ProblemKind::Operand, "missing or unsupported CSINC condition".into()))?;
+        ((Opcode::Aarch64(Aarch64Opcode::ConditionalSelectIncrement(condition)), 3, 3), registers)
+    } else {
+        (opcode(m, a).ok_or_else(|| {
+            (
+                ProblemKind::UnsupportedInstruction,
+                "instruction has no supported typed syntax variant".into(),
+            )
+        })?, args)
+    };
     let operands = split_operands(args).map_err(|e| (ProblemKind::Operand, e))?;
     if operands.len() < min || operands.len() > max {
         return Err((

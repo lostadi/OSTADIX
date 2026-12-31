@@ -127,6 +127,50 @@ signal-mask behavior. A loader observation leaves provider source lowering,
 recursive dependencies, unwind safety and Rust or OValue crossings open.
 See the [caller and provider results](../validation/lua-jump-linux-20261231.json).
 
+### Locate the observed glibc implementations
+
+Use the preceding trusted hosted inventory. Both commands require Python
+3.11 or later, dpkg-dev and GNU readelf. Each writes a new directory with
+tool and input hashes, commands, diagnostics and individual source locations.
+
+On the x86-64 Ubuntu host, install matching `libc6-dbg`, `llvm-dwarfdump`
+and `llvm-symbolizer`. Place the four files for Ubuntu glibc
+`2.43-2ubuntu2.9` in `ARCHIVES` (the .dsc, Debian tarball, upstream tarball
+and its .asc file). Obtain these with `apt-get source --download-only
+glibc=2.43-2ubuntu2.9` from an authenticated source index containing that
+revision. The script checks all four pinned hashes before extraction. This
+particular profile also pins the observed host libc and debug file. A newer
+host needs separate evidence.
+
+```sh
+INVENTORY="$RUN/providers/inventory.json"
+python3 -IB "$D/lua/jump_host.py" --inventory "$INVENTORY" \
+  --archives "$ARCHIVES" --output "$RUN/host-sources"
+```
+
+For the two cross targets install `python3-debian`, `ubuntu-keyring`, curl,
+gpg, gpgv, GNU patch and tar. Keep the original LLVM SDK including
+`llvm-nm`, `llvm-readelf` and `llvm-symbolizer`. The first run downloads
+signed Ubuntu Noble release metadata and selected source, binary and debug
+packages. The second checks the same inputs offline.
+
+```sh
+python3 -IB "$D/lua/jump_sources.py" --inventory "$INVENTORY" \
+  --output "$RUN/cross-sources"
+python3 -IB "$D/lua/jump_sources.py" --inventory "$INVENTORY" \
+  --input-cache "$RUN/cross-sources/inputs" --output "$RUN/cross-offline"
+```
+
+Read `host.json` and `sources.json`. The host distinguishes the top-level
+compilation unit from the included source line, aliases and the cancellation
+restore path. The cross check ties the observed binaries and headers to
+`cross-toolchain-base 68ubuntu5` and glibc `2.39-0ubuntu8`. The archive
+signer and upstream tarball signature are distinct from the .dsc uploader
+signatures, which were not verified. Entry addresses and source lines
+identify candidate implementations. Reconstructing the configured build,
+importing every required action and closing the dependency graph remain open.
+See the [source correspondence record](../validation/lua-provider-sources-20261231.json).
+
 ## One compiler invocation
 
 The compiler can own the original source build, capture, independent re-admission

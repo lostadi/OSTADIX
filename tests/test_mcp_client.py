@@ -83,7 +83,8 @@ def handle(message):
         if name == "die":
             os._exit(7)
         value = {"pid": os.getpid(), "name": name, "args": args, "jobs": sorted(jobs)}
-        result = {"content": [{"type": "text", "text": json.dumps(value)}], "structuredContent": value, "isError": name == "fail"}
+        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+        result = {"content": [{"type": "text", "text": text}], "structuredContent": value, "isError": name == "fail"}
     else:
         result = {}
     send({"jsonrpc": "2.0", "id": request_id, "result": result})
@@ -268,6 +269,22 @@ class PersistentBridgeTests(unittest.TestCase):
         self.assertTrue(json.loads(client._render_tool(result))["isError"])
         catalog = client._result(client.request("tools/list", config=self.config))
         self.assertEqual(catalog["tools"][0]["name"], "echo")
+
+    def test_compact_cli_preserves_success_data_and_full_errors(self) -> None:
+        def invoke(name, *flags):
+            process = subprocess.run(
+                [sys.executable, str(SCRIPT), *flags, name, '{"message":"Lua λ"}'],
+                env=self.config.environment(), capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(process.returncode, int(name == "fail"), process.stdout + process.stderr)
+            return json.loads(process.stdout)
+
+        full = invoke("echo")
+        compact = invoke("echo", "--compact")
+        self.assertNotIn("content", compact)
+        text = json.dumps(compact["structuredContent"], ensure_ascii=False, separators=(",", ":"))
+        self.assertEqual(dict(compact, content=[{"type": "text", "text": text}]), full)
+        self.assertEqual(invoke("fail", "--compact"), invoke("fail"))
 
     def test_explicit_unbounded_cli_and_tool_timeouts_complete(self) -> None:
         for flags, args in (
@@ -498,6 +515,44 @@ class BridgeFormattingTests(unittest.TestCase):
 
     def test_legacy_text_success_remains_text(self) -> None:
         self.assertEqual(client._render_tool({"content": [{"type": "text", "text": "SMOKE_OK"}], "isError": False}), "SMOKE_OK")
+
+    def test_compact_preserves_metadata_and_does_not_change_the_result(self) -> None:
+        result = {"isError": False, "_meta": {"tag": "caller"}, "structuredContent": {"x": [None, True, -0.0]},
+                  "content": [{"type": "text", "text": '{"x":[null,true,-0.0]}'}]}
+        original = json.dumps(result)
+        compact = json.loads(client._render_tool(result, compact=True))
+        self.assertEqual(compact, {"isError": False, "_meta": result["_meta"], "structuredContent": result["structuredContent"]})
+        self.assertEqual(client._render_tool(result), original)
+
+    def test_compact_keeps_ambiguous_text_and_numeric_distinctions(self) -> None:
+        for value, text in (
+            (1, '{"x":0,"x":1}'), (1, '{"x":true}'), (False, '{"x":0}'),
+            (1, '{"x":1.0}'), (9007199254740992.0, '{"x":9007199254740993}'),
+            (1.0, '{"x":1.00000000000000001}'), (0, '{"x":-0}'), (0.0, '{"x":-0.0}'),
+            (float("nan"), '{"x":NaN}'), (float("inf"), '{"x":Infinity}'),
+            (float("-inf"), '{"x":-Infinity}'), (1, '{"x": 1}'), (1, "not JSON"),
+        ):
+            with self.subTest(text=text):
+                result = {"isError": False, "structuredContent": {"x": value},
+                          "content": [{"type": "text", "text": text}]}
+                self.assertEqual(client._render_tool(result, compact=True), client._render_tool(result))
+
+    def test_compact_preserves_nonduplicated_blocks_and_requires_explicit_success(self) -> None:
+        block = {"type": "text", "text": '{"x":1}'}
+        full = {"structuredContent": {"x": 1}, "content": [block], "isError": False}
+        mixed = [block, {"type": "image", "mimeType": "image/png", "data": "eA=="}]
+        for result in (
+            dict(full, isError=True), dict(full, isError=0), dict(full, isError=None),
+            {"structuredContent": {"x": 1}, "content": [block]},
+            dict(full, content=[]), dict(full, content=[block, block]),
+            dict(full, content=[dict(block, annotations={"audience": ["user"]})]),
+            dict(full, content=[dict(block, _meta={"tags": ["keep"]})]),
+            dict(full, content=[dict(block, type="resource")]),
+            dict(full, content=mixed), {"content": mixed, "isError": False},
+            {"content": [block], "isError": False},
+        ):
+            with self.subTest(result=result):
+                self.assertEqual(json.loads(client._render_tool(result, compact=True)), result)
 
     def test_timeout_rejects_nan_infinity_negative_and_boolean(self) -> None:
         self.assertEqual(client._positive_timeout(0), 0)

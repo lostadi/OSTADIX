@@ -1,0 +1,354 @@
+{
+  "schema": "ostadix.nonlocal-callers/v1",
+  "date": "2026-12-31",
+  "source_base": "5fbfadf2055a982c16e34b96bd12b799e817b527",
+  "scope": "Verified native C caller emission. The freestanding comparison links original musl assembly built by Clang. Hosted Lua uses external glibc. Neither profile qualifies original provider lowering.",
+  "source_changes": {
+    "crates/ostadix-api/src/ocore/native_codegen.rs": "abbbea777765f8497699b61ab586f6cb191c4d5b47daaa467e370a020077520a",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs": "9d6466f3669706761a9a44e1672cb8a1e19f71b27668f785e7c2125db4d8a7dd",
+    "crates/ostadix-api/src/ocore/native_machine_asm_reader_tests.rs": "df08a11fa9950c134e4e78e90dd65ba44a038b7dfb123129a6cc065f97a22ba0",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64.rs": "9ff4726f7ef577eeca7c1e43e834debd56bce39953d22a00051033f49acc4602",
+    "crates/ostadix-api/src/ocore/native_machine_lift_aarch64_tests.rs": "d7223061934ccbd62f9114bf6b1659930e52aa2e3a1fea3b15754f771c207895",
+    "crates/ostadix-api/src/ocore/native_machine_lift_rv64.rs": "c0b47f500659882f7a223f5ad31c81f2d4651fe14a0cd19dd3631f49b536146c",
+    "crates/ostadix-api/src/ocore/native_machine_lift_rv64_controls.rs": "24c2480b97c63b936511b3e15a9a0140340472de945da9d185c692f64904b26c",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64.rs": "e247fcff6fd5a2bb34e4c673d20b0554f7d1aa272635578953d7a387e4655cb7",
+    "crates/ostadix-api/src/ocore/native_machine_lift_x86_64_tests.rs": "14bac20fe775e9b702d2ca236fdba7600a67ff69b07120f4bd68797eb1fd1047",
+    "crates/ostadix-api/src/ocore/native_nonlocal.rs": "e93e3319530af13ef34c9e61e26316fb9cf86715887f6c4e026d2d14a0243ffe",
+    "tools/ocore-runtime/libc/compare_jumps.py": "af7266885150758c51b6dbe5a7385c85a519cfde2244b14ef096235775c11d02",
+    "tools/ocore-runtime/libc/jump_caller.c": "256e8c2458341fa947724c4d6d3fdf12b9149de48830f280cfbc247647fc811c"
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tools_sha256": {
+    "olangc": "3592369acc4edc126b26065f84213a2712feeaaaa3491daa207ae9d930ddf8ab",
+    "ocorec": "e70568ab8088da5b67f91f9d24f4f941ae0ab05ad51416e3d63c5c065e8126de",
+    "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+    "llvm_library": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+    "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+    "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+    "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+    "sysroot_manifest": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+  },
+  "tools": [
+    "Clang/LLVM 22.1.6",
+    "rustc 1.97.1",
+    "QEMU user 10.2.1",
+    "RV64GC LP64D, -cpu rv64"
+  ],
+  "musl_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "previous": {
+    "ocorec_sha256": "1520bf4cf823f608958dd189f5357736b3b0cb7f71f0362239830e9ba82725d3",
+    "report_sha256": "86860c08fd32e9331697e667a33f01aa3fbf246c07fb2ff5df14b18f4f9204ee",
+    "emit_failures": 3,
+    "cause": "nonlocal frame storage containment/alignment/non-reuse proof failed"
+  },
+  "comparison": {
+    "status": "CALLER_MATCH",
+    "commands": 97,
+    "report_sha256": "117b99aec779980c7070e9b97d676dce815c1144e09891776524be0bb5be64af",
+    "stdout_and_stderr": "empty",
+    "targets": {
+      "x86_64-sysv": {
+        "execution": "native",
+        "profile": {
+          "triple": "x86_64-unknown-linux-musl",
+          "flags": []
+        },
+        "frame": {
+          "local": {
+            "role": "fixed_original_alloca",
+            "value": 2,
+            "ty": 0,
+            "offset_from_fp": -500,
+            "bytes": 4,
+            "alignment": 4,
+            "chunks": []
+          },
+          "spills": [
+            {
+              "role": "phi_parallel_copy",
+              "value": null,
+              "ty": null,
+              "offset_from_fp": -512,
+              "bytes": 8,
+              "alignment": 8,
+              "chunks": []
+            }
+          ],
+          "callers": [
+            "nested",
+            "test"
+          ]
+        },
+        "unchanged_files_through_verification": 17,
+        "original_sources_sha256": {
+          "setjmp": "7b74b13ad4bdacf019ff72dc55486119b6d8caa5ba1417f88d73d2b583223425",
+          "longjmp": "c505c42f1a48b1150f9b8ef5f8f13b224c65ee1a7c0765354dbdf66d9eb177e6"
+        },
+        "artifacts_sha256": {
+          "caller.ll": "84bb59a7f1227aff584b8b1cc764b76d14e1a0381f36005c7a0ebfba1b93574a",
+          "reference.o": "042e6499f3784142b59a70d243a85ba6ed3891bc4a5a63eed8f7ec584af79b06",
+          "module.json": "1204c5f27792978de56983cb7d4a3496f53eb2b9652f64c517d779c0b20f72d5",
+          "verification.json": "6776fafd702e09e0e48744bd0aede482928916226a7865a0e2f3c276271ede5b",
+          "owned.o": "ae97c8e32df342c8b7d85f0679e2bf3bf9337163133cef9a76f563e664829266",
+          "mapped.json": "4d51a1ebf5c522e2b240b9fe75a03ebf7369bdc75fab3c968bef7dbd0ef45557",
+          "reference-original": "424ef4ff0bc25c01af576438734716c8193ba4532f0f4afda0f0dcc9d162277a",
+          "owned-original": "db604dd7b70127f07eda6502d1e47478cf25d2a5457549e40f36c805d7b17397",
+          "reference-wrong-register": "834656ae05054ac18aa36101dcb99eb6b9b090be4a360668d896072389659508",
+          "owned-wrong-register": "f953b98eb2afe6de32cfe2f515d2e11224681800d47fa03f25c3596a0214979d",
+          "reference-wrong-stack": "601b807243ec799bcbef1bfc6df8ed8f6d11969090a571001d6045f167123dd1",
+          "owned-wrong-stack": "49fec755c6f4c90b3035b7074f84153c302b983c9397dfc93f17807927b60dba",
+          "reference-wrong-value": "5f9b2ef635b055a13b5f14c1508c6d19eb4f43056d2cc8a76311577f0c7da144",
+          "owned-wrong-value": "1c395863d12c7fddd072e8082cddf3035bc9349083aaf3544576a19e0fa0a199"
+        },
+        "exit_status": {
+          "reference-original": 0,
+          "owned-original": 0,
+          "reference-wrong-register": 78,
+          "owned-wrong-register": 78,
+          "reference-wrong-stack": 79,
+          "owned-wrong-stack": 79,
+          "reference-wrong-value": 24,
+          "owned-wrong-value": 24
+        }
+      },
+      "aarch64-aapcs64": {
+        "execution": "qemu-user",
+        "profile": {
+          "triple": "aarch64-unknown-linux-musl",
+          "flags": []
+        },
+        "frame": {
+          "local": {
+            "role": "fixed_original_alloca",
+            "value": 2,
+            "ty": 0,
+            "offset_from_fp": -500,
+            "bytes": 4,
+            "alignment": 4,
+            "chunks": []
+          },
+          "spills": [
+            {
+              "role": "phi_parallel_copy",
+              "value": null,
+              "ty": null,
+              "offset_from_fp": -512,
+              "bytes": 8,
+              "alignment": 8,
+              "chunks": []
+            }
+          ],
+          "callers": [
+            "nested",
+            "test"
+          ]
+        },
+        "unchanged_files_through_verification": 17,
+        "original_sources_sha256": {
+          "setjmp": "0c06b1b8653aa93217c00b6cd13f987b3eb8630fad1a72bd1554c2641c799389",
+          "longjmp": "2333947c6aae6df011b6f1d6d92e29c0a38c5f4982cd67cfc929c160dcdda63f"
+        },
+        "artifacts_sha256": {
+          "caller.ll": "2cfc811cd4cc7a1686489f88de5bfb2f70e16173f0411abc6bd0cce36c3dabc1",
+          "reference.o": "8a694ef73eb9a42f08b4ab7e02c8d2b278a067ba038bb82c3ae40ea5ee57b111",
+          "module.json": "166cf392973f9d88678e7f67d7ed804c927d759eddddffa4a040df5036a49146",
+          "verification.json": "b3e3f0ce56cd452216dd28c2c32de70e41d6a2bdd8521f03294cbffb59bef37b",
+          "owned.o": "09a4a7a074a5a64bc96ebdaa78fe4cbef4dc82360c59dca05ac5e176fae6535d",
+          "mapped.json": "ae1a9a0a2e53d6f9ae850290845df9a73af6495942db11f7e1c69ffef3a188d2",
+          "reference-original": "c41e37d93163c60b3ced55e79c4dd0d664662b6842683b600ef2d421f4f794c7",
+          "owned-original": "9d84dd7db4623c13827e557691a6cb527c32e906be3b3a2cff6ed2c544f09fa1",
+          "reference-wrong-register": "eb836ac5fd81b8d50fc5ae4ca2222ce9df078f6eac33cd9d20d301131d03c20d",
+          "owned-wrong-register": "c718f039e9a9a8ac16e37fd4142088d3523660eb207ad2247880a0d25fe5b76d",
+          "reference-wrong-stack": "c4d20b2b2ec173943f76ea65fa5ff5d1c35880d508898fb8ee5a86b718614535",
+          "owned-wrong-stack": "ed733cee60d9ad74bbab0791d771198409ad6334364ccff57cc48c8728cc0522",
+          "reference-wrong-value": "b3a97e2f6af1796d23aad0af59add18f1364e1f053acfa74fb305f8acafe2baa",
+          "owned-wrong-value": "91aa7e2e1b24f6b2c00992201d33c65a5e77566ab65aecd97c75869ecf2a18e1"
+        },
+        "exit_status": {
+          "reference-original": 0,
+          "owned-original": 0,
+          "reference-wrong-register": 78,
+          "owned-wrong-register": 78,
+          "reference-wrong-stack": 79,
+          "owned-wrong-stack": 79,
+          "reference-wrong-value": 24,
+          "owned-wrong-value": 24
+        }
+      },
+      "riscv64-lp64d": {
+        "execution": "qemu-user",
+        "profile": {
+          "triple": "riscv64-unknown-linux-musl",
+          "flags": [
+            "-march=rv64gc",
+            "-mabi=lp64d"
+          ]
+        },
+        "frame": {
+          "local": {
+            "role": "fixed_original_alloca",
+            "value": 2,
+            "ty": 0,
+            "offset_from_fp": -500,
+            "bytes": 4,
+            "alignment": 4,
+            "chunks": []
+          },
+          "spills": [
+            {
+              "role": "phi_parallel_copy",
+              "value": null,
+              "ty": null,
+              "offset_from_fp": -512,
+              "bytes": 8,
+              "alignment": 8,
+              "chunks": []
+            }
+          ],
+          "callers": [
+            "nested",
+            "test"
+          ]
+        },
+        "unchanged_files_through_verification": 19,
+        "original_sources_sha256": {
+          "setjmp": "0d6afb1040742c02e01c5c122f0c20d083faf447ee0c75be939c93e6c96d5a66",
+          "longjmp": "6a1caa8ac715acf78677ac7ffcb9869198f2f0ebe8317fc0b9b22b07ff58b195"
+        },
+        "artifacts_sha256": {
+          "caller.ll": "a6ef846196e6148267f115217eb079f1f652081b825910172571bbc3c6fabd68",
+          "reference.o": "a8b916c66dd082f4101b4a2e92e626bc07c3a08121578ebdbba7268deed936d0",
+          "module.json": "cbc61ce821138779a48a5934ef0142dcbaee5f7799a66afcb7e4338c9fbcbfbb",
+          "verification.json": "7a632f82a4d470495ebfcb972400c31f334b47b9aa64256732f9be307ac28c59",
+          "owned.o": "799c32a325e5db3316cf73a98a3712239f425b4dc82f0768820dab73b06733ec",
+          "mapped.json": "98f7c1b3296631529a592bfb2fd5f87037c77ac6260a0aaa6103246ac5bd96d4",
+          "reference-original": "ad01c0725a4d558e8b81c405b0512916ccead2e4494fc2139507a5a852bb5043",
+          "owned-original": "60934b667a0195d052fe53dc65625e9819ef76fd370060f68c0f0d6283bc9602",
+          "reference-wrong-register": "009ac92fcdbd8310c640697f2aa60b21b9b91d0b737f4e84714181927970ea7c",
+          "owned-wrong-register": "b9bc3eaa5c6fcbfa13c0c8a7677e9e11994f70964385a44b00119ef5306f322d",
+          "reference-wrong-stack": "8f8f2ba9a544f426e7ab18494142745410f9049f06d1e3dc96dbafd06399b496",
+          "owned-wrong-stack": "1e5f2bc032e07ad5601df77bb92b32353c773f394e8ec2aef2a78e681ae63191",
+          "reference-wrong-value": "245fd165dab85302a0a8b24314bad4f761b337c30f81bfc1f1b3a7fc1284d788",
+          "owned-wrong-value": "7d67ab6fa74d9c1ad7122f9018d558aecc6454e936d498cc0a635c0c5f486d51"
+        },
+        "exit_status": {
+          "reference-original": 0,
+          "owned-original": 0,
+          "reference-wrong-register": 78,
+          "owned-wrong-register": 78,
+          "reference-wrong-stack": 79,
+          "owned-wrong-stack": 79,
+          "reference-wrong-value": 24,
+          "owned-wrong-value": 24
+        }
+      }
+    }
+  },
+  "replay": {
+    "lua": {
+      "report_sha256": "9f8f31e51cae4eb15e1f53da6539e6e9e3352677385899503a35b18dde8d8462",
+      "status": "RED",
+      "units": {
+        "riscv64-lp64d": {
+          "checked": 34,
+          "green_units": 33
+        },
+        "x86_64-sysv": {
+          "checked": 34,
+          "green_units": 33
+        },
+        "aarch64-aapcs64": {
+          "checked": 34,
+          "green_units": 33
+        }
+      },
+      "cases": [
+        "compile",
+        "collect",
+        "pack",
+        "coroutine",
+        "protected",
+        "nested",
+        "close",
+        "exit"
+      ],
+      "hosted": "HOSTED_MATCH",
+      "hosted_sha256": "c76d80011c73e48b7f325ae234d42750c12200a93db17a60dc316ca5436e8f98",
+      "frames_sha256": "313486759eec803bfa342ae8ace12f8a98ec9a6bd9d1b0a7ae7fd05a6e351968",
+      "caller_mutations_rejected": 105,
+      "open_unit": "ldo.c",
+      "blocking_gate": "returns_twice cross-module control and original jump providers",
+      "provider_evidence": "lua-provider-sources-20261231.json",
+      "vector_fixture": {
+        "status": "FIXTURE_MATCH",
+        "report_sha256": "381ae5a76ded4b85030707755f1aa51696068b7a335e148d9cde4c52db9b2ad1"
+      }
+    },
+    "chibicc": {
+      "report_sha256": "7d8cae08e32522fe8dab784bbfc1f7c6125dbd0c4d3ffee63009642433878a18",
+      "status": "RED",
+      "units": {
+        "riscv64-lp64d": {
+          "checked": 9,
+          "green_units": 9
+        },
+        "x86_64-sysv": {
+          "checked": 9,
+          "green_units": 9
+        },
+        "aarch64-aapcs64": {
+          "checked": 9,
+          "green_units": 9
+        }
+      },
+      "hosted": "FAILED",
+      "hosted_sha256": "4fd0c793d5b124d446707baf15711c3a7069f6336ceb67cc0bb9a45f3fc7c6f2",
+      "comparisons": 450,
+      "same_target_differences": 0,
+      "pairwise_differences": 24,
+      "native_make_test_all": {
+        "report_sha256": "e9f1358ae2bc7266d3a0698271512170b64beddca63a49f29f29388d29c16dac",
+        "checks": "zero exits, exact stdout/stderr and all 83 ELF files"
+      }
+    },
+    "chibicc_signed_char": {
+      "report_sha256": "9a3c64a9676e6317b41d51036c9a36e53d646fde319b7a96124c74e56dc2482a",
+      "status": "RED",
+      "units": {
+        "riscv64-lp64d": {
+          "checked": 9,
+          "green_units": 9
+        },
+        "x86_64-sysv": {
+          "checked": 9,
+          "green_units": 9
+        },
+        "aarch64-aapcs64": {
+          "checked": 9,
+          "green_units": 9
+        }
+      },
+      "hosted": "HOSTED_MATCH",
+      "hosted_sha256": "c24d08061231114938e2cdf45bf7a44f5c08601999c45b186e475952d5c55e1d",
+      "comparisons": 450,
+      "same_target_differences": 0,
+      "pairwise_differences": 0
+    }
+  },
+  "independent_review": [
+    "Verified the 40 embedded native source entries and ran 80 ordinary-return frame-layout controls, including 9-byte invoke results and PHI spills, on native x86-64 and emulated AArch64 and RV64 LP64 and LP64D.",
+    "Checked all six original provider files against upstream Git. Replayed all 24 static binaries and independently checked omitted floating register restores.",
+    "The first oracle missed a skipped SP restore in owned callers. Added direct pre-C stack pointer comparison and a separate omitted-restore control. All six now return 79.",
+    "Compared ADC with native x86-64 results and six flags across 133016 cases. Model checks covered 6720 AArch64 CSINC cases, 15 D-register pairs and 36 RV64 SEQZ cases. Eight malformed operand controls cover parser findings."
+  ],
+  "instruction_scope": "Machine-state operations only. Ordinary SP/PC writes, indirect jump targets, x86 RET and final provider admission remain guarded. No transformed assembly source identity follows from parsing configured text.",
+  "provider_assembly_lowered": false,
+  "provider_closure": false,
+  "runtime_accepted": false,
+  "compiler_output_routed_through_ocore": false,
+  "all_isa_identity_qualified": false
+}

@@ -104,6 +104,33 @@ python3 scripts/ocore_runtime_capture.py capture \
 <p>Run the inventory regression gate with:</p>
 <pre><code class="language-bash">python3 -m unittest discover -s tools/ocore-runtime/libc -p &#39;test_*.py&#39; -v
 </code></pre>
+<h2>Exercise O-core callers across original musl jumps</h2>
+<p>Use the <a href="../lua/README.md#check-the-original-source-on-three-targets">Linux tooling instructions</a>
+to prepare a trusted <code>TOOLS</code> JSON with the Noble SDK, adjacent <code>ocorec</code> and
+<code>olangc</code>, Clang and LLD 22.1.6, and QEMU user mode. On a Linux x86-64 host
+choose a new directory <code>RUN</code> outside the source tree.</p>
+<pre><code class="language-sh">mkdir &quot;$RUN&quot;
+git clone https://git.musl-libc.org/git/musl &quot;$RUN/musl&quot;
+git -C &quot;$RUN/musl&quot; checkout --detach 0784374d561435f7c787a555aeab8ede699ed298
+python3 -IB tools/ocore-runtime/libc/compare_jumps.py --tools &quot;$TOOLS&quot; \
+  --source-checkout &quot;$RUN/musl&quot; --output &quot;$RUN/jumps&quot;
+</code></pre>
+<p>Read <code>$RUN/jumps/comparison.json</code> for the complete command list, inputs,
+binaries, maps and individual statuses. Each target uses its own ABI. Clang
+and O-core compile the same frontend IR for a freestanding C caller. Both
+link the same original musl assembly, assembled by Clang. RV64 uses
+<code>-march=rv64gc -mabi=lp64d</code> and QEMU <code>-cpu rv64</code>. AArch64 also runs under
+QEMU user mode. Only x86-64 runs natively.</p>
+<p>The caller uses oversized aligned storage, nested live frames, repeated
+jumps and volatile values. A separate assembly check compares the saved
+stack pointer and preserved register bits before entering C. Both callers
+must return 0 on the original path. Three separate controls must return
+78 for the wrong register restore, 79 for a missing stack restore and 24
+for the altered jump argument. All outputs must be empty.</p>
+<p><code>CALLER_MATCH</code> covers these cases only. This does not qualify full musl
+headers or assembly lowering, signal masks, thread cancellation, unwind,
+Rust or OValue crossings. Lua&#39;s hosted glibc providers remain a separate
+profile. See the <a href="../validation/nonlocal-callers-20261231.json">compiler and execution results</a>.</p>
 <h2>Observed-copy foundation</h2>
 <p><code>scripts/ocore_native_copy.py</code> is an experimental host observer for the original
 regular-file <code>cp</code> operation. It records the exact argv, original exit or signal,

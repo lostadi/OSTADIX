@@ -139,6 +139,17 @@ pub fn lower_rv64(operation: RiscvOpcode, spelling: &str, operands: &[Operand],
     }
     use RiscvOpcode::*;
     match operation {
+        SetEqualZero => {
+            arity(operands, 2, b)?;
+            if spelling != "seqz" { return Err(b.fail("unsupported RV64 zero comparison spelling")); }
+            let dst = gpr(&operands[0], b)?;
+            let src = gpr(&operands[1], b)?;
+            let input = read(src, b)?;
+            let zero = b.constant(64, 0)?;
+            let equal = b.compare(CompareKind::Equal, input, zero)?;
+            let value = b.cast(equal, 64, ExtensionKind::ZeroExtend)?;
+            write(dst, value, b)?;
+        }
         Move | LoadImmediate => {
             arity(operands, 2, b)?;
             let dst = gpr(&operands[0], b)?;

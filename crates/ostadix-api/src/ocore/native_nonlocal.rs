@@ -380,6 +380,36 @@ mod tests {
     }
 
     #[test]
+    fn nonlocal_phi_spill_is_word_aligned_after_four_byte_alloca() {
+        for (target, abi) in profiles() {
+            let mut module = fixture(target, abi, true, true);
+            module.functions[2].blocks[0].instructions[0].operation =
+                super::super::native_ir::Operation::Alloca {
+                    size: 4,
+                    alignment: 4,
+                };
+            let (assembly, report) = emit_with_nonlocal_report(&module, target).unwrap();
+            let frame = &report.functions[0];
+            let local = frame
+                .regions
+                .iter()
+                .find(|r| r.role == "fixed_original_alloca")
+                .unwrap();
+            let copy = frame
+                .regions
+                .iter()
+                .find(|r| r.role == "phi_parallel_copy")
+                .unwrap();
+            assert_eq!(local.offset_from_fp.rem_euclid(8), 4);
+            assert_eq!(copy.offset_from_fp.rem_euclid(8), 0);
+            assert!(copy.offset_from_fp + 8 <= local.offset_from_fp);
+            frame.validate_regions().unwrap();
+            verify_report_json(&report.to_json().unwrap(), &module, target, &assembly).unwrap();
+            assert!(!report.provider_qualified && !report.library_exposure_admitted);
+        }
+    }
+
+    #[test]
     fn computed_frames_bind_actual_spills_allocas_phi_abi_and_resume_on_four_profiles() {
         for (target, abi) in profiles() {
             let m = fixture(target, abi, true, true);

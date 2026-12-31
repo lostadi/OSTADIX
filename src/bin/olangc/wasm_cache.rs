@@ -166,6 +166,11 @@ mod tests {
     fn wasm_cache_rejects_shared_or_symlinked_root() -> Result<()> {
         use std::os::unix::fs::{symlink, PermissionsExt};
         let d = tempfile::tempdir()?;
+        // The inherited umask may create group-writable temporary directories.
+        // Exercise both parent states before testing the cache leaf.
+        fs::set_permissions(d.path(), fs::Permissions::from_mode(0o770))?;
+        assert!(private_cache(d.path()).is_err());
+        fs::set_permissions(d.path(), fs::Permissions::from_mode(0o700))?;
         let cache = private_cache(d.path())?;
         fs::set_permissions(&cache, fs::Permissions::from_mode(0o755))?;
         assert!(private_cache(d.path()).is_err());

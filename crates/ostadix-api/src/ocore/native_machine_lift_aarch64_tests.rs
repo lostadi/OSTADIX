@@ -579,3 +579,50 @@ fn sp_writeback_is_shared_failure_after_two_provisional_stores() {
     assert!(!out.iter().any(|i| matches!(&i.operation, MachineOperation::WriteRegister { view, .. } if view.register == PhysicalRegister::Aarch64Sp)));
     // The shared driver must discard this provisional graph on Err.
 }
+
+#[test]
+fn d_pairs_transport_raw_bits_and_clear_upper_halves_on_load() {
+    let d = |index| syntax::Operand::Register(RegisterView {
+        register: PhysicalRegister::Aarch64Vector { index }, low_bit: 0, bits: 64,
+    });
+    let pair = [d(8), d(9), address(0, 112, false)];
+    let (_, stored) = success(syntax::Aarch64Opcode::StorePair, "stp", &pair);
+    let (_, loaded) = success(syntax::Aarch64Opcode::LoadPair, "ldp", &pair);
+    let writes: Vec<_> = loaded.iter().filter_map(|ins| match ins.operation {
+        MachineOperation::WriteRegister { view, mode, value } => Some((view, mode, value)),
+        _ => None,
+    }).collect();
+    assert_eq!(writes.len(), 2);
+    let stores: Vec<_> = stored.iter().filter_map(|ins| match ins.operation {
+        MachineOperation::Store { value, .. } => Some(value),
+        _ => None,
+    }).collect();
+    assert_eq!(stores.len(), 2);
+    for i in 0..2 {
+        let syntax::Operand::Register(v) = pair[i] else { unreachable!() };
+        assert_eq!((writes[i].0, writes[i].1), (v, WriteMode::ZeroExtendStorage));
+        assert!(loaded.iter().any(|ins| matches!(ins.operation, MachineOperation::Load { .. })
+            && ins.result == Some(Scalar { id: writes[i].2, bits: 64 })));
+        assert!(stored.iter().any(|ins| ins.operation == MachineOperation::ReadRegister { view: v }
+            && ins.result == Some(Scalar { id: stores[i], bits: 64 })));
+    }
+    refusal(syntax::Aarch64Opcode::LoadPair, "ldp", &[d(8), d(8), pair[2].clone()], "overlap");
+    refusal(syntax::Aarch64Opcode::StorePair, "stp", &[d(8), reg(9, 64), pair[2].clone()], "W/X");
+    refusal(syntax::Aarch64Opcode::LoadPair, "ldpsw", &pair, "W/X");
+}
+
+#[test]
+fn csinc_consumes_nzcv_without_updating_it_and_rejects_sp() {
+    let op = syntax::Aarch64Opcode::ConditionalSelectIncrement(syntax::Condition::NotEqual);
+    let args = [reg(0, 32), reg(1, 32), syntax::Operand::ZeroRegister { bits: 32 }];
+    let (_, code) = success(op, "csinc", &args);
+    let flags = code.iter().find(|i| flag_read(i)).unwrap().result.unwrap();
+    let result = code.iter().find_map(|i| match i.operation {
+        MachineOperation::WriteRegister { value, mode: WriteMode::ZeroExtendStorage, .. } => Some(value),
+        _ => None,
+    }).unwrap();
+    assert!(depends_on(&code, result, flags.id));
+    assert!(!code.iter().any(flag_write));
+    refusal(op, "csinc", &[reg(0, 32), reg(1, 32), reg(2, 64)], "widths differ");
+    refusal(op, "csinc", &[reg(0, 64), reg(1, 64), syntax::Operand::Register(sp())], "W/X");
+}

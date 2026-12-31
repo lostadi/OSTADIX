@@ -466,3 +466,52 @@ fn parsed_supported_first_site_cannot_erase_unsupported_original_record() {
         // The fixture floor is authored. Parsing/lifting these records is not GNU,
         // complete original-unit, fault, platform, ABI, or native-execution proof.
     }
+
+#[test]
+fn jump_arithmetic_keeps_condition_as_opcode_and_width_as_selected() {
+    for (arch, source, expected, count) in [
+        (Architecture::X86_64, "adcl %esi,%eax", Opcode::X86 {
+            operation: X86Opcode::AddWithCarry, width: Some(32)
+        }, 2),
+        (Architecture::Rv64, "seqz a0,a1", Opcode::Riscv(RiscvOpcode::SetEqualZero), 2),
+        (Architecture::Aarch64, "csinc w0,w1,wzr,ne", Opcode::Aarch64(
+            Aarch64Opcode::ConditionalSelectIncrement(Condition::NotEqual)), 3),
+    ] {
+        let item = parse(source, SyntaxKind::Instruction, arch).unwrap();
+        let Syntax::Instruction { opcode, operands } = item else { unreachable!() };
+        assert_eq!(opcode, expected);
+        assert_eq!(operands.len(), count);
+    }
+    for source in ["csinc x0,x1,x2", "csinc x0,x1,x2,missing", "csinc x0,x1,x2,eq,ne"] {
+        assert!(parse(source, SyntaxKind::Instruction, Architecture::Aarch64).is_err());
+    }
+}
+
+#[test]
+fn jump_operands_do_not_turn_malformed_registers_into_machine_state() {
+    for (arch, text) in [
+        (Architecture::Aarch64, "ldp d+8,d9,[x0]"),
+        (Architecture::Aarch64, "ldp d08,d09,[x00]"),
+        (Architecture::Aarch64, "ldp d8,d9,[x0]!"),
+        (Architecture::Aarch64, "csinc w0,w+1,wzr,ne"),
+        (Architecture::Aarch64, "csinc w0,%w1,wzr,ne"),
+        (Architecture::Rv64, "seqz x10,x+11"),
+        (Architecture::Rv64, "seqz x010,x011"),
+        (Architecture::Rv64, "seqz %a0,%a1"),
+    ] {
+        let parsed = read(&format!("{text}\n"), arch, &[(text, SyntaxKind::Instruction)]);
+        // A symbolic expression can be valid syntax. It must not lift as a register.
+        if parsed.syntax_supported {
+            let mut instructions = Vec::new();
+            let mut ids = LiftIds::new(1, 1);
+            let mut builder = BlockLifter::new(
+                &parsed.profile, parsed.records[0].required.id, 0, &mut ids, &mut instructions,
+            );
+            assert!(lift_instruction(&parsed, 0, &mut builder).is_err(), "{text}");
+        }
+    }
+    let valid = "ldp d8,d9,[x0,#0]!";
+    let parsed = read(&format!("{valid}\n"), Architecture::Aarch64, &[(valid, SyntaxKind::Instruction)]);
+    assert!(parsed.syntax_supported);
+    lift_selected_record(&parsed, 0);
+}

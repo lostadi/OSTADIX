@@ -98,6 +98,40 @@ Run the inventory regression gate with:
 python3 -m unittest discover -s tools/ocore-runtime/libc -p 'test_*.py' -v
 ```
 
+## Exercise O-core callers across original musl jumps
+
+Use the [Linux tooling instructions](../lua/README.md#check-the-original-source-on-three-targets)
+to prepare a trusted `TOOLS` JSON with the Noble SDK, adjacent `ocorec` and
+`olangc`, Clang and LLD 22.1.6, and QEMU user mode. On a Linux x86-64 host
+choose a new directory `RUN` outside the source tree.
+
+```sh
+mkdir "$RUN"
+git clone https://git.musl-libc.org/git/musl "$RUN/musl"
+git -C "$RUN/musl" checkout --detach 0784374d561435f7c787a555aeab8ede699ed298
+python3 -IB tools/ocore-runtime/libc/compare_jumps.py --tools "$TOOLS" \
+  --source-checkout "$RUN/musl" --output "$RUN/jumps"
+```
+
+Read `$RUN/jumps/comparison.json` for the complete command list, inputs,
+binaries, maps and individual statuses. Each target uses its own ABI. Clang
+and O-core compile the same frontend IR for a freestanding C caller. Both
+link the same original musl assembly, assembled by Clang. RV64 uses
+`-march=rv64gc -mabi=lp64d` and QEMU `-cpu rv64`. AArch64 also runs under
+QEMU user mode. Only x86-64 runs natively.
+
+The caller uses oversized aligned storage, nested live frames, repeated
+jumps and volatile values. A separate assembly check compares the saved
+stack pointer and preserved register bits before entering C. Both callers
+must return 0 on the original path. Three separate controls must return
+78 for the wrong register restore, 79 for a missing stack restore and 24
+for the altered jump argument. All outputs must be empty.
+
+`CALLER_MATCH` covers these cases only. This does not qualify full musl
+headers or assembly lowering, signal masks, thread cancellation, unwind,
+Rust or OValue crossings. Lua's hosted glibc providers remain a separate
+profile. See the [compiler and execution results](../validation/nonlocal-callers-20261231.json).
+
 ## Observed-copy foundation
 
 `scripts/ocore_native_copy.py` is an experimental host observer for the original

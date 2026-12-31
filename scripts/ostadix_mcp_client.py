@@ -4,6 +4,8 @@
 Each binary/root/backends tuple owns one private Unix socket and one stdio MCP
 session. Run ``TOOL JSON``, ``--list-tools``, ``--status``, or ``--stop``. The
 ``call_tool`` function remains compatible with existing aichat wrappers.
+Use ``--compact TOOL JSON`` for a JSON envelope without an exact duplicate
+of a successful tool's structuredContent. This only changes CLI output.
 Execution tools have no transport deadline by default. ``--timeout`` (or the
 API timeout argument) takes precedence over ``OSTADIX_MCP_CLIENT_TIMEOUT``;
 either setting explicitly selects a transport deadline, with 0 unbounded.
@@ -536,11 +538,27 @@ def _result(response: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _render_tool(result: dict[str, Any]) -> str:
-    # Keep the full result for structured tools and all failures: isError must
-    # never disappear when a CLI exits nonzero. Legacy successful text remains
-    # convenient for existing shell/aichat function wrappers.
-    if "structuredContent" in result or result.get("isError") is True:
+def _repeats_structured_content(result: dict[str, Any]) -> bool:
+    value = result.get("structuredContent")
+    blocks = result.get("content")
+    if (result.get("isError") is not False or not isinstance(value, dict)
+            or not isinstance(blocks, list) or len(blocks) != 1):
+        return False
+    # Only omit text that can be reconstructed exactly. Parsing it would lose
+    # duplicate keys, numeric spellings and distinctions such as true vs 1.
+    try:
+        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    except ValueError:
+        return False
+    return blocks == [{"type": "text", "text": text}]
+
+
+def _render_tool(result: dict[str, Any], *, compact: bool = False) -> str:
+    if compact and _repeats_structured_content(result):
+        result = {key: value for key, value in result.items() if key != "content"}
+    # Compact mode always keeps the JSON envelope. The default still renders
+    # legacy text successes directly for existing shell/aichat wrappers.
+    if compact or "structuredContent" in result or result.get("isError") is True:
         return json.dumps(result, ensure_ascii=False)
     texts = [block.get("text", "") for block in result.get("content", []) if isinstance(block, dict) and block.get("type") == "text"]
     return "\n".join(texts) if texts else json.dumps(result, ensure_ascii=False)
@@ -687,6 +705,8 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--status", action="store_true")
     action.add_argument("--stop", action="store_true")
     action.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)
+    action.add_argument("--compact", action="store_true",
+                        help="Print tool results as JSON. Omit a sole plain text block only when it exactly repeats successful structuredContent.")
     parser.add_argument("--timeout", type=float, help="Explicit transport deadline in seconds; 0 disables it. Execution tools default to no deadline.")
     progress = parser.add_mutually_exclusive_group()
     progress.add_argument("--progress", dest="progress", action="store_true", default=None, help="Show execution request elapsed/countdown on stderr, including when redirected.")
@@ -729,7 +749,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         with _RequestProgress(arguments.tool, value, arguments.timeout, show_progress, sys.stderr):
             result = _result(request("tools/call", {"name": arguments.tool, "arguments": value}, timeout, config=config))
-        print(_render_tool(result))
+        print(_render_tool(result, compact=arguments.compact))
         return 1 if result.get("isError") is True else 0
     except (BridgeError, OSError, ValueError) as error:
         print(json.dumps({"isError": True, "error": str(error)}, ensure_ascii=False), file=sys.stderr if arguments.serve else sys.stdout)

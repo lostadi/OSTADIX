@@ -187,8 +187,15 @@ fn szp(value: Scalar, b: &mut BlockLifter) -> Result<(), LiftError> {
     let even = invert(parity, b)?;
     set_flag(SF, sign, b)?; set_flag(ZF, is_zero, b)?; set_flag(PF, even, b)
 }
-fn arithmetic_flags(lhs: Scalar, rhs: Scalar, result: Scalar, subtract: bool, b: &mut BlockLifter) -> Result<(), LiftError> {
+fn arithmetic_flags(lhs: Scalar, rhs: Scalar, result: Scalar, subtract: bool, carry_in: Option<Scalar>, b: &mut BlockLifter) -> Result<(), LiftError> {
     let carry = if subtract { b.compare(CompareKind::UnsignedLess, lhs, rhs)? } else { b.compare(CompareKind::UnsignedLess, result, lhs)? };
+    // ADC can also carry with result == lhs when rhs is all ones and
+    // CF was set. OF and AF still use the original inputs and final result.
+    let carry = if let Some(input) = carry_in {
+        let equal = b.compare(CompareKind::Equal, result, lhs)?;
+        let extra = b.binary(BinaryKind::And, input, equal)?;
+        b.binary(BinaryKind::Or, carry, extra)?
+    } else { carry };
     let lr = b.binary(BinaryKind::Xor, lhs, rhs)?;
     let lo = b.binary(BinaryKind::Xor, lhs, result)?;
     let af_raw = b.binary(BinaryKind::Xor, lr, result)?;
@@ -254,6 +261,10 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
     if mnemonic.is_empty() || mnemonic == "lock" || mnemonic.starts_with("rep") {
         return reject(b, "missing mnemonic or unsupported lock/repetition semantics");
     }
+    if operation == X86Opcode::AddWithCarry && !matches!((mnemonic, selected_width),
+        ("adc", None) | ("adcb", Some(8)) | ("adcw", Some(16)) | ("adcl", Some(32)) | ("adcq", Some(64))) {
+        return reject(b, "ADC spelling differs from selected width");
+    }
     let mut high = false; let mut rex = selected_width == Some(64);
     for o in operands { let (h, r) = encoding_registers(o); high |= h; rex |= r; }
     if high && rex { return reject(b, "AH/BH/CH/DH cannot be encoded with a required REX prefix"); }
@@ -308,7 +319,7 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             let dst = place(&operands[1], n, b)?;
             write_place(dst, value, b)?;
         }
-        Move | Add | Subtract | Xor | And | Or | Compare | Test => {
+        Move | Add | AddWithCarry | Subtract | Xor | And | Or | Compare | Test => {
             if operands.len() != 2 { return reject(b, "binary x86 instruction requires exactly two operands"); }
             if memory_operand(&operands[0]) && memory_operand(&operands[1]) { return reject(b, "x86 instruction cannot have two memory operands"); }
             let n = width(selected_width, operands, b)?;
@@ -318,10 +329,17 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             if operation == Move { write_place(dst, rhs, b)?; }
             else {
                 let lhs = read_place(dst, n, b)?;
-                let kind = match operation { Add => BinaryKind::WrappingAdd, Subtract | Compare => BinaryKind::WrappingSub, Xor => BinaryKind::Xor, And | Test => BinaryKind::And, Or => BinaryKind::Or, _ => unreachable!() };
-                let result = b.binary(kind, lhs, rhs)?;
+                let kind = match operation { Add | AddWithCarry => BinaryKind::WrappingAdd, Subtract | Compare => BinaryKind::WrappingSub, Xor => BinaryKind::Xor, And | Test => BinaryKind::And, Or => BinaryKind::Or, _ => unreachable!() };
+                let sum = b.binary(kind, lhs, rhs)?;
+                let (result, carry_in) = if operation == AddWithCarry {
+                    let input = b.read_register(flag(CF))?;
+                    let delta = b.cast(input, n, ExtensionKind::ZeroExtend)?;
+                    (b.binary(BinaryKind::WrappingAdd, sum, delta)?, Some(input))
+                } else { (sum, None) };
                 if !matches!(operation, Compare | Test) { write_place(dst, result, b)?; }
-                if matches!(operation, Add | Subtract | Compare) { arithmetic_flags(lhs, rhs, result, operation != Add, b)?; }
+                if matches!(operation, Add | AddWithCarry | Subtract | Compare) {
+                    arithmetic_flags(lhs, rhs, result, matches!(operation, Subtract | Compare), carry_in, b)?;
+                }
                 else { logical_flags(result, b)?; }
             }
         }

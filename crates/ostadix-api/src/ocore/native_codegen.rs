@@ -1094,11 +1094,11 @@ impl<'a> Emitter<'a> {
             .as_ref()
             .is_some_and(|storage| storage.explicit_param.is_none())
         {
-            result.frame = result
-                .frame
-                .checked_add(8)
-                .ok_or_else(|| error_diagnostic("return pointer spill overflow"))?;
-            result.return_pointer = Some(-result.frame);
+            // A preceding implicit invoke result can end between words.
+            result.return_pointer = Some(reserve_frame_word(
+                &mut result.frame,
+                "return pointer spill overflow",
+            )?);
         }
         for instruction in function.blocks.iter().flat_map(|b| &b.instructions) {
             if let Operation::Alloca { size, alignment } = instruction.operation {
@@ -1164,11 +1164,11 @@ impl<'a> Emitter<'a> {
             .max()
             .unwrap_or(0);
         for _ in 0..max_phi {
-            result.frame = result
-                .frame
-                .checked_add(8)
-                .ok_or_else(|| error_diagnostic("phi frame overflow"))?;
-            result.phi_slots.push(-result.frame);
+            // Original allocas and implicit results may require less than
+            // word alignment. Parallel copies always use full-width spills.
+            result
+                .phi_slots
+                .push(reserve_frame_word(&mut result.frame, "phi frame overflow")?);
         }
         if function.signature.variadic && target != Target::Riscv64UnknownNone {
             let bytes = if target == Target::X86_64UnknownNone {
@@ -3996,6 +3996,14 @@ fn offset_alignment(base: u64, offset: u64) -> u64 {
     }
 }
 
+fn reserve_frame_word(frame: &mut i64, overflow: &'static str) -> Result<i64, Diagnostic> {
+    *frame = align(
+        frame.checked_add(8).ok_or_else(|| error_diagnostic(overflow))?,
+        8,
+    )?;
+    Ok(-*frame)
+}
+
 fn align(value: i64, alignment: i64) -> Result<i64, Diagnostic> {
     value
         .checked_add(alignment - 1)
@@ -4017,6 +4025,76 @@ fn arm_immediate(out: &mut String, register: &str, value: u64) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn hidden_result_pointer_after_short_aligned_invoke_gets_its_own_aligned_word() {
+        for &target in Target::ALL {
+            let signature = json!({"params":[],"result":3,"abi":"c","variadic":false});
+            let module: NativeModule = serde_json::from_value(json!({
+                "format": FORMAT, "name":"invoke-return-storage",
+                "target":{"triple":format!("{}-unknown-linux-gnu", target.architecture()),
+                    "data_layout":"e-p:64:64-i8:8:32-i64:64-S128","pointer_bits":64,"little_endian":true},
+                "semantics":"llvm_defined_behavior_v1",
+                "types":[{"kind":"pointer","address_space":0},{"kind":"int","bits":32},
+                    {"kind":"int","bits":8},{"kind":"array","element":2,"len":9},
+                    {"kind":"struct","fields":[0,1],"packed":false}],
+                "globals":[],"functions":[
+                    {"name":"caller","linkage":"external","signature":signature,"params":[],"entry":0,
+                     "exception_handling":{"model":"itanium_dwarf_v1",
+                        "personality":{"kind":"symbol","ty":0,"name":"personality"}},
+                     "blocks":[
+                        {"id":0,"instructions":[],"terminator":{"op":"invoke",
+                            "callee":{"kind":"symbol","ty":0,"name":"may_throw"},
+                            "signature":signature,"args":[],"result":{"id":0,"ty":3},"normal":1,"unwind":2}},
+                        {"id":1,"instructions":[],"terminator":{"op":"return","value":{"kind":"value","id":0}}},
+                        {"id":2,"instructions":[{"result":{"id":1,"ty":4},
+                            "operation":{"op":"landing_pad","cleanup":true,"clauses":[]}}],
+                         "terminator":{"op":"resume","value":{"kind":"value","id":1}}}
+                     ]},
+                    {"name":"may_throw","linkage":"external","signature":signature,
+                     "params":[],"entry":null,"blocks":[]},
+                    {"name":"personality","linkage":"external",
+                     "signature":{"params":[],"result":1,"abi":"c","variadic":true},
+                     "params":[],"entry":null,"blocks":[]}
+                ],
+                "provenance":{"input_sha256":"0".repeat(64),"frontend":"test","frontend_version":"1",
+                    "importer":"test","importer_version":"1","source_function_count":3,"source_global_count":0,
+                    "refinements":[]}
+            })).unwrap();
+            emit(&module, target).unwrap();
+            let leaves = value_leaf_layouts(&module, &executable_value_types(&module)).unwrap();
+            let layouts = type_layouts(&module).unwrap();
+            let abi = AbiContext::new(&module, target, &leaves, &layouts).unwrap();
+            let weak = BTreeSet::new();
+            let strong = BTreeMap::new();
+            let emitter = Emitter::new(
+                &module,
+                &module.functions[0],
+                0,
+                target,
+                ".Ltest",
+                &weak,
+                &strong,
+                &leaves,
+                &abi,
+            )
+            .unwrap();
+            let result = emitter.call_return_storage[&0];
+            let pointer = emitter.return_pointer.unwrap();
+            assert_eq!(result.rem_euclid(8), 4);
+            assert_eq!(pointer.rem_euclid(8), 0);
+            assert!(pointer + 8 <= result && pointer >= -emitter.frame);
+        }
+    }
+
+    #[test]
+    fn aligned_frame_word_overflow_preserves_cursor() {
+        for mut bytes in [i64::MAX - 8, i64::MAX] {
+            let original = bytes;
+            assert!(reserve_frame_word(&mut bytes, "spill overflow").is_err());
+            assert_eq!(bytes, original);
+        }
+    }
 
     #[test]
     fn constant_absolute_pointers_use_relro_on_every_native_target() {
