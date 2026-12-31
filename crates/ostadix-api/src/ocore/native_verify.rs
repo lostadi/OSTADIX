@@ -2603,6 +2603,7 @@ fn verify_stack_protection(module: &NativeModule) -> Result<()> {
                             "sspstrong storage requires stack guard lowering",
                         ))
                     }
+                    op if super::native_platform::x86_futex(module, op) => {}
                     Operation::LinuxSyscall { .. }
                     | Operation::FpRegisterBarrier { .. }
                     | Operation::LandingPad { .. }

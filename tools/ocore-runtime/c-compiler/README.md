@@ -443,6 +443,10 @@ and agent forms with separate destinations.
 o cxa-providers --readmission "$UNIT" --source "$GLIBC" --output "$RUN/needs"
 ostadix-mcp-client --compact --background --cli cxa-providers \
   --readmission "$UNIT" --source "$GLIBC" --output "$RUN/agent-needs" --json
+# Copy structuredContent.job_id and keep the same local bridge.
+ostadix-mcp-client --job-status JOB_ID --wait-ms 5000
+# After the job finishes, export its logs to a new directory.
+ostadix-mcp-client --job-export JOB_ID "$RUN/agent-logs"
 ```
 
 The checker reads the saved evidence without replaying its commands.
@@ -454,6 +458,37 @@ successful inventory leaves provider resolution open. In the
 [recorded x86-64 results](../validation/cxa-requirements-20261231.json)
 five of the 23 undefined symbols have relocations. A source location
 alone cannot establish which definition the linker selects.
+
+### Check the lock functions
+
+The x86-64 object has two relocations to private lock operations from
+`nptl/lowlevellock.c`. The [lock checks](../validation/x86-futex-20261231.json)
+use that original glibc translation unit, including its public variants.
+The protected switch lowering compares each case and uses direct
+branches. The syscall operation retains the original 64-bit address,
+32-bit operation and value, and the width of the final zero argument.
+The number is the constant 202 on x86-64 Linux. Only the reviewed
+fixed-register form with its exact constraints is supported.
+
+Use the original Clang LLVM file and a fresh output path. Set
+`LLVM_LIBRARY` to the absolute library path and `LLVM_SHA256` to its
+pinned digest. The following command imports the file without running it.
+
+```sh
+ocorec "$LLVM" --input-kind llvm-ir --emit mir --target x86_64-unknown-none \
+  --llvm-library "$LLVM_LIBRARY" --llvm-sha256 "$LLVM_SHA256" \
+  --atomic-profile coherent-ram-v1 --linux-syscall-profile linux-user-raw-v1 \
+  -o "$RUN/lock.native.json"
+```
+
+For an independent unit comparison, use the
+[readmission workflow](../acceptance/README.md#compare-one-llvm-unit) with
+both profiles in `target.import_profiles`. The emitted object needs the
+Linux userspace interface and a definition of `__GI___libc_fatal`.
+A separate native fixture compares waiting on an unequal word and waking
+an empty queue. The operation argument can vary. These checks cannot
+establish the behavior of other operations, blocking waits or concurrent
+schedules.
 
 ### Reproduce the original GCC assembly
 

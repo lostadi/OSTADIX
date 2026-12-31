@@ -1021,6 +1021,12 @@ class Importer:
                         # a call boundary nor addressable stack storage.
                         self.pointer_rotate_contract(inst, callee)
                         continue
+                    if (a.IsAInlineAsm(callee) and self.linux_syscall_profile == "linux-user-raw-v1"
+                            and self.x86_futex_shape(inst, callee)):
+                        # No source stack storage or call frame. The full
+                        # InlineAsm and attribute contract is checked on import.
+                        self.stack_protector_signature(inst, call=True)
+                        continue
                     if (not a.IsAFunction(callee) or a.GetIntrinsicID(callee)
                             or a.GetPointerAddressSpace(a.TypeOf(callee)) != 0 or a.GetNumOperandBundles(inst)
                             or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee)
@@ -2175,6 +2181,31 @@ class Importer:
             self.linux_locations[metadata] = len(self.linux_locations)
         return {"node": self.linux_locations[metadata], "storage": storage, "operands": integers}
 
+    def x86_futex_shape(self, value, callee):
+        a = self.a
+        def raw(getter):
+            size = S()
+            data = getter(callee, C.byref(size))
+            return C.string_at(data, size.value) if size.value else b""
+        if (a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu"
+                or a.GetDataLayoutStr(self.module) !=
+                b"e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                or self.source_abi_witness(a.GetBasicBlockParent(a.GetInstructionParent(value))) not in (
+                    None, {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"})
+                or a.GetPointerAddressSpace(a.TypeOf(callee))
+                or raw(a.GetInlineAsmAsmString) != b"syscall\n\t"
+                or raw(a.GetInlineAsmConstraintString) !=
+                b"={ax},0,{rdi},{rsi},{rdx},{r10},~{memory},~{cc},~{r11},~{cx},~{dirflag},~{fpsr},~{flags}"
+                or a.GetNumArgOperands(value) != 5 or a.GetNumOperandBundles(value)):
+            return False
+        operands = [a.GetOperand(value, i) for i in range(5)]
+        types = [a.TypeOf(v) for v in [value, *operands]]
+        return (all(a.GetTypeKind(ty) == 8 for ty in types)
+                and [a.GetIntTypeWidth(ty) for ty in types] in (
+                    [64, 64, 64, 32, 32, 64], [64, 64, 64, 32, 32, 32])
+                and all(a.IsAConstantInt(v) and a.ConstIntGetZExtValue(v) == bits
+                        for v, bits in ((operands[0], 202), (operands[4], 0))))
+
     def linux_syscall(self, value, callee, signature, args):
         a = self.a
         if self.linux_syscall_profile != "linux-user-raw-v1":
@@ -2200,7 +2231,8 @@ class Importer:
         constraints = raw(a.GetInlineAsmConstraintString)
         expected = ",".join(fixed + registers[:len(args)-1] + clobbers).encode()
         source_type = a.GetInlineAsmFunctionType(callee)
-        if (assembly != template or constraints != expected
+        futex = self.x86_futex_shape(value, callee)
+        if ((not futex and (assembly != template or constraints != expected))
                 or not a.GetInlineAsmHasSideEffects(callee)
                 or a.GetInlineAsmNeedsAlignedStack(callee) or a.GetInlineAsmDialect(callee) != 0
                 or a.GetInlineAsmCanUnwind(callee) or a.GetInstructionCallConv(value) != 0
@@ -2208,8 +2240,8 @@ class Importer:
                 or source_type != a.GetCalledFunctionType(value)
                 or a.IsFunctionVarArg(source_type)
                 or signature["abi"] != "c" or signature["variadic"]
-                or any(self.types[ty] != {"kind": "int", "bits": 64}
-                       for ty in [signature["result"], *signature["params"]])
+                or (not futex and any(self.types[ty] != {"kind": "int", "bits": 64}
+                                      for ty in [signature["result"], *signature["params"]]))
                 or len(signature["params"]) != len(args)
                 or signature.get("return_storage") is not None
                 or signature.get("result_attributes")
@@ -2240,7 +2272,12 @@ class Importer:
         if constant_ranges:
             witness["constant_ranges"] = constant_ranges
             self.refinements.add("linux raw-syscall source/v2: exact typed ConstantRange callslot endpoints retained through same-context original AttributeRef constructor identity; unsigned modular lower-inclusive/upper-exclusive range, empty [0,0), poison outside; no value-in-range assumption, optimization, ABI narrowing, purity, no-return or provider discharge")
-        self.refinements.add("linux-user-raw-v1: original Linux target, exact fixed-register i64 operands/result, ordered opaque memory/platform effects, source constraints/clobbers/flags/call attributes and contextual typed srcloc witness retained; own ISA syscall instruction only; no number translation, syscall purity, errno wrapper, provider implementation or resource closure inferred")
+        if futex:
+            if constant_ranges:
+                self.reject("unsupported futex range witness")
+            self.refinements.add("linux-user-raw-v1: x86-64 Linux futex 202 with tied RAX, 64-bit address, 32-bit operation and value, and literal zero in R10. The original operand widths and memory effects are retained. No Linux provider or scheduling behavior is inferred.")
+        else:
+            self.refinements.add("linux-user-raw-v1: original Linux target, exact fixed-register i64 operands/result, ordered opaque memory/platform effects, source constraints/clobbers/flags/call attributes and contextual typed srcloc witness retained; own ISA syscall instruction only; no number translation, syscall purity, errno wrapper, provider implementation or resource closure inferred")
         return {"op": "linux_syscall", "number": args[0], "arguments": args[1:], "source": witness}
 
     def linux_constant_range(self, instruction, slot, original):

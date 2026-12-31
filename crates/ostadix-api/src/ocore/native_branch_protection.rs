@@ -223,6 +223,10 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                 block.terminator,
                 Terminator::Jump { .. }
                     | Terminator::Branch { .. }
+                    // Native codegen lowers verified integer cases to a
+                    // compare/branch chain with direct PHI-copy edges. Any
+                    // future table dispatch needs a separate CET review.
+                    | Terminator::Switch { .. }
                     | Terminator::Return { .. }
                     | Terminator::Unreachable
             ) || !super::native_verify::terminator_operands(&block.terminator)
@@ -252,6 +256,7 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                 }
                 let direct = match op {
                     Operation::Phi { incoming } => incoming.iter().all(|edge| scalar(&edge.value)),
+                    Operation::LinuxSyscall { .. } => super::native_platform::x86_futex(module, op),
                     Operation::Load {
                         volatile: false, ..
                     }
@@ -262,6 +267,9 @@ fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
                     | Operation::ICmp { .. }
                     | Operation::ExtractValue { .. }
                     | Operation::X86FsLoad64 { .. }
+                    | Operation::AtomicLoad {
+                        volatile: false, ..
+                    }
                     | Operation::AtomicCompareExchange {
                         volatile: false, ..
                     }

@@ -229,6 +229,28 @@ fn syscall_requirement(module: &NativeModule) -> Result<Option<LinuxProviderRequ
         execution_environment: LinuxProviderExecution::LinuxCompatibleUserProcessV1, privilege: LinuxProviderPrivilege::UserModeOnly, sites }))
 }
 
+/// The Linux LP64 futex wrapper ties the call number to the output and
+/// supplies 32-bit op and val registers. Retain the source widths. This
+/// recognizes an ABI boundary, without admitting a synchronization provider.
+pub(super) fn x86_futex(module: &NativeModule, op: &Operation) -> bool {
+    let Operation::LinuxSyscall { number, arguments, source } = op else { return false };
+    let sig = &source.signature;
+    let int = |ty: TypeId, width| matches!(module.types.get(ty), Some(Type::Int { bits }) if *bits == width);
+    let [nr, addr, command, value, timeout] = sig.params.as_slice() else { return false };
+    module.target.triple == "x86_64-unknown-linux-gnu"
+        && module.target.abi.is_none()
+        && module.target.linux_syscall_profile == Some(LinuxSyscallProfile::LinuxUserRawV1)
+        && source.assembly == b"syscall\n\t"
+        && source.constraints == b"={ax},0,{rdi},{rsi},{rdx},{r10},~{memory},~{cc},~{r11},~{cx},~{dirflag},~{fpsr},~{flags}"
+        && source.constant_ranges.is_empty()
+        && arguments.len() == 4
+        && matches!(number, Operand::Int { bits, .. } if bits == "202")
+        && matches!(&arguments[3], Operand::Int { bits, .. } if bits == "0")
+        && int(sig.result, 64) && int(*nr, 64) && int(*addr, 64)
+        && int(*command, 32) && int(*value, 32)
+        && (int(*timeout, 32) || int(*timeout, 64))
+}
+
 pub fn verify(module: &NativeModule) -> Result<()> {
     if module.has_x86_fs_reads() {
         verify_fs_reads(module)?;
@@ -241,9 +263,9 @@ pub fn verify(module: &NativeModule) -> Result<()> {
     }
     let mut source_sites = BTreeSet::new();
     let mut locations: BTreeMap<usize, &LinuxSyscallSourceLocation> = BTreeMap::new();
-    for function in &module.functions {
-        for block in &function.blocks {
-            for instruction in &block.instructions {
+    for (f, function) in module.functions.iter().enumerate() {
+        for (b, block) in function.blocks.iter().enumerate() {
+            for (index, instruction) in block.instructions.iter().enumerate() {
                 let Operation::LinuxSyscall { arguments, source, .. } = &instruction.operation else { continue };
                 let arch = arch.ok_or_else(|| fail("Linux platform operation requires explicit linux_user_raw_v1"))?;
                 let source_schema = if source.constant_ranges.is_empty() {
@@ -251,11 +273,35 @@ pub fn verify(module: &NativeModule) -> Result<()> {
                 } else {
                     "ocore.llvm-linux-syscall-source/v2"
                 };
+                let futex = x86_futex(module, &instruction.operation);
+                if futex {
+                    if source.site.source_instruction != index
+                        || module.target.data_layout !=
+                            "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+                        || function.source_abi.as_ref().is_some_and(|abi| {
+                            abi.target_cpu.as_deref() != Some("x86-64")
+                                || abi.target_features.as_deref()
+                                    != Some("+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87")
+                        })
+                    {
+                        return Err(fail("unsupported x86-64 futex ABI or site"));
+                    }
+                    if let Some(debug) = &module.provenance.debug_metadata_source {
+                        let location = debug.functions.get(f)
+                            .and_then(|function| function.blocks.get(b))
+                            .and_then(|block| block.instructions.get(index));
+                        if !matches!(location, Some(row) if row.instruction == index && row.instruction_count == 1
+                            && row.opcode == 45 && row.intrinsic.is_none())
+                        {
+                            return Err(fail("x86-64 futex source instruction span changed"));
+                        }
+                    }
+                }
                 if arguments.len() > 6 || source.schema != source_schema
                     || source.site.function != function.name || source.site.block != block.id
                     || !source_sites.insert((source.site.function.as_str(), source.site.block, source.site.source_instruction))
-                    || source.assembly != arch.assembly()
-                    || source.constraints != arch.constraints(arguments.len()).as_bytes()
+                    || (!futex && (source.assembly != arch.assembly()
+                        || source.constraints != arch.constraints(arguments.len()).as_bytes()))
                     || !source.side_effects || source.align_stack || source.dialect != 0 || source.can_unwind
                     || source.calling_convention != 0 || !matches!(source.tail_kind, 0 | 1 | 3) {
                     return Err(fail("unsupported or inconsistent exact InlineAsm source contract"));
@@ -263,8 +309,8 @@ pub fn verify(module: &NativeModule) -> Result<()> {
                 let signature = &source.signature;
                 if signature.variadic || signature.abi != "c" || signature.return_storage.is_some()
                     || signature.params.len() != arguments.len() + 1
-                    || signature.params.iter().chain(std::iter::once(&signature.result))
-                        .any(|ty| !matches!(module.types.get(*ty), Some(Type::Int { bits: 64 })))
+                    || (!futex && signature.params.iter().chain(std::iter::once(&signature.result))
+                        .any(|ty| !matches!(module.types.get(*ty), Some(Type::Int { bits: 64 }))))
                     || !signature.result_attributes.is_empty()
                     || signature.param_attributes.len() != signature.params.len()
                     || signature.param_attributes.iter().any(|attrs| !attrs.is_empty()) {

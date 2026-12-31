@@ -10,8 +10,11 @@ Separate changed-flag experiments such as -fno-inline from original captures.
 If you already have the successful readmit-unit directory, use it as UNIT and
 run only the last command. Otherwise start at the repository root. Set LLVM
 to the original .ll file and MODULE to the corresponding native JSON. Set
-OCOREC, LLVM_LIBRARY and GLIBC to the compiler, LLVM library and source root. With LLVM and its dependencies on PATH and LD_LIBRARY_PATH,
-choose empty output names UNIT and OUT and run in a fresh workspace:
+OCOREC, LLVM_LIBRARY and GLIBC to the compiler, LLVM library and source root.
+With LLVM and its dependencies on PATH and LD_LIBRARY_PATH, choose new
+directory names for UNIT and OUT. Start with fresh request and tool files.
+
+export LLVM MODULE OCOREC LLVM_LIBRARY GLIBC
 
 python3 - <<'PYTHON'
 import hashlib, json, os

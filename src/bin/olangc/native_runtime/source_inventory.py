@@ -23,6 +23,11 @@ def artifact(path):
     return {"path": str(path), "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
+FUTEX_CONSTRAINTS = b"={ax},0,{rdi},{rsi},{rdx},{r10},~{memory},~{cc},~{r11},~{cx},~{dirflag},~{fpsr},~{flags}"
+FUTEX_DATA_LAYOUT = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+FUTEX_SOURCE_ABI = {"target_cpu":"x86-64", "target_features":"+cmov,+cx8,+fxsr,+mmx,+sse,+sse2,+x87"}
+
+
 class Reader:
     def __init__(self, library, expected_sha256):
         self.library = artifact(library)
@@ -260,6 +265,60 @@ class Reader:
                 raise InventoryMismatch("sspstrong does not support typed ABI storage")
         return signature
 
+    def protected_futex(self, inst, callee):
+        """Recheck the parsed call independently of the imported operation."""
+        def data(getter):
+            size = c.c_size_t()
+            value = getter(callee, c.byref(size))
+            return c.string_at(value, size.value) if size.value else b""
+
+        if (self.source_target != "x86_64-unknown-linux-gnu" or self.GetNumArgOperands(inst) != 5
+                or self.GetNumOperandBundles(inst) or self.GetInlineAsmNeedsAlignedStack(callee)
+                or not self.GetInlineAsmHasSideEffects(callee) or self.GetInlineAsmDialect(callee)
+                or self.GetInlineAsmCanUnwind(callee) or self.GetTailCallKind(inst) not in (0, 1, 3)
+                or self.GetInlineAsmFunctionType(callee) != self.protected_signature(inst, call=True)
+                or data(self.GetInlineAsmAsmString) != b"syscall\n\t"
+                or data(self.GetInlineAsmConstraintString) != FUTEX_CONSTRAINTS):
+            return False
+        values = [self.GetOperand(inst, i) for i in range(5)]
+        args = [self.shape(self.TypeOf(v)) for v in values]
+        i32, i64 = dict(kind="int", bits=32), dict(kind="int", bits=64)
+        return (self.shape(self.TypeOf(inst)) == i64 and args[:4] == [i64, i64, i32, i32]
+                and args[4] in (i32, i64) and self.IsAConstantInt(values[0])
+                and self.ConstIntGetZExtValue(values[0]) == 202
+                and self.IsAConstantInt(values[4]) and self.ConstIntGetZExtValue(values[4]) == 0)
+
+    def futex_inputs(self, function, call, positions, params, values):
+        """Bind direct address and mode producers where present. Other SSA
+        inputs retain their ordinary identity without a producer claim."""
+        if (self.source_data_layout != FUTEX_DATA_LAYOUT or self.source_abi_witness(function) not in (None, FUTEX_SOURCE_ABI)
+                or not self.protected_futex(call, self.GetCalledValue(call))):
+            raise InventoryMismatch("unsupported source x86 futex ABI")
+        rows = []
+        def record(inst, op):
+            rows.append(dict(**positions[inst], result=values[inst], type=self.shape(self.TypeOf(inst)), operation=op))
+        address, mode = (self.GetOperand(call, index) for index in (1, 2))
+        if address in positions and self.GetInstructionOpcode(address) == 39:
+            pointer = self.GetOperand(address, 0)
+            if pointer in params:
+                record(address, dict(op="cast", kind="ptr_to_int", value=self.operand(pointer, values)))
+        # Clang also emits xor(and(formal, mask), op). Bind this short
+        # integer chain only if the source actually contains it.
+        chain = []
+        for code, kind in ((25, "xor"), (23, "and")):
+            if mode not in positions or self.GetInstructionOpcode(mode) != code:
+                break
+            left, right = (self.GetOperand(mode, i) for i in (0, 1))
+            if not self.IsAConstantInt(right):
+                break
+            chain.append((mode, dict(op="binary", kind=kind, flags=[], lhs=self.operand(left, values),
+                                     rhs=self.operand(right, values))))
+            mode = left
+        if mode in params:
+            for inst, op in chain:
+                record(inst, op)
+        return sorted(rows, key=lambda row: (row["block"], row["source_instruction"]))
+
     def stack_policy(self, function, instructions, call=False, *, rotates=()):
         requirements, sizes = [], []
         for attr in self.slot_attributes(function, 0xffffffff, call):
@@ -296,6 +355,8 @@ class Reader:
                 if inst in rotates:  # Exact register contract already checked.
                     continue
                 callee = self.GetCalledValue(inst)
+                if self.IsAInlineAsm(callee) and self.protected_futex(inst, callee):
+                    continue
                 if (not self.IsAFunction(callee) or self.GetIntrinsicID(callee)
                         or self.GetPointerAddressSpace(self.TypeOf(callee))
                         or self.GetNumOperandBundles(inst)
@@ -936,6 +997,8 @@ class Reader:
             if attachments: self.DisposeValueMetadataEntries(attachments)
         if rotate and (not metadata or self.GetMetadataKind(metadata) != 4):
             raise InventoryMismatch("x86 rotate requires srcloc MDTuple")
+        if metadata and self.GetMetadataKind(metadata) != 4:
+            raise InventoryMismatch("inline asm srcloc requires an MDTuple")
         node = self.MetadataAsValue(self.context,metadata) if metadata else None
         location = None
         if node:
@@ -1291,7 +1354,10 @@ class Reader:
                                 if shape.get("kind") == "float":
                                     fp_register_barriers.append(self.fp_register_barrier_site(instruction, callee, name, block_id, ordinal, values))
                                 else:
-                                    linux_syscalls.append(self.linux_syscall_site(instruction, callee, name, block_id, ordinal, values))
+                                    site = self.linux_syscall_site(instruction, callee, name, block_id, ordinal, values)
+                                    if site["constraints"] == list(FUTEX_CONSTRAINTS):
+                                        site["futex_inputs"] = self.futex_inputs(function, instruction, positions, params, values)
+                                    linux_syscalls.append(site)
                             if self.IsAFunction(callee) and not self.GetIntrinsicID(callee):
                                 args = [self.GetOperand(instruction, index) for index in range(self.GetNumArgOperands(instruction))]
                                 witnesses = {}
@@ -2149,8 +2215,85 @@ def check_call_target_constraints(original, function, types):
     return proofs
 
 
+def check_futex_inputs(original, translated, types, sites):
+    """Resolve the source SSA identities before comparing operand id numbers."""
+    def same(a, b):
+        return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+    def require(ok):
+        if not ok:
+            raise InventoryMismatch("changed x86 futex SSA producer, signature or site")
+
+    def index(n, limit=1 << 64):
+        require(type(n) is int and 0 <= n < limit)
+        return n
+
+    def shape(ty):
+        return native_shape(types, index(ty, len(types)))
+
+    defined, blocks = {}, set()
+    def define(value, position, op=None):
+        key = index(value["id"])
+        require(key not in defined)
+        defined[key] = (shape(value["ty"]), position, op)
+
+    require(original["source_abi"] in (None, FUTEX_SOURCE_ABI))
+    params = translated["params"]
+    signature = translated["signature"]
+    require(len(params) == len(signature["params"]) == len(original["type"]["params"]))
+    for i, param in enumerate(params):
+        define(param, None)
+        require(same(param, dict(id=i, ty=signature["params"][i]))
+                and same(defined[i][0], original["type"]["params"][i]))
+    for block in translated["blocks"]:
+        key = index(block["id"])
+        require(key not in blocks)
+        blocks.add(key)
+        for i, row in enumerate(block["instructions"]):
+            if row.get("result") is not None:
+                define(row["result"], (key, i), row["operation"])
+
+    for site in sites:
+        result = index(site["result_id"])
+        require(result in defined and "futex_inputs" in site and not site.get("constant_ranges"))
+        ty, location, op = defined[result]
+        require(same(ty, site["result_type"])
+                and location == (site["site"]["block"], site["site"]["source_instruction"])
+                and op["op"] == "linux_syscall")
+        signature = op["source"]["signature"]
+        require(same([shape(t) for t in signature["params"]], site["signature"]["params"])
+                and same(shape(signature["result"]), ty)
+                and signature.get("return_storage") is None and signature["param_attributes"] == [[]] * 5
+                and signature["result_attributes"] == [] and signature["variadic"] is False)
+        for value, expected in zip([op["number"], *op["arguments"]], site["signature"]["params"]):
+            if value["kind"] == "value":
+                ident = index(value["id"])
+                require(ident in defined and same(defined[ident][0], expected))
+            else:
+                require(same(shape(value["ty"]), expected))
+        for producer in site["futex_inputs"]:
+            ident = index(producer["result"])
+            require(ident in defined)
+            ty, location, operation = defined[ident]
+            require(location == (producer["block"], producer["source_instruction"]) and same(ty, producer["type"]))
+            actual = dict(operation)
+            for key in ("lhs", "rhs", "value"):
+                if key in actual:
+                    operand = actual[key]
+                    if "ty" in operand:
+                        shape(operand["ty"])
+                    actual[key] = native_operand(operand, types)
+            require(same(actual, producer["operation"]))
+
+
 def check_linux_syscall_sites(original, translated, types):
     sites = original.get("linux_syscalls", [])
+    futex = [site for site in sites if site["constraints"] == list(FUTEX_CONSTRAINTS)]
+    if futex:
+        try:
+            check_futex_inputs(original, translated, types, futex)
+        except (KeyError, TypeError, IndexError, ValueError) as exc:
+            raise InventoryMismatch("malformed x86 futex source binding") from exc
     operations = [(block["id"], item) for block in translated["blocks"] for item in block["instructions"]
                   if item["operation"]["op"] == "linux_syscall"]
     if len(operations) != len(sites):
@@ -2166,8 +2309,8 @@ def check_linux_syscall_sites(original, translated, types):
         signature = witness.pop("signature")
         shape = {"kind":"function", "params":[native_shape(types,ty) for ty in signature["params"]],
                  "result":native_shape(types,signature["result"]),"variadic":signature["variadic"]}
-        expected = {key:value for key,value in site.items() if key not in {"signature","extension_attributes","args","result_id","result_type"}}
-        if (witness != expected or shape != site["signature"]
+        expected = {key:value for key,value in site.items() if key not in {"signature","extension_attributes","args","result_id","result_type","futex_inputs"}}
+        if (json.dumps(witness, sort_keys=True) != json.dumps(expected, sort_keys=True) or shape != site["signature"]
                 or signature["abi"] != {0:"c",8:"fastcc"}.get(site["calling_convention"])
                 or native_extension_vectors(signature) != site["extension_attributes"]
                 or block != site["site"]["block"] or item.get("result") is None
@@ -2375,6 +2518,10 @@ def check_inventory(source, module):
                 for instruction in block["instructions"]:
                     op = instruction["operation"]
                     require(op["op"] != "alloca", "added addressable stack storage under sspstrong")
+                    if op["op"] == "linux_syscall":
+                        require(module["target"].get("linux_syscall_profile") == "linux_user_raw_v1"
+                                and no_storage(op["source"]["signature"]),
+                                "changed sspstrong Linux profile or added ABI storage")
                     if op["op"] == "call":
                         callee = functions.get(op["callee"].get("name"))
                         require(op["callee"]["kind"] == "symbol" and callee
@@ -2428,6 +2575,12 @@ def check_inventory(source, module):
                 require(native_extension_vectors(signature) == original["extension_attributes"],
                         f"function integer extension attributes changed: {name}")
                 mappings["declaration_extension_vectors"].append({"function": name, "extensions": original["extension_attributes"]})
+                if any(site["constraints"] == list(FUTEX_CONSTRAINTS) for site in original.get("linux_syscalls", [])):
+                    require(source["target_triple"] == "x86_64-unknown-linux-gnu"
+                            and source["data_layout"] == FUTEX_DATA_LAYOUT
+                            and module["target"].get("abi") is None
+                            and module["target"].get("linux_syscall_profile") == "linux_user_raw_v1",
+                            "changed x86 futex profile or source data layout")
                 check_linux_syscall_sites(original, translated, types)
                 check_fp_register_barrier_sites(original, translated, types)
                 check_vector_sites(original, translated, types)
@@ -2662,7 +2815,8 @@ def check_inventory(source, module):
                     if initializer:
                         mappings["initializer_references"].append({"global": name, "relocations": initializer["relocations"], "explicit_refinements": original["initializer_refinements"]})
                 else:
-                    require(original["offset"] == 0 and translated["aliasee"] == original["aliasee"], f"alias target changed: {name}")
+                    require(type(original["offset"]) is int and original["offset"] == 0 and "offset" not in translated
+                            and translated["aliasee"] == original["aliasee"], f"alias target changed: {name}")
             mappings[category].append(name)
     return {"schema": "ocore-independent-source-inventory-v1", "source": source["source"],
             "llvm_library": source["llvm_library"], "mappings": mappings,

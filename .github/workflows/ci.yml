@@ -1829,7 +1829,7 @@ jobs:
               suites = [("integer-minmax-source-and-original-frontends", ["tests.test_ocore_llvm_integer_minmax"]),
                         ("x86-64-protected-pointer-rotate", ["tests.test_ocore_llvm_pointer_rotate"]),
                         ("x86-64-fs-load", ["tests.test_ocore_llvm_x86_fs", "tests.test_ocore_linux_platform_custody"]),
-                        ("x86-64-cet-direct", ["tests.test_ocore_llvm_cet_direct"]),
+                        ("x86-64-cet-direct", ["tests.test_ocore_llvm_cet_direct", "tests.test_ocore_llvm_futex", "tests.test_ocore_llvm_futex_inventory"]),
                         ("rust-cgu-native-byte-capture", ["tests.test_ocore_runtime_capture_rust_cgu"]),
                         ("rust-native-payload-inventory", ["tools/ocore-runtime/rust/test_payload_inventory.py"]),
                         ("runtime-admission", ["tests.test_ocore_native_runtime"]),

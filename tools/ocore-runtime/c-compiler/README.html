@@ -360,6 +360,10 @@ and agent forms with separate destinations.</p>
 <pre><code class="language-sh">o cxa-providers --readmission &quot;$UNIT&quot; --source &quot;$GLIBC&quot; --output &quot;$RUN/needs&quot;
 ostadix-mcp-client --compact --background --cli cxa-providers \
   --readmission &quot;$UNIT&quot; --source &quot;$GLIBC&quot; --output &quot;$RUN/agent-needs&quot; --json
+# Copy structuredContent.job_id and keep the same local bridge.
+ostadix-mcp-client --job-status JOB_ID --wait-ms 5000
+# After the job finishes, export its logs to a new directory.
+ostadix-mcp-client --job-export JOB_ID &quot;$RUN/agent-logs&quot;
 </code></pre>
 <p>The checker reads the saved evidence without replaying its commands.
 The terminal lists the undefined symbols with relocations. With <code>--json</code>,
@@ -370,6 +374,31 @@ successful inventory leaves provider resolution open. In the
 <a href="../validation/cxa-requirements-20261231.json">recorded x86-64 results</a>
 five of the 23 undefined symbols have relocations. A source location
 alone cannot establish which definition the linker selects.</p>
+<h3>Check the lock functions</h3>
+<p>The x86-64 object has two relocations to private lock operations from
+<code>nptl/lowlevellock.c</code>. The <a href="../validation/x86-futex-20261231.json">lock checks</a>
+use that original glibc translation unit, including its public variants.
+The protected switch lowering compares each case and uses direct
+branches. The syscall operation retains the original 64-bit address,
+32-bit operation and value, and the width of the final zero argument.
+The number is the constant 202 on x86-64 Linux. Only the reviewed
+fixed-register form with its exact constraints is supported.</p>
+<p>Use the original Clang LLVM file and a fresh output path. Set
+<code>LLVM_LIBRARY</code> to the absolute library path and <code>LLVM_SHA256</code> to its
+pinned digest. The following command imports the file without running it.</p>
+<pre><code class="language-sh">ocorec &quot;$LLVM&quot; --input-kind llvm-ir --emit mir --target x86_64-unknown-none \
+  --llvm-library &quot;$LLVM_LIBRARY&quot; --llvm-sha256 &quot;$LLVM_SHA256&quot; \
+  --atomic-profile coherent-ram-v1 --linux-syscall-profile linux-user-raw-v1 \
+  -o &quot;$RUN/lock.native.json&quot;
+</code></pre>
+<p>For an independent unit comparison, use the
+<a href="../acceptance/README.md#compare-one-llvm-unit">readmission workflow</a> with
+both profiles in <code>target.import_profiles</code>. The emitted object needs the
+Linux userspace interface and a definition of <code>__GI___libc_fatal</code>.
+A separate native fixture compares waiting on an unequal word and waking
+an empty queue. The operation argument can vary. These checks cannot
+establish the behavior of other operations, blocking waits or concurrent
+schedules.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests
