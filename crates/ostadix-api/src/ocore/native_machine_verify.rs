@@ -155,6 +155,7 @@ fn directive_kind(d: &MachineDirective) -> SourceItemKind {
         MachineDirective::CfiStart | MachineDirective::CfiEnd | MachineDirective::CfiDefCfa {..} | MachineDirective::CfiSaved {..} | MachineDirective::CfiRestore {..} => SourceItemKind::CfiDirective,
         MachineDirective::Alignment {..} => SourceItemKind::AlignmentDirective,
         MachineDirective::Symbol {..} => SourceItemKind::SymbolDirective,
+        MachineDirective::X86LocalLabelAlias {..} => SourceItemKind::Label,
         MachineDirective::UnsupportedData => SourceItemKind::DataDirective,
         MachineDirective::UnsupportedRelocation => SourceItemKind::RelocationDirective,
     }
@@ -410,6 +411,7 @@ fn cfi(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, ini
                 }
                 MachineDirective::Alignment {bytes} => aligned(*bytes)?,
                 MachineDirective::Symbol {name} => symbol(name)?,
+                MachineDirective::X86LocalLabelAlias { .. } => {}
                 MachineDirective::UnsupportedData | MachineDirective::UnsupportedRelocation => return Err(fail("data/relocation directive semantics are not implemented")),
             }
         }
@@ -541,6 +543,46 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
     }
     Ok(incoming)
 }
+// Walk the independently selected inventory in source order. Every alias
+// must directly follow its primary or another alias at the same block entry.
+// Whole-unit replay separately checks spelling, branches and .loc records.
+fn check_frame_aliases(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, frame: bool) -> Result<()> {
+    use SourceItemKind::{Instruction, Label};
+    if !body.directives.iter().any(|d| matches!(d.directive, MachineDirective::X86LocalLabelAlias { .. })) {
+        return Ok(());
+    }
+    require(frame && body.profile.architecture == Architecture::X86_64,
+        "label aliases require a reconstructed x86 frame")?;
+    let mut items = inventory.items.iter().map(|i| (i.id, i.kind)).peekable();
+    let mut aliases = body.directives.iter();
+    let mut names = BTreeSet::new();
+    for block in &body.blocks {
+        if let Some(primary) = block.source_label {
+            require(items.next() == Some((primary, Label)), "misplaced primary label")?;
+            while let Some(&(id, Label)) = items.peek() {
+                let alias = aliases.next().ok_or_else(|| fail("missing local label alias"))?;
+                let MachineDirective::X86LocalLabelAlias { block: target, name } = &alias.directive else {
+                    return Err(fail("non-label directive in a frame with aliases"));
+                };
+                require(alias.source_item == id && *target == block.id && block.id != body.entry
+                    && name.starts_with(".L") && name.len() > 2 && names.insert(name),
+                    "duplicate or crossed local label alias")?;
+                symbol(name)?;
+                items.next();
+            }
+        }
+        // Several SSA steps and a terminator may share one source instruction.
+        let mut previous = None;
+        for id in block.instructions.iter().map(|i| i.source_item).chain([block.terminator.source_item]) {
+            if previous != Some(id) {
+                require(items.next() == Some((id, Instruction)), "misplaced instruction in aliased frame")?;
+                previous = Some(id);
+            }
+        }
+    }
+    require(items.next().is_none() && aliases.next().is_none(), "unused frame item or alias")
+}
+
 /// Structural coverage ONLY. Both inputs remain unauthenticated claims until a
 /// separate original-source producer and semantic lift are independently proven.
 fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionInventory, target: Target, initial_cie: Option<&CfiInitialCie>, tail_targets: &[DirectTailTarget], reconstructed: bool) -> Result<(StructuralReport,CfiSourceProgram)> {
@@ -616,6 +658,7 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
     }
     let entry=blocks.get(&body.entry).ok_or_else(||fail("missing machine entry block"))?;
     require(entry.parameters.is_empty(), "machine entry scalar parameters must arrive through explicit register interface")?;
+    check_frame_aliases(body, inventory, frame_control)?;
     let register_inputs=register_entry_facts(body,&seed)?;
     let mut used=BTreeMap::new(); let mut sites=0_usize;
     for d in &body.directives { coverage(&items,&mut used,d.source_item,directive_kind(&d.directive))?; }

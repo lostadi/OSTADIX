@@ -424,6 +424,27 @@ user-register state. Its successes cannot satisfy the broad profile.
 No original function ABI, whole-file import, native execution or compiler
 output routing follows from these [measurements](../validation/fixed-frames-20261231.json).
 
+### Check local labels that share an instruction address
+
+Use the GNU-enabled inventory from `inventory_generated.py`. Keep the
+original assembly, listing, object and comparison files in place.
+
+```sh
+python3 -IB tools/ocore-runtime/c-compiler/check_local_labels.py \
+  --inventory "$RUN/objects" --output "$RUN/labels"
+```
+
+Read `labels.json` for each group of local labels at the same offset,
+intervening source locations and direct branches to those labels. The
+checker compares symbol table entries and listing positions with the
+original object bytes. `LABELS_RECORDED` covers the original objects only.
+
+For supported x86-64 fixed frames the first label identifies the block.
+Each additional private `.L` label keeps its source record and refers to
+that block. A branch can use either spelling. Entry aliases, changes in
+layout and unsupported control transfers still prevent reconstruction.
+The leaf selector refuses frames with label aliases.
+
 ### Compare selected integer leaves with the original x86-64 objects
 
 Use the same v2 inventory and frame example. Supply the exact GNU assembler
@@ -449,7 +470,8 @@ The selector requests `--stdin-jsonl --select-x86-leaves` from the trusted
 local example. Read `selection.json` for the counts and each compiler
 host's `records.jsonl` for every function. A rejected integer frame is
 unavailable. A constructed frame can still be refused, with a reason.
-For selected global V7 leaves, the selector emits instructions from typed
+For selected V7 leaves, the selector preserves local or global symbol
+binding and rejects weak definitions. It emits instructions from typed
 operation groups and checks the resulting instructions, declarations,
 control flow and state by lifting them again. It only handles a fixed
 SysV frame, initialized integer slots and a direct local return path.
@@ -477,6 +499,21 @@ The matching MCP call is `o_cli` with `command` set to `runtime-report` and
 Use directories from the same run. Keep the request and response logs
 alongside the selector's required and proposed assembly ledgers. Summaries
 preserve the original comparison result even when filtered by function.
+
+For a function that never reached the assembler, use the same pair of
+directories. Omit the filters to see all reasons.
+
+```sh
+o runtime-report "$RUN/leaf-check" --leaves --selection "$RUN/selection" \
+  --details --source codegen.c --function align_to
+```
+
+Agents can find the arguments with `o_capabilities` and query
+`selection reasons`. Read `selection.diagnostics.groups` for the first
+recorded reason per occurrence, the count and an example source range.
+`multiple_issues` counts occurrences with more than one frame issue.
+The filtered counts appear under `selection.diagnostics.counts`.
+`selection.counts` and the original comparison cover the full run.
 
 The [initial selector](../validation/integer-leaves-20261231.json) selected
 36 occurrences across six source ranges per character profile. The

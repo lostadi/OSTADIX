@@ -1111,6 +1111,16 @@ fn function_references(function: &o_lang::ocore::native_ir::Function) -> BTreeSe
 fn function_dependencies(
     function: &o_lang::ocore::native_ir::Function,
 ) -> (BTreeSet<String>, BTreeSet<(String, usize)>) {
+    function_uses(function, true)
+}
+
+// A callback receiver must reject every use of its address, even in the
+// same instruction as a direct call. The normal symbol inventory retains
+// the union of both kinds exactly as before.
+fn function_uses(
+    function: &o_lang::ocore::native_ir::Function,
+    include_direct_callees: bool,
+) -> (BTreeSet<String>, BTreeSet<(String, usize)>) {
     use o_lang::ocore::native_ir::{Operand, Operation, Terminator};
     let mut references = BTreeSet::new();
     let mut block_references = BTreeSet::new();
@@ -1258,7 +1268,9 @@ fn function_dependencies(
                     operand(replacement);
                 }
                 Operation::Call { callee, args, .. } => {
-                    operand(callee);
+                    if include_direct_callees || !matches!(callee, Operand::Symbol { .. }) {
+                        operand(callee);
+                    }
                     for arg in args {
                         operand(arg);
                     }
@@ -3907,6 +3919,10 @@ fn lower_held_capture_with_compiler(
         }
         records.push(record);
     }
+    // The diagnostic may inspect source alone. Do not infer a unique
+    // callback from a smaller set if supplied packages failed to load or
+    // their transitive module identities could not be preserved.
+    let mut supplied_intact = dependency_paths.len() == dependencies.len();
     let mut dependency_records = Vec::new();
     let mut embedded_dependencies = Vec::new();
     let mut dependency_positions = BTreeMap::<String, usize>::new();
@@ -3918,6 +3934,7 @@ fn lower_held_capture_with_compiler(
             match dependency_positions.get(&identity) {
                 Some(index) if &embedded_dependencies[*index] == module => {}
                 Some(_) => {
+                    supplied_intact = false;
                     issues.push(format!("conflicting supplied dependency module {identity}"))
                 }
                 None => {
@@ -3983,6 +4000,7 @@ fn lower_held_capture_with_compiler(
         })();
         if let Err(error) = result {
             record["failure"] = json!(error.to_string());
+            supplied_intact = false;
             issues.push(format!("dependency module {identity}: {error}"));
         }
         dependency_module_records.push(record);
@@ -4027,7 +4045,10 @@ fn lower_held_capture_with_compiler(
             &records,
             &dependency_module_records,
             source_capture_complete && compiler_stable,
-            provider_admission_complete,
+            control_inventory::module_set::Providers {
+                admitted: provider_admission_complete,
+                supplied_intact,
+            },
         )
     });
     let symbol_closure_complete = closure_issues.is_empty();
@@ -4169,7 +4190,8 @@ fn lower_held_capture_with_compiler(
         ("remaining_runtime_requirements".to_owned(), json!(capture["remaining_runtime_requirements"])),
         ("scope".to_owned(), json!("self-contained verified native module-set and own-emitter relocatable objects; no script/runtime orchestration or native qualification")),
     ]);
-    if let Some(inventory) = diagnostic {
+    if let Some((inventory, callbacks)) = diagnostic {
+        receipt.insert("nonlocal_callback_bindings".into(), callbacks);
         receipt.insert("nonlocal_control_inventory".into(), inventory);
         if output_kind == "obj" {
             receipt.insert(

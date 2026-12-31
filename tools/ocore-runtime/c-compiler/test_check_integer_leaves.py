@@ -83,6 +83,14 @@ class LeafControls(unittest.TestCase):
                        dict(assembly=self.assembly.replace(".local", ".globl"))):
             with self.subTest(change=change), self.assertRaises(Unmet):
                 self.compare(**change)
+        # Identical text can still change linkage or symbol visibility.
+        for table in (self.table, self.proposed):
+            original = table[2][1]
+            for info, other in ((18, 0), (34, 0), (2, 2)):
+                table[2][1] = (1, info, other, 1, 0, 0)
+                with self.subTest(info=info, other=other), self.assertRaisesRegex(Unmet, "misbound"):
+                    self.compare()
+            table[2][1] = original
 
     def test_externally_relocated_and_partial_overlap_are_rejected(self):
         for table, offset in ((self.proposed, 0), (self.table, 1), (self.table, -3)):

@@ -90,6 +90,18 @@ class LeafControls(unittest.TestCase):
         required = json.loads((self.root / "required.jsonl").read_bytes())
         self.assertEqual(required, dict(proposal, assembly_sha256=leaves.inventory.identity(text.encode())["sha256"]))
 
+    def test_local_binding_matches_original_effect_and_proposal(self):
+        raw = RAW.replace(b".globl ", b".local ")
+        local = self.good["assembly"].replace(".globl ", ".local ")
+        rows = self.good["records"]
+        with self.assertRaises(UNMET):
+            leaves.validate_map(raw, rows, local)
+        rows[0]["source"]["effects"][0]["binding"] = "local"
+        leaves.validate_map(raw, rows, local)
+        for source, proposal in [(RAW, local), (raw, self.good["assembly"]), (RAW, self.good["assembly"])]:
+            with self.subTest(proposal=proposal), self.assertRaises(UNMET):
+                leaves.validate_map(source, rows, proposal)
+
     def test_rehashed_loss_of_a_selected_occurrence_fails(self):
         state = leaves.Selections()
         counts = state.consume(self.event, self.response)

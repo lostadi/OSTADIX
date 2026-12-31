@@ -3,6 +3,8 @@
 //! that calls a returns_twice declaration need not itself return twice.
 use super::*;
 
+#[path = "control_set/callback.rs"]
+mod callback;
 #[path = "control_set/exposure.rs"]
 mod exposure;
 
@@ -22,6 +24,7 @@ struct Unit {
     functions: Vec<FunctionInfo>,
     calls: Vec<Call>,
     unresolved: usize,
+    callback: callback::Facts,
 }
 
 struct Call {
@@ -82,6 +85,7 @@ fn observe(
         bail!("invalid embedded dependency");
     }
     let contracts = verified_symbol_contracts(&id, &module)?;
+    let callback = callback::Facts::collect(&module);
     let local = collect_verified(&id, &bytes, module)?;
     let mut functions = Vec::with_capacity(local.function_count);
     let mut calls = Vec::with_capacity(local.call_site_count);
@@ -108,10 +112,11 @@ fn observe(
         functions,
         calls,
         unresolved: local.unresolved_call_site_count,
+        callback,
     })
 }
 
-fn bindings(units: &[Unit], symbols: &[Symbol]) -> (Vec<Value>, Value) {
+fn bindings(units: &[Unit], symbols: &[Symbol], stable: bool) -> (Vec<Value>, Value, Value) {
     // The same resolver handles local linkage, COMDAT, strong/weak selection
     // and ABI checks. Do not use its closed bit or feed this inventory back
     // into the admitting path. A reference alone is not declaration agreement.
@@ -156,6 +161,7 @@ fn bindings(units: &[Unit], symbols: &[Symbol]) -> (Vec<Value>, Value) {
             definitions.insert((unit.id.as_str(), function.name.as_str()), (u, f));
         }
     }
+    let mut incoming = callback::Incoming::default();
     let mut graph = exposure::Graph::new(units, &inventory);
     let mut calls = Vec::new();
     for (u, unit) in units.iter().enumerate() {
@@ -196,6 +202,12 @@ fn bindings(units: &[Unit], symbols: &[Symbol]) -> (Vec<Value>, Value) {
                 _ => None,
             };
             graph.call(u, index, candidate);
+            if let Some(name) = call.callee.direct_symbol() {
+                incoming
+                    .entry(name)
+                    .or_default()
+                    .push((u, index, candidate));
+            }
             if unit.affected || candidate.is_some_and(|(provider, _)| units[provider].affected) {
                 calls.push(json!({
                     "unit":unit.id, "site":call.site, "symbol":call.callee.direct_symbol(),
@@ -209,7 +221,16 @@ fn bindings(units: &[Unit], symbols: &[Symbol]) -> (Vec<Value>, Value) {
             }
         }
     }
-    (calls, graph.finish())
+    (
+        calls,
+        graph.finish(),
+        callback::bindings(units, symbols, &incoming, stable),
+    )
+}
+
+pub(in super::super) struct Providers {
+    pub admitted: bool,
+    pub supplied_intact: bool,
 }
 
 pub(in super::super) fn record(
@@ -219,8 +240,8 @@ pub(in super::super) fn record(
     source: &[Value],
     dependencies: &[Value],
     stable: bool,
-    providers: bool,
-) -> Value {
+    providers: Providers,
+) -> (Value, Value) {
     let (mut units, mut symbols, mut failures) = (Vec::new(), Vec::new(), Vec::new());
     let target = source
         .iter()
@@ -267,26 +288,38 @@ pub(in super::super) fn record(
             Err(error) => failures.push(format!("{id}: {error}")),
         }
     }
-    let (calls, exposure) = bindings(&units, &symbols);
-    json!({
-        "schema":"ocore-native-nonlocal-control-inventory-v1",
-        "scope":"All verified modules in supplied order. Direct call details cover affected modules. Exposure records possible paths over unambiguous ABI candidates across all modules. Unresolved site counts retain the per-module callee classification.",
-        "source_inventory_complete":complete,"provider_admission_complete":providers,
-        "module_count":units.len(),
-        "call_site_count":units.iter().map(|u|u.calls.len()).sum::<usize>(),
-        "unresolved_call_site_count":units.iter().map(|u|u.unresolved).sum::<usize>(),
-        "modules":units.iter().map(|u|json!({"unit":u.id,"module_file_sha256":u.sha256,
-            "has_nonlocal_effects":u.affected,"call_site_count":u.calls.len(),
-            "unresolved_call_site_count":u.unresolved})).collect::<Vec<_>>(),
-        "calls":calls, "exposure":exposure, "failures":failures,
-        "provider_qualified":false,"control_closure_complete":false,"admitted":false
-    })
+    let (calls, exposure, callbacks) = bindings(
+        &units,
+        &symbols,
+        complete && failures.is_empty() && providers.supplied_intact,
+    );
+    (
+        json!({
+            "schema":"ocore-native-nonlocal-control-inventory-v1",
+            "scope":"All verified modules in supplied order. Direct call details cover affected modules. Exposure records possible paths over unambiguous ABI candidates across all modules. Unresolved site counts retain the per-module callee classification.",
+            "source_inventory_complete":complete,"provider_admission_complete":providers.admitted,
+            "module_count":units.len(),
+            "call_site_count":units.iter().map(|u|u.calls.len()).sum::<usize>(),
+            "unresolved_call_site_count":units.iter().map(|u|u.unresolved).sum::<usize>(),
+            "modules":units.iter().map(|u|json!({"unit":u.id,"module_file_sha256":u.sha256,
+                "has_nonlocal_effects":u.affected,"call_site_count":u.calls.len(),
+                "unresolved_call_site_count":u.unresolved})).collect::<Vec<_>>(),
+            "calls":calls, "exposure":exposure, "failures":failures,
+            "provider_qualified":false,"control_closure_complete":false,"admitted":false
+        }),
+        callbacks,
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::tests::fixture;
     use super::*;
+
+    const SOURCE_ONLY: Providers = Providers {
+        admitted: false,
+        supplied_intact: true,
+    };
 
     fn provider(effect: bool, linkage: &str, width: u32) -> Vec<u8> {
         let mut module: Value =
@@ -324,7 +357,7 @@ mod tests {
             .iter()
             .map(|r| r["id"].as_str().unwrap().to_owned())
             .collect();
-        record("engine", root, &selected, rows, &[], true, false)
+        record("engine", root, &selected, rows, &[], true, SOURCE_ONLY).0
     }
 
     #[test]
@@ -423,7 +456,7 @@ mod tests {
         fs::write(root.join("unit-000001/verification.json"), b"altered").unwrap();
         rows[2]["module"]["path"] = rows[1]["module"]["path"].clone();
         let selected = (0..4).map(|i| format!("src-{i}")).collect();
-        let report = record("engine", &root, &selected, &rows, &[], true, false);
+        let report = record("engine", &root, &selected, &rows, &[], true, SOURCE_ONLY).0;
         assert_eq!(report["failures"].as_array().unwrap().len(), 3);
         assert_eq!(report["source_inventory_complete"], false);
         assert_eq!(report["module_count"], 1);
@@ -450,7 +483,21 @@ mod tests {
             json!({"id":provider_id,"verification_mode":"in_process","sha256":hash,
                            "module":{"path":path,"sha256":hash}}),
         ];
-        let run = || record("engine", &root, &selected, &rows, &deps, true, true);
+        let run = || {
+            record(
+                "engine",
+                &root,
+                &selected,
+                &rows,
+                &deps,
+                true,
+                Providers {
+                    admitted: true,
+                    supplied_intact: true,
+                },
+            )
+            .0
+        };
         let normal = run();
         assert_eq!(normal["modules"][1]["unit"], provider_id);
         assert_eq!(normal["calls"][0]["candidate_unit"], provider_id);
@@ -622,9 +669,265 @@ mod tests {
         generated.blocks.clear();
         generated.abi_adaptation = Some(json!({"kind":"compiler_generated_floating_helper"}));
         symbols.push(generated);
-        let (calls, graph) = bindings(&units, &symbols);
+        let (calls, graph, _) = bindings(&units, &symbols, true);
         assert!(calls[0]["candidate_unit"].is_null());
         assert_eq!(graph["candidate_edge_count"], 0);
         assert_eq!(graph["conflicts"], json!([]));
+    }
+
+    // The receiver invokes its parameter in a function with a returns_twice
+    // call. One translation unit supplies a local literal directly and the
+    // other forwards an argument via a hidden function in another module.
+    fn callback_modules() -> Vec<Value> {
+        let base: Value = serde_json::from_slice(&fixture(true, false, true, false)).unwrap();
+        let mut receiver = base["functions"][0].clone();
+        receiver["name"] = json!("receive");
+        receiver["visibility"] = json!("hidden");
+        let mut declaration = receiver.clone();
+        declaration["entry"] = Value::Null;
+        declaration["blocks"] = json!([]);
+        let save = json!({"result":{"id":2,"ty":0},"operation":{
+             "op":"call","callee":{"kind":"symbol","ty":1,"name":"original_checkpoint"},
+             "signature":base["functions"][1]["signature"],"args":[]}});
+        receiver["blocks"][0]["instructions"]
+            .as_array_mut()
+            .unwrap()
+            .insert(0, save);
+        let send = |name: &str, target: &str, argument: Value| {
+            let mut function = base["functions"][0].clone();
+            function["name"] = json!(name);
+            function["blocks"][0]["instructions"][0]["operation"] = json!({
+                "op":"call","callee":{"kind":"symbol","ty":1,"name":target},
+                "signature":declaration["signature"],"args":[argument]});
+            function
+        };
+        let module = |functions: Value| {
+            let mut m = base.clone();
+            m["provenance"]["source_function_count"] = json!(functions.as_array().unwrap().len());
+            m["functions"] = functions;
+            m
+        };
+        let mut bridge = send("bridge", "receive", json!({"kind":"value","id":0}));
+        bridge["visibility"] = json!("hidden");
+        let leaf: Value = serde_json::from_slice(&provider(false, "internal", 64)).unwrap();
+        let mut callback = leaf["functions"][0].clone();
+        callback["name"] = json!("task");
+        let producer = |name: &str, target: &str| {
+            let mut callee = declaration.clone();
+            callee["name"] = json!(target);
+            let caller = send(name, target, json!({"kind":"symbol","ty":1,"name":"task"}));
+            module(json!([caller, callee, callback]))
+        };
+        vec![
+            module(json!([receiver, base["functions"][1]])),
+            module(json!([bridge, declaration])),
+            producer("origin", "bridge"),
+            producer("direct", "receive"),
+        ]
+    }
+
+    fn callback_check(modules: &[Value], stable: bool) -> Value {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let rows = modules
+            .iter()
+            .enumerate()
+            .map(|(i, m)| row(&root, i, &serde_json::to_vec(m).unwrap()))
+            .collect::<Vec<_>>();
+        let selected = rows
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect();
+        let (control, callbacks) =
+            record("engine", &root, &selected, &rows, &[], stable, SOURCE_ONLY);
+        assert_eq!(control["admitted"], false);
+        assert_eq!(control["control_closure_complete"], false);
+        assert_eq!(
+            control["exposure"]["unbound_sites"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| s["reason"] == "indirect")
+                .count(),
+            1
+        );
+        assert_eq!(callbacks["admitted"], false);
+        assert_eq!(callbacks["provider_qualified"], false);
+        assert_eq!(callbacks["control_closure_complete"], false);
+        assert_eq!(callbacks["sites"].as_array().unwrap().len(), 1);
+        callbacks
+    }
+
+    fn reject_callback(modules: &[Value], stable: bool) {
+        let report = callback_check(modules, stable);
+        let result = &report["sites"][0];
+        assert!(result["binding"].is_null(), "{result}");
+        assert!(result["failure"].is_string());
+    }
+
+    #[test]
+    fn callback_values_bind_all_sites_and_keep_local_names_distinct() {
+        let modules = callback_modules();
+        let report = callback_check(&modules, true);
+        let site = &report["sites"][0];
+        assert_eq!(site["failure"], Value::Null, "{site}");
+        assert_eq!(site["site"]["instruction"], 1);
+        assert_eq!(site["binding"]["parameter"], 0);
+        let edges = site["binding"]["edges"].as_array().unwrap();
+        assert_eq!(edges.len(), 3);
+        assert_eq!(edges[0]["origin"]["forwarded_parameter"], 0);
+        let targets = site["binding"]["targets"].as_array().unwrap();
+        assert_eq!(targets.len(), 2);
+        assert_ne!(targets[0]["unit"], targets[1]["unit"]);
+        for (index, target) in targets.iter().enumerate() {
+            assert_eq!(target["symbol"], "task");
+            assert_eq!(target["function_index"], 2);
+            assert_eq!(
+                target["module_file_sha256"],
+                digest(&serde_json::to_vec(&modules[index + 2]).unwrap())
+            );
+        }
+        let mut changes = modules.clone();
+        changes[2]["name"] = json!("another-module");
+        let changed = callback_check(&changes, true);
+        assert_ne!(
+            report["ordered_module_identities_sha256"],
+            changed["ordered_module_identities_sha256"]
+        );
+        assert_ne!(site["binding"], changed["sites"][0]["binding"]);
+    }
+
+    #[test]
+    fn callback_values_reject_unknown_sources_and_incomplete_forwarding() {
+        let modules = callback_modules();
+        reject_callback(&modules, false);
+        reject_callback(&modules[..1], true);
+        reject_callback(&modules[..2], true);
+        let mut changed = modules.clone();
+        changed[1]["functions"][0]["blocks"][0]["instructions"][0]["operation"]["args"][0] =
+            json!({"kind":"null","ty":1});
+        reject_callback(&changed, true);
+        // A self-cycle cannot justify itself via the other, literal edge.
+        let mut changed = modules;
+        let mut recurse = changed[1]["functions"][0]["blocks"][0]["instructions"][0].clone();
+        recurse["operation"]["callee"]["name"] = json!("bridge");
+        recurse["result"]["id"] = json!(2);
+        changed[1]["functions"][0]["blocks"][0]["instructions"]
+            .as_array_mut()
+            .unwrap()
+            .push(recurse);
+        reject_callback(&changed, true);
+    }
+
+    #[test]
+    fn callback_values_reject_preemption_address_uses_and_duplicate_bodies() {
+        let modules = callback_modules();
+        for field in ["visibility", "linkage"] {
+            let mut changed = modules.clone();
+            changed[0]["functions"][0][field] = json!(if field == "visibility" {
+                "default"
+            } else {
+                "weak"
+            });
+            reject_callback(&changed, true);
+        }
+        let mut duplicate = modules.clone();
+        duplicate.push(modules[1].clone());
+        reject_callback(&duplicate, true);
+        let mut addressed = modules.clone();
+        addressed[3]["functions"][0]["blocks"][0]["instructions"][0]["operation"]["args"][0]
+            ["name"] = json!("receive");
+        reject_callback(&addressed, true);
+        let mut global = modules.clone();
+        global[3]["globals"] = json!([{"name":"slot","ty":1,"linkage":"internal","alignment":8,
+            "constant":false,"thread_local":false,"initializer":{"bytes":[0,0,0,0,0,0,0,0],
+              "relocations":[{"offset":0,"width":64,"symbol":"receive","addend":0}]}}]);
+        global[3]["provenance"]["source_global_count"] = json!(1);
+        reject_callback(&global, true);
+        let mut alias = modules;
+        let sig = alias[0]["functions"][0]["signature"].clone();
+        alias[0]["types"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind":"function","signature":sig}));
+        alias[0]["aliases"] =
+            json!([{"name":"also_receive","ty":2,"aliasee":"receive","linkage":"external"}]);
+        alias[0]["provenance"]["source_alias_count"] = json!(1);
+        reject_callback(&alias, true);
+    }
+
+    #[test]
+    fn callback_values_do_not_discard_failed_or_conflicting_supplied_dependencies() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let rows = callback_modules()
+            .iter()
+            .enumerate()
+            .map(|(i, m)| row(&root, i, &serde_json::to_vec(m).unwrap()))
+            .collect::<Vec<_>>();
+        let selected = rows
+            .iter()
+            .map(|r| r["id"].as_str().unwrap().to_owned())
+            .collect();
+        // A failed load can leave no dependency rows. A transitive conflict
+        // can survive package admission and leave a unique-looking first row.
+        let name = artifact::module_identity("provider", "src-0");
+        let path = root.join("dependency-000000").join("module.native-ir.json");
+        let native = provider(false, "external", 64);
+        let hash = digest(&native);
+        fs::create_dir(path.parent().unwrap()).unwrap();
+        fs::write(&path, &native).unwrap();
+        let deps = [
+            json!({"id":name,"verification_mode":"in_process","sha256":hash,
+                         "module":{"path":path,"sha256":hash}}),
+        ];
+        for admitted in [false, true] {
+            let rows_left = if admitted { deps.as_slice() } else { &[] };
+            let run = |supplied_intact| {
+                record(
+                    "engine",
+                    &root,
+                    &selected,
+                    &rows,
+                    rows_left,
+                    true,
+                    Providers {
+                        admitted,
+                        supplied_intact,
+                    },
+                )
+            };
+            let (before, complete) = run(true);
+            let (after, failed) = run(false);
+            assert_eq!(before, after);
+            assert_eq!(before["source_inventory_complete"], true);
+            assert_eq!(complete["supplied_modules_intact"], true);
+            assert!(complete["sites"][0]["binding"].is_object());
+            assert_eq!(failed["supplied_modules_intact"], false);
+            assert!(failed["sites"][0]["binding"].is_null());
+            assert!(failed["sites"][0]["failure"].is_string());
+        }
+    }
+
+    #[test]
+    fn callback_values_require_compatible_abi_and_control_at_every_edge() {
+        let modules = callback_modules();
+        let mut wrong = modules.clone();
+        wrong[2]["types"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"kind":"int","bits":32}));
+        wrong[2]["functions"][2]["signature"]["result"] = json!(2);
+        wrong[2]["functions"][2]["blocks"][0]["terminator"]["value"]["ty"] = json!(2);
+        reject_callback(&wrong, true);
+        for (unit, function) in [(2, 1), (2, 2), (1, 0)] {
+            let mut changed = modules.clone();
+            changed[unit]["functions"][function]["control_effects"]["returns_twice"] = json!(true);
+            reject_callback(&changed, true);
+        }
+        let mut changed = modules;
+        changed[2]["functions"][0]["blocks"][0]["instructions"][0]["operation"]
+            ["control_effects"] = json!({"returns_twice":true});
+        reject_callback(&changed, true);
     }
 }

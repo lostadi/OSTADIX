@@ -93,10 +93,11 @@ def validate_map(raw, records, assembly):
         else:
             kind = "section" if text == b".text" else "symbol"
             require(i < 3 and source["kind"] == kind
-                    and (i != 0 or text.startswith(b".globl "))
+                    and (i != 0 or text.startswith((b".globl ", b".local ")))
                     and re.sub(rb"\s*,\s*", b",", out.strip()).split()
                     == re.sub(rb"\s*,\s*", b",", text).split(), "changed function preamble")
-            effects = [[dict(effect="binding", symbol=0, binding="global")],
+            binding = "local" if text.startswith(b".local ") else "global"
+            effects = [[dict(effect="binding", symbol=0, binding=binding)],
                        [dict(effect="select_section", section=0)],
                        [dict(effect="symbol_type", symbol=0, kind="function")]][i]
         same(source["effects"], effects, "changed source record effects")

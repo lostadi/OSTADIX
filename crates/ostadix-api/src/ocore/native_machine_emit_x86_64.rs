@@ -592,7 +592,7 @@ fn check_proposal(
     Ok(())
 }
 
-/// Select one global integer V7 function range. Requires the complete caller-
+/// Select one local or global integer V7 function range. Requires the complete caller-
 /// held source and inventory, even for an already constructed unit. This
 /// diagnostic never emits an object or participates in native admission.
 pub fn plan_leaf(
@@ -637,11 +637,14 @@ pub fn plan_leaf(
     };
     let name = &body.symbol;
     ensure!(
-        symbol.binding == unit::SymbolBinding::Global
-            && symbol.kind == unit::SymbolKind::Function
-            && label_name(name),
-        "expected named global function"
+        symbol.kind == unit::SymbolKind::Function && label_name(name),
+        "expected named function"
     );
+    let directive = match symbol.binding {
+        unit::SymbolBinding::Global => ".globl",
+        unit::SymbolBinding::Local => ".local",
+        unit::SymbolBinding::Weak => bail!("weak leaf needs link-time resolution"),
+    };
 
     // Take only label names from the checked syntax. Instruction candidates
     // come from typed operation groups, never from original instruction text.
@@ -668,11 +671,11 @@ pub fn plan_leaf(
         "expected complete identity-mapped range"
     );
     let labels = label_records(&syntax);
-    let [(entry, global), (exit, local)] = labels.as_slice() else {
+    let [(entry, function), (exit, local)] = labels.as_slice() else {
         bail!("expected two named labels")
     };
     ensure!(
-        *global == name
+        *function == name
             && local.starts_with(".L")
             && label_name(&local[1..])
             && body.blocks.len() == 2
@@ -690,10 +693,7 @@ pub fn plan_leaf(
     for record in records {
         let start = plan.assembly.len();
         let line = match record.effects.as_slice() {
-            [Binding {
-                binding: unit::SymbolBinding::Global,
-                ..
-            }] => format!(".globl {name}"),
+            [Binding { binding, .. }] if *binding == symbol.binding => format!("{directive} {name}"),
             [SelectSection { .. }] => ".text".into(),
             [SymbolType {
                 kind: unit::SymbolKind::Function,

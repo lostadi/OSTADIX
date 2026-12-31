@@ -1317,7 +1317,7 @@ def inspect_frames(path, source=None, function=None):
     return frame_inventory(path, raw, report, source, function)
 
 
-def frame_inventory(path, raw, report, source, function, *, proposals=None):
+def frame_inventory(path, raw, report, source, function, *, proposals=None, diagnostics=None):
     """Selection records extend the same frame inventory with one decision per range."""
     differences = frame_number(report["comparison_differences"])
     selecting = proposals is not None
@@ -1425,6 +1425,8 @@ def frame_inventory(path, raw, report, source, function, *, proposals=None):
                     signature.append({k: v for k, v in value.items() if k != "digest"})
                 if selecting:
                     state = selected_leaf(event, item, proposals)
+                    if diagnostics is not None:
+                        diagnostics.observe(unit, case, item)
                     counts[state] += 1
                     selected[state] += 1
                     signature.append(item["leaf"])
@@ -1530,9 +1532,18 @@ def selected_leaf(event, item, proposals):
     else:
         frame_require(state == "selected" and set(leaf) == {"state", "assembly", "records"}
                       and body["format"] == "ocore-machine-body-contract-v7" and body["unresolved"] == 0
-                      and isinstance(leaf["records"], list) and len(leaf["records"]) == body["records"],
+                      and isinstance(leaf["records"], list) and 0 < len(leaf["records"]) == body["records"],
                       "invalid selected integer leaf")
         assembly = leaf["assembly"].encode("ascii")
+        directive = assembly.partition(b" ")[0]
+        binding = {b".local": "local", b".globl": "global"}.get(directive)
+        first = leaf["records"][0]
+        declaration = directive + b" " + item["name"].encode("ascii") + b"\n"
+        frame_require(binding and assembly.startswith(declaration) and first["end"] == len(declaration)
+                      and first["source"]["kind"] == "symbol"
+                      and first["source"]["effects"] == [dict(effect="binding", symbol=0, binding=binding)]
+                      and frame_number(first["source"]["effects"][0]["symbol"]) == 0,
+                      "inconsistent selected function binding")
         cursor = locations = 0
         for record in leaf["records"]:
             first, last = frame_number(record["start"]), frame_number(record["end"])
@@ -1548,7 +1559,49 @@ def selected_leaf(event, item, proposals):
     return state
 
 
-def paired_selection(path, check):
+class SelectionDiagnostics:
+    """Group one recorded reason per in-scope occurrence without counting later issues again."""
+
+    def __init__(self, source, function):
+        self.source = source
+        self.function = function
+        self.counts = Counter(functions=0, unavailable=0, refused=0, selected=0)
+        self.groups = {}
+        self.multiple_issues = 0
+
+    def observe(self, unit, case, item):
+        if self.source not in (None, case) or self.function not in (None, item["name"]):
+            return
+        leaf = item["leaf"]
+        state = leaf["state"]
+        self.counts["functions"] += 1
+        self.counts[state] += 1
+        if state == "selected":
+            return
+        if state == "unavailable":
+            frame = item["integer"]
+            issue = frame["detail"][0]
+            self.multiple_issues += int(len(frame["detail"]) > 1)
+            stage, reason = frame["reason"], issue["reason"]
+            kind = issue.get("kind", issue.get("stage"))
+        else:
+            stage, kind, reason, issue = "selector", None, leaf["reason"], None
+        key = (state, stage, kind, reason)
+        group = self.groups.setdefault(key, dict(state=state, stage=stage, kind=kind, reason=reason, count=0))
+        group["count"] += 1
+        first = group.get("first")
+        if first is None or (unit, item["start"]) < (first["unit"], first["start"]):
+            group["first"] = dict(source=case, function=item["name"], unit=unit,
+                                  start=item["start"], end=item["end"], issue=issue)
+
+    def summary(self):
+        frame_require(self.counts["functions"], "unknown leaf source or function")
+        groups = sorted(self.groups.values(), key=lambda g: (-g["count"], g["state"], g["stage"], g["kind"], g["reason"]))
+        return dict(source=self.source, function=self.function, counts=self.counts,
+                    multiple_issues=self.multiple_issues, groups=groups)
+
+
+def paired_selection(path, check, source=None, function=None, details=False):
     """Reconcile the local ledgers with the selector and the supplied check report."""
     path, raw, report = saved_input(path, "selection.json")
     frame_require(report["schema"] == "ostadix.chibicc-leaf-selection/v1",
@@ -1561,7 +1614,10 @@ def paired_selection(path, check):
     frame_require(all(report[k] == check[k] for k in ("plain_char_profile", "comparison_status", "comparison_differences")),
                   "selection and check have different comparison profiles")
     proposals = []
-    summary = frame_inventory(path, raw, report, None, None, proposals=proposals)
+    diagnostics = None
+    if details or source is not None or function is not None:
+        diagnostics = SelectionDiagnostics(source, function)
+    summary = frame_inventory(path, raw, report, None, None, proposals=proposals, diagnostics=diagnostics)
     distinct = frame_number(report["distinct_selected_ranges"])
     frame_require(0 < len(proposals) == check["required_occurrences"] == summary["counts"]["selected"]
                   and distinct == len({p["source_sha256"] for p in proposals}), "inconsistent selection totals")
@@ -1596,11 +1652,12 @@ def paired_selection(path, check):
         frame_require(all(row[k] == value for k, value in identity.items()), "crossed selected function range")
         if row["status"] == "TEXT_MATCH":
             pin = row["command"]["stdin"]
-            frame_require(row["binding"] == "global" and (pin["bytes"], pin["sha256"]) == (len(assembly), digest),
+            frame_require((pin["bytes"], pin["sha256"]) == (len(assembly), digest),
                           "checked proposal differs from selection")
             lines = assembly.splitlines()
             name = row["function"].encode("ascii")
-            frame_require(lines[:4] == [b".globl " + name, b".text", b".type " + name + b", @function", name + b":"],
+            directive = b".local " if row["binding"] == "local" else b".globl "
+            frame_require(lines[:4] == [directive + name, b".text", b".type " + name + b", @function", name + b":"],
                           "unexpected selected function declaration")
             starts = row["original"]["instructions"]
             labels, count = [], 0
@@ -1613,8 +1670,11 @@ def paired_selection(path, check):
             frame_require(count == len(starts) and labels == row["original"]["labels"],
                           "selected instruction or label positions differ from object")
     frame_require(not expected, "missing selected occurrence in check")
-    return dict(report_sha256=summary["report_sha256"], all_files=summary["all_files"],
-                distinct_selected_ranges=distinct, counts=summary["counts"])
+    result = dict(report_sha256=summary["report_sha256"], all_files=summary["all_files"],
+                  distinct_selected_ranges=distinct, counts=summary["counts"])
+    if diagnostics is not None:
+        result["diagnostics"] = diagnostics.summary()
+    return result
 
 
 def inspect_leaves(path, source=None, function=None, details=False, selection=None):
@@ -1725,14 +1785,16 @@ def inspect_leaves(path, source=None, function=None, details=False, selection=No
     frame_require(frame_number(report["matched"]) == matched and spans.keys() == units.keys()
                   and (failures or matched == required),
                   "inconsistent leaf manifest counts")
-    frame_require(grouped or (source is None and function is None), "unknown leaf source or function")
+    # A paired selector can also find a function with no checked proposal.
+    frame_require(selection is not None or grouped or (source is None and function is None),
+                  "unknown leaf source or function")
     result = dict(schema="ostadix.leaf-report/v1", inspection_only=True, independently_verified=False,
                   report_sha256=hashlib.sha256(raw).hexdigest(), reported_status=status, failure_count=len(failures),
                   scope="Supplied manifest only. Selection completeness, lowering, compiler output routing and execution remain open.",
                   required_occurrences=required, recorded=len(occurrences), matched=matched,
                   **{k: report.get(k) for k in comparison}, **dict.fromkeys(FRAME_GATES, False))
     if selection is not None:
-        result["selection"] = paired_selection(selection, report)
+        result["selection"] = paired_selection(selection, report, source, function, details)
     if details or source is not None or function is not None:
         result.update(functions=[grouped[k] for k in sorted(grouped)], failures=failures)
     return result
@@ -1741,6 +1803,9 @@ def inspect_leaves(path, source=None, function=None, details=False, selection=No
 def render_leaves(report):
     print(f"Saved x86-64 integer leaves   {report['reported_status']}")
     print("Unverified report. No objects were inspected or programs run.")
+    diagnostics = report.get("selection", {}).get("diagnostics")
+    if diagnostics and (diagnostics["source"] is not None or diagnostics["function"] is not None):
+        print("Whole report totals")
     if "selection" in report:
         selection = report["selection"]
         counts = selection["counts"]
@@ -1755,6 +1820,25 @@ def render_leaves(report):
     else:
         print("Original comparison not recorded")
     print(report["scope"])
+    if diagnostics:
+        counts = diagnostics["counts"]
+        filters = "   ".join(f"{k} {display(diagnostics[k])}" for k in ("source", "function")
+                             if diagnostics[k] is not None)
+        if filters:
+            print(f"Filtered details   {filters}   {counts['unavailable']} unavailable   "
+                  f"{counts['refused']} refused   {counts['selected']} selected")
+        if diagnostics["groups"]:
+            print(f"First recorded reason per occurrence   {diagnostics['multiple_issues']} with additional issues")
+            if not filters:
+                print("Use --source FILE --function NAME to inspect an example.")
+            for group in diagnostics["groups"]:
+                stage = group["stage"] + (f" / {group['kind']}" if group["kind"] else "")
+                print(f"  {group['count']} {group['state']}   {display(stage)}   {display(group['reason'])}")
+                first = group["first"]
+                print(f"    {display(first['source'])}   {display(first['function'])}   "
+                      f"{display(first['unit'])}   bytes [{first['start']}, {first['end']})")
+        if report.get("functions"):
+            print("Checked occurrences by source and function")
     for row in report.get("functions", []):
         print(f"  {display(row['source'])}   {display(row['function'])}   {row['matched']}/{row['recorded']} matched")
     for row in report.get("failures", []):
@@ -1776,7 +1860,7 @@ def main():
     parser.add_argument("--source", metavar="FILE", help="filter --assembly, --frames or --leaves by exact C source name")
     parser.add_argument("--function", metavar="NAME", help="filter --frames or --leaves by exact function name")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
-    parser.add_argument("--details", action="store_true", help="include stage diagnostics, reference archives, nonlocal control counts, assembly issue groups or leaf matches by function")
+    parser.add_argument("--details", action="store_true", help="include stage diagnostics, reference archives, nonlocal control counts, assembly issue groups, leaf matches by function or selection reasons")
     parser.add_argument("--trace", metavar="SYMBOL",
                         help="show saved candidate call paths from an exact function name to nonlocal control")
     args = parser.parse_args()

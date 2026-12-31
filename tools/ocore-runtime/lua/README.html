@@ -76,8 +76,21 @@ implemented targets. Unsupported profiles and missing targets fail.</p>
 <pre><code class="language-sh">REPORT=&quot;$RUN/acceptance/report.json&quot;
 o runtime-report &quot;$REPORT&quot; --details
 python3 -IB -O &quot;$D/lua/test_nonlocal_inventory.py&quot; \
-  --report &quot;$REPORT&quot; --output &quot;$RUN/nonlocal-check&quot;
+  --require-callbacks --report &quot;$REPORT&quot; --output &quot;$RUN/nonlocal-check&quot;
 </code></pre>
+<p>For a current build, inspect <code>nonlocal_callback_bindings</code> in each lowering
+receipt. The compiler follows an unchanged function pointer parameter back
+through direct calls to hidden functions. It checks local function literals
+and forwarded parameters against the source signature and the target ABI.
+An ambiguous definition, exposed receiver address, forwarding cycle,
+unavailable argument or rejected supplied dependency prevents a binding.
+This diagnostic covers only the verified modules in the receipt.</p>
+<p>The Lua checker reconstructs the incoming calls to <code>luaD_rawrunprotected</code>
+and <code>luaD_pcall</code>, including the forwarded argument. It independently computes
+the three fixed ABI layouts and compares every caller, target and site.
+Omit <code>--require-callbacks</code> only to inspect older reports. A binding records
+possible values. It cannot show which code ran, prove that the saved frame
+is still live, or resolve the external jump providers.</p>
 <p>The <a href="../validation/nonlocal-inventory-20261231.json">measured inventory</a>
 contains 116 calls from <code>ldo.c</code> and 72 calls from other modules to candidate
 definitions in <code>ldo.c</code> on each ISA. Among these 188 calls, 8 are indirect

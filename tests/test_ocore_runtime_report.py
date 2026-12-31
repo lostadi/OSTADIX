@@ -1202,7 +1202,7 @@ class LeafViewer(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "redirected"):
             viewer.inspect_leaves(self.root)
 
-    def pair(self):
+    def pair(self, binding="global", effect=None):
         pin = FrameViewer.pin
         folder = self.root / "selector"
         lane = folder / "host"
@@ -1231,12 +1231,14 @@ class LeafViewer(unittest.TestCase):
             return pin(path.name, raw)
 
         records, required, proposed = [], [], []
-        assembly = ".globl sum\n.text\n.type sum, @function\nsum:\nmovq $1, %rax\nret\n"
+        directive = ".local" if binding == "local" else ".globl"
+        assembly = directive + " sum\n.text\n.type sum, @function\nsum:\nmovq $1, %rax\nret\n"
         mapping = []
         cursor = 0
         for line in assembly.splitlines(True):
             mapping.append(dict(start=cursor, end=cursor + len(line), source=dict(kind="instruction")))
             cursor += len(line)
+        mapping[0]["source"] = dict(kind="symbol", effects=[dict(effect="binding", symbol=0, binding=effect or binding)])
         identity = dict(bytes=10, sha256="c"*64)
         rejected = dict(stage="rejected", reason="syntax",
                         detail=[dict(record=1, kind="Operand", reason="unsupported")])
@@ -1246,6 +1248,7 @@ class LeafViewer(unittest.TestCase):
             event = unit["input"]
             event.update(configuration=identity, event=identity)
             occ["end"] = 100
+            occ["binding"] = binding
             stdin = occ["command"]["stdin"]
             stdin.update(bytes=len(assembly), sha256=hashlib.sha256(assembly.encode()).hexdigest())
             for field in ("original", "proposed"):
@@ -1269,6 +1272,18 @@ class LeafViewer(unittest.TestCase):
         for key, rows in (("required", required), ("proposals", proposed)):
             self.selector[key] = self.data[key] = save(folder / (key + ".jsonl"), rows)
         self.selection.write_text(json.dumps(self.selector))
+
+    def test_paired_local_definition_cannot_be_promoted(self):
+        self.pair("local")
+        args = ("--selection", self.selection, "--json")
+        self.assertEqual(json.loads(self.read(*args))["matched"], 2)
+        for occ in self.data["occurrences"]:
+            occ["binding"] = "global"
+        self.assertIn("function declaration", self.read(*args, code=2))
+
+    def test_paired_binding_must_match_the_selected_source(self):
+        self.pair("local", effect="global")
+        self.assertIn("function binding", self.read("--selection", self.selection, "--json", code=2))
 
     def test_paired_counts_are_global_and_preserve_both_results(self):
         self.pair()
@@ -1383,6 +1398,81 @@ class LeafViewer(unittest.TestCase):
                 row["proposed"] = deepcopy(row["original"])
             with self.subTest(edit=edit):
                 self.read("--selection", self.selection, "--json", code=2)
+
+    def diagnostic_rows(self):
+        path = self.selection.parent / "host/records.jsonl"
+        return [json.loads(line) for line in path.read_bytes().splitlines()]
+
+    def save_diagnostics(self, rows):
+        path = self.selection.parent / "host/records.jsonl"
+        raw = b"".join(json.dumps(row).encode() + b"\n" for row in rows)
+        path.write_bytes(raw)
+        self.selector["lanes"]["host"]["command"]["stdout"] = FrameViewer.pin(path.name, raw)
+        self.selection.write_text(json.dumps(self.selector))
+
+    def test_selection_groups_count_one_reason_per_occurrence(self):
+        self.pair()
+        rows = self.diagnostic_rows()
+        functions = rows[-1]["result"]["functions"]
+        first = functions[0]
+        first["end"] = 50
+        second = dict(deepcopy(first), name="other", start=50, end=100, sha256="d"*64)
+        second["integer"]["detail"][0]["record"] = 3
+        first["integer"]["detail"].append(dict(record=2, kind="Operand", reason="another issue"))
+        functions.append(second)
+        for counts in (self.selector["counts"], self.selector["lanes"]["host"]["counts"]):
+            for key in ("functions", "unavailable", "broad_rejected", "integer_rejected"):
+                counts[key] += 1
+        self.save_diagnostics(rows)
+        args = ("--selection", self.selection, "--json")
+        self.assertNotIn("diagnostics", json.loads(self.read(*args))["selection"])
+        details = json.loads(self.read(*args, "--details"))["selection"]["diagnostics"]
+        self.assertEqual(details["counts"], dict(functions=5, unavailable=2, refused=1, selected=2))
+        self.assertEqual(details["multiple_issues"], 1)
+        self.assertEqual([(g["state"], g["count"], g["stage"], g["reason"]) for g in details["groups"]],
+                         [("unavailable", 2, "syntax", "unsupported"), ("refused", 1, "selector", "unsupported")])
+        self.assertEqual(details["groups"][0]["first"],
+                         dict(source="test/b.c", function="sum", unit="host/diagnostic/test/b.c.s",
+                              start=3, end=50, issue=first["integer"]["detail"][0]))
+
+    def test_unselected_only_filters_preserve_global_counts_and_comparison(self):
+        self.pair()
+        rows = self.diagnostic_rows()
+        rows[-2]["result"]["functions"][0]["name"] = "refused"
+        rows[-1]["result"]["functions"][0]["name"] = "unavailable"
+        self.save_diagnostics(rows)
+        args = ("--selection", self.selection, "--json")
+        for name, case in (("unavailable", "test/b.c"), ("refused", "a.c")):
+            result = json.loads(self.read(*args, "--function", name, "--source", case))
+            self.assertEqual((result["functions"], result["matched"], result["comparison_status"]), ([], 2, "FAILED"))
+            self.assertEqual(result["selection"]["counts"]["functions"], 4)
+            diag = result["selection"]["diagnostics"]
+            self.assertEqual((diag["function"], diag["source"]), (name, case))
+            self.assertEqual((diag["counts"][name], diag["counts"]["functions"], diag["counts"]["selected"]), (1, 1, 0))
+            self.assertEqual([g["state"] for g in diag["groups"]], [name])
+        self.read(*args, "--source", "a.c", "--function", "unavailable", code=2)
+        self.read("--function", "unavailable", code=2)
+        selected = json.loads(self.read(*args, "--function", "sum"))
+        self.assertEqual(selected["selection"]["diagnostics"]["groups"], [])
+
+    def test_selection_reasons_are_inert_and_filters_cannot_hide_invalid_rows(self):
+        self.pair()
+        rows = self.diagnostic_rows()
+        leaf = rows[-2]["result"]["functions"][0]["leaf"]
+        leaf["reason"] = "refusal\x1b\nline"
+        self.save_diagnostics(rows)
+        args = ("--selection", self.selection, "--details")
+        text = self.read(*args, "--source", "a.c")
+        self.assertIn("Whole report totals", text)
+        self.assertIn("Filtered details", text)
+        self.assertIn("refusal", text)
+        self.assertNotIn("\x1b", text)
+        self.assertNotIn("/unavailable/", text)
+        data = json.loads(self.read(*args, "--json", "--source", "a.c"))
+        self.assertEqual(data["selection"]["diagnostics"]["groups"][0]["reason"], leaf["reason"])
+        leaf["reason"] = ""
+        self.save_diagnostics(rows)
+        self.assertIn("missing leaf refusal", self.read(*args, "--source", "test/b.c", "--json", code=2))
 
     def test_paired_requires_local_intact_ledgers(self):
         self.pair()

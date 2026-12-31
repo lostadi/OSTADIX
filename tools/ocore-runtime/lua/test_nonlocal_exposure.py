@@ -17,6 +17,25 @@ def call(fn, instruction, target=None, symbol=None, effect=False):
                 candidate_unit=unit, candidate_function_index=index)
 
 
+class CallbackReferences(unittest.TestCase):
+    def test_only_plain_receiver_calls_are_permitted(self):
+        receiver = dict(kind="symbol", name="luaD_rawrunprotected", ty=0)
+        call = dict(op="call", callee=receiver, args=[])
+        module = dict(globals=[], functions=[dict(name="luaD_rawrunprotected", blocks=[call])])
+        check = inventory.CallbackCheck.check_references
+        check(module)
+        for hidden in (receiver, dict(kind="block_address", function="luaD_pcall"),
+                       dict(kind="pointer_to_integer", pointer=dict(receiver, kind="symbol_offset"))):
+            call["args"] = [hidden]
+            with self.subTest(hidden=hidden), self.assertRaisesRegex(ValueError, "exposed"):
+                check(module)
+        call["args"] = []
+        for key in ("symbol", "relative_to"):
+            module["globals"] = [dict(initializer=dict(relocations=[{key: "luaD_pcall"}]))]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "exposed"):
+                check(module)
+
+
 class DirectExposure(unittest.TestCase):
     def test_unused_declaration_and_definition_precedence(self):
         provider = ("m", 0, True, {"abi": "c"}, "external")

@@ -1042,6 +1042,198 @@ fn x86_fixed_frame_retains_rip_binding_obligations() {
     assert!(!built.report.target_relocation_realization_verified);
 }
 
+fn with_debug_record(mut f: Fixture, index: usize, effect: unit::RecordEffect) -> Fixture {
+    let mut syntax: asm::SyntaxInventory = serde_json::from_slice(&f.syntax_raw).unwrap();
+    syntax.records[index].kind = asm::SyntaxKind::Debug;
+    f.syntax_raw = serde_json::to_vec(&syntax).unwrap();
+    f.syntax.inventory = artifact(&f.syntax_raw);
+    let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
+    inv.items.retain(|i| i.id != index as u64);
+    f.body_raw = serde_json::to_vec(&inv).unwrap();
+    let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+    floor.required.records[index].kind = unit::UnitRecordKind::Debug;
+    floor.required.records[index].effects = vec![effect];
+    floor.bodies[0].inventory = artifact(&f.body_raw);
+    floor.bodies[0].record_ids.retain(|&id| id != index as u64);
+    f.unit_raw = serde_json::to_vec(&floor).unwrap();
+    f.whole.inventory = artifact(&f.unit_raw);
+    f
+}
+
+#[test]
+fn x86_local_frame_aliases_share_branch_targets_and_retain_each_record() {
+    let f = fixed_frame(&[
+        "test %rdi,%rdi",
+        "je .L.else",
+        "jmp .L.end",
+        ".L.else:",
+        ".L.end:",
+        ".L.third:",
+    ]);
+    let target = Target::X86_64UnknownNone;
+    let built = f.construct().unwrap();
+    let body = &built.unit.bodies[0].contract;
+    assert_eq!(body.format, FRAME_CONTROL_FORMAT);
+    assert_eq!(body.blocks.len(), 3);
+    assert!(matches!(&body.blocks[0].terminator.control,
+        MachineControl::Branch { on_true, on_false, .. } if on_true.target == 2 && on_false.target == 1));
+    assert!(matches!(&body.blocks[1].terminator.control,
+        MachineControl::Jump { edge } if edge.target == 2));
+    assert_eq!(body.blocks[2].source_label, Some(11));
+    assert_eq!(body.directives.len(), 2);
+    for (alias, (id, name)) in body
+        .directives
+        .iter()
+        .zip([(12, ".L.end"), (13, ".L.third")])
+    {
+        assert_eq!(alias.source_item, id);
+        assert_eq!(
+            alias.directive,
+            MachineDirective::X86LocalLabelAlias {
+                block: 2,
+                name: name.into()
+            }
+        );
+        let record = &built.records[id as usize];
+        assert!(record.represented && record.body == Some(0));
+        assert_eq!(
+            record.origins,
+            [OriginalSpan {
+                file: 0,
+                span: record.span
+            }]
+        );
+    }
+    assert!(!built.report.ordinary_native_admission && !built.report.native_realization_verified);
+    let inv = serde_json::from_slice(&f.body_raw).unwrap();
+    assert!(super::super::native_machine_verify::verify(body, &inv, target).is_err());
+    let encoded = serde_json::to_vec(body).unwrap();
+    assert_eq!(
+        &serde_json::from_slice::<MachineBodyContract>(&encoded).unwrap(),
+        body
+    );
+
+    for mutation in 0..7 {
+        let mut changed = built.unit.clone();
+        let body = &mut changed.bodies[0].contract;
+        match mutation {
+            0 => body.directives.clear(),
+            1 => body.directives.swap(0, 1),
+            2 => body.directives[0].source_item = 11,
+            3 => body.blocks[2].source_label = Some(12),
+            4 => {
+                body.directives[0].directive = MachineDirective::X86LocalLabelAlias {
+                    block: 1,
+                    name: ".L.end".into(),
+                }
+            }
+            5 => {
+                body.blocks[1].terminator.control = MachineControl::Jump {
+                    edge: Edge {
+                        target: 0,
+                        arguments: vec![],
+                    },
+                }
+            }
+            _ => body.format = STACK_CONTROL_FORMAT.into(),
+        }
+        assert!(
+            unit::verify_unit(&changed, &f.whole, &f.unit_raw, &f.raw, target).is_err(),
+            "alias mutation {mutation}"
+        );
+    }
+}
+
+#[test]
+fn x86_local_frame_aliases_reject_gaps_bad_boundaries_and_unreachable_code() {
+    let with_gap = |line: &str, effect| {
+        let f = fixed_frame(&["jmp .L.b", ".L.a:", line, ".L.b:"]);
+        with_debug_record(f, 10, effect)
+    };
+    let loc = unit::RecordEffect::Location {
+        file: 1,
+        line: 13,
+        column: None,
+    };
+    let built = with_gap(".loc 1 13", loc.clone()).construct().unwrap();
+    assert_eq!(
+        built.unit.declarations.records[10].effects,
+        std::slice::from_ref(&loc)
+    );
+    assert_eq!(built.unit.bodies[0].contract.directives[0].source_item, 11);
+    assert!(with_gap(".loc 1 17", loc).construct().is_err());
+    let file = unit::RecordEffect::File {
+        number: Some(2),
+        path: b"another.s".to_vec(),
+    };
+    assert!(with_gap(".file 2 \"another.s\"", file).construct().is_err());
+
+    // A backedge to an alias re-enters the same block. No instruction,
+    // including an unreachable one, may disappear into a label group.
+    fixed_frame(&[".L.a:", ".L.b:", "test %rax,%rax", "jne .L.b"])
+        .construct()
+        .unwrap();
+    for extra in [
+        &[".L.a:", ".L.a:"][..],
+        &[".L.a:", "mov %rdi,%rax", ".L.b:", ".L.a:"],
+        &[".L.a:", "other:"],
+        &["other:", ".L.a:"],
+        &["1:", ".L.b:"],
+        &[".L.a:", "1:"],
+        &["jmpw .L.b", ".L.a:", ".L.b:"],
+        &["jmp .L.b+1", ".L.a:", ".L.b:"],
+        &["jmp .L.missing", ".L.a:", ".L.b:"],
+        &["jmp .L.b", "mov %rdi,%rax", ".L.a:", ".L.b:"],
+        &["test %rax,%rax", "je .L.b", "push %rax", ".L.a:", ".L.b:"],
+        &[".L.a:", ".L.b:", "jmp .L.a"],
+    ] {
+        assert!(fixed_frame(extra).construct().is_err(), "{extra:?}");
+    }
+    assert!(frame_fixture(&[
+        ".L.entry:",
+        "push %rbp",
+        "mov %rsp,%rbp",
+        "sub $16,%rsp",
+        "mov %rdi,%rax",
+        "mov %rbp,%rsp",
+        "pop %rbp",
+        "ret"
+    ])
+    .construct()
+    .is_err());
+    assert!(frame_fixture(&[
+        "push %rbp",
+        "mov %rsp,%rbp",
+        "sub $16,%rsp",
+        "mov %rdi,%rax",
+        "mov %rbp,%rsp",
+        "pop %rbp",
+        "ret",
+        ".L.a:",
+        ".L.b:"
+    ])
+    .construct()
+    .is_err());
+    assert!(frame_fixture(&["mov %rdi,%rax", ".L.a:", ".L.b:", "ret"])
+        .construct()
+        .is_err());
+    assert!(fixture(&[".L.a:", ".L.b:", "ret"]).construct().is_err());
+}
+
+#[test]
+fn x86_local_frame_aliases_keep_divide_and_repeat_obligations() {
+    let div = fixed_frame(&[".L.a:", ".L.b:", "cqo", "idiv %rdi"])
+        .construct()
+        .unwrap();
+    assert_eq!(div.unit.bodies[0].contract.format, DIVIDE_CONTROL_FORMAT);
+    assert_eq!(div.report.unresolved_x86_divide_faults[0].record, 11);
+    let mut body = REPEAT_SETUP.to_vec();
+    body.extend([".L.a:", ".L.b:"]);
+    let rep = private_frame(&body).construct().unwrap();
+    assert_eq!(rep.unit.bodies[0].contract.format, REPEAT_CONTROL_FORMAT);
+    assert_eq!(rep.report.unresolved_x86_repeat_stores[0].record, 11);
+}
+
 #[test]
 fn x86_fixed_frame_preserves_unit_locations_and_rejects_gaps() {
     let location = unit::RecordEffect::Location {
@@ -1050,7 +1242,7 @@ fn x86_fixed_frame_preserves_unit_locations_and_rejects_gaps() {
         column: None,
     };
     let with_directive = |text: &str, effect: unit::RecordEffect| {
-        let mut f = frame_fixture(&[
+        let f = frame_fixture(&[
             "push %rbp",
             "mov %rsp,%rbp",
             "sub $16,%rsp",
@@ -1062,21 +1254,7 @@ fn x86_fixed_frame_preserves_unit_locations_and_rejects_gaps() {
             "pop %rbp",
             "ret",
         ]);
-        let mut syntax: asm::SyntaxInventory = serde_json::from_slice(&f.syntax_raw).unwrap();
-        syntax.records[7].kind = asm::SyntaxKind::Debug;
-        f.syntax_raw = serde_json::to_vec(&syntax).unwrap();
-        f.syntax.inventory = artifact(&f.syntax_raw);
-        let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
-        inv.items.retain(|i| i.id != 7);
-        f.body_raw = serde_json::to_vec(&inv).unwrap();
-        let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
-        floor.required.records[7].kind = unit::UnitRecordKind::Debug;
-        floor.required.records[7].effects = vec![effect];
-        floor.bodies[0].inventory = artifact(&f.body_raw);
-        floor.bodies[0].record_ids.retain(|&id| id != 7);
-        f.unit_raw = serde_json::to_vec(&floor).unwrap();
-        f.whole.inventory = artifact(&f.unit_raw);
-        f
+        with_debug_record(f, 7, effect)
     };
     let mut f = with_directive(".loc 1 13", location.clone());
     let built = f.construct().unwrap();

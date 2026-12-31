@@ -1,0 +1,2065 @@
+{
+  "schema": "ostadix.labels-and-callbacks-checkpoint/v1",
+  "source_base": "6f3147acc9a42e919cf92ad5351a23d6206530cf",
+  "tested_tree_excluding_this_record": "d9c9a767ea310894068dc311dd3127a8596a269b",
+  "inventory_tree_before_test_only_lint_fix": "279078d49d8f29c36f14e5db3fa14ead1401a0ce",
+  "scope": "Both compiler profiles matched 102 selected x86-64 occurrences, including 18 occurrences of three local functions per profile. The Lua callback check identified nine local targets per ISA in the supplied MIR. All three complete-runtime attempts remain RED.",
+  "source_inputs": {
+    "crates/ostadix-api/src/ocore/native_machine_asm_unit.rs": {
+      "sha256": "fbe0a3e448528570d5831bbd4ddee015a9c4ae4d5755c7c4564f48207dd5c935",
+      "bytes": 111998
+    },
+    "crates/ostadix-api/src/ocore/native_machine_emit_x86_64.rs": {
+      "sha256": "65e18f49c8233633e22b21ca42b6f944b51492fc518ca2c71d28f957f91704ce",
+      "bytes": 27928
+    },
+    "crates/ostadix-api/src/ocore/native_machine_ir.rs": {
+      "sha256": "3e8c1a9b5d7298be0a94e50048d051fd4c28cc426c359c43b40fe0122e36730d",
+      "bytes": 18819
+    },
+    "crates/ostadix-api/src/ocore/native_machine_verify.rs": {
+      "sha256": "48f9d60e2f702bd276361c603166703345c6d62eb87c6e273bed3ca4c5d73aa2",
+      "bytes": 57289
+    },
+    "src/bin/olangc/native_runtime.rs": {
+      "sha256": "bdf564b6f27355f012c0a65eb2a0be8da6aa9c543aca6b12fcd990b38f59c906",
+      "bytes": 241265
+    },
+    "src/bin/olangc/native_runtime/control_set.rs": {
+      "sha256": "586775d76f399af49f9c8978189c208c70e5b7cffe90210a476ba57879d18233",
+      "bytes": 39366
+    },
+    "src/bin/olangc/native_runtime/control_set/callback.rs": {
+      "sha256": "c3d2f1f0b34cbb30bca15de02fc4c529aa95bb1b87b8449fa12d49bf96e27018",
+      "bytes": 14320
+    },
+    "src/command_catalog.rs": {
+      "sha256": "6f92d651e405c21a936d936dfa609c6bef275d7ab649c45b9dddc60a7dad315c",
+      "bytes": 89200
+    },
+    "tools/ocore-runtime/acceptance/runtime_report.py": {
+      "sha256": "7c170508f187d1522b903524393e18ae7161e44cceb37bec4a5150c2ff6c4ec4",
+      "bytes": 115051
+    },
+    "tools/ocore-runtime/c-compiler/check_local_labels.py": {
+      "sha256": "69347cf68594e6695ab0e13f1c9823988bdd9bf2add97c875561144ff830cfd7",
+      "bytes": 11187
+    },
+    "tools/ocore-runtime/c-compiler/select_integer_leaves.py": {
+      "sha256": "a12892b0e4f62ffb62bce0ee5e676ab6dad9ce925a849cb38a3646015446e74e",
+      "bytes": 10929
+    }
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "execution": "Linux user space on native x86-64 and QEMU user mode for AArch64 and RV64GC. No system boot was tested.",
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot",
+    "assembler": "GNU assembler (GNU Binutils for Ubuntu) 2.46",
+    "compiler_build": "Cargo debug, locked, offline, incremental disabled, dev debug info disabled"
+  },
+  "tools": {
+    "olangc": {
+      "sha256": "4366e0efcaf1fefbd46e9004fb761854de19f05fd4cccb29b4a9e9756c8bbce3",
+      "bytes": 82440088
+    },
+    "ocorec": {
+      "sha256": "d51cdb5ac3e6c038dba960eeba62a69ceadc66603bbcd440032319c5c924e010",
+      "bytes": 41769376
+    },
+    "llvm_library": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "inventory_helper": {
+      "sha256": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+      "bytes": 159490
+    },
+    "capture_verifier": {
+      "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "bytes": 405487
+    },
+    "nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    "dis": {
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "bytes": 4875816
+    },
+    "lld": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    },
+    "qemu_aarch64": {
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "bytes": 7108312
+    },
+    "qemu_riscv64": {
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "bytes": 4669656
+    },
+    "ar": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "ranlib": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "cc": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "sysroot_manifest": {
+      "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+      "bytes": 548307
+    },
+    "reference_assembler": {
+      "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+      "bytes": 826608
+    }
+  },
+  "reports": "o runtime-report CHECK --leaves --selection SELECTION --details or o_cli with command runtime-report and args [\"CHECK\",\"--leaves\",\"--selection\",\"SELECTION\",\"--details\",\"--json\"]",
+  "limits": [
+    "The selection manifest and proposals both come from the pinned diagnostic example. The assembler comparison independently checks the supplied occurrences only.",
+    "All generated assembly is x86-64 SysV. The three ISAs identify compiler hosts. These observations do not establish original function ABI coverage, native routing, execution or equivalence.",
+    "Every broad frame remains rejected. Fixed integer frames, outstanding divide faults and repeat stores have their own counts. The location map does not emit a standalone debug file table.",
+    "The provider closures and original program graphs remain open. Lua still requires verified cross-module returns-twice support. The hosted comparisons use external providers.",
+    "The default comparison still differs on six inputs. The signed character variant is a distinct predeclared profile. i686 and ARMv7 remain unmet."
+  ],
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "semantic_equivalence_qualified": false,
+  "compiler_output_routed_through_ocore": false,
+  "all_isa_identity_qualified": false,
+  "provider_closure_complete": false,
+  "review": {
+    "selector": "Independent object inspection of the prior inventory confirmed the three local function candidates per profile. Tests now reject both changed ELF binding and changed symbol visibility, including when instruction bytes agree. The alias-enabled frame reconstruction does not allow aliased frames into the selector.",
+    "labels": "The original object check compares co-located local symbols to listings and following instructions and decodes direct branches to those symbols. A review checked source replay, zero-width locations, ordered records and preservation of divide and repeat-store obligations. This does not establish machine realization.",
+    "callbacks": "Review identified an intact-input flag that missed rejected dependency paths and conflicts between supplied modules. The fix requires complete loading, matching transitive identities and error-free dependency units. A real invalid dependency is checked separately. The independent pinned Lua check reconstructs the three ABI layouts and every incoming call, forwarding edge and literal in the observed chain. It also rejects hidden receiver address exposure. This covers possible callback values in the supplied MIR only.",
+    "views": "Both CLI and MCP group the first recorded reason per occurrence and distinguish filtered counts from full totals. Discovery testing caught a missing command description for the selection reasons query. It now returns both the recipe and command."
+  },
+  "checks": {
+    "acceptance_and_isa": 192,
+    "compiler_and_linker": 142,
+    "lua": 73,
+    "cli": 53,
+    "mcp": 181,
+    "library": 2263,
+    "additional_hardware_replays": 3,
+    "examples": 6,
+    "policy": 257,
+    "compiler": 455,
+    "html_exports": 117,
+    "original_assembler_mutations_rejected": 5,
+    "scope": "Library tests exclude three Nix or NixOS controls. One separate browser bundle test requires a qualified fixture. Three additional pinned native stack, divide and repeat-store replays ran separately. Each hosted Lua lane rejected ten altered receipts."
+  },
+  "inventories": {
+    "lua": {
+      "upstream": "https://github.com/lua/lua.git",
+      "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+      "recipe": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+      "profile": {
+        "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+        "bytes": 11543
+      },
+      "manifest": {
+        "sha256": "ac373ea1ec5f9b6f6daa28ec4f9f793c939beff7f383d02d8445ac551641c7d4",
+        "bytes": 5392
+      },
+      "prior_report": {
+        "sha256": "06a047bed2f412a0a4bcf835d02b191e339e03082dd5d7b62d15a6861acf8fbb",
+        "bytes": 2522431
+      },
+      "fresh_report": {
+        "sha256": "5041fe4758ed2d638613e0d725ad74d4d841308fba78fb94fd19961a2802169d",
+        "bytes": 2522478
+      },
+      "mcp_job": {
+        "stdout": {
+          "sha256": "a8953512a140db4cdb08d5ddabd9d73d728fbbdaac4ccf3c854daea1ad839903",
+          "bytes": 256
+        },
+        "stderr": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "status.json": {
+          "sha256": "76e6411b239adc3c598428f20cd7e1bd9153ae1046cb0052f9ea8cc0e32abe60",
+          "bytes": 1315
+        }
+      },
+      "exit_code": 1,
+      "acceptance": "RED",
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "sha256": "09e6e24bfd2d3208a596184fffcbb5440dbb25b97d084d2c73a10f30c6beb72b",
+            "bytes": 6648165
+          },
+          "source": {
+            "sha256": "9e1af5bf4956868c67839eeb3a4a3848268c1fa80d2f1639cc776d516f06fda0",
+            "bytes": 13911
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 34,
+          "bodies_checked": 34,
+          "units_green": 33,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "db05fc3acfb9574374d2a4d58baad323bfc6be9f09cbac752f27380786fa3348",
+            "bytes": 284128
+          },
+          "link_trace": {
+            "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5",
+            "bytes": 1577
+          },
+          "linked": 33,
+          "unselected": 1,
+          "name": "lua",
+          "format": "elf_pie",
+          "elf_machine": 243,
+          "elf_flags": 5,
+          "entry": 80944,
+          "interpreter": "/lib/ld-linux-riscv64-lp64d.so.1",
+          "needed": [
+            "libm.so.6",
+            "libc.so.6"
+          ],
+          "linked_units_green": 32,
+          "linked_red_members": [
+            "ldo.o"
+          ],
+          "library": {
+            "sha256": "dd3211b59a054788da05386e3f9e7fe395d66c0255cf478147ae63b7f2dd6cb0",
+            "bytes": 1240038
+          },
+          "library_members": 33,
+          "unselected_names": [
+            "ltests.o"
+          ],
+          "diagnostic": {
+            "sha256": "19fe6a33a2be0faff66d716f833df307e73565af9ef69998d3cc370be5057b35",
+            "bytes": 1512576
+          },
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exits": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "sha256": "0c4e88560198954b30c1dffdbb87a3500ff63549e1895688a3af8a85836bca1a",
+            "bytes": 9465743
+          },
+          "source": {
+            "sha256": "8cd1d290c658ba81a5d14258a7186412c62d65c1197998f1f16c9f406cd44c5c",
+            "bytes": 13909
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 34,
+          "bodies_checked": 34,
+          "units_green": 33,
+          "execution": "native",
+          "executable": {
+            "sha256": "013a9d89fe2a9aa576a261cdce29398e7fc3e8e68e3d6cf19349423398567475",
+            "bytes": 335456
+          },
+          "link_trace": {
+            "sha256": "15180b461de3255f07c1ad5d8ec0d735f97e13417f5d5837ba91bafd7089e9be",
+            "bytes": 77426
+          },
+          "linked": 33,
+          "unselected": 1,
+          "name": "lua",
+          "format": "elf_pie",
+          "elf_machine": 62,
+          "elf_flags": 0,
+          "entry": 30928,
+          "interpreter": "/lib64/ld-linux-x86-64.so.2",
+          "needed": [
+            "libm.so.6",
+            "libc.so.6"
+          ],
+          "linked_units_green": 32,
+          "linked_red_members": [
+            "ldo.o"
+          ],
+          "library": {
+            "sha256": "8c6655587fa32ddb1155dad0e39f55e8edaab203103ce20ab79412d1d6bb5a85",
+            "bytes": 563814
+          },
+          "library_members": 33,
+          "unselected_names": [
+            "ltests.o"
+          ],
+          "diagnostic": {
+            "sha256": "1c05581436a7a0f9491baf07f10ec399826894848f562f239d302e364156e64d",
+            "bytes": 1680632
+          },
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exits": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "sha256": "936eb7d21395646d4b5f42c896eb398f33b8aa396fb21d487de476a636ef12d8",
+            "bytes": 7578670
+          },
+          "source": {
+            "sha256": "2556ca162e6493044683483a3f4af1ce0e4daed1caec6e9201851707fa6ed71b",
+            "bytes": 13911
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 34,
+          "bodies_checked": 34,
+          "units_green": 33,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "fe8ce1cdb6820ef472273ce8a6b7c35ef790882cf9f01db1ee1b9a6323cb697d",
+            "bytes": 337272
+          },
+          "link_trace": {
+            "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5",
+            "bytes": 1577
+          },
+          "linked": 33,
+          "unselected": 1,
+          "name": "lua",
+          "format": "elf_pie",
+          "elf_machine": 183,
+          "elf_flags": 0,
+          "entry": 142528,
+          "interpreter": "/lib/ld-linux-aarch64.so.1",
+          "needed": [
+            "libm.so.6",
+            "libc.so.6"
+          ],
+          "linked_units_green": 32,
+          "linked_red_members": [
+            "ldo.o"
+          ],
+          "library": {
+            "sha256": "cc0e3234dc4f2d48aec9410ca2e7641a572aea6cc1b6238ad695b9e51380a752",
+            "bytes": 525910
+          },
+          "library_members": 33,
+          "unselected_names": [
+            "ltests.o"
+          ],
+          "diagnostic": {
+            "sha256": "c3fc15e6ff5474b7e611e28c22beba4966a14000443469bd667c5dc3d72b1e0e",
+            "bytes": 2177216
+          },
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exits": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          }
+        }
+      },
+      "comparison": {
+        "status": "HOSTED_MATCH",
+        "failures": [],
+        "evidence": {
+          "sha256": "d70635d3e05432ee804d758a51e597e23ac5e0b5c7db41c4d91e299d5c6f826e",
+          "bytes": 242664
+        },
+        "matched_pairs": 3
+      }
+    },
+    "chibicc": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "profile": {
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+        "bytes": 4454
+      },
+      "manifest": {
+        "sha256": "1926e541469ac597d03c6ea2770c612e2859b3271a524a1d215a39be75e108a2",
+        "bytes": 4928
+      },
+      "prior_report": {
+        "sha256": "446c858dddcfa431656c27e4e2bae58284e4e62f9b1c2b0886eb10a506a0915a",
+        "bytes": 867181
+      },
+      "fresh_report": {
+        "sha256": "013bb189fccb62a08bb92eebc216ccef186d654a874d0dbde10b72ef1b4b3df6",
+        "bytes": 867195
+      },
+      "mcp_job": {
+        "stdout": {
+          "sha256": "03ceff2e6b04af624ca17afa44350457989fed72ccf3f57a47f090720687e8db",
+          "bytes": 259
+        },
+        "stderr": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "status.json": {
+          "sha256": "bb2ff7045fc1feed086022ece9b280a7b0ed7b7b12970f822150cc573fe1f7b4",
+          "bytes": 1314
+        }
+      },
+      "exit_code": 1,
+      "acceptance": "RED",
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "sha256": "f262f1b25bd9d25103b5cea67fa78608606059df66fcb837e7aa4d77e9dbb69b",
+            "bytes": 1527845
+          },
+          "source": {
+            "sha256": "38b33b21670295afad2ac93e02390a011015ff3cdbbd7c80f95ce69f838cb592",
+            "bytes": 14094
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "fb3eca6ac9fbabc7c3b4378258f62497ec9e77fc45953f865b1bff3ec67cbc43",
+            "bytes": 340456
+          },
+          "link_trace": {
+            "sha256": "934be17915066c534242c36207a47de82c16f821752fa68c1a3588e972b68ec1",
+            "bytes": 481
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 243,
+          "elf_flags": 5,
+          "entry": 41448,
+          "interpreter": "/lib/ld-linux-riscv64-lp64d.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "0620dd0759704714d2576b966ed9d9f15b3f71ae8856f57a269a01a8c0072d9c",
+            "bytes": 552632
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "sha256": "53b1231cd53146ed7dac56777b4074caeddb4a65cdeb75683390c7c42a8b0542",
+            "bytes": 4936025
+          },
+          "source": {
+            "sha256": "f2fa4569c524d859841085a5e9656b5afc0402c715dd5fc241703fb7a0d541f4",
+            "bytes": 14092
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "native",
+          "executable": {
+            "sha256": "67e91c42e3b75a3e215c7c0911899c34b1fa64ff1bec219a8f8170ffdd5b4f22",
+            "bytes": 313936
+          },
+          "link_trace": {
+            "sha256": "22512cb3c812ee8344187fe89a39d0cca82c1aadb530057c7616615ee0cf9750",
+            "bytes": 37725
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 62,
+          "elf_flags": 0,
+          "entry": 13136,
+          "interpreter": "/lib64/ld-linux-x86-64.so.2",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "4955a58a3bcd387400338bd0616595f08bdd8df309399896ea01dc2da8c76348",
+            "bytes": 556720
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "sha256": "95456c6fc6b2ee8ca28a1d3025212b249973540853e7226523d3a13081de3d9f",
+            "bytes": 2519040
+          },
+          "source": {
+            "sha256": "8a69af60dd11f8c814d1dfd9002250ec1da2810f553eb02033271a4abcbab0d8",
+            "bytes": 14094
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "33e2336f7dfe67fc7d089eb49ee71a05b12da28fcadef5fce5d7c0cf144bf647",
+            "bytes": 334224
+          },
+          "link_trace": {
+            "sha256": "a0ffe1ee5c4457ced301bc86d08f4a274e49ff6dcc85925479206bac048f64b4",
+            "bytes": 777
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 183,
+          "elf_flags": 0,
+          "entry": 101952,
+          "interpreter": "/lib/ld-linux-aarch64.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "13e41f620747b2e68b8eac1ec7a0391b094b15fc669efff4100475a7cfe8d883",
+            "bytes": 595608
+          }
+        }
+      },
+      "comparison": {
+        "status": "FAILED",
+        "failures": [
+          "raw output differences retained in comparisons"
+        ],
+        "evidence": {
+          "sha256": "c60118e5758932abef5bb9df15ac96aea114c2f4d6d854b489dbc5b29d0585b9",
+          "bytes": 1393285
+        },
+        "cases": 450,
+        "differences": 24,
+        "differing_inputs": [
+          "test/constexpr.c",
+          "test/literal.c",
+          "test/string.c",
+          "test/unicode.c",
+          "tokenize.c",
+          "unicode.c"
+        ]
+      },
+      "generated_output": {
+        "isa": "x86_64-sysv",
+        "inventory": {
+          "sha256": "9acbfdb96b9d81b7341ad4b4448ef78697bc7d587be339152061054f765478f0",
+          "bytes": 821266
+        },
+        "inventory_example": {
+          "sha256": "d4f6e43259e8110ae9c90a86c6cc52f97c3f06c01719cfb1e1e906fabb613a56",
+          "bytes": 8582760
+        },
+        "frames": {
+          "sha256": "1cb9dabc1bfbbf0768336a9b9b79cb0d8b402c2d8825525fa59c36d3e83dd1f8",
+          "bytes": 11565
+        },
+        "selector_example": {
+          "sha256": "0fbf58438a22b927615c96d23709d75f0ac057e79b5cdf33cbda64bc072b8a96",
+          "bytes": 17429272
+        },
+        "selection": {
+          "sha256": "889414fc80513504d03a7f69acc79db240b085a0ccf9cf07370a73371d616c4b",
+          "bytes": 12712
+        },
+        "manifest": {
+          "sha256": "bca28045752f113950d69a08e8b04fe46b6e5557116b45b217e7fcfa319d648e",
+          "bytes": 74463
+        },
+        "proposals": {
+          "sha256": "a456a296d820c35578715aad0144b1f731600e71737c29e21fdf15cba87d8d11",
+          "bytes": 106359
+        },
+        "checker_report": {
+          "sha256": "0ecfc259621556377b045d21f201868f9a371430be4b7bfd9016f93e3787a5d1",
+          "bytes": 475978
+        },
+        "original_objects": 300,
+        "reassembled_originals": 24,
+        "counts": {
+          "functions": 2586,
+          "broad_constructed": 0,
+          "broad_rejected": 2586,
+          "integer_constructed": 186,
+          "integer_rejected": 2400,
+          "unresolved_x86_divide_faults": 18,
+          "unresolved_x86_repeat_stores": 12,
+          "unavailable": 2400,
+          "refused": 84,
+          "selected": 102
+        },
+        "matched": 102,
+        "distinct_ranges": 17,
+        "lanes": {
+          "riscv64-lp64d": {
+            "requests": {
+              "sha256": "af3050db01c30c27fd243354cfd88cf92d28f419e439502e2d7d8c8d4af75265",
+              "bytes": 49958
+            },
+            "frames": {
+              "sha256": "98192f903c70ff63bf00ba2b4039865c6d55a7525a05dc9189ae219d30c96d98",
+              "bytes": 1974656
+            },
+            "results": {
+              "sha256": "6f0b2363907fc16955288cac8b3f3e043b9808c293512d530d635e1a32d59ec2",
+              "bytes": 2232850
+            },
+            "counts": {
+              "unresolved_x86_divide_faults": 6,
+              "unresolved_x86_repeat_stores": 4,
+              "broad_rejected": 862,
+              "integer_rejected": 800,
+              "functions": 862,
+              "integer_constructed": 62,
+              "unavailable": 800,
+              "refused": 28,
+              "selected": 34
+            }
+          },
+          "x86_64-sysv": {
+            "requests": {
+              "sha256": "8c7d47592c8a7ac1eb9f5a1f88fae488a823852c36ebf110acadac3a378c361a",
+              "bytes": 49558
+            },
+            "frames": {
+              "sha256": "76a2b44ec752b200d9258a56fab5b51a1279fa0c7e2e71da6bf56175e94fa421",
+              "bytes": 1974256
+            },
+            "results": {
+              "sha256": "a5fae60c469e2c1766807b87853a64c5670c562f7ce8111b5a07b05b8d9a8d7d",
+              "bytes": 2232450
+            },
+            "counts": {
+              "unresolved_x86_divide_faults": 6,
+              "unresolved_x86_repeat_stores": 4,
+              "broad_rejected": 862,
+              "integer_rejected": 800,
+              "functions": 862,
+              "integer_constructed": 62,
+              "unavailable": 800,
+              "refused": 28,
+              "selected": 34
+            }
+          },
+          "aarch64-aapcs64": {
+            "requests": {
+              "sha256": "5de61567cf76e46149f8992b7b255880178affae360982f1e9b07aabc65ca666",
+              "bytes": 50358
+            },
+            "frames": {
+              "sha256": "a0d34fe3805d3f2840e99d05b9fa7db30baf7796027f5f5017181b4c1d06826a",
+              "bytes": 1975056
+            },
+            "results": {
+              "sha256": "fe369f7292e74b8b0fb09de3617d8ce0698f46b04b2826a738e1af717f182458",
+              "bytes": 2233250
+            },
+            "counts": {
+              "unresolved_x86_divide_faults": 6,
+              "unresolved_x86_repeat_stores": 4,
+              "broad_rejected": 862,
+              "integer_rejected": 800,
+              "functions": 862,
+              "integer_constructed": 62,
+              "unavailable": 800,
+              "refused": 28,
+              "selected": 34
+            }
+          }
+        },
+        "refusal_reasons": {
+          "expected two named labels": 12,
+          "unresolved frame obligations": 54,
+          "unsupported leaf operation sequence": 18
+        },
+        "selected_records": 3282,
+        "zero_width_locations": 912,
+        "ranges": [
+          {
+            "binding": "global",
+            "source": "test/alloca.c",
+            "function": "fn",
+            "source_sha256": "5b789b07507a25c0cafe65b64d556b9cdb246b15112c21bfc5dbcb105c4f76ec",
+            "text": {
+              "bytes": 36,
+              "sha256": "1e755b77f1f9099e213c5194c90e88e9d4a7daac0c77cfda9f6e878f5779b214"
+            },
+            "instruction_count": 13,
+            "label_offsets": [
+              31
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "add2",
+            "source_sha256": "313d55663e2c943e4e66c69224ee029d5820b154ac49c6fb1d35164ed2413d20",
+            "text": {
+              "bytes": 43,
+              "sha256": "c8246d69b7db021b8b4dbf2df2ce1f983d6e799f8ab676b54b2f1ad4a7dc646c"
+            },
+            "instruction_count": 17,
+            "label_offsets": [
+              38
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "add6",
+            "source_sha256": "442a0ff5c97daea27edb7c49268b04d948249cb6d24649465a7601b9e505c256",
+            "text": {
+              "bytes": 101,
+              "sha256": "beb807bcf9676852f075e0feec6d388fa8ef63bc63fecc29a09e747595cffc47"
+            },
+            "instruction_count": 41,
+            "label_offsets": [
+              96
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "bool_fn_add",
+            "source_sha256": "1a45917fb090455eb84649d1769b6bdbc069accddbdf5d6f485c26845942ef7a",
+            "text": {
+              "bytes": 50,
+              "sha256": "18ecff396d9186f8d858368c1ac54865bc172ee5773e92a86cfbe6bf17e0ee9c"
+            },
+            "instruction_count": 18,
+            "label_offsets": [
+              45
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "bool_fn_sub",
+            "source_sha256": "2810312cfd53d4b1d346fa3d55f004bb6a4f758c2a2aba980808332bc275090b",
+            "text": {
+              "bytes": 50,
+              "sha256": "11c946532af478fe9b336bb3819e7dcf80e64858874870f87051cf43f7c85c22"
+            },
+            "instruction_count": 18,
+            "label_offsets": [
+              45
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "fnptr",
+            "source_sha256": "8e6917c41eb33abadbfccc2f05ce7a54e7c828e84fcbf701a30cb5552cb791a6",
+            "text": {
+              "bytes": 30,
+              "sha256": "b6219ce143d6996942ec839f7ce5de98f520482253ca1d732873449b0a1971f7"
+            },
+            "instruction_count": 11,
+            "label_offsets": [
+              25
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "local",
+            "source": "test/function.c",
+            "function": "inline_fn",
+            "source_sha256": "c8cead17c4049478fff7a81a55cb906d7878430d44222cfa27dafef58483ad4b",
+            "text": {
+              "bytes": 26,
+              "sha256": "08f85cd240c48dff7efec7b7007d951bdcb5ef7b7d586cf0b7941522f7d345f4"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "int_to_char",
+            "source_sha256": "6e566fb405065e0e13185106602eff446bf8e4b62a3fb718673cb3ad821b4a9a",
+            "text": {
+              "bytes": 32,
+              "sha256": "441103a3549dc7ee2d5dc1966f312f38790b7f03139af4c7beaf4f3020bb22fb"
+            },
+            "instruction_count": 12,
+            "label_offsets": [
+              27
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "local",
+            "source": "test/function.c",
+            "function": "static_fn",
+            "source_sha256": "15a1407a01013cb2425f4ecb878e22c4d3fa6affd1ac1954e503078ff6130dac",
+            "text": {
+              "bytes": 26,
+              "sha256": "08f85cd240c48dff7efec7b7007d951bdcb5ef7b7d586cf0b7941522f7d345f4"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub2",
+            "source_sha256": "7d58e0786412a027d5444ddf787357bc388c552ca47084f0b78542ac5d5886f8",
+            "text": {
+              "bytes": 43,
+              "sha256": "aeb39592cfe893ee77ec685b7465b3cc1f1ad620ae2ec2c23dca4c380e497f81"
+            },
+            "instruction_count": 17,
+            "label_offsets": [
+              38
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub_char",
+            "source_sha256": "7795b5bab0268be31e065f29ef4e6b89d86599ef1778b221464c0db39147ecd5",
+            "text": {
+              "bytes": 59,
+              "sha256": "0c1fc54f551ba23a79c810c30050676011a377aa700e9306b698c1abf857ec3c"
+            },
+            "instruction_count": 23,
+            "label_offsets": [
+              54
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub_long",
+            "source_sha256": "47fb19a6cc0510b94febf8f9dd560f652e601133cd01ae63ee752769c2347c91",
+            "text": {
+              "bytes": 62,
+              "sha256": "932784790f748bad5fff519f8231e0bc95abb8ac847c82e76ccf5ad49801d91a"
+            },
+            "instruction_count": 23,
+            "label_offsets": [
+              57
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub_short",
+            "source_sha256": "3688dc93619ffa8fcefb25d105fc0348e7cb7987dfc6388b92008e56c923773a",
+            "text": {
+              "bytes": 60,
+              "sha256": "2c53c9c1b6d808142f16e35b7b400dd720cc04a15d815d9de07838dd66b66fa2"
+            },
+            "instruction_count": 23,
+            "label_offsets": [
+              55
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/macro.c",
+            "function": "add2",
+            "source_sha256": "261b40f5a0fb2a9953da166e90730a570ee11648aa47a1f0e77462d4fa86048a",
+            "text": {
+              "bytes": 43,
+              "sha256": "c8246d69b7db021b8b4dbf2df2ce1f983d6e799f8ab676b54b2f1ad4a7dc646c"
+            },
+            "instruction_count": 17,
+            "label_offsets": [
+              38
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/macro.c",
+            "function": "add6",
+            "source_sha256": "b3b4d95e554f211b5f3275f125a31ce6186a1330b3653961d641d8ba8b767ccf",
+            "text": {
+              "bytes": 101,
+              "sha256": "beb807bcf9676852f075e0feec6d388fa8ef63bc63fecc29a09e747595cffc47"
+            },
+            "instruction_count": 41,
+            "label_offsets": [
+              96
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/macro.c",
+            "function": "ret3",
+            "source_sha256": "6a31f4761cb445a1d2062461482cbbc162ae9b08352efbc71a58fd679958f698",
+            "text": {
+              "bytes": 26,
+              "sha256": "08f85cd240c48dff7efec7b7007d951bdcb5ef7b7d586cf0b7941522f7d345f4"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "local",
+            "source": "test/usualconv.c",
+            "function": "ret10",
+            "source_sha256": "ffa219bd8c373a8e74840c631377940fd6cf18afbf5bd0d8d9f496b712e2d74e",
+            "text": {
+              "bytes": 26,
+              "sha256": "f22ff55d817a2db5db1f553b2191ef7994e147a81582ae45089190dd4dd8347b"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          }
+        ],
+        "prior_proposals_retained": 84,
+        "prior_receipt": {
+          "sha256": "6543cc554201012686407b5e17d3f7e3e5ca5aca328223e4a7fca8c2216d9aec",
+          "bytes": 12711
+        },
+        "new_occurrences": 18,
+        "local_occurrences": 18,
+        "labels": {
+          "sha256": "0eb88dfa1248178b4ed61ff2d922064c97058c86e11752a7404f0da9fc848570",
+          "bytes": 4028114
+        },
+        "label_observations": {
+          "branches": 10782,
+          "files": 300,
+          "functions": 2586,
+          "grouped_functions": 1380,
+          "groups": 4962,
+          "labels": 10920,
+          "secondary_branches": 5838
+        },
+        "first_reasons": [
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding",
+            "count": 1782
+          },
+          {
+            "state": "unavailable",
+            "stage": "syntax",
+            "kind": "UnsupportedInstruction",
+            "reason": "instruction has no supported typed syntax variant",
+            "count": 426
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "existing body guard: unresolved fixed frame store address",
+            "count": 138
+          },
+          {
+            "state": "refused",
+            "stage": "selector",
+            "kind": null,
+            "reason": "unresolved frame obligations",
+            "count": 54
+          },
+          {
+            "state": "refused",
+            "stage": "selector",
+            "kind": null,
+            "reason": "unsupported leaf operation sequence",
+            "count": 18
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "existing body guard: register read/exit uses undeclared uninitialized entry bits",
+            "count": 18
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "existing body guard: unreachable V5 stack effects",
+            "count": 18
+          },
+          {
+            "state": "refused",
+            "stage": "selector",
+            "kind": null,
+            "reason": "expected two named labels",
+            "count": 12
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "variable shift count requires conditional flag validity",
+            "count": 12
+          },
+          {
+            "state": "unavailable",
+            "stage": "syntax",
+            "kind": "UndeclaredStateFeature",
+            "reason": "syntax requires explicitly declared state feature ThreadPointer",
+            "count": 6
+          }
+        ],
+        "multiple_issues": 1614,
+        "prior_first_alias_failures": 1308,
+        "prior_alias_failures_now_constructed": 0,
+        "remaining_first_reasons_after_alias_support": {
+          "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding": 1182,
+          "existing body guard: unreachable V5 stack effects": 12,
+          "existing body guard: unresolved fixed frame store address": 102,
+          "variable shift count requires conditional flag validity": 12
+        }
+      }
+    },
+    "chibicc-signed": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "profile": {
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+        "bytes": 4454
+      },
+      "manifest": {
+        "sha256": "da3449a40edfc0b9b89cfb33d4d59720f3d80616989a7a736f4fab243b0afdb9",
+        "bytes": 4995
+      },
+      "prior_report": {
+        "sha256": "3f31e83996b99fb6db57816a881beb7052b7291b928133b9bd1cf180c880f012",
+        "bytes": 879003
+      },
+      "fresh_report": {
+        "sha256": "3623d61a27517c4ec986a98db5789d515386220ce73d02cabfd6ce461450e053",
+        "bytes": 879013
+      },
+      "mcp_job": {
+        "stdout": {
+          "sha256": "1bd61ef38b46d6614b100c9d528abd808adedbb0a6e578052cb9a6bb7e2c676e",
+          "bytes": 266
+        },
+        "stderr": {
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        "status.json": {
+          "sha256": "b2629d65c5cee6e16e3f9af5af1fb97cf4aea3e5f54b17857e8d72db685351fa",
+          "bytes": 1314
+        }
+      },
+      "exit_code": 1,
+      "acceptance": "RED",
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "sha256": "9793443b53b6b5a4ee336ccceb79dc8511a25d0e14c3af2cd36a703a30bfb48b",
+            "bytes": 1532792
+          },
+          "source": {
+            "sha256": "c3ba164ace72a9b3e62b3ffb6d3a8814675704339786f68004f83818a0a0c0a3",
+            "bytes": 14283
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "6e0b57944b3221b91cb3b8653fa8395b6ff9d08b8e50652f3641026e348b3fbd",
+            "bytes": 340488
+          },
+          "link_trace": {
+            "sha256": "934be17915066c534242c36207a47de82c16f821752fa68c1a3588e972b68ec1",
+            "bytes": 481
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 243,
+          "elf_flags": 5,
+          "entry": 41448,
+          "interpreter": "/lib/ld-linux-riscv64-lp64d.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "96c9954ad83693ad7cfd7f56b1a55c1c61eaef1835db8342d5a24ac50e5e63b4",
+            "bytes": 553208
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "sha256": "2272f3a48c1f2739ec463e02d89602c7bcd28901a7a1e4cdf6c9402e0890366b",
+            "bytes": 4960032
+          },
+          "source": {
+            "sha256": "7363dad49c1855b956035ee6e0e127c874dd8b60d72ced22ab761156e0267262",
+            "bytes": 14281
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "native",
+          "executable": {
+            "sha256": "2621ff6393fdff8fb99e1bd7a6e13f76991453383b4a36782f9320d3f89b369f",
+            "bytes": 313944
+          },
+          "link_trace": {
+            "sha256": "4649944dd80c0c4a5a8773412daa3d00c81a443af960f4bb2320277efa051621",
+            "bytes": 37725
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 62,
+          "elf_flags": 0,
+          "entry": 13136,
+          "interpreter": "/lib64/ld-linux-x86-64.so.2",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "4955a58a3bcd387400338bd0616595f08bdd8df309399896ea01dc2da8c76348",
+            "bytes": 556720
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "sha256": "b532e73c39000385b6e4612f72cc538f33174a7548e13d898cd1cd3c09ba10e1",
+            "bytes": 2534953
+          },
+          "source": {
+            "sha256": "180f480a5f69e9e174a850d043dc53c86882b6f8e085b3dac8a8ca6a6f6f585f",
+            "bytes": 14283
+          },
+          "observed_reference_output_roles": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "provider_closure": "RED",
+          "required": 9,
+          "bodies_checked": 9,
+          "units_green": 9,
+          "execution": "qemu-user",
+          "executable": {
+            "sha256": "41beeff192ea554921ad96117f6d8495625d7612ad0c65be475d32de69431467",
+            "bytes": 334232
+          },
+          "link_trace": {
+            "sha256": "a0ffe1ee5c4457ced301bc86d08f4a274e49ff6dcc85925479206bac048f64b4",
+            "bytes": 777
+          },
+          "linked": 9,
+          "unselected": 0,
+          "name": "chibicc",
+          "format": "elf_pie",
+          "elf_machine": 183,
+          "elf_flags": 0,
+          "entry": 101952,
+          "interpreter": "/lib/ld-linux-aarch64.so.1",
+          "needed": [
+            "libc.so.6"
+          ],
+          "linked_units_green": 9,
+          "diagnostic": {
+            "sha256": "ae2a73ea85e0dc6f47e86d66c12af60771a1c4ecbcb407b998d0b1970a9b72d7",
+            "bytes": 595976
+          }
+        }
+      },
+      "comparison": {
+        "status": "HOSTED_MATCH",
+        "failures": [],
+        "evidence": {
+          "sha256": "730809754348f08e1ddace4bd03bfd1bcda62ed25a48d2cf294e5c9b22161a54",
+          "bytes": 1424085
+        },
+        "cases": 450,
+        "differences": 0,
+        "differing_inputs": []
+      },
+      "generated_output": {
+        "isa": "x86_64-sysv",
+        "inventory": {
+          "sha256": "7cc63d67ac40a67d8833575ab3b2529a3f36bd6561afe4e4e2c9c752dbf0101e",
+          "bytes": 834581
+        },
+        "inventory_example": {
+          "sha256": "d4f6e43259e8110ae9c90a86c6cc52f97c3f06c01719cfb1e1e906fabb613a56",
+          "bytes": 8582760
+        },
+        "frames": {
+          "sha256": "650ee7029ae0666bf764b61061d807d7f11fd1ed636dab0aebe0508d86d66a37",
+          "bytes": 10228
+        },
+        "selector_example": {
+          "sha256": "0fbf58438a22b927615c96d23709d75f0ac057e79b5cdf33cbda64bc072b8a96",
+          "bytes": 17429272
+        },
+        "selection": {
+          "sha256": "a14a5dcb0b8089260a4e26692d4671d7c28f8162c322c76b8bdd618cf74f8a36",
+          "bytes": 11389
+        },
+        "manifest": {
+          "sha256": "aff5daa755ed0e23e55d7069e4bed3e49d4188d9fb9286033d90d114656e4e15",
+          "bytes": 75177
+        },
+        "proposals": {
+          "sha256": "fd81f14c877aa9b8d7d9bb2580c136171ddce2f58a00595527cddc3da59e609a",
+          "bytes": 107073
+        },
+        "checker_report": {
+          "sha256": "7c950ffe6852659ebd631f6b5bc7728b1fc1a28dc1a67baf2fe37cba8a421757",
+          "bytes": 482639
+        },
+        "original_objects": 300,
+        "reassembled_originals": 24,
+        "counts": {
+          "functions": 2586,
+          "broad_constructed": 0,
+          "broad_rejected": 2586,
+          "integer_constructed": 186,
+          "integer_rejected": 2400,
+          "unresolved_x86_divide_faults": 18,
+          "unresolved_x86_repeat_stores": 12,
+          "unavailable": 2400,
+          "refused": 84,
+          "selected": 102
+        },
+        "matched": 102,
+        "distinct_ranges": 17,
+        "lanes": {
+          "riscv64-lp64d": {
+            "requests": {
+              "sha256": "3d09fe2d9bc7c68629081b6e5e79386092977254e731e1fa42e705a1cfce48e4",
+              "bytes": 50658
+            },
+            "frames": {
+              "sha256": "11d63ba16a3a9005014ee2c2cab3467f3bf16de473ec5ba8c563a375479cd912",
+              "bytes": 1975356
+            },
+            "results": {
+              "sha256": "8e799c9561f48d8d69c8568ee4d826001d1133203ecfae58a24561f0d767f2c1",
+              "bytes": 2233550
+            },
+            "counts": {
+              "unresolved_x86_divide_faults": 6,
+              "unresolved_x86_repeat_stores": 4,
+              "broad_rejected": 862,
+              "integer_rejected": 800,
+              "functions": 862,
+              "integer_constructed": 62,
+              "unavailable": 800,
+              "refused": 28,
+              "selected": 34
+            }
+          },
+          "x86_64-sysv": {
+            "requests": {
+              "sha256": "87bf0d8a3356a52e40e9d765eebc3ea4d05b5944d4effdf8adb0eab0694e921a",
+              "bytes": 50258
+            },
+            "frames": {
+              "sha256": "ed682bba9539cf77ed123f4d87b9b0aad03bf4e8b15af58c021aa66338ef52b2",
+              "bytes": 1974956
+            },
+            "results": {
+              "sha256": "2ebd33731cc3d369600b09a00da03002f57de9b8a0e982615d0782b074ec9c36",
+              "bytes": 2233150
+            },
+            "counts": {
+              "unresolved_x86_divide_faults": 6,
+              "unresolved_x86_repeat_stores": 4,
+              "broad_rejected": 862,
+              "integer_rejected": 800,
+              "functions": 862,
+              "integer_constructed": 62,
+              "unavailable": 800,
+              "refused": 28,
+              "selected": 34
+            }
+          },
+          "aarch64-aapcs64": {
+            "requests": {
+              "sha256": "77fab5dcbda6d28f9763220075c883bd6c069eaefcef65e71ce331684cfe85ab",
+              "bytes": 51058
+            },
+            "frames": {
+              "sha256": "98d4b455862c700b16812dc718b3893f32ee8185c3d3bb5c7001e9875c4cfb09",
+              "bytes": 1975756
+            },
+            "results": {
+              "sha256": "2b7236c070049942943af702cd6d5868ad540acc219be111d75adfbc4d1e7e73",
+              "bytes": 2233950
+            },
+            "counts": {
+              "unresolved_x86_divide_faults": 6,
+              "unresolved_x86_repeat_stores": 4,
+              "broad_rejected": 862,
+              "integer_rejected": 800,
+              "functions": 862,
+              "integer_constructed": 62,
+              "unavailable": 800,
+              "refused": 28,
+              "selected": 34
+            }
+          }
+        },
+        "refusal_reasons": {
+          "expected two named labels": 12,
+          "unresolved frame obligations": 54,
+          "unsupported leaf operation sequence": 18
+        },
+        "selected_records": 3282,
+        "zero_width_locations": 912,
+        "ranges": [
+          {
+            "binding": "global",
+            "source": "test/alloca.c",
+            "function": "fn",
+            "source_sha256": "5b789b07507a25c0cafe65b64d556b9cdb246b15112c21bfc5dbcb105c4f76ec",
+            "text": {
+              "bytes": 36,
+              "sha256": "1e755b77f1f9099e213c5194c90e88e9d4a7daac0c77cfda9f6e878f5779b214"
+            },
+            "instruction_count": 13,
+            "label_offsets": [
+              31
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "add2",
+            "source_sha256": "313d55663e2c943e4e66c69224ee029d5820b154ac49c6fb1d35164ed2413d20",
+            "text": {
+              "bytes": 43,
+              "sha256": "c8246d69b7db021b8b4dbf2df2ce1f983d6e799f8ab676b54b2f1ad4a7dc646c"
+            },
+            "instruction_count": 17,
+            "label_offsets": [
+              38
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "add6",
+            "source_sha256": "442a0ff5c97daea27edb7c49268b04d948249cb6d24649465a7601b9e505c256",
+            "text": {
+              "bytes": 101,
+              "sha256": "beb807bcf9676852f075e0feec6d388fa8ef63bc63fecc29a09e747595cffc47"
+            },
+            "instruction_count": 41,
+            "label_offsets": [
+              96
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "bool_fn_add",
+            "source_sha256": "1a45917fb090455eb84649d1769b6bdbc069accddbdf5d6f485c26845942ef7a",
+            "text": {
+              "bytes": 50,
+              "sha256": "18ecff396d9186f8d858368c1ac54865bc172ee5773e92a86cfbe6bf17e0ee9c"
+            },
+            "instruction_count": 18,
+            "label_offsets": [
+              45
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "bool_fn_sub",
+            "source_sha256": "2810312cfd53d4b1d346fa3d55f004bb6a4f758c2a2aba980808332bc275090b",
+            "text": {
+              "bytes": 50,
+              "sha256": "11c946532af478fe9b336bb3819e7dcf80e64858874870f87051cf43f7c85c22"
+            },
+            "instruction_count": 18,
+            "label_offsets": [
+              45
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "fnptr",
+            "source_sha256": "8e6917c41eb33abadbfccc2f05ce7a54e7c828e84fcbf701a30cb5552cb791a6",
+            "text": {
+              "bytes": 30,
+              "sha256": "b6219ce143d6996942ec839f7ce5de98f520482253ca1d732873449b0a1971f7"
+            },
+            "instruction_count": 11,
+            "label_offsets": [
+              25
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "local",
+            "source": "test/function.c",
+            "function": "inline_fn",
+            "source_sha256": "c8cead17c4049478fff7a81a55cb906d7878430d44222cfa27dafef58483ad4b",
+            "text": {
+              "bytes": 26,
+              "sha256": "08f85cd240c48dff7efec7b7007d951bdcb5ef7b7d586cf0b7941522f7d345f4"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "int_to_char",
+            "source_sha256": "6e566fb405065e0e13185106602eff446bf8e4b62a3fb718673cb3ad821b4a9a",
+            "text": {
+              "bytes": 32,
+              "sha256": "441103a3549dc7ee2d5dc1966f312f38790b7f03139af4c7beaf4f3020bb22fb"
+            },
+            "instruction_count": 12,
+            "label_offsets": [
+              27
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "local",
+            "source": "test/function.c",
+            "function": "static_fn",
+            "source_sha256": "15a1407a01013cb2425f4ecb878e22c4d3fa6affd1ac1954e503078ff6130dac",
+            "text": {
+              "bytes": 26,
+              "sha256": "08f85cd240c48dff7efec7b7007d951bdcb5ef7b7d586cf0b7941522f7d345f4"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub2",
+            "source_sha256": "7d58e0786412a027d5444ddf787357bc388c552ca47084f0b78542ac5d5886f8",
+            "text": {
+              "bytes": 43,
+              "sha256": "aeb39592cfe893ee77ec685b7465b3cc1f1ad620ae2ec2c23dca4c380e497f81"
+            },
+            "instruction_count": 17,
+            "label_offsets": [
+              38
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub_char",
+            "source_sha256": "7795b5bab0268be31e065f29ef4e6b89d86599ef1778b221464c0db39147ecd5",
+            "text": {
+              "bytes": 59,
+              "sha256": "0c1fc54f551ba23a79c810c30050676011a377aa700e9306b698c1abf857ec3c"
+            },
+            "instruction_count": 23,
+            "label_offsets": [
+              54
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub_long",
+            "source_sha256": "47fb19a6cc0510b94febf8f9dd560f652e601133cd01ae63ee752769c2347c91",
+            "text": {
+              "bytes": 62,
+              "sha256": "932784790f748bad5fff519f8231e0bc95abb8ac847c82e76ccf5ad49801d91a"
+            },
+            "instruction_count": 23,
+            "label_offsets": [
+              57
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/function.c",
+            "function": "sub_short",
+            "source_sha256": "3688dc93619ffa8fcefb25d105fc0348e7cb7987dfc6388b92008e56c923773a",
+            "text": {
+              "bytes": 60,
+              "sha256": "2c53c9c1b6d808142f16e35b7b400dd720cc04a15d815d9de07838dd66b66fa2"
+            },
+            "instruction_count": 23,
+            "label_offsets": [
+              55
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/macro.c",
+            "function": "add2",
+            "source_sha256": "261b40f5a0fb2a9953da166e90730a570ee11648aa47a1f0e77462d4fa86048a",
+            "text": {
+              "bytes": 43,
+              "sha256": "c8246d69b7db021b8b4dbf2df2ce1f983d6e799f8ab676b54b2f1ad4a7dc646c"
+            },
+            "instruction_count": 17,
+            "label_offsets": [
+              38
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/macro.c",
+            "function": "add6",
+            "source_sha256": "b3b4d95e554f211b5f3275f125a31ce6186a1330b3653961d641d8ba8b767ccf",
+            "text": {
+              "bytes": 101,
+              "sha256": "beb807bcf9676852f075e0feec6d388fa8ef63bc63fecc29a09e747595cffc47"
+            },
+            "instruction_count": 41,
+            "label_offsets": [
+              96
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "global",
+            "source": "test/macro.c",
+            "function": "ret3",
+            "source_sha256": "6a31f4761cb445a1d2062461482cbbc162ae9b08352efbc71a58fd679958f698",
+            "text": {
+              "bytes": 26,
+              "sha256": "08f85cd240c48dff7efec7b7007d951bdcb5ef7b7d586cf0b7941522f7d345f4"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          },
+          {
+            "binding": "local",
+            "source": "test/usualconv.c",
+            "function": "ret10",
+            "source_sha256": "ffa219bd8c373a8e74840c631377940fd6cf18afbf5bd0d8d9f496b712e2d74e",
+            "text": {
+              "bytes": 26,
+              "sha256": "f22ff55d817a2db5db1f553b2191ef7994e147a81582ae45089190dd4dd8347b"
+            },
+            "instruction_count": 9,
+            "label_offsets": [
+              21
+            ],
+            "occurrences": 6
+          }
+        ],
+        "prior_proposals_retained": 84,
+        "prior_receipt": {
+          "sha256": "0ef49d3fa7cc7a7437cba24b6dd124d0a8577bd818ce54d170a257691423ab0b",
+          "bytes": 11388
+        },
+        "new_occurrences": 18,
+        "local_occurrences": 18,
+        "labels": {
+          "sha256": "d40743491037634470a809f5b082e2f6096c79c6dc5a9b0cb314c92d6625a753",
+          "bytes": 4044925
+        },
+        "label_observations": {
+          "branches": 10782,
+          "files": 300,
+          "functions": 2586,
+          "grouped_functions": 1380,
+          "groups": 4962,
+          "labels": 10920,
+          "secondary_branches": 5838
+        },
+        "first_reasons": [
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding",
+            "count": 1782
+          },
+          {
+            "state": "unavailable",
+            "stage": "syntax",
+            "kind": "UnsupportedInstruction",
+            "reason": "instruction has no supported typed syntax variant",
+            "count": 426
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "existing body guard: unresolved fixed frame store address",
+            "count": 138
+          },
+          {
+            "state": "refused",
+            "stage": "selector",
+            "kind": null,
+            "reason": "unresolved frame obligations",
+            "count": 54
+          },
+          {
+            "state": "refused",
+            "stage": "selector",
+            "kind": null,
+            "reason": "unsupported leaf operation sequence",
+            "count": 18
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "existing body guard: register read/exit uses undeclared uninitialized entry bits",
+            "count": 18
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "existing body guard: unreachable V5 stack effects",
+            "count": 18
+          },
+          {
+            "state": "refused",
+            "stage": "selector",
+            "kind": null,
+            "reason": "expected two named labels",
+            "count": 12
+          },
+          {
+            "state": "unavailable",
+            "stage": "construction",
+            "kind": "body",
+            "reason": "variable shift count requires conditional flag validity",
+            "count": 12
+          },
+          {
+            "state": "unavailable",
+            "stage": "syntax",
+            "kind": "UndeclaredStateFeature",
+            "reason": "syntax requires explicitly declared state feature ThreadPointer",
+            "count": 6
+          }
+        ],
+        "multiple_issues": 1614,
+        "prior_first_alias_failures": 1308,
+        "prior_alias_failures_now_constructed": 0,
+        "remaining_first_reasons_after_alias_support": {
+          "CALL requires an authenticated callee ABI/prototype, clobbers, and return binding": 1182,
+          "existing body guard: unreachable V5 stack effects": 12,
+          "existing body guard: unresolved fixed frame store address": 102,
+          "variable shift count requires conditional flag validity": 12
+        }
+      }
+    }
+  },
+  "negative_controls": {
+    "missing": {
+      "matched": 0,
+      "status": "FAILED",
+      "failures": [
+        {
+          "location": "manifest",
+          "error": "Unmet",
+          "detail": "missing or extra proposed function occurrences"
+        }
+      ],
+      "report": {
+        "sha256": "d97165a58d3ac8b6853602579ffc8d9c9ef01248133d9aa12af7a125622283fe",
+        "bytes": 2910
+      },
+      "command": {
+        "sha256": "b7207a93b740be441afbe56453c336a14237d67f456bdf475cb320c415f7b8b2",
+        "bytes": 669
+      }
+    },
+    "scope": {
+      "matched": 101,
+      "status": "FAILED",
+      "failures": [
+        {
+          "location": "riscv64-lp64d/reference/test/macro.c.s@91309",
+          "error": "Unmet",
+          "detail": "missing original function start"
+        },
+        {
+          "location": "manifest",
+          "error": "Unmet",
+          "detail": "required function occurrences did not all match"
+        }
+      ],
+      "report": {
+        "sha256": "2452e5752d712d6b25439db178c575918e5a681492a74b82c78533d31d96488b",
+        "bytes": 475658
+      },
+      "command": {
+        "sha256": "2db0f972d5232e11d9302defc1c81d02e0cebd42e7bd5900bf53b7b0f16243f6",
+        "bytes": 663
+      }
+    },
+    "branch": {
+      "matched": 101,
+      "status": "FAILED",
+      "failures": [
+        {
+          "location": "riscv64-lp64d/reference/test/macro.c.s@91308",
+          "error": "Unmet",
+          "detail": "branch escapes the function"
+        },
+        {
+          "location": "manifest",
+          "error": "Unmet",
+          "detail": "required function occurrences did not all match"
+        }
+      ],
+      "report": {
+        "sha256": "81b51326f763345d9811c099994c520245af999190768e377b811041b5883138",
+        "bytes": 476905
+      },
+      "command": {
+        "sha256": "826dee8f0b9b9d76cd7f72ab27e9f792855bc43cc56789ad2b033ea039ede57a",
+        "bytes": 666
+      }
+    },
+    "immediate": {
+      "matched": 101,
+      "status": "FAILED",
+      "failures": [
+        {
+          "location": "riscv64-lp64d/reference/test/macro.c.s@91308",
+          "error": "Unmet",
+          "detail": "proposed machine bytes differ"
+        },
+        {
+          "location": "manifest",
+          "error": "Unmet",
+          "detail": "required function occurrences did not all match"
+        }
+      ],
+      "report": {
+        "sha256": "080d1ae248e0044e006f7f3fd64f1c88a5a2395c29e9427d8c80b0d7003f5223",
+        "bytes": 481561
+      },
+      "command": {
+        "sha256": "bbf75690c14ad35c8fef41dffc449785dba6891892a7e8e40cbca845b4517a95",
+        "bytes": 675
+      }
+    },
+    "binding": {
+      "matched": 101,
+      "status": "FAILED",
+      "failures": [
+        {
+          "location": "riscv64-lp64d/reference/test/function.c.s@235493",
+          "error": "Unmet",
+          "detail": "proposal changes function visibility"
+        },
+        {
+          "location": "manifest",
+          "error": "Unmet",
+          "detail": "required function occurrences did not all match"
+        }
+      ],
+      "report": {
+        "sha256": "d367f7777e9f8be96d6f317637306fe1a02d88e19409bfab66479bbebbd3a3bf",
+        "bytes": 477670
+      },
+      "command": {
+        "sha256": "a6bf1a1cb78fb918d44b4b6f34421fcc3c3b3ebe1d84cab4bf9b6e79bb6633c4",
+        "bytes": 669
+      }
+    }
+  },
+  "lua_callbacks": {
+    "oracle": {
+      "sha256": "3e67b84c4e1defe4ca4e01e44d2609a3e8de216f4bed9b4a888eacbb7095d56c",
+      "bytes": 11458
+    },
+    "rejected": 185,
+    "targets": {
+      "riscv64-lp64d": {
+        "lowering": {
+          "sha256": "42f47c23601531f5de85c0a2113b7a4518b5b26abcd40c2728df0a78ddd39370",
+          "bytes": 31882499
+        },
+        "controls": 59,
+        "callback": {
+          "edges": 11,
+          "targets": 9,
+          "parameter": 1,
+          "forwarded": 1,
+          "contract_sha256": "4e48793a4f2d634d1aa906ab7cc8ea83d949ffd7eb0925ab0b2a373257d38fbc",
+          "admitted": false
+        },
+        "ordered_modules": "2643f9061fa70f0c55caf8cc25cbc2913150001600dc4bdc92873501dd66c141",
+        "frame_controls": 86,
+        "local_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ]
+      },
+      "x86_64-sysv": {
+        "lowering": {
+          "sha256": "ff8783f6580bfb74f3f34dd1b6b9078d305e64ecc00b59b5e4795889af29efa2",
+          "bytes": 27297610
+        },
+        "controls": 59,
+        "callback": {
+          "edges": 11,
+          "targets": 9,
+          "parameter": 1,
+          "forwarded": 1,
+          "contract_sha256": "cace97ac40fcff296e3629b02a087a9610132c6e028affb82156d9f9c4479639",
+          "admitted": false
+        },
+        "ordered_modules": "b3bb31c3cbaab6906f3b98790012a3bb750af97a4281d0f8cb5bddec5e25030e",
+        "frame_controls": 86,
+        "local_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ]
+      },
+      "aarch64-aapcs64": {
+        "lowering": {
+          "sha256": "b6844cb12101fc03e64a98fb28ef9842843ac287743469d30a7a976e6234d13f",
+          "bytes": 27633294
+        },
+        "controls": 59,
+        "callback": {
+          "edges": 11,
+          "targets": 9,
+          "parameter": 1,
+          "forwarded": 1,
+          "contract_sha256": "00db6e3610f7732fe63d6ee34c49e3da3f4cb31fb8ae23e897edeeb38749f80e",
+          "admitted": false
+        },
+        "ordered_modules": "bd0cf95b52b46aecc24f51bc8d97aa7c88f798dadaaf5bf642a58ef0841823ae",
+        "frame_controls": 86,
+        "local_targets": [
+          "closepaux",
+          "dothecall",
+          "f_call",
+          "f_luaopen",
+          "f_newext",
+          "f_parser",
+          "pushbuff",
+          "resume",
+          "unroll"
+        ]
+      }
+    },
+    "frames": {
+      "sha256": "201efc8462f1405b1c856994c315be9c4f8888d47077791c3839890dda524bcf",
+      "bytes": 58556
+    },
+    "rejected_dependency": {
+      "prior_capture_report": {
+        "sha256": "06a047bed2f412a0a4bcf835d02b191e339e03082dd5d7b62d15a6861acf8fbb",
+        "bytes": 2522431
+      },
+      "supplied_input": {
+        "sha256": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
+        "bytes": 3
+      },
+      "job": {
+        "sha256": "60e5ab755d19fb9d18e9301df29f05f63269389794d0eed9344a071c7eb26caf",
+        "bytes": 3931
+      },
+      "coverage": {
+        "sha256": "4c50ea9ab40f98d56f26a7ef3a650cfc09ce4927a51e1d2fdd77d7d41fcb5443",
+        "bytes": 23242196
+      },
+      "status": 1,
+      "provider_error": "decode native module-set",
+      "binding": null,
+      "failure": "missing or unstable supplied module inventory",
+      "supplied_modules_intact": false,
+      "unchanged_inputs": 417,
+      "prior_module_match": "No byte-identical MIR files. All 34 carry different input paths in the module name field. The files match outside that field. Original and replay digests retained separately.",
+      "comparison": {
+        "sha256": "49f8356e8890506dbcc43710381adced1ae3327962e5a202380d8c416f62ccc7",
+        "bytes": 24071
+      },
+      "verified_bodies": 34,
+      "lowered": 33,
+      "isa": "x86_64-sysv",
+      "output_format": "ir"
+    },
+    "paired_without_supplied_dependency": {
+      "job": {
+        "sha256": "e305478bc4fe30d083904ce6b9e96543ae82153504e6563ec4d1a53e19ccb9d0",
+        "bytes": 2173
+      },
+      "coverage": {
+        "sha256": "dc5d3a9a7ac8fc92dd879cf50484e9aad066bdc919a180bad680602b45be8b18",
+        "bytes": 23256706
+      },
+      "unchanged_inputs": 417,
+      "verified_bodies": 34,
+      "lowered": 33,
+      "provider_error": "declared source dependency lacks a verified included native module-set",
+      "callback": {
+        "edges": 11,
+        "targets": 9,
+        "parameter": 1,
+        "forwarded": 1,
+        "contract_sha256": "cace97ac40fcff296e3629b02a087a9610132c6e028affb82156d9f9c4479639",
+        "admitted": false
+      },
+      "isa": "x86_64-sysv",
+      "output_format": "ir"
+    }
+  }
+}

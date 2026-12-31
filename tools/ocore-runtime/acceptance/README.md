@@ -74,6 +74,10 @@ To include counts of unavailable and refused functions, use
 `o runtime-report CHECK --leaves --selection SELECTION`. Supply the original
 selection directory alongside its matching check. In MCP, search for
 `selector refusals` with `o_capabilities` for the paired arguments.
+Add `--details` to group the first reported reason for each unsuccessful
+occurrence. The MCP query `selection reasons` gives the complete call.
+The filters also find functions with no proposal. For instance, append
+`--source codegen.c --function align_to` to inspect just that function.
 
 For a [chibicc function probe](../c-compiler/README.md), add
 `--source test/function.c --function div_long`. Check broad and integer

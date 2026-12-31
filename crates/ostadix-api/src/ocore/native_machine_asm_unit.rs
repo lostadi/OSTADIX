@@ -1526,8 +1526,27 @@ fn branch_target(
         .copied()
         .ok_or_else(|| "branch leaves its independently selected body".into())
 }
+// Body-private .L names only. A binding, relocation, or other unit-level
+// symbol effect needs its own layout proof even when the spelling is local.
+fn private_label<'a>(
+    parsed: &'a asm::ParsedAssembly,
+    declarations: &unit::UnitDeclarations,
+    index: usize,
+    owner: unit::BodyId,
+) -> Option<&'a str> {
+    let record = parsed.records.get(index)?;
+    let asm::Syntax::Label(asm::Label::Named(name)) = &record.syntax else {
+        return None;
+    };
+    let row = declarations.records.get(index)?;
+    (name.starts_with(".L") && name.len() > 2 && row.id == record.required.id
+        && matches!(row.effects.as_slice(), [unit::RecordEffect::BodyItem { body }] if *body == owner))
+        .then_some(name)
+}
+
 fn build_body(
     parsed: &asm::ParsedAssembly,
+    declarations: &unit::UnitDeclarations,
     required: &unit::RequiredBody,
     raw: &[u8],
     target: Target,
@@ -1613,12 +1632,29 @@ fn build_body(
                     plans.push(current);
                     current = BlockPlan::default();
                 }
-                if current.label.is_some() {
-                    issues.push(error(Some(p.required.id),"adjacent label aliases need a representation preserving each selected label".into()));
+                if let Some(primary) = current.label {
+                    let local = |at| private_label(parsed, declarations, at, id);
+                    let first = parsed_by_id.get(&primary).and_then(|&at| local(at));
+                    let alias = local(index);
+                    match (first, alias) {
+                        (Some(first), Some(name)) if first != name && !plans.is_empty()
+                            && parsed.profile.architecture == Architecture::X86_64 =>
+                        {
+                            directives.push(DirectiveRecord {
+                                source_item: p.required.id,
+                                directive: MachineDirective::X86LocalLabelAlias {
+                                    block: plans.len(),
+                                    name: name.into(),
+                                },
+                            });
+                        }
+                        _ => issues.push(error(Some(p.required.id),
+                            "adjacent labels require distinct private x86 .L names after entry".into())),
+                    }
                 } else {
                     current.label = Some(p.required.id);
-                    labels.insert(p.required.id, plans.len());
                 }
+                labels.insert(p.required.id, plans.len());
             }
             asm::Syntax::Instruction { opcode, .. } => {
                 current.instructions.push(index);
@@ -1811,6 +1847,22 @@ fn build_body(
         .any(|i| matches!(i.operation, MachineOperation::X86Divide { .. }));
     let repeats = blocks.iter().flat_map(|b| &b.instructions)
         .any(|i| matches!(i.operation, MachineOperation::X86RepeatStoreByte { .. }));
+    if directives.iter().any(|d| matches!(d.directive, MachineDirective::X86LocalLabelAlias { .. })) {
+        // A body-owned directive can move the location counter, or change
+        // the meaning of a label. Only the unit-owned .loc gaps checked
+        // below are allowed. Never discard an explicit branch width here.
+        if !framed || inv.items.iter().any(|i| !matches!(i.kind, SourceItemKind::Label | SourceItemKind::Instruction)) {
+            return Err(vec![error(None, "local aliases require a fixed frame with only labels and instructions".into())]);
+        }
+        for &index in plans.iter().flat_map(|plan| &plan.instructions) {
+            let record = &parsed.records[index];
+            if matches!(record.syntax, asm::Syntax::Instruction {
+                opcode: asm::Opcode::X86 { operation: asm::X86Opcode::Jump, width: Some(_) }, ..
+            }) {
+                return Err(vec![error(Some(record.required.id), "explicit jump width with local aliases".into())]);
+            }
+        }
+    }
     if repeats && !framed {
         return Err(vec![error(None, "REP STOSB requires a reconstructed fixed frame".into())]);
     }
@@ -2024,6 +2076,7 @@ pub(super) fn verify_x86_source(
         let body = bodies.get(&required.id).ok_or("missing x86 body")?;
         let rebuilt = build_body(
             &parsed,
+            &floor.required,
             required,
             &body.selected_inventory_json,
             target,
@@ -2333,7 +2386,7 @@ pub fn construct_configured_unit(
                 ));
                 false
             }
-            Some(raw) => match build_body(&parsed, b, raw, input.target,
+            Some(raw) => match build_body(&parsed, &floor.required, b, raw, input.target,
                 tail_targets_by_body.get(&b.id).map(Vec::as_slice).unwrap_or(&[]), &parsed_by_id) {
                 Ok(v) => {
                     bodies.push(v);

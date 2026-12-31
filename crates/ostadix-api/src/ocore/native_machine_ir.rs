@@ -335,6 +335,10 @@ pub enum MachineDirective {
     CfiRestore { register: RegisterView },
     Alignment { bytes: u64 },
     Symbol { name: String },
+    /// Additional zero-width label at the start of a reconstructed V7–V9
+    /// block. The first label remains on the block. Each later spelling
+    /// owns its own source record, with no extra instruction or CFG edge.
+    X86LocalLabelAlias { block: BlockId, name: String },
     UnsupportedData, UnsupportedRelocation,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -309,7 +309,164 @@ def exposure(definitions, declarations, exports, calls):
     return expected, alternatives
 
 
-def reconstruct(lane, captured, lowering, bad):
+def callback_digest(value):
+    # The receipt hashes a compact JSON tuple in declaration order.
+    return sha256(json.dumps(value, separators=(",", ":"), allow_nan=False).encode()).hexdigest()
+
+
+def callback_abi(lane, arity):
+    """The three fixed C signatures in this pinned Lua callback chain."""
+    require(arity in (2, 3, 5), "unexpected callback arity")
+    registers, result, width, extension = {
+        "x86_64-sysv": (["rdi", "rsi", "rdx", "rcx", "r8"], "rax", 8, "None"),
+        "riscv64-lp64d": (["a0", "a1", "a2", "a3", "a4"], "a0", 64, "Zero"),
+        "aarch64-aapcs64": (["x0", "x1", "x2", "x3", "x4"], "x0", 32, "Any"),
+    }[lane]
+    params = [dict(kind="pointer", address_space=0)] * min(3, arity)
+    params.extend([dict(kind="int", bits=64)] * (arity - len(params)))
+    returns = arity != 2
+    ty = dict(kind="int", bits=8) if returns else dict(kind="void")
+    attrs = ["zeroext"] if returns and lane != "aarch64-aapcs64" else []
+    sig = dict(kind="function", params=params, result=ty, abi="c", variadic=False,
+               param_attributes=[[] for _ in params], result_attributes=attrs, return_storage=None)
+
+    def part(index, value, register, bits=64, ext="None"):
+        return {"param": index, "leaf": 0, "ty": value, "offset": 0, "location": {"Register": register},
+                "extension": ext, "location_bits": bits, "class": "General", "value_bits": value.get("bits", 64),
+                "bit_offset": 0, "nan_box": False}
+
+    plan = dict(args=[part(i, p, registers[i]) for i, p in enumerate(params)],
+                results=[part(None, ty, result, width, extension)] if returns else [],
+                storage=None, stack_bytes=0, stack_alignment=16, variadic=None)
+    return sig, callback_digest([sig, plan])
+
+
+class CallbackCheck:
+    """Reconstruct the pinned Lua paths from the imported operands, independently of the resolver."""
+
+    RAW, FORWARD = "luaD_rawrunprotected", "luaD_pcall"
+
+    @classmethod
+    def check_references(cls, module):
+        # Check every spelling outside a function declaration and a plain
+        # direct callee. This also catches nested constants and global fixups.
+        require(not module.get("elf_module_symbols") and not module.get("aliases"),
+                "unsupported module symbol operation")
+        pending = [module["globals"]]
+        for fn in module["functions"]:
+            pending.extend(value for key, value in fn.items() if key != "name")
+        while pending:
+            value = pending.pop()
+            if isinstance(value, list):
+                pending.extend(value)
+            elif isinstance(value, dict):
+                if value.get("op") == "call" and value["callee"].get("kind") == "symbol":
+                    pending.extend(v for k, v in value.items() if k != "callee")
+                else:
+                    pending.extend(value.values())
+            elif isinstance(value, str):
+                require(value not in (cls.RAW, cls.FORWARD), "exposed callback receiver")
+
+    def __init__(self, lane):
+        self.abi = {n: callback_abi(lane, n) for n in (2, 3, 5)}
+        self.modules = []
+        self.receivers = {}
+        self.calls = {self.RAW: [], self.FORWARD: []}
+        self.targets = {}
+        self.sites = []
+
+    def collect(self, unit, digest, module):
+        self.check_references(module)
+        self.modules.append([unit, digest])
+        functions, types = module["functions"], module["types"]
+        indices = {fn["name"]: i for i, fn in enumerate(functions)}
+
+        def identity(index):
+            return dict(unit=unit, module_file_sha256=digest, function_index=index, symbol=functions[index]["name"])
+
+        def check_signature(record, arity):
+            same(signature(types, record["signature"]), self.abi[arity][0], "Lua callback signature")
+            require(not effect(record), "unexpected callback control effect")
+
+        for i, fn in enumerate(functions):
+            name = fn["name"]
+            if name in self.calls:
+                fields(fn, linkage="external", visibility="hidden")
+                check_signature(fn, 3 if name == self.RAW else 5)
+                if fn["entry"] is not None:
+                    require(name not in self.receivers, "ambiguous callback receiver")
+                    self.receivers[name] = identity(i)
+            for block in fn["blocks"]:
+                for j, inst in enumerate(block["instructions"]):
+                    op = inst["operation"]
+                    if op["op"] != "call":
+                        continue
+                    site = dict(caller_function_index=i, block=block["id"], instruction=j, kind="call")
+                    callee = op["callee"].get("name")
+                    if callee is None and name == self.RAW:
+                        require(not fn.get("call_target_constraints"), "unexpected callback constraints")
+                        same(op["callee"], dict(kind="value", id=fn["params"][1]["id"]), "indirect callback operand")
+                        check_signature(op, 2)
+                        self.sites.append(site)
+                    if callee not in self.calls:
+                        continue
+                    require(not fn.get("call_target_constraints"), "unexpected receiver call constraints")
+                    arity = 3 if callee == self.RAW else 5
+                    check_signature(op, arity)
+                    arg = op["args"][1]
+                    if name == self.FORWARD and callee == self.RAW:
+                        same(arg, dict(kind="value", id=fn["params"][1]["id"]), "forwarded parameter")
+                        origin = dict(forwarded_parameter=1)
+                    else:
+                        fields(arg, kind="symbol")
+                        index = indices[arg["name"]]
+                        target = functions[index]
+                        fields(target, linkage="internal")
+                        require(target["entry"] is not None, "missing callback definition")
+                        check_signature(target, 2)
+                        self.targets[len(self.modules), index] = identity(index)
+                        origin = dict(local_function_index=index)
+                    self.calls[callee].append(dict(caller=identity(i), site=site,
+                                                   receiver_contract_sha256=self.abi[arity][1], parameter=1, origin=origin))
+
+    def check(self, observed, rejected):
+        require(len(self.modules) == 34 and len(self.sites) == 1 and len(self.targets) == 9
+                and [len(self.calls[name]) for name in (self.RAW, self.FORWARD)] == [9, 2],
+                "unexpected Lua callback inventory")
+        edges = [dict(edge, receiver=self.receivers[name]) for name in (self.RAW, self.FORWARD)
+                 for edge in self.calls[name]]
+        targets = [self.targets[key] for key in sorted(self.targets)]
+        forwarded, = [i for i, e in enumerate(edges) if "forwarded_parameter" in e["origin"]]
+        binding = dict(parameter=1, contract_sha256=self.abi[2][1], edges=edges, targets=targets)
+        site = dict(caller=self.receivers[self.RAW], site=self.sites[0], binding=binding, failure=None)
+        expected = dict(schema="ocore-native-nonlocal-callback-bindings-v1", scope=observed["scope"],
+                        supplied_modules_intact=True, ordered_module_identities_sha256=callback_digest(self.modules),
+                        sites=[site], admitted=False, provider_qualified=False, control_closure_complete=False)
+        require(isinstance(expected["scope"], str) and expected["scope"], "missing callback scope")
+        label = "callback diagnostic differs from verified MIR"
+
+        def check():
+            same(observed, expected, label)
+
+        check()
+        actual = observed["sites"][0]["binding"]
+        for name, record, key, new in (
+            ("missing callback", actual, "targets", targets[:-1]),
+            ("missing caller", actual, "edges", edges[1:]),
+            ("wrong forwarded parameter", actual["edges"][forwarded]["origin"], "forwarded_parameter", 0),
+            ("wrong callback ABI", actual, "contract_sha256", "0" * 64),
+            ("wrong receiver ABI", actual["edges"][0], "receiver_contract_sha256", "0" * 64),
+            ("crossed module", actual["targets"][0], "module_file_sha256", "0" * 64),
+            ("changed module order", observed, "ordered_module_identities_sha256", callback_digest(self.modules[::-1])),
+            ("callback admission", observed, "admitted", True),
+            ("incomplete modules", observed, "supplied_modules_intact", False),
+        ):
+            mutate(rejected, name, record, key, new, check, label)
+        return dict(edges=len(edges), targets=len(targets), parameter=1, forwarded=1,
+                    contract_sha256=binding["contract_sha256"], admitted=False)
+
+
+def reconstruct(lane, captured, lowering, bad, callbacks=None):
     membership(lane, captured, lowering)
     mutate(bad, "missing independent verification", lane, "units", lane["units"][:-1],
            lambda: membership(lane, captured, lowering), "ordered unit membership")
@@ -321,6 +478,8 @@ def reconstruct(lane, captured, lowering, bad):
             module, originals = verified_inputs(original, row, checked, lowering["architecture"],
                                                  lane["capture"])
             info, defined, sites = inspect_unit(unit, row, module, originals)
+            if callbacks is not None:
+                callbacks.collect(unit, info["module_file_sha256"], module)
         except Exception as exc:
             raise ValueError(f"{unit} {type(exc).__name__} {exc}") from exc
         modules.append(info)
@@ -375,7 +534,7 @@ def reconstruct(lane, captured, lowering, bad):
                 admitted=False, provider_qualified=False, control_closure_complete=False), alternatives
 
 
-def check_lane(lane):
+def check_lane(lane, require_callbacks=False):
     arch = LANES[lane["id"]][1]
     fields(lane, status="RED", requested_target=arch + "-unknown-none")
     captured, lowering = read(lane["capture"]), read(lane["lowering"])
@@ -396,13 +555,18 @@ def check_lane(lane):
         fields(lowering[k], verified=True, admitted_report=lane["capture"],
                lowering_unit_ids=captured["lowering_unit_ids"])
     rejected = []
-    expected, alternatives = reconstruct(lane, captured, lowering, rejected)
+    key = "nonlocal_callback_bindings"
+    callbacks = CallbackCheck(lane["id"]) if require_callbacks or key in lowering else None
+    expected, alternatives = reconstruct(lane, captured, lowering, rejected, callbacks)
     observed = lowering.get("nonlocal_control_inventory")
     require(isinstance(observed, dict), "missing nonlocal control inventory")
     require(isinstance(observed.get("scope"), str) and observed["scope"], "missing inventory scope")
     expected["scope"] = observed["scope"]
     match(observed, expected)
-    return summarize(lane, observed, expected, rejected, alternatives)
+    result = summarize(lane, observed, expected, rejected, alternatives)
+    if callbacks is not None:
+        result["callbacks"] = callbacks.check(lowering[key], rejected)
+    return result
 
 
 def match(observed, expected):
@@ -549,7 +713,7 @@ def matrix_controls(report, rejected):
         raise ValueError("duplicate JSON key accepted")
 
 
-def validate(path):
+def validate(path, require_callbacks=False):
     failures, lanes, rejected = [], [], []
     result = dict(schema="ostadix.lua-nonlocal-diagnostic-check/v1",
                   checker=pin(Path(__file__).resolve(), Path(__file__).read_bytes()),
@@ -580,7 +744,7 @@ def validate(path):
         if not isinstance(label, str):
             label = f"targets[{i}]"
         try:
-            row = check_lane(lane)
+            row = check_lane(lane, require_callbacks)
         except Exception as exc:
             failure(label, exc)
             lanes.append(dict(id=label, status="FAILED", failure=failures[-1]))
@@ -600,9 +764,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--require-callbacks", action="store_true", help="reject historical inventories without callback evidence")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
-    result = validate(args.report)
+    result = validate(args.report, args.require_callbacks)
     (args.output / "validation.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     passed = sum(lane["status"] == "DIAGNOSTIC_MATCH" for lane in result["targets"])
     print(f"{result['status']} {passed} lanes matched, {result['controls_rejected']} controls rejected")

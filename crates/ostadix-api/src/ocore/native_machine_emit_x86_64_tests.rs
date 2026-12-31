@@ -152,10 +152,23 @@ fn rejects_changes_to_proposed_records_and_state_chain() {
 }
 
 #[test]
+fn preserves_local_and_global_bindings_on_replay() {
+    let global = source("mov $3, %rax");
+    let local = global.replace(".globl", ".local");
+    for (raw, changed) in [(&local, &global), (&global, &local)] {
+        let plan = select(raw).unwrap();
+        assert_eq!(plan.assembly().lines().next(), raw.lines().next());
+        let (built, _, _) = relift(raw.as_bytes(), "example", &profile()).unwrap();
+        assert!(check_proposal(&built.unit, &built.parsed, changed.as_bytes()).is_err());
+    }
+    assert!(select(&global.replace(".globl", ".weak")).is_err());
+}
+
+#[test]
 fn does_not_promote_other_constructed_frames() {
     assert!(select(&source("mov $1, %rax\npush %rax")).is_err());
     for raw in [
-        source("mov $1, %rax").replace(".globl", ".local"),
+        source("mov $1, %rax").replace(".L.done:", ".L.done:\n.L.alias:"),
         source("mov $1, %rax").replace("jmp ", "jmpw "),
         source("mov $1, %rax\nneg %rax"),
         source("mov\u{a0}$1, %rax"),

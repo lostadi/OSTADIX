@@ -69,7 +69,7 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -423,6 +423,13 @@ fn recipes(query: &str) -> Vec<Value> {
             "requires":"Replace CHECK with the check_integer_leaves.py output directory and SELECTION with the matching select_integer_leaves.py output directory."
         }),
         json!({
+            "id":"selection-reasons", "summary":"Find selection reasons for unavailable and refused functions, including functions with no checked proposal.",
+            "guide_topic":"reports", "human":"o runtime-report CHECK --leaves --selection SELECTION --details",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["CHECK","--leaves","--selection","SELECTION","--details","--json"]}},
+            "effect":"groups the first recorded issue for each occurrence and keeps whole-run totals",
+            "requires":"Replace CHECK and SELECTION with matching check_integer_leaves.py and select_integer_leaves.py output directories. Add --source FILE or --function NAME to narrow selection.diagnostics."
+        }),
+        json!({
             "id":"trace-report", "summary":"Trace Lua candidate calls to nonlocal control from a saved runtime report.",
             "guide_topic":"reports", "human":"o runtime-report RUN --trace lua_pcallk",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}},
@@ -629,6 +636,11 @@ Check a selection alongside its comparison
   o runtime-report CHECK --leaves --selection SELECTION
   o_cli {"command":"runtime-report","args":["CHECK","--leaves","--selection","SELECTION","--json"]}
 Use the matching select_integer_leaves.py directory for SELECTION. Read how many functions were unavailable or refused before looking at the number of matches. Keep both directories with their saved ledgers.
+
+Find out why a function has no proposal
+  o runtime-report CHECK --leaves --selection SELECTION --details
+  o_cli {"command":"runtime-report","args":["CHECK","--leaves","--selection","SELECTION","--details","--json"]}
+Read selection.diagnostics.groups for the first recorded issue per occurrence. Add --source codegen.c --function align_to to inspect one function. The filtered counts are in selection.diagnostics.counts. The whole run stays under selection.counts.
 
 Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
 For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
@@ -927,6 +939,11 @@ mod tests {
                 "selector refusals",
                 "selection-report",
                 vec!["CHECK", "--leaves", "--selection", "SELECTION"],
+            ),
+            (
+                "selection reasons",
+                "selection-reasons",
+                vec!["CHECK", "--leaves", "--selection", "SELECTION", "--details"],
             ),
             (
                 "divide faults",
