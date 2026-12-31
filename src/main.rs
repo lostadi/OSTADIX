@@ -300,7 +300,7 @@ fn run_cli() -> Result<()> {
                 None,
             ),
         };
-        report_lossy_crossings(&evaluator);
+        show_lossy_crossings(&evaluator);
         let crossing_records = if crossing_evidence {
             let observations = evaluator
                 .last_execution_trace()
@@ -456,38 +456,11 @@ fn run_cli() -> Result<()> {
     }
 }
 
-/// Say on stderr when a value was written into a receiver that cannot hold
-/// it exactly. Nothing about the run changes: its value, exit status and JSON
-/// stay as they were. `O_CROSSING_WARNINGS=off` silences the notice.
-fn report_lossy_crossings(evaluator: &Evaluator) {
-    let silenced = env::var("O_CROSSING_WARNINGS").is_ok_and(|value| {
-        matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "0" | "off" | "false" | "no"
-        )
-    });
-    if silenced {
-        return;
-    }
-    let Some(trace) = evaluator.last_execution_trace() else {
-        return;
-    };
-    let plan = evaluator.last_execution_plan();
-    let notices =
-        o_lang::eval::lossy_crossing_notices(trace, |node| match &plan?.nodes.get(node)?.kind {
-            o_lang::ir::PlanNodeKind::Load { name } => Some(format!("${name}")),
-            _ => None,
-        });
-    if notices.is_empty() {
-        return;
-    }
-    for notice in &notices {
-        eprintln!("{notice}");
-    }
-    eprintln!(
-        "note: each block still ran on what its runtime could represent; \
-         --crossing-evidence records the crossings and O_CROSSING_WARNINGS=off silences this notice."
-    );
+/// Say on stderr when the last document wrote a value into a receiver that
+/// cannot hold it exactly.
+fn show_lossy_crossings(evaluator: &Evaluator) {
+    let notices = evaluator.lossy_crossing_notices();
+    o_lang::cli_diagnostics::show_notice(&o_lang::cli_diagnostics::lossy_crossing_text(&notices));
 }
 
 /// Report a parse or eval failure. In `--json` mode a structured error object
@@ -814,7 +787,7 @@ fn run_repl(
 
                         let t0 = Instant::now();
                         let evaluation = evaluator.eval_document_with_scope(nodes, &mut scope);
-                        report_lossy_crossings(&evaluator);
+                        show_lossy_crossings(&evaluator);
                         match evaluation {
                             Ok(value) => {
                                 // A closed stdout ends the session the way

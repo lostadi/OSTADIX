@@ -7,7 +7,7 @@
   python^(print(&quot;sent&quot;, $n); print(&quot;got &quot;, $back))_python
 )_O
 </code></pre>
-<p>Every block succeeds, but JavaScript rounds the integer when it reads it as a <code>Number</code>. The <code>O</code> command warns you by default (warning shortened below).</p>
+<p>Every block succeeds, but JavaScript rounds the integer when it reads it as a <code>Number</code>. Both <code>O</code> and <code>o run</code> warn you by default (warning shortened below).</p>
 <pre><code class="language-text">warning: lossy crossing into javascript at P7
   $n holds 9007199254740993, outside the receiver&#39;s exact integer range [-2^53, 2^53]; a binary64 receiver holds 9007199254740992
 sent 9007199254740993
@@ -21,7 +21,7 @@ cd OSTADIX
 . &quot;$HOME/.config/ostadix/env.sh&quot;
 </code></pre>
 <h3>Reproduce the rounding</h3>
-<p>With Python 3 and Node.js installed, save the opening example as <code>crossing.O</code> in the repository root. Use uppercase <code>O</code> to see the warning.</p>
+<p>With Python 3 and Node.js installed, save the opening example as <code>crossing.O</code> in the repository root.</p>
 <pre><code class="language-sh">O crossing.O &quot;$PWD/backends&quot;
 </code></pre>
 <p>If the number is an ID, change the first Python assignment to <code>__oval_result__ = &quot;9007199254740993&quot;</code> and run the command again. JavaScript now receives a string. Both <code>sent</code> and <code>got</code> end in <code>3</code>.</p>

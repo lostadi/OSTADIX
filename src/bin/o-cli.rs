@@ -5223,6 +5223,9 @@ struct ExecutionReport {
     disposition: RunDispositionV1,
     exit_code: i32,
     stdout: Vec<u8>,
+    /// Recorded with stderr and shown before it. Kept apart because a run does
+    /// not fail when this cannot be shown.
+    notice: String,
     stderr: Vec<u8>,
     decoded_value: Option<serde_json::Value>,
     route_results: Vec<RecordedRouteResultV1>,
@@ -5242,6 +5245,7 @@ impl ExecutionReport {
             disposition: RunDispositionV1::InfrastructureFailed,
             exit_code: 1,
             stdout: Vec::new(),
+            notice: String::new(),
             stderr: format!("error: {message}\n").into_bytes(),
             decoded_value: None,
             route_results: Vec::new(),
@@ -5265,6 +5269,7 @@ impl ExecutionReport {
             disposition: RunDispositionV1::InfrastructureFailed,
             exit_code: 1,
             stdout: Vec::new(),
+            notice: String::new(),
             stderr: format!("error: {message}\n").into_bytes(),
             decoded_value: None,
             route_results: Vec::new(),
@@ -5555,6 +5560,7 @@ fn run_intent_controlled(
                     report.add_post_execution_failure("stream_observation", &error);
                 }
                 stdout.observe(&report.stdout);
+                stderr.observe(report.notice.as_bytes());
                 stderr.observe(&report.stderr);
                 (report, stdout.finish(), stderr.finish())
             }
@@ -5585,7 +5591,7 @@ fn run_intent_controlled(
         let (recorded_stdout, recorded_stderr) = if lease.is_some() {
             (
                 CapturedStreamV1::complete(report.stdout.clone()),
-                CapturedStreamV1::complete(report.stderr.clone()),
+                CapturedStreamV1::complete([report.notice.as_bytes(), &report.stderr].concat()),
             )
         } else {
             // These values are consumed only when a recording lease exists.
@@ -5593,6 +5599,7 @@ fn run_intent_controlled(
         };
         (report, recorded_stdout, recorded_stderr)
     };
+    o_lang::cli_diagnostics::show_notice(&report.notice);
     let elapsed_nanos = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
     let finished_unix_nanos = unix_nanos_now()?;
 
@@ -5802,6 +5809,13 @@ fn execute_for_report(
 ) -> ExecutionReport {
     let execution_started = Instant::now();
     let execution = execute_prepared_intent_controlled(prepared, cancellation.clone(), progress);
+    let notice = o_lang::cli_diagnostics::lossy_crossing_text(match &execution {
+        Ok(ExecutionObservationV1::OrdinaryO(outcome)) => &outcome.lossy_crossings,
+        Ok(ExecutionObservationV1::Project(_)) => &[],
+        Err(error) => error
+            .downcast_ref::<OrdinaryOExecutionErrorV1>()
+            .map_or(&[], |failure| &failure.lossy_crossings),
+    });
     let mut report = match execution {
         Ok(ExecutionObservationV1::OrdinaryO(outcome)) => {
             let stdout = render_ordinary_value_stdout_with_color(
@@ -5833,6 +5847,7 @@ fn execute_for_report(
                 disposition: RunDispositionV1::Succeeded,
                 exit_code: 0,
                 stdout,
+                notice: String::new(),
                 stderr: Vec::new(),
                 decoded_value,
                 route_results: Vec::new(),
@@ -5905,6 +5920,7 @@ fn execute_for_report(
             );
         }
     }
+    report.notice = notice;
     report
 }
 
@@ -6278,6 +6294,7 @@ fn project_report(
         },
         exit_code: if succeeded { 0 } else { 1 },
         stdout,
+        notice: String::new(),
         stderr,
         decoded_value,
         route_results,
@@ -6419,6 +6436,7 @@ fn error_report(
             disposition: RunDispositionV1::ExecutionFailed,
             exit_code: 1,
             stdout: Vec::new(),
+            notice: String::new(),
             stderr: format!("error: {message}\n").into_bytes(),
             decoded_value: None,
             route_results: Vec::new(),

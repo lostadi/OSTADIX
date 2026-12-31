@@ -38,10 +38,11 @@ Package SemVer is only one of the independent coordinates documented in
   longer silent. `javascript^( const x = $big; ... )_javascript` with
   `big = 9007199254740993` ran with exit status 0 and an empty stderr while
   the block computed on 9007199254740992; the runtime already knew the
-  receiver's exact integer interval from the backend catalog. `O` now writes
-  a notice on stderr that names the value, its position and, for a binary64
-  receiver, the number it holds instead. The value, the exit status and the
-  JSON envelope are unchanged, and the recorded fidelity witnesses still
+  receiver's exact integer interval from the backend catalog. `O` and `o run`
+  now write a notice on stderr that names the value, its position and, for a
+  binary64 receiver, the number it holds instead. `o run` also keeps the
+  notice in the recorded run. The value, the exit status and the JSON
+  envelope are unchanged, and the recorded fidelity witnesses still
   complete. One value written into several holes of a block is reported
   once. The notice covers the two renderers whose literal positions are
   established: JavaScript, at every depth of a list, map, object, sequence

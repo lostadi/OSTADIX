@@ -12,7 +12,7 @@ O^(
 )_O
 ```
 
-Every block succeeds, but JavaScript rounds the integer when it reads it as a `Number`. The `O` command warns you by default (warning shortened below).
+Every block succeeds, but JavaScript rounds the integer when it reads it as a `Number`. Both `O` and `o run` warn you by default (warning shortened below).
 
 ```text
 warning: lossy crossing into javascript at P7
@@ -36,7 +36,7 @@ cd OSTADIX
 
 ### Reproduce the rounding
 
-With Python 3 and Node.js installed, save the opening example as `crossing.O` in the repository root. Use uppercase `O` to see the warning.
+With Python 3 and Node.js installed, save the opening example as `crossing.O` in the repository root.
 
 ```sh
 O crossing.O "$PWD/backends"

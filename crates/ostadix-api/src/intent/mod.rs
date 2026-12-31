@@ -630,6 +630,9 @@ pub struct OrdinaryOExecutionOutcomeV1 {
     pub value: OValue,
     pub elapsed_ns: u128,
     pub trace: OExecutionTraceV1,
+    /// Notices for the caller to show. Not part of the serialized outcome.
+    #[serde(skip)]
+    pub lossy_crossings: Vec<String>,
 }
 
 /// Ordinary evaluator failure retaining the lifecycle trace produced before
@@ -639,6 +642,8 @@ pub struct OrdinaryOExecutionErrorV1 {
     message: String,
     request_cancelled: bool,
     pub trace: OExecutionTraceV1,
+    /// Notices for the caller to show before the failure.
+    pub lossy_crossings: Vec<String>,
 }
 
 impl OrdinaryOExecutionErrorV1 {
@@ -657,6 +662,7 @@ impl OrdinaryOExecutionErrorV1 {
             request_cancelled: crate::cancellation::is_request_cancellation(&error),
             message: format!("{error:#}"),
             trace,
+            lossy_crossings: Vec::new(),
         }
     }
 }
@@ -1146,18 +1152,19 @@ pub fn execute_prepared_ordinary_o_controlled(
     trace
         .validate()
         .context("evaluator returned an invalid lifecycle trace projection")?;
+    let lossy_crossings = evaluator.lossy_crossing_notices();
     match result {
         Ok(value) => Ok(OrdinaryOExecutionOutcomeV1 {
             value,
             elapsed_ns,
             trace,
+            lossy_crossings,
         }),
-        Err(error) => Err(
-            anyhow::Error::new(OrdinaryOExecutionErrorV1::from_evaluator_error(
-                error, trace,
-            ))
-            .context("failed to evaluate .O document"),
-        ),
+        Err(error) => {
+            let mut failure = OrdinaryOExecutionErrorV1::from_evaluator_error(error, trace);
+            failure.lossy_crossings = lossy_crossings;
+            Err(anyhow::Error::new(failure).context("failed to evaluate .O document"))
+        }
     }
 }
 
