@@ -141,6 +141,26 @@ impl Model {
                     }
                     Some(address.into())
                 }
+                MachineOperation::X86Divide { signed, high, low, divisor } => {
+                    let (width, upper) = self.value(*high)?;
+                    let (lo_bits, lower) = self.value(*low)?;
+                    let (d_bits, d) = self.value(*divisor)?;
+                    assert_eq!((lo_bits,d_bits), (width,width));
+                    let dividend = (upper << width) | lower;
+                    let (q,r) = if *signed {
+                        let extend = |x:u128, n:u16| ((x << (128-n)) as i128) >> (128-n);
+                        let x = extend(dividend,2*width);
+                        let y = extend(d,width);
+                        let q = x.checked_div(y).ok_or("#DE")?;
+                        if extend(q as u128,width) != q { return Err("#DE".into()); }
+                        (q as u128,(x%y) as u128)
+                    } else {
+                        let q = dividend.checked_div(d).ok_or("#DE")?;
+                        if q > mask(width) {return Err("#DE".into());}
+                        (q,dividend%d)
+                    };
+                    Some(((r & mask(width)) << width) | (q & mask(width)))
+                }
                 MachineOperation::RestoreX86Frame { value } => {
                     let (bits, address) = self.value(*value)?;
                     assert_eq!(bits, 64);
@@ -2066,4 +2086,248 @@ fn fixed_frame_lift_restores_original_rbp_sp_and_return_word() {
             );
         }
     }
+}
+
+fn divide_stream(text: &str) -> Result<Vec<MachineInstruction>, String> {
+    use super::super::native_machine_lift_dispatch::lift_body_instruction;
+    let parsed = single_instruction(text)?;
+    let mut ids = LiftIds::new(0, 1);
+    let mut code = Vec::new();
+    let mut b = BlockLifter::new(&parsed.profile, 0, 0, &mut ids, &mut code);
+    let flow = lift_body_instruction(&parsed, 0, &mut b).map_err(|err| err.to_string())?;
+    assert_eq!(flow, LiftFlow::Continue);
+    Ok(code)
+}
+
+// A failed instruction leaves all architecturally visible inputs unchanged.
+// No host divide instruction is needed to exercise the error paths here.
+fn divided(text: &str, inputs: [u64; 3]) -> Option<(u64, u64)> {
+    use X86Gpr::*;
+    let code = divide_stream(text).unwrap();
+    let mut state = Model::initialized();
+    for (reg, value) in [Rax, Rdx, Rcx].into_iter().zip(inputs) {
+        state.gpr(reg, value.into());
+    }
+    state.registers.insert(PhysicalRegister::X86Flags, 0x810);
+    let before = state.registers.clone();
+    let result = state.execute(&code);
+    assert!(state.memory.is_empty());
+    if let Err(reason) = result {
+        assert_eq!(reason, "#DE");
+        assert_eq!(state.registers, before);
+        assert_eq!(state.flags_valid, FLAGS);
+        return None;
+    }
+    assert_eq!(state.flags_valid, 0);
+    let read = |name| state.registers[&PhysicalRegister::X86Gpr { name }] as u64;
+    assert_eq!(read(Rcx), inputs[2]);
+    Some((read(Rax), read(Rdx)))
+}
+
+#[test]
+fn x86_signed_double_word_extension_preserves_flags_and_zeroes_only_edx_high_half() {
+    for (text, n) in [("cdq", 32), ("cltd", 32), ("cqo", 64), ("cqto", 64)] {
+        let (_, code) = instruction_stream(text).unwrap();
+        for low in [
+            0,
+            1,
+            0x8000_0000,
+            0xffff_ffff,
+            1u128 << 63,
+            u128::from(u64::MAX),
+        ] {
+            let mut state = Model::initialized();
+            state.gpr(X86Gpr::Rax, low);
+            state.gpr(X86Gpr::Rdx, 123);
+            state.registers.insert(PhysicalRegister::X86Flags, FLAGS);
+            state.execute(&code).unwrap();
+            assert_eq!(state.register(dividend_word(X86Gpr::Rax, 64)).unwrap(), low);
+            assert_eq!(
+                state.register(dividend_word(X86Gpr::Rdx, 64)).unwrap(),
+                if low & (1 << (n - 1)) == 0 {
+                    0
+                } else {
+                    mask(n)
+                }
+            );
+            assert_eq!((state.flags(), state.flags_valid), (FLAGS, FLAGS));
+            #[cfg(all(target_arch = "x86_64", not(miri)))]
+            {
+                let high: u64;
+                // SAFETY: These sign extensions touch only the declared registers,
+                // never access memory and cannot raise a divide fault.
+                unsafe {
+                    if n == 32 {
+                        std::arch::asm!("cdq", in("rax") low as u64, lateout("rdx") high,
+                            options(nostack, nomem, preserves_flags));
+                    } else {
+                        std::arch::asm!("cqo", in("rax") low as u64, lateout("rdx") high,
+                            options(nostack, nomem, preserves_flags));
+                    }
+                }
+                assert_eq!(
+                    state.register(dividend_word(X86Gpr::Rdx, 64)).unwrap(),
+                    u128::from(high)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn divide_success_traps_widths_and_aliases_are_distinct() {
+    for (s, u, bits) in [
+        ("idiv %ecx", "divl %ecx", 32),
+        ("idivq %rcx", "div %rcx", 64),
+    ] {
+        let max = mask(bits) as u64;
+        let min = 1u64 << (bits - 1);
+        for form in [s, u] {
+            assert!(instruction_stream(form).is_err());
+            assert_eq!(divided(form, [7, 0, 0]), None);
+            assert_eq!(divided(form, [7, 0, 3]), Some((2, 1)));
+        }
+        assert_eq!(divided(s, [max - 6, max, 3]), Some((max - 1, max)));
+        assert_eq!(divided(s, [7, 0, max - 2]), Some((max - 1, 1)));
+        assert_eq!(divided(s, [min, max, 1]), Some((min, 0)));
+        assert_eq!(divided(s, [min, max, max]), None);
+        assert_eq!(divided(s, [min, 0, 1]), None);
+        assert_eq!(divided(s, [0, min, max]), None);
+        assert_eq!(divided(u, [max, 0, 1]), Some((max, 0)));
+        assert_eq!(divided(u, [0, 1, 1]), None);
+        assert_eq!(divided(u, [max, max - 1, max]), Some((max, max - 1)));
+    }
+    assert_eq!(divided("div %rax", [9, 0, 5]), Some((1, 0)));
+    assert_eq!(
+        divided("idiv %edx", [0xffff_fffa, u64::MAX, 2]),
+        Some((6, 0))
+    );
+    assert_eq!(divided("div %rdx", [9, 1, 5]), None);
+    for bad in [
+        "divb %al",
+        "div %cl",
+        "idiv %cx",
+        "div %rax,%rcx",
+        "cqo %rcx",
+        "divl %rax",
+        "idivq (%rsp)",
+        "idivq\u{a0}%rcx",
+    ] {
+        assert!(divide_stream(bad).is_err(), "{bad}");
+    }
+}
+
+// Offline replay of a pinned, independent Linux/x86-64 hardware report.
+// Read only the saved data. Never dispatch commands or binaries from it.
+#[test]
+#[ignore = "requires OCORE_X86_DIVIDE_REPORT and its SHA256 from the independent native probe"]
+fn replay_pinned_x86_divide_observations() {
+    use sha2::{Digest, Sha256};
+    use std::{env, fs};
+    let raw = fs::read(env::var_os("OCORE_X86_DIVIDE_REPORT").unwrap()).unwrap();
+    assert_eq!(
+        hex::encode(Sha256::digest(&raw)),
+        env::var("OCORE_X86_DIVIDE_REPORT_SHA256").unwrap()
+    );
+    let report: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(report["schema"], "x86-divide-alias-hardware-probe/v1");
+    assert_eq!(report["status"], "OBSERVED");
+    assert_eq!(report["host_probe_only"], true);
+    assert_eq!(report["generated_code_tested"], false);
+    assert_eq!(report["compiler_semantics_qualified"], false);
+    assert_eq!(report["binary_negative_controls"], 2);
+    assert_eq!(report["observation_negative_controls"], 2652);
+    assert_eq!(report["failures"], serde_json::json!([]));
+    assert_eq!(
+        report["register_order"],
+        serde_json::json!([
+            "signal",
+            "si_code",
+            "trapno",
+            "site",
+            "si_addr_matches_rip",
+            "arithmetic_flags_on_signal",
+            "rax",
+            "rdx",
+            "rcx"
+        ])
+    );
+    // Freeze the actual stimuli independently of paths, labels and outcomes.
+    let mut workload = Sha256::new();
+    let mut counts = [[0; 3]; 4];
+    let mut seen = std::collections::BTreeSet::new();
+    for row in report["cases"].as_array().unwrap() {
+        assert_eq!(row["matched"], true);
+        assert_eq!(row["expected"], row["observed"]);
+        assert_eq!(row["expected_status"], row["status"]);
+        assert_eq!(row["stderr"], "");
+        let (op, prefix, index) = match row["form"].as_str().unwrap() {
+            "u32" => ("div", "e", 0),
+            "u64" => ("div", "r", 1),
+            "i32" => ("idiv", "e", 2),
+            "i64" => ("idiv", "r", 3),
+            other => panic!("unexpected form {other}"),
+        };
+        let (suffix, alias, input) = match row["register"].as_str().unwrap() {
+            "rcx" => ("cx", 0, 2),
+            "rax" => ("ax", 1, 0),
+            "rdx" => ("dx", 2, 1),
+            _ => panic!("unexpected divisor register"),
+        };
+        let form = format!("{op} %{prefix}{suffix}");
+        let site = (index + 1 + 4 * alias) as u64;
+        assert!(seen.insert((site, row["name"].as_str().unwrap())));
+        let arg = |i: usize| row["argv"][i].as_str().unwrap();
+        assert_eq!(arg(1), site.to_string());
+        let inputs =
+            [2, 3, 4].map(|i| u64::from_str_radix(arg(i).strip_prefix("0x").unwrap(), 16).unwrap());
+        workload.update(site.to_le_bytes());
+        for input in inputs {
+            workload.update(input.to_le_bytes());
+        }
+        let bytes = hex::decode(row["stdout"].as_str().unwrap()).unwrap();
+        assert_eq!(bytes.len(), 72);
+        let actual: Vec<_> = bytes
+            .chunks_exact(8)
+            .map(|w| u64::from_le_bytes(w.try_into().unwrap()))
+            .collect();
+        assert_eq!(row["observed"], serde_json::json!(actual));
+        let kind = match row["kind"].as_str().unwrap() {
+            "retired" => 0,
+            "zero" => 1,
+            "overflow" => 2,
+            _ => panic!("unexpected outcome"),
+        };
+        counts[index][kind] += 1;
+        match divided(&form, inputs) {
+            Some((q, r)) => {
+                assert_eq!(kind, 0);
+                assert_eq!(row["status"], 0);
+                assert_eq!(actual, [0, 0, 0, 0, 0, 0, q, r, inputs[2]]);
+            }
+            None => {
+                assert_eq!(
+                    kind,
+                    if inputs[input] & (if site % 2 == 1 { 0xffff_ffff } else { u64::MAX }) == 0 {
+                        1
+                    } else {
+                        2
+                    }
+                );
+                assert_eq!(row["status"], 136);
+                assert_eq!(
+                    actual,
+                    [8, 1, 0, site, 1, 0x810, inputs[0], inputs[1], inputs[2]]
+                );
+            }
+        }
+    }
+    assert_eq!(
+        hex::encode(workload.finalize()),
+        "d84ccbff71b373f246b4a73b67cdf77ad7bfdfe75b841d21b42e41bc4b70d378"
+    );
+    assert_eq!(
+        counts,
+        [[12, 10, 14], [12, 10, 14], [29, 14, 23], [29, 14, 23]]
+    );
 }

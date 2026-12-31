@@ -63,7 +63,7 @@ introduced by this transport.</p>
 </tr>
 <tr>
 <td><code>o_guide</code></td>
-<td>Read the same task guide as human <code>o guide</code>; <code>topic</code> defaults to the overview, with start/operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance</td>
+<td>Read the same task guide as human <code>o guide</code>; <code>topic</code> defaults to the overview, with start/operations/runtime/returns/compiler/reports/jobs/projects/mesh/core/live/capacity/device/agents guidance</td>
 </tr>
 <tr>
 <td><code>o_lean_check</code></td>
@@ -205,6 +205,13 @@ A successful O parse can carry a <code>backend_syntax_warning</code>. After reso
 any errors, use <code>&quot;action&quot;:&quot;plan&quot;</code> for static inspection or <code>&quot;action&quot;:&quot;execute&quot;</code>
 to run the example. Search terms can occur in any order, as in
 <code>{&quot;query&quot;:&quot;compile wasm&quot;}</code> or <code>{&quot;query&quot;:&quot;runtime compiler&quot;}</code>.</p>
+<p>For saved runtime and compiler results, read <code>o_guide</code> with
+<code>{&quot;topic&quot;:&quot;reports&quot;}</code> or <code>ostadix://guide/reports</code>. Try <code>o_capabilities</code>
+with <code>{&quot;query&quot;:&quot;Lua trace&quot;}</code> or <code>{&quot;query&quot;:&quot;divide faults&quot;}</code>. Replace the
+recipe&#39;s path placeholder with an existing file or directory on the server
+and pass its <code>mcp.arguments</code> to <code>o_cli</code>. Check <code>exit_code</code> first. A successful
+read can show a RED run or a failed comparison. See the
+<a href="../../tools/ocore-runtime/acceptance/README.md#inspect-saved-results">report modes</a>.</p>
 <p>When <code>o_execute</code> rejects a field combination before dispatch, the response
 includes <code>code: &quot;invalid_request&quot;</code>, <code>dispatched: false</code>, and a read-only guide
 in <code>follow_up</code>. A missing or duplicate input also returns a parse-only
@@ -598,10 +605,11 @@ a shell command. The selected command keeps its usual permissions and effects.</
 <pre><code class="language-sh">ostadix-mcp-client --compact --cli o guide compiler
 ostadix-mcp-client --compact --cli runtime-report RUN --trace lua_pcallk --json
 </code></pre>
-<p>Replace <code>RUN</code> with a saved Lua acceptance run. Read the JSON in
-<code>structuredContent.stdout.text</code> after checking the exit status and
-<code>stdout.complete</code>. For a PTY, custom environment or standard input, use the
-regular <code>o_cli</code> JSON form.</p>
+<p>Replace <code>RUN</code> with a saved Lua acceptance run. Check the exit status.
+Read the JSON in <code>structuredContent.stdout.text</code> directly when both
+<code>stdout.complete</code> and <code>stdout.eof</code> are true. If either is false, read the
+job&#39;s full output from offset zero as described below. For a PTY, custom
+environment or standard input, use the regular <code>o_cli</code> JSON form.</p>
 <h3>Follow a background job</h3>
 <p>Put <code>--background</code> before <code>--cli</code>. Copy <code>structuredContent.job_id</code> into
 <code>JOB</code> and keep using the same local bridge until you finish reading both

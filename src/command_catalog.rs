@@ -69,7 +69,7 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read a saved original runtime or compiler acceptance report. Trace candidate calls to nonlocal control or inspect compiler-generated assembly by source file.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md"),
+    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults by function with --frames.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "Check original runtime and compiler lowering from pinned source profiles such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -87,6 +87,7 @@ pub const GUIDE_TOPICS: &[&str] = &[
     "runtime",
     "returns",
     "compiler",
+    "reports",
     "jobs",
     "projects",
     "operations",
@@ -373,18 +374,32 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows usage without building or executing a runtime"
         }),
         json!({
-            "id":"runtime-report", "summary":"Read saved runtime and compiler acceptance results and identify failed source units.",
-            "guide_topic":"compiler", "human":"o runtime-report RUN",
+            "id":"runtime-report", "summary":"Inspect original runtime and compiler acceptance progress and identify failed source units.",
+            "guide_topic":"reports", "human":"o runtime-report RUN",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--json"]}},
             "effect":"reads a run directory or report.json without executing the build",
             "requires":"Replace RUN with an existing runtime-check output directory or report.json."
         }),
         json!({
             "id":"assembly-report", "summary":"Find unsupported instructions in saved chibicc assembly by C source.",
-            "guide_topic":"compiler", "human":"o runtime-report INVENTORY --assembly",
+            "guide_topic":"reports", "human":"o runtime-report INVENTORY --assembly",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}},
             "effect":"reads saved instruction probes and preserves the original comparison verdict",
-            "requires":"Replace INVENTORY with an inventory_generated.py output directory. Add --source parse.c to focus on a single input."
+            "requires":"Replace INVENTORY with the directory containing inventory.json from inventory_generated.py. Add --source parse.c to focus on a single input."
+        }),
+        json!({
+            "id":"frame-report", "summary":"Inspect chibicc function frames and unresolved x86 divide faults.",
+            "guide_topic":"reports", "human":"o runtime-report FRAMES --frames --details",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["FRAMES","--frames","--details","--json"]}},
+            "effect":"reads saved function probes without running generated code",
+            "requires":"Replace FRAMES with the directory containing frames.json from probe_frames.py. Filter with --source test/function.c --function div_long."
+        }),
+        json!({
+            "id":"trace-report", "summary":"Trace Lua candidate calls to nonlocal control from a saved runtime report.",
+            "guide_topic":"reports", "human":"o runtime-report RUN --trace lua_pcallk",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}},
+            "effect":"reads retained candidate call paths without executing the runtime",
+            "requires":"Replace RUN with a Lua runtime-check directory or report.json. Use an exact function name."
         }),
         json!({
             "id":"compile-wasm", "summary":"Request a WebAssembly (WASI) build from an existing program.",
@@ -458,6 +473,7 @@ pub fn guide(topic: &str) -> Option<&'static str> {
         "runtime" | "backends" | "graph" | "notebook" => Some(RUNTIME_GUIDE),
         "returns" => Some(RETURNS_GUIDE),
         "compiler" | "packaging" | "wasm" => Some(COMPILER_GUIDE),
+        "reports" | "report" | "runtime-report" => Some(REPORTS_GUIDE),
         "jobs" | "job" | "background" => Some(JOBS_GUIDE),
         "projects" | "link" | "routes" => Some(PROJECTS_GUIDE),
         "operations" | "operation" | "realizations" | "replan" => Some(OPERATIONS_GUIDE),
@@ -511,7 +527,8 @@ Use o_env, o_runtimes and o_doctor when diagnosing the installation. Discover ex
 Use route for explicit project execute/plan/IR/DOT selection. Use node to send a complete ordinary document to one authenticated peer through native octl, without local fallback or automatic retries. Node cwd/env configure the local client only, and cancelling it cannot stop remote effects. This does not partition an ordinary graph.
 Use o tool COMMAND [ARGS...] or o_cli for expert project/route-policy/retained-evidence options, compiler controls, packaging, hosted-session administration, Worlds, signed records, O-core, boot media and absorbed systems. o_eval and legacy tools remain compatible.
 All native argument forms remain accessible through the named-command runner. Pass arguments as separate strings, use an explicit working directory and absolute backend paths. Use independent jobs for long builds, servers, interactive processes and large output; poll/retrieve retained output and cancel only the job you own. Preserve runtime graph/mesh worker capacity.
-Choose guide topics runtime, returns, compiler, jobs, projects, operations, mesh, core, live, capacity, device or agents. Source guides describe capabilities, not proof that optional runtimes, devices, peers or current artifacts have been qualified."#;
+For original runtime progress and saved compiler diagnostics, use o guide reports or o_guide(topic="reports").
+Choose guide topics runtime, returns, compiler, reports, jobs, projects, operations, mesh, core, live, capacity, device or agents. Source guides describe capabilities, not proof that optional runtimes, devices, peers or current artifacts have been qualified."#;
 
 const JOBS_GUIDE: &str = r#"Find a job and read its output
 Use an existing job_id if you have one. To find it, run the first command below.
@@ -546,10 +563,35 @@ O source splices $IDENT: never insert shell $VAR syntax in source. Resolve files
 For static graph inspection use o plan INPUT, or olangc FILE --target ir. `o plan INPUT --grounding` and the matching olangc grounding form share the same graph-derived report. Ordinary source may bind a paired nonzero World ID/epoch supplied by the caller; project grounding remains hosted-unbound and rejects World options until a snapshot-bound placement view exists. Grounding is text-only and remains separate from JSON schedule/intent views and ordinary `--why PN`. Runtime crossing evidence reports actual observed boundaries.
 O --repl needs a managed interactive process. o-notebook takes an absolute backend directory and starts a persistent server; set OSTADIX_NOTEBOOK_NO_OPEN=1 for headless use. Notebook and LSP do not have a source-supported --help probe. Use a persistent job for services and preserve stdin/outputs through its lifecycle."#;
 
+const REPORTS_GUIDE: &str = r#"Inspect saved runtime and compiler results
+Choose the file produced by the step you want to inspect. Replace RUN, INVENTORY or FRAMES with its directory or the named JSON file. Keep the other files beside it. Quote paths containing spaces in the shell. For MCP pass the path as one argument to o_cli.
+
+report.json from runtime-check
+  o runtime-report RUN
+  o_cli {"command":"runtime-report","args":["RUN","--json"]}
+Check checkpoint and reported_status first. Read open_units by target. Add --details for stage diagnostics. To trace candidate calls from a Lua function, try
+  o runtime-report RUN --trace lua_pcallk
+  o_cli {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}
+An absent path leaves indirect calls and providers unresolved.
+
+inventory.json from inventory_generated.py
+  o runtime-report INVENTORY --assembly
+  o_cli {"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}
+Use --details to find source names and first unsupported instructions. Add --source parse.c to focus on one input.
+
+frames.json from probe_frames.py
+  o runtime-report FRAMES --frames --details
+  o_cli {"command":"runtime-report","args":["FRAMES","--frames","--details","--json"]}
+Add --source test/function.c --function div_long to inspect one exact chibicc function. Read the broad and integer counts separately. Newer reports list unresolved divide faults. The Lua jump_frames.py output has a different schema.
+
+Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
+For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
+
 const COMPILER_GUIDE: &str = r#"Compiler and runtime packaging
 Use o_execute with source or path and action plan for static inspection; action compile with target and output requests an artifact. Binary and WASM builds return a job by default. Poll o_job_status and read o_job_read before retrying, or set background=false to wait. Use a writable output outside a managed release. Inline compiler input is materialized privately by the server, preserving cwd and source lifetime. Native script target executes code, so use execution or the explicit expert compiler interface for it.
 Resolve source and output paths against an explicit cwd. olangc FILE --target ir|dot performs non-executing analysis; --target script executes. --target binary is native AOT, and --target wasm produces WASI for inline-only plans. Hosted operations need a provider through the browser bundle or image route. Supply --shim-dir ABSOLUTE_BACKENDS when selecting compatibility adapters.
 Source supports --materialize-only NEW_DIR for the exact generated Cargo project without Cargo, --browser-bundle NEW_DIR for the browser WASI host, and --runtime-bundle DIR for an explicitly supplied relocatable runtime tree. Check installed help first: binary builds can lag these source flags. AOT invokes Cargo; run long work as a managed job and use an isolated worktree/approved build environment when live development must be preserved.
+Read o guide reports or o_guide(topic="reports") to choose between acceptance, assembly and function diagnostics.
 Use o runtime-report RUN to inspect a runtime-check output directory or report.json. With MCP use o_cli with {"command":"runtime-report","args":["RUN","--json"]}. Replace RUN with the actual path. This reads the saved checkpoint, including incomplete runs. Reading a report successfully does not qualify the runtime. Use --details for stage diagnostics.
 For inventory_generated.py output, use o runtime-report INVENTORY --assembly or o_cli with {"command":"runtime-report","args":["INVENTORY","--assembly","--json"]}. Add --source parse.c to inspect a single original input. These probes cover individual instructions. The original comparison status covers every input.
 For a saved Lua inventory, try o runtime-report RUN --trace lua_pcallk or o_cli with {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}. Replace the function name to inspect another caller. These candidate paths describe static calls. Missing paths leave indirect calls and external providers open.
@@ -773,6 +815,69 @@ mod tests {
         assert!(guide("compiler")
             .unwrap()
             .contains(recipe["human"].as_str().unwrap()));
+    }
+
+    #[test]
+    fn saved_report_searches_pair_native_and_mcp_recipes() {
+        let guide = guide("reports").unwrap();
+        assert!(GUIDE_TOPICS.contains(&"reports"));
+        for (query, recipe_id, args) in [
+            ("runtime progress", "runtime-report", vec!["RUN"]),
+            (
+                "chibicc assembly",
+                "assembly-report",
+                vec!["INVENTORY", "--assembly"],
+            ),
+            (
+                "Lua trace",
+                "trace-report",
+                vec!["RUN", "--trace", "lua_pcallk"],
+            ),
+            (
+                "frames",
+                "frame-report",
+                vec!["FRAMES", "--frames", "--details"],
+            ),
+            (
+                "divide faults",
+                "frame-report",
+                vec!["FRAMES", "--frames", "--details"],
+            ),
+        ] {
+            let found = catalog(Path::new("."), Some(query));
+            let command = found["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["id"] == "runtime-report")
+                .unwrap();
+            let recipe = found["recipes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == recipe_id)
+                .unwrap();
+            assert_eq!(command["guide_topic"], "reports");
+            assert_eq!(recipe["guide_topic"], command["guide_topic"]);
+            let human = format!("o runtime-report {}", args.join(" "));
+            assert_eq!(recipe["human"], human);
+            assert!(guide.contains(&human));
+            let mut argv = args;
+            argv.push("--json");
+            assert_eq!(
+                recipe["mcp"],
+                json!({"tool":"o_cli","arguments":{"command":"runtime-report","args":argv}})
+            );
+        }
+        for line in guide
+            .lines()
+            .filter_map(|s| s.trim().strip_prefix("o_cli "))
+        {
+            let args: Value = serde_json::from_str(line).unwrap();
+            assert!(recipes("runtime-report")
+                .iter()
+                .any(|r| r["mcp"]["arguments"] == args));
+        }
     }
 
     #[test]

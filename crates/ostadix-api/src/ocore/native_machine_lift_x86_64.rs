@@ -424,6 +424,51 @@ pub(super) fn lift_rip_symbol(
     Ok(true)
 }
 
+fn dividend_word(name: X86Gpr, bits: u16) -> RegisterView {
+    RegisterView {
+        register: PhysicalRegister::X86Gpr { name },
+        low_bit: 0,
+        bits,
+    }
+}
+
+// The quotient and remainder share one checked operation. Reading every
+// operand first preserves divisor aliases with RAX or RDX. The architectural
+// writes and flag invalidations are reached only on its normal successor.
+pub(super) fn divide(
+    signed: bool,
+    width: Option<u16>,
+    operands: &[Operand],
+    b: &mut BlockLifter,
+) -> Result<LiftFlow, LiftError> {
+    let [Operand::Register(divisor)] = operands else {
+        return reject(b, "division requires a register divisor");
+    };
+    gpr(*divisor, b)?;
+    let bits = divisor.bits;
+    if !matches!(bits, 32 | 64) || width.is_some_and(|w| w != bits) {
+        return reject(b, "division needs consistent 32 or 64-bit operands");
+    }
+    let (a, d) = (
+        dividend_word(X86Gpr::Rax, bits),
+        dividend_word(X86Gpr::Rdx, bits),
+    );
+    let high = b.read_register(d)?;
+    let low = b.read_register(a)?;
+    let divisor = b.read_register(*divisor)?;
+    let packed = b.x86_divide(signed, high, low, divisor)?;
+    let quotient = b.cast(packed, bits, ExtensionKind::Truncate)?;
+    let count = b.constant(2 * bits, u128::from(bits))?;
+    let swapped = b.binary(BinaryKind::RotateRightModuloWidth, packed, count)?;
+    let remainder = b.cast(swapped, bits, ExtensionKind::Truncate)?;
+    write_place(Place::Register(a), quotient, b)?;
+    write_place(Place::Register(d), remainder, b)?;
+    for flag_bit in [CF, PF, AF, ZF, SF, OF] {
+        b.invalidate_register(flag(flag_bit))?;
+    }
+    Ok(LiftFlow::Continue)
+}
+
 /// Lower ONE already parsed x86 instruction. `spelling` is the original
 /// mnemonic (or full line starting with that mnemonic), retained for diagnostics.
 /// The surrounding driver must discard the entire failed lift transaction.
@@ -443,6 +488,12 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
         if !matches!(syntax::opcode(mnemonic, Architecture::X86_64), Some((op, _, _)) if op == expected) {
             return reject(b, "shift or NEG differs from selected opcode or width");
         }
+    }
+    let division = syntax::x86_division_opcode(mnemonic);
+    if (matches!(operation, X86Opcode::SignExtendAccumulator | X86Opcode::Divide { .. }) || division.is_some())
+        && division != Some((operation, selected_width, operands.len()))
+    {
+        return reject(b, "division opcode, count or width differs from spelling");
     }
     if let Some(c) = syntax::x86_set_condition(mnemonic) {
         if operation != X86Opcode::SetCondition(c) || selected_width != Some(8) {
@@ -578,6 +629,14 @@ pub fn lower_x86(operation: X86Opcode, selected_width: Option<u16>, spelling: &s
             let result = b.binary(BinaryKind::WrappingSub, zero, original)?;
             write_place(Place::Register(*dst), result, b)?;
             arithmetic_flags(zero, original, result, true, None, b)?;
+        }
+        Divide { .. } => return reject(b, "division requires a reconstructed frame and #DE site"),
+        SignExtendAccumulator => {
+            let bits = selected_width.ok_or_else(|| b.fail("missing accumulator width"))?;
+            let low = b.read_register(dividend_word(X86Gpr::Rax, bits))?;
+            let sign = bit(low, bits - 1, b)?;
+            let high = b.cast(sign, bits, ExtensionKind::SignExtend)?;
+            write_place(Place::Register(dividend_word(X86Gpr::Rdx, bits)), high, b)?;
         }
         SignedMultiply => {
             let (lhs, rhs, dst) = match operands {

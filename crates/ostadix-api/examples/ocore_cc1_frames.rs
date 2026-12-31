@@ -233,11 +233,52 @@ fn probe(source: &SourceWitness, name: &str, raw: &[u8], broad: bool) -> Result<
         Err(e) => return Ok(rejected("construction", json!(e.issues))),
         Ok(built) => built,
     };
+    // These offsets are relative to the unmodified function range. Bind
+    // every #DE obligation to the parsed instruction in this same range.
+    let mut expected = Vec::new();
+    for r in &parsed.records {
+        let reader::Syntax::Instruction {
+            opcode:
+                reader::Opcode::X86 {
+                    operation: reader::X86Opcode::Divide { signed },
+                    width,
+                },
+            operands,
+        } = &r.syntax
+        else {
+            continue;
+        };
+        let [reader::Operand::Register(divisor)] = operands.as_slice() else {
+            anyhow::bail!("unexpected divide operand");
+        };
+        ensure!(
+            matches!(divisor.register, PhysicalRegister::X86Gpr { .. })
+                && matches!(divisor.bits, 32 | 64)
+                && width.is_none_or(|w| w == divisor.bits),
+            "unexpected divide register or width"
+        );
+        expected.push(unit::X86DivideFault {
+            body: body.id,
+            record: r.required.id,
+            span: r.required.span,
+            bits: divisor.bits,
+            signed: *signed,
+        });
+    }
+    let format = if expected.is_empty() {
+        FRAME_CONTROL_FORMAT
+    } else {
+        DIVIDE_CONTROL_FORMAT
+    };
     let report = &built.report;
+    ensure!(
+        report.unresolved_x86_divide_faults == expected,
+        "changed or lost divide site"
+    );
     ensure!(
         !broad
             && built.unit.bodies.len() == 1
-            && built.unit.bodies[0].contract.format == FRAME_CONTROL_FORMAT
+            && built.unit.bodies[0].contract.format == format
             && !report.ordinary_native_admission
             && !report.runtime_qualified
             && !report.native_realization_verified
@@ -266,10 +307,12 @@ fn probe(source: &SourceWitness, name: &str, raw: &[u8], broad: bool) -> Result<
             == locations,
         "lost location record"
     );
-    Ok(
-        json!({"stage":"constructed","format":FRAME_CONTROL_FORMAT,"records":parsed.records.len(),"locations":locations,
-              "unresolved":report.unresolved_x86_rip_references.len(),"digest":digest(&serde_json::to_vec(&built.unit)?)}),
-    )
+    let mut result = json!({"stage":"constructed","format":format,"records":parsed.records.len(),"locations":locations,
+              "unresolved":report.unresolved_x86_rip_references.len(),"digest":digest(&serde_json::to_vec(&built.unit)?)});
+    if !expected.is_empty() {
+        result["unresolved_x86_divide_faults"] = json!(report.unresolved_x86_divide_faults);
+    }
+    Ok(result)
 }
 
 fn inspect(input: &Value) -> Result<Value> {
@@ -378,6 +421,41 @@ mod tests {
         }
     }
     #[test]
+    fn divide_sites_are_range_relative_ordered_and_unresolved() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().canonicalize().unwrap().join("input.s");
+        let range = FUNCTION.replace("foo", "bar").replace(
+            "mov $1, %rax",
+            "mov $1, %rax\n  cdq\n  idivl  %EDi\n  .loc 1 5 6\n  mov $0, %rdx\n  div %R8",
+        );
+        let bytes = format!(
+            "{FUNCTION}{range}{}",
+            range.replace("bar", "bad").replace("div %R8", "divq (%r8)")
+        );
+        fs::write(&path, &bytes).unwrap();
+        let pin = digest(bytes.as_bytes());
+        let input = json!({"unit":"input.s","assembly":{"path":path,"bytes":pin.bytes,"sha256":pin.sha256},"event":pin,"configuration":pin});
+        let row = inspect(&input).unwrap();
+        let functions = &row["functions"];
+        let integer = &functions[1]["integer"];
+        assert_eq!(integer["format"], DIVIDE_CONTROL_FORMAT, "{functions}");
+        assert_eq!(integer["unresolved"], 0);
+        let site = |record: u32, text: &str, bits: u16, signed: bool| {
+            let start = range.find(text).unwrap();
+            json!({"body":0, "record":record, "span":{"start":start, "end":start+text.len()}, "bits":bits, "signed":signed})
+        };
+        assert_eq!(
+            integer["unresolved_x86_divide_faults"],
+            json!([
+                site(10, "idivl  %EDi", 32, true),
+                site(13, "div %R8", 64, false)
+            ])
+        );
+        assert_eq!(functions[1]["broad"]["stage"], "rejected");
+        assert_eq!(functions[2]["integer"]["stage"], "rejected");
+        assert_eq!(row["unit_admitted"], false);
+    }
+    #[test]
     fn broad_failure_stays_separate_from_integer_probe() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().canonicalize().unwrap().join("input.s");
@@ -398,6 +476,10 @@ mod tests {
             "{functions}"
         );
         assert_eq!(functions[0]["integer"]["locations"], 1);
+        assert_eq!(functions[0]["integer"]["format"], FRAME_CONTROL_FORMAT);
+        assert!(functions[0]["integer"]
+            .get("unresolved_x86_divide_faults")
+            .is_none());
         assert_eq!(functions[1]["integer"]["stage"], "rejected");
         assert_eq!(row["unit_admitted"], false);
         fs::write(&path, FUNCTION).unwrap();

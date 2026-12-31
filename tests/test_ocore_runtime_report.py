@@ -376,6 +376,37 @@ class ReportViewer(unittest.TestCase):
             self.assertRaises(ValueError, viewer.summarize, self.root)
             items.pop()
 
+    def test_wrong_mode_hints_require_a_recognized_report_and_never_switch(self):
+        frames = self.root / "frames.json"
+        inventory = self.root / "inventory.json"
+
+        def failure(*args):
+            result = self.invoke(*args, "--json")
+            self.assertEqual((result.returncode, result.stdout), (2, ""))
+            return json.loads(result.stderr)["error"]
+
+        frames.write_text('{"schema":"ostadix.lua-jump-frames/v1"}')
+        for path in (self.root, frames):
+            self.assertIn("Lua jump_frames.py", failure(path))
+            self.assertNotIn("--frames", failure(path, "--frames"))
+        frames.write_text('{"schema":"ostadix.chibicc-cc1-frames/v2"}')
+        self.assertIn("frames.json with --frames", failure(self.root))
+        self.assertIn("with --frames", failure(frames, "--assembly"))
+        inventory.write_text('{"schema":"ostadix.chibicc-cc1-inventory/v1"}')
+        both = failure(self.root)
+        self.assertIn("inventory.json with --assembly", both)
+        self.assertIn("frames.json with --frames", both)
+        self.assertIn("with --assembly", failure(inventory, "--frames"))
+        self.write()
+        self.assertIn("without --assembly or --frames", failure(self.report, "--frames"))
+        self.assertEqual(self.invoke(self.root).returncode, 0)
+        self.report.unlink()
+        inventory.write_text('{"schema":0,"schema":"ostadix.chibicc-cc1-inventory/v1"}')
+        frames.rename(self.root / "other")
+        frames.symlink_to(self.root / "other")
+        self.assertNotIn("Choose", failure(self.root))
+        self.assertIn("redirected", failure(frames, "--frames"))
+
     def test_invalid_report_errors_and_terminal_controls(self):
         self.write({"schema": "unrelated"})
         invalid = self.invoke(self.root, "--json")
@@ -842,3 +873,30 @@ class FrameViewer(unittest.TestCase):
         self.rows[2]["result"]["functions"][0]["integer"]["locations"] = 2
         self.write()
         self.assertRaises(ValueError, viewer.inspect_frames, self.root)
+
+    def test_v2_divide_sites_are_counted_within_the_filter_and_stay_unresolved(self):
+        self.data["schema"] = "ostadix.chibicc-cc1-frames/v2"
+        site = dict(body=0, record=5, signed=True, bits=32, span=dict(start=11, end=20))
+        integer = self.rows[-1]["result"]["functions"][0]["integer"]
+        integer.update(format="ocore-machine-body-contract-v8", unresolved_x86_divide_faults=[site])
+        for counts in [self.data["counts"], self.data["lanes"]["native"]["counts"]]:
+            counts["unresolved_x86_divide_faults"] = 1
+        self.write()
+        report = viewer.inspect_frames(self.root)
+        self.assertEqual(report["schema"], "ostadix.frame-report/v2")
+        self.assertEqual(report["counts"]["unresolved_x86_divide_faults"], 1)
+        self.assertEqual(report["first"]["unresolved_x86_divide_faults"]["start"], 16)
+        self.assertEqual(viewer.inspect_frames(self.root, "a.c")["counts"]["unresolved_x86_divide_faults"], 0)
+        for obj, key, bad in [(site, "bits", 16), (site, "signed", 1), (site, "body", False),
+                              (site, "record", 3), (site, "record", 8), (site["span"], "end", 19),
+                              (site, "record", 9), (site["span"], "end", 999), (site["span"], "start", 20),
+                              (integer, "format", "ocore-machine-body-contract-v7"),
+                              (integer, "unresolved_x86_divide_faults", []),
+                              (integer, "unresolved_x86_divide_faults", [site, site]),
+                              (self.data, "schema", "ostadix.chibicc-cc1-frames/v1"),
+                              (self.data["counts"], "unresolved_x86_divide_faults", False)]:
+            with self.subTest(key=key):
+                old, obj[key] = obj[key], bad
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_frames, self.root, "a.c")
+                obj[key] = old

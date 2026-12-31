@@ -301,6 +301,21 @@ impl<'a> BlockLifter<'a> {
         )
         .map(|_| ())
     }
+    pub(super) fn x86_divide(
+        &mut self, signed: bool, high: Scalar, low: Scalar, divisor: Scalar,
+    ) -> Result<Scalar, LiftError> {
+        for value in [high, low, divisor] {
+            self.known(value)?;
+        }
+        if !self.profile.matches_layout(Architecture::X86_64)
+            || ![32, 64].contains(&low.bits) || high.bits != low.bits || divisor.bits != low.bits {
+            return Err(self.fail("x86 division requires equal 32 or 64-bit input words"));
+        }
+        self.scalar(MachineOperation::X86Divide {
+            signed, high: high.id, low: low.id, divisor: divisor.id,
+        }, 2 * low.bits)
+    }
+
     pub fn binary(
         &mut self,
         kind: BinaryKind,

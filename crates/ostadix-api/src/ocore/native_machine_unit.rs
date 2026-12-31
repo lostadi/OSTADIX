@@ -535,8 +535,21 @@ pub struct X86RipReference {
     pub destination: RegisterView,
 }
 
+/// A possible source #DE before any destination or flag is written.
+/// The instruction representation establishes no native fault delivery.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct X86DivideFault {
+    pub body: BodyId,
+    pub record: SourceItemId,
+    pub span: SourceSpan,
+    pub bits: u16,
+    pub signed: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct UnitReport {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unresolved_x86_divide_faults: Vec<X86DivideFault>,
     pub format: &'static str,
     pub target: &'static str,
     pub checked_records: usize,
@@ -1300,8 +1313,8 @@ pub fn verify_unit(
                 "body/whole-unit original span/origin/kind mismatch",
             )?;
         }
-        // Only the source replay below may check V6/V7, never the standalone verifier.
-        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT) {
+        // Only the source replay below may check V6 through V8, never the standalone verifier.
+        if !matches!(b.contract.format.as_str(), RIP_CONTROL_FORMAT | FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT) {
             native_machine_verify::verify_with_tail_targets(&b.contract, &inv, target,
                 tail_targets_by_body.get(&id).map(Vec::as_slice).unwrap_or(&[]))
                 .map_err(|e| UnitError(format!("existing machine-body guard: {}", e.message)))?;
@@ -1340,7 +1353,21 @@ pub fn verify_unit(
     let unresolved_x86_rip_references = super::native_machine_asm_unit::verify_x86_source(
         unit, &floor, configured_assembly, target,
     ).map_err(UnitError)?;
+    let mut unresolved_x86_divide_faults = Vec::new();
+    for body in &unit.bodies {
+        for i in body.contract.blocks.iter().flat_map(|block| &block.instructions) {
+            if let MachineOperation::X86Divide { signed, .. } = i.operation {
+                let result = i.result.ok_or_else(|| UnitError("missing divide result".into()))?;
+                let source = records.get(&i.source_item).ok_or_else(|| UnitError("missing divide record".into()))?;
+                unresolved_x86_divide_faults.push(X86DivideFault {
+                    body: body.id, record: i.source_item, span: source.span, bits: result.bits / 2, signed,
+                });
+            }
+        }
+    }
+    unresolved_x86_divide_faults.sort_by_key(|site| site.span.start);
     Ok(UnitReport {
+        unresolved_x86_divide_faults,
         unresolved_x86_rip_references,
         format: if unit.format == UNIT_FORMAT_V3 {
             "ocore-whole-machine-unit-relative-structure-v3"

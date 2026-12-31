@@ -424,6 +424,60 @@ user-register state. Its successes cannot satisfy the broad profile.
 No original function ABI, whole-file import, native execution or compiler
 output routing follows from these [measurements](../validation/fixed-frames-20261231.json).
 
+### Locate unresolved integer divide faults
+
+Use the same frame report to find the exact instruction that can fault.
+
+```sh
+o runtime-report "$RUN/function-frames" --frames --function align_to --details
+```
+
+In MCP, call `o_cli` with `command` set to `runtime-report` and `args` set to
+`["FRAME_DIR","--frames","--function","align_to","--json"]`.
+The v2 report counts `unresolved_x86_divide_faults` and gives the first
+matching byte range in the original assembly. Each function's V8 record
+lists every site with offsets relative to that function. V1 reports predate
+this check and keep their original fields.
+
+V8 adds 32-bit and 64-bit register DIV and IDIV to the fixed-frame check.
+It reads both halves of the dividend and the divisor before writing either
+result. A zero divisor or an unrepresentable quotient faults before any
+register or flag change. CDQ and CQO prepare signed dividends and preserve
+flags. Each possible divide error remains an open obligation. A constructed
+frame with these sites cannot enter ordinary native execution. The
+[source replay](../validation/divide-sites-20261231.json) records each
+profile separately.
+
+### Check x86-64 register division and divide errors
+
+Use a trusted native Linux x86-64 LP64 host with Python 3.10 or newer,
+GCC, GNU binutils, static glibc development files, readable `/proc/cpuinfo`,
+and permission to set the process CPU affinity. Use an existing private
+directory on an executable filesystem for `RUN`. Keep the raw observations
+local because they include host details and absolute paths.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/divide_oracle.py --output "$RUN/divide"
+export OCORE_X86_DIVIDE_REPORT="$(realpath "$RUN/divide/observations.json")"
+export OCORE_X86_DIVIDE_REPORT_SHA256="$(sha256sum "$OCORE_X86_DIVIDE_REPORT" | cut -d' ' -f1)"
+cargo +1.97.1 test --locked -p ostadix-api --lib -- --ignored --exact \
+  ocore::native_machine_lift_x86_64::tests::replay_pinned_x86_divide_observations
+```
+
+Expect `OBSERVED`, 204 cases and one passing Rust replay. The script checks
+the static executable and all twelve instruction encodings before running
+one process per case. It compares 32-bit and 64-bit DIV and IDIV with a
+separate divisor or an alias of either dividend register. For the 82 normal
+returns it checks the quotient, remainder and register widths. For 48 zero
+divisors and 74 quotient overflows it checks Linux SIGFPE, the fault site,
+the arithmetic flags and the unchanged input registers. The signal handler
+writes the observation and exits immediately. The script also rejects two
+altered binary records and 2,652 mutations of copied observations.
+
+The replay compares a test model of lifted operations to these fixed inputs.
+Native fault delivery by compiled O-core, memory divisors, 8-bit and 16-bit
+forms, other ISAs and whole-program execution remain unqualified.
+
 ## Execute a C program through O-core
 
 The opt-in language gate uses the same unchanged C fixture for a Clang

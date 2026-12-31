@@ -24,6 +24,9 @@ pub const RIP_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v6";
 /// V7 adds a checked fixed x86-64 frame, optionally with V6 RIP references.
 /// Both versions require whole-unit source reconstruction.
 pub const FRAME_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v7";
+/// V8 extends only reconstructed V7 frames, recording possible divide
+/// faults explicitly. No provider for #DE is admitted.
+pub const DIVIDE_CONTROL_FORMAT: &str = "ocore-machine-body-contract-v8";
 pub const SOURCE_FORMAT: &str = "ocore-machine-original-source-claim-v1";
 pub const INVENTORY_FORMAT: &str = "ocore-selected-machine-inventory-contract-v1";
 pub type StateId = usize;
@@ -223,17 +226,25 @@ pub enum X86RipAddressKind {
 pub enum MachineOperation {
     Constant { little_endian: Vec<u8> },
     /// Unresolved instruction operand 0, atom 0 at the owning source item.
-    /// V6 and V7 whole-unit structural verification binds the source occurrence
+    /// V6 through V8 whole-unit structural verification binds the source occurrence
     /// and symbol. Layout, relocation and provider resolution remain open.
     X86RipAddress { kind: X86RipAddressKind, symbol: String },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
-    /// V5 through V7 only. Add a signed byte delta to the architectural stack pointer
+    /// V5 through V8 only. Add a signed byte delta to the architectural stack pointer
     /// modulo 2^64. Memory accesses, flags and the branch are separate effects.
     AdjustStack { bytes: i64 },
-    /// V7 only. Set RSP from the checked full-width RBP read, with no
+    /// V7 and V8 only. Set RSP from the checked full-width RBP read, with no
     /// implicit load, pop, flag change, CFI or return.
     RestoreX86Frame { value: ValueId },
+    /// V8 only. Divide high:low by divisor (all three input words are
+    /// 32 or 64 bits). Signed division truncates toward zero and remainder
+    /// has the dividend's sign or is zero. If divisor is zero or quotient
+    /// does not fit one word, raise #DE at this source item: no scalar,
+    /// no register, memory or flags update and no normal successor.
+    /// Otherwise return remainder:quotient as one double-width scalar.
+    /// Subsequent writes and flag invalidations run only on success.
+    X86Divide { signed: bool, high: ValueId, low: ValueId, divisor: ValueId },
     /// Arithmetic flag views only; privileged/control/reserved flags excluded.
     ReadFlags { view: RegisterView },
     WriteFlags { view: RegisterView, value: ValueId },

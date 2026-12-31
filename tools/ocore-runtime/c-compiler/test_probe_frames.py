@@ -52,7 +52,8 @@ class FrameProbes(unittest.TestCase):
 
     def test_both_profiles_and_all_fields_are_required(self):
         self.assertEqual(probe.reconcile(self.event, self.response),
-                         dict(functions=2, broad_rejected=2, integer_constructed=1, integer_rejected=1))
+                         dict(functions=2, broad_rejected=2, integer_constructed=1, integer_rejected=1,
+                              unresolved_x86_divide_faults=0))
         result = self.response["result"]
         first, last = self.functions
         for owner, key, wrong in [
@@ -102,6 +103,59 @@ class FrameProbes(unittest.TestCase):
                 self.functions[0]["broad"] = dict(self.reject, reason=reason, detail=[issue])
                 probe.reconcile(self.event, self.response)
 
+    def test_v8_requires_every_divide_site_in_source_order(self):
+        raw = ONE.replace(b"  mov %rbp", b"  cltd\n  idiv %EDI; cqto\n  divq %r8  # retained\n  mov %rbp")
+        first, second = raw.index(b"idiv %EDI"), raw.index(b"divq %r8")
+        sites = [dict(body=0, record=10, span=dict(start=first, end=first+9), bits=32, signed=True),
+                 dict(body=0, record=12, span=dict(start=second, end=second+8), bits=64, signed=False)]
+        self.asm.write_bytes(DATA + raw + TWO)
+        self.event["assembly"] = probe.pin(self.asm)
+        self.response["input"] = self.event
+        one, two = probe.envelopes(self.asm.read_bytes())
+        self.functions[0].update(one)
+        self.functions[1].update(two)
+        result = dict(self.good, records=16, format="ocore-machine-body-contract-v8", unresolved_x86_divide_faults=sites)
+        self.functions[0]["integer"] = result
+        self.assertEqual(probe.reconcile(self.event, self.response)[probe.FAULTS], 2)
+        for bad in (None, [], sites[::-1], sites[:1], sites * 2, [sites[0], sites[0]], [
+                dict(sites[0], span=dict(start=first+1, end=first+9)), sites[1]]):
+            result[probe.FAULTS] = bad
+            with self.subTest(bad=bad), self.assertRaises(UNMET):
+                probe.reconcile(self.event, self.response)
+        for key, value in [("body", False), ("record", 9), ("signed", 1), ("signed", False), ("bits", 64),
+                           ("bits", 32.0), ("span", dict(start=first, end=first+10)), ("qualified", True)]:
+            result[probe.FAULTS] = [dict(sites[0], **{key: value}), sites[1]]
+            with self.subTest(key=key), self.assertRaises(UNMET):
+                probe.reconcile(self.event, self.response)
+        del result[probe.FAULTS]
+        for version in ("v7", "v8"):
+            result["format"] = "ocore-machine-body-contract-" + version
+            with self.assertRaises(UNMET):
+                probe.reconcile(self.event, self.response)
+        for other in (dict(self.good, unresolved_x86_divide_faults=[]),
+                      dict(self.good, format="ocore-machine-body-contract-v8", unresolved_x86_divide_faults=sites)):
+            with self.assertRaises(UNMET):
+                probe.observation("integer", other, ONE, list(probe.inventory.generated_records(ONE)))
+
+    def test_only_supported_register_divides_can_construct(self):
+        def scan(data):
+            return list(probe.divide_faults(data, probe.inventory.generated_records(data)))
+
+        self.assertFalse(scan(b"div:\n call div; call div.s; jmp .L.idiv; lea idiv(%rip), %rax; jmp div # divq %rax\n"))
+        for prefix in (b"", b"i"):
+            for bits, register in [(32, b"eax"), (32, b"R15D"), (64, b"rsp"), (64, b"r10")]:
+                for suffix in (b"", b"l" if bits == 32 else b"q"):
+                    text = prefix + b"div" + suffix + b"\t%" + register
+                    self.assertEqual(scan(text), [dict(body=0, record=0, bits=bits, signed=bool(prefix),
+                                       span=dict(start=0, end=len(text)))])
+        for text in (b"divq %edi", b"idivl %rax", b"divw %ax", b"idivb %al", b"div %rip", b"idiv %r16",
+                     b"div %r09", b"divq (%rdi)", b"idiv $1", b"div rax", b"DIV %rax", b"div %rax,%rdi",
+                     b"idiv.d8 %edi", b"idivq.d32 %rdi", b"div.s %edi", b"{rex}IDIV.D8 %edi",
+                     b"addr32 idiv %rdi", b"rex.W/div %edi", b"{rex}idiv %edi", b"{nooptimize}{rex2}DIVQ %rax",
+                     b"1:2:idiv %edi", b".L0:.L1:idiv %edi", b"idiv\xc2\xa0%edi"):
+            with self.subTest(text=text), self.assertRaises(UNMET):
+                scan(text)
+
     def test_failure_and_complete_logs_survive_malformed_or_missing_responses(self):
         line = probe.encode(self.response) + b"\n"
         for i, (response, error, code, recorded) in enumerate([
@@ -119,6 +173,7 @@ class FrameProbes(unittest.TestCase):
                 probe.batch(result, folder, "host", [self.event] * 2)
                 self.assertTrue(result["failures"])
                 host = result["lanes"]["host"]
+                self.assertEqual(host["counts"][probe.FAULTS], 0)
                 self.assertEqual((host["recorded"], host["command"]["exit"]), (recorded, code))
                 self.assertEqual((folder / "records.jsonl").read_bytes(), response)
                 self.assertEqual((folder / "stderr").read_bytes(), error)

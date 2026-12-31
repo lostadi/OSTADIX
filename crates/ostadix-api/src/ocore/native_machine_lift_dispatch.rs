@@ -47,6 +47,20 @@ fn lift(
     // same flags behavior merely because the syntax opcode shares a family.
     match (b.profile().architecture,*opcode) {
         (Architecture::X86_64,Opcode::X86 {operation,width}) => {
+            use super::native_machine_asm_reader::{self as asm, X86Opcode};
+            if matches!(operation, X86Opcode::Divide { .. } | X86Opcode::SignExtendAccumulator)
+                || asm::x86_division_opcode(spelling).is_some()
+            {
+                if !asm::matches_x86_instruction(text, &record.syntax) {
+                    return Err(b.fail("division syntax differs from selected instruction"));
+                }
+                if let X86Opcode::Divide { signed } = operation {
+                    if !whole {
+                        return Err(b.fail("division requires a reconstructed frame and #DE site"));
+                    }
+                    return super::native_machine_lift_x86_64::divide(signed, width, operands, b);
+                }
+            }
             if whole && frame_restore(text) {
                 if !super::native_machine_asm_reader::matches_x86_instruction(text, &record.syntax) {
                     return Err(b.fail("frame restore differs from selected syntax"));

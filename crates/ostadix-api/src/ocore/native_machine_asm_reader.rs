@@ -183,6 +183,9 @@ pub enum X86Opcode {
     Lea,
     /// Two- and three-operand IMUL only. Width is resolved from the GPR destination.
     SignedMultiply,
+    /// CDQ/CLTD or CQO/CQTO: sign-extend the low accumulator into EDX/RDX.
+    SignExtendAccumulator,
+    Divide { signed: bool },
     Add,
     AddWithCarry,
     Subtract,
@@ -1512,9 +1515,24 @@ impl X86Extension {
     }
 }
 
+pub(super) fn x86_division_opcode(m: &str) -> Option<(X86Opcode, Option<u16>, usize)> {
+    use X86Opcode::*;
+    Some(match m {
+        "cdq" | "cltd" => (SignExtendAccumulator, Some(32), 0),
+        "cqo" | "cqto" => (SignExtendAccumulator, Some(64), 0),
+        "div" | "idiv" => (Divide { signed: m == "idiv" }, None, 1),
+        "divl" | "idivl" => (Divide { signed: m == "idivl" }, Some(32), 1),
+        "divq" | "idivq" => (Divide { signed: m == "idivq" }, Some(64), 1),
+        _ => return None,
+    })
+}
+
 pub(super) fn opcode(m: &str, a: Architecture) -> Option<(Opcode, usize, usize)> {
     match a {
         Architecture::X86_64 => {
+            if let Some((operation, width, count)) = x86_division_opcode(m) {
+                return Some((Opcode::X86 { operation, width }, count, count));
+            }
             if let Some(c) = x86_set_condition(m) {
                 return Some((
                     Opcode::X86 {

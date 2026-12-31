@@ -1113,3 +1113,153 @@ fn x86_fixed_frame_preserves_unit_locations_and_rejects_gaps() {
         .construct()
         .is_err());
 }
+
+#[test]
+fn x86_division_keeps_fault_obligations_and_rejects_changed_ownership() {
+    let f = fixed_frame(&["cdq", "idiv %edi", "mov $0,%rdx", "divq %rdi"]);
+    let target = Target::X86_64UnknownNone;
+    let built = f.construct().unwrap();
+    let body = &built.unit.bodies[0].contract;
+    assert_eq!(body.format, DIVIDE_CONTROL_FORMAT);
+    assert_eq!(built.report.unresolved_x86_divide_faults.len(), 2);
+    for (site, (record, bits, signed)) in built
+        .report
+        .unresolved_x86_divide_faults
+        .iter()
+        .zip([(9, 32, true), (11, 64, false)])
+    {
+        assert_eq!(
+            (site.record, site.body, site.bits, site.signed),
+            (record, 0, bits, signed)
+        );
+        assert_eq!(
+            site.span,
+            built.parsed.records[record as usize].required.span
+        );
+    }
+    assert!(!built.report.provider_qualified && !built.report.ordinary_native_admission);
+    assert!(
+        !built.report.instruction_semantics_verified && !built.report.native_realization_verified
+    );
+    let inventory = serde_json::from_slice(&f.body_raw).unwrap();
+    assert!(super::super::native_machine_verify::verify(body, &inventory, target).is_err());
+    for case in 0..5 {
+        let mut candidate = built.unit.clone();
+        let body = &mut candidate.bodies[0].contract;
+        let code = &mut body.blocks[0].instructions;
+        let i = code
+            .iter_mut()
+            .find(|i| matches!(i.operation, MachineOperation::X86Divide { .. }))
+            .unwrap();
+        let MachineOperation::X86Divide {
+            signed, high, low, ..
+        } = &mut i.operation
+        else {
+            unreachable!()
+        };
+        match case {
+            0 => *signed = false,
+            1 => std::mem::swap(high, low),
+            2 => i.source_item += 1,
+            3 => i.result.as_mut().unwrap().bits = 32,
+            _ => body.format = FRAME_CONTROL_FORMAT.into(),
+        }
+        assert!(unit::verify_unit(&candidate, &f.whole, &f.unit_raw, &f.raw, target).is_err());
+    }
+}
+
+#[test]
+fn x86_division_requires_defined_inputs_and_invalidates_all_six_flags() {
+    // EDX writes clear the upper half, so RDX is fully defined.
+    fixed_frame(&["cdq", "idiv %rdi"]).construct().unwrap();
+    for bad in [
+        &["idiv %rdi"][..],
+        &["mov %di,%dx", "idiv %rdi"],
+        &["cdq", "div %ecx"],
+        &["cqo", "idivq (%rsp)"],
+        &["cdq", "divw %di"],
+        &["cqo", "divl %rdi"],
+        &["cdq", "idivq %edi"],
+        &["cqo", "idiv $1"],
+    ] {
+        assert!(fixed_frame(bad).construct().is_err(), "{bad:?}");
+    }
+    for use_flag in [
+        "seto %al",
+        "sets %al",
+        "sete %al",
+        "setp %al",
+        "setb %al",
+        "adc %rdi,%rax",
+    ] {
+        let err = fixed_frame(&["cqo", "idiv %rdi", use_flag])
+            .construct()
+            .unwrap_err();
+        assert!(err
+            .issues
+            .iter()
+            .any(|i| i.reason.contains("undefined/uninitialized")));
+    }
+    fixed_frame(&["cqo", "idiv %rdi", "test %rax,%rax", "sete %al"])
+        .construct()
+        .unwrap();
+    let f = fixture_for(
+        &["mov %rdi,%rax", "cqo", "idiv %rdi", "ret"],
+        Target::X86_64UnknownNone,
+    );
+    assert!(f
+        .construct()
+        .unwrap_err()
+        .issues
+        .iter()
+        .any(|i| i.reason.contains("requires a reconstructed fixed frame")));
+}
+
+#[test]
+fn legacy_unit_cannot_hide_a_divide_error() {
+    let target = Target::X86_64UnknownNone;
+    for text in [
+        "idiv %rdi",
+        "IDIVQ %RDI",
+        "idivw %di",
+        "divb %dil",
+        "rex.W idiv %edi",
+        "addr32 divl %edi",
+        "rex.W/idiv %edi",
+        "{rex}idiv %edi",
+        "{rex2}IDIVQ %rax",
+        "{nooptimize}{rex}idiv %edi",
+        "{disp8}idiv %edi",
+        "idiv.d8 %edi",
+        "idivq.d32 %rdi",
+        "div.s %edi",
+        "{rex}IDIV.D8 %edi",
+    ] {
+        let f = fixture_for(&["mov %rdi,%rax", "cqo", text, "ret"], target);
+        let replacement = format!("negq{}%rax", " ".repeat(text.len() - 8));
+        let other = fixture_for(&["mov %rdi,%rax", "cqo", &replacement, "ret"], target);
+        assert!(f.construct().is_err());
+        let mut candidate = other.construct().unwrap().unit;
+        candidate.source = f.whole.source.clone();
+        candidate.selected_inventory = f.whole.inventory.clone();
+        candidate.bodies[0].contract.source = f.whole.source.clone();
+        candidate.bodies[0].selected_inventory_json = f.body_raw.clone();
+        let error =
+            unit::verify_unit(&candidate, &f.whole, &f.unit_raw, &f.raw, target).unwrap_err();
+        assert!(
+            error.0.contains("requires a reconstructed fixed frame")
+                || error.0.contains("unsupported syntax in x86 unit"),
+            "{text}: {error}"
+        );
+    }
+    assert!(mentions_x86_divide("1:2:idiv %edi"));
+    for text in [
+        "call div",
+        "jmp idiv",
+        "call div.s",
+        "jmp .L.idiv",
+        "leaq div(%rip), %rax",
+    ] {
+        assert!(!mentions_x86_divide(text));
+    }
+}

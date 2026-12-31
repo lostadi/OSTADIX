@@ -57,13 +57,48 @@ def envelopes(data):
                    sha256=inventory.identity(raw)["sha256"])
 
 
+FAULTS = "unresolved_x86_divide_faults"
+DIVIDE = re.compile(
+    rb"(i?div)([lq]?)[ \t]+%(?i:(e(?:[abcd]x|[sd]i|[bs]p)|r(?:[89]|1[0-5])d)"
+    rb"|r(?:[abcd]x|[sd]i|[bs]p|[89]|1[0-5]))"
+)
+
+
+def divide_faults(raw, records):
+    """Recover mandatory #DE obligations from each constructed function's own bytes."""
+    for ordinal, (start, end, instruction) in enumerate(records):
+        text = raw[start:end]
+        # A second adjacent label can leave ".L2:idiv ..." in an apparent
+        # directive. Do not treat that unsupported layout as a divide-free body.
+        if not instruction and not re.match(rb"[^:\s]+:\s*\S", text):
+            continue
+        # Reject prefixes, aliases of unsupported widths and malformed operands.
+        # GAS also accepts dotted encoding suffixes such as idiv.d8.
+        # A branch or RIP-relative operand can itself name div or div.s.
+        if (not re.search(rb"(?<![a-z0-9_.])i?div[bwlq]?(?![a-z0-9_])", text, re.I)
+                or inventory.RIP_FORM.fullmatch(text)
+                or re.fullmatch(rb"(?:j[a-z]+|callq?)[ \t]+i?div[bwlq]?(?:\.[a-z0-9_.]*)?", text, re.I)):
+            continue
+        match = DIVIDE.fullmatch(text)
+        require(match is not None, "unsupported divide in constructed frame")
+        bits = 32 if match[3] else 64
+        require(match[2] in (b"", b"l" if bits == 32 else b"q"), "divide width disagrees with operand")
+        yield dict(body=0, record=ordinal, span=dict(start=start, end=end), bits=bits, signed=match[1] == b"idiv")
+
+
 def observation(profile, row, raw, records):
     if row["stage"] == "rejected":
         viewer.check_frame_rejection(row, len(records))
         return "rejected"
-    require(profile == "integer" and row["stage"] == "constructed"
-            and set(row) == {"stage", "format", "records", "locations", "unresolved", "digest"}
-            and row["format"] == "ocore-machine-body-contract-v7", "unexpected frame construction")
+    faults = list(divide_faults(raw, records))
+    fields = {"stage", "format", "records", "locations", "unresolved", "digest"}
+    if faults:
+        fields.add(FAULTS)
+    require(profile == "integer" and row["stage"] == "constructed" and set(row) == fields
+            and row["format"] == ("ocore-machine-body-contract-v8" if faults else "ocore-machine-body-contract-v7"),
+            "unexpected frame construction")
+    if faults:
+        same(row[FAULTS], faults, "missing, changed or misordered divide fault sites")
     digest = row["digest"]
     require(set(digest) == {"bytes", "sha256"} and type(digest["bytes"]) is int and digest["bytes"] > 0
             and viewer.frame_hash(digest["sha256"]), "invalid frame digest")
@@ -89,6 +124,7 @@ def reconcile(event, response):
         records = list(inventory.generated_records(raw))
         for profile in PROFILES:
             counts[profile + "_" + observation(profile, row[profile], raw, records)] += 1
+        counts[FAULTS] += len(row["integer"].get(FAULTS, ()))
         counts["functions"] += 1
     return counts
 
@@ -139,7 +175,8 @@ def batch(result, path, lane, events):
     source.write_bytes(requests(events))
     command = dict(argv=[result["example"]["path"], "--stdin-jsonl"], cwd=str(path),
                    environment=inventory.hosted.ENV, stdin=pin(source))
-    entry = result["lanes"][lane] = dict(command=command, requested=len(events), recorded=0, counts=Counter())
+    entry = result["lanes"][lane] = dict(command=command, requested=len(events), recorded=0,
+                                         counts=Counter(unresolved_x86_divide_faults=0))
     checked(result["example"])
     command["exit"] = None
     try:
@@ -196,7 +233,7 @@ def probe(result, root, output):
             inventory.failure(result, item["path"], exc)
     result["recorded"] = sum(row["recorded"] for row in result["lanes"].values())
     counts = result["counts"] = Counter(functions=0, broad_constructed=0, broad_rejected=0,
-                                        integer_constructed=0, integer_rejected=0)
+                                        integer_constructed=0, integer_rejected=0, unresolved_x86_divide_faults=0)
     for row in result["lanes"].values():
         counts.update(row["counts"])
     require(result["recorded"] == result["expected"] > 0 and counts["functions"] > 0
@@ -214,7 +251,7 @@ def main():
     if root in output.parents or output == root or output.exists():
         parser.error("use a new output directory outside the inventory")
     output.mkdir(mode=0o700)
-    result = dict(schema="ostadix.chibicc-cc1-frames/v1", status="FAILED", lanes={}, failures=[],
+    result = dict(schema="ostadix.chibicc-cc1-frames/v2", status="FAILED", lanes={}, failures=[],
                   scope="Original function ranges. Integer-only probes do not establish full-profile support.",
                   generated_program_lowered=False, native_execution_qualified=False,
                   all_isa_identity_qualified=False, **GATES)

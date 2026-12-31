@@ -404,15 +404,54 @@ def check_reported_success(report, summary, coverage):
         raise ValueError("inconsistent reported acceptance")
 
 
-def summarize(path, details=False, trace=None):
-    inspect = details or trace is not None
+REPORT_MODES = {
+    "report.json": ("without --assembly or --frames", ("ocore-original-runtime-acceptance-result-v1",)),
+    "inventory.json": ("with --assembly", ("ostadix.chibicc-cc1-inventory/v1", "ostadix.chibicc-cc1-inventory/v2")),
+    "frames.json": ("with --frames", ("ostadix.chibicc-cc1-frames/v1", "ostadix.chibicc-cc1-frames/v2")),
+}
+LUA_FRAME_NOTE = "Lua jump_frames.py uses a separate format. For Lua control paths use runtime-check report.json and --trace."
+
+
+def saved_input(path, requested):
+    """Suggest a mode only for a recognized schema. Never switch modes or follow a peer path."""
     if path.is_dir():
-        path = path / "report.json"
+        path = path / requested
+        if not path.is_symlink() and not path.exists():
+            choices = []
+            lua = False
+            for name, (option, schemas) in REPORT_MODES.items():
+                other = path.parent / name
+                if name == requested or other.is_symlink() or not other.is_file():
+                    continue
+                try:
+                    schema = load(other.read_bytes()).get("schema")
+                except (OSError, AttributeError, ValueError, RecursionError):
+                    continue
+                if schema in schemas:
+                    choices.append(f"{name} {option}")
+                lua |= schema == "ostadix.lua-jump-frames/v1"
+            if choices:
+                raise ValueError(f"Missing {requested}. Choose " + " or ".join(choices))
+            if lua:
+                raise ValueError(LUA_FRAME_NOTE)
+    if requested == "frames.json" and path.is_symlink():
+        raise ValueError("redirected frame report")
     path = path.resolve(strict=True)
     if not path.is_file():
         raise ValueError("expected a regular report file")
-    data = path.read_bytes()
-    report = load(data)
+    raw = path.read_bytes()
+    report = load(raw)
+    if report.get("schema") == "ostadix.lua-jump-frames/v1":
+        raise ValueError(LUA_FRAME_NOTE)
+    for name, (option, schemas) in REPORT_MODES.items():
+        if requested != name and report.get("schema") in schemas:
+            raise ValueError(f"Expected {requested}. Read this {name} file {option}")
+    return path, raw, report
+
+
+def summarize(path, details=False, trace=None):
+    inspect = details or trace is not None
+    path, data, report = saved_input(path, "report.json")
     if report["schema"] != "ocore-original-runtime-acceptance-result-v1":
         raise ValueError("expected a runtime-check report.json")
     end = report.get("finished_epoch")
@@ -681,13 +720,7 @@ def saved_object_counts(assembler, info, index, unit, assembly, references, prio
 
 def inspect_assembly(path, source=None):
     """Read the saved CC1 inventory and its colocated ledgers, without dispatch."""
-    if path.is_dir():
-        path = path / "inventory.json"
-    path = path.resolve(strict=True)
-    if not path.is_file():
-        raise ValueError("expected a regular inventory file")
-    raw = path.read_bytes()
-    report = load(raw)
+    path, raw, report = saved_input(path, "inventory.json")
 
     def require(ok, why):
         if not ok:
@@ -970,37 +1003,65 @@ def frame_hash(value):
     return re.fullmatch("[0-9a-f]{64}", value) and value != hashlib.sha256(b"").hexdigest()
 
 
-def frame_stage(profile, result, size):
+DIVIDE_FAULTS = "unresolved_x86_divide_faults"
+
+
+def frame_divides(result, size):
+    """Check saved source positions only. The live probe binds them to opcodes."""
+    faults = result[DIVIDE_FAULTS]
+    frame_require(isinstance(faults, list) and faults, "V8 construction without a divide site")
+    # Four header records precede the first instruction. A final ret closes each range.
+    end, previous = 0, 3
+    for site in faults:
+        span = site["span"]
+        record = frame_number(site["record"])
+        frame_require(set(site) == {"record", "body", "span", "signed", "bits"}
+                      and frame_number(site["body"]) == 0 and previous < record < result["records"] - 1
+                      and frame_number(site["bits"]) in (32, 64) and type(site["signed"]) is bool
+                      and set(span) == {"start", "end"}
+                      and end <= frame_number(span["start"]) < frame_number(span["end"]) <= size,
+                      "invalid or overlapping divide fault site")
+        # Shortest spellings are div %r8 (64-bit) and div %eax (32-bit). IDIV adds one byte.
+        frame_require(span["end"] - span["start"] >= 7 + int(site["signed"]) + int(site["bits"] == 32),
+                      "divide fault span cannot contain the reported instruction")
+        end, previous = span["end"], record
+    frame_require(len(faults) + result["locations"] + result["unresolved"] < result["records"],
+                  "divide site count exceeds function records")
+
+
+def frame_stage(profile, result, size, v2=False):
     if result["stage"] == "rejected":
         check_frame_rejection(result, size)
         return result["reason"]
-    frame_require(profile == "integer" and result["stage"] == "constructed"
-                  and set(result) == {"stage", "format", "records", "locations", "unresolved", "digest"}
-                  and result["format"] == "ocore-machine-body-contract-v7"
+    fields = {"stage", "format", "records", "locations", "unresolved", "digest"}
+    divides = v2 and result["format"] == "ocore-machine-body-contract-v8"
+    if divides:
+        fields.add(DIVIDE_FAULTS)
+    frame_require(profile == "integer" and result["stage"] == "constructed" and set(result) == fields
+                  and (divides or result["format"] == "ocore-machine-body-contract-v7")
                   and 5 <= frame_number(result["records"]) <= size
                   and result["records"] > frame_number(result["locations"]) + frame_number(result["unresolved"])
                   and set(result["digest"]) == {"bytes", "sha256"} and frame_number(result["digest"]["bytes"]) > 0
                   and frame_hash(result["digest"]["sha256"]), "invalid frame construction")
+    if divides:
+        frame_divides(result, size)
     return "constructed"
 
 
-def frame_counts(counts, expected):
-    frame_require(set(counts) <= set(FRAME_COUNTS)
-                  and all(frame_number(counts.get(k, 0)) == expected[k] for k in FRAME_COUNTS),
+def frame_counts(counts, expected, fields):
+    frame_require(set(counts) <= set(fields)
+                  and (DIVIDE_FAULTS not in fields or DIVIDE_FAULTS in counts)
+                  and all(frame_number(counts.get(k, 0)) == expected[k] for k in fields),
                   "inconsistent frame totals")
 
 
 def inspect_frames(path, source=None, function=None):
     """Summarize saved observations. Never inspect external assembly or run the probe."""
-    if path.is_dir():
-        path = path / "frames.json"
-    frame_require(not path.is_symlink(), "redirected frame report")
-    path = path.resolve(strict=True)
-    frame_require(path.is_file(), "expected a regular frame report")
-    raw = path.read_bytes()
-    report = load(raw)
+    path, raw, report = saved_input(path, "frames.json")
     differences = frame_number(report["comparison_differences"])
-    frame_require(report["schema"] == "ostadix.chibicc-cc1-frames/v1" and report["status"] == "FRAME_PROBES_RECORDED"
+    v2 = report["schema"] == "ostadix.chibicc-cc1-frames/v2"
+    fields = (*FRAME_COUNTS, DIVIDE_FAULTS) if v2 else FRAME_COUNTS
+    frame_require((v2 or report["schema"] == "ostadix.chibicc-cc1-frames/v1") and report["status"] == "FRAME_PROBES_RECORDED"
                   and report["failures"] == [] and all(report[k] is False for k in FRAME_GATES)
                   and report["plain_char_profile"] in ("target-default", "signed")
                   and report["comparison_status"] == ("FAILED" if differences else "HOSTED_MATCH"),
@@ -1068,7 +1129,15 @@ def inspect_frames(path, source=None, function=None):
                 signature.append((name, start, end, item["sha256"]))
                 for profile in ("broad", "integer"):
                     value = item[profile]
-                    outcome = frame_stage(profile, value, end - start)
+                    outcome = frame_stage(profile, value, end - start, v2)
+                    if DIVIDE_FAULTS in value:
+                        sites = value[DIVIDE_FAULTS]
+                        counts[DIVIDE_FAULTS] += len(sites)
+                        if include:
+                            selected[DIVIDE_FAULTS] += len(sites)
+                            samples.setdefault(DIVIDE_FAULTS, dict(unit=unit, name=name,
+                                               start=start + sites[0]["span"]["start"],
+                                               end=start + sites[0]["span"]["end"], first_issue=None))
                     key = profile + ("_constructed" if outcome == "constructed" else "_rejected")
                     counts[key] += 1
                     if include:
@@ -1088,19 +1157,20 @@ def inspect_frames(path, source=None, function=None):
             frame_require(seen.setdefault(assembly["sha256"], witness) == witness, "conflicting observations for identical assembly")
         half = len(requests) // 2
         frame_require(cases[:half] == cases[half:] == available, "inconsistent frame source roster")
-        frame_counts(info["counts"], counts)
+        frame_counts(info["counts"], counts, fields)
         total.update(counts)
-    frame_counts(report["counts"], total)
+    frame_counts(report["counts"], total, fields)
     assembly_comparisons(report, digests)
     frame_require(files == frame_number(report["expected"]) == frame_number(report["recorded"]) > 0
                   and total["functions"] > 0, "empty or incomplete frame inventory")
     frame_require((source is None or source in available) and (function is None or selected["functions"]),
                   "unknown frame source or function")
-    return dict(schema="ostadix.frame-report/v1", inspection_only=True, independently_verified=False,
+    return dict(schema="ostadix.frame-report/v2" if v2 else "ostadix.frame-report/v1",
+                inspection_only=True, independently_verified=False,
                 report_sha256=hashlib.sha256(raw).hexdigest(), comparison_status=report["comparison_status"],
                 comparison_differences=differences, plain_char_profile=report["plain_char_profile"],
                 source=source, function=function, all_files=files, all_functions=total["functions"],
-                counts={k: selected[k] for k in FRAME_COUNTS}, stages=stages, first=samples,
+                counts={k: selected[k] for k in fields}, stages=stages, first=samples,
                 available_sources=available, **dict.fromkeys(FRAME_GATES, False))
 
 
@@ -1111,10 +1181,13 @@ def render_frames(report, details):
     print(f"Selected {counts['functions']} of {report['all_functions']} occurrences across {report['all_files']} assembly files")
     for profile in ("broad", "integer"):
         print(f"  {profile:8}   {counts[profile + '_constructed']} constructed   {counts[profile + '_rejected']} rejected")
+    if DIVIDE_FAULTS in counts:
+        print(f"  {counts[DIVIDE_FAULTS]} unresolved integer divide fault sites. No native fault delivery verified.")
     print("Structural observations only. Whole-file lowering and native execution remain unverified.")
     if details:
         for stage, sample in sorted(report["first"].items()):
-            print(f"  {stage} ({report['stages'][stage]})   {display(sample['unit'])}   "
+            count = counts[stage] if stage == DIVIDE_FAULTS else report["stages"][stage]
+            print(f"  {stage} ({count})   {display(sample['unit'])}   "
                   f"{display(sample['name'])}   bytes [{sample['start']}, {sample['end']})")
             if sample["first_issue"]:
                 print("    " + display(sample["first_issue"]["reason"]))
@@ -1122,7 +1195,8 @@ def render_frames(report, details):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     epilog="Use o guide reports for example commands and matching MCP calls.")
     parser.add_argument("run", type=Path, help="saved report or output directory")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--frames", action="store_true", help="inspect a CC1 function probe directory or frames.json")

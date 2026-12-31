@@ -243,6 +243,8 @@ fn instruction(
     let rsp = word(PhysicalRegister::X86Gpr { name: X86Gpr::Rsp });
     let mut effect = Transfer::default();
     match (opcode, operands.as_slice()) {
+        (Opcode::X86 { operation: X86Opcode::SignExtendAccumulator | X86Opcode::Divide { .. }, .. }, _) =>
+            bail!("division outside register transfer profile"),
         (Opcode::X86 { operation: X86Opcode::Negate, .. }, _) => {
             bail!("NEG outside register transfer profile")
         }

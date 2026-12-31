@@ -1,8 +1,8 @@
-// Structural V5–V7 stack checks after ordinary SSA, entry and edge verification.
+// Structural V5–V8 stack checks after ordinary SSA, entry and edge verification.
 // The relative depth is a mathematical displacement, never an assertion of
 // mapped stack capacity, trusted return contents or unwind/fault equivalence.
 use super::super::native_machine_ir::{
-    BinaryKind, FRAME_CONTROL_FORMAT, MachineInstruction, WriteMode,
+    BinaryKind, FRAME_CONTROL_FORMAT, DIVIDE_CONTROL_FORMAT, MachineInstruction, WriteMode,
     Architecture, CfiPolicy, Edge, ExitInterface, MachineBlock, MachineBodyContract,
     MachineControl, MachineOperation, MemoryInterface, PhysicalRegister, RegisterView,
     ReturnMechanism, Scalar, X86Gpr as Gpr,
@@ -39,7 +39,7 @@ fn check_return(block: &MachineBlock, target: usize, sp: RegisterView) -> Result
     )
 }
 
-// V7 is only checked on a fresh lift. A unique entry capture dominates
+// V7 and V8 are only checked on a fresh lift. A unique entry capture dominates
 // every reachable access. A frame cannot be re-established on a backedge:
 // the entry expects displacement zero, all interior edges are below -8.
 struct FixedFrame {
@@ -264,7 +264,7 @@ pub(super) fn verify(
         low_bit: 0,
         bits: 64,
     };
-    let fixed = (body.format == FRAME_CONTROL_FORMAT)
+    let fixed = matches!(body.format.as_str(), FRAME_CONTROL_FORMAT | DIVIDE_CONTROL_FORMAT)
         .then(|| FixedFrame::entry(blocks[&body.entry], sp)).transpose()?;
     let mut offsets = BTreeMap::from([(body.entry, 0i64)]);
     let mut pending = vec![body.entry];

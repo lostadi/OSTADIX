@@ -23,6 +23,25 @@ the command as an array, an explicit checkout `cwd` and `background` set to true
 Retain the job ID and read the terminal status, logs and finished report.
 Use trusted inputs only. Source profiles can run build commands.
 
+## Inspect saved results
+
+Use `o guide reports` or `o_guide` with `{"topic":"reports"}` to choose a
+viewer. Replace each path below with the output directory or its named file.
+Keep the adjacent ledgers with the report.
+
+| File and producer | Shell command | MCP search via `o_capabilities` |
+| --- | --- | --- |
+| `report.json` from `runtime-check` | `o runtime-report RUN` | `{"query":"runtime progress"}` |
+| `inventory.json` from `inventory_generated.py` | `o runtime-report INVENTORY --assembly` | `{"query":"chibicc assembly"}` |
+| `frames.json` from `probe_frames.py` | `o runtime-report FRAMES --frames --details` | `{"query":"divide faults"}` |
+
+For a [chibicc function probe](../c-compiler/README.md), add
+`--source test/function.c --function div_long`. Check broad and integer
+counts separately, including unresolved divide faults when recorded.
+Filters preserve the original comparison verdict. Lua's `jump_frames.py`
+creates a different `frames.json`. Inspect the Lua runtime-check
+`report.json` with `--trace lua_pcallk` to see candidate call paths.
+
 Inspect the run without starting any tools named in the report.
 
 ```sh
@@ -34,8 +53,11 @@ o runtime-report NEW_DIRECTORY --json
 For MCP use `o_cli` with
 `{"command":"runtime-report","args":["NEW_DIRECTORY","--json"]}`. Replace
 `NEW_DIRECTORY` with the same output path. Parse `structuredContent.stdout.text`
-when `stdout.complete` is true, or use the supplied job cursor to read the
-remaining bytes. The viewer exits successfully when it reads a valid report,
+directly only if `stdout.complete` and `stdout.eof` are both true.
+For longer reports, read `stdout` from offset zero with `o_job_read` and
+`encoding: "base64"`. Decode each page, append the bytes and continue at
+`next_offset` until both flags are true. Parse the assembled JSON once.
+The viewer exits successfully when it reads a valid report,
 even for a RED run. Check `checkpoint`, `reported_status`, the listed ISAs,
 stage results and `open_units`. Incomplete snapshots may include a unit in
 progress. A standalone report retains unit IDs. Original filenames appear

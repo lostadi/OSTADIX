@@ -55,7 +55,7 @@ introduced by this transport.
 | `o_execute` | Primary source-or-path computation interface: execute, parse-only check, static plan, or compile; automatic same-intent gating for ordinary O with `mode: admitted`, native project placement, structured runtime output and job evidence |
 | `o_operation` | Typed marked-operation lifecycle: describe, realizations, plan, explain, run, observe, replan; native JSON reports and retained job evidence, with execution only for explicit `action: run` |
 | `o_capabilities` | Search the command catalog, resolved executable availability, documentation paths, and related guide topics; optional `query` filters the inventory |
-| `o_guide` | Read the same task guide as human `o guide`; `topic` defaults to the overview, with start/operations/runtime/returns/compiler/projects/mesh/core/live/capacity/device/agents guidance |
+| `o_guide` | Read the same task guide as human `o guide`; `topic` defaults to the overview, with start/operations/runtime/returns/compiler/reports/jobs/projects/mesh/core/live/capacity/device/agents guidance |
 | `o_lean_check` | Elaborate and type-check one complete Lean 4 module or existing file with a real `lean` executable; return exact source and toolchain identities without claiming proof verification |
 | `o_lean_verify` | Require named declarations to elaborate and pass Lean kernel checking, inspect each with `#print axioms`, reject `sorryAx` and disallowed dependencies, and return per-declaration evidence |
 | `o_claim` | Judge one non-code conclusion. `statement_verified` is true only when `formal` succeeds and the statement is exactly Lean's proposition. A paraphrase stays unverified. `citation` accepts only an exact excerpt and does not verify the statement. A bare statement stays `unproved` |
@@ -149,6 +149,14 @@ A successful O parse can carry a `backend_syntax_warning`. After resolving
 any errors, use `"action":"plan"` for static inspection or `"action":"execute"`
 to run the example. Search terms can occur in any order, as in
 `{"query":"compile wasm"}` or `{"query":"runtime compiler"}`.
+
+For saved runtime and compiler results, read `o_guide` with
+`{"topic":"reports"}` or `ostadix://guide/reports`. Try `o_capabilities`
+with `{"query":"Lua trace"}` or `{"query":"divide faults"}`. Replace the
+recipe's path placeholder with an existing file or directory on the server
+and pass its `mcp.arguments` to `o_cli`. Check `exit_code` first. A successful
+read can show a RED run or a failed comparison. See the
+[report modes](../../tools/ocore-runtime/acceptance/README.md#inspect-saved-results).
 
 When `o_execute` rejects a field combination before dispatch, the response
 includes `code: "invalid_request"`, `dispatched: false`, and a read-only guide
@@ -610,10 +618,11 @@ ostadix-mcp-client --compact --cli o guide compiler
 ostadix-mcp-client --compact --cli runtime-report RUN --trace lua_pcallk --json
 ```
 
-Replace `RUN` with a saved Lua acceptance run. Read the JSON in
-`structuredContent.stdout.text` after checking the exit status and
-`stdout.complete`. For a PTY, custom environment or standard input, use the
-regular `o_cli` JSON form.
+Replace `RUN` with a saved Lua acceptance run. Check the exit status.
+Read the JSON in `structuredContent.stdout.text` directly when both
+`stdout.complete` and `stdout.eof` are true. If either is false, read the
+job's full output from offset zero as described below. For a PTY, custom
+environment or standard input, use the regular `o_cli` JSON form.
 
 ### Follow a background job
 
