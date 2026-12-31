@@ -1,0 +1,1228 @@
+{
+  "schema": "ostadix.glibc-lock-evidence/v1",
+  "scope": "The original glibc lock build repeated for both retained compiler profiles. Each x86-64 LLVM unit passed fresh readmission and emitted the same diagnostic object. Static call and relocation checks leave provider selection and execution open.",
+  "base": "e0fb88889ae72a67d6257c4a11d68588315940cc",
+  "integration_tree_excluding_this_record": "a6c65859fb16074f4964199f022b47d461a4a8e8",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "environment": "Linux x86-64. Original Make, GCC 15, GNU as and Clang 22.1.6 in a private build. No target lock code executed.",
+  "command": "python3 -IBO tools/ocore-runtime/c-compiler/probe_lowlevellock.py --provider PROVIDER.json --tools TOOLS.json --output NEW_DIRECTORY",
+  "replay": "Used the original helper path retained in each consumer capture. Each run used a private copy of the three current probe files with the original consumer helper and the checkout ELF reader. The prior compiler control used the original tool manifest.",
+  "results": {
+    "chibicc": {
+      "report": {
+        "sha256": "8cca5f760d7e1a3a3f9c38b33357ed786d039e75360bb3829f77cdefb65ec3ea",
+        "bytes": 247308
+      },
+      "exit_code": 1,
+      "provider": {
+        "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+        "bytes": 674373
+      },
+      "toolchain": {
+        "sha256": "6b5455d18c4e6cb3977b5519658f6e85dd3601c82e534fbc6c1052d115ed77ed",
+        "bytes": 5015
+      },
+      "status": "BLOCKED",
+      "helpers": {
+        "probe_lowlevellock.py": {
+          "sha256": "0c57cae32c43f4d4dc01d9789343ecb0417812d6f5c9e1ef20c2c3dbd95613de",
+          "bytes": 20320
+        },
+        "gcc_pipe_inputs.py": {
+          "sha256": "b940f4226292432414c27f6b78aa68079509175f604fd69c800ac4b5909af21c",
+          "bytes": 17923
+        },
+        "probe_cxa_atexit.py": {
+          "sha256": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+          "bytes": 30776
+        },
+        "lock_bindings.py": {
+          "sha256": "f4adcde4474857c5ab59221d87ff1221f7873df3dda7cc546f11e98728351b06",
+          "bytes": 18624
+        },
+        "check_atexit_handle.py": {
+          "sha256": "b8c5a1d3dfdde64885dcf7fc97ad27ba6210ce4c99acea7b77fcf2f866386e54",
+          "bytes": 17793
+        },
+        "object_bindings.py": {
+          "sha256": "d0e57ccdcca8dd5537ab67eeb3b688aea65c7db09f18b52ec6dba989b17e0850",
+          "bytes": 8500
+        },
+        "check_runtime.py": {
+          "sha256": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+          "bytes": 133309
+        },
+        "bwrap": {
+          "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+          "bytes": 80424
+        },
+        "make": {
+          "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+          "bytes": 295120
+        },
+        "python3.14": {
+          "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+          "bytes": 7477160
+        }
+      },
+      "tools": {
+        "ocorec": {
+          "sha256": "3e25d74bb5d3b75bf2ddc41d34c584d752a9308cfdec9d2a630868a75647b5ec",
+          "bytes": 42869104
+        },
+        "llvm_library": {
+          "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+          "bytes": 199494192
+        },
+        "inventory_helper": {
+          "sha256": "fb7b22d74a4c758ba48edfe320c17789d766ae750ec15c19afbdc4691449f65d",
+          "bytes": 196680
+        },
+        "cc_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "producer": {
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+          "bytes": 1305304
+        },
+        "frontend": {
+          "sha256": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+          "bytes": 37475472
+        },
+        "assembler": {
+          "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+          "bytes": 826608
+        }
+      },
+      "x86_64_status": "UNIT_READMITTED",
+      "checked_file_references": 713,
+      "command_statuses": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "source": {
+        "sha256": "22265102886de60e75d68348e1790675dddac8bc439c8ecc0dd3573c15fdb234",
+        "bytes": 1910
+      },
+      "gcc_action": "d2721b825d5c669311c44cbe8edc09af32b5209544fca4308746b990efef7f06",
+      "gcc_headers": 315,
+      "clang_action": "37e4c289e5d2b34cc050fa80552ef91855e1335425f7c74438d08c95809c0ce5",
+      "clang_headers": 312,
+      "clang_llvm": {
+        "sha256": "6c8ff438e4f2aa45b7bb174861bf67a468866560cbb373e89cc7abac4ce2cff2",
+        "bytes": 22428
+      },
+      "gcc_consumer": {
+        "sha256": "35d24f1ace132396aa34d17561907f7308cbd6bfa1a5dccd8e4d099f6c8cd923",
+        "bytes": 20816
+      },
+      "gcc_calls": [
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 11,
+          "offset": 448,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 10,
+            "offset": 443,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 13,
+          "offset": 476,
+          "symbol_index": 47,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 12,
+            "offset": 467,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 20,
+          "offset": 546,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 19,
+            "offset": 541,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 26,
+          "offset": 712,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 25,
+            "offset": 707,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 28,
+          "offset": 728,
+          "symbol_index": 47,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 27,
+            "offset": 723,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 35,
+          "offset": 794,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 34,
+            "offset": 789,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        }
+      ],
+      "owned_consumer": {
+        "sha256": "7cfd985e38ac31b417e5ad0e4e0437a1523df39c3363d5abfe0dab8a3bbd9f83",
+        "bytes": 9184
+      },
+      "owned_calls": [
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 32,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 6,
+          "offset": 274,
+          "symbol_index": 34,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 5,
+            "offset": 266,
+            "symbol_index": 28,
+            "type": 2,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 32,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 18,
+          "offset": 2302,
+          "symbol_index": 36,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 17,
+            "offset": 2294,
+            "symbol_index": 28,
+            "type": 2,
+            "addend": -4
+          }
+        }
+      ],
+      "gcc_provider": {
+        "object": {
+          "sha256": "fcb233e12ab083bfc0672cb0623b73b3c4f8915db72de8188d33a17649d819de",
+          "bytes": 12160
+        },
+        "definitions": [
+          {
+            "name": "__GI___lll_lock_wait_private",
+            "symbol_index": 30,
+            "section": 1,
+            "value": 0,
+            "bytes": 81,
+            "alias": "__lll_lock_wait_private",
+            "alias_index": 32
+          },
+          {
+            "name": "__GI___lll_lock_wake_private",
+            "symbol_index": 35,
+            "section": 1,
+            "value": 192,
+            "bytes": 25,
+            "alias": "__lll_lock_wake_private",
+            "alias_index": 36
+          }
+        ],
+        "unresolved_calls": [
+          {
+            "caller": "__GI___lll_lock_wait_private",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 31,
+            "section": ".rela.text",
+            "ordinal": 1,
+            "offset": 72,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "caller": "__GI___lll_lock_wait",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 31,
+            "section": ".rela.text",
+            "ordinal": 3,
+            "offset": 173,
+            "type": 4,
+            "addend": -4
+          }
+        ]
+      },
+      "other_targets": {
+        "riscv64-lp64d": {
+          "status": "UNPROBED",
+          "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+          "consumer_stderr": {
+            "sha256": "f9e61916e7d79e982874b1e224df62fc8a03adb67a79344307c4a6a43e863b23",
+            "bytes": 44135
+          }
+        },
+        "aarch64-aapcs64": {
+          "status": "UNPROBED",
+          "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+          "consumer_stderr": {
+            "sha256": "7c7a877b65e151b3a265c61672fadbc73cd640a32e2d8ac1e20f3fff9ca20366",
+            "bytes": 44211
+          }
+        }
+      },
+      "owned_provider": {
+        "object": {
+          "sha256": "8d2b798341cd602858b46ff6de45aae5fdbc5cbee115b171351949f8b2cd970c",
+          "bytes": 4232
+        },
+        "definitions": [
+          {
+            "name": "__GI___lll_lock_wait_private",
+            "symbol_index": 22,
+            "section": 2,
+            "value": 0,
+            "bytes": 381,
+            "alias": "__lll_lock_wait_private",
+            "alias_index": 27
+          },
+          {
+            "name": "__GI___lll_lock_wake_private",
+            "symbol_index": 25,
+            "section": 2,
+            "value": 792,
+            "bytes": 128,
+            "alias": "__lll_lock_wake_private",
+            "alias_index": 29
+          }
+        ],
+        "unresolved_calls": [
+          {
+            "caller": "__GI___lll_lock_wait_private",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 23,
+            "section": ".rela.text",
+            "ordinal": 1,
+            "offset": 370,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "caller": "__GI___lll_lock_wait",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 23,
+            "section": ".rela.text",
+            "ordinal": 3,
+            "offset": 780,
+            "type": 4,
+            "addend": -4
+          }
+        ]
+      },
+      "platform_requirement": {
+        "schema": "ocore.linux-provider-requirement/v1",
+        "architecture": "x86_64",
+        "profile": "linux_user_raw_v1",
+        "execution_environment": "linux_compatible_user_process_v1",
+        "privilege": "user_mode_only",
+        "sites": [
+          {
+            "function": "__GI___lll_lock_wait_private",
+            "block": 2,
+            "instruction": 1,
+            "arity": 4,
+            "constant_number": "202"
+          },
+          {
+            "function": "__GI___lll_lock_wait",
+            "block": 2,
+            "instruction": 2,
+            "arity": 4,
+            "constant_number": "202"
+          },
+          {
+            "function": "__GI___lll_lock_wake_private",
+            "block": 0,
+            "instruction": 1,
+            "arity": 4,
+            "constant_number": "202"
+          },
+          {
+            "function": "__GI___lll_lock_wake",
+            "block": 0,
+            "instruction": 2,
+            "arity": 4,
+            "constant_number": "202"
+          }
+        ]
+      }
+    },
+    "chibicc-signed": {
+      "report": {
+        "sha256": "c73b3a320834e4a33d049aa252a8dab2ed9493f841b07ff6aa82b43fa45f1344",
+        "bytes": 248624
+      },
+      "exit_code": 1,
+      "provider": {
+        "sha256": "dd8f4641e4b7ba770cfc8571c92c4d7e68642266895efa6db9dcc3d350a774e9",
+        "bytes": 678692
+      },
+      "toolchain": {
+        "sha256": "aa9ee2ef2e50c3845df89f2db4455c46b934b31c07f55f8368f57dc0c55d6b0b",
+        "bytes": 5082
+      },
+      "status": "BLOCKED",
+      "helpers": {
+        "probe_lowlevellock.py": {
+          "sha256": "0c57cae32c43f4d4dc01d9789343ecb0417812d6f5c9e1ef20c2c3dbd95613de",
+          "bytes": 20320
+        },
+        "gcc_pipe_inputs.py": {
+          "sha256": "b940f4226292432414c27f6b78aa68079509175f604fd69c800ac4b5909af21c",
+          "bytes": 17923
+        },
+        "probe_cxa_atexit.py": {
+          "sha256": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+          "bytes": 30776
+        },
+        "lock_bindings.py": {
+          "sha256": "f4adcde4474857c5ab59221d87ff1221f7873df3dda7cc546f11e98728351b06",
+          "bytes": 18624
+        },
+        "check_atexit_handle.py": {
+          "sha256": "b8c5a1d3dfdde64885dcf7fc97ad27ba6210ce4c99acea7b77fcf2f866386e54",
+          "bytes": 17793
+        },
+        "object_bindings.py": {
+          "sha256": "d0e57ccdcca8dd5537ab67eeb3b688aea65c7db09f18b52ec6dba989b17e0850",
+          "bytes": 8500
+        },
+        "check_runtime.py": {
+          "sha256": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+          "bytes": 133309
+        },
+        "bwrap": {
+          "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+          "bytes": 80424
+        },
+        "make": {
+          "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+          "bytes": 295120
+        },
+        "python3.14": {
+          "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+          "bytes": 7477160
+        }
+      },
+      "tools": {
+        "ocorec": {
+          "sha256": "3e25d74bb5d3b75bf2ddc41d34c584d752a9308cfdec9d2a630868a75647b5ec",
+          "bytes": 42869104
+        },
+        "llvm_library": {
+          "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+          "bytes": 199494192
+        },
+        "inventory_helper": {
+          "sha256": "fb7b22d74a4c758ba48edfe320c17789d766ae750ec15c19afbdc4691449f65d",
+          "bytes": 196680
+        },
+        "cc_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "producer": {
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+          "bytes": 1305304
+        },
+        "frontend": {
+          "sha256": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+          "bytes": 37475472
+        },
+        "assembler": {
+          "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+          "bytes": 826608
+        }
+      },
+      "x86_64_status": "UNIT_READMITTED",
+      "checked_file_references": 713,
+      "command_statuses": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "source": {
+        "sha256": "22265102886de60e75d68348e1790675dddac8bc439c8ecc0dd3573c15fdb234",
+        "bytes": 1910
+      },
+      "gcc_action": "d2721b825d5c669311c44cbe8edc09af32b5209544fca4308746b990efef7f06",
+      "gcc_headers": 315,
+      "clang_action": "37e4c289e5d2b34cc050fa80552ef91855e1335425f7c74438d08c95809c0ce5",
+      "clang_headers": 312,
+      "clang_llvm": {
+        "sha256": "d6d33ce182bfb836f71fa36397cf5087825151dbafd4d9f6204828c2face7e3f",
+        "bytes": 22428
+      },
+      "gcc_consumer": {
+        "sha256": "35d24f1ace132396aa34d17561907f7308cbd6bfa1a5dccd8e4d099f6c8cd923",
+        "bytes": 20816
+      },
+      "gcc_calls": [
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 11,
+          "offset": 448,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 10,
+            "offset": 443,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 13,
+          "offset": 476,
+          "symbol_index": 47,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 12,
+            "offset": 467,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 20,
+          "offset": 546,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 19,
+            "offset": 541,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 26,
+          "offset": 712,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 25,
+            "offset": 707,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 28,
+          "offset": 728,
+          "symbol_index": 47,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 27,
+            "offset": 723,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 35,
+          "offset": 794,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 34,
+            "offset": 789,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        }
+      ],
+      "owned_consumer": {
+        "sha256": "7cfd985e38ac31b417e5ad0e4e0437a1523df39c3363d5abfe0dab8a3bbd9f83",
+        "bytes": 9184
+      },
+      "owned_calls": [
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 32,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 6,
+          "offset": 274,
+          "symbol_index": 34,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 5,
+            "offset": 266,
+            "symbol_index": 28,
+            "type": 2,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 32,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 18,
+          "offset": 2302,
+          "symbol_index": 36,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 17,
+            "offset": 2294,
+            "symbol_index": 28,
+            "type": 2,
+            "addend": -4
+          }
+        }
+      ],
+      "gcc_provider": {
+        "object": {
+          "sha256": "fcb233e12ab083bfc0672cb0623b73b3c4f8915db72de8188d33a17649d819de",
+          "bytes": 12160
+        },
+        "definitions": [
+          {
+            "name": "__GI___lll_lock_wait_private",
+            "symbol_index": 30,
+            "section": 1,
+            "value": 0,
+            "bytes": 81,
+            "alias": "__lll_lock_wait_private",
+            "alias_index": 32
+          },
+          {
+            "name": "__GI___lll_lock_wake_private",
+            "symbol_index": 35,
+            "section": 1,
+            "value": 192,
+            "bytes": 25,
+            "alias": "__lll_lock_wake_private",
+            "alias_index": 36
+          }
+        ],
+        "unresolved_calls": [
+          {
+            "caller": "__GI___lll_lock_wait_private",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 31,
+            "section": ".rela.text",
+            "ordinal": 1,
+            "offset": 72,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "caller": "__GI___lll_lock_wait",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 31,
+            "section": ".rela.text",
+            "ordinal": 3,
+            "offset": 173,
+            "type": 4,
+            "addend": -4
+          }
+        ]
+      },
+      "other_targets": {
+        "riscv64-lp64d": {
+          "status": "UNPROBED",
+          "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+          "consumer_stderr": {
+            "sha256": "f9e61916e7d79e982874b1e224df62fc8a03adb67a79344307c4a6a43e863b23",
+            "bytes": 44135
+          }
+        },
+        "aarch64-aapcs64": {
+          "status": "UNPROBED",
+          "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+          "consumer_stderr": {
+            "sha256": "7c7a877b65e151b3a265c61672fadbc73cd640a32e2d8ac1e20f3fff9ca20366",
+            "bytes": 44211
+          }
+        }
+      },
+      "owned_provider": {
+        "object": {
+          "sha256": "8d2b798341cd602858b46ff6de45aae5fdbc5cbee115b171351949f8b2cd970c",
+          "bytes": 4232
+        },
+        "definitions": [
+          {
+            "name": "__GI___lll_lock_wait_private",
+            "symbol_index": 22,
+            "section": 2,
+            "value": 0,
+            "bytes": 381,
+            "alias": "__lll_lock_wait_private",
+            "alias_index": 27
+          },
+          {
+            "name": "__GI___lll_lock_wake_private",
+            "symbol_index": 25,
+            "section": 2,
+            "value": 792,
+            "bytes": 128,
+            "alias": "__lll_lock_wake_private",
+            "alias_index": 29
+          }
+        ],
+        "unresolved_calls": [
+          {
+            "caller": "__GI___lll_lock_wait_private",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 23,
+            "section": ".rela.text",
+            "ordinal": 1,
+            "offset": 370,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "caller": "__GI___lll_lock_wait",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 23,
+            "section": ".rela.text",
+            "ordinal": 3,
+            "offset": 780,
+            "type": 4,
+            "addend": -4
+          }
+        ]
+      },
+      "platform_requirement": {
+        "schema": "ocore.linux-provider-requirement/v1",
+        "architecture": "x86_64",
+        "profile": "linux_user_raw_v1",
+        "execution_environment": "linux_compatible_user_process_v1",
+        "privilege": "user_mode_only",
+        "sites": [
+          {
+            "function": "__GI___lll_lock_wait_private",
+            "block": 2,
+            "instruction": 1,
+            "arity": 4,
+            "constant_number": "202"
+          },
+          {
+            "function": "__GI___lll_lock_wait",
+            "block": 2,
+            "instruction": 2,
+            "arity": 4,
+            "constant_number": "202"
+          },
+          {
+            "function": "__GI___lll_lock_wake_private",
+            "block": 0,
+            "instruction": 1,
+            "arity": 4,
+            "constant_number": "202"
+          },
+          {
+            "function": "__GI___lll_lock_wake",
+            "block": 0,
+            "instruction": 2,
+            "arity": 4,
+            "constant_number": "202"
+          }
+        ]
+      }
+    },
+    "prior": {
+      "report": {
+        "sha256": "f949f56fc19f7f48449fa6739d9bbc7760f41269c82ee524646680dfad5da854",
+        "bytes": 221305
+      },
+      "exit_code": 1,
+      "provider": {
+        "sha256": "1a541f3d4ef43a9ea2064e886093a886d943b68413eb8549d42aee97dfc6c14b",
+        "bytes": 674373
+      },
+      "toolchain": {
+        "sha256": "4a5503b149d3340870126272b8a9de4904a574dfd06b741ac41fa734b721cbf0",
+        "bytes": 5010
+      },
+      "status": "BLOCKED",
+      "helpers": {
+        "probe_lowlevellock.py": {
+          "sha256": "0c57cae32c43f4d4dc01d9789343ecb0417812d6f5c9e1ef20c2c3dbd95613de",
+          "bytes": 20320
+        },
+        "gcc_pipe_inputs.py": {
+          "sha256": "b940f4226292432414c27f6b78aa68079509175f604fd69c800ac4b5909af21c",
+          "bytes": 17923
+        },
+        "probe_cxa_atexit.py": {
+          "sha256": "056451ba067110a259b99f714652e3d3cd3a38e3f91b1e0afcf0f7cc5f95af77",
+          "bytes": 30776
+        },
+        "lock_bindings.py": {
+          "sha256": "f4adcde4474857c5ab59221d87ff1221f7873df3dda7cc546f11e98728351b06",
+          "bytes": 18624
+        },
+        "check_atexit_handle.py": {
+          "sha256": "b8c5a1d3dfdde64885dcf7fc97ad27ba6210ce4c99acea7b77fcf2f866386e54",
+          "bytes": 17793
+        },
+        "object_bindings.py": {
+          "sha256": "d0e57ccdcca8dd5537ab67eeb3b688aea65c7db09f18b52ec6dba989b17e0850",
+          "bytes": 8500
+        },
+        "check_runtime.py": {
+          "sha256": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+          "bytes": 133309
+        },
+        "bwrap": {
+          "sha256": "523da3e7399044be5163aee6f57a77a6bef7454376e28f0a0627920bae1b76b6",
+          "bytes": 80424
+        },
+        "make": {
+          "sha256": "27c9f6d806aee15882b01c2c61848f7aa75caa14bc7b6f608ba422f9e46a7d49",
+          "bytes": 295120
+        },
+        "python3.14": {
+          "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+          "bytes": 7477160
+        }
+      },
+      "tools": {
+        "ocorec": {
+          "sha256": "977245d0473edb9ce2a90c9984a8f2f879fba304b4e40e28520da4869bdf082d",
+          "bytes": 42859176
+        },
+        "llvm_library": {
+          "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+          "bytes": 199494192
+        },
+        "inventory_helper": {
+          "sha256": "309d124ad7de0a5bfd8637cf53e483a698a4684da493f2b4ca386b57f592e204",
+          "bytes": 187880
+        },
+        "cc_x86_64": {
+          "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+          "bytes": 271541664
+        },
+        "producer": {
+          "sha256": "b5f1b773a7c733738352000c92a077dc5852a1a2fc6d836b1e411be1e9ec5f88",
+          "bytes": 1305304
+        },
+        "frontend": {
+          "sha256": "30510b346885152c4fce41d2b501751c95d3690b1c34eaa04ebb970e70eae620",
+          "bytes": 37475472
+        },
+        "assembler": {
+          "sha256": "cb72133e568e798f7110b2b8b7322c8ede627cb046de08df19c53d127ef5cbd8",
+          "bytes": 826608
+        }
+      },
+      "x86_64_status": "BLOCKED",
+      "checked_file_references": 682,
+      "command_statuses": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "source": {
+        "sha256": "22265102886de60e75d68348e1790675dddac8bc439c8ecc0dd3573c15fdb234",
+        "bytes": 1910
+      },
+      "gcc_action": "d2721b825d5c669311c44cbe8edc09af32b5209544fca4308746b990efef7f06",
+      "gcc_headers": 315,
+      "clang_action": "37e4c289e5d2b34cc050fa80552ef91855e1335425f7c74438d08c95809c0ce5",
+      "clang_headers": 312,
+      "clang_llvm": {
+        "sha256": "6c8ff438e4f2aa45b7bb174861bf67a468866560cbb373e89cc7abac4ce2cff2",
+        "bytes": 22428
+      },
+      "gcc_consumer": {
+        "sha256": "35d24f1ace132396aa34d17561907f7308cbd6bfa1a5dccd8e4d099f6c8cd923",
+        "bytes": 20816
+      },
+      "gcc_calls": [
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 11,
+          "offset": 448,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 10,
+            "offset": 443,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 13,
+          "offset": 476,
+          "symbol_index": 47,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 12,
+            "offset": 467,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 43,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 20,
+          "offset": 546,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 19,
+            "offset": 541,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 26,
+          "offset": 712,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 25,
+            "offset": 707,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 28,
+          "offset": 728,
+          "symbol_index": 47,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 27,
+            "offset": 723,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__GI___cxa_atexit",
+          "caller_index": 48,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 35,
+          "offset": 794,
+          "symbol_index": 46,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 34,
+            "offset": 789,
+            "symbol_index": 45,
+            "type": 42,
+            "addend": -4
+          }
+        }
+      ],
+      "owned_consumer": {
+        "sha256": "7cfd985e38ac31b417e5ad0e4e0437a1523df39c3363d5abfe0dab8a3bbd9f83",
+        "bytes": 9184
+      },
+      "owned_calls": [
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 32,
+          "callee": "__GI___lll_lock_wait_private",
+          "section": ".rela.text",
+          "ordinal": 6,
+          "offset": 274,
+          "symbol_index": 34,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 5,
+            "offset": 266,
+            "symbol_index": 28,
+            "type": 2,
+            "addend": -4
+          }
+        },
+        {
+          "caller": "__internal_atexit",
+          "caller_index": 32,
+          "callee": "__GI___lll_lock_wake_private",
+          "section": ".rela.text",
+          "ordinal": 18,
+          "offset": 2302,
+          "symbol_index": 36,
+          "type": 4,
+          "addend": -4,
+          "argument": {
+            "name": "__exit_funcs_lock",
+            "ordinal": 17,
+            "offset": 2294,
+            "symbol_index": 28,
+            "type": 2,
+            "addend": -4
+          }
+        }
+      ],
+      "gcc_provider": {
+        "object": {
+          "sha256": "fcb233e12ab083bfc0672cb0623b73b3c4f8915db72de8188d33a17649d819de",
+          "bytes": 12160
+        },
+        "definitions": [
+          {
+            "name": "__GI___lll_lock_wait_private",
+            "symbol_index": 30,
+            "section": 1,
+            "value": 0,
+            "bytes": 81,
+            "alias": "__lll_lock_wait_private",
+            "alias_index": 32
+          },
+          {
+            "name": "__GI___lll_lock_wake_private",
+            "symbol_index": 35,
+            "section": 1,
+            "value": 192,
+            "bytes": 25,
+            "alias": "__lll_lock_wake_private",
+            "alias_index": 36
+          }
+        ],
+        "unresolved_calls": [
+          {
+            "caller": "__GI___lll_lock_wait_private",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 31,
+            "section": ".rela.text",
+            "ordinal": 1,
+            "offset": 72,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "caller": "__GI___lll_lock_wait",
+            "callee": "__GI___libc_fatal",
+            "symbol_index": 31,
+            "section": ".rela.text",
+            "ordinal": 3,
+            "offset": 173,
+            "type": 4,
+            "addend": -4
+          }
+        ]
+      },
+      "other_targets": {
+        "riscv64-lp64d": {
+          "status": "UNPROBED",
+          "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+          "consumer_stderr": {
+            "sha256": "f9e61916e7d79e982874b1e224df62fc8a03adb67a79344307c4a6a43e863b23",
+            "bytes": 44135
+          }
+        },
+        "aarch64-aapcs64": {
+          "status": "UNPROBED",
+          "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+          "consumer_stderr": {
+            "sha256": "7c7a877b65e151b3a265c61672fadbc73cd640a32e2d8ac1e20f3fff9ca20366",
+            "bytes": 44211
+          }
+        }
+      },
+      "original_failure": "cause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__GI___lll_lock_wait_private\", \"message\": \"sspstrong requires ordinary fixed direct calls\"}}"
+    }
+  },
+  "review": [
+    "Independent review found permissive relocation section associations and a relocation over a protected entry. The final ELF checks reject these cases, enforce alias extents and retain both unresolved fatal calls.",
+    "The lock build adds a GCC stdarg.h header to the consumer system headers. It is now checked before Make and in each complete system header inventory. Review rejected 464 header mutations across two profiles.",
+    "The observed calls represent selected instruction bytes and relocations. Their counts do not prove control-flow equivalence. The original AArch64 and RV64GC consumers still fail in Clang."
+  ],
+  "checks": {
+    "contracts": 937,
+    "lock_probe": 7,
+    "lock_bindings": 5
+  },
+  "status": "BLOCKED",
+  "native_execution_qualified": false,
+  "linked_provider_identity_verified": false,
+  "dependency_closure_complete": false,
+  "runtime_accepted": false
+}

@@ -399,6 +399,28 @@ A separate native fixture compares waiting on an unequal word and waking
 an empty queue. The operation argument can vary. These checks cannot
 establish the behavior of other operations, blocking waits or concurrent
 schedules.</p>
+<p>To repeat the lock build, start from the coherent RAM probe above.
+Use the same original build directories and the same tools manifest
+from <code>prepare_linux_tools.py</code>. The compiler and its independent inventory
+helper may be updated together. Keep the source, compiler drivers,
+target arguments and LLVM library unchanged. This command needs
+bubblewrap on x86-64 Linux and a new output directory.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/probe_lowlevellock.py \
+  --provider &quot;$RUN/atexit-coherent/provider.json&quot; \
+  --tools &quot;$TOOLS&quot; --output &quot;$RUN/locks&quot;
+</code></pre>
+<p>Read <code>lowlevellock.json</code> in the new directory. The
+<a href="../validation/glibc-lock-20261231.json">recorded runs</a> returned exit 1
+with an overall status of <code>BLOCKED</code>. The x86-64 lane reached
+<code>UNIT_READMITTED</code>. AArch64 and RV64GC report <code>UNPROBED</code> with the earlier
+Clang diagnostics. Exit 2 indicates invalid inputs or a failed check.</p>
+<p>The probe repeats Make in a private copy, checks both compiler actions
+and their headers, and compares the original LLVM with a fresh O-core
+import. It checks the two hidden entry points, aliases, lock argument,
+selected call bytes and relocations. The original GCC consumer has six
+calls across two functions. The O-core consumer has two calls. Both
+lock objects still need <code>__GI___libc_fatal</code> and the Linux user interface.
+The probe does not link or execute the objects.</p>
 <h3>Reproduce the original GCC assembly</h3>
 <p>Use the retained three-target <code>provider.json</code> from the coherent RAM
 probe. The original sources, configured builds, compilers, tool manifests
