@@ -1,0 +1,250 @@
+{
+  "schema": "ostadix.musl-jump-selection-observations/v1",
+  "date": "2026-12-31",
+  "source_base": "073ae3abba3b89356cc40c7d62bf8e2b680b0a24",
+  "source_changes": {
+    "crates/ostadix-api/examples/ocore_jump_transfers.rs": "fd44673fa5d4b680d34e89171a0569e0f4ee6cf9456d47139944b78796f6fc45",
+    "crates/ostadix-api/examples/ocore_jump_transfers/selection.rs": "8949c4465cd4b02c07228d477863b9440ae21b6bed93f9689688b60b60108516",
+    "tools/ocore-runtime/libc/compare_jump_selection.py": "38fca1efd98862f17fcc0748c9f3944305c42c5257c15592b05af4cb583eea10"
+  },
+  "scope": "Experimental selection for the six mapped leaves from ordered operations and typed declarations. Clang assembles the generated text and LLD links the unchanged caller objects. No qualified runtime or provider admission.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "tools": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "python": "3.14.4",
+    "producer": "Clang 22.1.6",
+    "example_sha256": "2fc02e3690301024e54b3a24bc26212d5c4986d38722fe744b6557c9ba511882",
+    "python_sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+    "toolchain_manifest_sha256": "33f2a0c254b25f486abb995099c097b44019f46332f2295f0eef23c390a239c8"
+  },
+  "emulators": "QEMU user 10.2.1 on AArch64 and RV64GC, -cpu rv64 on RV64GC",
+  "musl_revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "previous": {
+    "file": "tools/ocore-runtime/validation/musl-origins-20261231.json",
+    "sha256": "8570d3f71d285af23a37c2c7f4a2fe9ee18bed569f753013eb19d6c43a37e39b",
+    "comparison_sha256": "80595e87c89ec46af8db2fcd2cda1ca80fdd9f81c37526c107adbe09a57d6aae"
+  },
+  "status": "SELECTION_MATCH",
+  "selection_sha256": "c6b42b0a8a40bff568756219df6dfefedab445147a538b886f6aded7938376ae",
+  "selected_plans_sha256": "87022f79ae3ba95b21bae984308e4c95fde940ccb676feb0cf3b4be758aaa0ae",
+  "verification_sha256": "2f0e53b65916093fd8133f966f4e39dd553db4a50618ef34e2afd1c8eeab6abd",
+  "commands": 33,
+  "observed_stdout_and_stderr": "empty for all 12 executable runs",
+  "checks": {
+    "abi_mutations_rejected": 119,
+    "input_and_object_controls_rejected": 33,
+    "pairs": [
+      {
+        "left": "x86_64-sysv",
+        "right": "aarch64-aapcs64",
+        "match": true
+      },
+      {
+        "left": "x86_64-sysv",
+        "right": "riscv64-lp64d",
+        "match": true
+      },
+      {
+        "left": "aarch64-aapcs64",
+        "right": "riscv64-lp64d",
+        "match": true
+      }
+    ]
+  },
+  "lanes": {
+    "x86_64-sysv": {
+      "execution": "native",
+      "profile": {
+        "triple": "x86_64-unknown-linux-musl",
+        "flags": []
+      },
+      "leaves": {
+        "setjmp": {
+          "instructions": 12,
+          "aliases": [
+            "__setjmp",
+            "_setjmp",
+            "setjmp"
+          ],
+          "relifted": true,
+          "selected_assembly_sha256": "da70dc552689152fd9d5bef9de226cdec1f8c7e838bfb52b257abfc82f924b8a",
+          "reference_and_selected_object_sha256": "78c1659cec29f13d342c9cca86d1f0f180143bb114bf2f50111ba29e9c387cec"
+        },
+        "longjmp": {
+          "instructions": 11,
+          "aliases": [
+            "_longjmp",
+            "longjmp"
+          ],
+          "relifted": true,
+          "selected_assembly_sha256": "e96487d0fff7225cc2e47f31248237068259a3657652c9e73e54bc20e26d601f",
+          "reference_and_selected_object_sha256": "da20e7c9b4eb96a33f54ad56adf5e0025288166ed6a3e6884b3f1f08ad88805e"
+        }
+      },
+      "executables": {
+        "reference-original": {
+          "status": 0,
+          "reference_and_selected_sha256": "424ef4ff0bc25c01af576438734716c8193ba4532f0f4afda0f0dcc9d162277a"
+        },
+        "owned-original": {
+          "status": 0,
+          "reference_and_selected_sha256": "db604dd7b70127f07eda6502d1e47478cf25d2a5457549e40f36c805d7b17397"
+        },
+        "reference-wrong-value": {
+          "status": 24,
+          "reference_and_selected_sha256": "5f9b2ef635b055a13b5f14c1508c6d19eb4f43056d2cc8a76311577f0c7da144"
+        },
+        "owned-wrong-value": {
+          "status": 24,
+          "reference_and_selected_sha256": "1c395863d12c7fddd072e8082cddf3035bc9349083aaf3544576a19e0fa0a199"
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "execution": "qemu-user",
+      "profile": {
+        "triple": "aarch64-unknown-linux-musl",
+        "flags": []
+      },
+      "leaves": {
+        "setjmp": {
+          "instructions": 14,
+          "aliases": [
+            "__setjmp",
+            "_setjmp",
+            "setjmp"
+          ],
+          "relifted": true,
+          "selected_assembly_sha256": "ceeb31f233a34b35d5d89420d924d42275eb57c57305de19b6e7cabee40b7b22",
+          "reference_and_selected_object_sha256": "f6fb2694ec201c413dd0c2aa4e8bc2aac75e640c01a057e6f778d345dbf722a7"
+        },
+        "longjmp": {
+          "instructions": 15,
+          "aliases": [
+            "_longjmp",
+            "longjmp"
+          ],
+          "relifted": true,
+          "selected_assembly_sha256": "4c34c5f196c5b850c68969e41a522e45332e4fc9ef388b0c91d6935301e00aa4",
+          "reference_and_selected_object_sha256": "a9d1c9fb600b49d68fc96a093d295f713c0ded67abfa5628b5cbaf5293e89685"
+        }
+      },
+      "executables": {
+        "reference-original": {
+          "status": 0,
+          "reference_and_selected_sha256": "c41e37d93163c60b3ced55e79c4dd0d664662b6842683b600ef2d421f4f794c7"
+        },
+        "owned-original": {
+          "status": 0,
+          "reference_and_selected_sha256": "9d84dd7db4623c13827e557691a6cb527c32e906be3b3a2cff6ed2c544f09fa1"
+        },
+        "reference-wrong-value": {
+          "status": 24,
+          "reference_and_selected_sha256": "b3a97e2f6af1796d23aad0af59add18f1364e1f053acfa74fb305f8acafe2baa"
+        },
+        "owned-wrong-value": {
+          "status": 24,
+          "reference_and_selected_sha256": "91aa7e2e1b24f6b2c00992201d33c65a5e77566ab65aecd97c75869ecf2a18e1"
+        }
+      }
+    },
+    "riscv64-lp64d": {
+      "execution": "qemu-user",
+      "profile": {
+        "triple": "riscv64-unknown-linux-musl",
+        "flags": [
+          "-march=rv64gc",
+          "-mabi=lp64d"
+        ]
+      },
+      "leaves": {
+        "setjmp": {
+          "instructions": 28,
+          "aliases": [
+            "__setjmp",
+            "_setjmp",
+            "setjmp"
+          ],
+          "relifted": true,
+          "selected_assembly_sha256": "9b1b1d6f5182d85b15467e365074d2a4ad2b88b07e2aa9e76cdf85bef750eb7e",
+          "reference_and_selected_object_sha256": "e9cfab74379d70d50a938c881b47a5dee4a99cfc8d38e1dcf74debe59958c809"
+        },
+        "longjmp": {
+          "instructions": 29,
+          "aliases": [
+            "__longjmp",
+            "_longjmp",
+            "longjmp"
+          ],
+          "relifted": true,
+          "selected_assembly_sha256": "f383ef3e6c6c929e3d0cc0c19a78322c568d7157cdde3377ff2450155a8beee5",
+          "reference_and_selected_object_sha256": "f77ec14c1296e382728cd496fad9b4b3f039ab830ab3e9b29f31673fa23e10bf"
+        }
+      },
+      "executables": {
+        "reference-original": {
+          "status": 0,
+          "reference_and_selected_sha256": "ad01c0725a4d558e8b81c405b0512916ccead2e4494fc2139507a5a852bb5043"
+        },
+        "owned-original": {
+          "status": 0,
+          "reference_and_selected_sha256": "60934b667a0195d052fe53dc65625e9819ef76fd370060f68c0f0d6283bc9602"
+        },
+        "reference-wrong-value": {
+          "status": 24,
+          "reference_and_selected_sha256": "245fd165dab85302a0a8b24314bad4f761b337c30f81bfc1f1b3a7fc1284d788"
+        },
+        "owned-wrong-value": {
+          "status": 24,
+          "reference_and_selected_sha256": "7d67ab6fa74d9c1ad7122f9018d558aecc6454e936d498cc0a635c0c5f486d51"
+        }
+      }
+    }
+  },
+  "review": {
+    "scope": "Code review and controlled replacements of plans, objects and executables. Byte identity and execution cover only the selected source and build.",
+    "resolution": "Decode unique JSON keys, check all six proposed objects before linking and match all linked binaries before guarded dispatch. Record both unit failures on each lane. Re-lifting rejects different arithmetic and broken state dependencies."
+  },
+  "additional_review_trials": [
+    {
+      "change": "repeated qualification key",
+      "failures": [
+        "ValueError: duplicate JSON key"
+      ],
+      "executed_programs": 0,
+      "report_sha256": "59a6a695484691c838c239af8c0d62bbf46bc147444801c13847c1fe5fa9b7b6"
+    },
+    {
+      "change": "altered plans with recomputed identities",
+      "failures": [
+        "objects/x86_64-sysv/setjmp: ValueError: different bytes",
+        "objects/x86_64-sysv/longjmp: ValueError: different bytes",
+        "objects/aarch64-aapcs64/setjmp: ValueError: different bytes",
+        "objects/aarch64-aapcs64/longjmp: ValueError: different bytes",
+        "objects/riscv64-lp64d/setjmp: ValueError: different bytes",
+        "objects/riscv64-lp64d/longjmp: ValueError: different bytes"
+      ],
+      "executed_programs": 0,
+      "report_sha256": "5f7840c5f612e6e9cf2a08e6e28c31f07ffee30c8299d97ffba7d9378440b2e8"
+    },
+    {
+      "change": "wrong stack-control executable substituted",
+      "failures": [
+        "executables/x86_64-sysv: ValueError: different bytes",
+        "executables/aarch64-aapcs64: ValueError: different bytes",
+        "executables/riscv64-lp64d: ValueError: different bytes"
+      ],
+      "executed_programs": 0,
+      "report_sha256": "6a46dee86135731bf288b607e5cf5138f9fbc791a7b48116bb4d4a3b8cd7735c"
+    }
+  ],
+  "runtime_accepted": false,
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "unwind_qualified": false,
+  "all_isa_identity_qualified": false
+}

@@ -197,6 +197,36 @@ passing baseline. Version 1 retains configured locations only. Version 2
 requires both maps. The checker rejects a mismatch in either direction.
 The executable caller tests still link Clang-assembled musl.
 
+## Assemble and run the selected jump instructions
+
+For a bounded native comparison, use the mapped run's inputs on x86-64
+Linux with the same trusted Clang, LLD and QEMU binaries. Keep all files
+from the original run, including its rejected-control objects and logs.
+
+```sh
+cargo test --locked -p ostadix-api --example ocore_jump_transfers
+python3 -IB -O tools/ocore-runtime/libc/compare_jump_selection.py \
+  --comparison "$REPORT" --example "$EXAMPLE" --output "$RUN/selection"
+```
+
+The runner requests `--with-origins --select-assembly`. The experimental
+selector uses typed declarations for aliases and ordered operations for
+instructions. It reads the candidate back through the assembly reader and
+lifters and requires identical operations and state dependencies. The
+runner separately checks the ABI dataflow, assembles each candidate with
+Clang and compares the entire object to its upstream counterpart. A single
+object mismatch blocks all linking. All twelve static binaries must also
+match their retained counterparts byte for byte before any run.
+
+In the [measured selection](../validation/musl-selection-20261231.json),
+the original case returned 0 and the altered value returned 24 for both
+callers on each target. Every run produced empty stdout and stderr. Read
+`selection/selection.json` for the commands, per-target results, three
+pairwise comparisons and rejected controls. Only x86-64 ran natively.
+This checks six leaf routines for one toolchain and register profile.
+Protected returns, signal state, safe frame lifetimes, general instruction
+selection and production jump-provider admission remain open.
+
 ## Observed-copy foundation
 
 `scripts/ocore_native_copy.py` is an experimental host observer for the original

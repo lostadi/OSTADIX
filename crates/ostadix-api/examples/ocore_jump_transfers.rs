@@ -2,6 +2,8 @@
 //! compare_jumps.py. Run with --comparison /path/to/comparison.json.
 //! Add --with-origins to consume held source maps. check_transfers.py with
 //! the same option must independently replay the Clang evidence.
+//! --with-origins --select-assembly adds a separate candidate assembly plan.
+//! Only the comparison driver checks objects and runs guarded executables.
 //!
 //! The two event types below are local to this example. They are neither
 //! MachineBody operations nor a native realization. The register-only profile
@@ -22,6 +24,9 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
+
+#[path = "ocore_jump_transfers/selection.rs"]
+mod selection;
 
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -488,7 +493,7 @@ struct Capture<'a> {
 }
 
 impl Capture<'_> {
-    fn unit(&self, target: Target, stem: &str) -> Result<Value> {
+    fn unit(&self, target: Target, stem: &str, select: bool) -> Result<(Value, Option<Value>)> {
         let arch = target.architecture();
         let (lane, architecture, abi) = match arch {
             "x86_64" => ("x86_64-sysv", Architecture::X86_64, MachineAbi::SysvAmd64),
@@ -681,19 +686,39 @@ impl Capture<'_> {
             )
         };
         let ops = lower(&parsed, stem == "longjmp")?;
-        Ok(
+        let plan = if select {
+            let first = parsed
+                .records
+                .iter()
+                .position(|r| r.required.kind == SyntaxKind::Instruction)
+                .context("empty instruction inventory")?;
+            Some(selection::plan(
+                target,
+                lane,
+                stem,
+                &parsed.profile,
+                &parsed.records[..first],
+                &ops,
+            )?)
+        } else {
+            None
+        };
+        Ok((
             json!({"lane":lane,"stem":stem,"target":target.id(),"original":identity(&original),
             "configured":identity(&configured),"inventory":inventory,"ops":ops}),
-        )
+            plan,
+        ))
     }
 }
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let with_origins = args.len() == 3 && args[2] == "--with-origins";
+    let with_origins = args.len() >= 3 && args[2] == "--with-origins";
+    let select = args.len() == 4 && with_origins && args[3] == "--select-assembly";
     ensure!(
-        (args.len() == 2 || with_origins) && args[0] == "--comparison",
-        "usage: ocore_jump_transfers --comparison FILE [--with-origins]"
+        (args.len() == 2 || (args.len() == 3 && with_origins) || select)
+            && args[0] == "--comparison",
+        "usage: ocore_jump_transfers --comparison FILE [--with-origins [--select-assembly]]"
     );
     let file = Path::new(&args[1]).canonicalize()?;
     let root = file.parent().context("missing comparison directory")?;
@@ -785,20 +810,31 @@ fn main() -> Result<()> {
         compiler_env,
     };
     let mut units = Vec::new();
+    let mut plans = Vec::new();
     let mut failures = Vec::new();
     for &target in Target::ALL {
         for stem in ["setjmp", "longjmp"] {
-            match capture.unit(target, stem) {
-                Ok(unit) => units.push(unit),
+            match capture.unit(target, stem, select) {
+                Ok((unit, plan)) => {
+                    units.push(unit);
+                    plans.extend(plan);
+                }
                 Err(error) => failures.push(format!("{}/{stem}: {error:#}", target.id())),
             }
         }
     }
     ensure!(failures.is_empty(), "{}", failures.join("\n"));
-    println!(
-        "{}",
-        json!({"schema":if with_origins {"ostadix.musl-jump-transfers/v2"} else {"ostadix.musl-jump-transfers/v1"},"comparison":identity(&raw),
-        "units":units,"provider_qualified":false,"runtime_accepted":false,"executable":false,"cpp_origin_map":with_origins})
-    );
+    let transfers = json!({"schema":if with_origins {"ostadix.musl-jump-transfers/v2"} else {"ostadix.musl-jump-transfers/v1"},"comparison":identity(&raw),
+        "units":units,"provider_qualified":false,"runtime_accepted":false,"executable":false,"cpp_origin_map":with_origins});
+    if select {
+        ensure!(plans.len() == Target::ALL.len() * 2, "missing selection");
+        println!(
+            "{}",
+            json!({"schema":"ostadix.musl-jump-selected/v1","transfers":transfers,
+            "plans":plans,"provider_qualified":false,"runtime_accepted":false,"executable":false})
+        );
+    } else {
+        println!("{transfers}");
+    }
     Ok(())
 }
