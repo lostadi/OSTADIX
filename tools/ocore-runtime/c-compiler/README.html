@@ -345,6 +345,31 @@ AArch64 and RV64GC builds remain blocked in Clang, so the command
 still exits 1. The x86-64 object requires a Linux thread context,
 private lock operations, an assertion handler, allocation and exit
 state. No callback was registered or invoked by this check.</p>
+<h3>Find the remaining glibc providers</h3>
+<p>Use <code>o cxa-providers --help</code> or
+<code>ostadix-mcp-client --find &quot;glibc provider&quot;</code> to find the inputs. The help
+includes a recipe to prepare the trusted request from the original LLVM
+and its matching native module. For the x86-64 probe above, use the
+<code>clang.original_llvm.path</code> and <code>claimed_module.path</code> in the same lane.
+Keep every recorded file at its original path.</p>
+<p>Set <code>UNIT</code> to the directory created by
+<a href="../acceptance/README.md#compare-one-llvm-unit"><code>o runtime-check readmit-unit</code></a>.
+Set <code>GLIBC</code> to its matching pinned source tree. Choose a fresh output
+directory outside both inputs. The following commands show the human
+and agent forms with separate destinations.</p>
+<pre><code class="language-sh">o cxa-providers --readmission &quot;$UNIT&quot; --source &quot;$GLIBC&quot; --output &quot;$RUN/needs&quot;
+ostadix-mcp-client --compact --background --cli cxa-providers \
+  --readmission &quot;$UNIT&quot; --source &quot;$GLIBC&quot; --output &quot;$RUN/agent-needs&quot; --json
+</code></pre>
+<p>The checker reads the saved evidence without replaying its commands.
+The terminal lists the undefined symbols with relocations. With <code>--json</code>,
+read <code>undefined_with_relocations</code> and the <code>report</code> identity from the job&#39;s
+stdout. Open <code>requirements.json</code> to see all undefined symbols, individual
+references, candidate source locations and platform requirements. A
+successful inventory leaves provider resolution open. In the
+<a href="../validation/cxa-requirements-20261231.json">recorded x86-64 results</a>
+five of the 23 undefined symbols have relocations. A source location
+alone cannot establish which definition the linker selects.</p>
 <h3>Earlier results</h3>
 <p>The <a href="../validation/atexit-providers-20261231.json">six recorded probes</a>
 remain blocked. The x86-64 importer rejects a call in the protected

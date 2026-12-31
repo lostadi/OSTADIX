@@ -71,6 +71,7 @@ static COMMANDS: &[Capability] = &[
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -388,6 +389,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"lists request, tool and output requirements without importing or executing code"
         }),
         json!({
+            "id":"cxa-providers", "summary":"Find the original glibc providers still needed by __cxa_atexit.",
+            "guide_topic":"compiler", "human":"o cxa-providers --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"cxa-providers","args":["--help"]}},
+            "effect":"shows the inputs and how to prepare a pinned unit comparison without running it"
+        }),
+        json!({
             "id":"cpython-token", "summary":"Inspect prerequisites to compare CPython Parser/token.c on x86-64 Linux.",
             "guide_topic":"compiler", "human":"o cpython-token --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"cpython-token","args":["--help"]}},
@@ -694,6 +701,12 @@ Compare one LLVM unit with a claimed native module
   o_cli {"command":"runtime-check","args":["readmit-unit","REQUEST.json","--tools","TOOLS.json","--output","NEW_DIR","--json"],"background":true}
 Use trusted request and tool files and a new directory. Read the job output for diagnostic_status and the saved report path. PASS covers the supplied unit only. Runtime status stays UNQUALIFIED_RUNTIME.
 
+Find unresolved glibc providers after a successful __cxa_atexit unit comparison
+  o cxa-providers --help
+  o cxa-providers --readmission UNIT --source GLIBC --output NEW_DIR
+  o_cli {"command":"cxa-providers","args":["--readmission","UNIT","--source","GLIBC","--output","NEW_DIR","--json"],"background":true}
+Use the trusted local readmit-unit directory and its original glibc source tree. Read requirements.json for relocations and candidate source locations. INVENTORIED leaves the providers unresolved.
+
 For the original CPython Parser/token.c comparison on x86-64 Linux, inspect the prerequisites first.
   o cpython-token --help
   o_cli {"command":"cpython-token","args":["--help"]}
@@ -891,6 +904,27 @@ mod tests {
         }
         assert!(guide.contains(r#""NEW_DIR","--json"],"background":true"#));
         assert!(guide.contains("UNQUALIFIED_RUNTIME"));
+    }
+
+    #[test]
+    fn glibc_provider_help_is_available_to_humans_and_agents() {
+        for query in ["cxa-providers", "glibc provider", "__cxa_atexit"] {
+            let found = catalog(Path::new("."), Some(query));
+            let recipe = found["recipes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["id"] == "cxa-providers")
+                .unwrap();
+            assert_eq!(recipe["human"], "o cxa-providers --help");
+            assert_eq!(
+                recipe["mcp"]["arguments"],
+                json!({"command":"cxa-providers","args":["--help"]})
+            );
+        }
+        let guide = guide("compiler").unwrap();
+        assert!(guide.contains("o cxa-providers --readmission"));
+        assert!(guide.contains("INVENTORIED leaves the providers unresolved"));
     }
 
     #[test]

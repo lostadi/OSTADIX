@@ -87,6 +87,7 @@ class LowercaseCliDispatchTests(unittest.TestCase):
             ("runtime-check", "--source-checkout"),
             ("runtime-report", "--details"),
             ("cpython-token", "--llvm-sha256"),
+            ("cxa-providers", "--readmission"),
         ]:
             help_text = self.run_cli(name, "--help")
             self.assertEqual(help_text.returncode, 0, help_text.stderr)

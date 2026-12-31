@@ -1,0 +1,445 @@
+{
+  "schema": "ostadix.cxa-requirements/v1",
+  "scope": "CLI and MCP produced identical provider inventories for each of four retained glibc unit comparisons. Five of 23 undefined x86-64 symbols have relocations. Provider resolution remains open. The cross-target inputs use changed flags.",
+  "source_base": "13c655a4bedf6741f84b36c14c88b95d79ba01ad",
+  "integration_tree_excluding_this_record": "4b008710c9fc45c83c037b6350b0167ea6d72f64",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "commands": [
+    "o capabilities \"glibc provider\"",
+    "o cxa-providers --readmission UNIT --source GLIBC --output NEW_DIR --json",
+    "ostadix-mcp-client --compact --background --cli cxa-providers --readmission UNIT --source GLIBC --output OTHER_DIR --json",
+    "ostadix-mcp-client --compact --job-export JOB_ID NEW_LOG_DIR"
+  ],
+  "tools": {
+    "o-cli": {
+      "sha256": "bc30bc43db8a4d5b0e56efb5df9ddb81fd02baa2692bc10c69dbeeb8a0a59527",
+      "bytes": 78287056
+    },
+    "ostadix-mcp": {
+      "sha256": "ae96d3e588e76a9ab45644001d262cb5b9f2840dde5d5b0116b9530231797974",
+      "bytes": 38338208
+    }
+  },
+  "checker": {
+    "sha256": "4aef1d48bc7961e1575476cf1a0af0ce22616bea8a05edfbdc1c8b916cbb67f8",
+    "bytes": 27095
+  },
+  "comparisons": {
+    "chibicc": {
+      "unit_id": "chibicc",
+      "profile": "retained original x86-64 Clang input",
+      "readmission": {
+        "sha256": "aa17b1b704707c1939e502cff6bf6d567b7418b9b597ab503f0bfd8282c8f931",
+        "bytes": 15536
+      },
+      "tree_sha256": "e5b61cd04214d5daab3f0facf4820851afebbe13910607654eca7a7e1ebd5365",
+      "report": {
+        "sha256": "7f506b7fb259f5d59e96dbd388117df68d929d027e1954019afec74cd1cf48dd",
+        "bytes": 22760
+      },
+      "job_status": {
+        "sha256": "80a50ed7290811bd789fd8b7b8fcc446430c0933b18f9c41e127333fe2b9a49f",
+        "bytes": 1125
+      },
+      "original": {
+        "sha256": "523fbdf08de4a293c999c98776be98c3c044ba0aeefdc834640394d8f203aa73",
+        "bytes": 49905
+      },
+      "object": {
+        "sha256": "7cfd985e38ac31b417e5ad0e4e0437a1523df39c3363d5abfe0dab8a3bbd9f83",
+        "bytes": 9184
+      },
+      "summary": {
+        "status": "INVENTORIED",
+        "undefined_count": 23,
+        "undefined_with_relocations": 5,
+        "undefined_relocations": 9,
+        "relocation_count": 33,
+        "provider_resolution_complete": false,
+        "runtime_accepted": false,
+        "native_execution_qualified": false
+      },
+      "external_relocations": {
+        "__exit_funcs_done": [
+          {
+            "section": ".text",
+            "offset": 283,
+            "type": 42,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 2428,
+            "type": 42,
+            "addend": -4
+          }
+        ],
+        "__libc_assert_fail": [
+          {
+            "section": ".text",
+            "offset": 172,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 1134,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 3256,
+            "type": 4,
+            "addend": -4
+          }
+        ],
+        "__GI___lll_lock_wait_private": [
+          {
+            "section": ".text",
+            "offset": 274,
+            "type": 4,
+            "addend": -4
+          }
+        ],
+        "calloc": [
+          {
+            "section": ".text",
+            "offset": 1161,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 3283,
+            "type": 4,
+            "addend": -4
+          }
+        ],
+        "__GI___lll_lock_wake_private": [
+          {
+            "section": ".text",
+            "offset": 2302,
+            "type": 4,
+            "addend": -4
+          }
+        ]
+      },
+      "platform_requirements": [
+        "ocore.x86-fs-thread-context/v1"
+      ]
+    },
+    "chibicc-signed": {
+      "unit_id": "chibicc-signed",
+      "profile": "retained original x86-64 Clang input",
+      "readmission": {
+        "sha256": "1a23c7f6b51392f4ae0e20c90169893a4cc38892485e171694fd6c5b47ae9153",
+        "bytes": 15845
+      },
+      "tree_sha256": "e5b61cd04214d5daab3f0facf4820851afebbe13910607654eca7a7e1ebd5365",
+      "report": {
+        "sha256": "f14f523dcfd518106b9e56e82017c1ed58e14211c1d27b460c87751c73ef3e00",
+        "bytes": 22851
+      },
+      "job_status": {
+        "sha256": "2ade2d4e9480f6c428cae4a5c7cce19e5b7e96c89c9d66bfcf0b5c741c570755",
+        "bytes": 1124
+      },
+      "original": {
+        "sha256": "d88b5f38232f6a40fb3a378f2d550543c97aba07b6481f3ebf663cb94e037afb",
+        "bytes": 49905
+      },
+      "object": {
+        "sha256": "7cfd985e38ac31b417e5ad0e4e0437a1523df39c3363d5abfe0dab8a3bbd9f83",
+        "bytes": 9184
+      },
+      "summary": {
+        "status": "INVENTORIED",
+        "undefined_count": 23,
+        "undefined_with_relocations": 5,
+        "undefined_relocations": 9,
+        "relocation_count": 33,
+        "provider_resolution_complete": false,
+        "runtime_accepted": false,
+        "native_execution_qualified": false
+      },
+      "external_relocations": {
+        "__exit_funcs_done": [
+          {
+            "section": ".text",
+            "offset": 283,
+            "type": 42,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 2428,
+            "type": 42,
+            "addend": -4
+          }
+        ],
+        "__libc_assert_fail": [
+          {
+            "section": ".text",
+            "offset": 172,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 1134,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 3256,
+            "type": 4,
+            "addend": -4
+          }
+        ],
+        "__GI___lll_lock_wait_private": [
+          {
+            "section": ".text",
+            "offset": 274,
+            "type": 4,
+            "addend": -4
+          }
+        ],
+        "calloc": [
+          {
+            "section": ".text",
+            "offset": 1161,
+            "type": 4,
+            "addend": -4
+          },
+          {
+            "section": ".text",
+            "offset": 3283,
+            "type": 4,
+            "addend": -4
+          }
+        ],
+        "__GI___lll_lock_wake_private": [
+          {
+            "section": ".text",
+            "offset": 2302,
+            "type": 4,
+            "addend": -4
+          }
+        ]
+      },
+      "platform_requirements": [
+        "ocore.x86-fs-thread-context/v1"
+      ]
+    },
+    "aarch64": {
+      "unit_id": "aarch64-noinline",
+      "profile": "changed Clang flags (-fno-inline), diagnostic only",
+      "readmission": {
+        "sha256": "9db20642051feb1c261948a94c4c359e0ded0e440110dccee01bfba994f07ac4",
+        "bytes": 15539
+      },
+      "tree_sha256": "73fab27be883366a5889b25586cdb48646eee9e7a7076083768546425ea38117",
+      "report": {
+        "sha256": "2c9c1974d4add7de22e17087fe866a6846163756919c83fcf7265015a25bdda5",
+        "bytes": 16043
+      },
+      "job_status": {
+        "sha256": "2bc06cff8357b3f51900a21e7f7302aa2fb2800bb42539382b33c6421d176c98",
+        "bytes": 1124
+      },
+      "original": {
+        "sha256": "27b16b60951f5637ddc6337d98c1cc61a3c2b2fd2f25c54bc2c38e803147152f",
+        "bytes": 35628
+      },
+      "object": {
+        "sha256": "ba7c4380c9ae3ba4af45df88324bb3a93351e58083becb5a96fd3a85c7f9b67d",
+        "bytes": 6824
+      },
+      "summary": {
+        "status": "INVENTORIED",
+        "undefined_count": 10,
+        "undefined_with_relocations": 6,
+        "undefined_relocations": 9,
+        "relocation_count": 43,
+        "provider_resolution_complete": false,
+        "runtime_accepted": false,
+        "native_execution_qualified": false
+      },
+      "external_relocations": {
+        "__exit_funcs_done": [
+          {
+            "section": ".text",
+            "offset": 928,
+            "type": 311,
+            "addend": 0
+          },
+          {
+            "section": ".text",
+            "offset": 932,
+            "type": 312,
+            "addend": 0
+          }
+        ],
+        "__libc_assert_fail": [
+          {
+            "section": ".text",
+            "offset": 180,
+            "type": 283,
+            "addend": 0
+          },
+          {
+            "section": ".text",
+            "offset": 1744,
+            "type": 283,
+            "addend": 0
+          }
+        ],
+        "__GI___lll_lock_wait_private": [
+          {
+            "section": ".text",
+            "offset": 312,
+            "type": 283,
+            "addend": 0
+          }
+        ],
+        "__pointer_chk_guard": [
+          {
+            "section": ".text",
+            "offset": 532,
+            "type": 311,
+            "addend": 0
+          },
+          {
+            "section": ".text",
+            "offset": 536,
+            "type": 312,
+            "addend": 0
+          }
+        ],
+        "__GI___lll_lock_wake_private": [
+          {
+            "section": ".text",
+            "offset": 812,
+            "type": 283,
+            "addend": 0
+          }
+        ],
+        "calloc": [
+          {
+            "section": ".text",
+            "offset": 1768,
+            "type": 283,
+            "addend": 0
+          }
+        ]
+      },
+      "platform_requirements": []
+    },
+    "riscv64": {
+      "unit_id": "riscv64-noinline",
+      "profile": "changed Clang flags (-fno-inline), diagnostic only",
+      "readmission": {
+        "sha256": "8807c2c2307c316c5e7a95df1bfe0678dcbe90f842da2ad3cd661154b02e469a",
+        "bytes": 15543
+      },
+      "tree_sha256": "73fab27be883366a5889b25586cdb48646eee9e7a7076083768546425ea38117",
+      "report": {
+        "sha256": "85251deb9a57effbc48dd157ac00404bb2a8d59693315c4d3a536a6442d64f5a",
+        "bytes": 14711
+      },
+      "job_status": {
+        "sha256": "40b1ca8fe5a123211247bdc51f7d52ea71ff5f2d5ea9b27e82bfed192f92bb81",
+        "bytes": 1124
+      },
+      "original": {
+        "sha256": "fa1b0890555a5fd823da9dfa67a6a55b913a0b5e3d6d1bd9d20bd1a5e1dc120c",
+        "bytes": 44385
+      },
+      "object": {
+        "sha256": "f01dd27937e297b17febd8978b6b2a24a65495cf7a1d7e41b8c132eeaa6183ae",
+        "bytes": 7512
+      },
+      "summary": {
+        "status": "INVENTORIED",
+        "undefined_count": 9,
+        "undefined_with_relocations": 5,
+        "undefined_relocations": 6,
+        "relocation_count": 41,
+        "provider_resolution_complete": false,
+        "runtime_accepted": false,
+        "native_execution_qualified": false
+      },
+      "external_relocations": {
+        "__exit_funcs_done": [
+          {
+            "section": ".text",
+            "offset": 980,
+            "type": 20,
+            "addend": 0
+          }
+        ],
+        "__libc_assert_fail": [
+          {
+            "section": ".text",
+            "offset": 188,
+            "type": 19,
+            "addend": 0
+          },
+          {
+            "section": ".text",
+            "offset": 1824,
+            "type": 19,
+            "addend": 0
+          }
+        ],
+        "__GI___lll_lock_wait_private": [
+          {
+            "section": ".text",
+            "offset": 338,
+            "type": 19,
+            "addend": 0
+          }
+        ],
+        "__GI___lll_lock_wake_private": [
+          {
+            "section": ".text",
+            "offset": 850,
+            "type": 19,
+            "addend": 0
+          }
+        ],
+        "calloc": [
+          {
+            "section": ".text",
+            "offset": 1844,
+            "type": 19,
+            "addend": 0
+          }
+        ]
+      },
+      "platform_requirements": []
+    }
+  },
+  "checks": {
+    "contracts": 910,
+    "catalog": 19,
+    "mcp": 188,
+    "dispatch_and_structure": 46,
+    "provider_tests_included": 9,
+    "transports": [
+      "stdio",
+      "HTTP",
+      "OAuth"
+    ]
+  },
+  "review": "An independent review found inconsistencies in command records, alias metadata, original input and verifier references, landing pads and the FS requirement. The revised reader rejected 25 altered records, including six alias and mapping cases. An initial mixed-build smoke check correctly rejected a stale CLI catalog. A fresh source tree with matching binaries passed. This static check trusts the retained local comparison. It does not replay commands, select providers or execute the object.",
+  "provider_resolution_complete": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false
+}

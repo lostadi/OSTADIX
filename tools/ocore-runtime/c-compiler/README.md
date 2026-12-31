@@ -424,6 +424,37 @@ still exits 1. The x86-64 object requires a Linux thread context,
 private lock operations, an assertion handler, allocation and exit
 state. No callback was registered or invoked by this check.
 
+### Find the remaining glibc providers
+
+Use `o cxa-providers --help` or
+`ostadix-mcp-client --find "glibc provider"` to find the inputs. The help
+includes a recipe to prepare the trusted request from the original LLVM
+and its matching native module. For the x86-64 probe above, use the
+`clang.original_llvm.path` and `claimed_module.path` in the same lane.
+Keep every recorded file at its original path.
+
+Set `UNIT` to the directory created by
+[`o runtime-check readmit-unit`](../acceptance/README.md#compare-one-llvm-unit).
+Set `GLIBC` to its matching pinned source tree. Choose a fresh output
+directory outside both inputs. The following commands show the human
+and agent forms with separate destinations.
+
+```sh
+o cxa-providers --readmission "$UNIT" --source "$GLIBC" --output "$RUN/needs"
+ostadix-mcp-client --compact --background --cli cxa-providers \
+  --readmission "$UNIT" --source "$GLIBC" --output "$RUN/agent-needs" --json
+```
+
+The checker reads the saved evidence without replaying its commands.
+The terminal lists the undefined symbols with relocations. With `--json`,
+read `undefined_with_relocations` and the `report` identity from the job's
+stdout. Open `requirements.json` to see all undefined symbols, individual
+references, candidate source locations and platform requirements. A
+successful inventory leaves provider resolution open. In the
+[recorded x86-64 results](../validation/cxa-requirements-20261231.json)
+five of the 23 undefined symbols have relocations. A source location
+alone cannot establish which definition the linker selects.
+
 ### Earlier results
 
 The [six recorded probes](../validation/atexit-providers-20261231.json)

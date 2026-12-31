@@ -525,7 +525,9 @@ fn dispatch_arguments(arguments: &[OsString], help: bool) -> Result<()> {
         {
             bail!("usage: o help {command}")
         }
-        "runtime-check" | "runtime-report" | "cpython-token" => run_catalog_command(command, tail),
+        "runtime-check" | "runtime-report" | "cpython-token" | "cxa-providers" => {
+            run_catalog_command(command, tail)
+        }
         "tags" => {
             if !tail.is_empty() && !matches!(tail, [flag] if flag == "--json") {
                 bail!("usage: o tags [--json]");
