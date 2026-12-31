@@ -5,14 +5,19 @@
 //! implementation, dynamic-library entry, or a jump across Rust/OValue frames.
 //! Reports describe the exact nonoptimizing emitter and are checked by complete
 //! canonical re-emission; accepting a report is not a proof of all codegen.
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use sha2::{Digest, Sha256};
 
 use super::native_ir::{error_diagnostic, Aarch64ProtectionAttributes, ControlEffects, NativeModule, Signature, ValueId};
+use super::native_ir::{BlockId, Operand, Operation, Terminator, Type};
 use super::{Diagnostic, Target};
 
-pub const FORMAT: &str = "ocore-native-nonlocal-frame-v1";
+/// Version 2 requires an origin for every supplied argument. Re-emit old
+/// reports from their original module instead of filling in missing facts.
+pub const FORMAT: &str = "ocore-native-nonlocal-frame-v2";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -102,6 +107,8 @@ pub struct NonlocalCallSiteProof {
     pub call_effects: ControlEffects,
     pub signature: Signature,
     pub arguments: JsonValue,
+    /// One entry per supplied argument in source order, including unknowns.
+    pub argument_origins: Vec<ArgumentOrigin>,
     pub result: JsonValue,
     pub abi_plan: JsonValue,
     pub outgoing_stack_bytes: i64,
@@ -146,6 +153,148 @@ pub(crate) fn snapshot<T: Serialize>(value: &T) -> Result<JsonValue, Diagnostic>
 
 pub(crate) fn digest(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
+}
+
+/// Physical address of a supplied pointer at a returns_twice site. An
+/// allocation is not a jump buffer type or extent, and these addresses do not
+/// establish a live object, provider compatibility or any restore pairing.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ArgumentOrigin {
+    Unknown {},
+    FixedOriginalAlloca {
+        value: ValueId,
+        allocation: ValueId,
+        allocation_offset: u64,
+        offset_from_fp: i64,
+    },
+}
+
+/// Indexed once per exposed function, after verification and physical layout.
+#[derive(Default)]
+pub(crate) struct FrameAddresses {
+    fixed: BTreeMap<ValueId, ArgumentOrigin>,
+    reachable: BTreeSet<BlockId>,
+}
+
+impl FrameAddresses {
+    pub(crate) fn compute(
+        module: &NativeModule,
+        frame: &FunctionFrameProof,
+    ) -> Result<Self, Diagnostic> {
+        let mut addresses = Self::default();
+        if !super::native_verify::integral_default_64_pointer_profile(module)? {
+            return Ok(addresses);
+        }
+        // SSA dominance is vacuous in unreachable blocks. Retain such sites,
+        // but never claim that an argument's defining spill was initialized.
+        let function = &module.functions[frame.function_index];
+        let blocks: BTreeMap<_, _> = function
+            .blocks
+            .iter()
+            .map(|b| (b.id, &b.terminator))
+            .collect();
+        let mut pending: Vec<_> = function.entry.into_iter().collect();
+        while let Some(id) = pending.pop() {
+            if !addresses.reachable.insert(id) {
+                continue;
+            }
+            match blocks[&id] {
+                Terminator::Jump { target } => pending.push(*target),
+                Terminator::Branch {
+                    on_true, on_false, ..
+                } => pending.extend([on_true, on_false]),
+                Terminator::IndirectBranch { destinations, .. } => pending.extend(destinations),
+                Terminator::Switch { default, cases, .. } => {
+                    pending.push(*default);
+                    pending.extend(cases.iter().map(|case| case.target));
+                }
+                // The verifier already forbids a mixed EH and returns_twice frame.
+                Terminator::Invoke { .. } | Terminator::Resume { .. } => return Ok(Self::default()),
+                Terminator::Return { .. } | Terminator::Unreachable => {}
+            }
+        }
+        // GEPs already carry byte displacements computed by the frontend.
+        // Follow only literal signed i64 steps. The inbounds marker itself is
+        // not a proof: check the result at *every* step, excluding one-past.
+        // Walk outwards from physical allocations, independent of block order.
+        let mut users = BTreeMap::<ValueId, Vec<(ValueId, i64)>>::new();
+        for ins in function.blocks.iter().flat_map(|b| &b.instructions) {
+            let Operation::Gep {
+                base: Operand::Value { id },
+                offset: Operand::Int { ty, bits },
+                inbounds: true,
+            } = &ins.operation
+            else {
+                continue;
+            };
+            if let (Some(value), Type::Int { bits: 64 }, Ok(displacement)) =
+                (ins.result, &module.types[*ty], bits.parse::<u64>())
+            {
+                users
+                    .entry(*id)
+                    .or_default()
+                    .push((value.id, displacement as i64));
+            }
+        }
+        for region in &frame.regions {
+            if region.role != "fixed_original_alloca" || region.bytes == 0 {
+                continue;
+            }
+            let (Some(allocation), Some(ty)) = (region.value, region.ty) else {
+                continue;
+            };
+            if !matches!(module.types[ty], Type::Pointer { address_space: 0 }) {
+                continue;
+            }
+            let mut work = vec![(allocation, 0_i64)];
+            while let Some((value, offset)) = work.pop() {
+                let Some(offset_from_fp) = region.offset_from_fp.checked_add(offset) else {
+                    continue;
+                };
+                addresses.fixed.insert(
+                    value,
+                    ArgumentOrigin::FixedOriginalAlloca {
+                        value,
+                        allocation,
+                        allocation_offset: offset as u64,
+                        offset_from_fp,
+                    },
+                );
+                for (result, delta) in users.remove(&value).into_iter().flatten() {
+                    if let Some(next) = offset.checked_add(delta) {
+                        if next >= 0 && (next as u64) < region.bytes {
+                            work.push((result, next));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(addresses)
+    }
+
+    pub(crate) fn arguments(
+        &self,
+        block: BlockId,
+        signature: &Signature,
+        args: &[Operand],
+    ) -> Vec<ArgumentOrigin> {
+        let storage = signature.return_storage.as_ref().map(|s| s.param);
+        if !self.reachable.contains(&block) {
+            return vec![ArgumentOrigin::Unknown {}; args.len()];
+        }
+        args.iter()
+            .enumerate()
+            .map(|(index, operand)| match operand {
+                Operand::Value { id } if Some(index) != storage => self
+                    .fixed
+                    .get(id)
+                    .copied()
+                    .unwrap_or(ArgumentOrigin::Unknown {}),
+                _ => ArgumentOrigin::Unknown {},
+            })
+            .collect()
+    }
 }
 
 impl FunctionFrameProof {
@@ -377,6 +526,179 @@ mod tests {
             (Target::Riscv64UnknownNone, Some("lp64")),
             (Target::Riscv64UnknownNone, Some("lp64d")),
         ]
+    }
+
+    fn offset_fixture(target: Target, abi: Option<&str>, steps: &[i64]) -> NativeModule {
+        use super::super::native_ir::{Instruction, Value};
+        let mut module = fixture(target, abi, true, true);
+        let instructions = &mut module.functions[2].blocks[0].instructions;
+        let mut id = 2;
+        for (i, step) in steps.iter().enumerate() {
+            let result = 8 + i;
+            instructions.insert(
+                3 + i,
+                Instruction {
+                    result: Some(Value { id: result, ty: 3 }),
+                    operation: Operation::Gep {
+                        base: Operand::Value { id },
+                        offset: Operand::Int {
+                            ty: 2,
+                            bits: (*step as u64).to_string(),
+                        },
+                        inbounds: true,
+                    },
+                },
+            );
+            id = result;
+        }
+        let Operation::Call { args, .. } = &mut instructions[3 + steps.len()].operation else {
+            unreachable!()
+        };
+        args[0] = Operand::Value { id };
+        module
+    }
+
+    #[test]
+    fn nonlocal_arguments_require_an_interior_address_at_every_signed_byte_step() {
+        for (target, abi) in profiles() {
+            for (steps, known) in [
+                (&[][..], Some(0)),
+                (&[8], Some(8)),
+                (&[16, -8], Some(8)),
+                (&[1, -1], Some(0)),
+                (&[31], Some(31)),
+                (&[-1], None),
+                (&[32], None),
+                (&[32, -1], None),
+                (&[1, i64::MAX], None),
+                (&[i64::MIN], None),
+            ] {
+                let m = offset_fixture(target, abi, steps);
+                let (assembly, report) = emit_with_nonlocal_report(&m, target).unwrap();
+                let frame = &report.functions[0];
+                let origin = &frame.call_sites[0].argument_origins;
+                let local = frame
+                    .regions
+                    .iter()
+                    .find(|r| r.role == "fixed_original_alloca")
+                    .unwrap();
+                let mut expected = vec![ArgumentOrigin::Unknown {}; 10];
+                if let Some(offset) = known {
+                    expected[0] = ArgumentOrigin::FixedOriginalAlloca {
+                        value: if steps.is_empty() { 2 } else { 7 + steps.len() },
+                        allocation: 2,
+                        allocation_offset: offset,
+                        offset_from_fp: local.offset_from_fp + offset as i64,
+                    };
+                }
+                assert_eq!(origin, &expected, "{target:?} {steps:?}");
+                verify_report_json(&report.to_json().unwrap(), &m, target, &assembly).unwrap();
+                assert!(!report.provider_qualified && !report.library_exposure_admitted);
+            }
+        }
+    }
+
+    #[test]
+    fn nonlocal_nonliteral_unbounded_and_parameter_addresses_stay_unknown() {
+        let target = Target::X86_64UnknownNone;
+        for variant in 0..4 {
+            let mut m = offset_fixture(target, None, &[8]);
+            let ins = &mut m.functions[2].blocks[0].instructions;
+            let Operation::Gep {
+                base,
+                offset,
+                inbounds,
+            } = &mut ins[3].operation
+            else {
+                unreachable!()
+            };
+            match variant {
+                0 => *inbounds = false,
+                1 => *base = Operand::Value { id: 0 },
+                2 => {
+                    *offset = Operand::Int {
+                        ty: 1,
+                        bits: "8".into(),
+                    }
+                }
+                _ => {
+                    *offset = Operand::Value { id: 10 };
+                    ins.insert(3,serde_json::from_value(json!({
+                    "result":{"id":10,"ty":2},
+                    "operation":{"op":"load","pointer":{"kind":"value","id":0},"alignment":8,"volatile":true}
+                })).unwrap());
+                }
+            }
+            let (_, report) = emit_with_nonlocal_report(&m, target).unwrap();
+            assert_eq!(
+                report.functions[0].call_sites[0].argument_origins,
+                vec![ArgumentOrigin::Unknown {}; 10]
+            );
+        }
+    }
+
+    #[test]
+    fn cold_nonlocal_before_its_definition_retains_the_call_without_a_fixed_origin() {
+        let target = Target::X86_64UnknownNone;
+        let mut m = offset_fixture(target, None, &[8]);
+        let blocks = &mut m.functions[2].blocks;
+        let mut call = blocks[0].instructions[4].clone();
+        let mut gep = blocks[0].instructions[3].clone();
+        call.result.as_mut().unwrap().id = 9;
+        gep.result.as_mut().unwrap().id = 10;
+        let Operation::Call { args, .. } = &mut call.operation else {
+            unreachable!()
+        };
+        args[0] = Operand::Value { id: 10 };
+        blocks.push(super::super::native_ir::Block {
+            id: 42,
+            instructions: vec![call, gep],
+            terminator: Terminator::Unreachable,
+        });
+        let (_, report) = emit_with_nonlocal_report(&m, target).unwrap();
+        let sites = &report.functions[0].call_sites;
+        assert_eq!(sites.len(), 2);
+        assert!(matches!(
+            sites[0].argument_origins[0],
+            ArgumentOrigin::FixedOriginalAlloca { .. }
+        ));
+        assert_eq!(sites[1].block, 42);
+        assert_eq!(
+            sites[1].argument_origins,
+            vec![ArgumentOrigin::Unknown {}; 10]
+        );
+    }
+
+    #[test]
+    fn canonical_nonlocal_arguments_reject_missing_crossed_and_invented_storage() {
+        let target = Target::Aarch64UnknownNone;
+        let m = offset_fixture(target, None, &[8]);
+        let (assembly, report) = emit_with_nonlocal_report(&m, target).unwrap();
+        assert_eq!(report.format, "ocore-native-nonlocal-frame-v2");
+        for variant in 0..10 {
+            let mut value = serde_json::to_value(&report).unwrap();
+            let site = &mut value["functions"][0]["call_sites"][0];
+            let origins = &mut site["argument_origins"];
+            match variant {
+                0 => {
+                    site.as_object_mut().unwrap().remove("argument_origins");
+                }
+                1 => *origins = json!([]),
+                2 => origins[0] = json!({"kind":"unknown"}),
+                3 => origins[0]["value"] = json!(2),
+                4 => origins[0]["allocation"] = json!(8),
+                5 => origins[0]["allocation_offset"] = json!(9),
+                6 => origins[0]["offset_from_fp"] = json!(-8),
+                7 => origins[1]["allocation"] = json!(2),
+                8 => value["format"] = json!("ocore-native-nonlocal-frame-v1"),
+                _ => origins.as_array_mut().unwrap().swap(0, 1),
+            }
+            assert!(
+                verify_report_json(&serde_json::to_vec(&value).unwrap(), &m, target, &assembly)
+                    .is_err(),
+                "variant {variant}"
+            );
+        }
     }
 
     #[test]

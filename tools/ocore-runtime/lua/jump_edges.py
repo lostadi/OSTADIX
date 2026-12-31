@@ -228,6 +228,7 @@ def inputs(out):
             "crossed source, frame or inventory reports")
     require(frames["lanes"].keys() == inv["lanes"].keys() == ISA.keys()
             and cross["targets"].keys() == src.TARGETS.keys(), "unexpected lane inventory")
+    check_frame_versions(frames)
     coverage = report["isa_coverage"]
     catalog = read(coverage["catalog"])
     check_catalog(catalog, coverage, report["targets"])
@@ -238,6 +239,15 @@ def inputs(out):
             Path(out["objdump"]["path"]) == checked(inv["tools"]["dis"]).with_name("llvm-objdump"),
             "unexpected reader tool")
     return inv, frames, native, cross, report, targets
+
+
+def check_frame_versions(frames):
+    """A strict save-address request must hold for every replayed target."""
+    strict = frames.get("require_frame_origins", False)
+    require(type(strict) is bool, "invalid frame origin flag")
+    versions = {lane["frame_evidence"]["schema"] for lane in frames["lanes"].values()}
+    require(versions == {replay.EVIDENCE_V2} or (not strict and versions == {replay.EVIDENCE_V1}),
+            "mixed or incompatible frame receipt versions")
 
 
 def check_catalog(catalog, coverage, targets):
@@ -330,7 +340,8 @@ def lane(out, key, directory, inv, frames, native, cross, report, targets):
     assembly, obj = replay.data(frame["mapped.s"]), replay.data(frame["mapped.o"])
     detail = replay.validate(targets[key], frame, row["nonlocal_control_requirements"],
                              read(raw["source_inventory"]), mapping, assembly, obj,
-                             library=read(inv["toolchain"])["tools"]["llvm_library"])
+                             library=read(inv["toolchain"])["tools"]["llvm_library"],
+                             require_origins=frames.get("require_frame_origins", False))
     actual = replay.verify_frame_receipt(coverage, frame, mapping, assembly, obj, targets[key],
                                          read(inv["toolchain"]), required=True)
     require(jump.check.exact_json([detail, actual]) == jump.check.exact_json([frame["frame"], evidence]),

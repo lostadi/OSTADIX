@@ -191,7 +191,7 @@ host libraries, sysroot and output directories available. The following
 diagnostics launch the host tools and target programs. They require GNU
 readelf, the matching glibc development headers and QEMU user mode for the
 two cross targets. Use new output directories for each attempt.</p>
-<pre><code class="language-sh">python3 -IB &quot;$D/lua/jump_frames.py&quot; --require-frame-receipt \
+<pre><code class="language-sh">python3 -IB &quot;$D/lua/jump_frames.py&quot; --require-frame-origins \
   --report &quot;$REPORT&quot; --output &quot;$RUN/frames&quot;
 python3 -IB &quot;$D/lua/test_jump_frames.py&quot; --frames &quot;$RUN/frames/frames.json&quot;
 python3 -IB &quot;$D/lua/jump_providers.py&quot; --comparison &quot;$RUN/hosted/comparison.json&quot; \
@@ -232,16 +232,30 @@ output. The object check precedes linker relaxation and cannot establish
 a final provider address, a live continuation or safe unwinding.</p>
 <p>For a current object build, also require <code>REPRODUCED_FRAME_MATCH</code>. For each
 affected unit, <code>olangc</code> checks the selected MIR file, reproduces the object
-and binds the frame report to the verified assembly map. The separate
-checker compares those records with the retained inputs, outputs and fresh
-remap. Older results without these records can still be inspected by omitting
-<code>--require-frame-receipt</code>. Their status is <code>LEGACY_DIAGNOSTIC_ONLY</code>.</p>
+and binds the frame report to the verified assembly map. Version 2 records
+one origin per supplied argument at each call that can return twice. A fixed
+origin identifies an original stack allocation, the byte offset within
+it and the resulting offset from the frame pointer. Other arguments have
+an explicit <code>unknown</code> origin. The Lua check requires a fixed origin for the
+address passed to <code>_setjmp</code> and checks it against the emitted instructions.
+This locates the address without establishing the buffer&#39;s lifetime or the
+provider&#39;s compatibility.</p>
+<p>Use <code>--require-frame-origins</code> for the version 2 check. It includes
+<code>--require-frame-receipt</code>. With the matching historical tools, the latter
+option alone also permits version 1 receipts without origins. Older results
+without any receipt can still be inspected by omitting both flags. Their
+status is <code>LEGACY_DIAGNOSTIC_ONLY</code>. To obtain current evidence, reproduce
+the original build with the updated compiler.</p>
 <p>Use <code>o runtime-report &quot;$REPORT&quot; --trace lua_pcallk</code> for a saved summary,
 including pending providers. In MCP use <code>o_cli</code> with
 <code>{&quot;command&quot;:&quot;runtime-report&quot;,&quot;args&quot;:[&quot;REPORT&quot;,&quot;--trace&quot;,&quot;lua_pcallk&quot;,&quot;--json&quot;]}</code>
 and replace <code>REPORT</code> with the actual path. Look for
-<code>targets[].nonlocal_control.frame_evidence</code>. This view does not replay
-the compiler. The <a href="../validation/lua-reproduction-20261231.json">measured frames</a>
+<code>targets[].nonlocal_control.frame_evidence.units[].argument_sites</code>.
+A version 2 site lists the caller, block, instruction, callee and
+<code>argument_origins</code>. A value such as <code>FP-320</code> is an address relative to
+the frame pointer. The version 1 view returns <code>null</code> for <code>argument_sites</code>
+because these origins were never recorded. This view reads saved results
+without replaying the compiler. The <a href="../validation/lua-reproduction-20261231.json">measured frames</a>
 leave control closure, library exposure and Rust/OValue entry open.</p>
 <p><code>HOSTED_OBSERVED</code> records the versioned libc bindings for the protected Lua
 call in each original and relinked diagnostic, plus a separate C probe. The

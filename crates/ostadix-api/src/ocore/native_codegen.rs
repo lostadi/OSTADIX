@@ -965,6 +965,7 @@ struct Emitter<'a> {
     exception_tables: Option<ExceptionTables<'a>>,
     call_sites: Vec<CallSite>,
     nonlocal_calls: Vec<NonlocalCallSiteProof>,
+    nonlocal_addresses: native_nonlocal::FrameAddresses,
 }
 
 impl<'a> Emitter<'a> {
@@ -1016,6 +1017,7 @@ impl<'a> Emitter<'a> {
             .transpose()?,
             call_sites: Vec::new(),
             nonlocal_calls: Vec::new(),
+            nonlocal_addresses: native_nonlocal::FrameAddresses::default(),
         };
         for value in function_values(function) {
             if let std::collections::btree_map::Entry::Vacant(entry) =
@@ -2053,6 +2055,9 @@ impl<'a> Emitter<'a> {
     ) -> Result<Option<FunctionFrameProof>, Diagnostic> {
         // Compute from the final actual allocation/ABI plan before any assembly.
         let mut frame_proof = self.nonlocal_frame_proof()?;
+        if let Some(proof) = &frame_proof {
+            self.nonlocal_addresses = native_nonlocal::FrameAddresses::compute(self.module, proof)?;
+        }
         let protection = super::native_branch_protection::attributes(self.module, &self.function.name);
         let prologue_start = out.len();
         emit_section(
@@ -3927,6 +3932,7 @@ impl<'a> Emitter<'a> {
                     call_effects: effects,
                     signature: signature.clone(),
                     arguments: native_nonlocal::snapshot(&args)?,
+                    argument_origins: self.nonlocal_addresses.arguments(block, signature, args),
                     result: native_nonlocal::snapshot(&result)?,
                     abi_plan: native_nonlocal::snapshot(&plan)?,
                     outgoing_stack_bytes: stack,

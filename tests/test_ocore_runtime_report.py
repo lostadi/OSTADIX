@@ -728,10 +728,12 @@ class ReportViewer(unittest.TestCase):
             info = viewer.summarize(self.root, True)["targets"][0]["nonlocal_control"]
             self.assertEqual(info["affected_sources"], {key: "ldo.c"} if component == "local" else {})
 
-    def save_frames(self, change=lambda coverage: None):
+    def save_frames(self, change=lambda coverage: None, *, historical=False):
         path = self.with_paths()
         c = json.loads(path.read_bytes())
-        c.update(output_kind="obj", nonlocal_frame_evidence_schema=viewer.FRAME_SCHEMA, module_set_complete=False,
+        version = 1 if historical else 2
+        schema = f"ocore-native-nonlocal-frame-evidence-v{version}"
+        c.update(output_kind="obj", nonlocal_frame_evidence_schema=schema, module_set_complete=False,
                  native_execution_qualified=False, artifact_complete=False, runtime_complete=False, link_performed=False,
                  unit_lowering_complete=False, lowering_complete=False, symbol_closure_complete=False,
                  provider_admission_complete=False, dependency_closure_complete=False,
@@ -751,12 +753,28 @@ class ReportViewer(unittest.TestCase):
                        dict(provider, status="unmet", effective_local_sites=effective)], **closed)
         site = dict(callee="resume", callee_function_index=1, stack_restore_after_resume=True,
                     result_capture_after_resume=True, **location)
+        caller = dict(function_index=0, function="protected", call_sites=[site])
+        if not historical:
+            site.update(arguments=[dict(kind="value", id=9), dict(kind="int", ty=1, bits="1")],
+                        signature=dict(params=[0, 1], return_storage=None, variadic=False),
+                        argument_origins=[dict(kind="fixed_original_alloca", value=9, allocation=3,
+                                               allocation_offset=8, offset_from_fp=-40), dict(kind="unknown")])
+            caller.update(fixed_frame_bytes=48, regions=[
+                dict(role="ssa_spill", value=3, ty=0, offset_from_fp=-8, bytes=8, alignment=8),
+                dict(role="ssa_spill", value=9, ty=0, offset_from_fp=-16, bytes=8, alignment=8),
+                dict(role="fixed_original_alloca", value=3, ty=0, offset_from_fp=-48, bytes=32, alignment=8)])
+            declarations[0]["call_sites"] = [dict(
+                site=dict(kind="call", caller_function_index=0, **location),
+                callee=dict(kind="direct_function", symbol="resume", function_index=1),
+                canonical_signature=dict(params=[dict(kind="pointer", address_space=0), dict(kind="int", bits=64)],
+                                         return_storage=None, variadic=False),
+                original_arguments=deepcopy(site["arguments"]), same_module_effective_returns_twice=True)]
         mapping = dict(target=c["requested_target"], module_sha256="c" * 64, input_sha256="b" * 64,
                        assembly_sha256="d" * 64, assembly_bytes=456)
-        report = dict(format="ocore-native-nonlocal-frame-v1", source_target=source, has_nonlocal_effects=True,
-                      functions=[dict(function_index=0, function="protected", call_sites=[site])],
+        report = dict(format=f"ocore-native-nonlocal-frame-v{version}", source_target=source, has_nonlocal_effects=True,
+                      functions=[caller],
                       original_provider_obligations=[dict(provider, effective_sites=effective, **closed)], **mapping, **closed)
-        frame = dict(schema=viewer.FRAME_SCHEMA, report=report, object_bytes=123, object_sha256="e" * 64,
+        frame = dict(schema=schema, report=report, object_bytes=123, object_sha256="e" * 64,
                      unit_id="original", module_file_sha256="a" * 64, rust_ovalue_boundary_qualified=False,
                      runtime_accepted=False, control_closure_complete=False, **closed)
         receipt = dict(format="ocore-independent-object-reproduction-v1", target=c["requested_target"],
@@ -784,10 +802,22 @@ class ReportViewer(unittest.TestCase):
         record, = frames["units"]
         self.assertEqual((record["source"], record["frame_functions"], record["resume_sites"],
                           record["unqualified_providers"]), ("ldo.c", ["protected"], 1, ["resume"]))
+        self.assertEqual(frames["schema"], viewer.FRAME_SCHEMA)
+        self.assertEqual(record["argument_sites"], [dict(
+            function="protected", block=0, instruction=1, callee="resume",
+            argument_origins=[dict(kind="fixed_original_alloca", value=9, allocation=3,
+                                   allocation_offset=8, offset_from_fp=-40), dict(kind="unknown")])])
         human = self.invoke(self.root, "--details").stdout
         self.assertIn("Reported object match (123 bytes)", human)
+        self.assertIn("Reported frame arguments  protected block 0 instruction 1 to resume", human)
+        self.assertIn("%9 from allocation %3 + 8 bytes (FP-40), unknown", human)
         self.assertIn("Unqualified returns_twice providers  resume", human)
         self.assertNotIn("Reported object match", self.invoke(self.root).stdout)
+        self.save_frames(historical=True)
+        frames = viewer.summarize(self.root, True)["targets"][0]["nonlocal_control"]["frame_evidence"]
+        self.assertEqual(frames["schema"], "ocore-native-nonlocal-frame-evidence-v1")
+        self.assertIsNone(frames["units"][0]["argument_sites"])
+        self.assertIn("Frame argument origins were not recorded", self.invoke(self.root, "--details").stdout)
         self.data["targets"][0]["units"] = []
         self.write()
         self.assertIn("Missing source rows", self.invoke(self.root, "--details").stdout)
@@ -799,8 +829,99 @@ class ReportViewer(unittest.TestCase):
             c["units"][0].pop("independent_object_reproduction")
         self.save_frames(legacy)
         self.assertIn("No versioned nonlocal frame", self.invoke(self.root, "--trace", "entry").stdout)
+        def mutate(c, change):
+            unit = c["units"][0]
+            fn = unit["nonlocal_frame_evidence"]["report"]["functions"][0]
+            call = unit["nonlocal_control_requirements"]["functions"][0]["call_sites"][0]
+            change(fn, fn["call_sites"][0], call)
+
+        def empty(fn, site, call):
+            site.update(argument_origins=[], arguments=[])
+            site["signature"]["params"] = []
+            call["original_arguments"] = []
+            call["canonical_signature"]["params"] = []
+        self.save_frames(lambda coverage: mutate(coverage, empty))
+        self.assertIn("to resume  no arguments", self.invoke(self.root, "--details").stdout)
+
+        def repeat(fn, site, call):
+            site["arguments"][1] = deepcopy(site["arguments"][0])
+            call["original_arguments"] = deepcopy(site["arguments"])
+            call["canonical_signature"]["params"][1] = deepcopy(call["canonical_signature"]["params"][0])
+            site["signature"]["params"][1] = 2  # equivalent pointer type under a distinct ID
+            site["argument_origins"][1] = deepcopy(site["argument_origins"][0])
+
+        self.save_frames(lambda coverage: mutate(coverage, repeat))
+        self.assertEqual(self.invoke(self.root, "--details").stdout.count("%9 from allocation %3"), 2)
+
+        def conflicting(fn, site, call):
+            repeat(fn, site, call)
+            site["argument_origins"][1].update(allocation_offset=16, offset_from_fp=-32)
+
+        def alias(fn, site, call):
+            fn["fixed_frame_bytes"] = 80
+            fn["regions"].append(dict(fn["regions"][-1], value=9, offset_from_fp=-80))
+
+        def later_site(fn, site, call):
+            frame = dict(fn, call_sites=[site, dict(deepcopy(site), instruction=2)])
+            decl = dict(call_sites=[call, dict(call, site=dict(call["site"], instruction=2))])
+            self.assertEqual(len(viewer.frame_arguments(frame, decl, {})), 2)
+            frame["call_sites"][1]["argument_origins"][0].update(allocation_offset=16, offset_from_fp=-32)
+            with self.assertRaisesRegex(ValueError, "inconsistent nonlocal frame argument"):
+                viewer.frame_arguments(frame, decl, {})
+        self.save_frames(lambda coverage: mutate(coverage, later_site))
+
+        for change in (
+            alias, conflicting,
+            lambda f, s, c: f["regions"][0].update(alignment=1),
+            lambda f, s, c: s["signature"].update(params=[1, 1]),
+            lambda f, s, c: s["signature"].update(params=[1, 0]),
+            lambda f, s, c: f["regions"][1].update(ty=1),
+            lambda f, s, c: s.pop("argument_origins"),
+            lambda f, s, c: s.update(argument_origins=[]),
+            lambda f, s, c: s["argument_origins"].append(dict(kind="unknown")),
+            lambda f, s, c: s["argument_origins"].reverse(),
+            lambda f, s, c: s["argument_origins"][1].update(value=0),
+            lambda f, s, c: s["argument_origins"][0].update(kind="other"),
+            lambda f, s, c: s["argument_origins"][0].update(buffer_bytes=32),
+            lambda f, s, c: s["argument_origins"][0].update(allocation_offset=32, offset_from_fp=-16),
+            lambda f, s, c: s["argument_origins"][0].update(allocation_offset=-1, offset_from_fp=-49),
+            lambda f, s, c: s["argument_origins"][0].update(allocation_offset=True, offset_from_fp=-47),
+            lambda f, s, c: s["argument_origins"][0].update(offset_from_fp=-16),
+            lambda f, s, c: s["argument_origins"][0].update(value=3),
+            lambda f, s, c: s["argument_origins"][0].update(allocation=9),
+            lambda f, s, c: f["regions"].append(deepcopy(f["regions"][-1])),
+            lambda f, s, c: f["regions"][-1].update(role="implicit_call_result"),
+            lambda f, s, c: f["regions"][-1].update(bytes=33),
+            lambda f, s, c: f["regions"][-1].update(alignment=3),
+            lambda f, s, c: f.update(fixed_frame_bytes=32),
+            lambda f, s, c: s["arguments"][0].update(id=3),
+            lambda f, s, c: s["signature"].update(params=[0]),
+            lambda f, s, c: s["signature"].update(variadic=True),
+            lambda f, s, c: c["original_arguments"][0].update(id=9.0),
+            lambda f, s, c: c["canonical_signature"]["params"][0].update(address_space=False),
+            lambda f, s, c: c["callee"].update(symbol="other"),
+            lambda f, s, c: c["site"].update(instruction=2),
+            lambda f, s, c: s["signature"].update(return_storage={"param": 0}),
+            lambda f, s, c: (s["signature"].update(return_storage={"param": 0}),
+                             c["canonical_signature"].update(return_storage={"param": 0})),
+        ):
+            with self.subTest(line=change.__code__.co_firstlineno):
+                self.save_frames(lambda coverage: mutate(coverage, change))
+                with self.assertRaises((KeyError, ValueError)):
+                    viewer.summarize(self.root, True)
+
+        def unexpected_origins(c):
+            report = c["units"][0]["nonlocal_frame_evidence"]["report"]
+            report["functions"][0]["call_sites"][0].update(argument_origins=[])
+        self.save_frames(unexpected_origins, historical=True)
+        self.assertEqual(self.invoke(self.root, "--json", "--details").returncode, 2)
         for change in (lambda c: c.pop("nonlocal_frame_evidence_schema"),
                        lambda c: c.update(nonlocal_frame_evidence_schema="unknown"),
+                       lambda c: c.update(nonlocal_frame_evidence_schema="ocore-native-nonlocal-frame-evidence-v1"),
+                       lambda c: c["units"][0]["nonlocal_frame_evidence"].update(
+                           schema="ocore-native-nonlocal-frame-evidence-v1"),
+                       lambda c: c["units"][0]["nonlocal_frame_evidence"]["report"].update(
+                           format="ocore-native-nonlocal-frame-v1"),
                        lambda c: c.pop("nonlocal_control_inventory"),
                        lambda c: c.update(provider_admission_complete=True),
                        lambda c: c.update(symbol_closure_complete=True),
@@ -818,6 +939,18 @@ class ReportViewer(unittest.TestCase):
             self.save_frames(change)
             with self.assertRaises((KeyError, ValueError)):
                 viewer.summarize(self.root, trace="entry")
+
+        self.save_frames(historical=True)
+        other = deepcopy(self.data["targets"][0])
+        other["id"] = "historical"
+        folder = self.root / hashlib.sha256(b"historical").hexdigest() / "source-product/lowered"
+        folder.mkdir(parents=True)
+        (folder / "coverage.json").write_bytes((self.capture.parents[1] / "lowered/coverage.json").read_bytes())
+        self.save_frames()
+        self.data["targets"].append(other)
+        self.write()
+        with self.assertRaisesRegex(ValueError, "mixed nonlocal frame evidence"):
+            viewer.summarize(self.root, True)
 
     def test_counts_distinguish_cross_module_calls_from_candidates_inside_a_module(self):
         def add_caller(info):

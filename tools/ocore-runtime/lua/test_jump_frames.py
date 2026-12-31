@@ -49,6 +49,12 @@ def receipt_controls(coverage, lane, witness, assembly, obj, target, config, exp
 
     reject(coverage, "nonlocal_frame_evidence_schema", missing, "missing nonlocal frame evidence schema")
     reject(coverage, "nonlocal_frame_evidence_schema", "v0", "unexpected nonlocal_frame_evidence_schema")
+    v2 = expected["schema"] == jump.EVIDENCE_V2
+    crossed = jump.EVIDENCE_V1 if v2 else jump.EVIDENCE_V2
+    reject(coverage, "nonlocal_frame_evidence_schema", crossed, "unexpected nonlocal_frame_evidence_schema")
+    reject(frame, "schema", crossed, "unexpected nonlocal_frame_evidence")
+    reject(frame["report"], "format", jump.FRAME_V1 if v2 else jump.FRAME_V2,
+           "unexpected nonlocal_frame_evidence")
     reject(unit, "nonlocal_frame_evidence", missing, "missing or crossed")
     reject(other, "nonlocal_frame_evidence", frame, "missing or crossed")
     reject(unit, "independent_object_reproduction", missing, "missing or crossed")
@@ -244,6 +250,34 @@ def controls(target, lane, other, config):
     reject("restore argument transport", "restore transport", (control, "assembly_sha256", jump.digest(altered)),
            (witness["assembly"], "assembly_sha256", jump.digest(altered)), code=altered)
 
+    for index in (0, 10):
+        part, = [s for s in witness["assembly"]["sites"] if s["function"] == jump.SAVE
+                 and s["block"] == 0 and s["kind"] == "instruction" and s["instruction"] == index]
+        where = assembly.index(b" ", part["assembly_start"] + 3, part["assembly_end"])
+        altered = assembly[:where] + b"!" + assembly[where + 1:]
+        reject(f"address construction {index}", "save address construction",
+               (control, "assembly_sha256", jump.digest(altered)),
+               (witness["assembly"], "assembly_sha256", jump.digest(altered)), code=altered)
+
+    legacy = {k: v for k, v in site.items() if k != "argument_origins"}
+    current = dict(legacy, argument_origins=site.get("argument_origins", [dict(kind="unknown")]))
+    v1 = dict(control, format=jump.FRAME_V1, functions=[dict(frame, call_sites=[legacy])])
+    jump.require(jump.frame_schema(v1) == jump.EVIDENCE_V1, "invalid legacy frame schema")
+    reject("legacy in strict mode", "required v2", probe=lambda: jump.frame_schema(v1, require_origins=True))
+    reject("unknown frame version", "unexpected nonlocal frame format", (control, "format", "v0"))
+    reject("origins in v1", "argument_origins", (control, "format", jump.FRAME_V1),
+           (frame, "call_sites", [current]))
+    reject("missing origins in v2", "argument_origins", (control, "format", jump.FRAME_V2),
+           (frame, "call_sites", [legacy]))
+    reject("missing second site origins", "argument_origins", (control, "format", jump.FRAME_V2),
+           (frame, "call_sites", [current, legacy]))
+    if "argument_origins" in site:
+        origin, = site["argument_origins"]
+        for bad in ([], [origin, origin], [dict(kind="unknown")], [dict(origin, value=3)],
+                    [dict(origin, allocation=9)], [dict(origin, allocation_offset=0)],
+                    [dict(origin, offset_from_fp=-80)], [dict(origin, buffer_bytes=frame["regions"][-1]["bytes"])]):
+            reject("changed save origin", "argument_origins", (site, "argument_origins", bad))
+
     pair = site["abi_plan"]
     original = source["functions"]
     save, = [s for s in original[jump.SAVE]["control_call_sites"] if s["callee"].get("name") == "_setjmp"]
@@ -405,6 +439,14 @@ def main():
     jump.require(set(lanes) == set(targets), "missing target evidence")
     statuses = {lane["frame_evidence"]["status"] for lane in lanes.values()}
     jump.require(statuses == {result["frame_evidence_status"]}, "mixed frame evidence versions")
+    origins = {"argument_origins" in lane["frame"]["save"] for lane in lanes.values()}
+    jump.require(len(origins) == 1, "mixed frame argument origin evidence")
+    strict = result.get("require_frame_origins", False)
+    jump.require(type(strict) is bool, "invalid frame origin requirement")
+    if strict:
+        jump.require(origins == {True} and result["require_frame_receipt"] is True
+                     and all(lane["frame_evidence"]["schema"] == jump.EVIDENCE_V2 for lane in lanes.values()),
+                     "missing required frame argument origins or receipts")
     if result["require_frame_receipt"]:
         jump.require(statuses == {"REPRODUCED_FRAME_MATCH"}, "unexpected legacy frame evidence")
     for name, target in targets.items():

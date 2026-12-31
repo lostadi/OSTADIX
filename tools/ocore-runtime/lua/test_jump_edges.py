@@ -29,6 +29,20 @@ class StaticEdges(unittest.TestCase):
         with self.assertRaises(ValueError):
             edge.check_catalog(catalog, coverage, [dict(lanes[0], requested_target="wrong"), *lanes[1:]])
 
+        v1, v2 = edge.replay.EVIDENCE_V1, edge.replay.EVIDENCE_V2
+        def receipts(*versions):
+            return {k: dict(frame_evidence=dict(schema=v)) for k, v in zip(edge.ISA, versions)}
+
+        historical = receipts(v1, v1, v1)
+        current = receipts(v2, v2, v2)
+        edge.check_frame_versions(dict(lanes=historical))
+        edge.check_frame_versions(dict(lanes=current, require_frame_origins=True))
+        for versions, strict in ((historical, True), (current, 1), (current, None),
+                                 (receipts(v2, v1, v2), False), (receipts(v1, v1, v2), True),
+                                 (receipts("unknown", "unknown", "unknown"), False), ({}, False)):
+            with self.subTest(versions=versions, strict=strict), self.assertRaises(ValueError):
+                edge.check_frame_versions(dict(lanes=versions, require_frame_origins=strict))
+
     def test_file_backed_executable_range(self):
         image = bytearray(256)
         image[:7] = b"\x7fELF\x02\x01\x01"

@@ -370,7 +370,40 @@ def check_layout(arch, module, body, claim, frame, site):
     return fixed
 
 
-def check_assembly(arch, assembly, sites, save, throw, site, fixed):
+FRAME_V1 = "ocore-native-nonlocal-frame-v1"
+FRAME_V2 = "ocore-native-nonlocal-frame-v2"
+EVIDENCE_V1 = "ocore-native-nonlocal-frame-evidence-v1"
+EVIDENCE_V2 = "ocore-native-nonlocal-frame-evidence-v2"
+
+
+def frame_schema(control, *, require_origins=False):
+    version = control.get("format")
+    require(version in (FRAME_V1, FRAME_V2), "unexpected nonlocal frame format")
+    v2 = version == FRAME_V2
+    require(not require_origins or v2, "required v2 nonlocal frame origins")
+    for frame in control["functions"]:
+        for site in frame["call_sites"]:
+            require(("argument_origins" in site) == v2, "argument_origins disagree with frame format")
+            if v2:
+                origins = site["argument_origins"]
+                require(isinstance(origins, list) and len(origins) == len(site["arguments"]),
+                        "argument_origins count differs from call arguments")
+    return EVIDENCE_V2 if v2 else EVIDENCE_V1
+
+
+def check_origins(site, base, schema):
+    # handler() independently checks the %3 -> %9 +8 path in the original
+    # profile's verified MIR. base is the independently checked FP offset
+    # of the allocation, not the spill slot holding either pointer.
+    if schema == EVIDENCE_V1:
+        return {}
+    expected = [dict(kind="fixed_original_alloca", value=9, allocation=3,
+                     allocation_offset=8, offset_from_fp=base + 8)]
+    fields(site, argument_origins=expected)
+    return dict(argument_origins=expected)
+
+
+def check_assembly(arch, assembly, sites, save, throw, site, fixed, base):
     def span(caller, location, kind="instruction"):
         index = location["caller_function_index"]
         part, = [s for s in sites if s["function_index"] == index and s["kind"] == kind
@@ -385,17 +418,23 @@ def check_assembly(arch, assembly, sites, save, throw, site, fixed):
     # declaration has no returns_twice effect and no nonlocal frame record.
     if arch == "x86_64":
         prefix, adjust = ["push rbp", "mov rbp, rsp", f"mov r11, {fixed}"], "sub rsp, r11"
+        allocation = f"lea r11, [rbp + {base}]\n  mov rax, r11\n  mov qword ptr [rbp + -32], rax"
+        gep = "mov rax, qword ptr [rbp + -32]\n  mov rcx, 8\n  add rax, rcx\n  mov qword ptr [rbp + -80], rax"
         load = "mov rax, qword ptr [rbp + -{}]\n  mov rdi, rax"
         capture = "mov rax, rax\n  mov eax, eax\n  mov qword ptr [rbp + -88], rax"
         one = "mov rax, 1\n  mov eax, eax\n  mov eax, eax\n  mov rsi, rax"
     elif arch == "aarch64":
         prefix, adjust = ["stp x29, x30, [sp, #-16]!", "mov x29, sp", f"movz x17, #{fixed}"], "sub sp, sp, x17"
+        allocation = f"sub x17, x29, #{-base}\n  mov x9, x17\n  stur x9, [x29, #-32]"
+        gep = "ldur x9, [x29, #-32]\n  movz x10, #8\n  add x9, x9, x10\n  stur x9, [x29, #-80]"
         load = "ldur x9, [x29, #-{}]\n  mov x0, x9"
         capture = "mov x9, x0\n  ubfx x9, x9, #0, #32\n  stur x9, [x29, #-88]"
         one = "movz x9, #1\n  ubfx x9, x9, #0, #32\n  ubfx x9, x9, #0, #32\n  mov x1, x9"
     else:
         prefix = ["addi sp, sp, -16", "sd ra, 8(sp)", "sd s0, 0(sp)", "mv s0, sp", f"li ra, {fixed}"]
         adjust = "sub sp, sp, ra"
+        allocation = f"addi ra, s0, {base}\n  mv t0, ra\n  sd t0, -32(s0)"
+        gep = "ld t0, -32(s0)\n  li t1, 8\n  add t0, t0, t1\n  sd t0, -80(s0)"
         load = "ld t0, -{}(s0)\n  mv a0, t0"
         capture = "mv t0, a0\n  slli t0, t0, 32\n  srli t0, t0, 32\n  sd t0, -88(s0)"
         one = "li t0, 1\n  slli t0, t0, 32\n  srli t0, t0, 32\n  slli t0, t0, 32\n  srai t0, t0, 32\n  mv a1, t0"
@@ -403,6 +442,10 @@ def check_assembly(arch, assembly, sites, save, throw, site, fixed):
     _, prologue = span(SAVE, dict(caller_function_index=ci), "function_prologue")
     instructions = [s.strip() for s in prologue.decode().splitlines() if s.startswith("  ") and not s.strip().startswith(".")]
     require(instructions[:len(prefix)] == prefix and adjust in instructions, "frame prologue differs")
+    # Check address construction as well as final argument transport.
+    for index, expected in [(0, allocation), (10, gep)]:
+        _, emitted = span(SAVE, dict(save, instruction=index))
+        require(emitted == f"  {expected}\n".encode(), "save address construction differs")
     op = "bl" if arch == "aarch64" else "call"
     label = f".Locore_native_0_{ci}_nonlocal_b0_i11"
     start, emitted = span(SAVE, save)
@@ -518,7 +561,7 @@ def handler_rewind(module, original, requirements, arch):
                 restore_pairing="unresolved")
 
 
-def validate(target, lane, requirements, original, witness, assembly, obj, *, library):
+def validate(target, lane, requirements, original, witness, assembly, obj, *, library, require_origins=False):
     arch = linux.ROUTES[target["id"]][1]
     raw = data(lane["claimed_module"])
     require(raw == data(lane["module"]), "independently readmitted module differs")
@@ -542,7 +585,8 @@ def validate(target, lane, requirements, original, witness, assembly, obj, *, li
                   assembly_sha256=digest(assembly), assembly_bytes=len(assembly))
     fields(witness["assembly"], format="ocore-native-assembly-map-v1", **shared)
     control = witness["nonlocal_control"]
-    fields(control, format="ocore-native-nonlocal-frame-v1", source_target=module["target"],
+    schema = frame_schema(control, require_origins=require_origins)
+    fields(control, source_target=module["target"],
            has_nonlocal_effects=True, **shared, **GATES)
     save, body, claim, expected = call(module, original, requirements, arch, True)
     throw, _, _, restore = call(module, original, requirements, arch, False)
@@ -557,7 +601,9 @@ def validate(target, lane, requirements, original, witness, assembly, obj, *, li
            source_abi=module["functions"][di]["source_abi"], effective_sites=[save], **GATES)
     require(provider["required_context"], "missing original provider obligations")
     fixed = check_layout(arch, module, body, claim, frame, site)
-    check_assembly(arch, assembly, witness["assembly"]["sites"], save, throw, site, fixed)
+    base = frame["regions"][-1]["offset_from_fp"]
+    expected.update(check_origins(site, base, schema))
+    check_assembly(arch, assembly, witness["assembly"]["sites"], save, throw, site, fixed, base)
     calls = relocations.inspect(arch, obj)
     decoder = lane["decoder"]
     directory = Path(lane["mapped.o"]["path"]).parent
@@ -574,9 +620,6 @@ def validate(target, lane, requirements, original, witness, assembly, obj, *, li
                 required_context=provider["required_context"], unmet=UNMET, **GATES)
 
 
-FRAME_SCHEMA = "ocore-native-nonlocal-frame-evidence-v1"
-
-
 def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config, *, required):
     """Join the recorded olangc result with the independent ocorec remap.
 
@@ -591,11 +634,13 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     require(affected == [lane["id"]], "unexpected nonlocal Lua units")
     unit, = [u for u in rows if u["id"] == lane["id"]]
     fields(unit, verified=True, lowered=False, object=lane["object"])
+    schema = frame_schema(witness["nonlocal_control"])
     if "nonlocal_frame_evidence_schema" not in coverage:
-        require(not required and not owners and "independent_object_reproduction" not in unit,
+        require(schema == EVIDENCE_V1 and not required and not owners
+                and "independent_object_reproduction" not in unit,
                 "missing nonlocal frame evidence schema")
         return dict(status="LEGACY_DIAGNOSTIC_ONLY", schema=None, **GATES)
-    fields(coverage, nonlocal_frame_evidence_schema=FRAME_SCHEMA, provider_admission_complete=False,
+    fields(coverage, nonlocal_frame_evidence_schema=schema, provider_admission_complete=False,
            unit_lowering_complete=False, lowering_complete=False, symbol_closure_complete=False,
            dependency_closure_complete=False, native_module_dependency_closure_complete=False,
            module_set_complete=False, artifact_complete=False, link_performed=False,
@@ -616,7 +661,7 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     fields(lane["claimed_module"], path=str(base / "module.native-ir.json"), bytes=len(raw), sha256=module_sha)
     fields(unit["module"], path=lane["claimed_module"]["path"], sha256=module_sha,
            provenance=module["provenance"], target=target["native_target"])
-    frame = dict(schema=FRAME_SCHEMA, unit_id=lane["id"], module_file_sha256=module_sha,
+    frame = dict(schema=schema, unit_id=lane["id"], module_file_sha256=module_sha,
                  object_sha256=obj_sha, object_bytes=len(obj), report=witness["nonlocal_control"],
                  rust_ovalue_boundary_qualified=False, control_closure_complete=False,
                  runtime_accepted=False, **GATES)
@@ -683,7 +728,7 @@ def verify_frame_receipt(coverage, lane, witness, assembly, obj, target, config,
     payload = retained("receipt.json")
     require(check.exact_json(check.unique_json(payload)) == check.exact_json(expected),
             "retained object receipt differs")
-    return dict(status="REPRODUCED_FRAME_MATCH", schema=FRAME_SCHEMA,
+    return dict(status="REPRODUCED_FRAME_MATCH", schema=schema,
                 frame_sha256=digest(check.exact_json(frame)), receipt_sha256=digest(payload),
                 verification_observations=len(verifies), **GATES)
 
@@ -733,7 +778,8 @@ def run_lane(result, out, report, config, target):
     check.checked(library)
     require(lane["decoder"]["status"] == 0, "LLVM disassembly failed, see decode.stderr")
     lane["frame"] = validate(target, lane, unit["nonlocal_control_requirements"], read_json(ev["source_inventory"]),
-                             witness, assembly, artifact, library=library)
+                             witness, assembly, artifact, library=library,
+                             require_origins=result["require_frame_origins"])
     lane["frame_evidence"] = verify_frame_receipt(coverage, lane, witness, assembly, artifact, target, config,
                                                    required=result["require_frame_receipt"])
     witness["nonlocal_control"]["functions"][0]["call_sites"][0]["result_capture_after_resume"] = False
@@ -783,10 +829,14 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--require-frame-receipt", action="store_true",
                         help="require verified olangc object and frame evidence on every target, refusing legacy runs")
+    parser.add_argument("--require-frame-origins", action="store_true",
+                        help="require reproduced frame receipts and fixed save argument addresses on every target")
     args = parser.parse_args()
     out = args.output.resolve()
     out.mkdir(parents=True)
-    result = dict(require_frame_receipt=args.require_frame_receipt, schema=SCHEMA, status="FAILED", report=pin(args.report), commands=[], lanes={}, failures=[],
+    result = dict(require_frame_receipt=args.require_frame_receipt or args.require_frame_origins,
+                  require_frame_origins=args.require_frame_origins, schema=SCHEMA, status="FAILED",
+                  report=pin(args.report), commands=[], lanes={}, failures=[],
                   runtime_accepted=False, native_execution_qualified=False, all_isa_identity_qualified=False,
                   provider_closure=False, unwind_qualified=False, cross_module_control_admitted=False,
                   rust_ovalue_boundary_qualified=False, unmet=UNMET, **GATES)
@@ -795,6 +845,8 @@ def main():
         if not result["failures"]:
             states = {lane["frame_evidence"]["status"] for lane in result["lanes"].values()}
             require(len(states) == 1, "mixed or missing frame evidence versions")
+            origins = {"argument_origins" in lane["frame"]["save"] for lane in result["lanes"].values()}
+            require(len(origins) == 1, "mixed frame argument origin evidence")
             result["frame_evidence_status"] = states.pop()
             result["status"] = "FRAMES_MATCH"
     except Exception as error:

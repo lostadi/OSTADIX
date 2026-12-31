@@ -69,7 +69,7 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -436,7 +436,7 @@ fn recipes(query: &str) -> Vec<Value> {
             "requires":"Replace CHECK and SELECTION with matching check_integer_leaves.py and select_integer_leaves.py output directories. Add --source FILE or --function NAME to narrow selection.diagnostics."
         }),
         json!({
-            "id":"trace-report", "summary":"Trace Lua candidate calls to nonlocal control from a saved runtime report.",
+            "id":"trace-report", "summary":"Trace Lua candidate calls and inspect saved frame argument origins.",
             "guide_topic":"reports", "human":"o runtime-report RUN --trace lua_pcallk",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}},
             "effect":"reads retained candidate call paths without executing the runtime",
@@ -632,7 +632,7 @@ Check checkpoint and reported_status first. Read open_units by target. To group 
 Each action points to saved evidence. Check the original job status before considering a retry. Use --details separately for diagnostics. To trace candidate calls from a Lua function, try
   o runtime-report RUN --trace lua_pcallk
   o_cli {"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}
-An absent path leaves indirect calls and providers unresolved.
+An absent path leaves indirect calls and providers unresolved. For a call that can return twice, inspect targets[].nonlocal_control.frame_evidence.units[].argument_sites. Each version 2 site records argument_origins. An offset such as FP-320 locates an address relative to the frame pointer. It does not establish that the buffer is still live. Version 1 reports have null argument_sites.
 
 inventory.json from inventory_generated.py
   o runtime-report INVENTORY --assembly
@@ -933,6 +933,8 @@ mod tests {
     fn saved_report_searches_pair_native_and_mcp_recipes() {
         let guide = guide("reports").unwrap();
         assert!(GUIDE_TOPICS.contains(&"reports"));
+        assert!(guide.contains("frame_evidence.units[].argument_sites"));
+        assert!(guide.contains("argument_origins"));
         for (query, recipe_id, args) in [
             ("runtime progress", "runtime-report", vec!["RUN"]),
             ("next actions", "runtime-next", vec!["RUN", "--next"]),
@@ -943,6 +945,11 @@ mod tests {
             ),
             (
                 "Lua trace",
+                "trace-report",
+                vec!["RUN", "--trace", "lua_pcallk"],
+            ),
+            (
+                "frame argument origins",
                 "trace-report",
                 vec!["RUN", "--trace", "lua_pcallk"],
             ),

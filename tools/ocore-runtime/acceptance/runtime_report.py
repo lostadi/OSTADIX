@@ -160,7 +160,117 @@ def exposure_details(info, modules, names, affected, trace):
     return summary
 
 
-FRAME_SCHEMA = "ocore-native-nonlocal-frame-evidence-v1"
+FRAME_SCHEMA = "ocore-native-nonlocal-frame-evidence-v2"
+FRAME_FORMATS = {
+    "ocore-native-nonlocal-frame-evidence-v1": "ocore-native-nonlocal-frame-v1",
+    FRAME_SCHEMA: "ocore-native-nonlocal-frame-v2",
+}
+
+
+def frame_arguments(fn, declaration, shapes):
+    """Cross-check the saved v2 argument and frame records, without reconstructing MIR."""
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent nonlocal frame argument origins")
+
+    def unsigned(value):
+        return type(value) is int and 0 <= value < 1 << 64
+
+    def same(left, right):
+        return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+    def bind(ty, shape):
+        # Distinct IDs may denote equal types. A single module-local ID
+        # cannot acquire two different canonical shapes.
+        check(unsigned(ty) and isinstance(shape, dict) and same(shapes.setdefault(ty, shape), shape))
+
+    pointer = {"kind": "pointer", "address_space": 0}
+    # A value's spill and its original allocation may have the same SSA ID.
+    # Only the latter describes storage to which a supplied address can refer.
+    fixed = fn["fixed_frame_bytes"]
+    check(unsigned(fixed) and fixed < 1 << 63 and fixed % 16 == 0 and isinstance(fn["regions"], list))
+    regions, spans = {}, []
+    for region in fn["regions"]:
+        base, size, alignment = region["offset_from_fp"], region["bytes"], region["alignment"]
+        check(type(base) is int and unsigned(size) and -fixed <= base <= base + size <= 0)
+        check(unsigned(alignment) and alignment in (1, 2, 4, 8, 16) and base % alignment == 0)
+        if size:
+            spans.append((base, base + size))
+        if region["role"] in ("ssa_spill", "fixed_original_alloca"):
+            key = region["role"], region["value"]
+            check(unsigned(region["value"]) and unsigned(region["ty"]) and key not in regions)
+            if region["role"] == "ssa_spill":
+                check(alignment == 8 and size > 0 and size % 8 == 0)
+            regions[key] = region
+    spans.sort()
+    check(all(a[1] <= b[0] for a, b in zip(spans, spans[1:])))
+
+    calls = {}
+    for call in declaration["call_sites"]:
+        if call["same_module_effective_returns_twice"] is True:
+            where = call["site"]
+            key = where["block"], where["instruction"]
+            check(all(map(unsigned, key)) and key not in calls and where["kind"] == "call"
+                  and same(where["caller_function_index"], fn["function_index"]))
+            calls[key] = call
+    sites, known = [], {}
+    for site in fn["call_sites"]:
+        key = site["block"], site["instruction"]
+        check(key in calls)
+        call = calls.pop(key)
+        callee, signature = call["callee"], call["canonical_signature"]
+        args, origins = site["arguments"], site["argument_origins"]
+        params, storage, saved = signature["params"], signature["return_storage"], site["signature"]
+        check(callee["kind"] == "direct_function" and callee["symbol"] == site["callee"]
+              and same(callee["function_index"], site["callee_function_index"])
+              and isinstance(args, list) and same(args, call["original_arguments"])
+              and isinstance(origins, list) and len(origins) == len(args)
+              and isinstance(params, list) and type(signature["variadic"]) is bool
+              and isinstance(saved["params"], list)
+              and len(saved["params"]) == len(params) and saved["variadic"] is signature["variadic"]
+              and (len(args) >= len(params) if signature["variadic"] else len(args) == len(params)))
+        for ty, shape in zip(saved["params"], params):
+            bind(ty, shape)
+        sret = None if storage is None else storage["param"]
+        if storage is not None:
+            check(unsigned(sret) and sret < len(params))
+        actual = saved["return_storage"]
+        check((actual is None and storage is None) or
+              (isinstance(actual, dict) and storage is not None and same(actual["param"], sret)))
+        supplied = {}
+        for index, (arg, origin) in enumerate(zip(args, origins)):
+            if arg["kind"] == "value":
+                value = arg["id"]
+                check(unsigned(value) and ("ssa_spill", value) in regions)
+                if index < len(params):
+                    bind(regions["ssa_spill", value]["ty"], params[index])
+                # A cold site can report unknown for an otherwise known
+                # value. Within one site only the sret operand is special.
+                if index != sret:
+                    check(same(supplied.setdefault(value, origin), origin))
+            if origin == {"kind": "unknown"}:
+                continue
+            check(isinstance(origin, dict) and set(origin) == {
+                "kind", "value", "allocation", "allocation_offset", "offset_from_fp"})
+            value, allocation, delta = origin["value"], origin["allocation"], origin["allocation_offset"]
+            check(origin["kind"] == "fixed_original_alloca" and index != sret
+                  and all(map(unsigned, (value, allocation, delta))) and type(origin["offset_from_fp"]) is int
+                  and same(arg, {"kind": "value", "id": value})
+                  and (index >= len(params) or same(params[index], pointer)))
+            region = regions.get(("fixed_original_alloca", allocation))
+            check(region is not None and ("ssa_spill", allocation) in regions
+                  and regions["ssa_spill", value]["bytes"] == regions["ssa_spill", allocation]["bytes"] == 8
+                  and regions["ssa_spill", allocation]["ty"] == region["ty"]
+                  and (("fixed_original_alloca", value) not in regions or value == allocation)
+                  and delta < region["bytes"] and (value != allocation or delta == 0)
+                  and origin["offset_from_fp"] == region["offset_from_fp"] + delta
+                  and same(known.setdefault(value, origin), origin))
+            bind(region["ty"], pointer)
+            bind(regions["ssa_spill", value]["ty"], pointer)
+        sites.append(dict(function=fn["function"], block=site["block"], instruction=site["instruction"],
+                          callee=site["callee"], argument_origins=origins))
+    check(not calls)
+    return sites
 
 
 def frame_details(coverage, target, affected, names):
@@ -182,7 +292,8 @@ def frame_details(coverage, target, affected, names):
         check(isinstance(first, str) and re.fullmatch("[0-9a-f]{64}", first) and all(h == first for h in others))
 
     info = coverage["nonlocal_control_inventory"]
-    check(coverage["nonlocal_frame_evidence_schema"] == FRAME_SCHEMA and coverage["output_kind"] == "obj"
+    schema = coverage["nonlocal_frame_evidence_schema"]
+    check(isinstance(schema, str) and schema in FRAME_FORMATS and coverage["output_kind"] == "obj"
           and owners and {local[u] for u in owners} == affected
           and type(info["provider_admission_complete"]) is bool
           and coverage["provider_admission_complete"] is info["provider_admission_complete"]
@@ -209,8 +320,8 @@ def frame_details(coverage, target, affected, names):
         report, receipt = frame["report"], unit["independent_object_reproduction"]
         mapping, req = receipt["assembly_map"], unit["nonlocal_control_requirements"]
         check(unit["verified"] is True and unit["lowered"] is False and recorded[uid]["status"] == "RED"
-              and frame["schema"] == FRAME_SCHEMA and frame["unit_id"] == req["unit_id"] == uid
-              and report["format"] == "ocore-native-nonlocal-frame-v1"
+              and frame["schema"] == schema and frame["unit_id"] == req["unit_id"] == uid
+              and report["format"] == FRAME_FORMATS[schema]
               and receipt["format"] == "ocore-independent-object-reproduction-v1"
               and mapping["format"] == "ocore-native-assembly-map-v1"
               and report["target"] == receipt["target"] == mapping["target"] == target["requested_target"]
@@ -255,12 +366,17 @@ def frame_details(coverage, target, affected, names):
                 output.extend((s["caller_function_index"], s["block"], s["instruction"], p["symbol"]) for s in entries)
         functions = rows(report["functions"], "function")
         sites = []
+        shapes = {}
+        argument_sites = [] if schema == FRAME_SCHEMA else None
         for fn in functions:
             decl = declarations[fn["function"]]
             check(type(fn["function_index"]) is int and fn["function_index"] == decl["function_index"]
                   and decl["definition_present"] is True and isinstance(fn["call_sites"], list)
                   and (fn["call_sites"] or decl["raw_declaration_effects"]["returns_twice"] is True))
+            if argument_sites is not None:
+                argument_sites.extend(frame_arguments(fn, decl, shapes))
             for site in fn["call_sites"]:
+                check(("argument_origins" in site) == (argument_sites is not None))
                 check(site["result_capture_after_resume"] is site["stack_restore_after_resume"] is True
                       and type(site["callee_function_index"]) is int
                       and site["callee_function_index"] == declarations[site["callee"]]["function_index"])
@@ -273,8 +389,9 @@ def frame_details(coverage, target, affected, names):
                           "object_sha256": obj["sha256"], "object_bytes": obj["bytes"],
                           "assembly_sha256": report["assembly_sha256"],
                           "frame_functions": [fn["function"] for fn in functions], "resume_sites": len(sites),
+                          "argument_sites": argument_sites,
                           "unqualified_providers": [p["symbol"] for p in providers]})
-    return {"available": True, "schema": FRAME_SCHEMA, "units": summaries, "control_closure_complete": False,
+    return {"available": True, "schema": schema, "units": summaries, "control_closure_complete": False,
             "library_exposure_admitted": False, "rust_ovalue_boundary_qualified": False}
 
 
@@ -1143,6 +1260,10 @@ def summarize(path, details=False, trace=None):
                 result["targets"][-1]["nonlocal_control"] = controls
         if trace is not None and "exposure" not in result["targets"][-1].get("nonlocal_control", {}):
             result["targets"][-1]["trace_unavailable"] = "No saved nonlocal paths available for this target"
+    versions = {frame["schema"] for target in result["targets"]
+                if (frame := target.get("nonlocal_control", {}).get("frame_evidence")) and frame["available"]}
+    if len(versions) > 1:
+        raise ValueError("mixed nonlocal frame evidence versions")
     if trace is not None:
         result["trace_symbol"] = trace
     return result
@@ -1339,6 +1460,16 @@ def render(report, details=False):
                 providers = ", ".join(map(display, unit["unqualified_providers"]))
                 print(f"  {name}  Reported object match ({unit['object_bytes']} bytes), "
                       f"frames {len(unit['frame_functions'])}, resume sites {unit['resume_sites']}")
+                if unit["argument_sites"] is None and unit["resume_sites"]:
+                    print("    Frame argument origins were not recorded.")
+                for site in unit["argument_sites"] or []:
+                    args = ["unknown" if origin["kind"] == "unknown" else
+                            f"%{origin['value']} from allocation %{origin['allocation']} + "
+                            f"{origin['allocation_offset']} bytes (FP{origin['offset_from_fp']:+d})"
+                            for origin in site["argument_origins"]]
+                    print(f"    Reported frame arguments  {display(site['function'])} "
+                          f"block {site['block']} instruction {site['instruction']} to {display(site['callee'])}"
+                          f"  {', '.join(args) or 'no arguments'}")
                 print(f"    Unqualified returns_twice providers  {providers}. Library and Rust/OValue entry remain open.")
         elif frames:
             print("  " + display(frames["reason"]))

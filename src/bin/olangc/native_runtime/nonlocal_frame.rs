@@ -9,7 +9,7 @@ use o_lang::ocore::{
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
-pub(super) const SCHEMA: &str = "ocore-native-nonlocal-frame-evidence-v1";
+pub(super) const SCHEMA: &str = "ocore-native-nonlocal-frame-evidence-v2";
 
 fn read_owned(path: &Path) -> Result<Vec<u8>> {
     ensure!(
@@ -167,7 +167,8 @@ mod tests {
         for &target in Target::ALL {
             let (temp, row, proof) = fixture(target)?;
             let result = collect(&temp.path().canonicalize()?, &row, target, &proof)?;
-            assert_eq!(result["schema"], SCHEMA);
+            assert_eq!(result["schema"], "ocore-native-nonlocal-frame-evidence-v2");
+            assert_eq!(result["report"]["format"], "ocore-native-nonlocal-frame-v2");
             assert_eq!(result["module_file_sha256"], row["module"]["sha256"]);
             assert_eq!(result["object_sha256"], row["object"]["sha256"]);
             assert_eq!(result["object_bytes"], row["object"]["bytes"]);

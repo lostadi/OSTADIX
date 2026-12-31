@@ -230,7 +230,7 @@ readelf, the matching glibc development headers and QEMU user mode for the
 two cross targets. Use new output directories for each attempt.
 
 ```sh
-python3 -IB "$D/lua/jump_frames.py" --require-frame-receipt \
+python3 -IB "$D/lua/jump_frames.py" --require-frame-origins \
   --report "$REPORT" --output "$RUN/frames"
 python3 -IB "$D/lua/test_jump_frames.py" --frames "$RUN/frames/frames.json"
 python3 -IB "$D/lua/jump_providers.py" --comparison "$RUN/hosted/comparison.json" \
@@ -277,17 +277,32 @@ a final provider address, a live continuation or safe unwinding.
 
 For a current object build, also require `REPRODUCED_FRAME_MATCH`. For each
 affected unit, `olangc` checks the selected MIR file, reproduces the object
-and binds the frame report to the verified assembly map. The separate
-checker compares those records with the retained inputs, outputs and fresh
-remap. Older results without these records can still be inspected by omitting
-`--require-frame-receipt`. Their status is `LEGACY_DIAGNOSTIC_ONLY`.
+and binds the frame report to the verified assembly map. Version 2 records
+one origin per supplied argument at each call that can return twice. A fixed
+origin identifies an original stack allocation, the byte offset within
+it and the resulting offset from the frame pointer. Other arguments have
+an explicit `unknown` origin. The Lua check requires a fixed origin for the
+address passed to `_setjmp` and checks it against the emitted instructions.
+This locates the address without establishing the buffer's lifetime or the
+provider's compatibility.
+
+Use `--require-frame-origins` for the version 2 check. It includes
+`--require-frame-receipt`. With the matching historical tools, the latter
+option alone also permits version 1 receipts without origins. Older results
+without any receipt can still be inspected by omitting both flags. Their
+status is `LEGACY_DIAGNOSTIC_ONLY`. To obtain current evidence, reproduce
+the original build with the updated compiler.
 
 Use `o runtime-report "$REPORT" --trace lua_pcallk` for a saved summary,
 including pending providers. In MCP use `o_cli` with
 `{"command":"runtime-report","args":["REPORT","--trace","lua_pcallk","--json"]}`
 and replace `REPORT` with the actual path. Look for
-`targets[].nonlocal_control.frame_evidence`. This view does not replay
-the compiler. The [measured frames](../validation/lua-reproduction-20261231.json)
+`targets[].nonlocal_control.frame_evidence.units[].argument_sites`.
+A version 2 site lists the caller, block, instruction, callee and
+`argument_origins`. A value such as `FP-320` is an address relative to
+the frame pointer. The version 1 view returns `null` for `argument_sites`
+because these origins were never recorded. This view reads saved results
+without replaying the compiler. The [measured frames](../validation/lua-reproduction-20261231.json)
 leave control closure, library exposure and Rust/OValue entry open.
 
 `HOSTED_OBSERVED` records the versioned libc bindings for the protected Lua
