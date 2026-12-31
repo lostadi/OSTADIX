@@ -344,6 +344,8 @@ class PersistentBridgeTests(unittest.TestCase):
              dict(command="o", args=native, cwd=str(origin), background=True)),
             (["--jobs"], "o_job_list", {}),
             (["--job-status", "job-a"], "o_job_status", dict(job_id="job-a")),
+            (["--job-status", "job-a", "--wait-ms", "10000"], "o_job_status", dict(job_id="job-a", wait_ms=10000)),
+            (["--wait-ms", "0", "--job-status", "job-a"], "o_job_status", dict(job_id="job-a", wait_ms=0)),
             (["--job-read", "job-a"], "o_job_read", dict(job_id="job-a")),
             (["--job-read", "job-a", "--stream", "stderr", "--offset", "132", "--base64"],
              "o_job_read", dict(job_id="job-a", stream="stderr", offset=132, encoding="base64")),
@@ -780,16 +782,56 @@ class JobExportTests(unittest.TestCase):
             )
         ]
 
-    def export(self, status, *pages):
+    def test_wait_checks_one_status_and_never_restarts_or_polls_a_missing_session(self):
+        for value in (dict(running=False), dict(structuredContent={"job_id": "job-a", "state": "running"})):
+            with patch.object(client, "request", return_value={"result": value}) as rpc, \
+                    patch.object(client.sys, "stdout", io.StringIO()) as out:
+                self.assertEqual(client.main(["--job-status", "job-a", "--wait-ms", "2"]), int("running" in value))
+                rpc.assert_called_once()
+                self.assertFalse(rpc.call_args.kwargs["start"])
+                self.assertEqual(rpc.call_args.args[1], dict(name="o_job_status", arguments=dict(job_id="job-a", wait_ms=2)))
+                if "running" in value:
+                    self.assertTrue(json.loads(out.getvalue())["isError"])
+
+    def test_wait_never_runs_or_exports_after_an_invalid_request(self):
+        with patch.object(client, "request") as rpc, patch.object(client.sys, "stderr", io.StringIO()):
+            for args in (["--job-read", "job-a"], ["--jobs"], ["--cli", "o"], ["--check", "-"],
+                         ["o_job_status", "{}"], ["--wait-ms", "2", "--job-status", "job-a"]):
+                with self.subTest(args=args), self.assertRaises(SystemExit):
+                    client.main(["--wait-ms", "2", *args])
+            for ms in ("", "1.0", "1e2", "10001", "-1", "+1", "٢", "2 "):
+                with self.subTest(ms=ms), self.assertRaises(SystemExit):
+                    client.main(["--job-export", "job-a", str(self.path), "--wait-ms", ms])
+            rpc.assert_not_called()
+
+    def test_raw_status_wait_preserves_the_original_session_and_rejects_null(self):
+        with patch.object(client, "request", return_value={"result": {"running": False}}) as rpc:
+            for value in (None, True, "5", 5.0, 10001, -1, 0, 5000):
+                with self.subTest(wait_ms=value), patch.object(client.sys, "stdout", io.StringIO()) as out:
+                    fields = dict(job_id="one", wait_ms=value)
+                    self.assertEqual(client.main(["o_job_status", json.dumps(fields)]), 1)
+                    self.assertTrue(json.loads(out.getvalue())["isError"])
+                    self.assertTrue(json.loads(client.call_tool("o_job_status", fields))["isError"])
+            self.assertEqual(rpc.call_count, 4)
+            self.assertTrue(all(not call.kwargs["start"] for call in rpc.call_args_list))
+
+    def test_wait_only_applies_to_the_initial_status_before_export(self):
+        with self.assertRaises(client.BridgeError):
+            self.export({**self.status, "state": "running"}, wait_ms=10)
+        self.assertFalse(self.path.exists())
+        self.export(self.status, *self.pages, wait_ms=10)
+        self.assertEqual(json.loads((self.path / "status.json").read_bytes()), self.status)
+
+    def export(self, status, *pages, wait_ms=None):
         responses = [{"result": {"structuredContent": entry}} for entry in (status, *pages)]
         with patch.object(client, "request", side_effect=responses) as rpc:
-            result = client._export_job(None, 5, "job-a", self.path)
+            result = client._export_job(None, 5, "job-a", self.path, wait_ms)
         for call in rpc.call_args_list:
             self.assertFalse(call.kwargs["start"])
             self.assertEqual(call.args[0], "tools/call")
             self.assertEqual(call.args[2], 5)
         self.assertEqual([call.args[1] for call in rpc.call_args_list], [
-            dict(name="o_job_status", arguments=dict(job_id="job-a")),
+            dict(name="o_job_status", arguments={"job_id": "job-a", **({} if wait_ms is None else {"wait_ms": wait_ms})}),
             *[dict(name="o_job_read", arguments=dict(job_id="job-a", stream=p["stream"],
                    offset=p["offset"], encoding="base64")) for p in pages],
         ])

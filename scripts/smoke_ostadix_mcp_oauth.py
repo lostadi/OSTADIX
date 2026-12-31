@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from smoke_ostadix_mcp_http import (
     Client, EXPECTED_TOOLS, Server, SmokeError, content_object, content_text, require,
-    process_exists, wait_until,
+    process_exists, require_terminal_wait, require_unknown_wait, require_wait_schema, wait_until,
 )
 
 
@@ -223,8 +223,9 @@ class OAuthProbe:
         require(status == 200, "valid code failed after rejected exchanges")
         principal = self.mcp(tokens["access_token"])
         principal.initialize("2025-11-25")
-        require({t["name"] for t in principal.rpc("tools/list")["tools"]} == EXPECTED_TOOLS,
-                "OAuth changed MCP tool inventory")
+        tools = principal.rpc("tools/list")["tools"]
+        require({t["name"] for t in tools} == EXPECTED_TOOLS, "OAuth changed MCP tool inventory")
+        require_wait_schema(tools)
         value = content_object(principal.tool("o_execute", {"source": "python^( __oval_result__ = 6 * 7 )_python\n"}))
         require(value.get("result", {}).get("value") == {"t": "number", "v": {"kind": "int", "v": "42"}},
                 "OAuth native execution result differs")
@@ -243,6 +244,7 @@ class OAuthProbe:
                 "a distinct OAuth grant listed another grant's job")
         for tool in ("o_job_status", "o_job_read", "o_job_cancel"):
             other.tool(tool, {"job_id": job_id}, error=True)
+        require_unknown_wait(other, job_id)
         if restart is not None:  # Only inspect PIDs on the local smoke server.
             pending = content_object(other.tool("o_eval", {
                 "source": "python^(\nimport time\ntime.sleep(120)\n)_python\n",
@@ -250,6 +252,7 @@ class OAuthProbe:
             }))
             require(pending["state"] == "running" and process_exists(pending["pid"]),
                     "grant cleanup fixture did not start")
+            require_unknown_wait(principal, pending["job_id"])
         other.delete()
         if restart is not None:
             require(process_exists(pending["pid"]), "session loss killed an authorized job")
@@ -266,6 +269,7 @@ class OAuthProbe:
         previous = content_object(replacement.tool("o_job_status", {"job_id": job_id}))
         require(previous["state"] == "completed" and previous["pid"] == value["pid"],
                 "refreshed OAuth grant lost the completed job across sessions")
+        require_terminal_wait(replacement, job_id, previous)
         require("42" in content_object(replacement.tool("o_job_read", {"job_id": job_id}))["text"],
                 "refreshed OAuth grant lost the retained job log")
         replacement.delete()
@@ -276,7 +280,7 @@ class OAuthProbe:
         require(self.mcp(other_tokens["access_token"]).request("POST", {"method": "ping"})[0] == 401,
                 "revoked grant still authenticates")
         self.authorize(client, deny=True)
-        print("OAuth grant/session isolation, refresh continuity, revocation and denied consent: PASS", flush=True)
+        print("OAuth grant/session isolation, bounded waits, refresh continuity, revocation and denied consent: PASS", flush=True)
 
         if restart is not None:
             self.connection = urlsplit(restart())

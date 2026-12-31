@@ -691,6 +691,21 @@ ostadix-mcp-client --compact --job-status "$JOB"
 ostadix-mcp-client --job-export "$JOB" ./result
 ```
 
+For a short wait, use `ostadix-mcp-client --job-status "$JOB" --wait-ms 5000`
+or call `o_job_status` with `{"job_id":"JOB_ID","wait_ms":5000}`.
+Replace `JOB_ID` with the exact ID from the original session. The server
+returns when the job finishes or the wait expires. Omit the field or use
+zero for an immediate check. The maximum is 10000 milliseconds. Allow
+extra time for the transport if you set a separate client deadline.
+Older servers can ignore the wait and return immediately. Check the
+`o_job_status` input schema in `--list-tools` for `wait_ms`. Keep the
+original session open while its jobs are running.
+
+The local client also accepts `--wait-ms` with `--job-export`. It requests
+one status and only starts saving files once the job finishes. If the job
+is still running, export exits with an error and leaves the destination
+untouched. Keep the ID and check again. Waiting never restarts the job.
+
 After the job finishes, `--job-export` saves `stdout`, `stderr` and the
 original status in `status.json`. It reads both streams in lossless pages
 from the existing local session. It creates a private directory and refuses

@@ -12,7 +12,8 @@ Use ``--stdout-json --cli runtime-check --list-profiles --json`` to read
 the command's JSON directly. Diagnostics go to stderr.
 For longer runs, use ``--background --cli COMMAND [ARGS...]``. Keep the
 returned job_id and use ``--job-status ID`` or ``--job-read ID`` in the
-same session. Use ``--job-export ID DIRECTORY`` to save a finished job's
+same session. Add ``--wait-ms 5000`` to a status check or export to give
+the job up to five seconds to finish. Use ``--job-export ID DIRECTORY`` to save a finished job's
 status and both byte streams without resubmitting the command.
 The ``call_tool`` function remains compatible with existing aichat wrappers.
 Use ``--compact TOOL JSON`` for a JSON envelope without an exact duplicate
@@ -639,9 +640,21 @@ def _request_timeout(method: str, params: dict[str, Any], override: float | None
     )
 
 
+def _call_result(tool: str, arguments: dict[str, Any], timeout: float | None,
+                 config: Configuration | None = None) -> dict[str, Any]:
+    waiting = tool == "o_job_status" and "wait_ms" in arguments
+    if waiting and (type(arguments["wait_ms"]) is not int or not 0 <= arguments["wait_ms"] <= 10000):
+        raise BridgeError("wait_ms must be an integer from 0 to 10000")
+    result = _result(request("tools/call", {"name": tool, "arguments": arguments}, timeout,
+                             config=config, start=not waiting))
+    if waiting and result.get("running") is False:
+        raise BridgeError("job status requires the original local bridge")
+    return result
+
+
 def call_tool(tool: str, arguments: dict[str, Any] | None, timeout: float | None = None) -> str:
     try:
-        result = _result(request("tools/call", {"name": tool, "arguments": arguments or {}}, _tool_timeout(arguments or {}, timeout, tool)))
+        result = _call_result(tool, arguments or {}, _tool_timeout(arguments or {}, timeout, tool))
         return _render_tool(result)
     except (BridgeError, OSError) as error:
         return json.dumps({"isError": True, "error": str(error)})
@@ -783,6 +796,8 @@ def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
         if len(ids) != 1 or args.tool is not None or not ids[0].strip() or ids[0] != ids[0].strip():
             raise BridgeError("provide one job ID from this session without extra arguments")
         fields = {"job_id": ids[0]}
+        if args.wait_ms is not None:
+            fields["wait_ms"] = args.wait_ms
         if args.stream is not None:
             if len(args.stream) != 1:
                 raise BridgeError("provide only one --stream per read")
@@ -820,7 +835,8 @@ def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     if not isinstance(value, dict):
         raise BridgeError("tool arguments must be a JSON object")
     # Keep the original top-level normalization for optional tool arguments.
-    return args.tool, {key: item for key, item in value.items() if item is not None}
+    return args.tool, {key: item for key, item in value.items()
+                       if item is not None or (args.tool == "o_job_status" and key == "wait_ms")}
 
 
 def _job_receipt(config: Configuration, timeout: float | None, tool: str, job_id: str,
@@ -860,8 +876,10 @@ def _export_stream(config: Configuration, timeout: float | None, job_id: str,
         offset = end
 
 
-def _export_job(config: Configuration, timeout: float | None, job_id: str, directory: Path) -> dict[str, Any]:
-    status = _job_receipt(config, timeout, "o_job_status", job_id)
+def _export_job(config: Configuration, timeout: float | None, job_id: str, directory: Path,
+                wait_ms: int | None = None) -> dict[str, Any]:
+    fields = {} if wait_ms is None else {"wait_ms": wait_ms}
+    status = _job_receipt(config, timeout, "o_job_status", job_id, **fields)
     state = status.get("state")
     if state not in ("completed", "failed", "cancelled", "timed_out"):
         raise BridgeError("job is not terminal; inspect --job-status ID before exporting")
@@ -977,6 +995,9 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--job-export", metavar=("ID", "DIRECTORY"), nargs=2, action="append",
                         help="Save a finished job's stdout, stderr and status.json in a new directory. "
                              "Check state and exit_code separately from export success.")
+    parser.add_argument("--wait-ms", metavar="MS", action="append",
+                        help="Wait up to 10000 ms for completion with --job-status or --job-export. "
+                             "A job still running after the wait keeps its ID and continues.")
     parser.add_argument("--background", action="store_true",
                         help="Place before --cli to start a job and return its ID.")
     parser.add_argument("--stream", action="append", choices=("stdout", "stderr"),
@@ -1006,6 +1027,13 @@ def main(argv: list[str] | None = None) -> int:
             raw, tail = raw[:end], raw[end:]
             break
     arguments = parser.parse_args(raw)
+    if arguments.wait_ms is not None:
+        if arguments.job_status is None and arguments.job_export is None:
+            parser.error("--wait-ms requires --job-status ID or --job-export ID DIRECTORY")
+        ms = arguments.wait_ms[0]
+        if len(arguments.wait_ms) != 1 or not ms.isascii() or not ms.isdecimal() or len(ms) > 5 or int(ms) > 10000:
+            parser.error("provide --wait-ms once as a decimal integer from 0 to 10000")
+        arguments.wait_ms = int(ms)
     if arguments.stdout_json and (arguments.stdout_json != 1 or arguments.cli is None
                                   or arguments.background or arguments.compact):
         parser.error("--stdout-json requires a foreground --cli command without --compact")
@@ -1043,7 +1071,7 @@ def main(argv: list[str] | None = None) -> int:
             if (len(arguments.job_export) != 1 or arguments.tool is not None
                     or not job_id.strip() or job_id != job_id.strip() or not directory):
                 raise BridgeError("provide --job-export ID DIRECTORY once without extra arguments")
-            result = _export_job(config, arguments.timeout, job_id, Path(directory))
+            result = _export_job(config, arguments.timeout, job_id, Path(directory), arguments.wait_ms)
             print(_render_tool(result, compact=arguments.compact))
             return 0
         if not arguments.tool and all(v is None for v in (arguments.guide, arguments.find,
@@ -1057,7 +1085,7 @@ def main(argv: list[str] | None = None) -> int:
             arguments.progress if arguments.progress is not None else sys.stderr.isatty()
         )
         with _RequestProgress(tool, value, arguments.timeout, show_progress, sys.stderr):
-            result = _result(request("tools/call", {"name": tool, "arguments": value}, timeout, config=config))
+            result = _call_result(tool, value, timeout, config)
         if arguments.stdout_json:
             try:
                 stdout, stderr = _cli_json(result, config, timeout)

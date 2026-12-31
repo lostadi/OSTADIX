@@ -229,6 +229,28 @@ class Client:
         require(status in (200, 202, 204), f"session DELETE failed: HTTP {status}: {reply}")
 
 
+def require_wait_schema(tools: list[dict[str, Any]]) -> None:
+    schema = next(tool for tool in tools if tool["name"] == "o_job_status").get("inputSchema", {})
+    wait = schema.get("properties", {}).get("wait_ms", {})
+    require(wait.get("type") == "integer" and wait.get("minimum") == 0 and wait.get("maximum") == 10000
+            and wait.get("default") == 0 and "wait_ms" not in schema.get("required", []),
+            "o_job_status does not advertise optional wait_ms (0..10000). Check the running MCP server version.")
+
+
+def require_unknown_wait(client: Client, job_id: str) -> None:
+    result = content_object(client.tool("o_job_status", {"job_id": job_id, "wait_ms": 50}, error=True))
+    require(set(result) == {"error"} and str(result["error"]).startswith(f"unknown job {job_id} in this registry"),
+            "waiting outside the job owner returned something other than an unknown job")
+
+
+def require_terminal_wait(client: Client, job_id: str, receipt: dict[str, Any]) -> None:
+    # A server silently ignoring wait_ms also returns an unchanged terminal receipt.
+    invalid = content_object(client.tool("o_job_status", {"job_id": job_id, "wait_ms": 10001}, error=True))
+    require("wait_ms" in invalid.get("error", ""), "job status did not reject an excessive wait")
+    waited = content_object(client.tool("o_job_status", {"job_id": job_id, "wait_ms": 10000}))
+    require(waited == receipt, "waiting changed the retained terminal receipt")
+
+
 def process_exists(pid: int) -> bool:
     try:
         os.kill(pid, 0)
@@ -295,6 +317,7 @@ def run_smoke(root: Path, binary: Path, timeout: float) -> None:
             stranger = Client(public.url.geturl(), None, timeout)
             stranger.initialize(VERSIONS[-1])
             stranger.tool("o_job_status", {"job_id": anon_id}, error=True)
+            require_unknown_wait(stranger, anon_id)
             stranger.delete()
             public.delete()
             wait_until(lambda: not process_exists(anon_pid) and not process_exists(anon_backend),
@@ -351,6 +374,7 @@ def run_smoke(root: Path, binary: Path, timeout: float) -> None:
 
             tools = client.rpc("tools/list").get("tools", [])
             require({tool.get("name") for tool in tools} == EXPECTED_TOOLS, "HTTP tool inventory changed")
+            require_wait_schema(tools)
             resources = client.rpc("resources/list").get("resources", [])
             require("ostadix://capabilities" in {resource.get("uri") for resource in resources},
                     "HTTP resource inventory omitted capabilities")
@@ -379,6 +403,13 @@ def run_smoke(root: Path, binary: Path, timeout: float) -> None:
             recovered = content_object(reconnect.tool("o_job_status", {"job_id": job_id}))
             require(recovered["state"] == "running" and recovered["pid"] == pid,
                     "reconnect did not recover the original running process")
+            waited = content_object(reconnect.tool("o_job_status", {"job_id": job_id, "wait_ms": 50}))
+            require(waited["state"] == "running" and waited["job_id"] == job_id and waited["pid"] == pid
+                    and waited["job_scope"] == "authenticated_principal" and waited["timeout_secs"] == 120
+                    and waited["follow_up"] == recovered["follow_up"]
+                    and waited["elapsed_ms"] >= recovered["elapsed_ms"] + 40
+                    and waited["remaining_ms"] < recovered["remaining_ms"],
+                    "short wait after reconnect did not preserve the running owner job and its deadline")
             cancelled = content_object(reconnect.tool("o_job_cancel", {"job_id": job_id}))
             require(cancelled["state"] == "cancelled" and cancelled["cleanup"]["child_reaped"]
                     and cancelled["cleanup"]["logs_drained"], "missing cancellation evidence")
@@ -388,7 +419,8 @@ def run_smoke(root: Path, binary: Path, timeout: float) -> None:
             reconnect.delete()
             require(content_object(other.tool("o_job_status", {"job_id": job_id})) == cancelled,
                     "terminal receipt did not survive reconnect")
-            print("HTTP owner reconnect, cancellation, and terminal evidence: PASS", flush=True)
+            require_terminal_wait(other, job_id, cancelled)
+            print("HTTP owner reconnect, bounded waits, cancellation, and terminal evidence: PASS", flush=True)
 
             _, pid, backend_pid = background_job(other, fixture / "shutdown-ready", timeout)
             child_pids.update((pid, backend_pid))

@@ -99,6 +99,10 @@ To pipe a command's JSON straight into another program, use
 The client checks the job status and both output streams before writing JSON.
 For background work, use `o guide jobs`. Find existing jobs with
 `ostadix-mcp-client --compact --jobs` or call `o_job_list` in the original MCP session.
+To wait up to five seconds for an existing job, use
+`ostadix-mcp-client --compact --job-status JOB_ID --wait-ms 5000` or call
+`o_job_status` with `{"job_id":"JOB_ID","wait_ms":5000}`. If the job is still
+running, keep using the same ID.
 Once a local job finishes, `ostadix-mcp-client --job-export JOB_ID ./result`
 saves both output streams and `status.json` in a new private directory. Check
 `state` and `exit_code` to see how the command finished.

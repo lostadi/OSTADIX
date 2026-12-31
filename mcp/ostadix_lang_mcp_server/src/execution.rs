@@ -12,6 +12,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, AsyncWrite, AsyncWriteExt
 use tokio::process::{Child, Command};
 use tokio::sync::{watch, Mutex as AsyncMutex};
 
+pub(super) const MAX_STATUS_WAIT_MS: u64 = 10_000;
 const MAX_READ_BYTES: usize = 256 * 1024;
 static SESSION_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 type Reader = Box<dyn AsyncRead + Send + Unpin>;
@@ -317,6 +318,26 @@ impl JobManager {
     pub async fn status(&self, id: &str) -> Result<Value, String> {
         let job = self.job(id)?;
         Ok(Self::status_receipt(id, snapshot(&job).await?))
+    }
+
+    /// Observe the existing job until it stops or this request's wait expires.
+    /// Dropping the wait cannot cancel the job or change its execution deadline.
+    pub async fn status_with_wait(&self, id: &str, wait_ms: u64) -> Result<Value, String> {
+        if wait_ms > MAX_STATUS_WAIT_MS {
+            return Err(format!(
+                "wait_ms must be between 0 and {MAX_STATUS_WAIT_MS}"
+            ));
+        }
+        if wait_ms != 0 {
+            // wait() resolves this registry's ID first and uses the state watch
+            // until terminal, ignoring intermediate input acknowledgements.
+            if let Ok(result) =
+                tokio::time::timeout(Duration::from_millis(wait_ms), self.wait(id)).await
+            {
+                return Ok(Self::status_receipt(id, result?));
+            }
+        }
+        self.status(id).await
     }
 
     // A cancellation returns the same terminal receipt as a later status
@@ -1174,6 +1195,91 @@ mod tests {
     }
     fn id(start: &Value) -> &str {
         start["job_id"].as_str().unwrap()
+    }
+
+    #[tokio::test]
+    async fn status_wait_expiry_and_dropped_observation_leave_stdin_and_job_alive() {
+        let jobs = JobManager::new();
+        let start = jobs
+            .start(shell("read line; printf '%s' \"$line\"; exit 17"))
+            .await
+            .unwrap();
+        let id = id(&start);
+        let immediate = jobs.status_with_wait(id, 0).await.unwrap();
+        assert_eq!(immediate["state"], "running");
+        let before = Instant::now();
+        let running = jobs.status_with_wait(id, 40).await.unwrap();
+        assert!(before.elapsed() >= Duration::from_millis(35));
+        assert_eq!(running["state"], "running");
+        assert_eq!(running["timeout_secs"], immediate["timeout_secs"]);
+        assert_eq!(running["follow_up"], immediate["follow_up"]);
+        // Dropping an in-flight status request only drops the watch receiver.
+        assert!(tokio::time::timeout(
+            Duration::from_millis(20),
+            jobs.status_with_wait(id, MAX_STATUS_WAIT_MS)
+        )
+        .await
+        .is_err());
+        let (observed, _) = tokio::time::timeout(Duration::from_secs(3), async {
+            tokio::join!(jobs.status_with_wait(id, MAX_STATUS_WAIT_MS), async {
+                assert_eq!(jobs.status(id).await.unwrap()["stdin_open"], true);
+                jobs.write(id, "once\n", true).await.unwrap();
+            })
+        })
+        .await
+        .expect("a wait must allow concurrent input and wake on exit");
+        let done = observed.unwrap();
+        assert_eq!(done["state"], "failed");
+        assert_eq!(done["exit_code"], 17);
+        assert_eq!(done["stdout"]["bytes"], 4);
+        assert_eq!(done["follow_up"][0]["tool"], "o_job_read");
+        assert_eq!(done, jobs.status(id).await.unwrap());
+        assert_eq!(
+            jobs.list().await.unwrap()["jobs"].as_array().unwrap().len(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn status_wait_preserves_registry_access_cap_and_cancellation_receipts() {
+        let owner = JobManager::for_http_principal();
+        let other = JobManager::for_http_principal();
+        let start = owner.start(shell("read line")).await.unwrap();
+        let id = id(&start);
+        let receipt = tokio::time::timeout(Duration::from_secs(3), async {
+            assert_eq!(
+                other
+                    .status_with_wait(id, MAX_STATUS_WAIT_MS)
+                    .await
+                    .unwrap_err(),
+                other.status(id).await.unwrap_err()
+            );
+            for invalid in [MAX_STATUS_WAIT_MS + 1, u64::MAX] {
+                assert!(owner
+                    .status_with_wait(id, invalid)
+                    .await
+                    .unwrap_err()
+                    .contains("wait_ms"));
+            }
+            let (waiting, cancelled) = tokio::join!(
+                owner.status_with_wait(id, MAX_STATUS_WAIT_MS),
+                owner.cancel(id)
+            );
+            let receipt = cancelled.unwrap();
+            assert_eq!(waiting.unwrap(), receipt);
+            assert_eq!(
+                owner
+                    .status_with_wait(id, MAX_STATUS_WAIT_MS)
+                    .await
+                    .unwrap(),
+                receipt
+            );
+            receipt
+        })
+        .await
+        .expect("unknown IDs, invalid waits and terminal jobs should return promptly");
+        assert_eq!(receipt["state"], "cancelled");
+        assert_eq!(receipt["cleanup"]["child_reaped"], true);
     }
 
     #[tokio::test]

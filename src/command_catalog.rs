@@ -584,6 +584,11 @@ Replace JOB_ID with the exact ID from this session.
   ostadix-mcp-client --compact --job-read JOB_ID
   ostadix-mcp-client --compact --job-read JOB_ID --stream stderr
 
+To give the job up to five seconds to finish, request one status with a wait.
+  ostadix-mcp-client --compact --job-status JOB_ID --wait-ms 5000
+The range is 0 to 10000 milliseconds. If the job is still running, keep its ID.
+The same option works with --job-export. A running job leaves the directory untouched.
+
 To save both streams after a local job finishes, choose a new directory.
   ostadix-mcp-client --job-export JOB_ID DIRECTORY
 This writes stdout, stderr and status.json and reports byte counts and SHA-256 digests.
@@ -592,6 +597,7 @@ Export can succeed for a failed job. Check state and exit_code before using the 
 In MCP, use the same server and call
   o_job_list   {}
   o_job_status {"job_id":"JOB_ID"}
+  o_job_status {"job_id":"JOB_ID","wait_ms":5000}
   o_job_read   {"job_id":"JOB_ID","stream":"stdout"}
   o_job_read   {"job_id":"JOB_ID","stream":"stderr"}
 
@@ -883,6 +889,8 @@ mod tests {
             "eof",
             "next_offset",
             "--job-export JOB_ID DIRECTORY",
+            "--job-status JOB_ID --wait-ms 5000",
+            r#""wait_ms":5000"#,
             "status.json",
             "exit_code",
         ] {

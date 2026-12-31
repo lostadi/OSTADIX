@@ -2062,6 +2062,18 @@ struct JobArgs {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct JobStatusArgs {
+    /// Job ID returned to this authenticated HTTP owner or local session. Jobs end on server shutdown.
+    job_id: String,
+    /// Wait up to 10000 ms for the job to stop. Omit or use 0 for an immediate snapshot.
+    /// Expiry returns the current status and leaves the job and its timeout unchanged.
+    #[serde(default)]
+    #[schemars(range(max = execution::MAX_STATUS_WAIT_MS))]
+    wait_ms: u64,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 #[schemars(transform = JobReadArgs::include_limit_alias)]
 struct JobReadArgs {
     job_id: String,
@@ -2785,16 +2797,21 @@ impl OstadixMcp {
     }
 
     #[tool(
-        description = "Inspect a managed job's state, elapsed_ms, remaining_ms (null without an explicit timeout), exit code, log paths, and cleanup evidence. Terminal timers are frozen. A started job is not a successful result.",
+        description = "Inspect a managed job's state, elapsed_ms, remaining_ms (null without an explicit timeout), exit code, log paths, and cleanup evidence. Optional wait_ms (0..10000) waits for a terminal state or returns the current status. Terminal timers are frozen. Check state and exit_code for success.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn o_job_status(
         &self,
-        Parameters(args): Parameters<JobArgs>,
+        Parameters(args): Parameters<JobStatusArgs>,
+        context: RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        match self.jobs.status(&args.job_id).await {
-            Ok(value) => structured_result(value),
-            Err(error) => structured_failure(error),
+        tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => text_err("request cancelled"),
+            result = self.jobs.status_with_wait(&args.job_id, args.wait_ms) => match result {
+                Ok(value) => structured_result(value),
+                Err(error) => structured_failure(error),
+            },
         }
     }
 
@@ -3933,6 +3950,33 @@ mod tests {
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     pub(super) struct Fixture(pub(super) PathBuf);
+
+    #[test]
+    fn job_status_wait_is_optional_bounded_and_exclusive_to_status() {
+        use super::{execution::MAX_STATUS_WAIT_MS, JobArgs, JobStatusArgs};
+        use serde_json::{from_value, json};
+        let schema = schemars::schema_for!(JobStatusArgs);
+        let wait = &schema.as_value()["properties"]["wait_ms"];
+        assert_eq!(schema.as_value()["required"], json!(["job_id"]));
+        assert_eq!(wait["type"], "integer");
+        assert_eq!(wait["maximum"].as_f64(), Some(MAX_STATUS_WAIT_MS as f64));
+        assert_eq!(wait["default"], 0);
+        assert!(schemars::schema_for!(JobArgs).as_value()["properties"]
+            .get("wait_ms")
+            .is_none());
+        let args: JobStatusArgs = from_value(json!({"job_id":"test"})).unwrap();
+        assert_eq!(args.wait_ms, 0);
+        for n in [0, 1, MAX_STATUS_WAIT_MS] {
+            let args: JobStatusArgs = from_value(json!({"job_id":"test","wait_ms": n})).unwrap();
+            assert_eq!(args.wait_ms, n);
+        }
+        for invalid in [json!(-1), json!(1.5), json!(true), json!("10"), json!(null)] {
+            assert!(
+                from_value::<JobStatusArgs>(json!({"job_id":"test","wait_ms":invalid})).is_err()
+            );
+        }
+        assert!(from_value::<JobStatusArgs>(json!({"job_id":"test","wait_secs":2})).is_err());
+    }
 
     #[test]
     fn job_read_accepts_the_response_limit_name_and_rejects_mistyped_cursors() {
