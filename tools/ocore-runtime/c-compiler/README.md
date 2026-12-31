@@ -352,6 +352,44 @@ The mock records calls without storing callbacks for later invocation.
 Actual process exit, the original registration provider, startup code,
 loader behavior and hardware enforcement of CET remain unverified.
 
+## Trace the original startup handle and registration provider
+
+Keep the trusted local inputs and configured glibc builds from the
+previous steps. Use a fresh output directory for each command, outside
+the build and import directories. The provider probe also uses GNU
+`/usr/bin/readelf`, the original Make and GCC tools and bubblewrap.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/check_atexit_handle.py \
+  --imports "$RUN/atexit-import/imports.json" \
+  --output "$RUN/atexit-handle"
+python3 -IBO tools/ocore-runtime/c-compiler/probe_cxa_atexit.py \
+  --imports "$RUN/atexit-import/imports.json" \
+  --output "$RUN/atexit-provider"
+```
+
+Read `handle.json` for the selected `crtbeginS.o`, the hidden
+`__dso_handle` word and its self-relocation. The check follows the
+linked program's dynamic relocation tables and reconstructs the load
+into the third argument register. `STATIC_HANDLE_LOADS_MATCHED` covers
+the bytes up to the tail transfer. Startup code, loading and the
+actual transfer to `__cxa_atexit` still need separate verification.
+
+Read `provider.json` for the program's versioned jump slot, the matching
+libc export and the shared `stdlib/cxa_atexit.os` build. The probe copies
+the configured build before invoking Make. It retains each target's
+compiler commands, dependencies and diagnostics. Exit 1 (`BLOCKED`)
+means a source or import rejection. Exit 2 means the probe could not
+validate its inputs or results. Exit 0 requires independent readmission
+of all three selected units.
+
+The [six recorded probes](../validation/atexit-providers-20261231.json)
+remain blocked. The x86-64 importer rejects a call in the protected
+`__internal_atexit` body. On AArch64 and RV64GC, Clang rejects an
+assembly label for `strtod` after its first use. The RV64GC GCC object
+reports a 26-byte function where the linked library reports 20 bytes.
+These checks establish neither linked code identity nor provider closure.
+
 ## Find the instructions blocking compiler output
 
 Start with a finished `compare_linux.py` directory from the previous section.

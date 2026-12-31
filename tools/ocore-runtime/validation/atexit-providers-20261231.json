@@ -1,0 +1,1053 @@
+{
+  "schema": "ostadix.atexit-provider-validation/v1",
+  "source_base": "1cb8af558173631062eff87289c1e3940129b342",
+  "tested_tree_excluding_this_record": "abf88cb8138cf593ca523e7951aad4c7471102b2",
+  "scope": "Static startup handle loads matched all six chibicc reference images. All six original glibc registration provider probes remain blocked. Neither check executed the target programs.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot",
+    "compiler_build": "Cargo debug, locked, offline, incremental disabled, dev debug info disabled"
+  },
+  "prior": {
+    "sha256": "45174099415466b040221f0ca01692dcb1e71ddad62b697a5ba6c9d091037f50",
+    "bytes": 71280
+  },
+  "readelf": {
+    "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+    "bytes": 818312
+  },
+  "tools": {
+    "olangc": {
+      "sha256": "56028846b19b02e07fa9e3322b7f3cd13bf102f7ac815a61fe3f111099841ef1",
+      "bytes": 83030416
+    },
+    "ocorec": {
+      "sha256": "267e243d630b34d1c287919c73a083936ceed5fe439e85ff425f31865179c2d9",
+      "bytes": 42080816
+    },
+    "llvm_library": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "inventory_helper": {
+      "sha256": "21aaaceefb5a91ebc52601a5b27322fb89fb80a0bbe747758b1aa8d99518fb63",
+      "bytes": 167461
+    },
+    "capture_verifier": {
+      "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "bytes": 405487
+    },
+    "nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    "dis": {
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "bytes": 4875816
+    },
+    "lld": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    },
+    "qemu_aarch64": {
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "bytes": 7108312
+    },
+    "qemu_riscv64": {
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "bytes": 4669656
+    },
+    "ar": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "ranlib": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "cc": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "sysroot_manifest": {
+      "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+      "bytes": 548307
+    }
+  },
+  "profiles": {
+    "chibicc": {
+      "imports": {
+        "sha256": "6f5d17a1a4ec74dbbd7991362518d6575f56a67c7daa5344900f7fbd94926230",
+        "bytes": 343222
+      },
+      "handle": {
+        "sha256": "e2c39fec1a75c99f1d835ea533a701c817d8eb33e088ae7523c4994b5a3877bf",
+        "bytes": 93243
+      },
+      "provider": {
+        "sha256": "c845d5f4f63edf58996aefcfbabc6fa2a34c36b442bfc47affbb58bd99f9f186",
+        "bytes": 649585
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "reference_pie": {
+            "sha256": "219d202a4e428681d77252c319424a59a2ba4730bcfcdb282f1d006e12622a1b",
+            "bytes": 340464
+          },
+          "libc": {
+            "sha256": "73f29732eec28317dbae63349c0a52f183fd8c1a5ff863cb8a947f6bebe8a88f",
+            "bytes": 1523848
+          },
+          "loader": {
+            "sha256": "f5671b28c10dc386bfbcfc95582264fc6cba04258774c2d6a2288b7d059ed470",
+            "bytes": 149352
+          },
+          "selected_archive_member": {
+            "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f",
+            "bytes": 2096
+          },
+          "crtbeginS": {
+            "sha256": "7f477b3ec7436fd68af71e19e8e516772b77ed57f2d2ef99fc8fb5924a8a3ab2",
+            "bytes": 4152
+          },
+          "static_handle": {
+            "crt": {
+              "section": 6,
+              "symbol_index": 37,
+              "relocation": [
+                0,
+                158913789954,
+                0
+              ]
+            },
+            "linked": {
+              "symbol_index": 14,
+              "section": 22,
+              "address": 140680,
+              "initial_word": 0,
+              "ordinal": 32,
+              "relocation": [
+                140680,
+                3,
+                140680
+              ]
+            },
+            "consumer": {
+              "function_address": 130896,
+              "input_symbol": 21,
+              "reference_index": 22,
+              "text_relocations": [
+                [
+                  8,
+                  94489280535,
+                  0
+                ],
+                [
+                  8,
+                  51,
+                  0
+                ],
+                [
+                  12,
+                  60129542168,
+                  0
+                ],
+                [
+                  12,
+                  51,
+                  0
+                ],
+                [
+                  20,
+                  98784247827,
+                  0
+                ],
+                [
+                  20,
+                  51,
+                  0
+                ]
+              ],
+              "prefix_bytes": "411122e400082264172600000336066381454101",
+              "argument_register": "a2"
+            }
+          },
+          "versioned_slot": {
+            "version": "GLIBC_2.27",
+            "slot": 149136,
+            "import_index": 56,
+            "export_index": 1552,
+            "libc_address": 237018,
+            "libc_size": 20
+          },
+          "provider_source": {
+            "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292",
+            "bytes": 3623
+          },
+          "gcc_provider_object": {
+            "sha256": "f4f19a5115c77372f970ddc6ed7a59db76006d6444cbd2811e532098f4539cd3",
+            "bytes": 43176
+          },
+          "symbols": {
+            "defined": [
+              "__GI___cxa_atexit",
+              "__cxa_atexit",
+              "__exit_funcs",
+              "__exit_funcs_lock",
+              "__internal_atexit",
+              "__new_exitfn",
+              "__new_exitfn_called"
+            ],
+            "undefined": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__stack_chk_fail_local",
+              "calloc"
+            ],
+            "with_named_relocation": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "calloc"
+            ],
+            "without_named_relocation": [
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__stack_chk_fail_local"
+            ],
+            "object_function_bytes": 26
+          },
+          "gcc_action_sha256": "b38551f5c7ce94f1578de4b84b9407755301d877c9b4f6f5fcb7951f73b9e11f",
+          "clang_action_sha256": "4c58d293a8d8c6039a536c3bd9d2f1fabd9f814408f636472da8ec71ff867916",
+          "llvm": null,
+          "blocked": {
+            "stage": "clang",
+            "exit_code": 1,
+            "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+            "stderr": {
+              "sha256": "f9e61916e7d79e982874b1e224df62fc8a03adb67a79344307c4a6a43e863b23",
+              "bytes": 44135
+            }
+          }
+        },
+        "x86_64-sysv": {
+          "reference_pie": {
+            "sha256": "c73ec6b268347ab7b58d5edb92f9e1e6fff664fbe3ec0494b6bb25ae2b5c65ed",
+            "bytes": 313944
+          },
+          "libc": {
+            "sha256": "74e5624e4c170ab0583b76f7dd2ccbb84a97abdfbb3aeccd8b20780d2fcbfbfa",
+            "bytes": 2190608
+          },
+          "loader": {
+            "sha256": "762c680e5d2f5c391602b431e5b6c5ee79ee360bf98b86fdc72863da6e98e0dc",
+            "bytes": 254864
+          },
+          "selected_archive_member": {
+            "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19",
+            "bytes": 1264
+          },
+          "crtbeginS": {
+            "sha256": "178f90d86c9bf8c3bf0746e288bed4af492c4b65397d54caf386a9b807d8e2c5",
+            "bytes": 2744
+          },
+          "static_handle": {
+            "crt": {
+              "section": 6,
+              "symbol_index": 17,
+              "relocation": [
+                0,
+                73014444033,
+                0
+              ]
+            },
+            "linked": {
+              "symbol_index": 466,
+              "section": 25,
+              "address": 139672,
+              "initial_word": 139672,
+              "ordinal": 13,
+              "relocation": [
+                139672,
+                8,
+                139672
+              ]
+            },
+            "consumer": {
+              "function_address": 110000,
+              "input_symbol": 2,
+              "reference_index": 3,
+              "text_relocations": [
+                [
+                  7,
+                  12884901890,
+                  -4
+                ],
+                [
+                  14,
+                  17179869188,
+                  -4
+                ]
+              ],
+              "prefix_bytes": "f30f1efa488b15dd73000031f6",
+              "argument_register": "rdx"
+            }
+          },
+          "versioned_slot": {
+            "version": "GLIBC_2.2.5",
+            "slot": 139576,
+            "import_index": 45,
+            "export_index": 1640,
+            "libc_address": 294160,
+            "libc_size": 240
+          },
+          "provider_source": {
+            "sha256": "95ad37436b2754696ee763abb00cf276e1a4cd9c6c25562a7e0f1e29e3f8cf89",
+            "bytes": 3623
+          },
+          "gcc_provider_object": {
+            "sha256": "35d24f1ace132396aa34d17561907f7308cbd6bfa1a5dccd8e4d099f6c8cd923",
+            "bytes": 20816
+          },
+          "symbols": {
+            "defined": [
+              "__GI___cxa_atexit",
+              "__cxa_atexit",
+              "__exit_funcs",
+              "__exit_funcs_lock",
+              "__internal_atexit",
+              "__new_exitfn",
+              "__new_exitfn_called"
+            ],
+            "undefined": [
+              "_GLOBAL_OFFSET_TABLE_",
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__GI___memcpy_chk",
+              "__GI___memmove_chk",
+              "__GI___mempcpy_chk",
+              "__GI___memset_chk",
+              "__GI___stpcpy",
+              "__GI___stpcpy_chk",
+              "__GI___strcpy_chk",
+              "__GI___vfprintf_chk",
+              "__GI___vsprintf_chk",
+              "__GI___vsyslog_chk",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__GI_strcat",
+              "__GI_strcpy",
+              "__GI_strlen",
+              "__GI_strncpy",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__stack_chk_fail_local",
+              "calloc"
+            ],
+            "with_named_relocation": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "calloc"
+            ],
+            "without_named_relocation": [
+              "_GLOBAL_OFFSET_TABLE_",
+              "__GI___memcpy_chk",
+              "__GI___memmove_chk",
+              "__GI___mempcpy_chk",
+              "__GI___memset_chk",
+              "__GI___stpcpy",
+              "__GI___stpcpy_chk",
+              "__GI___strcpy_chk",
+              "__GI___vfprintf_chk",
+              "__GI___vsprintf_chk",
+              "__GI___vsyslog_chk",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__GI_strcat",
+              "__GI_strcpy",
+              "__GI_strlen",
+              "__GI_strncpy",
+              "__stack_chk_fail_local"
+            ],
+            "object_function_bytes": 240
+          },
+          "gcc_action_sha256": "9843dd8bb9ed245b17a54c02cad5f9f25aec053d75f9af75b308ac41200e489e",
+          "clang_action_sha256": "fcdfe1bc3bb15e23bf2eedda7e4687707f844bc68f5399ac231ff5757ab48942",
+          "llvm": {
+            "sha256": "523fbdf08de4a293c999c98776be98c3c044ba0aeefdc834640394d8f203aa73",
+            "bytes": 49905
+          },
+          "blocked": {
+            "stage": "import",
+            "exit_code": 1,
+            "diagnostic": "cause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__internal_atexit\", \"message\": \"sspstrong requires ordinary fixed direct calls\"}}",
+            "stderr": {
+              "sha256": "12d998d0bfa13b1dd43f862271c7bf86b313dbc39fc35cd6d8578db59a809d1d",
+              "bytes": 308
+            }
+          }
+        },
+        "aarch64-aapcs64": {
+          "reference_pie": {
+            "sha256": "943ba5f642d5b18caf68678324df4af770ce1a640a3bd34555c41ba30778a132",
+            "bytes": 334232
+          },
+          "libc": {
+            "sha256": "101106b8ae66601234e0b61f6ba21bcf0fed952ed8ceaa22fb2ada993c25ec3c",
+            "bytes": 1716480
+          },
+          "loader": {
+            "sha256": "142f02374792bf5f62293efc3500d472dbbe280dc658cc60480eff73ad46f33c",
+            "bytes": 202784
+          },
+          "selected_archive_member": {
+            "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f",
+            "bytes": 1240
+          },
+          "crtbeginS": {
+            "sha256": "537670c8872c8cd92c245c0266178330688258bebc6ab4206d467301f55f1693",
+            "bytes": 3480
+          },
+          "static_handle": {
+            "crt": {
+              "section": 6,
+              "symbol_index": 29,
+              "relocation": [
+                0,
+                124554051841,
+                0
+              ]
+            },
+            "linked": {
+              "symbol_index": 27,
+              "section": 23,
+              "address": 344936,
+              "initial_word": 0,
+              "ordinal": 31,
+              "relocation": [
+                344936,
+                1027,
+                344936
+              ]
+            },
+            "consumer": {
+              "function_address": 212176,
+              "input_symbol": 4,
+              "reference_index": 5,
+              "text_relocations": [
+                [
+                  4,
+                  21474836755,
+                  0
+                ],
+                [
+                  20,
+                  21474836766,
+                  0
+                ],
+                [
+                  24,
+                  25769804058,
+                  0
+                ]
+              ],
+              "prefix_bytes": "fd7bbfa9020100b0010080d2fd030091fd7bc1a842b441f9",
+              "argument_register": "x2"
+            }
+          },
+          "versioned_slot": {
+            "version": "GLIBC_2.17",
+            "slot": 353424,
+            "import_index": 58,
+            "export_index": 1570,
+            "libc_address": 256560,
+            "libc_size": 24,
+            "pointer_guard_slot": 1769032
+          },
+          "provider_source": {
+            "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292",
+            "bytes": 3623
+          },
+          "gcc_provider_object": {
+            "sha256": "be597f5fa9460d4166567ff47ad3a65100b355f0c9d4b87f68be2cc75149a364",
+            "bytes": 15680
+          },
+          "symbols": {
+            "defined": [
+              "__GI___cxa_atexit",
+              "__cxa_atexit",
+              "__exit_funcs",
+              "__exit_funcs_lock",
+              "__internal_atexit",
+              "__new_exitfn",
+              "__new_exitfn_called"
+            ],
+            "undefined": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__aarch64_cas4_acq",
+              "__aarch64_swp4_rel",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__pointer_chk_guard",
+              "__stack_chk_fail_local",
+              "calloc"
+            ],
+            "with_named_relocation": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__aarch64_cas4_acq",
+              "__aarch64_swp4_rel",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__pointer_chk_guard",
+              "calloc"
+            ],
+            "without_named_relocation": [
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__stack_chk_fail_local"
+            ],
+            "object_function_bytes": 24
+          },
+          "gcc_action_sha256": "7d56520b82d083159dc58a8fee6090365687b414a52827608ab0583e0533aea1",
+          "clang_action_sha256": "8a7989862f80d6c7e66e0f5dd09a78f73bd68a711f52a5ef833b980a55506feb",
+          "llvm": null,
+          "blocked": {
+            "stage": "clang",
+            "exit_code": 1,
+            "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+            "stderr": {
+              "sha256": "7c7a877b65e151b3a265c61672fadbc73cd640a32e2d8ac1e20f3fff9ca20366",
+              "bytes": 44211
+            }
+          }
+        }
+      }
+    },
+    "chibicc-signed": {
+      "imports": {
+        "sha256": "bcb41ae97e3f60aed67c142f0e5345d8b19aa561a479ea706d11b99683acc049",
+        "bytes": 345663
+      },
+      "handle": {
+        "sha256": "af17299c166fe7a9def9f9a2b7c961feab78c6be2b9f597777d3417aa85085e6",
+        "bytes": 95126
+      },
+      "provider": {
+        "sha256": "146892ec97615cdea0157c3a133d4f6e6a2a011dc7dda92b655c29685ff6ee97",
+        "bytes": 653407
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "reference_pie": {
+            "sha256": "f50a5d88fadf0300167c2a0359c51e125a46e714b54bb7496deb833fb7d9fec7",
+            "bytes": 340496
+          },
+          "libc": {
+            "sha256": "73f29732eec28317dbae63349c0a52f183fd8c1a5ff863cb8a947f6bebe8a88f",
+            "bytes": 1523848
+          },
+          "loader": {
+            "sha256": "f5671b28c10dc386bfbcfc95582264fc6cba04258774c2d6a2288b7d059ed470",
+            "bytes": 149352
+          },
+          "selected_archive_member": {
+            "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f",
+            "bytes": 2096
+          },
+          "crtbeginS": {
+            "sha256": "7f477b3ec7436fd68af71e19e8e516772b77ed57f2d2ef99fc8fb5924a8a3ab2",
+            "bytes": 4152
+          },
+          "static_handle": {
+            "crt": {
+              "section": 6,
+              "symbol_index": 37,
+              "relocation": [
+                0,
+                158913789954,
+                0
+              ]
+            },
+            "linked": {
+              "symbol_index": 14,
+              "section": 22,
+              "address": 140696,
+              "initial_word": 0,
+              "ordinal": 32,
+              "relocation": [
+                140696,
+                3,
+                140696
+              ]
+            },
+            "consumer": {
+              "function_address": 130908,
+              "input_symbol": 21,
+              "reference_index": 22,
+              "text_relocations": [
+                [
+                  8,
+                  94489280535,
+                  0
+                ],
+                [
+                  8,
+                  51,
+                  0
+                ],
+                [
+                  12,
+                  60129542168,
+                  0
+                ],
+                [
+                  12,
+                  51,
+                  0
+                ],
+                [
+                  20,
+                  98784247827,
+                  0
+                ],
+                [
+                  20,
+                  51,
+                  0
+                ]
+              ],
+              "prefix_bytes": "411122e400082264172600000336466381454101",
+              "argument_register": "a2"
+            }
+          },
+          "versioned_slot": {
+            "version": "GLIBC_2.27",
+            "slot": 149152,
+            "import_index": 56,
+            "export_index": 1552,
+            "libc_address": 237018,
+            "libc_size": 20
+          },
+          "provider_source": {
+            "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292",
+            "bytes": 3623
+          },
+          "gcc_provider_object": {
+            "sha256": "2401aa79dbbebcd0cf6daa0178dab639618eb7b94c3c47aa3dea6e1a3b430dbd",
+            "bytes": 43184
+          },
+          "symbols": {
+            "defined": [
+              "__GI___cxa_atexit",
+              "__cxa_atexit",
+              "__exit_funcs",
+              "__exit_funcs_lock",
+              "__internal_atexit",
+              "__new_exitfn",
+              "__new_exitfn_called"
+            ],
+            "undefined": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__stack_chk_fail_local",
+              "calloc"
+            ],
+            "with_named_relocation": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "calloc"
+            ],
+            "without_named_relocation": [
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__stack_chk_fail_local"
+            ],
+            "object_function_bytes": 26
+          },
+          "gcc_action_sha256": "b38551f5c7ce94f1578de4b84b9407755301d877c9b4f6f5fcb7951f73b9e11f",
+          "clang_action_sha256": "4c58d293a8d8c6039a536c3bd9d2f1fabd9f814408f636472da8ec71ff867916",
+          "llvm": null,
+          "blocked": {
+            "stage": "clang",
+            "exit_code": 1,
+            "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+            "stderr": {
+              "sha256": "f9e61916e7d79e982874b1e224df62fc8a03adb67a79344307c4a6a43e863b23",
+              "bytes": 44135
+            }
+          }
+        },
+        "x86_64-sysv": {
+          "reference_pie": {
+            "sha256": "71a9bb76650abf382e9d1906badf52dbef01b8ae3c30e616e171984f6316daf9",
+            "bytes": 313952
+          },
+          "libc": {
+            "sha256": "74e5624e4c170ab0583b76f7dd2ccbb84a97abdfbb3aeccd8b20780d2fcbfbfa",
+            "bytes": 2190608
+          },
+          "loader": {
+            "sha256": "762c680e5d2f5c391602b431e5b6c5ee79ee360bf98b86fdc72863da6e98e0dc",
+            "bytes": 254864
+          },
+          "selected_archive_member": {
+            "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19",
+            "bytes": 1264
+          },
+          "crtbeginS": {
+            "sha256": "178f90d86c9bf8c3bf0746e288bed4af492c4b65397d54caf386a9b807d8e2c5",
+            "bytes": 2744
+          },
+          "static_handle": {
+            "crt": {
+              "section": 6,
+              "symbol_index": 17,
+              "relocation": [
+                0,
+                73014444033,
+                0
+              ]
+            },
+            "linked": {
+              "symbol_index": 466,
+              "section": 25,
+              "address": 139672,
+              "initial_word": 139672,
+              "ordinal": 13,
+              "relocation": [
+                139672,
+                8,
+                139672
+              ]
+            },
+            "consumer": {
+              "function_address": 110000,
+              "input_symbol": 2,
+              "reference_index": 3,
+              "text_relocations": [
+                [
+                  7,
+                  12884901890,
+                  -4
+                ],
+                [
+                  14,
+                  17179869188,
+                  -4
+                ]
+              ],
+              "prefix_bytes": "f30f1efa488b15dd73000031f6",
+              "argument_register": "rdx"
+            }
+          },
+          "versioned_slot": {
+            "version": "GLIBC_2.2.5",
+            "slot": 139576,
+            "import_index": 45,
+            "export_index": 1640,
+            "libc_address": 294160,
+            "libc_size": 240
+          },
+          "provider_source": {
+            "sha256": "95ad37436b2754696ee763abb00cf276e1a4cd9c6c25562a7e0f1e29e3f8cf89",
+            "bytes": 3623
+          },
+          "gcc_provider_object": {
+            "sha256": "35d24f1ace132396aa34d17561907f7308cbd6bfa1a5dccd8e4d099f6c8cd923",
+            "bytes": 20816
+          },
+          "symbols": {
+            "defined": [
+              "__GI___cxa_atexit",
+              "__cxa_atexit",
+              "__exit_funcs",
+              "__exit_funcs_lock",
+              "__internal_atexit",
+              "__new_exitfn",
+              "__new_exitfn_called"
+            ],
+            "undefined": [
+              "_GLOBAL_OFFSET_TABLE_",
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__GI___memcpy_chk",
+              "__GI___memmove_chk",
+              "__GI___mempcpy_chk",
+              "__GI___memset_chk",
+              "__GI___stpcpy",
+              "__GI___stpcpy_chk",
+              "__GI___strcpy_chk",
+              "__GI___vfprintf_chk",
+              "__GI___vsprintf_chk",
+              "__GI___vsyslog_chk",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__GI_strcat",
+              "__GI_strcpy",
+              "__GI_strlen",
+              "__GI_strncpy",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__stack_chk_fail_local",
+              "calloc"
+            ],
+            "with_named_relocation": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "calloc"
+            ],
+            "without_named_relocation": [
+              "_GLOBAL_OFFSET_TABLE_",
+              "__GI___memcpy_chk",
+              "__GI___memmove_chk",
+              "__GI___mempcpy_chk",
+              "__GI___memset_chk",
+              "__GI___stpcpy",
+              "__GI___stpcpy_chk",
+              "__GI___strcpy_chk",
+              "__GI___vfprintf_chk",
+              "__GI___vsprintf_chk",
+              "__GI___vsyslog_chk",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__GI_strcat",
+              "__GI_strcpy",
+              "__GI_strlen",
+              "__GI_strncpy",
+              "__stack_chk_fail_local"
+            ],
+            "object_function_bytes": 240
+          },
+          "gcc_action_sha256": "9843dd8bb9ed245b17a54c02cad5f9f25aec053d75f9af75b308ac41200e489e",
+          "clang_action_sha256": "fcdfe1bc3bb15e23bf2eedda7e4687707f844bc68f5399ac231ff5757ab48942",
+          "llvm": {
+            "sha256": "d88b5f38232f6a40fb3a378f2d550543c97aba07b6481f3ebf663cb94e037afb",
+            "bytes": 49905
+          },
+          "blocked": {
+            "stage": "import",
+            "exit_code": 1,
+            "diagnostic": "cause: LLVM import failed: child exit status: 1; {\"error\": {\"stage\": \"import\", \"symbol\": \"__internal_atexit\", \"message\": \"sspstrong requires ordinary fixed direct calls\"}}",
+            "stderr": {
+              "sha256": "12d998d0bfa13b1dd43f862271c7bf86b313dbc39fc35cd6d8578db59a809d1d",
+              "bytes": 308
+            }
+          }
+        },
+        "aarch64-aapcs64": {
+          "reference_pie": {
+            "sha256": "a9991b161853682487bfd9510df7ac7420eb60e2590e97ea9ccff8da3fceca68",
+            "bytes": 334240
+          },
+          "libc": {
+            "sha256": "101106b8ae66601234e0b61f6ba21bcf0fed952ed8ceaa22fb2ada993c25ec3c",
+            "bytes": 1716480
+          },
+          "loader": {
+            "sha256": "142f02374792bf5f62293efc3500d472dbbe280dc658cc60480eff73ad46f33c",
+            "bytes": 202784
+          },
+          "selected_archive_member": {
+            "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f",
+            "bytes": 1240
+          },
+          "crtbeginS": {
+            "sha256": "537670c8872c8cd92c245c0266178330688258bebc6ab4206d467301f55f1693",
+            "bytes": 3480
+          },
+          "static_handle": {
+            "crt": {
+              "section": 6,
+              "symbol_index": 29,
+              "relocation": [
+                0,
+                124554051841,
+                0
+              ]
+            },
+            "linked": {
+              "symbol_index": 27,
+              "section": 23,
+              "address": 344936,
+              "initial_word": 0,
+              "ordinal": 31,
+              "relocation": [
+                344936,
+                1027,
+                344936
+              ]
+            },
+            "consumer": {
+              "function_address": 212176,
+              "input_symbol": 4,
+              "reference_index": 5,
+              "text_relocations": [
+                [
+                  4,
+                  21474836755,
+                  0
+                ],
+                [
+                  20,
+                  21474836766,
+                  0
+                ],
+                [
+                  24,
+                  25769804058,
+                  0
+                ]
+              ],
+              "prefix_bytes": "fd7bbfa9020100b0010080d2fd030091fd7bc1a842b441f9",
+              "argument_register": "x2"
+            }
+          },
+          "versioned_slot": {
+            "version": "GLIBC_2.17",
+            "slot": 353424,
+            "import_index": 58,
+            "export_index": 1570,
+            "libc_address": 256560,
+            "libc_size": 24,
+            "pointer_guard_slot": 1769032
+          },
+          "provider_source": {
+            "sha256": "44ad4b3ce41eabb532a6d9f9321a2d3d5924fd887719119c84caafab7a045292",
+            "bytes": 3623
+          },
+          "gcc_provider_object": {
+            "sha256": "3c420884b46e9e56b3bc9898ec5bc95afda15ed9dddc6ea5ecdc635f7b9f7cc5",
+            "bytes": 15688
+          },
+          "symbols": {
+            "defined": [
+              "__GI___cxa_atexit",
+              "__cxa_atexit",
+              "__exit_funcs",
+              "__exit_funcs_lock",
+              "__internal_atexit",
+              "__new_exitfn",
+              "__new_exitfn_called"
+            ],
+            "undefined": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__aarch64_cas4_acq",
+              "__aarch64_swp4_rel",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__pointer_chk_guard",
+              "__stack_chk_fail_local",
+              "calloc"
+            ],
+            "with_named_relocation": [
+              "__GI___lll_lock_wait_private",
+              "__GI___lll_lock_wake_private",
+              "__aarch64_cas4_acq",
+              "__aarch64_swp4_rel",
+              "__exit_funcs_done",
+              "__libc_assert_fail",
+              "__pointer_chk_guard",
+              "calloc"
+            ],
+            "without_named_relocation": [
+              "__GI_memcpy",
+              "__GI_memmove",
+              "__GI_memset",
+              "__stack_chk_fail_local"
+            ],
+            "object_function_bytes": 24
+          },
+          "gcc_action_sha256": "7d56520b82d083159dc58a8fee6090365687b414a52827608ab0583e0533aea1",
+          "clang_action_sha256": "8a7989862f80d6c7e66e0f5dd09a78f73bd68a711f52a5ef833b980a55506feb",
+          "llvm": null,
+          "blocked": {
+            "stage": "clang",
+            "exit_code": 1,
+            "diagnostic": "../include/stdlib.h:272:20: error: cannot apply asm label to function after its first use",
+            "stderr": {
+              "sha256": "7c7a877b65e151b3a265c61672fadbc73cd640a32e2d8ac1e20f3fff9ca20366",
+              "bytes": 44211
+            }
+          }
+        }
+      }
+    }
+  },
+  "commands": [
+    "python3 -IBO tools/ocore-runtime/c-compiler/check_atexit_handle.py --imports IMPORTS --output FRESH",
+    "python3 -IBO tools/ocore-runtime/c-compiler/probe_cxa_atexit.py --imports IMPORTS --output FRESH"
+  ],
+  "review": "Independent review extended the checks for duplicate startup inputs, changed original load prefixes, malformed mappings, extra symbol candidates and setup failures. Reviewers rejected 516 startup-record mutations and 30 changed provider controls, and cross-checked six versioned slots using llvm-readelf.",
+  "limits": [
+    "Static load reconstruction ends before the tail transfer. It does not establish startup, loader or process exit behavior. The CRT and registration provider remain external.",
+    "The fresh shared GCC unit is an unlinked object. The RV64GC object symbol covers 26 bytes and the library export covers 20. No linked code equivalence is inferred.",
+    "Two x86-64 LLVM inputs are recorded separately. The frontend generated distinct source location metadata. No rewriting or removal of hardening flags was used."
+  ],
+  "crt_lowered": false,
+  "linked_provider_identity_verified": false,
+  "dependency_closure_complete": false,
+  "source_provider_ownership_complete": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "compiler_semantics_qualified": false
+}

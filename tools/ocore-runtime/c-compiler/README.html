@@ -286,6 +286,37 @@ used native x86-64 and QEMU user mode for the two cross targets.
 The mock records calls without storing callbacks for later invocation.
 Actual process exit, the original registration provider, startup code,
 loader behavior and hardware enforcement of CET remain unverified.</p>
+<h2>Trace the original startup handle and registration provider</h2>
+<p>Keep the trusted local inputs and configured glibc builds from the
+previous steps. Use a fresh output directory for each command, outside
+the build and import directories. The provider probe also uses GNU
+<code>/usr/bin/readelf</code>, the original Make and GCC tools and bubblewrap.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/check_atexit_handle.py \
+  --imports &quot;$RUN/atexit-import/imports.json&quot; \
+  --output &quot;$RUN/atexit-handle&quot;
+python3 -IBO tools/ocore-runtime/c-compiler/probe_cxa_atexit.py \
+  --imports &quot;$RUN/atexit-import/imports.json&quot; \
+  --output &quot;$RUN/atexit-provider&quot;
+</code></pre>
+<p>Read <code>handle.json</code> for the selected <code>crtbeginS.o</code>, the hidden
+<code>__dso_handle</code> word and its self-relocation. The check follows the
+linked program&#39;s dynamic relocation tables and reconstructs the load
+into the third argument register. <code>STATIC_HANDLE_LOADS_MATCHED</code> covers
+the bytes up to the tail transfer. Startup code, loading and the
+actual transfer to <code>__cxa_atexit</code> still need separate verification.</p>
+<p>Read <code>provider.json</code> for the program&#39;s versioned jump slot, the matching
+libc export and the shared <code>stdlib/cxa_atexit.os</code> build. The probe copies
+the configured build before invoking Make. It retains each target&#39;s
+compiler commands, dependencies and diagnostics. Exit 1 (<code>BLOCKED</code>)
+means a source or import rejection. Exit 2 means the probe could not
+validate its inputs or results. Exit 0 requires independent readmission
+of all three selected units.</p>
+<p>The <a href="../validation/atexit-providers-20261231.json">six recorded probes</a>
+remain blocked. The x86-64 importer rejects a call in the protected
+<code>__internal_atexit</code> body. On AArch64 and RV64GC, Clang rejects an
+assembly label for <code>strtod</code> after its first use. The RV64GC GCC object
+reports a 26-byte function where the linked library reports 20 bytes.
+These checks establish neither linked code identity nor provider closure.</p>
 <h2>Find the instructions blocking compiler output</h2>
 <p>Start with a finished <code>compare_linux.py</code> directory from the previous section.
 Keep the trusted local source checkout, compiler report, tools and outputs at
