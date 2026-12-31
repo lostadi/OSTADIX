@@ -2,8 +2,8 @@
 //! The selected interface and byte range are hypotheses, never whole-file or ABI authority.
 use anyhow::{ensure, Context, Result};
 use ostadix_api::ocore::{
-    native_machine_asm_reader as reader, native_machine_asm_unit as asm, native_machine_ir::*,
-    native_machine_unit as unit, Target,
+    native_machine_asm_reader as reader, native_machine_asm_unit as asm,
+    native_machine_emit_x86_64, native_machine_ir::*, native_machine_unit as unit, Target,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -142,7 +142,13 @@ fn rejected(reason: &str, detail: Value) -> Value {
     json!({"stage":"rejected","reason":reason,"detail":detail})
 }
 
-fn probe(source: &SourceWitness, name: &str, raw: &[u8], broad: bool) -> Result<Value> {
+fn probe(
+    source: &SourceWitness,
+    name: &str,
+    raw: &[u8],
+    broad: bool,
+    select_leaves: bool,
+) -> Result<Value> {
     let target = Target::X86_64UnknownNone;
     let profile = profile(broad);
     let selection =
@@ -349,10 +355,31 @@ fn probe(source: &SourceWitness, name: &str, raw: &[u8], broad: bool) -> Result<
     if !expected.is_empty() {
         result["unresolved_x86_divide_faults"] = json!(report.unresolved_x86_divide_faults);
     }
+    if select_leaves {
+        ensure!(!broad, "leaf selection requires the integer profile");
+        result["leaf"] = if format != FRAME_CONTROL_FORMAT
+            || !report.unresolved_x86_rip_references.is_empty()
+        {
+            json!({"state":"refused","reason":"unresolved frame obligations"})
+        } else {
+            match native_machine_emit_x86_64::plan_leaf(
+                &built.unit,
+                &selected,
+                &unit_json,
+                raw,
+                target,
+            ) {
+                Ok(plan) => {
+                    json!({"state":"selected","assembly":plan.assembly(),"records":plan.records()})
+                }
+                Err(error) => json!({"state":"refused","reason":format!("{error:#}")}),
+            }
+        };
+    }
     Ok(result)
 }
 
-fn inspect(input: &Value) -> Result<Value> {
+fn inspect(input: &Value, select_leaves: bool) -> Result<Value> {
     let item = &input["assembly"];
     let path = Path::new(item["path"].as_str().context("missing assembly path")?);
     ensure!(
@@ -391,9 +418,26 @@ fn inspect(input: &Value) -> Result<Value> {
                 end,
             ))?),
         };
-        let broad = probe(&source, &name, raw, true)?;
-        let integer = probe(&source, &name, raw, false)?;
-        functions.push(json!({"name":name,"start":start,"end":end,"sha256":range.sha256,"broad":broad,"integer":integer}));
+        let broad = probe(&source, &name, raw, true, false)?;
+        let mut integer = probe(&source, &name, raw, false, select_leaves)?;
+        // Preserve the two existing frame observations. The optional selector
+        // reports a separate disposition for every range, including failures.
+        let leaf = if select_leaves {
+            Some(
+                integer
+                    .as_object_mut()
+                    .context("integer probe result")?
+                    .remove("leaf")
+                    .unwrap_or_else(|| json!({"state":"unavailable"})),
+            )
+        } else {
+            None
+        };
+        let mut row = json!({"name":name,"start":start,"end":end,"sha256":range.sha256,"broad":broad,"integer":integer});
+        if let Some(value) = leaf {
+            row["leaf"] = value;
+        }
+        functions.push(row);
     }
     Ok(
         json!({"functions":functions,"unit_admitted":false,"compiler_output_routed_through_ocore":false,"runtime_accepted":false}),
@@ -401,8 +445,10 @@ fn inspect(input: &Value) -> Result<Value> {
 }
 
 fn main() {
-    if env::args().skip(1).collect::<Vec<_>>() != ["--stdin-jsonl"] {
-        eprintln!("usage: ocore_cc1_frames --stdin-jsonl");
+    let args = env::args().skip(1).collect::<Vec<_>>();
+    let select_leaves = args == ["--stdin-jsonl", "--select-x86-leaves"];
+    if !select_leaves && args != ["--stdin-jsonl"] {
+        eprintln!("usage: ocore_cc1_frames --stdin-jsonl [--select-x86-leaves]");
         std::process::exit(2);
     }
     let (mut failed, mut count) = (false, 0);
@@ -411,7 +457,7 @@ fn main() {
             .ok()
             .and_then(|line| serde_json::from_str::<Value>(&line).ok())
             .unwrap_or(Value::Null);
-        let result = inspect(&input).unwrap_or_else(|e| {
+        let result = inspect(&input, select_leaves).unwrap_or_else(|e| {
             failed = true;
             json!({"error":format!("{e:#}")})
         });
@@ -472,7 +518,7 @@ mod tests {
         fs::write(&path, &bytes).unwrap();
         let pin = digest(bytes.as_bytes());
         let input = json!({"unit":"input.s","assembly":{"path":path,"bytes":pin.bytes,"sha256":pin.sha256},"event":pin,"configuration":pin});
-        let row = inspect(&input).unwrap();
+        let row = inspect(&input, false).unwrap();
         let functions = &row["functions"];
         let integer = &functions[1]["integer"];
         assert_eq!(integer["format"], DIVIDE_CONTROL_FORMAT, "{functions}");
@@ -507,7 +553,7 @@ mod tests {
         fs::write(&path, &bytes).unwrap();
         let pin = digest(bytes.as_bytes());
         let input = json!({"unit":"input.s","assembly":{"path":path,"bytes":pin.bytes,"sha256":pin.sha256},"event":pin,"configuration":pin});
-        let row = inspect(&input).unwrap();
+        let row = inspect(&input, false).unwrap();
         let functions = &row["functions"];
         let integer = &functions[0]["integer"];
         assert_eq!(integer["format"], REPEAT_CONTROL_FORMAT, "{functions}");
@@ -520,6 +566,40 @@ mod tests {
         assert_eq!(integer["unresolved_x86_divide_faults"][0]["record"], 14);
         assert_eq!(functions[0]["broad"]["stage"], "rejected");
         assert_eq!(functions[1]["integer"]["stage"], "rejected");
+        let selected = inspect(&input, true).unwrap();
+        assert_eq!(selected["functions"][0]["leaf"]["state"], "refused");
+        assert_eq!(selected["functions"][1]["leaf"]["state"], "unavailable");
+    }
+
+    #[test]
+    fn optional_selector_keeps_the_same_frame_observations_and_locations() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().canonicalize().unwrap().join("input.s");
+        let bytes = FUNCTION.replace(
+            ".loc 1 2 3\n  mov $1, %rax",
+            "mov %rsp, -8(%rbp)\n  .loc 1 2\n  .loc 1 2\n  mov $3, %rax\n  jmp .L.return.foo\n.L.return.foo:",
+        );
+        fs::write(&path, &bytes).unwrap();
+        let pin = digest(bytes.as_bytes());
+        let input = json!({"unit":"input.s","assembly":{"path":path,"bytes":pin.bytes,"sha256":pin.sha256},"event":pin,"configuration":pin});
+        let mut output = inspect(&input, true).unwrap();
+        let leaf = output["functions"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("leaf")
+            .unwrap();
+        assert_eq!(output, inspect(&input, false).unwrap());
+        assert_eq!(leaf["state"], "selected", "{leaf}");
+        let locations = leaf["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["source"]["kind"] == "debug")
+            .collect::<Vec<_>>();
+        assert_eq!(locations.len(), 2);
+        assert_eq!(locations[0]["start"], locations[1]["end"]);
+        assert_ne!(locations[0]["source"]["id"], locations[1]["source"]["id"]);
+        assert!(!leaf["assembly"].as_str().unwrap().contains(".loc"));
     }
     #[test]
     fn broad_failure_stays_separate_from_integer_probe() {
@@ -534,7 +614,7 @@ mod tests {
         fs::write(&path, &bytes).unwrap();
         let pin = digest(bytes.as_bytes());
         let input = json!({"unit":"input.s","assembly":{"path":path,"bytes":pin.bytes,"sha256":pin.sha256},"event":pin,"configuration":pin});
-        let row = inspect(&input).unwrap();
+        let row = inspect(&input, false).unwrap();
         let functions = &row["functions"];
         assert_eq!(functions[0]["broad"]["stage"], "rejected");
         assert_eq!(
@@ -549,6 +629,6 @@ mod tests {
         assert_eq!(functions[1]["integer"]["stage"], "rejected");
         assert_eq!(row["unit_admitted"], false);
         fs::write(&path, FUNCTION).unwrap();
-        assert!(inspect(&input).is_err());
+        assert!(inspect(&input, false).is_err());
     }
 }

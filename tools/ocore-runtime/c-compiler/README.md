@@ -424,6 +424,54 @@ user-register state. Its successes cannot satisfy the broad profile.
 No original function ABI, whole-file import, native execution or compiler
 output routing follows from these [measurements](../validation/fixed-frames-20261231.json).
 
+### Compare selected integer leaves with the original x86-64 objects
+
+Use the same v2 inventory and frame example. Supply the exact GNU assembler
+used for the inventory. Each command writes a new directory.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/select_integer_leaves.py \
+  --inventory "$RUN/objects" --example target/debug/examples/ocore_cc1_frames \
+  --output "$RUN/selection"
+python3 -IBO tools/ocore-runtime/c-compiler/check_integer_leaves.py \
+  --inventory "$RUN/objects" --assembler /usr/bin/x86_64-linux-gnu-as \
+  --required "$RUN/selection/required.jsonl" \
+  --proposals "$RUN/selection/proposals.jsonl" --output "$RUN/leaf-check"
+o runtime-report "$RUN/leaf-check" --leaves --details
+```
+
+For MCP, use `o_cli` with `command` set to `runtime-report` and `args` set to
+`["CHECK","--leaves","--details","--json"]`. Replace `CHECK` with the
+directory containing the checker's `report.json`. Reading a saved result
+neither reassembles code nor verifies the files named inside it.
+
+The selector requests `--stdin-jsonl --select-x86-leaves` from the trusted
+local example. Read `selection.json` for the counts and each compiler
+host's `records.jsonl` for every function. A rejected integer frame is
+unavailable. A constructed frame can still be refused, with a reason.
+For selected global V7 leaves, the selector emits instructions from typed
+operation groups and checks the resulting instructions, declarations,
+control flow and state by lifting them again. It only handles a fixed
+SysV frame, initialized integer slots and a direct local return path.
+The source map retains every location, including repeated locations with
+empty output spans. A function slice has no independent file table.
+
+The checker reassembles each selected original file in full and compares
+its object and listing with the saved originals. Then it assembles each
+proposal separately and compares the function's text bytes, instruction
+boundaries, symbol binding and label offsets. The check directory retains
+the assembler inputs, listings, diagnostics, objects and command records.
+`MANIFEST_TEXT_MATCH` applies only to the supplied manifest. The selector
+creates both ledgers, so the checker cannot establish that the selector
+found every eligible function. Keep the full probe and its failures.
+
+In the [recorded run](../validation/integer-leaves-20261231.json), each
+profile had 36 selected occurrences from six source ranges. Each range
+appeared in two producer streams on three compiler hosts. All produced
+x86-64 assembly. The default character profile still had 24 comparison
+differences. These checks never link or run a generated program and leave
+compiler output routing and cross-ISA qualification open.
+
 ### Locate unresolved integer divide faults
 
 Use the same frame report to find the exact instruction that can fault.

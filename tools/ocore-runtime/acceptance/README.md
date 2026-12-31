@@ -68,6 +68,7 @@ Keep the adjacent ledgers with the report.
 | `report.json` from `runtime-check` | `o runtime-report RUN` | `{"query":"runtime progress"}` |
 | `inventory.json` from `inventory_generated.py` | `o runtime-report INVENTORY --assembly` | `{"query":"chibicc assembly"}` |
 | `frames.json` from `probe_frames.py` | `o runtime-report FRAMES --frames --details` | `{"query":"divide faults"}` |
+| `report.json` from `check_integer_leaves.py` | `o runtime-report CHECK --leaves --details` | `{"query":"integer leaves"}` |
 
 For a [chibicc function probe](../c-compiler/README.md), add
 `--source test/function.c --function div_long`. Check broad and integer

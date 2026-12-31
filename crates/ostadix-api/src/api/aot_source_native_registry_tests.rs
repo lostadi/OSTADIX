@@ -412,6 +412,22 @@ fn removing_each_configured_artifact_sibling_reaches_its_missing_path() {
 }
 
 #[test]
+fn generated_x86_leaf_selector_includes_its_controls() {
+    let sources: BTreeMap<_, _> = RUNTIME_OCORE_NATIVE_SOURCES.iter().copied().collect();
+    let selector = sources["native_machine_emit_x86_64.rs"];
+    assert_eq!(
+        selector,
+        include_str!("../ocore/native_machine_emit_x86_64.rs")
+    );
+    assert!(selector
+        .contains("#[cfg(test)]\n#[path = \"native_machine_emit_x86_64_tests.rs\"]\nmod tests;"));
+    assert_eq!(
+        sources["native_machine_emit_x86_64_tests.rs"],
+        include_str!("../ocore/native_machine_emit_x86_64_tests.rs")
+    );
+}
+
+#[test]
 fn generated_transfer_registry_binds_the_planner_and_private_siblings() {
     let rows = RUNTIME_OCORE_NATIVE_SOURCES;
     check(ROOT, rows).unwrap();

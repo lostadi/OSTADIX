@@ -343,6 +343,46 @@ floating-point environment support. The integer profile only probes
 user-register state. Its successes cannot satisfy the broad profile.
 No original function ABI, whole-file import, native execution or compiler
 output routing follows from these <a href="../validation/fixed-frames-20261231.json">measurements</a>.</p>
+<h3>Compare selected integer leaves with the original x86-64 objects</h3>
+<p>Use the same v2 inventory and frame example. Supply the exact GNU assembler
+used for the inventory. Each command writes a new directory.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/select_integer_leaves.py \
+  --inventory &quot;$RUN/objects&quot; --example target/debug/examples/ocore_cc1_frames \
+  --output &quot;$RUN/selection&quot;
+python3 -IBO tools/ocore-runtime/c-compiler/check_integer_leaves.py \
+  --inventory &quot;$RUN/objects&quot; --assembler /usr/bin/x86_64-linux-gnu-as \
+  --required &quot;$RUN/selection/required.jsonl&quot; \
+  --proposals &quot;$RUN/selection/proposals.jsonl&quot; --output &quot;$RUN/leaf-check&quot;
+o runtime-report &quot;$RUN/leaf-check&quot; --leaves --details
+</code></pre>
+<p>For MCP, use <code>o_cli</code> with <code>command</code> set to <code>runtime-report</code> and <code>args</code> set to
+<code>[&quot;CHECK&quot;,&quot;--leaves&quot;,&quot;--details&quot;,&quot;--json&quot;]</code>. Replace <code>CHECK</code> with the
+directory containing the checker&#39;s <code>report.json</code>. Reading a saved result
+neither reassembles code nor verifies the files named inside it.</p>
+<p>The selector requests <code>--stdin-jsonl --select-x86-leaves</code> from the trusted
+local example. Read <code>selection.json</code> for the counts and each compiler
+host&#39;s <code>records.jsonl</code> for every function. A rejected integer frame is
+unavailable. A constructed frame can still be refused, with a reason.
+For selected global V7 leaves, the selector emits instructions from typed
+operation groups and checks the resulting instructions, declarations,
+control flow and state by lifting them again. It only handles a fixed
+SysV frame, initialized integer slots and a direct local return path.
+The source map retains every location, including repeated locations with
+empty output spans. A function slice has no independent file table.</p>
+<p>The checker reassembles each selected original file in full and compares
+its object and listing with the saved originals. Then it assembles each
+proposal separately and compares the function&#39;s text bytes, instruction
+boundaries, symbol binding and label offsets. The check directory retains
+the assembler inputs, listings, diagnostics, objects and command records.
+<code>MANIFEST_TEXT_MATCH</code> applies only to the supplied manifest. The selector
+creates both ledgers, so the checker cannot establish that the selector
+found every eligible function. Keep the full probe and its failures.</p>
+<p>In the <a href="../validation/integer-leaves-20261231.json">recorded run</a>, each
+profile had 36 selected occurrences from six source ranges. Each range
+appeared in two producer streams on three compiler hosts. All produced
+x86-64 assembly. The default character profile still had 24 comparison
+differences. These checks never link or run a generated program and leave
+compiler output routing and cross-ISA qualification open.</p>
 <h3>Locate unresolved integer divide faults</h3>
 <p>Use the same frame report to find the exact instruction that can fault.</p>
 <pre><code class="language-sh">o runtime-report &quot;$RUN/function-frames&quot; --frames --function align_to --details

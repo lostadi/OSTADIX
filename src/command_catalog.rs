@@ -69,7 +69,7 @@ static COMMANDS: &[Capability] = &[
     script!("omerge", "core", "Build Gentoo packages with Portage or stage signed Debian packages in a new root.", "tools/omerge/omerge.py", "python3", "core", "tools/omerge/README.md"),
     script!("capacity", "capacity", "Inspect/install exact absorbed-capacity closures, verify blobs, plan/apply activation, rollback and report unreachable objects.", "scripts/ostadix_capacity.py", "python3", "capacity", "docs/ABSORBED_CAPACITY.md", "evidence/absorbed_capacity_catalog.toml"),
     script!("foreign-kernel-lab", "core", "Inspect, acquire, run and verify the catalogued foreign-kernel laboratory profiles.", "scripts/foreign_kernel_lab.py", "python3", "core", "docs/FOREIGN_KERNEL_LAB.md", "evidence/foreign_kernel_lab.toml"),
-    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -409,6 +409,13 @@ fn recipes(query: &str) -> Vec<Value> {
             "requires":"Replace FRAMES with the directory containing frames.json from probe_frames.py. Filter with --source test/function.c --function div_long."
         }),
         json!({
+            "id":"leaf-report", "summary":"Inspect selected x86-64 integer leaves and their original assembly byte comparisons.",
+            "guide_topic":"reports", "human":"o runtime-report CHECK --leaves --details",
+            "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["CHECK","--leaves","--details","--json"]}},
+            "effect":"reads the supplied manifest result and preserves the original compiler comparison",
+            "requires":"Replace CHECK with the directory containing report.json from check_integer_leaves.py. No generated code runs."
+        }),
+        json!({
             "id":"trace-report", "summary":"Trace Lua candidate calls to nonlocal control from a saved runtime report.",
             "guide_topic":"reports", "human":"o runtime-report RUN --trace lua_pcallk",
             "mcp":{"tool":"o_cli","arguments":{"command":"runtime-report","args":["RUN","--trace","lua_pcallk","--json"]}},
@@ -605,6 +612,11 @@ frames.json from probe_frames.py
   o runtime-report FRAMES --frames --details
   o_cli {"command":"runtime-report","args":["FRAMES","--frames","--details","--json"]}
 Add --source test/function.c --function div_long to inspect one exact chibicc function. Read the broad and integer counts separately. Version 2 adds unresolved divide faults. Version 3 also reports repeat stores (REP STOSB). To see the affected byte range, try --function struct_test34 --details. The Lua jump_frames.py output has a different schema.
+
+report.json from check_integer_leaves.py
+  o runtime-report CHECK --leaves --details
+  o_cli {"command":"runtime-report","args":["CHECK","--leaves","--details","--json"]}
+Replace CHECK with the saved check directory. Each occurrence belongs to one compiler host and producer. Matching bytes cover the supplied selection only.
 
 Filters keep the original comparison verdict for the entire run. A successful read can show a RED checkpoint or a FAILED comparison. Structural probes do not establish execution or acceptance.
 For MCP check exit_code and read stdout on success or stderr on failure. Finish each stream when both complete and eof are true. Use o guide jobs for paged output. See o guide compiler to start a new build."#;
@@ -893,6 +905,11 @@ mod tests {
                 "frames",
                 "frame-report",
                 vec!["FRAMES", "--frames", "--details"],
+            ),
+            (
+                "integer leaves",
+                "leaf-report",
+                vec!["CHECK", "--leaves", "--details"],
             ),
             (
                 "divide faults",

@@ -212,11 +212,11 @@ def requests(events):
     return b"".join(encode(row) + b"\n" for row in events)
 
 
-def batch(result, path, lane, events):
+def batch(result, path, lane, events, *, options=(), consume=reconcile):
     path.mkdir()
     source, response, errors = (path / name for name in ("requests.jsonl", "records.jsonl", "stderr"))
     source.write_bytes(requests(events))
-    command = dict(argv=[result["example"]["path"], "--stdin-jsonl"], cwd=str(path),
+    command = dict(argv=[result["example"]["path"], "--stdin-jsonl", *options], cwd=str(path),
                    environment=inventory.hosted.ENV, stdin=pin(source))
     entry = result["lanes"][lane] = dict(command=command, requested=len(events), recorded=0,
                                          counts=Counter(unresolved_x86_divide_faults=0, unresolved_x86_repeat_stores=0))
@@ -237,7 +237,7 @@ def batch(result, path, lane, events):
                 require(line.endswith(b"\n"), "missing or truncated response")
                 row = viewer.load(line)
                 encode(row)  # Reject nonfinite numbers anywhere in a response.
-                entry["counts"].update(reconcile(event, row))
+                entry["counts"].update(consume(event, row))
                 entry["recorded"] += 1
             except Exception as exc:
                 inventory.failure(result, event["unit"], exc)
@@ -248,7 +248,7 @@ def batch(result, path, lane, events):
     checked(result["example"])
 
 
-def probe(result, root, output):
+def probe(result, root, output, *, run_batch=batch):
     result["inventory"] = pin(root / "inventory.json")
     report = viewer.load(inventory.check.pinned_isa_buffer(result["inventory"])[1])
     summary = viewer.inspect_assembly(root)
@@ -266,7 +266,8 @@ def probe(result, root, output):
     for lane in report["lanes"]:
         try:
             events = inputs(root, report, lane, comparison, held)
-            batch(result, output / lane, lane, events)
+            run_batch(result, output / lane, lane, events)
+            held.extend(result["lanes"][lane]["command"][k] for k in ("stdin", "stdout", "stderr"))
         except Exception as exc:
             inventory.failure(result, lane, exc)
     for item in held:

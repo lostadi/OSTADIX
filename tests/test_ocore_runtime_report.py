@@ -1095,3 +1095,97 @@ class FrameViewer(unittest.TestCase):
                 self.write()
                 self.assertRaises(ValueError, viewer.inspect_frames, self.root, "a.c")
                 obj[key] = old
+
+
+class LeafViewer(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.report = self.root / "report.json"
+        pin = FrameViewer.pin
+        self.data = dict(schema=viewer.LEAF_SCHEMA, status="MANIFEST_TEXT_MATCH", failures=[], matched=2,
+                         required_occurrences=2, comparison_status="FAILED", comparison_differences=24,
+                         plain_char_profile="target-default", occurrences=[], units=[],
+                         **dict.fromkeys(viewer.FRAME_GATES, False))
+        for key in ("required", "proposals", "inventory", "assembler", "comparison"):
+            self.data[key] = pin(key, key.encode())
+        for case in ("a.c", "test/b.c"):
+            unit = f"host/reference/{case}.s"
+            command = dict(exit=0, stdin=pin(case, b"*" * 100), stdout=pin("log", b"log"),
+                           stderr=pin("stderr", b""), object=pin("object", b"obj"))
+            saved = dict(command, unit=unit, status="REFERENCE_OBJECT_MATCH")
+            if case == "a.c":  # Older checkers recorded two identities without paths.
+                for key in ("stdin", "object"):
+                    command[key] = {k: v for k, v in command[key].items() if k != "path"}
+            self.data["units"].append(dict(unit=unit, status="REASSEMBLED", command=command, saved=saved,
+                                           input=dict(unit=unit, assembly=saved["stdin"])))
+            original = dict(text=dict(bytes=4, sha256="a"*64), instructions=[0, 3], labels=[3])
+            self.data["occurrences"].append(dict(unit=unit, function="sum", status="TEXT_MATCH", start=3, end=99,
+                                                 source_sha256="b"*64, binding="global", command=command,
+                                                 original=original, proposed=deepcopy(original),
+                                                 original_text_start=8, original_text_end=12))
+
+    def read(self, *args, code=0):
+        self.report.write_text(json.dumps(self.data))
+        proc = subprocess.run([sys.executable, "-IB", VIEWER, self.root, "--leaves", *args],
+                              capture_output=True, text=True, timeout=8)
+        self.assertEqual(proc.returncode, code, proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)
+        return proc.stderr if code else proc.stdout
+
+    def test_saved_manifest_is_separate_from_comparison_and_qualification(self):
+        data = json.loads(self.read("--json"))
+        self.assertEqual(data, viewer.inspect_leaves(self.report))
+        self.assertEqual(data["reported_status"], "MANIFEST_TEXT_MATCH")
+        self.assertEqual((data["comparison_status"], data["comparison_differences"]), ("FAILED", 24))
+        self.assertTrue(data["inspection_only"])
+        self.assertFalse(data["independently_verified"])
+        self.assertTrue(all(data[k] is False for k in viewer.FRAME_GATES))
+        self.assertNotIn("functions", data)
+        text = self.read("--details")
+        for word in ("2 selected", "2 matched", "FAILED", "manifest only", "routing", "test/b.c", "sum"):
+            self.assertIn(word, text)
+        self.assertNotIn("/unavailable", text)
+        filtered = json.loads(self.read("--source", "a.c", "--function", "sum", "--json"))
+        self.assertEqual(filtered["matched"], 2)
+        self.assertEqual(filtered["functions"], [dict(source="a.c", function="sum", recorded=1, matched=1)])
+
+    def test_failed_check_stays_failed_even_after_matching_every_occurrence(self):
+        self.data.update(status="FAILED", failures=[dict(location="manifest", error="Unmet", detail="changed\x1b")])
+        self.assertEqual(json.loads(self.read("--json"))["reported_status"], "FAILED")
+        self.assertNotIn("\x1b", self.read("--details"))
+        self.data["occurrences"][0].update(status="FAILED")
+        del self.data["occurrences"][0]["command"]
+        self.data.update(matched=1)
+        self.assertIn("1 matched", self.read())
+        for key in ("comparison_status", "plain_char_profile", "comparison_differences", "required_occurrences"):
+            del self.data[key]
+        self.data.update(units=[], occurrences=[], matched=0)
+        self.assertIsNone(json.loads(self.read("--json"))["required_occurrences"])
+
+    def test_filter_never_hides_invalid_counts_flags_or_text_evidence(self):
+        original = self.data
+        for mutate in (
+            lambda d: d.update(matched=True), lambda d: d.update(required_occurrences=1),
+            lambda d: d.update(status="FAILED"), lambda d: d.update(comparison_status="HOSTED_MATCH"),
+            lambda d: d.update(compiler_output_routed_through_ocore=0),
+            lambda d: d["units"][1]["command"].update(exit=False),
+            lambda d: d["occurrences"][1]["proposed"].update(labels=[0]),
+            lambda d: d["occurrences"][1]["proposed"]["text"].update(sha256="c"*64),
+            lambda d: d["occurrences"][1].update(original_text_end=13),
+            lambda d: d["occurrences"].append(d["occurrences"][1]),
+        ):
+            self.data = deepcopy(original)
+            mutate(self.data)
+            self.assertIn("error", json.loads(self.read("--source", "a.c", "--json", code=2)))
+
+    def test_incompatible_modes_and_redirected_reports(self):
+        for args in (("--next",), ("--assembly",), ("--frames",), ("--trace", "name"), ("--source", "unknown")):
+            self.read(*args, code=2)
+        with self.assertRaisesRegex(ValueError, "--leaves"):
+            viewer.summarize(self.root)
+        self.report.rename(self.root / "other")
+        self.report.symlink_to("other")
+        with self.assertRaisesRegex(ValueError, "redirected"):
+            viewer.inspect_leaves(self.root)

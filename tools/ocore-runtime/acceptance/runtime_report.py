@@ -479,6 +479,7 @@ def check_reported_success(report, summary, coverage):
         raise ValueError("inconsistent reported acceptance")
 
 
+LEAF_SCHEMA = "ostadix.chibicc-integer-leaves/v1"
 REPORT_MODES = {
     "report.json": ("without --assembly or --frames", ("ocore-original-runtime-acceptance-result-v1",)),
     "inventory.json": ("with --assembly", ("ostadix.chibicc-cc1-inventory/v1", "ostadix.chibicc-cc1-inventory/v2")),
@@ -488,11 +489,15 @@ REPORT_MODES = {
 LUA_FRAME_NOTE = "Lua jump_frames.py uses a separate format. For Lua control paths use runtime-check report.json and --trace."
 
 
-def saved_input(path, requested):
+def saved_input(path, requested, *, leaves=False):
     """Suggest a mode only for a recognized schema. Never switch modes or follow a peer path."""
+    if leaves and path.is_symlink():
+        raise ValueError("redirected integer leaf report")
     if path.is_dir():
         path = path / requested
-        if not path.is_symlink() and not path.exists():
+        if leaves and path.is_symlink():
+            raise ValueError("redirected integer leaf report")
+        if not leaves and not path.is_symlink() and not path.exists():
             choices = []
             lua = False
             for name, (option, schemas) in REPORT_MODES.items():
@@ -503,6 +508,8 @@ def saved_input(path, requested):
                     schema = load(other.read_bytes()).get("schema")
                 except (OSError, AttributeError, ValueError, RecursionError):
                     continue
+                if name == "report.json" and schema == LEAF_SCHEMA:
+                    choices.append("report.json with --leaves")
                 if schema in schemas:
                     choices.append(f"{name} {option}")
                 lua |= schema == "ostadix.lua-jump-frames/v1"
@@ -517,6 +524,10 @@ def saved_input(path, requested):
         raise ValueError("expected a regular report file")
     raw = path.read_bytes()
     report = load(raw)
+    if report.get("schema") == LEAF_SCHEMA and not leaves:
+        raise ValueError("Use --leaves to inspect an integer leaf report.json")
+    if leaves and report.get("schema") != LEAF_SCHEMA:
+        raise ValueError("--leaves needs report.json from check_integer_leaves.py")
     if report.get("schema") == "ostadix.lua-jump-frames/v1":
         raise ValueError(LUA_FRAME_NOTE)
     for name, (option, schemas) in REPORT_MODES.items():
@@ -1161,7 +1172,7 @@ def frame_require(ok, message):
 
 
 def frame_number(n):
-    frame_require(type(n) is int and n >= 0, "invalid frame count or offset")
+    frame_require(type(n) is int and n >= 0, "invalid count or offset")
     return n
 
 
@@ -1443,19 +1454,147 @@ def render_frames(report, details):
         print("Available sources   " + ", ".join(map(display, report["available_sources"])))
 
 
+def leaf_command(command):
+    # Earlier checkers saved stdin and object identities without a path.
+    def identity(pin):
+        if set(pin) == {"bytes", "sha256"}:
+            frame_require(frame_number(pin["bytes"]) > 0 and frame_hash(pin["sha256"]), "invalid leaf identity")
+        else:
+            frame_require(saved_object_pin(pin), "invalid leaf pin")
+        return pin["bytes"], pin["sha256"]
+
+    frame_require(frame_number(command["exit"]) == 0 and saved_object_pin(command["stdout"])
+                  and saved_object_pin(command["stderr"], empty=True),
+                  "unsuccessful recorded leaf assembly")
+    return [identity(command[k]) for k in ("stdin", "stdout", "object")]
+
+
+def leaf_match(row):
+    original = row["original"]
+    text = original["text"]
+    size = frame_number(text["bytes"])
+    frame_require(set(original) == {"instructions", "labels", "text"} and set(text) == {"bytes", "sha256"}
+                  and isinstance(original["instructions"], list) and isinstance(original["labels"], list),
+                  "invalid leaf text evidence")
+    starts = [frame_number(n) for n in original["instructions"]]
+    labels = [frame_number(n) for n in original["labels"]]
+    frame_require(row["binding"] in ("local", "global") and frame_hash(text["sha256"])
+                  and frame_number(row["original_text_end"]) - frame_number(row["original_text_start"]) == size
+                  and starts and starts[0] == 0 and starts[-1] == size - 1
+                  and all(1 <= b - a <= 15 for a, b in zip(starts, starts[1:]))
+                  and labels == sorted(labels) and set(labels) <= set(starts)
+                  and json.dumps(original, sort_keys=True) == json.dumps(row["proposed"], sort_keys=True),
+                  "contradictory leaf bytes or instruction and label offsets")
+    leaf_command(row["command"])
+
+
+def inspect_leaves(path, source=None, function=None, details=False):
+    """Only read the supplied check_integer_leaves report. All paths and commands in it are inert."""
+    _, raw, report = saved_input(path, "report.json", leaves=True)
+    status, failures = report["status"], report["failures"]
+    frame_require(status in ("MANIFEST_TEXT_MATCH", "FAILED")
+                  and all(report[key] is False for key in FRAME_GATES)
+                  and isinstance(failures, list) and bool(failures) == (status == "FAILED")
+                  and all(set(f) == {"location", "error", "detail"}
+                          and all(isinstance(s, str) for s in f.values()) for f in failures),
+                  "invalid integer leaf report status, failures or qualification flags")
+    comparison = ("comparison_status", "comparison_differences", "plain_char_profile")
+    if status != "FAILED" or report["units"] or any(k in report for k in comparison):
+        differences = frame_number(report["comparison_differences"])
+        frame_require(report["comparison_status"] == ("FAILED" if differences else "HOSTED_MATCH")
+                      and report["plain_char_profile"] in ("signed", "target-default")
+                      and all(saved_object_pin(report[k]) for k in ("inventory", "required", "proposals",
+                                                                   "assembler", "comparison")),
+                      "inconsistent leaf manifest or original comparison")
+    units = {}
+    for item in rows(report["units"], "unit"):
+        unit = item["unit"]
+        frame_require(re.fullmatch(r"[A-Za-z0-9_-]+/(reference|diagnostic)/.+\.s", unit)
+                      and item["status"] in ("FAILED", "REASSEMBLED"), "invalid leaf input")
+        if item["status"] == "REASSEMBLED":
+            event, saved = item["input"], item["saved"]
+            frame_require(event["unit"] == saved["unit"] == unit and event["assembly"] == saved["stdin"]
+                          and saved["status"] == "REFERENCE_OBJECT_MATCH"
+                          and leaf_command(saved) == leaf_command(item["command"]), "crossed leaf input")
+            units[unit] = event["assembly"]["bytes"]
+    grouped, spans, seen = {}, {}, {}
+    matched = 0
+    occurrences = report["occurrences"]
+    frame_require(isinstance(occurrences, list), "invalid leaf occurrences")
+    for row in occurrences:
+        unit, name = row["unit"], row["function"]
+        start, end = frame_number(row["start"]), frame_number(row["end"])
+        frame_require(unit in units and start < end <= units[unit] and frame_hash(row["source_sha256"])
+                      and isinstance(name, str) and name and row["status"] in ("FAILED", "TEXT_MATCH"),
+                      "invalid leaf occurrence")
+        spans.setdefault(unit, []).append((start, end))
+        ok = row["status"] == "TEXT_MATCH"
+        if ok:
+            leaf_match(row)
+            witness = (name, end - start, row["binding"], row["original"])
+            frame_require(seen.setdefault(row["source_sha256"], witness) == witness,
+                          "conflicting matches for identical leaf bytes")
+            matched += 1
+        case = unit.split("/", 2)[2][:-2]
+        if source in (None, case) and function in (None, name):
+            group = grouped.setdefault((case, name), dict(source=case, function=name, recorded=0, matched=0))
+            group["recorded"] += 1
+            group["matched"] += int(ok)
+    for intervals in spans.values():
+        intervals.sort()
+        frame_require(all(a[1] <= b[0] for a, b in zip(intervals, intervals[1:])), "overlapping leaf ranges")
+    failed_units = len(report["units"]) - len(units)
+    required = report.get("required_occurrences")
+    if required is None:
+        frame_require(failures and not report["units"] and not any(k in report for k in comparison),
+                      "missing leaf manifest count")
+    else:
+        frame_require(frame_number(required) >= max(1, len(occurrences) + failed_units), "invalid selected count")
+    frame_require(frame_number(report["matched"]) == matched and spans.keys() == units.keys()
+                  and (failures or matched == required),
+                  "inconsistent leaf manifest counts")
+    frame_require(grouped or (source is None and function is None), "unknown leaf source or function")
+    result = dict(schema="ostadix.leaf-report/v1", inspection_only=True, independently_verified=False,
+                  report_sha256=hashlib.sha256(raw).hexdigest(), reported_status=status, failure_count=len(failures),
+                  scope="Supplied manifest only. Selection completeness, lowering, compiler output routing and execution remain open.",
+                  required_occurrences=required, recorded=len(occurrences), matched=matched,
+                  **{k: report.get(k) for k in comparison}, **dict.fromkeys(FRAME_GATES, False))
+    if details or source is not None or function is not None:
+        result.update(functions=[grouped[k] for k in sorted(grouped)], failures=failures)
+    return result
+
+
+def render_leaves(report):
+    print(f"Saved x86-64 integer leaves   {report['reported_status']}")
+    print("Unverified report. No objects were inspected or programs run.")
+    print(f"Manifest   {report['required_occurrences'] or 'unknown'} selected   {report['recorded']} recorded   "
+          f"{report['matched']} matched   failures {report['failure_count']}")
+    if report["comparison_status"]:
+        print(f"Original comparison   {report['comparison_status']}   {report['comparison_differences']} differences   "
+              f"{report['plain_char_profile']} char profile")
+    else:
+        print("Original comparison not recorded")
+    print(report["scope"])
+    for row in report.get("functions", []):
+        print(f"  {display(row['source'])}   {display(row['function'])}   {row['matched']}/{row['recorded']} matched")
+    for row in report.get("failures", []):
+        print(f"  {display(row['location'])}   {display(row['error'])}   {display(row['detail'])}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      epilog="Use o guide reports for example commands and matching MCP calls.")
     parser.add_argument("run", type=Path, help="saved report or output directory")
     inputs = parser.add_mutually_exclusive_group()
     inputs.add_argument("--next", action="store_true", help="group open runtime-check stages and suggest evidence to inspect")
+    inputs.add_argument("--leaves", action="store_true", help="inspect a saved integer leaf check directory or report.json")
     inputs.add_argument("--frames", action="store_true", help="inspect a CC1 function probe directory or frames.json")
     inputs.add_argument("--assembly", action="store_true",
                         help="read a generated chibicc inventory directory or inventory.json")
-    parser.add_argument("--source", metavar="FILE", help="filter --assembly or --frames by exact C source name")
-    parser.add_argument("--function", metavar="NAME", help="filter --frames by exact function name")
+    parser.add_argument("--source", metavar="FILE", help="filter --assembly, --frames or --leaves by exact C source name")
+    parser.add_argument("--function", metavar="NAME", help="filter --frames or --leaves by exact function name")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
-    parser.add_argument("--details", action="store_true", help="include stage diagnostics, reference archives, nonlocal control counts or all assembly issue groups")
+    parser.add_argument("--details", action="store_true", help="include stage diagnostics, reference archives, nonlocal control counts, assembly issue groups or leaf matches by function")
     parser.add_argument("--trace", metavar="SYMBOL",
                         help="show saved candidate call paths from an exact function name to nonlocal control")
     args = parser.parse_args()
@@ -1463,14 +1602,15 @@ def main():
         parser.error("--next is a compact view. Use --details or --trace separately")
     if args.trace == "":
         parser.error("--trace needs a nonempty function name")
-    if (args.assembly or args.frames) and args.trace is not None:
+    if (args.assembly or args.frames or args.leaves) and args.trace is not None:
         parser.error("--trace needs a runtime-check report")
-    if args.function is not None and not args.frames:
-        parser.error("--function requires --frames")
-    if args.source is not None and not (args.assembly or args.frames):
-        parser.error("--source requires --assembly or --frames")
+    if args.function is not None and not (args.frames or args.leaves):
+        parser.error("--function requires --frames or --leaves")
+    if args.source is not None and not (args.assembly or args.frames or args.leaves):
+        parser.error("--source requires --assembly, --frames or --leaves")
     try:
-        result = (inspect_frames(args.run, args.source, args.function) if args.frames
+        result = (inspect_leaves(args.run, args.source, args.function, args.details) if args.leaves
+                  else inspect_frames(args.run, args.source, args.function) if args.frames
                   else inspect_assembly(args.run, args.source) if args.assembly
                   else summarize(args.run, args.details, args.trace))
         if args.next:
@@ -1479,6 +1619,8 @@ def main():
             print(json.dumps(result, allow_nan=False))
         elif args.next:
             render_actions(result)
+        elif args.leaves:
+            render_leaves(result)
         elif args.frames:
             render_frames(result, args.details)
         elif args.assembly:
