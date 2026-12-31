@@ -198,6 +198,17 @@ pub enum CompareKind { Equal, UnsignedLess }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtensionKind { Truncate, ZeroExtend, SignExtend }
+/// Symbolic effective address of a zero-addend x86-64 RIP-relative
+/// operand. Both forms still require a signed disp32 from the next PC.
+/// This models the source operand, not an ELF relaxation decision.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum X86RipAddressKind {
+    /// Address of the named symbol.
+    DirectPcRel32,
+    /// Address of its GOT slot. Reading that slot is a separate Load.
+    GotSlotPcRel32,
+}
 /// No raw-assembly, binary-blob, arbitrary opcode or host callback variant.
 /// These are explicit bit/state primitives, NOT proven meanings of an original
 /// ISA instruction. A future decoder must supply a separately checked lift.
@@ -205,6 +216,10 @@ pub enum ExtensionKind { Truncate, ZeroExtend, SignExtend }
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MachineOperation {
     Constant { little_endian: Vec<u8> },
+    /// Unresolved instruction operand 0, atom 0 at the owning source item.
+    /// Never a concrete pointer. No existing MachineBody format admits this
+    /// until symbol identity, layout, relocation and provider binding exist.
+    X86RipAddress { kind: X86RipAddressKind, symbol: String },
     ReadRegister { view: RegisterView },
     WriteRegister { view: RegisterView, value: ValueId, mode: WriteMode },
     /// V5 only. Add a signed byte delta to the architectural stack pointer

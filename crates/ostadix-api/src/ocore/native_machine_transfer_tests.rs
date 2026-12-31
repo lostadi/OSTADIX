@@ -353,6 +353,15 @@ fn result_requires_the_actual_abi_value_and_flag_dependencies() {
 }
 
 #[test]
+fn nonlocal_transfers_do_not_admit_symbolic_addresses() {
+    for text in ["lea point(%rip), %rax", "mov point@GOTPCREL(%rip), %rax"] {
+        let source = fixture(X86_64UnknownNone, Save).replace("xor %eax", &format!("{text}\nxor %eax"));
+        let error = input(X86_64UnknownNone, Save, &source).unwrap_err();
+        assert!(format!("{error:#}").contains("symbolic address outside register transfer profile"));
+    }
+}
+
+#[test]
 fn dead_negation_is_outside_the_transfer_profile() {
     let source = fixture(X86_64UnknownNone, Save).replace("xor %eax", "neg %rax\nxor %eax");
     let error = input(X86_64UnknownNone, Save, &source).unwrap_err();

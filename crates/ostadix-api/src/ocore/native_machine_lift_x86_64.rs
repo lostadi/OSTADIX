@@ -338,6 +338,92 @@ fn direct_target(operands: &[Operand], b: &BlockLifter) -> Result<Expression, Li
     }
 }
 
+// Called only with a selected original instruction span. A direct lower_x86
+// call with an opcode and invented operands cannot produce a symbolic address.
+pub(super) fn lift_rip_symbol(
+    text: &str,
+    instruction: &syntax::Syntax,
+    b: &mut BlockLifter,
+) -> Result<bool, LiftError> {
+    let syntax::Syntax::Instruction {
+        opcode: syntax::Opcode::X86 { operation, width },
+        operands,
+    } = instruction
+    else {
+        return Ok(false);
+    };
+    let pc = RegisterView {
+        register: PhysicalRegister::X86Pc,
+        low_bit: 0,
+        bits: 64,
+    };
+    // Reconcile in both directions, even when a typed edit removes %rip or
+    // changes the operation entirely. Never use a Symbol as an absolute value.
+    let rip = matches!(operands.first(), Some(Operand::Address(Address::X86 {
+        base: Some(base), ..
+    })) if *base == pc);
+    if !rip
+        && !(text.contains('(')
+            && text
+                .as_bytes()
+                .windows(4)
+                .any(|w| w.eq_ignore_ascii_case(b"%rip")))
+    {
+        return Ok(false);
+    }
+    if !syntax::matches_x86_instruction(text, instruction) {
+        return reject(b, "RIP-relative syntax differs from selected instruction");
+    }
+    let [Operand::Address(Address::X86 {
+        segment: None,
+        displacement,
+        base: Some(base),
+        index: None,
+        scale: 1,
+    }), Operand::Register(dst)] = operands.as_slice()
+    else {
+        return Ok(false);
+    };
+    if *base != pc || !displacement.rest.is_empty() {
+        return Ok(false);
+    }
+    use super::native_machine_ir::X86RipAddressKind::*;
+    let (kind, symbol) = match (operation, &displacement.first) {
+        (X86Opcode::Lea, ExprAtom::Symbol(name)) => (DirectPcRel32, name),
+        (
+            X86Opcode::Move,
+            ExprAtom::Relocation {
+                kind: syntax::Relocation::GotPcRel,
+                symbol,
+            },
+        ) => (GotSlotPcRel32, symbol),
+        _ => return Ok(false),
+    };
+    if !b.profile().matches_layout(Architecture::X86_64)
+        || !matches!(width, None | Some(64))
+        || dst.bits != 64
+        || dst.register == rsp().register
+        || symbol == "."
+        || symbol == "_GLOBAL_OFFSET_TABLE_"
+        || symbol.contains('$')
+    {
+        return reject(
+            b,
+            "unsupported x86 RIP-relative symbol, profile or destination",
+        );
+    }
+    gpr(*dst, b)?;
+    let address = b.x86_rip_address(kind, symbol)?;
+    let value = match kind {
+        DirectPcRel32 => address,
+        // Preserve the architectural memory operation. Neither relaxation to
+        // LEA nor bypassing the slot via a direct symbol is justified here.
+        GotSlotPcRel32 => b.load(address, 64, 1)?,
+    };
+    write_place(Place::Register(*dst), value, b)?;
+    Ok(true)
+}
+
 /// Lower ONE already parsed x86 instruction. `spelling` is the original
 /// mnemonic (or full line starting with that mnemonic), retained for diagnostics.
 /// The surrounding driver must discard the entire failed lift transaction.

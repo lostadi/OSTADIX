@@ -102,10 +102,10 @@ jobs:
                    "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs",
                    "tests.test_ocore_runtime_report"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-          if suite.countTestCases() != 137:
-              raise SystemExit("all 137 acceptance, ISA catalog and provider-group controls are required")
+          if suite.countTestCases() != 143:
+              raise SystemExit("all 143 acceptance, ISA catalog and provider-group controls are required")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun != 137 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun != 143 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
       - name: Verify cross-build inventory, linker, sysroot and comparison controls
@@ -119,9 +119,9 @@ jobs:
                    "test_hosted_inputs", "test_prepare_linux_tools", "test_inventory_generated"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 85 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 87 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 85 hosted compiler controls must execute without skips")
+              raise SystemExit("all 87 hosted compiler controls must execute without skips")
           PYCROSS
       - name: Verify original Lua inventory and cross-toolchain controls
         run: |
@@ -129,9 +129,9 @@ jobs:
           import unittest
           suite = unittest.defaultTestLoader.discover("tools/ocore-runtime/lua", pattern="test_*.py")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 37 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 43 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 37 Lua inventory and jump provider controls must execute without skips")
+              raise SystemExit("all 43 Lua inventory and jump provider controls must execute without skips")
           PYLUA
 
   ocore-constrained-fp:

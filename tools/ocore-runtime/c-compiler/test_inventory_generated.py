@@ -100,6 +100,7 @@ class LedgerTests(unittest.TestCase):
                         unit_admitted=False, runtime_accepted=False, compiler_output_routed_through_ocore=False,
                         categories={"Debug": 1, "Label": 1, "Instruction": 2}, records=4, instructions=2,
                         isolated_lift_supported=1, isolated_lift_rejected=1, instruction_syntax_unavailable=0,
+                        symbolic_lift_unresolved=0, symbolic_references=[],
                         syntax_problems=0, issues=[dict(kind="InstructionLift", reason="requires TLS", token="mov")],
                         sites=[[3, self.source.index(b"mov"), self.source.index(b" #"), 0]])
 
@@ -112,11 +113,51 @@ class LedgerTests(unittest.TestCase):
         self.assertEqual(actual, [(b".loc 1 2", False), (b"1:", False), (b"nop", True), (b"mov %fs:0, %rax", True)])
         self.assertEqual(self.count()["instructions"], 2)
 
+    def test_symbols_bound_to_original_bytes_and_rejections(self):
+        for line, token, symbol, kind, register in [
+            (b"leaq .L.Obj(%rip), %r11", "leaq", ".L.Obj", "direct_pc_rel32", "r11"),
+            (b"mov External@GOTPCREL(%rip), %rax", "mov", "External", "got_slot_pc_rel32", "rax"),
+        ]:
+            with self.subTest(line=line):
+                src = self.source.replace(b"mov %fs:0, %rax", line)
+                self.path.write_bytes(src)
+                self.event["assembly"] = inventory.pin(self.path)
+                a, b = src.index(line), src.index(b" #")
+                ref = dict(record=3, start=a, end=b, operand=0, atom=0,
+                           symbol=symbol, kind=kind, destination=register)
+                issue = dict(kind="InstructionLift", reason=inventory.SYMBOL_REASON, token=token)
+                self.row.update(sites=[[3, a, b, 0]], issues=[issue], symbolic_references=[ref],
+                                symbolic_lift_unresolved=1)
+                self.assertEqual(self.count()["symbolic_lift_unresolved"], 1)
+                self.assertEqual(len(inventory.ledger_controls(self.event, dict(input=self.event, result=self.row))), 13)
+                for changes in [dict(symbolic_lift_unresolved=True), dict(symbolic_lift_unresolved=0),
+                                dict(issues=[dict(issue, reason="other")]),
+                                dict(issues=[issue, dict(issue, reason="other")], isolated_lift_supported=0,
+                                     isolated_lift_rejected=2, sites=[[3, a, b, 0], [3, a, b, 1]]),
+                                dict(symbolic_references=[], symbolic_lift_unresolved=0, sites=[], issues=[],
+                                     isolated_lift_rejected=0, isolated_lift_supported=2),
+                                *(dict(symbolic_references=[dict(ref, **change)]) for change in (
+                                    dict(kind="absolute"), dict(record=2), dict(symbol=symbol.lower()),
+                                    dict(operand=False), dict(destination="rsp"), dict(end=b - 1)))]:
+                    with self.subTest(changes=changes), self.assertRaises(Unmet):
+                        self.count(**changes)
+
+    def test_unsupported_address_forms_do_not_produce_references(self):
+        for text in [b"lea .(%rip),%rax", b"lea a+8(%rip),%rax", b"mov a(%rip),%rax",
+                     b"lea a@GOTPCREL(%rip),%rax", b"mov a@GOTTPOFF(%rip),%rax",
+                     b"lea a(%rip),%rsp", b"lea a(%rip),%eax", b"lea a(%rip),%rax, %rbx",
+                     b"lea _GLOBAL_OFFSET_TABLE_(%rip),%rax", b"lea\xc2\xa0a(%rip),%rax"]:
+            self.assertFalse(list(inventory.source_references(text, inventory.generated_records(text))), text)
+
     def test_integrated_mutations_reject_without_changing_evidence(self):
         before = deepcopy(self.row)
         controls = inventory.ledger_controls(self.event, dict(input=self.event, result=self.row))
         self.assertEqual(len(controls), 9)
         self.assertEqual(self.row, before)
+        with self.assertRaisesRegex(Unmet, "unexpected assembly result fields"):
+            self.count(native_execution_qualified=True)
+        with self.assertRaisesRegex(Unmet, "unbound problem description"):
+            self.count(issues=[dict(self.row["issues"][0], qualified=True)])
 
     def test_reader_cannot_drop_a_backend_or_substitute_host_isa(self):
         with self.assertRaisesRegex(Unmet, "backend inventory"):

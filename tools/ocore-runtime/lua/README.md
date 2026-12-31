@@ -241,6 +241,29 @@ identify candidate implementations. Reconstructing the configured build,
 importing every required action and closing the dependency graph remain open.
 See the [source correspondence record](../validation/lua-provider-sources-20261231.json).
 
+### Check the observed jump instructions
+
+Use the same completed run, strict frame check and source maps. Keep the
+matching libc binaries, debug packages, sources and LLVM SDK in place.
+The following command runs GNU readelf and the SDK's llvm-objdump on those
+files. It does not execute the provider code.
+
+```sh
+python3 -IBO "$D/lua/jump_edges.py" \
+  --inventory "$INVENTORY" --frames "$RUN/frames/frames.json" \
+  --host "$RUN/host-sources/host.json" --cross "$RUN/cross-sources/sources.json" \
+  --objdump "$LLVM_ROOT/bin/llvm-objdump" --output "$RUN/jump-edges"
+```
+
+Read `jump-edges/edges.json`. Each target has a list of selected bodies,
+direct transfers, paired save and restore operations, and unresolved
+transfers. The checker compares the instruction bytes with the selected
+ELF address ranges and checks the frame receipt again. A result of
+`STATIC_OBSERVATIONS` leaves the resume address, indirect callbacks,
+signal-mask operations and calls outside the mapped source units open.
+The [recorded observations](../validation/symbols-and-jumps-20261231.json)
+do not establish that glibc has been built from source through O-core.
+
 ## One compiler invocation
 
 The compiler can own the original source build, capture, independent re-admission

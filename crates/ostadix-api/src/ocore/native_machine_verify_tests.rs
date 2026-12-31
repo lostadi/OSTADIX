@@ -25,6 +25,18 @@
         let error=verify(body,floor,t).unwrap_err(); assert!(error.message.contains(message),"{} did not contain {message}",error.message);
     }
     #[test]
+    fn unresolved_x86_symbol_is_never_an_admitted_machine_value() {
+        for &t in Target::ALL {
+            for kind in [X86RipAddressKind::DirectPcRel32, X86RipAddressKind::GotSlotPcRel32] {
+                let (mut body,floor)=fixture(t);
+                body.blocks[0].instructions[0].operation=MachineOperation::X86RipAddress {
+                    kind, symbol:"unresolved".into(),
+                };
+                rejected(&body,&floor,t,"unresolved x86 RIP-relative");
+            }
+        }
+    }
+    #[test]
     fn all_canonical_targets_have_only_relative_structural_coverage() {
         for &t in Target::ALL {
             let (b,i)=fixture(t);let report=verify(&b,&i,t).unwrap();

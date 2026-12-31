@@ -618,6 +618,9 @@ fn verify_with_cfi_input(body: &MachineBodyContract, inventory: &SelectedInstruc
             match &i.operation {
                 MachineOperation::Constant {little_endian} => { let out=i.result.ok_or_else(||fail("constant requires result"))?; let bytes=usize::from(out.bits.div_ceil(8)); require(little_endian.len()==bytes,"constant byte extent differs from scalar width")?; if out.bits%8!=0 { require(little_endian[bytes-1] >> (out.bits%8) == 0,"constant has nonzero undefined high padding bits")?; } }
                 MachineOperation::ReadRegister {view:v} => { initialized(&registers,&body.profile,*v)?; result(i,v.bits)?; }
+                MachineOperation::X86RipAddress { .. } => {
+                    return Err(fail("unresolved x86 RIP-relative symbol, layout and relocation"));
+                }
                 MachineOperation::AdjustStack {bytes} => {
                     no_result(i)?;
                     require(stack_control && bytes.unsigned_abs() <= 1 << 31, "stack adjustment requires V5 and an encodable constant")?;

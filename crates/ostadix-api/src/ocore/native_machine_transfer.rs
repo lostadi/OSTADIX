@@ -367,6 +367,10 @@ fn lift(parsed: &ParsedAssembly, role: TransferRole) -> Result<Vec<Step>> {
         ensure!(!emitted.is_empty(), "empty instruction {id}");
         for op in emitted {
             ensure!(
+                !matches!(op.operation, MachineOperation::X86RipAddress { .. }),
+                "symbolic address outside register transfer profile at {id}"
+            );
+            ensure!(
                 !matches!(op.operation, MachineOperation::AdjustStack { .. }),
                 "ordinary stack adjustment inside nonlocal transfer at {id}"
             );

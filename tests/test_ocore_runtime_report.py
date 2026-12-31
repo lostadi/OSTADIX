@@ -512,6 +512,117 @@ class AssemblyViewer(unittest.TestCase):
                 self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
                 row[key] = old
 
+    def symbolic_inventory(self):
+        self.data["schema"] = "ostadix.chibicc-cc1-inventory/v2"
+        self.host["counts"]["symbolic_lift_unresolved"] = 4
+        self.host["issues"] = [dict(kind="InstructionLift", reason=viewer.SYMBOL_REASON, sites=4),
+                               dict(kind="UnsupportedInstruction", reason="unknown", sites=4)]
+        for i, item in enumerate(self.units):
+            got = i >= 2
+            row = item["result"]
+            item["input"]["assembly"].update(path="/never/read/source.s", bytes=80)
+            row["profile"].update(abi="sysv_amd64", address_bits=64, byte_order="little")
+            row.update(required_features=[], floor=dict(bytes=48, sha256="c" * 64))
+            row["sites"][1][2] = 64
+            row["issues"][1].update(token="movq" if got else "lea", reason=viewer.SYMBOL_REASON)
+            row.update(symbolic_lift_unresolved=1, symbolic_references=[
+                dict(record=1, start=16, end=64, operand=0, atom=0, destination="r15" if got else "rbp",
+                     symbol="api" if got else ".L..3", kind="got_slot_pc_rel32" if got else "direct_pc_rel32")])
+        self.write()
+
+    def test_symbolic_sites_are_a_subset_of_rejections(self):
+        self.assertIsNone(viewer.inspect_assembly(self.root)["symbolic_references"])
+        self.assertIn("not inventoried", self.invoke("--assembly").stdout)
+        self.symbolic_inventory()
+        value = json.loads(self.invoke("--assembly", "--source", "compiler.c", "--json").stdout)
+        self.assertEqual(value["comparison_status"], "FAILED")
+        host, = value["hosts"]
+        self.assertEqual((host["instructions"], host["isolated_lift_rejected"],
+                          host["symbolic_lift_unresolved"]), (4, 2, 2))
+        groups = value["symbolic_references"]
+        self.assertEqual([(g["kind"], g["sites"], g["first"]["symbol"]) for g in groups],
+                         [("direct_pc_rel32", 1, ".L..3"), ("got_slot_pc_rel32", 1, "api")])
+        self.assertEqual(groups[1]["first"]["unit"], "native/diagnostic/compiler.c.s")
+        text = self.invoke("--assembly").stdout
+        self.assertIn("4 rejected (4 unresolved references)", text)
+        self.assertIn("api to %r15", text)
+        self.assertNotIn("/never/read", text)
+
+    def test_symbolic_sites_in_unselected_units_must_match_rejections(self):
+        self.symbolic_inventory()
+        row = self.units[-1]["result"]
+        ref, = row["symbolic_references"]
+        for update in (dict(operand=False), dict(atom=1), dict(start=17), dict(end=65), dict(record=True),
+                       dict(symbol="."), dict(symbol="a+4"), dict(symbol="_GLOBAL_OFFSET_TABLE_"),
+                       dict(symbol="x\n"), dict(destination="rsp"), dict(destination="r16"),
+                       dict(kind="direct_pc_rel32"), dict(resolved=True)):
+            with self.subTest(update=update):
+                row["symbolic_references"] = [dict(ref, **update)]
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
+        row["symbolic_references"] = [ref]
+        for obj, key, value in [
+                (row, "symbolic_lift_unresolved", True), (row, "symbolic_lift_unresolved", 2),
+                (row, "symbolic_references", []), (row, "symbolic_references", [ref, ref]),
+                (row["issues"][1], "token", "MOVQ"), (row["issues"][1], "token", "movl"), (row["issues"][1], "reason", "other"),
+                (self.host["counts"], "symbolic_lift_unresolved", 3), (self.host["issues"][0], "sites", 3),
+                (self.data, "schema", "ostadix.chibicc-cc1-inventory/v1")]:
+            with self.subTest(key=key, value=value):
+                old, obj[key] = obj[key], value
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
+                obj[key] = old
+
+    def test_v2_symbolic_references_require_the_generated_abi_and_closed_fields(self):
+        self.symbolic_inventory()
+        row = self.units[-1]["result"]
+        for obj, change in [(row["profile"], dict(abi="win64")), (row["profile"], dict(address_bits=32)),
+                            (row["profile"], dict(byte_order="big")), (row, dict(native_execution_qualified=True)),
+                            (row["issues"][1], dict(qualified=True))]:
+            with self.subTest(change=change):
+                old = obj.copy()
+                obj.update(change)
+                self.write()
+                self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
+                obj.clear()
+                obj.update(old)
+
+    def test_symbolic_rejections_cannot_be_downgraded_by_stripping_fields(self):
+        self.symbolic_inventory()
+        for item in self.units:
+            item["result"].pop("symbolic_lift_unresolved")
+            item["result"].pop("symbolic_references")
+        self.host["counts"].pop("symbolic_lift_unresolved")
+        self.write()
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+        self.data["schema"] = "ostadix.chibicc-cc1-inventory/v1"
+        self.write()
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+
+    def test_empty_v2_counts_are_distinct_from_legacy(self):
+        self.symbolic_inventory()
+        self.host["counts"]["symbolic_lift_unresolved"] = 0
+        self.host["issues"][0]["reason"] = "needs ABI"
+        for item in self.units:
+            row = item["result"]
+            row.update(symbolic_lift_unresolved=0, symbolic_references=[])
+            row["issues"][1]["reason"] = "needs ABI"
+        self.write()
+        value = viewer.inspect_assembly(self.root)
+        self.assertEqual(value["symbolic_references"], [])
+        self.assertEqual(value["hosts"][0]["symbolic_lift_unresolved"], 0)
+        self.host["counts"].pop("symbolic_lift_unresolved")
+        self.write()
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root)
+
+    def test_symbolic_rejection_cannot_also_be_a_syntax_failure(self):
+        self.symbolic_inventory()
+        row = self.units[-1]["result"]
+        row["issues"][0]["token"] = "movq"
+        row["sites"][0] = [1, 16, 64, 0]
+        self.write()
+        self.assertRaises(ValueError, viewer.inspect_assembly, self.root, "compiler.c")
+
     def test_saved_assembly_rejects_unpinned_and_redirected_data(self):
         self.ledger.write_bytes(self.ledger.read_bytes() + b" ")
         self.assertRaises(ValueError, viewer.inspect_assembly, self.root)

@@ -24,8 +24,12 @@ pub fn lift_instruction(parsed:&ParsedAssembly,index:usize,b:&mut BlockLifter<'_
     // Raw spelling is retained: e.g. ADD and ADDS must not collapse into the
     // same flags behavior merely because the syntax opcode shares a family.
     match (b.profile().architecture,*opcode) {
-        (Architecture::X86_64,Opcode::X86 {operation,width})=>
-            super::native_machine_lift_x86_64::lower_x86(operation,width,spelling,operands,b),
+        (Architecture::X86_64,Opcode::X86 {operation,width}) => {
+            if super::native_machine_lift_x86_64::lift_rip_symbol(text, &record.syntax, b)? {
+                return Ok(LiftFlow::Continue);
+            }
+            super::native_machine_lift_x86_64::lower_x86(operation,width,spelling,operands,b)
+        }
         (Architecture::Aarch64,Opcode::Aarch64(operation))=>
             super::native_machine_lift_aarch64::lower_aarch64(operation,spelling,operands,b),
         (Architecture::Rv64,Opcode::Riscv(operation))=>

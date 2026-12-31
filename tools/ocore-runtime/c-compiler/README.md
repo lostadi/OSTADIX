@@ -296,6 +296,27 @@ tracks x86-64 register `NEG` in both character profiles. The operation
 subtracts the original operand from zero at its declared width and updates
 the arithmetic flags. Memory forms and stack-pointer writes remain unsupported.
 
+### Inspect unresolved assembly symbols
+
+Use `o runtime-report "$RUN/assembly" --assembly --source codegen.c --details`
+to see the first occurrence of each address form. In JSON, read
+`symbolic_references` and the per-host `symbolic_lift_unresolved` counts.
+The same arguments work with `ostadix-mcp-client --compact --cli runtime-report`.
+Version 1 inventories have no symbol records. The viewer reports that
+information as unavailable.
+
+Version 2 tracks the register destination, symbol spelling, original
+instruction span and operand for each supported RIP-relative form.
+`lea name(%rip), %rax` computes an address. In
+`mov name@GOTPCREL(%rip), %rax` the address points to the global offset
+table slot and the instruction reads eight bytes from it. The inventory
+independently checks both forms against the saved assembly. The viewer
+checks the saved records without reading external assembly paths.
+
+These counts are **included in rejected instructions**. The
+[measured references](../validation/symbols-and-jumps-20261231.json)
+still need a verified layout, relocation and symbol binding before use.
+
 ### Check the x86-64 stack operations
 
 The V5 machine contract represents a constant change to the stack pointer

@@ -2141,6 +2141,14 @@ fn instruction_operands(
         .map_err(|e| (ProblemKind::Operand, e))
 }
 
+pub(super) fn matches_x86_instruction(text: &str, expected: &Syntax) -> bool {
+    // The generic syntax reader accepts Unicode whitespace. Keep the
+    // symbolic relocation profile within GAS ASCII token separators.
+    text.bytes().all(|b| b == b' ' || b == b'\t' || b.is_ascii_graphic())
+        && parse(text, SyntaxKind::Instruction, Architecture::X86_64)
+            .is_ok_and(|actual| &actual == expected)
+}
+
 fn parse(text: &str, k: SyntaxKind, a: Architecture) -> Result<Syntax, (ProblemKind, String)> {
     if k == SyntaxKind::Label {
         let s = text.strip_suffix(':').unwrap().trim();

@@ -264,10 +264,41 @@ def generated_records(source):
             yield end - len(text), end, not text.startswith(b".")
 
 
+SYMBOL_REASON = "unresolved x86 RIP-relative symbol, layout and relocation"
+# Independent transcription of the two forms in the retained CC1 language.
+# Match bytes from the pinned input, including the exact case of ELF names.
+RIP_FORM = re.compile(
+    rb"(?-i:(lea|mov)q?)[ \t]+([A-Za-z_.][A-Za-z0-9_.]*)(@GOTPCREL)?[ \t]*"
+    rb"\([ \t]*%rip[ \t]*\)[ \t]*,[ \t]*%(r(?:[abcd]x|[sd]i|bp|[89]|1[0-5]))",
+    re.IGNORECASE,
+)
+
+
+def source_references(source, records):
+    for ordinal, (start, end, instruction) in enumerate(records):
+        if not instruction:
+            continue
+        match = RIP_FORM.fullmatch(source, start, end)
+        if match is None:
+            continue
+        opcode, symbol, got, dest = match.groups()
+        if symbol in (b".", b"_GLOBAL_OFFSET_TABLE_") or (opcode == b"mov") != bool(got):
+            continue
+        yield dict(record=ordinal, start=start, end=end, operand=0, atom=0,
+                   symbol=symbol.decode("ascii"), destination=dest.lower().decode("ascii"),
+                   kind="got_slot_pc_rel32" if got else "direct_pc_rel32")
+
+
 def output_counts(event, record, issues):
     same(record["input"], event, "misordered inventory response")
     row = record["result"]
     require("error" not in row, row.get("error"))
+    require(set(record) == {"input", "result"} and set(row) == {
+        "targets", "profile", "floor", "coverage", "syntax_supported", "records", "categories",
+        "instructions", "instruction_syntax_unavailable", "isolated_lift_rejected", "isolated_lift_supported",
+        "syntax_problems", "symbolic_lift_unresolved", "symbolic_references", "issues", "sites",
+        "required_features", "unit_admitted", "compiler_output_routed_through_ocore", "runtime_accepted",
+    } and set(row["floor"]) == {"bytes", "sha256"}, "unexpected assembly result fields")
     same(sorted(row["targets"]), TARGETS, "reader backend inventory differs")
     same(row["profile"], PROFILE, "wrong assembly ISA or machine profile")
     floor = row["floor"]
@@ -277,7 +308,8 @@ def output_counts(event, record, issues):
             and row["compiler_output_routed_through_ocore"] is row["runtime_accepted"] is False,
             "incomplete or overclaiming assembly inventory")
     counts = {k: row[k] for k in ("records", "instructions", "syntax_problems",
-              "instruction_syntax_unavailable", "isolated_lift_rejected", "isolated_lift_supported")}
+              "instruction_syntax_unavailable", "isolated_lift_rejected", "isolated_lift_supported",
+              "symbolic_lift_unresolved")}
     require(all(type(n) is int and n >= 0 for n in (*counts.values(), *row["categories"].values()))
             and row["records"] == sum(row["categories"].values())
             and row["instructions"] == row["categories"]["Instruction"] > 0
@@ -292,6 +324,7 @@ def output_counts(event, record, issues):
             "record or instruction count differs from generated source")
     used = set()
     measured = Counter()
+    symbolic_sites = []
     rejected = 0
     last = None
     for site in row["sites"]:
@@ -304,14 +337,25 @@ def output_counts(event, record, issues):
         last = site
         used.add(i)
         issue = row["issues"][i]
-        require(all(isinstance(issue[k], str) and issue[k] for k in ("reason", "kind", "token"))
+        require(set(issue) == {"reason", "kind", "token"}
+                and all(isinstance(issue[k], str) and issue[k] for k in ("reason", "kind", "token"))
                 and issue["token"] == source[start:end].decode().split()[0]
                 and (issue["kind"] != "InstructionLift" or records[ordinal][2]),
                 "unbound problem description")
         rejected += issue["kind"] == "InstructionLift"
+        if issue["reason"] == SYMBOL_REASON:
+            require(issue["kind"] == "InstructionLift", "symbolic instruction must remain rejected")
+            symbolic_sites.append(ordinal)
         measured[(issue["kind"], issue["reason"])] += 1
     require(len(used) == len(row["issues"]) and rejected == row["isolated_lift_rejected"]
             and len(row["sites"]) == rejected + row["syntax_problems"], "incomplete problem ledger")
+    references = list(source_references(source, records))
+    same(row["symbolic_references"], references, "symbolic references differ from generated source")
+    reference_ids = {r["record"] for r in references}
+    require(row["symbolic_lift_unresolved"] == len(references)
+            and symbolic_sites == [r["record"] for r in references]
+            and sum(site[0] in reference_ids for site in row["sites"]) == len(references),
+            "symbolic rejection sites differ")
     issues.update(measured)
     return counts
 
@@ -341,6 +385,13 @@ def ledger_controls(event, record):
             ("missing original token", dict(result=dict(row,
                 issues=[dict(issue, token="") for issue in row["issues"]])), "unbound problem description"),
         ])
+    if row["symbolic_references"]:
+        first, *rest = row["symbolic_references"]
+        for key, value in (("symbol", first["symbol"] + "_changed"), ("atom", False), ("kind", "absolute")):
+            mutations.append(("wrong reference " + key, dict(result=dict(row, symbolic_references=[
+                {**first, key: value}, *rest])), "symbolic references differ from generated source"))
+        mutations.append(("omitted reference", dict(result=dict(row, symbolic_references=rest,
+                          symbolic_lift_unresolved=len(rest))), "symbolic references differ from generated source"))
     for name, change, expected in mutations:
         try:
             output_counts(event, {**record, **change}, Counter())
@@ -448,7 +499,7 @@ def main():
     out = args.output.parent.resolve(strict=True) / args.output.name
     require(out != path.parent and path.parent not in out.parents, "keep inventory separate")
     out.mkdir()
-    result = dict(schema="ostadix.chibicc-cc1-inventory/v1", status="FAILED", recorded=0,
+    result = dict(schema="ostadix.chibicc-cc1-inventory/v2", status="FAILED", recorded=0,
                   scope="All retained CC1 outputs. Site tuples contain record ID, byte start, exclusive end and issue ID. Isolated instruction probes omit predecessor, stack, relocation, ABI and control-flow context.",
                   generated_target="x86_64-sysv", lanes={}, failures=[], inventory_complete=False,
                   unit_admitted=False, generated_program_lowered=False, runtime_accepted=False,

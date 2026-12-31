@@ -196,6 +196,24 @@ signatures, which were not verified. Entry addresses and source lines
 identify candidate implementations. Reconstructing the configured build,
 importing every required action and closing the dependency graph remain open.
 See the <a href="../validation/lua-provider-sources-20261231.json">source correspondence record</a>.</p>
+<h3>Check the observed jump instructions</h3>
+<p>Use the same completed run, strict frame check and source maps. Keep the
+matching libc binaries, debug packages, sources and LLVM SDK in place.
+The following command runs GNU readelf and the SDK&#39;s llvm-objdump on those
+files. It does not execute the provider code.</p>
+<pre><code class="language-sh">python3 -IBO &quot;$D/lua/jump_edges.py&quot; \
+  --inventory &quot;$INVENTORY&quot; --frames &quot;$RUN/frames/frames.json&quot; \
+  --host &quot;$RUN/host-sources/host.json&quot; --cross &quot;$RUN/cross-sources/sources.json&quot; \
+  --objdump &quot;$LLVM_ROOT/bin/llvm-objdump&quot; --output &quot;$RUN/jump-edges&quot;
+</code></pre>
+<p>Read <code>jump-edges/edges.json</code>. Each target has a list of selected bodies,
+direct transfers, paired save and restore operations, and unresolved
+transfers. The checker compares the instruction bytes with the selected
+ELF address ranges and checks the frame receipt again. A result of
+<code>STATIC_OBSERVATIONS</code> leaves the resume address, indirect callbacks,
+signal-mask operations and calls outside the mapped source units open.
+The <a href="../validation/symbols-and-jumps-20261231.json">recorded observations</a>
+do not establish that glibc has been built from source through O-core.</p>
 <h2>One compiler invocation</h2>
 <p>The compiler can own the original source build, capture, independent re-admission
 and attempted O-core lowering from the recipe directly:</p>

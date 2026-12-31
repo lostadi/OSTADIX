@@ -2,7 +2,7 @@
 //! The tiny primitive evaluator below is an oracle, NOT a shipped runtime for
 //! unchanged machine/LLVM IR. No authentic GNU-source or executable-ABI claim.
 use super::super::native_machine_ir::{
-    ByteOrder, CfiPolicy, MachineAbi, MachineInstruction, MachineOperation, MachineProfile, StateFeature,
+    X86RipAddressKind, ByteOrder, CfiPolicy, MachineAbi, MachineInstruction, MachineOperation, MachineProfile, StateFeature,
 };
 use super::super::native_machine_lift::LiftIds;
 use super::*;
@@ -74,6 +74,7 @@ struct Model {
     flags_valid: u128,
     values: BTreeMap<usize, (u16, u128)>,
     memory: BTreeMap<u64, u8>,
+    symbol: Option<(X86RipAddressKind, &'static str, u64)>,
 }
 impl Model {
     fn initialized() -> Self {
@@ -130,6 +131,15 @@ impl Model {
                 }
                 MachineOperation::ReadRegister { view } | MachineOperation::ReadFlags { view } => {
                     Some(self.register(*view)?)
+                }
+                MachineOperation::X86RipAddress { kind, symbol } => {
+                    let Some((expected, name, address)) = self.symbol else {
+                        return Err("unresolved x86 symbolic address".into());
+                    };
+                    if expected != *kind || name != symbol {
+                        return Err("wrong symbolic binding".into());
+                    }
+                    Some(address.into())
                 }
                 MachineOperation::AdjustStack { bytes } => {
                     let address = (self.register(rsp())? as u64).wrapping_add_signed(*bytes);
@@ -1066,11 +1076,11 @@ fn instruction_stream(text: &str) -> Result<(syntax::Opcode, Vec<MachineInstruct
     Ok((opcode, code))
 }
 
-fn instruction_flow(text: &str) -> Result<(syntax::Opcode, LiftFlow, Vec<MachineInstruction>), String> {
+fn single_instruction(text: &str) -> Result<syntax::ParsedAssembly, String> {
     use super::super::native_machine_ir::{
         ArtifactIdentity, MachineInputForm, SourceFile, SourceWitness, SOURCE_FORMAT,
     };
-    use super::super::{native_machine_lift_dispatch::lift_instruction, Target};
+    use super::super::Target;
     use sha2::{Digest, Sha256};
 
     let target = Target::X86_64UnknownNone;
@@ -1100,6 +1110,13 @@ fn instruction_flow(text: &str) -> Result<(syntax::Opcode, LiftFlow, Vec<Machine
     if !parsed.syntax_supported || parsed.records.len() != 1 {
         return Err(format!("syntax: {:?}", parsed.problems));
     }
+    Ok(parsed)
+}
+
+fn instruction_flow(text: &str) -> Result<(syntax::Opcode, LiftFlow, Vec<MachineInstruction>), String> {
+    use super::super::native_machine_lift_dispatch::lift_instruction;
+    let parsed = single_instruction(text)?;
+    let p = profile();
     let syntax::Syntax::Instruction { opcode, .. } = parsed.records[0].syntax else {
         return Err("expected one instruction".into());
     };
@@ -1111,6 +1128,170 @@ fn instruction_flow(text: &str) -> Result<(syntax::Opcode, LiftFlow, Vec<Machine
         assert_eq!((op.source_item, op.state_in, op.state_out), (0, i, i + 1));
     }
     Ok((opcode, flow, code))
+}
+
+fn exercise_rip_addresses(direct: u64, slot: u64, contents: u64) {
+    use X86RipAddressKind::*;
+    for (text, kind, expected, register) in [
+        (
+            "lea address_test_symbol(%rip), %r8",
+            DirectPcRel32,
+            direct,
+            X86Gpr::R8,
+        ),
+        (
+            "mov address_test_symbol@GOTPCREL(%rip), %rax",
+            GotSlotPcRel32,
+            contents,
+            X86Gpr::Rax,
+        ),
+    ] {
+        let (_, code) = instruction_stream(text).unwrap();
+        let mut state = Model::initialized();
+        state.registers.insert(PhysicalRegister::X86Flags, FLAGS);
+        assert!(state.execute(&code).unwrap_err().contains("unresolved"));
+        let name = "address_test_symbol";
+        let address = if kind == DirectPcRel32 { direct } else { slot };
+        state.symbol = Some((kind, "different", address));
+        assert!(state.execute(&code).is_err());
+        state.symbol = Some((
+            if kind == DirectPcRel32 {
+                GotSlotPcRel32
+            } else {
+                DirectPcRel32
+            },
+            name,
+            address,
+        ));
+        assert!(state.execute(&code).is_err());
+        state.symbol = Some((kind, name, address));
+        if kind == GotSlotPcRel32 {
+            // A slot address without readable contents is insufficient.
+            assert!(state.execute(&code).is_err());
+            state.values.clear();
+            for (i, byte) in contents.to_le_bytes().into_iter().enumerate() {
+                state.memory.insert(slot + i as u64, byte);
+            }
+        }
+        let memory = state.memory.clone();
+        state.execute(&code).unwrap();
+        assert_eq!(
+            state.registers[&PhysicalRegister::X86Gpr { name: register }],
+            u128::from(expected)
+        );
+        assert_eq!(state.memory, memory);
+        assert_eq!((state.flags(), state.flags_valid), (FLAGS, FLAGS));
+        assert_eq!(code.len(), if kind == DirectPcRel32 { 2 } else { 3 });
+        assert_eq!(
+            code.iter()
+                .filter(|i| matches!(i.operation, MachineOperation::Load { .. }))
+                .count(),
+            usize::from(kind == GotSlotPcRel32)
+        );
+        let encoded = serde_json::to_vec(&code).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Vec<MachineInstruction>>(&encoded).unwrap(),
+            code
+        );
+    }
+}
+
+#[test]
+fn rip_addresses_are_symbolic_until_bound_and_got_reads_are_ordered() {
+    // A direct address, a GOT slot and its contents need not be equal.
+    for contents in [0, 1, u64::MAX, 0x9876_5432_1020_3050] {
+        exercise_rip_addresses(0x3000, 0x6000, contents);
+    }
+    for text in [
+        "leaq .L..668(%rip), %rax",
+        "movq assert@GOTPCREL(%rip), %r13",
+    ] {
+        instruction_stream(text).unwrap();
+    }
+}
+
+#[test]
+fn rip_addresses_reject_unmodeled_relocations_and_typed_substitutions() {
+    for text in [
+        "leaq\u{a0}foo(%rip), %rax",
+        "movq foo@GOTPCREL(\x0b%rip), %rax",
+        "lea label+8(%rip), %rax",
+        "leaq label-.L1(%rip), %rax",
+        "lea .(%rip), %rax",
+        "lea 1f(%rip), %rax",
+        "lea 0(%rip), %rax",
+        "lea label@GOTPCREL(%rip), %rax",
+        "mov label(%rip), %rax",
+        "mov sym@GOTPCRELX(%rip), %rax",
+        "mov sym@REX_GOTPCRELX(%rip), %rax",
+        "mov sym@GOTPCREL+1(%rip), %rax",
+        "mov sym@TPOFF(%rip), %rax",
+        "mov sym@PLT(%rip), %rax",
+        "mov .@GOTPCREL(%rip), %rax",
+        "lea _GLOBAL_OFFSET_TABLE_(%rip), %rax",
+        "mov %fs:sym@GOTPCREL(%rip), %rax",
+        "mov %rax, sym@GOTPCREL(%rip)",
+        "lea sym(%rip,%rcx,2), %rax",
+        "lea sym(%rax), %rdx",
+        "lea sym(%rip), %eax",
+        "leal sym(%rip), %rax",
+        "lea sym(%rip), %rsp",
+        "mov sym@GOTPCREL(%rip), %rsp",
+        "mov sym@GOTPCREL(%rip), %xmm0",
+        "mov sym@GOTPCREL(%rip), %eax",
+        "movl sym@GOTPCREL(%rip), %rax",
+    ] {
+        assert!(instruction_flow(text).is_err(), "{text}");
+    }
+    let original = "lea local(%rip), %rax";
+    for change in [
+        "lea different(%rip), %rax",
+        "lea local(%rip), %rcx",
+        "lea 8(%rax), %rax",
+        "mov local@GOTPCREL(%rip), %rax",
+    ] {
+        for (a, b) in [(original, change), (change, original)] {
+            let mut parsed = single_instruction(a).unwrap();
+            parsed.records[0].syntax = single_instruction(b).unwrap().records[0].syntax.clone();
+            let mut ids = LiftIds::new(0, 1);
+            let mut ops = Vec::new();
+            let mut builder = BlockLifter::new(&parsed.profile, 0, 0, &mut ids, &mut ops);
+            let err = super::super::native_machine_lift_dispatch::lift_instruction(
+                &parsed,
+                0,
+                &mut builder,
+            )
+            .unwrap_err();
+            assert!(err.reason.contains("RIP-relative syntax"), "{a} -> {b}");
+            assert!(ops.is_empty());
+        }
+    }
+}
+
+// Exercise an actual static and its linker-produced GOT slot. MOV may be
+// relaxed by the linker, so observe the GOT word independently as well.
+#[cfg(all(target_arch = "x86_64", target_os = "linux", not(miri)))]
+#[test]
+fn native_rip_symbol_and_got_slot_match_typed_effects() {
+    #[unsafe(no_mangle)]
+    static address_test_symbol: u64 = 0x1357_2468_90ab_cdef;
+    let (address, slot, contents, loaded): (u64, u64, u64, u64);
+    // SAFETY: these fixed operands reference this binary's own static.
+    // The only indirect read uses its linker-owned GOT slot, never a supplied address.
+    unsafe {
+        std::arch::asm!(
+            "lea address_test_symbol(%rip), %r8",
+            "mov address_test_symbol@GOTPCREL(%rip), %rax",
+            "lea address_test_symbol@GOTPCREL(%rip), %r11",
+            "mov (%r11), %rcx",
+            out("r8") address, out("rax") loaded, out("r11") slot, out("rcx") contents,
+            options(att_syntax, readonly, nostack, preserves_flags),
+        );
+    }
+    assert_eq!(address, std::ptr::addr_of!(address_test_symbol) as u64);
+    assert_ne!(slot, address);
+    assert_eq!((contents, loaded), (address, address));
+    exercise_rip_addresses(address, slot, contents);
 }
 
 fn arithmetic_flag_inputs() -> impl Iterator<Item = u128> {

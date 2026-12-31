@@ -178,6 +178,13 @@ impl<'a> BlockLifter<'a> {
         }
         self.scalar(MachineOperation::Constant { little_endian }, bits)
     }
+    pub(super) fn x86_rip_address(
+        &mut self,
+        kind: X86RipAddressKind,
+        symbol: &str,
+    ) -> Result<Scalar, LiftError> {
+        self.scalar(MachineOperation::X86RipAddress { kind, symbol: symbol.into() }, 64)
+    }
     pub fn read_register(&mut self, register: RegisterView) -> Result<Scalar, LiftError> {
         let flag = matches!(
             register.register,

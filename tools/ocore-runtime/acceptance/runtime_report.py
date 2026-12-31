@@ -585,6 +585,29 @@ def assembly_comparisons(report, digests):
         raise ValueError("missing compiler comparison")
 
 
+SYMBOL_REASON = "unresolved x86 RIP-relative symbol, layout and relocation"
+
+
+def check_symbolic_reference(ref, site, token):
+    """Bind one saved reference to a rejection. Never open the assembly path."""
+    direct = token in ("lea", "leaq")
+    if (not isinstance(ref, dict)
+            or set(ref) != {"record", "start", "end", "operand", "atom", "symbol", "kind", "destination"}
+            or any(type(ref[k]) is not int for k in ("record", "start", "end", "operand", "atom"))
+            or (ref["record"], ref["start"], ref["end"]) != site or ref["operand"] or ref["atom"]
+            or not (direct or token in ("mov", "movq"))
+            or ref["kind"] != ("direct_pc_rel32" if direct else "got_slot_pc_rel32")
+            or not isinstance(ref["symbol"], str) or ref["symbol"] in (".", "_GLOBAL_OFFSET_TABLE_")
+            or not re.fullmatch(r"[a-zA-Z_.][a-zA-Z0-9_.]*", ref["symbol"])
+            or not isinstance(ref["destination"], str)
+            or not re.fullmatch(r"r(?:[abcd]x|[sd]i|bp|[89]|1[0-5])", ref["destination"])):
+        raise ValueError("invalid or mismatched unresolved symbolic reference")
+    modifier = "" if direct else "@GOTPCREL"
+    shortest = token + " " + ref["symbol"] + modifier + "(%rip),%" + ref["destination"]
+    if len(shortest) > ref["end"] - ref["start"]:
+        raise ValueError("symbolic reference cannot fit the recorded instruction span")
+
+
 def inspect_assembly(path, source=None):
     """Read the saved CC1 inventory and its colocated ledgers, without dispatch."""
     if path.is_dir():
@@ -603,7 +626,8 @@ def inspect_assembly(path, source=None):
         require(type(n) is int and n >= 0, "invalid assembly count")
         return n
 
-    require(report["schema"] == "ostadix.chibicc-cc1-inventory/v1"
+    v2 = report["schema"] == "ostadix.chibicc-cc1-inventory/v2"
+    require((v2 or report["schema"] == "ostadix.chibicc-cc1-inventory/v1")
             and report["generated_target"] == "x86_64-sysv", "expected a chibicc assembly inventory")
     require(report["status"] == "INVENTORIED" and report["inventory_complete"] is True
             and report["failures"] == [], "incomplete assembly inventory, inspect failures in inventory.json")
@@ -623,7 +647,8 @@ def inspect_assembly(path, source=None):
     require(report["comparisons"] and report["comparison_status"] == ("FAILED" if different else "HOSTED_MATCH")
             and isinstance(report["comparison_failures"], list)
             and bool(report["comparison_failures"]) == bool(different), "inconsistent original comparison")
-    result = dict(schema="ostadix.assembly-report/v1", inspection_only=True,
+    symbolic = {}
+    result = dict(schema="ostadix.assembly-report/v1", inspection_only=True, inventory_schema=report["schema"],
                   inventory_sha256=hashlib.sha256(raw).hexdigest(), generated_target=report["generated_target"],
                   comparison_status=report["comparison_status"], comparison_differences=different,
                   plain_char_profile=report["plain_char_profile"], source=source, available_sources=cases,
@@ -649,6 +674,7 @@ def inspect_assembly(path, source=None):
                 "assembly ledger digest differs")
         expected = [(kind, case) for kind in ("reference", "diagnostic") for case in cases]
         totals = Counter()
+        descriptions = Counter()
         selected = Counter()
         for (kind, case), line in zip(expected, data.splitlines(), strict=True):
             record = load(line)
@@ -678,6 +704,26 @@ def inspect_assembly(path, source=None):
                     and isinstance(row["issues"], list) and isinstance(row["sites"], list)
                     and len(row["sites"]) == row["syntax_problems"] + row["isolated_lift_rejected"],
                     "inconsistent instruction inventory")
+            if v2:
+                require(set(row) == {*fields, "targets", "profile", "floor", "coverage", "syntax_supported",
+                                     "categories", "symbolic_lift_unresolved", "symbolic_references", "issues",
+                                     "sites", "required_features", "unit_admitted", "runtime_accepted",
+                                     "compiler_output_routed_through_ocore"}
+                        and all(isinstance(i, dict) and set(i) == {"token", "kind", "reason"} for i in row["issues"]),
+                        "unexpected v2 assembly record or issue fields")
+                profile = row["profile"]
+                require(profile["abi"] == "sysv_amd64" and profile["byte_order"] == "little"
+                        and count(profile["address_bits"]) == 64, "invalid x86-64 assembly profile")
+                require(isinstance(row["symbolic_references"], list)
+                        and count(row["symbolic_lift_unresolved"]) == len(row["symbolic_references"])
+                        <= counts["isolated_lift_rejected"], "invalid symbolic rejection count")
+                counts["symbolic_lift_unresolved"] = row["symbolic_lift_unresolved"]
+            else:
+                require("symbolic_lift_unresolved" not in row and "symbolic_references" not in row,
+                        "symbolic ledger requires inventory v2")
+            references = row.get("symbolic_references", [])
+            consumed = 0
+            previous_symbolic = None
             totals.update(counts)
             include = source is None or source == case
             if include:
@@ -693,22 +739,43 @@ def inspect_assembly(path, source=None):
                         and (last is None or (ordinal > last[0] and start >= last[2])
                              or ((ordinal, start, end) == last[:3] and index > last[3])),
                         "invalid assembly issue site")
+                require(ordinal != previous_symbolic, "duplicate symbolic issue site")
+                previous = last
                 last = (ordinal, start, end, index)
                 seen.add(index)
                 reason = row["issues"][index]
                 key = (reason["token"], reason["kind"], reason["reason"])
                 require(all(isinstance(v, str) and v for v in key), "invalid issue description")
+                descriptions[key[1:]] += 1
                 rejected += key[1] == "InstructionLift"
+                if key[2] == SYMBOL_REASON:
+                    require(key[1] == "InstructionLift" and consumed < len(references)
+                            and (previous is None or previous[0] != ordinal), "missing or duplicate symbolic issue")
+                    ref = references[consumed]
+                    check_symbolic_reference(ref, last[:3], key[0])
+                    consumed += 1
+                    previous_symbolic = ordinal
+                    if include:
+                        if ref["kind"] not in symbolic:
+                            symbolic[ref["kind"]] = dict(kind=ref["kind"], sites=0, first=dict(unit=unit, **ref))
+                        symbolic[ref["kind"]]["sites"] += 1
                 if not include:
                     continue
                 group = issues.setdefault(key, dict(token=key[0], kind=key[1], reason=key[2], sites=0,
                     first=dict(unit=unit, record=ordinal, start=start, end=end)))
                 group["sites"] += 1
+            require(consumed == len(references), "unmatched symbolic references")
             require(len(seen) == len(row["issues"]) and rejected == row["isolated_lift_rejected"],
                     "inconsistent rejection ledger")
-        require(all(count(info["counts"][k]) == totals[k] for k in fields), "assembly ledger total differs")
+        require(isinstance(info["counts"], dict) and info["counts"].keys() == totals.keys()
+                and all(count(info["counts"][k]) == totals[k] for k in totals), "assembly ledger total differs")
+        if v2 or "issues" in info:
+            expected = [dict(kind=k, reason=r, sites=n) for (k, r), n in sorted(descriptions.items())]
+            require(info.get("issues") == expected and all(type(row["sites"]) is int for row in info["issues"]),
+                    "assembly issue totals differ")
         result["hosts"].append(dict(id=lane, **selected))
     assembly_comparisons(report, digests)
+    result["symbolic_references"] = [symbolic[k] for k in sorted(symbolic)] if v2 else None
     result["issues"] = sorted(issues.values(), key=lambda g: (-g["sites"], g["token"], g["kind"], g["reason"]))
     return result
 
@@ -721,10 +788,19 @@ def render_assembly(report, details):
         print(f"Source   {display(report['source'])}")
     print(f"{report['selected_files']} of {report['all_files']} files selected, {report['typed_files']} with complete syntax")
     for host in report["hosts"]:
+        subset = (f" ({host['symbolic_lift_unresolved']} unresolved references)"
+                  if "symbolic_lift_unresolved" in host else "")
         print(f"  {host['id']} compiler host   {host['instructions']} instructions, "
-              f"{host['isolated_lift_supported']} isolated lifts, {host['isolated_lift_rejected']} rejected, "
+              f"{host['isolated_lift_supported']} isolated lifts, {host['isolated_lift_rejected']} rejected{subset}, "
               f"{host['instruction_syntax_unavailable']} unparsed")
-    issues = report["issues"]
+    if report["symbolic_references"] is None:
+        print("Symbolic references were not inventoried in v1.")
+    for group in report["symbolic_references"] or []:
+        first = group["first"]
+        name = "direct PC-relative" if group["kind"] == "direct_pc_rel32" else "GOT slot"
+        print(f"  {group['sites']:7}  Unresolved {name} references. First {display(first['symbol'])} "
+              f"to %{first['destination']} in {display(first['unit'])}, bytes [{first['start']}, {first['end']})")
+    issues = [group for group in report["issues"] if details or group["reason"] != SYMBOL_REASON]
     for group in issues if details else issues[:5]:
         print(f"  {group['sites']:7}  {display(group['token'])}  {display(group['reason'])}")
         if details:

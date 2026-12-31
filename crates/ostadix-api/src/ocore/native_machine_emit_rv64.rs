@@ -349,6 +349,9 @@ impl<'a> Graph<'a> {
             }
             let mut epoch = None;
             match &i.operation {
+                MachineOperation::X86RipAddress { .. } => {
+                    return Err("x86 symbolic address cannot be selected for RV64".into())
+                }
                 MachineOperation::Binary { kind: BinaryKind::WrappingMul, .. } => {
                     return Err("multiply requires an explicit RV64 selection".into())
                 }
