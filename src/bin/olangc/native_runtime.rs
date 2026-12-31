@@ -2305,6 +2305,12 @@ fn object_inventory_with_reproduction(
     }
     let mut undefined_symbols = BTreeSet::new();
     let mut weak_undefined_symbols = BTreeSet::new();
+    let strong_data_imports: BTreeSet<_> = module
+        .globals
+        .iter()
+        .filter(|g| g.linkage == "external" && g.initializer.is_none() && !g.thread_local)
+        .map(|g| g.name.as_str())
+        .collect();
     let weak_declaration_kinds: BTreeMap<_, _> = module
         .functions
         .iter()
@@ -2879,19 +2885,24 @@ fn object_inventory_with_reproduction(
                 if compiler_only_names.contains(table[(info >> 32) as usize].name.as_str()) {
                     bail!("ELF relocation addresses a compiler-only metadata declaration");
                 }
-                // These GOT forms are emitted solely for the ordinary weak
-                // address contract. They may not introduce a local/untyped
-                // stand-in or a new strong dependency. Other code/CFI
-                // relocations retain their explicitly structural scope.
-                let weak_got = matches!(
+                // GOT loads may address a typed weak import or an ordinary
+                // external data declaration. Inspect the actual symbol entry
+                // to exclude even a same-name local alias or a TLS stand-in.
+                let got_address = matches!(
                     (arch, info as u32),
                     ("x86_64", 9 | 41 | 42) | ("aarch64", 311 | 312) | ("riscv64", 20)
                 );
-                if weak_got
-                    && !weak_declaration_kinds
-                        .contains_key(table[(info >> 32) as usize].name.as_str())
-                {
-                    bail!("ELF weak-address GOT relocation must retain its declared extern_weak symbol");
+                if got_address {
+                    let symbol = &table[(info >> 32) as usize];
+                    let name = symbol.name.as_str();
+                    let declared = match (symbol.binding, symbol.kind) {
+                        (1, 1) => strong_data_imports.contains(name),
+                        (2, 1 | 2) => weak_declaration_kinds.get(name) == Some(&symbol.kind),
+                        _ => false,
+                    };
+                    if !declared || symbol.section != 0 || symbol.value != 0 || symbol.size != 0 {
+                        bail!("ELF GOT relocation must retain a typed extern_weak or external data declaration: {name}");
+                    }
                 }
                 if initializer_sections.contains(&section.info) {
                     let key = (section.info, relocation_offset);

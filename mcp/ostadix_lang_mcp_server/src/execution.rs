@@ -316,7 +316,13 @@ impl JobManager {
 
     pub async fn status(&self, id: &str) -> Result<Value, String> {
         let job = self.job(id)?;
-        let mut status = snapshot(&job).await?;
+        Ok(Self::status_receipt(id, snapshot(&job).await?))
+    }
+
+    // A cancellation returns the same terminal receipt as a later status
+    // request, including after HTTP reconnect. Foreground waiters project
+    // their own output pages and must not be told to read from zero again.
+    fn status_receipt(id: &str, mut status: Value) -> Value {
         let mut follow_up = Vec::new();
         if status["state"] == "running" {
             follow_up.push(json!({"tool": "o_job_status", "arguments": {"job_id": id}}));
@@ -332,7 +338,7 @@ impl JobManager {
             }
         }
         status["follow_up"] = json!(follow_up);
-        Ok(status)
+        status
     }
 
     pub async fn list(&self) -> Result<Value, String> {
@@ -512,7 +518,7 @@ impl JobManager {
 
     pub async fn cancel(&self, id: &str) -> Result<Value, String> {
         self.request_cancel(id)?;
-        self.wait(id).await
+        Ok(Self::status_receipt(id, self.wait(id).await?))
     }
 
     /// Signal every job first, then observe all monitors finish their cleanup.
@@ -1187,6 +1193,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         let later = jobs.status(id(&start)).await.unwrap();
         assert_eq!(done["state"], "cancelled");
+        assert_eq!(done, later);
         assert_eq!(later["elapsed_ms"], done["elapsed_ms"]);
         assert!(later["remaining_ms"].is_null());
     }

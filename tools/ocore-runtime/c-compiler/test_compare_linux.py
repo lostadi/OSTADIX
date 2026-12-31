@@ -4,6 +4,7 @@ import importlib.util
 import itertools
 import json
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -95,6 +96,80 @@ class CatalogTests(Fixture):
         report["isa_inputs_before"].pop(str(compare.REGISTRY))
         with self.assertRaisesRegex(Unmet, "not bound"):
             compare.check_catalog(report, self.profile)
+
+
+class CopyRelocationTests(Fixture):
+    # A sectionless ELF64 fixture with a nonzero virtual base, two RELA
+    # tables, and a COPY destination in the zero-filled tail of PT_LOAD.
+    def elf(self, machine, kind=0, *, jump=False):
+        data = bytearray(1024)
+        base, target = 0x4000, 0x4408
+        data[:7] = b"\x7fELF\x02\x01\x01"
+        struct.pack_into("<HHIQQ", data, 16, 3, machine, 1, base, 64)
+        struct.pack_into("<HHH", data, 52, 64, 56, 2)
+        struct.pack_into("<II6Q", data, 64, 1, 6, 0, base, 0, len(data), 1104, 4096)
+        tags = [(7, base + 448), (8, 48), (9, 24), (23, base + 512), (2, 24), (20, 7),
+                (6, base + 576), (11, 24), (5, base + 672), (10, 8),
+                (0x6ffffff0, base + 704), (0x6ffffffb, 0x08000000), (0, 0)]
+        size = len(tags) * 16
+        struct.pack_into("<II6Q", data, 120, 2, 6, 192, base + 192, 0, size, size, 8)
+        for i, (tag, value) in enumerate(tags):
+            struct.pack_into("<QQ", data, 192 + 16 * i, tag, value)
+        if kind:
+            struct.pack_into("<QQq", data, 512 if jump else 472, target, (1 << 32) | kind, -3)
+        struct.pack_into("<IBBHQQ", data, 600, 1, 17, 0, 1, target, 8)
+        data[672:680] = b"\0stderr\0"
+        struct.pack_into("<H", data, 706, 2)
+        return data
+
+    def compare(self, name, reference, diagnostic):
+        lane = {"inputs": {"reference": self.write("reference", reference)},
+                "binary": self.write("diagnostic", diagnostic)}
+        result = {"lanes": {name: lane}, "failures": []}
+        compare.record_copy_relocations(result, name)
+        return lane["copy_relocations"], result["failures"]
+
+    def test_all_three_machines_retain_observed_extra_or_missing_copies(self):
+        for name, machine, kind in [("x86_64-sysv", 62, 5), ("aarch64-aapcs64", 183, 1024),
+                                    ("riscv64-lp64d", 243, 4)]:
+            with self.subTest(name=name):
+                clean, copy = self.elf(machine), self.elf(machine, kind)
+                evidence, failures = self.compare(name, clean, clean)
+                self.assertEqual(evidence, {"status": "NO_COPY", "reference": [], "diagnostic": []})
+                self.assertFalse(failures)
+                for a, b, side in [(clean, copy, "diagnostic"), (copy, clean, "reference")]:
+                    evidence, failures = self.compare(name, a, b)
+                    self.assertEqual(evidence["status"], "MISMATCH")
+                    self.assertEqual(len(failures), 1)
+                    self.assertEqual(evidence[side], [{
+                        "table": "DT_RELA", "ordinal": 1, "offset": 0x4408, "info": (1 << 32) | kind,
+                        "type": kind, "addend": -3, "symbol_index": 1, "symbol": "stderr",
+                        "size": 8, "st_info": 17, "st_other": 0, "versym": 2}])
+
+    def test_both_sides_with_copies_require_review_and_keep_every_occurrence(self):
+        data = self.elf(62, 5, jump=True)
+        data[448:472] = data[472:496] = data[512:536]
+        evidence, failures = self.compare("x86_64-sysv", data, data)
+        self.assertEqual(evidence["status"], "REVIEW_REQUIRED")
+        self.assertTrue(failures)
+        for side in ("reference", "diagnostic"):
+            self.assertEqual([(r["table"], r["ordinal"]) for r in evidence[side]],
+                             [("DT_RELA", 0), ("DT_RELA", 1), ("DT_JMPREL", 0)])
+
+    def test_missing_tampered_or_unmapped_tables_cannot_hide_copies(self):
+        for offset, fmt, value in [
+            (16, "H", 2), (18, "H", 183), (54, "H", 0), (120, "I", 0),
+            (192, "Q", 17), (200, "Q", 0x4400), (216, "Q", 47), (232, "Q", 16),
+            (384, "Q", 1), (480, "Q", (400 << 32) | 5), (600, "I", 8), (679, "B", 1),
+        ]:
+            data = self.elf(62, 5)
+            struct.pack_into("<" + fmt, data, offset, value)
+            with self.subTest(offset=offset), self.assertRaises(Unmet):
+                compare.copy_relocations(self.write("bad", data), 62)
+        binary = self.write("changed", self.elf(62, 5))
+        self.write("changed", self.elf(62))
+        with self.assertRaises(Unmet):
+            compare.copy_relocations(binary, 62)
 
 
 class OutputTests(Fixture):

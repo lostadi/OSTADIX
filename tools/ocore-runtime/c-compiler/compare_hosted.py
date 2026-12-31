@@ -177,9 +177,9 @@ def verify_capture_command(report, target, root, admission):
 def inputs(report_pin, target_id=TARGET):
     require(target_id in MACHINES, "no hosted ELF profile for requested target")
     report = read_json(report_pin)
-    require(report["schema"] == "ocore-original-runtime-acceptance-result-v1"
-            and report["tools_stable"] is True and report["isa_inputs_stable"] is True,
-            "expected a stable original-runtime report")
+    require(isinstance(report, dict) and report.get("schema") == "ocore-original-runtime-acceptance-result-v1"
+            and report.get("tools_stable") is True and report.get("isa_inputs_stable") is True,
+            "expected a finalized stable original-runtime report, wait for the acceptance run to finish")
     require(report["runner"] == pin(check.__file__), "acceptance runner changed")
     for before, after in [("tools_before", "tools_after"), ("isa_inputs_before", "isa_inputs_after")]:
         require(report[before] == report[after], "tool or ISA inputs changed")

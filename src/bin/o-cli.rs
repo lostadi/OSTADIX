@@ -110,7 +110,8 @@ const MAX_OPERATION_VERIFICATION_TOTAL_BYTES_V1: u64 = 64 * 1024 * 1024;
 const OPERATIONAL_COMMANDS: &str = "Shared discovery:\n  o capabilities [QUERY] [--json]       commands and human/MCP task recipes\n  o guide [TOPIC] [--json]              embedded workflow guides\n  o tool COMMAND [ARGS...]             full native argv for any catalog command\n\nRun highlights:\n  o run FILE.O --parallel auto          local HGraph workers only\n  o run PROJECT --parallel auto         mesh prefer with safe local fallback\n  o run PROJECT --mesh=required         authenticated remote placement required\n  o routes PROJECT                      inspect routes without executing them\n  o optimize PROJECT --route ROUTE_SET  measure and validate every alternative\n  o run PROJECT --selection-run RUN_ID  execute one exact validated winner\n  Mesh controls include --mesh-retries, --mesh-local-fallback, and --closed-registry.\n\nOperation-project vertical slice:\n  o operation PROJECT                   describe one explicitly marked project\n  o realizations PROJECT                list declared realization/route bindings\n  o plan PROJECT --explain              select and explain without dispatch\n  o run PROJECT                         plan, bind one route, execute, and record\n  o observe PROJECT                     inspect a content-verified retained decision\n  o replan PROJECT --without-target ID  derive a new plan without dispatch\n\nSemantic operation records:\n  o operation inspect KIND FILE         validate and inspect one inert record\n  o operation verify --contract FILE --interface FILE --descriptor FILE --set FILE\n                                        check exact referential consistency only\n\nBoot-object commands:\n  o object root|list|stat|get|verify     typed read-only boot CAS\n\nNative operational commands:\n  doctor|which|editions [--json]        inspect installed tools and readiness\n  smoke                                run Python 1 + 1 (expects 2)\n  root                                 print the configured checkout\n  node start|stop|status|restart|pair|list|use|profile|doctor|run|session ...\n  node-host <command> ...\n  registry <command> ...\n  info <command> ...\n  live <command> ...\n  receipt [ogit arguments]\n  kernel <command>\n  why FILE.O P<N> [olangc options]\n  eval EXPR | repl | check FILE.O|FILE.oc  parse-only checks\n  ir|script|wasm FILE.O | aot|ship FILE.O -o OUT\n  graph|dot FILE.O [-o GRAPH.dot]       emit the complete HGraph\n  link|unlink ... | mir|hir|asm|obj FILE.oc\n\nNode shortcuts: -n ID selects an identity; -a HOST:PORT changes its route.\nUnknown command forms retain historical evaluator behavior.";
 const FIRST_STEPS: &str = "Run Ostadix programs and inspect how they work.
 
-Try a Python expression (expect 2)
+Preview a Python expression, then run it (expect 2)
+  o plan --eval 'python^(1 + 1)_python'
   o eval 'python^(1 + 1)_python'
 
 Save python^(1 + 1)_python as hello.O. Check it, preview its plan, then run it.
@@ -651,13 +652,23 @@ struct OperationRoutePipelineProjectionV1<'a> {
 }
 
 #[derive(Debug, Args)]
+#[command(group(clap::ArgGroup::new("plan_input").required(true).args(["target", "eval"])))]
 struct PlanArgs {
     /// Require the captured input to be a marked operation project.
     #[arg(long, hide = true)]
     operation_required: bool,
     /// A .O source/lifted bundle or project directory.
     #[arg(value_name = "TARGET")]
-    target: PathBuf,
+    target: Option<PathBuf>,
+
+    /// Preview an ordinary O expression without saving or executing it.
+    #[arg(short = 'e', long, value_name = "EXPR", conflicts_with_all = [
+        "operation_required", "parallel", "live", "route", "routes_policy", "route_decls",
+        "shim_dir", "backend_grants", "explain_schedule", "explain", "grounding", "world_id",
+        "world_epoch", "workers", "mesh_discovery_timeout_ms", "mesh_no_lan_discovery",
+        "mesh_peer_root"
+    ])]
+    eval: Option<String>,
 
     /// Analyze useful local/project parallelism without dispatching it.
     #[arg(long, value_enum)]
@@ -6684,7 +6695,7 @@ fn plan_has_mesh_tuning(args: &PlanArgs) -> bool {
 
 fn plan_prepare_options(args: &PlanArgs) -> Result<PrepareExecutionOptionsV1> {
     let mesh = if plan_has_mesh_tuning(args) {
-        if !target_is_project(&args.target) {
+        if !args.target.as_deref().is_some_and(target_is_project) {
             bail!("live mesh discovery controls require a project directory or lifted project");
         }
         let mut config = MeshExecutionConfig::default();
@@ -6846,7 +6857,38 @@ fn planning_reason_text(reason: &PlanningReasonV1) -> Result<String> {
 }
 
 fn plan_intent(args: &PlanArgs) -> Result<i32> {
-    if let Some(loaded) = operation_project_optional(&args.target)? {
+    if let Some(source) = &args.eval {
+        ensure!(
+            !source.trim().is_empty(),
+            "expected a nonempty O expression after --eval"
+        );
+        let (_, plan, intent) = o_lang::intent::analyze_ordinary_plan(source)?;
+        // Inline source has no path or run-store identity. Keep its envelope
+        // distinct from file/project plans and bind the exact input bytes.
+        if args.json || args.format == Some(PlanFormat::Json) {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "schema": "ostadix.inline-static-plan/v1",
+                    "source_sha256": intent.source_sha256,
+                    "static_plan": plan,
+                    "execution_intent": args.execution_intent_json.then_some(&intent),
+                }))?
+            );
+        } else {
+            write_text_block(io::stdout(), plan.as_bytes())?;
+            if args.execution_intent_json {
+                println!("; ExecutionIntentV1");
+                println!("{}", serde_json::to_string_pretty(&intent)?);
+            }
+        }
+        return Ok(0);
+    }
+    let target = args
+        .target
+        .as_deref()
+        .context("expected a target or --eval EXPR")?;
+    if let Some(loaded) = operation_project_optional(target)? {
         return operation_plan_intent(args, loaded);
     }
     ensure!(!args.operation_required, "--operation-required needs an existing marked operation-project directory; ordinary planning was not attempted");
@@ -6859,7 +6901,7 @@ fn plan_intent(args: &PlanArgs) -> Result<i32> {
         );
     }
     let grounding_world = parse_plan_grounding_world(args)?;
-    let prepared = prepare_execution_intent(&args.target, plan_prepare_options(args)?)?;
+    let prepared = prepare_execution_intent(target, plan_prepare_options(args)?)?;
     if args.shim_dir.is_some() && matches!(prepared, PreparedExecutionIntentV1::Project(_)) {
         bail!("--shim-dir is available only for ordinary .O planning; project routes carry their own runtime declarations");
     }
@@ -8019,12 +8061,75 @@ mod tests {
             "--workers",
             "2",
         ]);
-        let prepared =
-            prepare_execution_intent(&plan.target, plan_prepare_options(&plan).unwrap()).unwrap();
+        let prepared = prepare_execution_intent(
+            plan.target.as_deref().unwrap(),
+            plan_prepare_options(&plan).unwrap(),
+        )
+        .unwrap();
         assert!(prepared.static_plan().contains("HGraph"));
         let preview = live_placement_preview(&prepared).unwrap();
         assert!(preview.candidates.is_empty());
         assert!(preview.selected_node_id.is_none());
+    }
+
+    #[test]
+    fn inline_plans_match_files_and_cannot_request_dispatch_or_project_features() {
+        let source = "python^(1 + 1)_python";
+        let inline = parse_plan(&[
+            "o",
+            "plan",
+            "-e",
+            source,
+            "--json",
+            "--execution-intent-json",
+        ]);
+        assert!(inline.target.is_none() && inline.execution_intent_json && inline.json);
+        let (_, plan, intent) =
+            o_lang::intent::analyze_ordinary_plan(inline.eval.as_deref().unwrap()).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("preview.O");
+        fs::write(&file, source).unwrap();
+        let from_file =
+            prepare_execution_intent(&file, PrepareExecutionOptionsV1::default()).unwrap();
+        assert_eq!(from_file.static_plan(), plan);
+        assert_eq!(from_file.input_digest(), intent.source_sha256);
+        assert_eq!(
+            from_file
+                .run_plan_identities()
+                .execution_intent_sha256
+                .as_ref(),
+            Some(&intent.execution_intent_sha256)
+        );
+        assert!(o_lang::intent::analyze_ordinary_plan(
+            "# O-PROJECT-BUNDLE-V1 BEGIN\n#olang-bundle-payload-begin"
+        )
+        .is_err());
+        assert!(Cli::try_parse_from(["o", "plan"]).is_err());
+        for extra in [
+            vec!["file.O"],
+            vec!["--operation-required"],
+            vec!["--route", "local"],
+            vec!["--live", "--parallel", "auto"],
+            vec!["--live"],
+            vec!["--routes-policy", "prefer"],
+            vec!["--route-policy", "prefer"],
+            vec!["--workers", "2"],
+            vec!["--mesh-discovery-timeout-ms", "1"],
+            vec!["--closed-registry"],
+            vec!["--mesh-peer-root", "."],
+            vec!["--grounding"],
+            vec!["--explain"],
+            vec!["--backend-grant", "x"],
+            vec!["--route-decl", "x"],
+            vec!["--shim-dir", "."],
+        ] {
+            for args in [
+                [vec!["o", "plan", "--eval", source], extra.clone()].concat(),
+                [vec!["o", "plan"], extra, vec!["--eval", source]].concat(),
+            ] {
+                assert!(Cli::try_parse_from(&args).is_err(), "{args:?}");
+            }
+        }
     }
 
     #[test]

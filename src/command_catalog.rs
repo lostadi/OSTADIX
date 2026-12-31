@@ -319,6 +319,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"parse only"
         }),
         json!({
+            "id":"plan-inline", "summary":"Preview the static plan of an inline O expression.",
+            "guide_topic":"start", "human":format!("o plan --eval '{START_SOURCE}'"),
+            "mcp":{"tool":"o_execute","arguments":{"source":START_SOURCE,"action":"plan"}},
+            "effect":"static inspection without execution"
+        }),
+        json!({
             "id":"compile-wasm", "summary":"Request a WebAssembly (WASI) build from an existing program.",
             "guide_topic":"compiler", "human":"o tool olangc program.O --target wasm -o program.wasm",
             "mcp":{"tool":"o_execute","arguments":{"path":"program.O","action":"compile","target":"wasm","output":"program.wasm"}},
@@ -383,7 +389,11 @@ pub fn guide(topic: &str) -> Option<&'static str> {
 }
 
 const START_GUIDE: &str = r#"Your first O program
-With the Python backend installed, run this command. Expect the number 2.
+Check the syntax and preview the plan without executing the program.
+  o check --eval 'python^(1 + 1)_python'
+  o plan --eval 'python^(1 + 1)_python'
+
+Run it with the Python backend installed. Expect the number 2.
   o eval 'python^(1 + 1)_python'
 
 For a file, save python^(1 + 1)_python as hello.O, then use these commands.
@@ -606,7 +616,14 @@ mod tests {
             json!({"source":START_SOURCE,"action":"check"})
         );
         assert!(start["human"].as_str().unwrap().contains(START_SOURCE));
-        assert!(guide("start").unwrap().contains(START_SOURCE));
+        let preview = &recipes("plan inline")[0];
+        assert_eq!(
+            preview["mcp"]["arguments"],
+            json!({"source":START_SOURCE,"action":"plan"})
+        );
+        assert!(guide("start")
+            .unwrap()
+            .contains(preview["human"].as_str().unwrap()));
         assert!(guide("all").unwrap().contains("guide start"));
         for term in [
             "WASM",

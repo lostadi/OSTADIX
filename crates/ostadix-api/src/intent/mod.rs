@@ -861,6 +861,29 @@ fn prepare_project_directory(
     )
 }
 
+/// Preflight ordinary O text for both inline and file planning. The returned
+/// graph description and intent do not allocate a run or authorize execution.
+pub fn analyze_ordinary_plan(source_text: &str) -> Result<(OIrProgram, String, ExecutionIntentV1)> {
+    if crate::project::lower::has_embedded_bundle(source_text) {
+        bail!("save the lifted project as a .O file and use `o plan FILE.O` for project routes");
+    }
+    let executable_source = strip_shebang(source_text);
+    let (program, plan, graph) = inspect_ordinary_source(executable_source)?;
+    let static_plan = format!("{}\n{}", program.to_text(), graph.to_execution_text());
+    let mut solved_graph = graph;
+    crate::hgraph::solve::solve_types(&mut solved_graph)
+        .context("failed to solve HGraph type and fidelity constraints")?;
+    let execution_intent = ExecutionIntentV1::compile(
+        source_text.as_bytes(),
+        &program,
+        &plan,
+        &solved_graph,
+        Policy::Eager,
+    )
+    .context("failed to compile ordinary O execution identity")?;
+    Ok((program, static_plan, execution_intent))
+}
+
 fn prepare_ordinary_o(
     input: PathBuf,
     source: &[u8],
@@ -886,16 +909,7 @@ fn prepare_ordinary_o(
         crate::eval::validate_backend_grant_spec(grant)
             .with_context(|| format!("invalid backend grant `{grant}`"))?;
     }
-    let executable_source = strip_shebang(source_text);
-    let (program, plan, graph) = inspect_ordinary_source(executable_source)?;
-    let static_plan = format!("{}\n{}", program.to_text(), graph.to_execution_text());
-    let mut solved_graph = graph;
-    crate::hgraph::solve::solve_types(&mut solved_graph)
-        .context("failed to solve HGraph type and fidelity constraints")?;
-    let execution_intent =
-        ExecutionIntentV1::compile(source, &program, &plan, &solved_graph, Policy::Eager)
-            .context("failed to compile ordinary O execution identity")?;
-
+    let (program, static_plan, execution_intent) = analyze_ordinary_plan(source_text)?;
     let executor = select_ordinary_executor(options)?;
     let source_bytes_len = u64::try_from(source.len()).unwrap_or(u64::MAX);
     let identities = OrdinaryPlanIdentitiesV1 {

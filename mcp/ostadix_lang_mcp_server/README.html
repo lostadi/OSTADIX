@@ -209,7 +209,13 @@ to run the example. Search terms can occur in any order, as in
 includes <code>code: &quot;invalid_request&quot;</code>, <code>dispatched: false</code>, and a read-only guide
 in <code>follow_up</code>. A missing or duplicate input also returns a parse-only
 <code>example</code>. Each suggestion has a <code>tool</code> and a ready-to-send <code>arguments</code> object.
-A missing response or interrupted remote job has an unknown outcome. Preserve
+For an unknown action string, inspect <code>allowed</code> and the optional <code>repair</code>.
+For example, <code>&quot;action&quot;:&quot;run&quot;</code> suggests <code>&quot;set&quot;:{&quot;action&quot;:&quot;execute&quot;}</code>.
+Review the effect, remove fields named in <code>repair.remove</code>, and apply
+<code>repair.set</code> only if you intend to submit a new request. The suggested
+<code>follow_up</code> opens a guide without running code. Invalid JSON types
+can still fail at the protocol boundary before action validation.</p>
+<p>A missing response or interrupted remote job has an unknown outcome. Preserve
 the original receipt and avoid resubmission.</p>
 <p>For a running job, use the returned <code>o_job_status</code> call. Terminal status suggests
 initial reads of nonempty streams. If you already started reading, keep the

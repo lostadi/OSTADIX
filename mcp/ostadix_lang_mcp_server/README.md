@@ -154,6 +154,13 @@ When `o_execute` rejects a field combination before dispatch, the response
 includes `code: "invalid_request"`, `dispatched: false`, and a read-only guide
 in `follow_up`. A missing or duplicate input also returns a parse-only
 `example`. Each suggestion has a `tool` and a ready-to-send `arguments` object.
+For an unknown action string, inspect `allowed` and the optional `repair`.
+For example, `"action":"run"` suggests `"set":{"action":"execute"}`.
+Review the effect, remove fields named in `repair.remove`, and apply
+`repair.set` only if you intend to submit a new request. The suggested
+`follow_up` opens a guide without running code. Invalid JSON types
+can still fail at the protocol boundary before action validation.
+
 A missing response or interrupted remote job has an unknown outcome. Preserve
 the original receipt and avoid resubmission.
 

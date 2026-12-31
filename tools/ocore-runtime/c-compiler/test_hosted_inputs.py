@@ -112,6 +112,9 @@ def controls(report_path, target_id):
         source = hosted.one(c for c in report["commands"] if path in c["argv"] and "--native-runtime" in c["argv"])
         source["stdout"] = source["stderr"]
 
+    for field in ("tools_stable", "isa_inputs_stable"):
+        reject("unfinished report missing " + field, lambda r, *_: r.pop(field),
+               "finalized stable original-runtime report")
     reject("missing verification command", missing_verify, "capture verification command")
     reject("failed verification", failed_verify, "capture verification command")
     reject("changed verification interpreter", lambda r, *_: r.update(capture_verifier_python_after={}),
@@ -130,7 +133,7 @@ def controls(report_path, target_id):
         message = "independent readmission differs" if field == "claimed_verification" else "independent file pin differs"
         reject("crossed " + field, lambda r, t, a, b: a.update({field: b[field]}), message)
     hosted.check.checked(report_pin)
-    print("verified 9 original inputs and rejected all 16 altered reports")
+    print("verified 9 original inputs and rejected all 18 altered reports")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,9 @@
 use super::*;
 use o_lang::ocore::native_ir::{Alias, Comdat, ComdatSelection, Relocation};
 
+#[path = "external_data_tests.rs"]
+mod external_data_tests;
+
 #[test]
 fn module_symbol_objects_require_owned_reproduction_without_operational_uses() {
     use o_lang::ocore::native_ir::{ElfModuleSymbolProfile, ElfModuleSymbolProgram};
@@ -995,7 +998,7 @@ fn weak_address_got_relocations_cannot_target_strong_or_local_standins() {
                     &wrong,
                     arch,
                     &source,
-                    "GOT relocation must retain its declared extern_weak symbol",
+                    "GOT relocation must retain a typed extern_weak or external data declaration",
                 );
             }
         }

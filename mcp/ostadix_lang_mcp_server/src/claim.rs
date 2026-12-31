@@ -55,7 +55,9 @@ fn count_excerpt(text: &str, excerpt: &str) -> Result<usize, String> {
         return Err("excerpt must not be empty".to_string());
     }
     if excerpt.len() > MAX_EXCERPT_BYTES {
-        return Err(format!("excerpt exceeds the {MAX_EXCERPT_BYTES} byte limit"));
+        return Err(format!(
+            "excerpt exceeds the {MAX_EXCERPT_BYTES} byte limit"
+        ));
     }
     Ok(text.match_indices(excerpt).count())
 }
@@ -66,9 +68,10 @@ fn citation_file(path: &str, cwd: Option<&str>) -> Result<PathBuf, String> {
     let base = if let Some(cwd) = cwd {
         super::resolve_directory(&root, Some(cwd), "citation cwd")?
     } else if input.is_absolute() {
-        let parent = input.parent().filter(|parent| !parent.as_os_str().is_empty()).ok_or_else(|| {
-            format!("citation path has no parent directory: {}", input.display())
-        })?;
+        let parent = input
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .ok_or_else(|| format!("citation path has no parent directory: {}", input.display()))?;
         super::resolve_directory(parent, None, "citation cwd")?
     } else {
         super::resolve_directory(&root, None, "citation cwd")?
@@ -78,9 +81,8 @@ fn citation_file(path: &str, cwd: Option<&str>) -> Result<PathBuf, String> {
     } else {
         base.join(input)
     };
-    let metadata = std::fs::symlink_metadata(&candidate).map_err(|error| {
-        format!("read citation {}: {error}", candidate.display())
-    })?;
+    let metadata = std::fs::symlink_metadata(&candidate)
+        .map_err(|error| format!("read citation {}: {error}", candidate.display()))?;
     if metadata.file_type().is_symlink() {
         return Err("citation path must not be a symlink".to_string());
     }
@@ -102,7 +104,8 @@ fn read_citation(path: &str, cwd: Option<&str>, excerpt: &str) -> Result<Citatio
     let file = citation_file(path, cwd)?;
     let bytes = std::fs::read(&file)
         .map_err(|error| format!("read citation {}: {error}", file.display()))?;
-    let text = String::from_utf8(bytes).map_err(|_| "citation file must be valid UTF-8".to_string())?;
+    let text =
+        String::from_utf8(bytes).map_err(|_| "citation file must be valid UTF-8".to_string())?;
     let occurrences = count_excerpt(&text, excerpt)?;
     Ok(Citation {
         path: file.display().to_string(),
@@ -195,7 +198,8 @@ fn bare(args: ClaimArgs) -> Result<CallToolResult, McpError> {
     {
         return fail(
             &args.statement,
-            "a bare statement cannot carry checker fields; set mode to formal or citation".to_string(),
+            "a bare statement cannot carry checker fields; set mode to formal or citation"
+                .to_string(),
         );
     }
     respond(

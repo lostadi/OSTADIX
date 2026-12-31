@@ -160,6 +160,12 @@ fn emit_impl(
             }
         }
     }
+    let external_data: BTreeSet<_> = module
+        .globals
+        .iter()
+        .filter(|g| g.linkage == "external" && g.initializer.is_none() && !g.thread_local)
+        .map(|g| g.name.as_str())
+        .collect();
     let external_weak: BTreeSet<_> = module
         .globals
         .iter()
@@ -334,6 +340,7 @@ fn emit_impl(
                 target,
                 &label_prefix,
                 &external_weak,
+                &external_data,
                 &leaf_layouts,
                 &abi,
             )?
@@ -947,6 +954,7 @@ struct Emitter<'a> {
     label_counter: usize,
     label_prefix: &'a str,
     external_weak: &'a BTreeSet<String>,
+    external_data: &'a BTreeSet<&'a str>,
     exception_tables: Option<ExceptionTables<'a>>,
     call_sites: Vec<CallSite>,
     nonlocal_calls: Vec<NonlocalCallSiteProof>,
@@ -963,6 +971,7 @@ impl<'a> Emitter<'a> {
         target: Target,
         label_prefix: &'a str,
         external_weak: &'a BTreeSet<String>,
+        external_data: &'a BTreeSet<&'a str>,
         leaf_layouts: &'a BTreeMap<TypeId, Vec<(TypeId, u64)>>,
         abi: &'a AbiContext<'a>,
     ) -> Result<Self, Diagnostic> {
@@ -987,6 +996,7 @@ impl<'a> Emitter<'a> {
             label_counter: 0,
             label_prefix,
             external_weak,
+            external_data,
             exception_tables: (function.exception_handling.is_some()
                 || function
                     .blocks
@@ -1770,12 +1780,18 @@ impl<'a> Emitter<'a> {
         // Undefined-weak references must retain the final linker's real zero
         // or provider address. In particular, an AArch64 unresolved weak ADRP
         // relocation can resolve to the place's page, rather than address 0.
-        // Use the target's genuine GOT relocation sequence for this contract;
-        // the compiler does not create a fallback object or guess absence.
-        let optional = self.external_weak.contains(name);
+        // Strong data imports also need the provider's address. Direct PC-relative
+        // references can create a COPY relocation in a hosted PIE, allocating
+        // different storage in the executable. Only type a declaration when
+        // referenced here, as .type by itself creates an undefined ELF symbol.
+        let external_data = self.external_data.contains(name);
+        if external_data {
+            writeln!(out, ".type {name}, @object").unwrap();
+        }
+        let use_got = external_data || self.external_weak.contains(name);
         match self.target {
             Target::X86_64UnknownNone => {
-                if optional {
+                if use_got {
                     writeln!(out, "  mov {r}, qword ptr [rip + {name}@GOTPCREL]").unwrap();
                 } else {
                     writeln!(out, "  lea {r}, [rip + {name}]").unwrap();
@@ -1785,7 +1801,7 @@ impl<'a> Emitter<'a> {
                 }
             }
             Target::Aarch64UnknownNone => {
-                if optional {
+                if use_got {
                     writeln!(
                         out,
                         "  adrp {r}, :got:{name}\n  ldr {r}, [{r}, :got_lo12:{name}]"
@@ -1800,7 +1816,7 @@ impl<'a> Emitter<'a> {
                 }
             }
             Target::Riscv64UnknownNone => {
-                if optional {
+                if use_got {
                     writeln!(
                         out,
                         "  .option push\n  .option pic\n  la {r}, {name}\n  .option pop"

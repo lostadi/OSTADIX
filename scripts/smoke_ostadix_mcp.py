@@ -408,6 +408,11 @@ def _run_agent_surface_smoke(
     if (invalid.get("dispatched") is not False
             or invalid.get("follow_up") != [{"tool": "o_guide", "arguments": {"topic": "start"}}]):
         raise SmokeError(f"missing input did not offer read-only guidance: {invalid}")
+    invalid_action = call("o_execute", {"action": "run", "source": "python^(42)_python"}, error=True)
+    if (invalid_action.get("dispatched") is not False or invalid_action.get("field") != "action"
+            or invalid_action.get("repair", {}).get("set") != {"action": "execute"}
+            or invalid_action.get("follow_up") != [{"tool": "o_guide", "arguments": {"topic": "runtime"}}]):
+        raise SmokeError(f"invalid action did not return a non-dispatching repair: {invalid_action}")
     guide_call = invalid["follow_up"][0]
     start = call(guide_call["tool"], guide_call["arguments"])
     first = call("o_capabilities", {"query": "hello"})
@@ -416,6 +421,13 @@ def _run_agent_surface_smoke(
         raise SmokeError("the first-program recipe must match the parse-only validation example")
     if example["arguments"]["source"] not in start["guide"]:
         raise SmokeError("the start guide omitted the first example")
+    source = example["arguments"]["source"]
+    preview_job = call("o_cli", {"command": "o", "args": ["plan", "--eval", source, "--json"]})
+    preview = json.loads(read_all(preview_job["job_id"], "stdout"))
+    if (preview.get("schema") != "ostadix.inline-static-plan/v1"
+            or preview.get("source_sha256") != hashlib.sha256(source.encode()).hexdigest()
+            or "HGraph" not in preview.get("static_plan", "")):
+        raise SmokeError("inline plan did not bind the exact first-example source")
     check = call(example["tool"], example["arguments"])
     if check.get("exit_code") != 0 or check.get("result", {}).get("ok") is not True:
         raise SmokeError(f"first-program check failed: {check}")
@@ -535,8 +547,10 @@ def _run_agent_surface_smoke(
         if time.monotonic() >= deadline:
             raise SmokeError("cancellation fixture did not launch its descendant")
         time.sleep(0.02)
-    call("o_job_cancel", {"job_id": cancellable["job_id"]})
+    receipt = call("o_job_cancel", {"job_id": cancellable["job_id"]})
     cancelled = wait_job(cancellable["job_id"], "cancelled")
+    if receipt != cancelled:
+        raise SmokeError("terminal status changed after cancellation")
     if cancelled.get("cleanup", {}).get("child_reaped") is not True:
         raise SmokeError(f"cancelled job omitted child reap evidence: {cancelled}")
     if os.name == "posix":

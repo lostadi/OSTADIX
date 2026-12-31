@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import platform
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -35,6 +36,107 @@ ROUTES = {
     "aarch64-aapcs64": ("aarch64", "aarch64", 183),
     "riscv64-lp64d": ("rv64gc", "riscv64", 243),
 }
+
+# ELF e_machine -> R_X86_64_COPY, R_AARCH64_COPY, R_RISCV_COPY.
+COPY_TYPES = {62: 5, 183: 1024, 243: 4}
+DYNAMIC_TAGS = {2: "PLTRELSZ", 5: "STRTAB", 6: "SYMTAB", 7: "RELA", 8: "RELASZ",
+                9: "RELAENT", 10: "STRSZ", 11: "SYMENT", 20: "PLTREL", 23: "JMPREL",
+                0x6ffffff0: "VERSYM", 0x6ffffffb: "FLAGS_1"}
+
+
+def copy_relocations(binary, machine):
+    """Read the loader's RELA tables from the exact pinned ELF64 Linux PIE."""
+    identity, data = check.pinned_isa_buffer(binary)
+    require(identity == binary and machine in COPY_TYPES and len(data) >= 64
+            and data[:7] == b"\x7fELF\x02\x01\x01"
+            and struct.unpack_from("<HHI", data, 16) == (3, machine, 1),
+            "expected a pinned ELF64 PIE for the selected machine")
+    phoff, = struct.unpack_from("<Q", data, 32)
+    ehsize, stride, count = struct.unpack_from("<HHH", data, 52)
+    require(ehsize == 64 and stride == 56 and 0 < count < 65535
+            and phoff >= ehsize and phoff + stride * count <= len(data),
+            "invalid ELF program header table")
+    loads, dynamic = [], []
+    for index in range(count):
+        kind, flags, offset, address, _, size, memory, _ = struct.unpack_from(
+            "<II6Q", data, phoff + index * stride)
+        if kind in (1, 2):  # PT_LOAD and PT_DYNAMIC
+            require(size <= memory and offset + size <= len(data), "truncated ELF segment")
+            if kind == 1:
+                loads.append((address, offset, size, memory, flags))
+            else:
+                dynamic.append((address, offset, size))
+
+    def mapped(address, size):
+        # Dynamic pointers are virtual addresses. Do not accept a section name
+        # or a zero-filled tail as evidence for file-backed loader metadata.
+        offsets = [offset + address - base for base, offset, length, _, _ in loads
+                   if base <= address and address + size <= base + length]
+        require(size > 0 and len(offsets) == 1, "unmapped or ambiguous ELF dynamic data")
+        return offsets[0]
+
+    require(len(dynamic) == 1, "expected exactly one ELF dynamic segment")
+    address, offset, size = dynamic[0]
+    require(size % 16 == 0 and mapped(address, size) == offset, "invalid ELF dynamic segment")
+    tags = {}
+    # Only the standard RELA layout is admitted for this hosted profile.
+    for cursor in range(offset, offset + size, 16):
+        tag, value = struct.unpack_from("<QQ", data, cursor)
+        if tag == 0:  # DT_NULL
+            break
+        # REL, RELR and packed Android tables require separate profiles.
+        require(tag not in (17, 18, 19, 35, 36, 37, 0x6000000f, 0x60000011),
+                "unsupported ELF dynamic relocation layout")
+        if tag in DYNAMIC_TAGS:
+            key = DYNAMIC_TAGS[tag]
+            require(key not in tags, "duplicate ELF dynamic tag")
+            tags[key] = value
+    else:
+        raise check.Unmet("unterminated ELF dynamic segment")
+    # DF_1_PIE, DT_RELAENT, DT_SYMENT, DT_PLTREL == DT_RELA.
+    require(tags.get("FLAGS_1", 0) & 0x08000000 and tags.get("RELAENT") == tags.get("SYMENT") == 24
+            and tags.get("PLTREL") == 7 and set(DYNAMIC_TAGS.values()) - {"VERSYM"} <= tags.keys(),
+            "missing or unsupported PIE relocation metadata")
+    strings = mapped(tags["STRTAB"], tags["STRSZ"])
+    symbols = tags["SYMTAB"]
+    mapped(symbols, 24)
+    records = []
+    for pointer, length in (("RELA", "RELASZ"), ("JMPREL", "PLTRELSZ")):
+        start = mapped(tags[pointer], tags[length])
+        require(tags[length] % 24 == 0, "partial ELF64 RELA record")
+        for ordinal in range(tags[length] // 24):
+            target, info, addend = struct.unpack_from("<QQq", data, start + ordinal * 24)
+            if info & 0xffffffff != COPY_TYPES[machine]:
+                continue
+            index = info >> 32
+            symbol = mapped(symbols + index * 24, 24)
+            name, st_info, st_other, section, value, size = struct.unpack_from("<IBBHQQ", data, symbol)
+            end = data.find(b"\0", strings + name, strings + tags["STRSZ"])
+            require(index and name and end > strings + name and section and value == target and size
+                    and any(flags & 2 and base <= target and target + size <= base + memory
+                            for base, _, _, memory, flags in loads), "invalid dynamic COPY symbol")
+            version = None
+            if "VERSYM" in tags:  # Raw DT_VERSYM index, local to this ELF.
+                version, = struct.unpack_from("<H", data, mapped(tags["VERSYM"] + 2 * index, 2))
+            records.append({"table": "DT_" + pointer, "ordinal": ordinal,
+                            "offset": target, "info": info, "type": info & 0xffffffff,
+                            "addend": addend, "symbol_index": index, "symbol": data[strings + name:end].decode(),
+                            "size": size, "st_info": st_info, "st_other": st_other, "versym": version})
+    return records
+
+
+def record_copy_relocations(result, name):
+    lane = result["lanes"][name]
+    machine = ROUTES[name][2]
+    reference = copy_relocations(lane["inputs"]["reference"], machine)
+    diagnostic = copy_relocations(lane["binary"], machine)
+    # File-local addresses and symbol indices cannot establish semantic identity.
+    # Preserve both ordered tables. These upstream links should have no COPY.
+    status = "NO_COPY"
+    if reference or diagnostic:
+        status = "REVIEW_REQUIRED" if reference and diagnostic else "MISMATCH"
+        result["failures"].append(f"{name}: dynamic COPY relocations {status}")
+    lane["copy_relocations"] = {"reference": reference, "diagnostic": diagnostic, "status": status}
 
 
 def check_catalog(report, profile):
@@ -116,6 +218,7 @@ def run_lane(result, out, inputs, toolchain, spec, sources):
         require(row["status"] == 0, f"{label} failed for {name}")
     lane["clock"] = pin(clock)
     lane["binary"] = hosted.executable(diagnostic, machine, require_dyn=True)
+    record_copy_relocations(result, name)
     # QEMU receives target LD_PRELOAD only through -E, never in its own environment.
     run_env = dict(hosted.ENV)
     prefix = []
@@ -243,7 +346,7 @@ def main():
     out = args.output.resolve()
     out.mkdir(parents=True)
     result = {"schema": "ostadix.chibicc-linux-cc1/v1", "status": "FAILED", "clock_epoch": 1609459200,
-              "profile": "Hosted PIE links of routed olangc objects, original x86-64 assembly output, fixed time(3) and UTC. Compare successful exits, stdout, stderr and assembly bytes exactly.",
+              "profile": "Hosted PIE links of routed olangc objects, original x86-64 assembly output, fixed time(3) and UTC. Require no dynamic COPY relocations on either compiler. Compare successful exits, stdout, stderr and assembly bytes exactly.",
               "commands": [], "lanes": {}, "failures": [], "runtime_accepted": False,
               "native_execution_qualified": False, "compiler_output_routed_through_ocore": False,
               "all_isa_identity_qualified": False}

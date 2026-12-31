@@ -185,9 +185,25 @@ The [recorded comparison](../validation/chibicc-linux-20261231.json) keeps
 both profiles separate. The [subsequent object routing run](../validation/chibicc-objects-20261231.json)
 repeats both profiles with the compiler's own object files and hosted PIE
 links. The earlier comparisons used independent diagnostic objects and
-non-PIE links. The new links still require external providers and have copy
-relocations for the three glibc standard streams that the reference binaries
-lack.
+non-PIE links. The first hosted PIEs introduced copy relocations
+for the three glibc standard streams.
+
+The [external data comparison](../validation/chibicc-external-data-20261231.json)
+repeats the full inventories after changing how the compiler addresses
+imported data. All six hosted compiler builds now access the provider's
+standard streams without copy relocations. The default profile still
+differs across targets on six files. The separate signed profile matches.
+Wait for each acceptance process to finish before passing its report to
+the hosted tools. In-progress reports lack final tool and input checks.
+
+`compare_linux.py` reads the pinned ELF64 PIE dynamic relocation tables
+on each target. Check `lanes[ID].copy_relocations`. The current profiles
+require `NO_COPY`. A one-sided copy fails as `MISMATCH`. Copies on
+both sides require independent review and also fail. Symbol records
+are retained in order. The object audit checks ELF structure and symbol
+types. It cannot establish that each instruction addresses the intended
+import. External providers remain required.
+
 These checks do not qualify whole-program artifacts, generated-code routing,
 native kernel execution, i686 or ARMv7.
 

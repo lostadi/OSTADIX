@@ -30,6 +30,66 @@ enum Action {
     Compile,
 }
 
+// Keep the public schema strict. Unrecognized strings reach validation only
+// so that clients receive repair guidance instead of a serde error.
+fn read_action<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Result<Action, String>, D::Error> {
+    let name = String::deserialize(d)?;
+    let action = serde::de::value::StrDeserializer::<D::Error>::new(&name);
+    Ok(Action::deserialize(action).map_err(|_| name))
+}
+
+fn default_action() -> Result<Action, String> {
+    Ok(Action::default())
+}
+
+fn invalid_action(name: &str, error: String) -> CallToolResult {
+    // Only guides are follow-up calls. Changing fields, especially to
+    // execute or compile, requires a separate, explicit tool submission.
+    let (topic, repair) = match name {
+        "parse" | "validate" => (
+            "start",
+            json!({
+                "set":{"action":"check"}, "effect":"Parses an ordinary O document without executing it."
+            }),
+        ),
+        "schedule" | "dry-run" => (
+            "compiler",
+            json!({
+                "set":{"action":"plan"}, "effect":"Returns a static plan without executing the program."
+            }),
+        ),
+        "eval" | "run" => (
+            "runtime",
+            json!({
+                "set":{"action":"execute"}, "effect":"Runs the supplied code."
+            }),
+        ),
+        "build" => (
+            "compiler",
+            json!({
+                "set":{"action":"compile"}, "effect":"The default binary target writes a file and requires an explicit output path."
+            }),
+        ),
+        "ir" | "dot" => (
+            "compiler",
+            json!({
+                "set":{"action":"compile","target":name}, "remove":["output"],
+                "effect":"Returns compiler text in result."
+            }),
+        ),
+        _ => ("start", Value::Null),
+    };
+    let mut details = json!({
+        "error":error, "code":"invalid_request", "dispatched":false,
+        "field":"action", "allowed":["execute","check","plan","compile"],
+        "follow_up":[{"tool":"o_guide","arguments":{"topic":topic}}]
+    });
+    if !repair.is_null() {
+        details["repair"] = repair;
+    }
+    CallToolResult::structured_error(details)
+}
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, schemars::JsonSchema, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 enum Placement {
@@ -56,8 +116,9 @@ pub(super) struct ExecuteArgs {
     /// the file's parent or the project directory; relative paths use cwd/root.
     path: Option<String>,
     /// execute (default), check (parse only), plan (non-executing schedule), or compile.
-    #[serde(default)]
-    action: Action,
+    #[serde(default = "default_action", deserialize_with = "read_action")]
+    #[schemars(with = "Action")]
+    action: Result<Action, String>,
     /// auto uses the local O runtime for ordinary source and native mesh-prefer
     /// placement for projects. mesh-required is supported only for project execution.
     #[serde(default)]
@@ -100,7 +161,7 @@ pub(super) struct ExecuteArgs {
 impl ExecuteArgs {
     pub(super) fn background(&self) -> bool {
         self.background.unwrap_or(
-            self.action == Action::Compile
+            self.action == Ok(Action::Compile)
                 && matches!(
                     self.target.as_deref().unwrap_or("binary"),
                     "binary" | "wasm"
@@ -111,13 +172,19 @@ impl ExecuteArgs {
     // Only pre-dispatch validation can promise that nothing ran. Never
     // turn a native failure or unknown remote outcome into a retry request.
     fn invalid_request(&self, error: String) -> CallToolResult {
+        if let Err(name) = &self.action {
+            return invalid_action(name, error);
+        }
         let topic = if self.source.is_some() == self.path.is_some() {
             "start"
         } else if self.node.is_some() || self.placement != Placement::Auto {
             "mesh"
         } else if self.route.is_some() {
             "projects"
-        } else if self.action == Action::Compile || self.target.is_some() || self.output.is_some() {
+        } else if self.action == Ok(Action::Compile)
+            || self.target.is_some()
+            || self.output.is_some()
+        {
             "compiler"
         } else {
             "runtime"
@@ -135,7 +202,11 @@ impl ExecuteArgs {
         CallToolResult::structured_error(details)
     }
 
-    fn validate(&self) -> Result<(), String> {
+    fn validate(&self) -> Result<Action, String> {
+        let action = *self
+            .action
+            .as_ref()
+            .map_err(|_| "action must be execute, check, plan, or compile")?;
         if self.source.is_some() == self.path.is_some() {
             return Err("supply exactly one of source or path".into());
         }
@@ -150,8 +221,8 @@ impl ExecuteArgs {
             if route.is_empty() || route.contains('\0') {
                 return Err("route must be nonempty and contain no NUL bytes".into());
             }
-            if self.action == Action::Check
-                || (self.action == Action::Compile
+            if action == Action::Check
+                || (action == Action::Compile
                     && !matches!(self.target.as_deref(), Some("ir" | "dot")))
             {
                 return Err("route is supported for project execute, plan, and IR/DOT; compiled project binaries select their route at runtime".into());
@@ -161,7 +232,7 @@ impl ExecuteArgs {
             if node.is_empty() || node.contains('\0') {
                 return Err("node must be nonempty and contain no NUL bytes".into());
             }
-            if self.action != Action::Execute
+            if action != Action::Execute
                 || self.mode != Mode::Direct
                 || self.placement != Placement::Auto
                 || self.workers.is_some()
@@ -171,16 +242,16 @@ impl ExecuteArgs {
                 return Err("node accepts ordinary execute with native remote admission; local intent binding, placement overrides, workers, application stdin and project routes are unsupported".into());
             }
         }
-        if self.mode == Mode::Admitted && self.action != Action::Execute {
+        if self.mode == Mode::Admitted && action != Action::Execute {
             return Err("mode admitted is supported only for action execute".into());
         }
-        if self.placement != Placement::Auto && self.action != Action::Execute {
+        if self.placement != Placement::Auto && action != Action::Execute {
             return Err("placement is supported only for action execute".into());
         }
-        if self.action != Action::Compile && (self.target.is_some() || self.output.is_some()) {
+        if action != Action::Compile && (self.target.is_some() || self.output.is_some()) {
             return Err("target and output apply only to action compile".into());
         }
-        if self.action == Action::Compile {
+        if action == Action::Compile {
             match self.target.as_deref().unwrap_or("binary") {
                 "binary" | "wasm" if self.output.as_deref().is_none_or(str::is_empty) => {
                     return Err("binary/wasm compilation requires an explicit output path".into());
@@ -193,10 +264,10 @@ impl ExecuteArgs {
                 _ => return Err("compile target must be ir, dot, binary, or wasm".into()),
             }
         }
-        if self.workers.is_some() && !matches!(self.action, Action::Execute | Action::Plan) {
+        if self.workers.is_some() && !matches!(action, Action::Execute | Action::Plan) {
             return Err("workers applies only to execute or plan".into());
         }
-        Ok(())
+        Ok(action)
     }
 }
 
@@ -271,7 +342,7 @@ impl Input {
             let needs_file = project
                 || args.node.is_some()
                 || args.mode == Mode::Admitted
-                || matches!(args.action, Action::Plan | Action::Compile)
+                || matches!(args.action, Ok(Action::Plan | Action::Compile))
                 || source.len() > MAX_INLINE_ARG_BYTES;
             let snapshot = needs_file
                 .then(|| SourceSnapshot::new(source))
@@ -458,7 +529,12 @@ impl OstadixMcp {
         // native child, nested groups, and output streams to finish cleanup.
         let mut result = tokio::select! {
             biased;
-            _ = context.ct.cancelled() => self.jobs.cancel(&id).await?,
+            _ = context.ct.cancelled() => {
+                // Foreground results below already contain the first log pages.
+                // A standalone cancellation receipt would also offer offset zero.
+                self.jobs.request_cancel(&id)?;
+                self.jobs.wait(&id).await?
+            },
             result = async {
                 let _ = self.jobs.write(&id, "", true).await;
                 self.jobs.wait(&id).await
@@ -476,13 +552,17 @@ impl OstadixMcp {
         args: ExecuteArgs,
         context: &RequestContext<RoleServer>,
     ) -> Result<CallToolResult, McpError> {
-        if let Err(error) = args.validate() {
-            return Ok(args.invalid_request(error));
-        }
-        let response = self.computation(args, context).await.map(|mut value| {
-            add_execution_guidance(&mut value);
-            value
-        });
+        let action = match args.validate() {
+            Ok(action) => action,
+            Err(error) => return Ok(args.invalid_request(error)),
+        };
+        let response = self
+            .computation(args, action, context)
+            .await
+            .map(|mut value| {
+                add_execution_guidance(&mut value);
+                value
+            });
         match response {
             Ok(value)
                 if (value["state"] == "running" || completed(&value))
@@ -498,6 +578,7 @@ impl OstadixMcp {
     async fn computation(
         &self,
         args: ExecuteArgs,
+        action: Action,
         context: &RequestContext<RoleServer>,
     ) -> Result<Value, String> {
         let deadline = super::execution_timeout(args.timeout_secs)
@@ -519,7 +600,7 @@ impl OstadixMcp {
                 .await;
         }
         if input.project {
-            if args.action == Action::Check {
+            if action == Action::Check {
                 return Err("project inputs support execute, plan, and compile; use plan for a non-executing project validation".into());
             }
             if args.workers.is_some() {
@@ -544,7 +625,7 @@ impl OstadixMcp {
         let mut project_probe = None;
         let mut operation_project = false;
         if input.project
-            && args.action == Action::Execute
+            && action == Action::Execute
             && matches!(args.placement, Placement::Auto | Placement::Local)
             && input.path.as_ref().is_some_and(|path| path.is_dir())
         {
@@ -584,11 +665,11 @@ impl OstadixMcp {
         let command;
         let json_output;
         let route;
-        if input.project && args.action != Action::Compile {
+        if input.project && action != Action::Compile {
             command = "o-cli";
             json_output = true;
             argv.push(
-                if args.action == Action::Plan {
+                if action == Action::Plan {
                     "plan"
                 } else {
                     "run"
@@ -600,7 +681,7 @@ impl OstadixMcp {
             if let Some(selected) = &args.route {
                 argv.push(format!("--route={selected}"));
             }
-            route = if args.action == Action::Plan {
+            route = if action == Action::Plan {
                 "project-plan"
             } else if operation_project {
                 // The marked operation's native planner chooses placement;
@@ -622,12 +703,12 @@ impl OstadixMcp {
             if args.mode == Mode::Admitted {
                 env.insert("O_PROJECT_EXECUTOR".into(), "hgraph".into());
             }
-        } else if matches!(args.action, Action::Execute | Action::Check) {
+        } else if matches!(action, Action::Execute | Action::Check) {
             command = "O";
             json_output = true;
             route = "ordinary-local";
             argv.push("--json".into());
-            if args.action == Action::Check {
+            if action == Action::Check {
                 argv.push("--check".into());
             } else {
                 argv.extend(["--executor".into(), "graph".into()]);
@@ -703,7 +784,7 @@ impl OstadixMcp {
             } else {
                 "ordinary-compiler"
             };
-            let target = if args.action == Action::Plan {
+            let target = if action == Action::Plan {
                 "ir"
             } else {
                 args.target.as_deref().unwrap_or("binary")
@@ -715,8 +796,8 @@ impl OstadixMcp {
                 "--shim-dir".into(),
                 backends.display().to_string(),
             ]);
-            json_output = args.action == Action::Plan;
-            if args.action == Action::Plan {
+            json_output = action == Action::Plan;
+            if action == Action::Plan {
                 argv.extend([
                     "--explain-schedule".into(),
                     "--format".into(),
@@ -752,7 +833,7 @@ impl OstadixMcp {
                 context,
             )
             .await?;
-        result["action"] = json!(match args.action {
+        result["action"] = json!(match action {
             Action::Execute => "execute",
             Action::Check => "check",
             Action::Plan => "plan",
@@ -808,11 +889,7 @@ impl OstadixMcp {
                     "exists": metadata.as_ref().is_some_and(|m| m.is_file()), "bytes": metadata.map(|m| m.len()) });
             }
         }
-        if input.project
-            && args.action == Action::Execute
-            && !args.background()
-            && completed(&result)
-        {
+        if input.project && action == Action::Execute && !args.background() && completed(&result) {
             if let Some(run_id) = result["result"]["run_id"].as_str().map(str::to_owned) {
                 let inspection = async {
                     let job = self
@@ -933,6 +1010,90 @@ mod tests {
     }
 
     #[test]
+    fn only_canonical_actions_are_advertised_and_accepted() {
+        let allowed = json!(["execute", "check", "plan", "compile"]);
+        let schema = schemars::schema_for!(ExecuteArgs);
+        assert_eq!(
+            schema.as_value()["$defs"]["Action"],
+            json!({"type":"string","enum":allowed})
+        );
+        let property = &schema.as_value()["properties"]["action"];
+        assert_eq!(property["$ref"], "#/$defs/Action");
+        assert!(property.get("default").is_none());
+        assert_eq!(args(json!({"source":"1"})).action, Ok(Action::Execute));
+        for name in allowed.as_array().unwrap() {
+            let request = args(
+                json!({"source":"1","action":name, "output":(name == "compile").then_some("out")}),
+            );
+            assert_eq!(
+                request.validate().unwrap(),
+                serde_json::from_value::<Action>(name.clone()).unwrap()
+            );
+        }
+        for name in [Value::Null, json!(false), json!(1), json!({"execute":null})] {
+            assert!(
+                serde_json::from_value::<ExecuteArgs>(json!({"source":"1","action":name})).is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn invalid_actions_suggest_field_changes_without_dispatch_or_input_echo() {
+        for (name, action) in [
+            ("parse", "check"),
+            ("validate", "check"),
+            ("schedule", "plan"),
+            ("dry-run", "plan"),
+            ("eval", "execute"),
+            ("run", "execute"),
+            ("build", "compile"),
+            ("ir", "compile"),
+            ("dot", "compile"),
+            ("private", ""),
+            ("", ""),
+            ("Execute", ""),
+        ] {
+            let mut input = json!({
+                "source":"private", "action":name, "stdin":"private", "env":{"KEY":"private"},
+                "output":matches!(name, "build" | "ir" | "dot").then_some("private")
+            });
+            let request = args(input.clone());
+            let response = request.invalid_request(request.validate().unwrap_err());
+            assert_eq!(response.is_error, Some(true));
+            let details = response.structured_content.unwrap();
+            assert!(!details.to_string().contains("private"));
+            assert_eq!(details["dispatched"], false);
+            assert_eq!(details["field"], "action");
+            assert_eq!(
+                details["allowed"],
+                json!(["execute", "check", "plan", "compile"])
+            );
+            let calls = details["follow_up"].as_array().unwrap();
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0]["tool"], "o_guide");
+            assert!(
+                capabilities::guide(calls[0]["arguments"]["topic"].as_str().unwrap()).is_some()
+            );
+            if action.is_empty() {
+                assert!(details.get("repair").is_none());
+                continue;
+            }
+            let repair = &details["repair"];
+            assert_eq!(repair["set"]["action"], action);
+            if matches!(name, "ir" | "dot") {
+                assert_eq!(repair["set"]["target"], name);
+                assert_eq!(repair["remove"], json!(["output"]));
+                input.as_object_mut().unwrap().remove("output");
+            }
+            input
+                .as_object_mut()
+                .unwrap()
+                .extend(repair["set"].as_object().unwrap().clone());
+            assert!(args(input).validate().is_ok());
+        }
+    }
+
+    #[test]
     fn invalid_requests_suggest_only_read_only_guidance() {
         for (request, topic) in [
             (json!({}), "start"),
@@ -966,7 +1127,7 @@ mod tests {
                 let sample: ExecuteArgs =
                     serde_json::from_value(details["example"]["arguments"].clone()).unwrap();
                 assert!(sample.validate().is_ok());
-                assert_eq!(sample.action, Action::Check);
+                assert_eq!(sample.action, Ok(Action::Check));
             }
         }
     }
