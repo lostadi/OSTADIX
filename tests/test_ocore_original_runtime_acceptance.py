@@ -565,6 +565,7 @@ for name,value in [('capture/report.json',capture),('lowered/coverage.json',cove
             self.assertIn("does not prove original build execution", stages["original_source_and_build"]["diagnostic"])
             self.assertEqual(stages["observed_reference_output_roles"]["status"], "UNVERIFIED")
             self.assertEqual(stages["observed_reference_dynamic_inputs"]["status"], "UNVERIFIED")
+            self.assertEqual(stages["observed_reference_archive_inputs"]["status"], "UNVERIFIED")
             for name in ["olangc_owned_source_pipeline", "independent_capture_admission", "complete_original_unit_selection", "original_program_graph", "original_provider_and_native_symbol_closure"]:
                 self.assertNotEqual(stages[name]["status"], "GREEN", name)
             if partial_valid:

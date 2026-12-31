@@ -335,6 +335,31 @@ evidence. For example, a program can take a helper from an external static
 archive without naming that archive in `DT_NEEDED`. The original output
 roles alone cannot establish a complete artifact produced by `olangc`.
 
+`observed_reference_archive_inputs` follows the original executable's
+linker map. In each program, `archives` lists external archive identities,
+all linker input positions and member counts. The checker compares the
+ordered member names, sizes and hashes against the capture, including
+repeated inputs and unused members. It accepts regular GNU archives with
+short names or a filename table. Thin archives remain unsupported.
+
+Read `selections` for external objects the linker reported extracting.
+Positions are zero-based. Each record names the requesting object and
+symbol and preserves the trace position, provider position, member
+ordinal, payload offset, size and SHA-256. A nested request can precede
+its parent in LLD output. The checker follows the reasons back to the
+original inputs and uses the pinned `llvm-nm` to check each requesting
+object and selected definition. The saved `inspected` records retain
+the symbol lists and command output identities.
+
+In the [three-target comparison](../validation/external-members-20261231.json),
+the original chibicc links take `atexit` from `libc_nonshared.a`.
+AArch64 and RV64GC also use conversion helpers from `libgcc.a`. These
+are compiled archive members. Their original source builds, ABI checks
+and O-core imports remain separate work. The check covers the map's
+reported reasons. It cannot establish that the map lists every required
+provider. Ambiguous archive or member choices, and mixed source and
+external extraction without a joint selection proof, remain unverified.
+
 For a source archive, `original_archive_membership` first checks all member
 bytes and their original producer actions, including unused members. The
 reference link check can then reconstruct selection for one ordinary archive

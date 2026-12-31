@@ -14,6 +14,115 @@ checker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(checker)
 
 
+class ExternalArchiveSelections(unittest.TestCase):
+    """Linker reasons bind to observed archive occurrences, without executing a link."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.route = checker.routing_checker(checker.artifact(checker.OBJECT_ROUTING))
+
+    def setUp(self):
+        def member(name, ordinal, digit):
+            return dict(member=name, member_ordinal=ordinal, data_offset=146 + 188 * ordinal,
+                        bytes=128, sha256=digit * 64)
+
+        self.gcc = "/sdk/libgcc.a"
+        self.libc = "/sdk/libc_nonshared.a"
+        self.archives = {
+            self.gcc: dict(provider_indices=[12], members=[member("cold.o", 0, "a"),
+                                                          member("trunctfsf2.o", 1, "b"),
+                                                          member("sfp-exceptions.o", 2, "c")]),
+            self.libc: dict(provider_indices=[17], members=[member("atexit.oS", 0, "d")]),
+        }
+        self.direct = {"main.o", "codegen.o"}
+        self.source = [
+            dict(reference="libsrc.a(entry.o)", extracted="libsrc.a(worker.o)", symbol="worker"),
+            dict(reference="main.o", extracted="libsrc.a(entry.o)", symbol="entry"),
+        ]
+        parent = self.gcc + "(trunctfsf2.o)"
+        self.child = dict(reference=parent, extracted=self.gcc + "(sfp-exceptions.o)",
+                          symbol="__sfp_handle_exceptions")
+        self.parent = dict(reference="codegen.o", extracted=parent, symbol="__trunctfsf2")
+        self.via_source = dict(reference="libsrc.a(worker.o)", extracted=self.libc + "(atexit.oS)", symbol="atexit")
+        # LLD can report a nested extraction before the archive member that requested it.
+        self.rows = [self.child, self.source[0], self.via_source, self.source[1], self.parent]
+
+    @staticmethod
+    def lld(rows):
+        return ("reference\textracted\tsymbol\n" + "".join(
+            "{reference}\t{extracted}\t{symbol}\n".format(**row) for row in rows)).encode()
+
+    def select(self, rows, *, source=None, archives=None):
+        return self.route.external_selections(self.lld(rows), "lld", self.direct,
+                                              self.source if source is None else source,
+                                              self.archives if archives is None else archives)
+
+    def test_nested_and_source_rooted_selections_keep_absolute_trace_indices_and_full_members(self):
+        gcc = self.archives[self.gcc]["members"]
+        libc = self.archives[self.libc]["members"]
+        self.assertEqual(self.select(self.rows), [
+            dict(self.child, trace_index=0, provider_index=12, archive=self.gcc, member=gcc[2]),
+            dict(self.via_source, trace_index=2, provider_index=17, archive=self.libc, member=libc[0]),
+            dict(self.parent, trace_index=4, provider_index=12, archive=self.gcc, member=gcc[1])])
+        # An unrelated unselected archive can occur more than once.
+        self.archives[self.libc]["provider_indices"] = [17, 23]
+        self.assertEqual(self.select([self.parent], source=[]),
+                         [dict(self.parent, trace_index=0, provider_index=12, archive=self.gcc, member=gcc[1])])
+
+    def test_source_only_trace_is_distinct_from_no_evidence(self):
+        self.assertEqual(self.select(self.source, archives={}), [])
+        for source in ([], self.source):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                self.select([], source=source)
+        self.direct.clear()
+        with self.assertRaises(ValueError):
+            self.select(self.source)
+
+    def test_source_reasons_must_match_the_complete_ordered_subsequence(self):
+        changed = [dict(self.source[0], symbol="other"), self.source[1]]
+        for source in (self.source[::-1], self.source[1:], self.source * 2, changed):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                self.select(self.rows, source=source)
+        with self.assertRaises(ValueError):
+            self.select([*self.rows, self.source[0]])
+
+    def test_external_reasons_cannot_use_cold_members_or_disconnected_cycles(self):
+        for origin in ("missing.o", "libsrc.a(cold.o)", self.gcc + "(cold.o)",
+                       self.parent["extracted"], self.child["extracted"]):
+            with self.subTest(origin=origin), self.assertRaises(ValueError):
+                self.select([*self.rows[:-1], dict(self.parent, reference=origin)])
+
+    def test_extracted_member_requires_one_archive_occurrence_and_one_member_identity(self):
+        for indices in ([], [False], [-1], [12, 12], [12, 19]):
+            archives = copy.deepcopy(self.archives)
+            archives[self.gcc]["provider_indices"] = indices
+            with self.subTest(indices=indices), self.assertRaises(ValueError):
+                self.select(self.rows, archives=archives)
+        members = self.archives[self.gcc]["members"]
+        for changed in (members[:2], [*members, dict(members[2], member_ordinal=3, data_offset=710)]):
+            archives = copy.deepcopy(self.archives)
+            archives[self.gcc]["members"] = changed
+            with self.subTest(count=len(changed)), self.assertRaises(ValueError):
+                self.select(self.rows, archives=archives)
+        with self.assertRaises(ValueError):
+            self.select(self.rows, archives={self.gcc: self.archives[self.gcc]})
+
+    def test_repeated_external_extraction_fails_even_with_a_different_requester(self):
+        for repeated in (self.parent, dict(self.parent, reference="main.o", symbol="alternate")):
+            with self.subTest(repeated=repeated), self.assertRaises(ValueError):
+                self.select([*self.rows, repeated])
+
+    def test_external_reasons_reject_relative_archive_paths_and_unsafe_symbols(self):
+        for path in ("libgcc.a", "sdk/libgcc.a", "../sdk/libgcc.a"):
+            archives = {path: self.archives[self.gcc]}
+            row = dict(self.parent, extracted=path + "(trunctfsf2.o)")
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.select([row], source=[], archives=archives)
+        for symbol in ("", "1bad", "bad name", "a/b", "bad(symbol)", "one\ttwo", "nonascii\u00a0"):
+            with self.subTest(symbol=symbol), self.assertRaises(ValueError):
+                self.select([dict(self.parent, symbol=symbol)], source=[])
+
+
 class OriginalBodyEvidence(unittest.TestCase):
     def evidence(self):
         temporary = tempfile.TemporaryDirectory()
@@ -561,6 +670,7 @@ class OriginalOutputRoles(unittest.TestCase):
             providers.append(self.provider("captured-" + name, data))
         providers.append(copy.deepcopy(providers[2]))  # 8, same input observed twice
         event["native_linkage"]["providers"] = providers
+        self.links["programs"][1]["external_provider_indices"] = list(range(2, len(providers)))
         self.roles = self.verify()
         return providers
 
@@ -683,6 +793,207 @@ class OriginalOutputRoles(unittest.TestCase):
             with self.subTest(label=label), self.assertRaises(ValueError):
                 self.dynamic_inputs()
             providers.pop()
+
+    def archive_fixture(self, *, repeated=False, programs=("lua",)):
+        # Rebuild the inert link with a direct object and two external archives.
+        # The first has a selected dependency chain and a cold member. The second
+        # has no selected members. Let the capture worker build the ownership rows.
+        self.prepare()
+        f = self.fixture
+        events = f.capture["invocations"]
+        ld, = [e for e in events if e["kind"] == "linker"]
+        driver, = [e for e in events if e["id"] == "driver"]
+        sdk = f.generated / "sdk"
+        sdk.mkdir()
+        support = sdk / "libsupport.a"
+        cold = sdk / "libcold.a"
+        self.alias = sdk / "libalias.a"
+        self.alias.symlink_to(support)
+        base = self.fixtures.diagnostic_elf()
+        support.write_bytes(b"!<arch>\n" + b"".join(
+            f.record(name + ".o/", base + name.encode()) for name in ("entry", "nested", "unused")))
+        cold.write_bytes(b"!<arch>\n" + f.record("cold.o/", base + b"cold"))
+        self.entry = str(self.alias) + "(entry.o)"
+        self.nested = str(self.alias) + "(nested.o)"
+        reasons = [dict(reference=self.entry, extracted=self.nested, symbol="nested"),
+                   dict(reference="lua.o", extracted=self.entry, symbol="entry")]
+        self.symbols = {"lua.o": (["main"], ["entry"]), self.entry: (["entry"], ["nested"]),
+                        self.nested: (["nested"], [])}
+        paths = [self.alias, cold]
+        if repeated:
+            paths.append(support)
+        deps = " ".join(str(p).replace(" ", "\\ ") for p in paths)
+        args = ld["argv"][:-1] + ["-L" + str(sdk)] + ["-l" + p.stem[3:] for p in paths]
+        f.target["programs"] = []
+        f.capture["required_units"] = [u for u in f.capture["required_units"] if u["id"] == "lua"]
+        f.capture["lowering_unit_ids"] = ["lua:0"]
+        events[:] = [e for e in events if e["id"] == "lua"]
+        outputs = []
+        for i, name in enumerate(programs):
+            event, parent = copy.deepcopy(ld), copy.deepcopy(driver)
+            linker = f"{i + 1:032x}"
+            output = self.fixtures.write(f.build / name, bytes(self.pie()) + name.encode())
+            outputs.append(output)
+            parent.update(id="driver-" + name, native_tool_invocation_ids=[linker], outputs=[output])
+            argv = args.copy()
+            argv[argv.index("-o") + 1] = name
+            folder = f.generated / "capture" / "units" / linker
+            native = event["native_linkage"]
+            native.update(ordered_argv=argv, providers=[native["providers"][0]] + [
+                f.worker["preserve_native_input"](p, f.generated / "capture") for p in paths],
+                dependency_trace=self.fixtures.write(folder / "link.d", f"{name}: lua.o {deps}\n".encode()),
+                archive_trace=self.fixtures.write(folder / "why-extract.tsv", ExternalArchiveSelections.lld(reasons)))
+            flags = ["--dependency-file=" + str(folder / "link.d"), "--why-extract=" + str(folder / "why-extract.tsv")]
+            event.update(id=linker, outputs=[output], parent_invocation_id=parent["id"],
+                         argv=argv, expanded_argv=argv, effective_argv=argv + flags,
+                         link_inputs=f.worker["observed_link_inputs"](argv, f.build))
+            f.target["programs"].append(dict(name=name, kind="program", reference_output=name, required_units=["lua"]))
+            events.extend([event, parent])
+        f.inventory["runtime_outputs"] = outputs
+        membership = f.capture["runtime_output_membership"]
+        membership.update(roots=outputs, contributing_invocation_ids=[e["id"] for e in events])
+        linkage = f.capture["native_linkage"] = f.worker["linkage_evidence"](events, membership)
+        self.ownership = linkage["archive_member_ownership"]
+        self.providers = linkage["actual_tool_traces"][0]["providers"]
+        self.links = checker.reference_link_inputs(f.capture, f.target["programs"], f.inventory, f.build)
+        self.link = self.links["programs"][0]
+        self.archives = []
+        self.roles = self.verify()
+        self.role = self.roles["programs"][0]
+
+    def archive_inputs(self, *, corrupt=None):
+        f = self.fixture
+
+        def inspect(linker, label, payload):
+            self.assertIn(linker, {r["linker"] for r in self.roles["programs"] if r["kind"] == "program"})
+            defined, undefined = self.symbols[label]
+            if label == corrupt:
+                payload += b"changed"
+            pin = self.fixtures.write(f.generated / "inspected" / linker / Path(label).name, payload)
+            return dict(object=pin, defined=defined, undefined=undefined)
+
+        return self.route.reference_archive_inputs(f.capture, f.target, self.links, self.roles, f.tools,
+                                                   read_pin=checker.pinned_isa_buffer, inspect=inspect)
+
+    def test_archive_inputs_bind_alias_to_original_and_inspect_selected_members_only(self):
+        self.archive_fixture()
+        proof = self.archive_inputs()
+        for key in ("source_provider_ownership_complete", "dependency_closure_complete", "native_execution_qualified"):
+            self.assertIs(proof[key], False)
+        program, = proof["programs"]
+        self.assertEqual([(a["provider_indices"], a["member_count"]) for a in program["archives"]],
+                         [([1], 3), ([2], 1)])
+        self.assertEqual(program["archives"][0]["original"]["path"], str(self.alias.resolve()))
+        self.assertEqual(program["archives"][0]["snapshot"], self.providers[1]["snapshot"])
+        self.assertEqual(set(program["inspected"]), set(self.symbols))
+        self.assertEqual([s["extracted"] for s in program["selections"]], [self.nested, self.entry])
+        self.assertEqual([s["member"]["member_ordinal"] for s in program["selections"]], [1, 0])
+        for row in program["selections"]:
+            digest = row["member"]["sha256"]
+            self.assertEqual(program["inspected"][row["extracted"]]["object"]["sha256"], digest)
+            self.assertEqual(self.ownership[row["member"]["member_ordinal"]]["archive_member"]["sha256"], digest)
+
+    def test_archive_inputs_reject_alias_redirect_and_crossed_snapshot(self):
+        self.archive_fixture()
+        alias = self.alias
+        # Equal bytes at a different canonical path are a different original.
+        other = alias.with_name("libother.a")
+        other.write_bytes(alias.read_bytes())
+        alias.unlink()
+        alias.symlink_to(other)
+        with self.assertRaisesRegex(ValueError, "archive spelling"):
+            self.archive_inputs()
+        alias.unlink()
+        alias.symlink_to(self.providers[1]["original"]["path"])
+        self.providers[1]["snapshot"] = self.providers[2]["snapshot"]
+        with self.assertRaisesRegex(ValueError, "snapshot differs"):
+            self.archive_inputs()
+
+    def test_archive_inputs_reject_selected_provider_repeated_under_its_real_name(self):
+        self.archive_fixture(repeated=True)
+        self.assertEqual(self.link["external_provider_indices"], [1, 2, 3])
+        self.assertNotEqual(self.providers[1]["spelling"], self.providers[3]["spelling"])
+        self.assertEqual(self.providers[1]["original"], self.providers[3]["original"])
+        self.assertEqual(self.ownership[:3], self.ownership[4:])
+        with self.assertRaises(ValueError):
+            self.archive_inputs()
+
+    def test_archive_inputs_require_every_external_occurrence_and_exact_typed_positions(self):
+        self.archive_fixture()
+        for indices in ([1], [2], [1, 1, 2], [2, 1], [True, 2], [1, 2, 3]):
+            self.link["external_provider_indices"] = indices
+            with self.subTest(indices=indices), self.assertRaises(ValueError):
+                self.archive_inputs()
+        self.link["external_provider_indices"] = [1, 2]
+        edge, = self.link["inputs"]
+        for position in (False, 1):
+            edge["provider_index"] = position
+            with self.subTest(direct=position), self.assertRaises(ValueError):
+                self.archive_inputs()
+
+    def test_archive_inputs_reject_crossed_dependency_or_direct_producer(self):
+        self.archive_fixture()
+        edge, = self.link["inputs"]
+        for row, key, bad in [(edge, "producer", self.link["linker"]),
+                              (self.link, "dependency_trace", self.role["archive_trace"]),
+                              (self.role, "archive_trace", self.link["dependency_trace"])]:
+            old = row[key]
+            row[key] = bad
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.archive_inputs()
+            row[key] = old
+
+    def test_archive_inputs_source_only_requires_exact_source_position_and_library_identity(self):
+        self.prepare()
+        self.roles = self.verify()
+        program, = self.archive_inputs()["programs"]
+        self.assertEqual(program["verified_source_rows"], 2)
+        self.assertEqual(program["selections"], [])
+        self.assertEqual(program["inspected"], {})
+        library, link = self.links["programs"]
+        source, = link["source_archives"]
+        self.assertEqual(source["provider_index"], 1)
+        for key, bad in [("provider_index", True), ("provider_index", 0),
+                         ("archive", dict(library["output"], sha256="0" * 64))]:
+            old = source[key]
+            source[key] = bad
+            with self.subTest(key=key, value=bad), self.assertRaises(ValueError):
+                self.archive_inputs()
+            source[key] = old
+
+    def test_archive_inputs_bind_every_ownership_digest_including_cold_and_unselected_members(self):
+        self.archive_fixture()
+        for index, proof in enumerate(self.ownership):
+            old = proof["archive_member"]
+            proof["archive_member"] = dict(old, sha256="0" * 64)
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "membership"):
+                self.archive_inputs()
+            proof["archive_member"] = old
+        self.ownership.pop()
+        with self.assertRaisesRegex(ValueError, "membership"):
+            self.archive_inputs()
+
+    def test_archive_inputs_reject_wrong_inspected_bytes_and_symbol_contradictions(self):
+        self.archive_fixture()
+        for label in self.symbols:
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "inspected archive input"):
+                self.archive_inputs(corrupt=label)
+        for label, wrong in [("lua.o", (["main"], [])), (self.entry, (["entry"], [])),
+                             (self.nested, (["other"], [])), ("lua.o", (["main", "nested"], ["entry"]))]:
+            old = self.symbols[label]
+            self.symbols[label] = wrong
+            with self.subTest(label=label, wrong=wrong), self.assertRaisesRegex(ValueError, "trigger differs"):
+                self.archive_inputs()
+            self.symbols[label] = old
+
+    def test_archive_inputs_cannot_reuse_one_ownership_inventory_for_two_links(self):
+        self.archive_fixture(programs=("lua", "lua2"))
+        self.assertEqual(len(self.ownership), 8)
+        self.assertEqual(self.ownership[:4], self.ownership[4:])
+        self.assertEqual([p["name"] for p in self.archive_inputs()["programs"]], ["lua", "lua2"])
+        del self.ownership[4:]
+        with self.assertRaisesRegex(ValueError, "membership"):
+            self.archive_inputs()
 
     def prepare(self):
         f = self.fixtures.ArchiveRoutingTests()

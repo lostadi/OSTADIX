@@ -1027,6 +1027,7 @@ STAGE_GUIDANCE = {
     "original_archive_membership": "Compare archive member names and digests with the original object inventory.",
     "observed_reference_link_inputs": "Check the original linker inputs and archive extraction reasons against source objects.",
     "observed_reference_output_roles": "Compare program and library roles with the pinned executable and archive evidence.",
+    "observed_reference_archive_inputs": "Compare the linker map with the selected archive members and their original symbols.",
     "observed_reference_dynamic_inputs": "Check the interpreter and each needed library against the captured linker inputs.",
     "original_program_graph": "Follow transitive dependencies from each original program and library.",
     "independently_verified_original_bodies": "Inspect independent verification failures against each original input digest.",

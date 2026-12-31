@@ -1,0 +1,1216 @@
+{
+  "schema": "ostadix.reference-archive-inputs/v1",
+  "source_base": "7621f1f6214f4f1a07daa6b9cd1711e83b25f15c",
+  "tested_tree_excluding_this_record": "54fd321398fc70c9ebfc9a78085307c4669d1e93",
+  "source_tree_at_capture_start": "54fd321398fc70c9ebfc9a78085307c4669d1e93",
+  "scope": "The nine original Lua and chibicc links recorded 96 source archive selections and 16 external selections. GNU ar and LLVM tools agreed on 5,085 member occurrences across 30 external archive inputs. The original programs still lack verified provider closure through O-core.",
+  "source_inputs": {
+    "tools/ocore-runtime/acceptance/check_runtime.py": {
+      "sha256": "07ba96e355d0a9778422c6e470fafeb7cfafccf652313211770105a7fcda4534",
+      "bytes": 133309
+    },
+    "tools/ocore-runtime/acceptance/object_routing.py": {
+      "sha256": "e7e5ae0ebf60b26cd97da5170e4cb0a68b54f5bf1419f4d20ecc5c61d4dc5fce",
+      "bytes": 73115
+    },
+    "tools/ocore-runtime/acceptance/runtime_report.py": {
+      "sha256": "2a4533f81c8124404ac38fde4886d7cba9adb15fda4a9bc771dfa0c3b5499abc",
+      "bytes": 144328
+    }
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "execution": "Linux user space on native x86-64 and QEMU user mode for AArch64 and RV64GC. No system boot was tested.",
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot",
+    "compiler_build": "Cargo debug, locked, offline, incremental disabled, dev debug info disabled"
+  },
+  "tools": {
+    "olangc": {
+      "sha256": "b01c2312f952367f41969dafd970571376abe5a45ab51c5b7567261cbe2ae130",
+      "bytes": 82605504
+    },
+    "ocorec": {
+      "sha256": "bd550d6ed2a7459c66c09f0c1ec2bcc79d645fb3adf75b096ae6227a2627d7f5",
+      "bytes": 41885360
+    },
+    "llvm_library": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "inventory_helper": {
+      "sha256": "784dec19b0ca141dfb3edc51c38f05a402fcff61ca18d06bfa5d6f7c2d81efc9",
+      "bytes": 159490
+    },
+    "capture_verifier": {
+      "sha256": "bcbdfbc77c4c44e3f91e1d4f66237e64e4da944465be2e1dd56f9e835822b54f",
+      "bytes": 405487
+    },
+    "nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    "dis": {
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "bytes": 4875816
+    },
+    "lld": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    },
+    "qemu_aarch64": {
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "bytes": 7108312
+    },
+    "qemu_riscv64": {
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "bytes": 4669656
+    },
+    "ar": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "ranlib": {
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629",
+      "bytes": 52390304
+    },
+    "cc": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cxx_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "sysroot_manifest": {
+      "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431",
+      "bytes": 548307
+    }
+  },
+  "observations": {
+    "external_archive_occurrences": 30,
+    "external_member_occurrences": 5085,
+    "external_selections": 16,
+    "original_objects_inspected": 70,
+    "source_selections": 96,
+    "reached_per_link_total": 21,
+    "reached_occurrences": 24,
+    "edges": 36,
+    "inventory_units": 156,
+    "checked_bodies": 156,
+    "green_units": 153
+  },
+  "runs": {
+    "lua": {
+      "upstream": "https://github.com/lua/lua.git",
+      "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+      "recipe": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+      "status": "RED",
+      "exit_code": 1,
+      "report": {
+        "sha256": "5acae2d873a06dd47dd493830e608f85aedf695007cba353c593875b3f513ee9",
+        "bytes": 2562159
+      },
+      "command_count": 620,
+      "profile": {
+        "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864",
+        "bytes": 11543
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "original_archive_inputs": {
+            "linker": "63538303402a471db136bc371237ed37",
+            "style": "lld",
+            "map": {
+              "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5",
+              "bytes": 1577
+            },
+            "program": {
+              "sha256": "db05fc3acfb9574374d2a4d58baad323bfc6be9f09cbac752f27380786fa3348",
+              "bytes": 284128
+            },
+            "verified_source_rows": 32,
+            "archives": [
+              {
+                "name": "libdl.a",
+                "sha256": "f0a17a43c74d2fe5474fa2fd29c8f14799e777d7d75a2cc4d11c20a6e7b161c5",
+                "bytes": 8,
+                "positions": [
+                  6
+                ],
+                "members": 0
+              },
+              {
+                "name": "libgcc.a",
+                "sha256": "1821c15f66693d3951433cfbcc7839fbce5578b5d309d1dc6166c791aff73c4f",
+                "bytes": 1072618,
+                "positions": [
+                  7
+                ],
+                "members": 125
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "a66db7e728e98a15eb1d1c7940878a35c91ecef85f44deeea1ffc530e96913b8",
+                "bytes": 8626,
+                "positions": [
+                  12
+                ],
+                "members": 4
+              }
+            ],
+            "selections": []
+          },
+          "capture": {
+            "sha256": "62d24e3e0d21dc767dd335dc94748bedb99e97397a1b851aa79a23a8aff10c2e",
+            "bytes": 6654012
+          },
+          "lowering": {
+            "sha256": "846be2700161c0c4edd1df826a3ccd23a19250f793cab3fce01bf9e8f3249c80",
+            "bytes": 32464907
+          },
+          "recorded_units": 34,
+          "checked_bodies": 34,
+          "green_units": 33,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "all_original_units_independently_checked",
+            "ordered_olangc_object_inputs",
+            "emitted_object_symbol_inventory",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        },
+        "x86_64-sysv": {
+          "original_archive_inputs": {
+            "linker": "92b289be0dd64871a8448917c365d93c",
+            "style": "gnu",
+            "map": {
+              "sha256": "15180b461de3255f07c1ad5d8ec0d735f97e13417f5d5837ba91bafd7089e9be",
+              "bytes": 77426
+            },
+            "program": {
+              "sha256": "013a9d89fe2a9aa576a261cdce29398e7fc3e8e68e3d6cf19349423398567475",
+              "bytes": 335456
+            },
+            "verified_source_rows": 32,
+            "archives": [
+              {
+                "name": "libdl.a",
+                "sha256": "f0a17a43c74d2fe5474fa2fd29c8f14799e777d7d75a2cc4d11c20a6e7b161c5",
+                "bytes": 8,
+                "positions": [
+                  10
+                ],
+                "members": 0
+              },
+              {
+                "name": "libgcc.a",
+                "sha256": "d9c2e7a0c0f3dbfc0ff2dec153b0d044cf49d66d64d736b5d1db8ae25ca9c75e",
+                "bytes": 3237076,
+                "positions": [
+                  11,
+                  16,
+                  23,
+                  28
+                ],
+                "members": 298
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "8fc3f78f6a5cac0cbe80a4fd96a00dcf5269425941fa33a0f2b7d25b96941662",
+                "bytes": 5594,
+                "positions": [
+                  21
+                ],
+                "members": 4
+              }
+            ],
+            "selections": []
+          },
+          "capture": {
+            "sha256": "d943fe1527d6e9a37e64575309d3a34427fc79d84f58f9e262a1217691922b6d",
+            "bytes": 9476004
+          },
+          "lowering": {
+            "sha256": "ae67c5eaac97d31f13b594bb53a3bd8ec8cabbcb61ac82e5a5a856c04ba1e620",
+            "bytes": 27882733
+          },
+          "recorded_units": 34,
+          "checked_bodies": 34,
+          "green_units": 33,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "all_original_units_independently_checked",
+            "ordered_olangc_object_inputs",
+            "emitted_object_symbol_inventory",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        },
+        "aarch64-aapcs64": {
+          "original_archive_inputs": {
+            "linker": "a18d7dfd71544ec0ac0a66aead37d95b",
+            "style": "lld",
+            "map": {
+              "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5",
+              "bytes": 1577
+            },
+            "program": {
+              "sha256": "fe8ce1cdb6820ef472273ce8a6b7c35ef790882cf9f01db1ee1b9a6323cb697d",
+              "bytes": 337272
+            },
+            "verified_source_rows": 32,
+            "archives": [
+              {
+                "name": "libdl.a",
+                "sha256": "f0a17a43c74d2fe5474fa2fd29c8f14799e777d7d75a2cc4d11c20a6e7b161c5",
+                "bytes": 8,
+                "positions": [
+                  8
+                ],
+                "members": 0
+              },
+              {
+                "name": "libgcc.a",
+                "sha256": "2e7c1d7823ea23b8843d861f34eb6554ea4eeaab36bb425940217d51b32718b9",
+                "bytes": 3039642,
+                "positions": [
+                  9
+                ],
+                "members": 366
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "7a0595e07a7542493525a2fe4947272ab1840509d86d480ed6d239447c06d1ac",
+                "bytes": 5426,
+                "positions": [
+                  14
+                ],
+                "members": 4
+              }
+            ],
+            "selections": []
+          },
+          "capture": {
+            "sha256": "8d8a436cea5ad44d5d4e834595316528f0923dedc931ede25fd30001047739e5",
+            "bytes": 7585089
+          },
+          "lowering": {
+            "sha256": "92b40ccffdb04ad294e93f37dda18fd3bf468951a03a8a7f81a5039c1d2867c6",
+            "bytes": 28217510
+          },
+          "recorded_units": 34,
+          "checked_bodies": 34,
+          "green_units": 33,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "all_original_units_independently_checked",
+            "ordered_olangc_object_inputs",
+            "emitted_object_symbol_inventory",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        }
+      },
+      "hosted": {
+        "matched_pairs": 3,
+        "checks_per_target": 8,
+        "status": "HOSTED_MATCH",
+        "comparison": {
+          "sha256": "b7a5d66031eeff18e763f8d30dc440116b52ad857fbc44d8308938b06397e79a",
+          "bytes": 244560
+        }
+      }
+    },
+    "chibicc": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "status": "RED",
+      "exit_code": 1,
+      "report": {
+        "sha256": "f157df8a77ab01be6e813c773cfe62c9f3011ae3b44c46d476c8aa37e9d14d30",
+        "bytes": 1068625
+      },
+      "command_count": 205,
+      "profile": {
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+        "bytes": 4454
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "original_archive_inputs": {
+            "linker": "b38a731d07d946918bb56877a5f8db3d",
+            "style": "lld",
+            "map": {
+              "sha256": "934be17915066c534242c36207a47de82c16f821752fa68c1a3588e972b68ec1",
+              "bytes": 481
+            },
+            "program": {
+              "sha256": "32bbabd526583c1b0acfd9ad12c4fd1861ed44ca8e3911d976e342c2cc911ebc",
+              "bytes": 340464
+            },
+            "verified_source_rows": 0,
+            "archives": [
+              {
+                "name": "libgcc.a",
+                "sha256": "1821c15f66693d3951433cfbcc7839fbce5578b5d309d1dc6166c791aff73c4f",
+                "bytes": 1072618,
+                "positions": [
+                  12
+                ],
+                "members": 125
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "a66db7e728e98a15eb1d1c7940878a35c91ecef85f44deeea1ffc530e96913b8",
+                "bytes": 8626,
+                "positions": [
+                  17
+                ],
+                "members": 4
+              }
+            ],
+            "selections": [
+              {
+                "trace_index": 0,
+                "reference": "codegen.o",
+                "symbol": "__trunctfsf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfsf2.o",
+                "member_ordinal": 100,
+                "data_offset": 748234,
+                "bytes": 21328,
+                "sha256": "7e35cbc2bd02f567dc1d136fa91f925b3b4798645afee7a64509c7b31b99e142",
+                "defined": [
+                  "__trunctfsf2"
+                ],
+                "undefined": [],
+                "llvm_nm_stdout": {
+                  "sha256": "02f637ccd8ed402064a2d5320d3765b1b62633f06dfd0fb0174ae2175c23f18f",
+                  "bytes": 21
+                }
+              },
+              {
+                "trace_index": 1,
+                "reference": "codegen.o",
+                "symbol": "__trunctfdf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfdf2.o",
+                "member_ordinal": 101,
+                "data_offset": 769622,
+                "bytes": 22360,
+                "sha256": "1ca51c2b12d72da3901602a1991ab12250857d55f833be7a9c2fe2af33513aba",
+                "defined": [
+                  "__trunctfdf2"
+                ],
+                "undefined": [],
+                "llvm_nm_stdout": {
+                  "sha256": "5e45f03283b29399b06b9854f6ff1b19b68d21fb9e32500d60dc9cbd9331f2f8",
+                  "bytes": 21
+                }
+              },
+              {
+                "trace_index": 2,
+                "reference": "main.o",
+                "symbol": "atexit",
+                "provider_index": 17,
+                "archive": "libc_nonshared.a",
+                "member": "atexit.oS",
+                "member_ordinal": 1,
+                "data_offset": 2514,
+                "bytes": 2096,
+                "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f",
+                "defined": [
+                  "atexit"
+                ],
+                "undefined": [
+                  "__cxa_atexit",
+                  "__dso_handle"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "2d0e497ee836a39134a7232a99eadbe2126e6858985a5951718a0d917ee6373b",
+                  "bytes": 52
+                }
+              }
+            ],
+            "checked_default_libc_names": 49,
+            "libc_symbol_kinds": {
+              "FUNC_GLOBAL": 31,
+              "FUNC_WEAK": 15,
+              "OBJECT_GLOBAL": 3
+            },
+            "libc_symbol_versions": {
+              "GLIBC_2.27": 48,
+              "GLIBC_2.33": 1
+            }
+          },
+          "capture": {
+            "sha256": "4f142d9ad5d7ea137c6fc625c0152725c686937a389e327ff5275ccb8201e36d",
+            "bytes": 1524916
+          },
+          "lowering": {
+            "sha256": "e7f887b58e95014aef95a0d463c4732dd267fc8fd1506e9ec1cbe869d5cb117f",
+            "bytes": 17078023
+          },
+          "recorded_units": 9,
+          "checked_bodies": 9,
+          "green_units": 9,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        },
+        "x86_64-sysv": {
+          "original_archive_inputs": {
+            "linker": "c7b37ba565cc4f18a056fb5e27a07108",
+            "style": "gnu",
+            "map": {
+              "sha256": "2935da0b1e7b18a99f79797a322ba8fe6b23f64457e49e66285b62f21170a17e",
+              "bytes": 37725
+            },
+            "program": {
+              "sha256": "51bee53af3575861d6f300a7a7b560aa71e7802f67a029bf4a5668b94bbfddef",
+              "bytes": 313936
+            },
+            "verified_source_rows": 0,
+            "archives": [
+              {
+                "name": "libgcc.a",
+                "sha256": "d9c2e7a0c0f3dbfc0ff2dec153b0d044cf49d66d64d736b5d1db8ae25ca9c75e",
+                "bytes": 3237076,
+                "positions": [
+                  12,
+                  17,
+                  24,
+                  29
+                ],
+                "members": 298
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "8fc3f78f6a5cac0cbe80a4fd96a00dcf5269425941fa33a0f2b7d25b96941662",
+                "bytes": 5594,
+                "positions": [
+                  22
+                ],
+                "members": 4
+              }
+            ],
+            "selections": [
+              {
+                "trace_index": 0,
+                "reference": "main.o",
+                "symbol": "atexit",
+                "provider_index": 22,
+                "archive": "libc_nonshared.a",
+                "member": "atexit.oS",
+                "member_ordinal": 1,
+                "data_offset": 1674,
+                "bytes": 1264,
+                "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19",
+                "defined": [
+                  "atexit"
+                ],
+                "undefined": [
+                  "__cxa_atexit",
+                  "__dso_handle"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "feeebf6b46680df7145cac23c45536244cc0a55e0453f944f2493c82bfd40e2f",
+                  "bytes": 52
+                }
+              }
+            ],
+            "checked_default_libc_names": 49,
+            "libc_symbol_kinds": {
+              "FUNC_GLOBAL": 23,
+              "FUNC_WEAK": 13,
+              "IFUNC_GLOBAL": 9,
+              "IFUNC_WEAK": 1,
+              "OBJECT_GLOBAL": 3
+            },
+            "libc_symbol_versions": {
+              "GLIBC_2.2.5": 46,
+              "GLIBC_2.27": 1,
+              "GLIBC_2.3": 1,
+              "GLIBC_2.33": 1
+            }
+          },
+          "capture": {
+            "sha256": "6f508d8dc777eddc71f9399f7edce763e765b6ef1d0082d6ae0d113c6703a25e",
+            "bytes": 4945014
+          },
+          "lowering": {
+            "sha256": "3856ab8d9b7135c6cfb16e97084acb21608cb39020ef884df9d252a94db05341",
+            "bytes": 15795646
+          },
+          "recorded_units": 9,
+          "checked_bodies": 9,
+          "green_units": 9,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        },
+        "aarch64-aapcs64": {
+          "original_archive_inputs": {
+            "linker": "ee3dfe251a3543e7b8f5dfa2fe4860a6",
+            "style": "lld",
+            "map": {
+              "sha256": "a0ffe1ee5c4457ced301bc86d08f4a274e49ff6dcc85925479206bac048f64b4",
+              "bytes": 777
+            },
+            "program": {
+              "sha256": "7e938bfe2b1a87d3721883b856b7577091a75f65ec171d09236647fe12335901",
+              "bytes": 334224
+            },
+            "verified_source_rows": 0,
+            "archives": [
+              {
+                "name": "libgcc.a",
+                "sha256": "2e7c1d7823ea23b8843d861f34eb6554ea4eeaab36bb425940217d51b32718b9",
+                "bytes": 3039642,
+                "positions": [
+                  12
+                ],
+                "members": 366
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "7a0595e07a7542493525a2fe4947272ab1840509d86d480ed6d239447c06d1ac",
+                "bytes": 5426,
+                "positions": [
+                  17
+                ],
+                "members": 4
+              }
+            ],
+            "selections": [
+              {
+                "trace_index": 0,
+                "reference": "libgcc.a(trunctfsf2.o)",
+                "symbol": "__sfp_handle_exceptions",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "sfp-exceptions.o",
+                "member_ordinal": 324,
+                "data_offset": 2960254,
+                "bytes": 1112,
+                "sha256": "034b7eca0c524314f56614016ede57625e84ca36fe8965bb108bbe404851efcf",
+                "defined": [
+                  "__sfp_handle_exceptions"
+                ],
+                "undefined": [],
+                "llvm_nm_stdout": {
+                  "sha256": "86598b6851e516d03260e51f212046efc415b903860a8b9db7c8d1576f24765b",
+                  "bytes": 31
+                }
+              },
+              {
+                "trace_index": 1,
+                "reference": "codegen.o",
+                "symbol": "__trunctfsf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfsf2.o",
+                "member_ordinal": 350,
+                "data_offset": 3009390,
+                "bytes": 2224,
+                "sha256": "fe660fed9e2e75ba0abb70544f42565e3348fb4d0f9db1e0920f96a87b2fca95",
+                "defined": [
+                  "__trunctfsf2"
+                ],
+                "undefined": [
+                  "__sfp_handle_exceptions"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "dc79c6e9a3dc01b59f00feafd1aa6f44c756cfafed402391d2bf748795bb078c",
+                  "bytes": 51
+                }
+              },
+              {
+                "trace_index": 2,
+                "reference": "codegen.o",
+                "symbol": "__trunctfdf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfdf2.o",
+                "member_ordinal": 351,
+                "data_offset": 3011674,
+                "bytes": 2304,
+                "sha256": "869ef356fe0e728dcee295304b40a18e9f986160cd8e11d7f465ab89f1ebd75f",
+                "defined": [
+                  "__trunctfdf2"
+                ],
+                "undefined": [
+                  "__sfp_handle_exceptions"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "2166f68e7f48a6abff366fa68c441f3bc2169c6c87373d32baad494a93494771",
+                  "bytes": 51
+                }
+              },
+              {
+                "trace_index": 3,
+                "reference": "main.o",
+                "symbol": "atexit",
+                "provider_index": 17,
+                "archive": "libc_nonshared.a",
+                "member": "atexit.oS",
+                "member_ordinal": 1,
+                "data_offset": 1642,
+                "bytes": 1240,
+                "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f",
+                "defined": [
+                  "atexit"
+                ],
+                "undefined": [
+                  "__cxa_atexit",
+                  "__dso_handle"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "2d0e497ee836a39134a7232a99eadbe2126e6858985a5951718a0d917ee6373b",
+                  "bytes": 52
+                }
+              }
+            ],
+            "checked_default_libc_names": 49,
+            "libc_symbol_kinds": {
+              "FUNC_GLOBAL": 30,
+              "FUNC_WEAK": 15,
+              "IFUNC_GLOBAL": 1,
+              "OBJECT_GLOBAL": 3
+            },
+            "libc_symbol_versions": {
+              "GLIBC_2.17": 47,
+              "GLIBC_2.27": 1,
+              "GLIBC_2.33": 1
+            }
+          },
+          "capture": {
+            "sha256": "faa6e751d7724f0df4208c7071bf2a8628566acbb315645908694d186d52aee6",
+            "bytes": 2524623
+          },
+          "lowering": {
+            "sha256": "0a346ebf5dde24b76d2761afb9af1a1f3472da2f1957fb0f96f83746c036e497",
+            "bytes": 15936736
+          },
+          "recorded_units": 9,
+          "checked_bodies": 9,
+          "green_units": 9,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        }
+      },
+      "hosted": {
+        "cases": 450,
+        "differences": 24,
+        "differing_inputs": [
+          "test/constexpr.c",
+          "test/literal.c",
+          "test/string.c",
+          "test/unicode.c",
+          "tokenize.c",
+          "unicode.c"
+        ],
+        "status": "FAILED",
+        "comparison": {
+          "sha256": "3de94d2dd73392d792903ae044a08073c5bc748e072b1dffdaa209067f75c036",
+          "bytes": 1403164
+        }
+      }
+    },
+    "chibicc-signed": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "recipe": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "status": "RED",
+      "exit_code": 1,
+      "report": {
+        "sha256": "3f813e915cf1e205e3cb5d30a9686721be59ea1e72c6ee51950c3a0c05de2689",
+        "bytes": 1082340
+      },
+      "command_count": 205,
+      "profile": {
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849",
+        "bytes": 4454
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "original_archive_inputs": {
+            "linker": "c20825dc02ce417ba6855851e0a89fe9",
+            "style": "lld",
+            "map": {
+              "sha256": "934be17915066c534242c36207a47de82c16f821752fa68c1a3588e972b68ec1",
+              "bytes": 481
+            },
+            "program": {
+              "sha256": "bca6549947e650dfe979fde59e9f6a36de1992a79883959339e02743fbf9f55e",
+              "bytes": 340496
+            },
+            "verified_source_rows": 0,
+            "archives": [
+              {
+                "name": "libgcc.a",
+                "sha256": "1821c15f66693d3951433cfbcc7839fbce5578b5d309d1dc6166c791aff73c4f",
+                "bytes": 1072618,
+                "positions": [
+                  12
+                ],
+                "members": 125
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "a66db7e728e98a15eb1d1c7940878a35c91ecef85f44deeea1ffc530e96913b8",
+                "bytes": 8626,
+                "positions": [
+                  17
+                ],
+                "members": 4
+              }
+            ],
+            "selections": [
+              {
+                "trace_index": 0,
+                "reference": "codegen.o",
+                "symbol": "__trunctfsf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfsf2.o",
+                "member_ordinal": 100,
+                "data_offset": 748234,
+                "bytes": 21328,
+                "sha256": "7e35cbc2bd02f567dc1d136fa91f925b3b4798645afee7a64509c7b31b99e142",
+                "defined": [
+                  "__trunctfsf2"
+                ],
+                "undefined": [],
+                "llvm_nm_stdout": {
+                  "sha256": "02f637ccd8ed402064a2d5320d3765b1b62633f06dfd0fb0174ae2175c23f18f",
+                  "bytes": 21
+                }
+              },
+              {
+                "trace_index": 1,
+                "reference": "codegen.o",
+                "symbol": "__trunctfdf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfdf2.o",
+                "member_ordinal": 101,
+                "data_offset": 769622,
+                "bytes": 22360,
+                "sha256": "1ca51c2b12d72da3901602a1991ab12250857d55f833be7a9c2fe2af33513aba",
+                "defined": [
+                  "__trunctfdf2"
+                ],
+                "undefined": [],
+                "llvm_nm_stdout": {
+                  "sha256": "5e45f03283b29399b06b9854f6ff1b19b68d21fb9e32500d60dc9cbd9331f2f8",
+                  "bytes": 21
+                }
+              },
+              {
+                "trace_index": 2,
+                "reference": "main.o",
+                "symbol": "atexit",
+                "provider_index": 17,
+                "archive": "libc_nonshared.a",
+                "member": "atexit.oS",
+                "member_ordinal": 1,
+                "data_offset": 2514,
+                "bytes": 2096,
+                "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f",
+                "defined": [
+                  "atexit"
+                ],
+                "undefined": [
+                  "__cxa_atexit",
+                  "__dso_handle"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "2d0e497ee836a39134a7232a99eadbe2126e6858985a5951718a0d917ee6373b",
+                  "bytes": 52
+                }
+              }
+            ],
+            "checked_default_libc_names": 49,
+            "libc_symbol_kinds": {
+              "FUNC_GLOBAL": 31,
+              "FUNC_WEAK": 15,
+              "OBJECT_GLOBAL": 3
+            },
+            "libc_symbol_versions": {
+              "GLIBC_2.27": 48,
+              "GLIBC_2.33": 1
+            }
+          },
+          "capture": {
+            "sha256": "921eb9e5a5b336f8d9409fdc70c7ea1c905167bb1f694d8d205625e11c18576c",
+            "bytes": 1537478
+          },
+          "lowering": {
+            "sha256": "0a72af4d01ccef35f16bd2f66371596b9e97f32c59848bb71ff5d5233e99d879",
+            "bytes": 17084441
+          },
+          "recorded_units": 9,
+          "checked_bodies": 9,
+          "green_units": 9,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        },
+        "x86_64-sysv": {
+          "original_archive_inputs": {
+            "linker": "0bd42b87000e4fb7bf8a0c691de86d21",
+            "style": "gnu",
+            "map": {
+              "sha256": "2edf960bd313a0af3c12e01537186b57d5d7eb81f46a7b27ad81297707f3448a",
+              "bytes": 37725
+            },
+            "program": {
+              "sha256": "105e48e4ad73104641ff326148c5620f5cbe90c6f4e0c03b6eda853f53a57cc1",
+              "bytes": 313952
+            },
+            "verified_source_rows": 0,
+            "archives": [
+              {
+                "name": "libgcc.a",
+                "sha256": "d9c2e7a0c0f3dbfc0ff2dec153b0d044cf49d66d64d736b5d1db8ae25ca9c75e",
+                "bytes": 3237076,
+                "positions": [
+                  12,
+                  17,
+                  24,
+                  29
+                ],
+                "members": 298
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "8fc3f78f6a5cac0cbe80a4fd96a00dcf5269425941fa33a0f2b7d25b96941662",
+                "bytes": 5594,
+                "positions": [
+                  22
+                ],
+                "members": 4
+              }
+            ],
+            "selections": [
+              {
+                "trace_index": 0,
+                "reference": "main.o",
+                "symbol": "atexit",
+                "provider_index": 22,
+                "archive": "libc_nonshared.a",
+                "member": "atexit.oS",
+                "member_ordinal": 1,
+                "data_offset": 1674,
+                "bytes": 1264,
+                "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19",
+                "defined": [
+                  "atexit"
+                ],
+                "undefined": [
+                  "__cxa_atexit",
+                  "__dso_handle"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "feeebf6b46680df7145cac23c45536244cc0a55e0453f944f2493c82bfd40e2f",
+                  "bytes": 52
+                }
+              }
+            ],
+            "checked_default_libc_names": 49,
+            "libc_symbol_kinds": {
+              "FUNC_GLOBAL": 23,
+              "FUNC_WEAK": 13,
+              "IFUNC_GLOBAL": 9,
+              "IFUNC_WEAK": 1,
+              "OBJECT_GLOBAL": 3
+            },
+            "libc_symbol_versions": {
+              "GLIBC_2.2.5": 46,
+              "GLIBC_2.27": 1,
+              "GLIBC_2.3": 1,
+              "GLIBC_2.33": 1
+            }
+          },
+          "capture": {
+            "sha256": "7d24cca56b06879789f25671f16a710f74228575ebca359718270b179433b335",
+            "bytes": 4961414
+          },
+          "lowering": {
+            "sha256": "1dca2f772d00f16aa44083bcc515ccc2fa631b1ecef3df320170b65025d0d553",
+            "bytes": 15799412
+          },
+          "recorded_units": 9,
+          "checked_bodies": 9,
+          "green_units": 9,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        },
+        "aarch64-aapcs64": {
+          "original_archive_inputs": {
+            "linker": "9b83460b2c72438e8208a607de16c37f",
+            "style": "lld",
+            "map": {
+              "sha256": "a0ffe1ee5c4457ced301bc86d08f4a274e49ff6dcc85925479206bac048f64b4",
+              "bytes": 777
+            },
+            "program": {
+              "sha256": "643a1f73c1769404a73ff5cf6bd22bbe9674d6e31950d516fb1ed886b6a62dfa",
+              "bytes": 334240
+            },
+            "verified_source_rows": 0,
+            "archives": [
+              {
+                "name": "libgcc.a",
+                "sha256": "2e7c1d7823ea23b8843d861f34eb6554ea4eeaab36bb425940217d51b32718b9",
+                "bytes": 3039642,
+                "positions": [
+                  12
+                ],
+                "members": 366
+              },
+              {
+                "name": "libc_nonshared.a",
+                "sha256": "7a0595e07a7542493525a2fe4947272ab1840509d86d480ed6d239447c06d1ac",
+                "bytes": 5426,
+                "positions": [
+                  17
+                ],
+                "members": 4
+              }
+            ],
+            "selections": [
+              {
+                "trace_index": 0,
+                "reference": "libgcc.a(trunctfsf2.o)",
+                "symbol": "__sfp_handle_exceptions",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "sfp-exceptions.o",
+                "member_ordinal": 324,
+                "data_offset": 2960254,
+                "bytes": 1112,
+                "sha256": "034b7eca0c524314f56614016ede57625e84ca36fe8965bb108bbe404851efcf",
+                "defined": [
+                  "__sfp_handle_exceptions"
+                ],
+                "undefined": [],
+                "llvm_nm_stdout": {
+                  "sha256": "86598b6851e516d03260e51f212046efc415b903860a8b9db7c8d1576f24765b",
+                  "bytes": 31
+                }
+              },
+              {
+                "trace_index": 1,
+                "reference": "codegen.o",
+                "symbol": "__trunctfsf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfsf2.o",
+                "member_ordinal": 350,
+                "data_offset": 3009390,
+                "bytes": 2224,
+                "sha256": "fe660fed9e2e75ba0abb70544f42565e3348fb4d0f9db1e0920f96a87b2fca95",
+                "defined": [
+                  "__trunctfsf2"
+                ],
+                "undefined": [
+                  "__sfp_handle_exceptions"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "dc79c6e9a3dc01b59f00feafd1aa6f44c756cfafed402391d2bf748795bb078c",
+                  "bytes": 51
+                }
+              },
+              {
+                "trace_index": 2,
+                "reference": "codegen.o",
+                "symbol": "__trunctfdf2",
+                "provider_index": 12,
+                "archive": "libgcc.a",
+                "member": "trunctfdf2.o",
+                "member_ordinal": 351,
+                "data_offset": 3011674,
+                "bytes": 2304,
+                "sha256": "869ef356fe0e728dcee295304b40a18e9f986160cd8e11d7f465ab89f1ebd75f",
+                "defined": [
+                  "__trunctfdf2"
+                ],
+                "undefined": [
+                  "__sfp_handle_exceptions"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "2166f68e7f48a6abff366fa68c441f3bc2169c6c87373d32baad494a93494771",
+                  "bytes": 51
+                }
+              },
+              {
+                "trace_index": 3,
+                "reference": "main.o",
+                "symbol": "atexit",
+                "provider_index": 17,
+                "archive": "libc_nonshared.a",
+                "member": "atexit.oS",
+                "member_ordinal": 1,
+                "data_offset": 1642,
+                "bytes": 1240,
+                "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f",
+                "defined": [
+                  "atexit"
+                ],
+                "undefined": [
+                  "__cxa_atexit",
+                  "__dso_handle"
+                ],
+                "llvm_nm_stdout": {
+                  "sha256": "2d0e497ee836a39134a7232a99eadbe2126e6858985a5951718a0d917ee6373b",
+                  "bytes": 52
+                }
+              }
+            ],
+            "checked_default_libc_names": 49,
+            "libc_symbol_kinds": {
+              "FUNC_GLOBAL": 30,
+              "FUNC_WEAK": 15,
+              "IFUNC_GLOBAL": 1,
+              "OBJECT_GLOBAL": 3
+            },
+            "libc_symbol_versions": {
+              "GLIBC_2.17": 47,
+              "GLIBC_2.27": 1,
+              "GLIBC_2.33": 1
+            }
+          },
+          "capture": {
+            "sha256": "b21b55cf09e7579919a90c1b6f9d4a90072fb52b44c910e92242b55e901452d7",
+            "bytes": 2536773
+          },
+          "lowering": {
+            "sha256": "0e4da66e15c82cd973f363aea64be8fabc20d50b5268b9466b164562fa009128",
+            "bytes": 15943154
+          },
+          "recorded_units": 9,
+          "checked_bodies": 9,
+          "green_units": 9,
+          "open_stages": [
+            "olangc_owned_source_pipeline",
+            "original_program_graph",
+            "original_provider_and_native_symbol_closure",
+            "complete_olangc_artifact",
+            "resources_and_reference_vs_owned_behavior",
+            "compiler_output_routing"
+          ]
+        }
+      },
+      "hosted": {
+        "cases": 450,
+        "differences": 0,
+        "differing_inputs": [],
+        "status": "HOSTED_MATCH",
+        "comparison": {
+          "sha256": "f90b5a58c51ba118243805ddf552f09d8ceced431494ab9e1ee433810e62f73a",
+          "bytes": 1433964
+        }
+      }
+    }
+  },
+  "independent_checks": {
+    "gnu_ar": {
+      "sha256": "d4f8177c94179667d79cc3401446d09a9dca11e6de03b98d6f9e537171dc093a",
+      "bytes": 55944
+    },
+    "gnu_readelf": {
+      "sha256": "2150b1cd18df31fdf5a71c088d398f514ebc4b8c55867923a97e60a0a0e7d538",
+      "bytes": 818312
+    },
+    "dynamic_edges": {
+      "sha256": "60b624dcf11d652d2c5a007b0890f7a7942629cfb5c7b6a97b196a2ab76544de",
+      "bytes": 29326
+    },
+    "original_symbols": {
+      "sha256": "62b030deb033bb9ed44d516534f74e5611a5dce8079f349a8939639674fc8d57",
+      "bytes": 78554
+    },
+    "original_versions": {
+      "sha256": "8ed69c1e7d27561a322637105136ae62ed4d3ec85a449abb196b5139cabd1742",
+      "bytes": 212761
+    },
+    "comparison": "Compared archive order and payload bytes with llvm-ar and offsets with GNU ar. For all 16 selected members, GNU ar returned the same bytes and the symbol index pointed at the selected header. GNU readelf checked the original PIE and selected definitions. Each chibicc link also had 49 matching default libc names and versions."
+  },
+  "review": "Independent review reproduced a missing unused archive, a repeated member under a second spelling, crossed direct and source inputs and incorrect membership counts for two programs sharing a library. The checker now partitions all input positions, rechecks the original role, groups aliases by original identity and counts membership across links. Regression tests include both complete and shortened shared inventories.",
+  "limits": [
+    "These are recorded extraction reasons. Removing a leaf reason from a new map can hide a dependency. Other references to the same symbols and the completeness of the map remain unverified.",
+    "The original atexit member still needs __cxa_atexit and __dso_handle. Both AArch64 conversion helpers reference __sfp_handle_exceptions. No provider source ownership or runtime ABI qualification follows.",
+    "The Lua ldo.c nonlocal control gate remains open on all three targets. Hosted comparisons use x86-64 Linux and QEMU user mode for AArch64 and RV64GC.",
+    "The default chibicc profile retains 24 differences. The signed char comparison is a separate profile. Compiler output routing and ISA parity remain open."
+  ],
+  "provider_closure_complete": false,
+  "complete_olangc_artifact": false,
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

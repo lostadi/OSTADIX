@@ -102,10 +102,10 @@ jobs:
                    "tests.test_ocore_original_program_graph", "tests.test_ocore_provider_group_repairs",
                    "tests.test_ocore_runtime_report", "tests.test_ocore_runtime_profiles"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
-          if suite.countTestCases() != 213:
-              raise SystemExit("all 213 acceptance, ISA catalog and provider-group controls are required")
+          if suite.countTestCases() != 229:
+              raise SystemExit("all 229 acceptance, ISA catalog and provider-group controls are required")
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not result.wasSuccessful() or result.testsRun != 213 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
+          if not result.wasSuccessful() or result.testsRun != 229 or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
               raise SystemExit("acceptance, ISA catalog and provider-group controls must all execute without skips")
           PYACCEPT
       - name: Verify cross-build inventory, linker, sysroot and comparison controls
@@ -120,9 +120,9 @@ jobs:
                    "test_select_integer_leaves", "test_check_integer_leaves", "test_check_local_labels"]
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2).run(suite)
-          if (not result.wasSuccessful() or result.testsRun != 149 or result.skipped
+          if (not result.wasSuccessful() or result.testsRun != 155 or result.skipped
                   or result.expectedFailures or result.unexpectedSuccesses):
-              raise SystemExit("all 149 hosted compiler controls must execute without skips")
+              raise SystemExit("all 155 hosted compiler controls must execute without skips")
           PYCROSS
       - name: Verify original Lua inventory and cross-toolchain controls
         run: |

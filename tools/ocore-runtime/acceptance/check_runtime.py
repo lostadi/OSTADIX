@@ -1762,9 +1762,38 @@ class Runner:
             checker = routing_checker(self.record["isa_inputs_before"][str(OBJECT_ROUTING)])
             return checker.reference_dynamic_inputs(capture, target, roles["evidence"], read_pin=pinned_isa_buffer)
         dependencies = self.stage(result, "observed_reference_dynamic_inputs", dynamic_inputs)
+        def archive_inputs():
+            if roles["status"] != "GREEN":
+                raise Unverified("external archive inputs require the original reference output roles")
+            if not any(p["kind"] == "program" for p in roles["evidence"]["programs"]):
+                raise Unverified("no executable for external archive inspection")
+            checked(result["capture"])
+            checker = routing_checker(self.record["isa_inputs_before"][str(OBJECT_ROUTING)])
+            def inspect(linker, label, payload):
+                key = hashlib.sha256(exact_json([linker, label])).hexdigest()
+                folder = path / "independent" / "archive-inputs" / key
+                folder.mkdir(parents=True)
+                original = folder / "original.o"
+                original.write_bytes(payload)
+                header = check_diagnostic_object(original, target)
+                tool = checked(self.tools[target["frontend_tools"]["--native-runtime-llvm-nm"]])
+                argv = [tool["path"], "--extern-only", "--no-demangle", "--format=posix", str(original)]
+                command = self.command(argv, folder, "symbols")
+                require(command["argv"] == argv and type(command["exit_code"]) is int
+                        and command["exit_code"] == 0 and not command.get("timed_out")
+                        and checked(command["stderr"])["bytes"] == 0,
+                        "original external archive symbol inspection failed")
+                defined, undefined = checker.original_symbols(pinned_isa_buffer(command["stdout"])[1])
+                require(header == check_diagnostic_object(original, target) and tool == checked(tool),
+                        "archive object or symbol reader changed")
+                return dict(object=header, llvm_nm=tool, stdout=command["stdout"], stderr=command["stderr"],
+                            defined=sorted(defined), undefined=sorted(undefined))
+            return checker.reference_archive_inputs(capture, target, links["evidence"], roles["evidence"],
+                                                    self.tools, read_pin=pinned_isa_buffer, inspect=inspect)
+        extracted = self.stage(result, "observed_reference_archive_inputs", archive_inputs)
         def complete_program_graph():
-            if dependencies["status"] != "GREEN":
-                raise Unverified("missing original reference dynamic dependency evidence")
+            if dependencies["status"] != "GREEN" or extracted["status"] != "GREEN":
+                raise Unverified("missing original dynamic or archive input evidence")
             raise Unverified("matching captured SONAMEs does not establish loader selection or provider closure")
         self.stage(result, "original_program_graph", complete_program_graph)
         def original_bodies():

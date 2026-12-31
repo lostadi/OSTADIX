@@ -580,6 +580,73 @@ class ArchiveRoutingTests(unittest.TestCase):
                 self.assertEqual(program["empty_external_archives"], [dict(provider_index=2, original=item["original"])])
 
 
+class ExternalArchiveTests(unittest.TestCase):
+    magic = b"!<arch>\n"
+    record = staticmethod(ArchiveRoutingTests.record)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.parse = staticmethod(runpy.run_path(str(check.OBJECT_ROUTING))["external_archive_members"])
+
+    def test_offsets_ordinals_and_hashes_skip_gnu_tables_and_preserve_duplicates(self):
+        self.assertEqual(self.parse(self.magic), [])  # Empty external libdl.a.
+        first, second = b"part-one-extended.o/\n", b"part-two-extended2.o/\n"
+        names = self.record("//", first + second + b"\n")  # Included GNU table padding.
+        short = self.record("a.o/", b"odd")
+        long = self.record("/" + str(len(first)), b"same")
+        for table, width in (("/", 4), ("/SYM64/", 8)):
+            def symbols(offset):
+                fields = b"".join(i.to_bytes(width, "big") for i in (2, offset, offset + len(short)))
+                return self.record(table, fields + b"one\0ab\0\0")
+
+            position = len(self.magic + symbols(0) + names)
+            data = self.magic + symbols(position) + names + short + long + self.record("/0", b"") + long
+            expected = []
+            for name, content in [("a.o", b"odd"), ("part-two-extended2.o", b"same"),
+                                  ("part-one-extended.o", b""), ("part-two-extended2.o", b"same")]:
+                expected.append(dict(member=name, member_ordinal=len(expected), data_offset=position + 60,
+                                     bytes=len(content), sha256=hashlib.sha256(content).hexdigest()))
+                position += 60 + len(content) + len(content) % 2
+            self.assertEqual(self.parse(data), expected)
+
+    def test_malformed_headers_payload_padding_and_unsupported_names(self):
+        short = self.record("a.o/", b"odd")
+        for data in (b"!<thin>\n", self.magic + short[:59], self.magic + short[:-2], self.magic + short[:-1],
+                     self.magic + short[:-1] + b"x", self.magic + short + b"x",
+                     self.magic + short[:58] + b"XX" + short[60:],
+                     self.magic + short[:48] + b"-" + short[49:],
+                     self.magic + short[:40] + b"9" + short[41:]):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.parse(data)
+        for name in ("missing", "a/b.o/", "../", "./", "   /", "line\nbreak/", "#1/4", "__.SYMDEF/"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.parse(self.magic + self.record(name, b"data"))
+
+    def test_long_names_require_an_exact_entry_and_a_single_table_before_use(self):
+        name = b"long-archive-member.o"
+        table = self.record("//", name + b"/\n")
+        ref = self.record("/0", b"x")
+        for data in (ref, ref + table, table + table + ref, table + self.record("/1", b"x"),
+                     table + self.record("/999", b"x"), table + self.record("/+0", b"x"),
+                     self.record("//", name) + ref, self.record("//", b"../" + name + b"/\n") + ref,
+                     self.record("//", name + b"/\n/\n") + ref, self.record("//", b"\xff/\n") + ref):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.parse(self.magic + data)
+
+    def test_gnu_index_offsets_reference_only_ordinary_headers(self):
+        short = self.record("x.o/", b"data")
+        index = self.record("/", bytes(4))
+        self.assertEqual(self.parse(self.magic + index + short)[0]["data_offset"], 132)
+        for data in (short + index, index + index + short, self.record("/", b"") + short,
+                     self.record("/SYM64/", b"\xff" * 8) + short, self.record("/", bytes(5)) + short):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.parse(self.magic + data)
+        for offset, symbols in ((8, b"x\0"), (138, b"x\0"), (78, b"xy"), (78, b"\0\0")):
+            table = self.record("/", (1).to_bytes(4, "big") + offset.to_bytes(4, "big") + symbols)
+            with self.subTest(offset=offset, symbols=symbols), self.assertRaises(ValueError):
+                self.parse(self.magic + table + short)
+
+
 class ArchiveSelectionTests(unittest.TestCase):
     """Reference-link selection is distinct from the full ar/ranlib inventory."""
 
@@ -686,3 +753,33 @@ class ArchiveSelectionTests(unittest.TestCase):
                      b"Discarded input sections\n\n" + trace, trace + trace):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 self.verify("gnu", data)
+
+    def test_gnu_wrapped_external_member_is_observed_but_not_a_source_member(self):
+        parse = runpy.run_path(str(check.OBJECT_ROUTING))["extraction_rows"]
+        member = "/usr/lib/x86_64-linux-gnu/libc_nonshared.a(atexit.oS)"
+        row = (member + "\n" + " " * 30 + "main.o (atexit)\n").encode()
+        source = self.gnu(self.edges)
+        trace = source.replace(b"\n\nMerging", b"\n" + row + b"\nMerging")
+        self.assertEqual(parse(trace, "gnu"), [*self.edges, ("main.o", member, "atexit")])
+        # All local members and reasons are still present. The external
+        # extraction must not be skipped or counted as a local selection.
+        with self.assertRaisesRegex(ValueError, "unknown, duplicate or inconsistent"):
+            self.verify("gnu", trace)
+
+    def test_gnu_wrapping_requires_one_exact_immediate_continuation(self):
+        parse = runpy.run_path(str(check.OBJECT_ROUTING))["extraction_rows"]
+        member = b"/usr/lib/x86_64-linux-gnu/libc_nonshared.a(atexit.oS)"
+        ref = b" " * 30 + b"main.o (atexit)"
+        header, tail = self.gnu([]).split(b"\n\n", 1)
+        for invalid in (
+            member, ref, member + ref, member + b"\n\n" + ref,
+            member + b"\n" + ref + b"\n" + ref, member + b"\n" + ref + b"\n\n" + ref,
+            *(bad + b"\n" + ref for bad in (
+                b"/lib.a(a.o)", member + b" ", member + b" trailing", member[:-1], member[1:],
+                member.replace(b"/lib/", b"/lib/../"), member.replace(b"/lib/", b"/lib//"))),
+            *(member + b"\n" + bad for bad in (
+                member, ref[1:], b" " + ref, b"\t" + ref[1:], ref + b" extra", ref + b" ",
+                ref.replace(b"main.o", b"../x.o"), ref.replace(b"atexit", b"atexit other"))),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                parse(header + b"\n\n" + invalid + b"\n" + tail, "gnu")

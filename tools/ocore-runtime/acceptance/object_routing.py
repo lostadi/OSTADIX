@@ -204,6 +204,79 @@ def archive_members(path, output):
     return rows
 
 
+def external_archive_members(data):
+    """Inventory regular GNU/SysV archive bytes, preserving repeated names and payloads.
+
+    The GNU index refers to header offsets. Report the start of the *data*
+    instead, excluding the header and any trailing alignment byte from hashes.
+    Membership alone says nothing about which members a linker extracted.
+    """
+    require(isinstance(data, bytes) and data.startswith(b"!<arch>\n"), "expected a regular external archive")
+
+    def member_name(raw):
+        name = raw.decode("ascii")
+        require(name == name.strip() and name not in ("", ".", "..", "__.LIBDEP") and not name.startswith("__.SYMDEF")
+                and name.isprintable() and "/" not in name and "\\" not in name,
+                "unsupported external archive member name")
+        return name
+
+    offset, members, headers = 8, [], set()
+    names, symbols = {}, None
+    while offset < len(data):
+        header = data[offset:offset + 60]
+        require(len(header) == 60 and header[58:] == b"`\n"
+                and all(re.fullmatch(rb"[0-9]* *", part) for part in (header[16:28], header[28:34], header[34:40]))
+                and re.fullmatch(rb"[0-7]* *", header[40:48]) and re.fullmatch(rb"[0-9]+ *", header[48:58]),
+                "malformed external archive header")
+        size, tag = int(header[48:58]), header[:16].rstrip(b" ")
+        start = offset + 60
+        end = start + size
+        require(end <= len(data) and (size % 2 == 0 or data[end:end + 1] == b"\n"),
+                "truncated external archive member or invalid padding")
+        if tag in (b"/", b"/SYM64/"):
+            require(offset == 8, "misplaced external archive symbol index")
+            symbols = (start, end, 4 if tag == b"/" else 8)
+        elif tag == b"//":
+            require(not names and not members and size, "invalid external archive name table")
+            cursor = start
+            while cursor < end:
+                # GNU ar may include one alignment newline in the table size.
+                if cursor + 1 == end and size % 2 == 0 and data[cursor] == 10:
+                    break
+                stop = data.find(b"/\n", cursor, end)
+                require(stop > cursor, "malformed external archive name table")
+                names[cursor - start] = member_name(data[cursor:stop])
+                cursor = stop + 2
+        else:
+            if tag.startswith(b"/"):
+                require(tag[1:].isdigit() and int(tag[1:]) in names, "invalid external archive name offset")
+                name = names[int(tag[1:])]
+            else:
+                require(tag.endswith(b"/"), "missing external archive name terminator")
+                name = member_name(tag[:-1])
+            headers.add(offset)
+            members.append(dict(member=name, member_ordinal=len(members), data_offset=start, bytes=size,
+                                sha256=hashlib.sha256(memoryview(data)[start:end]).hexdigest()))
+        offset = end + size % 2
+
+    if symbols:
+        start, end, width = symbols
+        require(start + width <= end, "truncated external archive symbol index")
+        count = int.from_bytes(data[start:start + width], "big")
+        strings = start + (1 + count) * width
+        require(strings <= end, "truncated external archive symbol offsets")
+        cursor = strings
+        for pos in range(start + width, strings, width):
+            require(int.from_bytes(data[pos:pos + width], "big") in headers,
+                    "external archive symbol does not point to a member header")
+            stop = data.find(b"\0", cursor, end)
+            require(stop > cursor, "invalid external archive symbol string")
+            cursor = stop + 1
+        require(cursor == end or (cursor % 2 and cursor + 1 == end and data[cursor] == 0),
+                "unexpected external archive symbol data")
+    return members
+
+
 def precedes(producer, consumer):
     times = [event[key] for event in (producer, consumer) for key in ("started_ns", "finished_ns")]
     require(all(type(t) is int and t >= 0 for t in times) and times == sorted(times),
@@ -479,14 +552,273 @@ def extraction_rows(data, style):
         header = "Archive member included to satisfy reference by file (symbol)"
         require(style == "gnu" and text.startswith(header + "\n\n") and text.count(header) == 1,
                 "unexpected GNU archive trace header")
-        body, separator, _ = text[len(header) + 2:].partition("\n\n")
+        body, separator, tail = text[len(header) + 2:].partition("\n\n")
         require(separator, "unterminated GNU archive selection")
-        for line in body.split("\n"):
-            match = re.fullmatch(r"(\S+)[ \t]+(\S+)[ \t]+\(([^()\s]+)\)", line)
-            require(match, "invalid GNU archive extraction row")
-            extracted, reference, symbol = match.groups()
+        require(not tail.lstrip("\n").startswith((" ", "\t", "/")), "orphan GNU archive continuation")
+        lines = iter(body.split("\n"))
+        for line in lines:
+            # GNU ld puts the reference in column 31. A long absolute
+            # archive member occupies its own line, without padding.
+            if line.startswith("/") and len(line.split(maxsplit=1)[0]) >= 30:
+                path = re.fullmatch(r"(/[\w.+/-]+\.a)\([\w.+-]+\.oS?\)", line, re.ASCII)
+                require(path and not line.startswith("//") and ".." not in Path(path[1]).parts
+                        and str(Path(path[1])) == path[1], "invalid wrapped GNU archive member")
+                continuation = re.fullmatch(r" {30}([\w.+-]+\.o) \(([A-Za-z_.$][A-Za-z_.$0-9]*)\)",
+                                            next(lines, ""), re.ASCII)
+                require(continuation, "invalid wrapped GNU archive reference")
+                extracted = line
+                reference, symbol = continuation.groups()
+            else:
+                match = re.fullmatch(r"(\S+)[ \t]+(\S+)[ \t]+\(([^()\s]+)\)", line)
+                require(match, "invalid GNU archive extraction row")
+                extracted, reference, symbol = match.groups()
             rows.append((reference, extracted, symbol))
     return rows
+
+
+def external_selections(data, style, direct, source_rows, archives):
+    """Locate external extraction records, preserving map order across archives.
+
+    The source archive rows have already been reconstructed from original
+    object references. An extracted helper can itself request another helper
+    before its own selection is reported by the linker.
+    """
+    rows = extraction_rows(data, style)
+    require(direct and rows, "missing direct inputs or archive extraction rows")
+    source = {r["extracted"] for r in source_rows}
+    require(len(source) == len(source_rows), "duplicate original source member")
+    matched = []
+    result, by_archive = [], {}
+    origins, extracted = {}, set()
+    for position, (origin, name, symbol) in enumerate(rows):
+        require(name not in extracted, "duplicate archive extraction")
+        extracted.add(name)
+        if name in source:
+            matched.append(dict(reference=origin, extracted=name, symbol=symbol))
+            continue
+        match = re.fullmatch(r"(/[^()\s]+)\(([A-Za-z0-9_.$+-]+)\)", name)
+        require(match and re.fullmatch(r"[A-Za-z_.$][A-Za-z0-9_.$]*", symbol),
+                "unsupported external archive extraction")
+        archive, member = match.groups()
+        require(not archive.startswith("//") and ".." not in Path(archive).parts
+                and str(Path(archive)) == archive and archive in archives, "missing external archive for " + name)
+        candidates = archives[archive]
+        indices = candidates["provider_indices"]
+        require(len(indices) == 1 and type(indices[0]) is int and indices[0] >= 0,
+                "ambiguous external archive occurrence")
+        if archive not in by_archive:
+            names = {}
+            for entry in candidates["members"]:
+                names.setdefault(entry["member"], []).append(entry)
+            by_archive[archive] = names
+        entries = by_archive[archive].get(member, [])
+        require(len(entries) == 1, "missing or ambiguous external archive member")
+        origins.setdefault(origin, []).append(name)
+        result.append(dict(trace_index=position, reference=origin, extracted=name, symbol=symbol,
+                           provider_index=indices[0], archive=archive, member=entries[0]))
+    require(exact(matched) == exact(source_rows), "original source archive extraction changed")
+    pending = list(direct | source)
+    while pending:
+        pending.extend(origins.pop(pending.pop(), []))
+    require(not origins, "unrooted external archive selection")
+    return result
+
+
+def reference_program_role(capture, spec, program, libraries, target, tools, events, traces, members, read_pin):
+    """Bind a PIE and its complete ordered partition of original linker inputs."""
+    build = Path(capture["build"])
+    output = program["output"]
+    role = dict(name=spec["name"], kind=spec["kind"], output=output)
+    require(spec["kind"] == "program" and "linker" in program and "archive_members" not in program,
+            "expected one original executable link")
+    trace = link_trace(program, events, traces, members)
+    event = events[program["linker"]]
+    driver = events[event["parent_invocation_id"]]
+    native = event["native_linkage"]
+    require(exact(driver["selected_linker"]) == exact(event["tool"])
+            == exact(capture["native_tools"][event["driver_kind"]])
+            and exact(program["dependency_trace"]) == exact(native["dependency_trace"]),
+            "original program driver, selected linker or dependency trace differs")
+    pinned(Path(program["dependency_trace"]["path"]), program["dependency_trace"])
+    data_map, style = extraction_trace(event, build, tools)
+    _, data = read_pin(output)
+    elf = reference_pie(data, target, event["argv"])
+    edges = list(program["inputs"])
+    sources = program.get("source_archives", [])
+    observed = [i for i, provider in enumerate(trace["providers"])
+                if provider["original"]["path"] in libraries]
+    require(exact([source["provider_index"] for source in sources]) == exact(observed),
+            "original library occurrences differ from observed source archive links")
+    groups = [[edge["provider_index"] for edge in edges],
+              [source["provider_index"] for source in sources], program["external_provider_indices"]]
+    require(all(type(i) is int for group in groups for i in group)
+            and all(group == sorted(group) for group in groups)
+            and sorted(i for group in groups for i in group) == list(range(len(trace["providers"]))),
+            "invalid or missing original provider positions")
+    linked = [edge["unit"] for edge in edges]
+    cold = []
+    for edge in edges:
+        producer = events[edge["producer"]]
+        check_action(producer, members, edge["object"])
+        precedes(producer, event)
+        position = edge["provider_index"]
+        provider = trace["providers"][position]
+        require(exact(provider["original"]) == exact(edge["object"]), "crossed direct source object")
+        check_provider(provider, build.parent, True)
+    for source in sources:
+        pin = source["archive"]
+        record = libraries.get(pin["path"])
+        require(record and exact(pin) == exact(record["output"])
+                == exact(trace["providers"][source["provider_index"]]["original"])
+                and source["style"] == style and exact(source["archive_trace"]) == exact(native["archive_trace"]),
+                "source archive differs from original library or link")
+        check_provider(trace["providers"][source["provider_index"]], build.parent, True)
+        archive = Path(pin["path"]).name
+        selected = {row["extracted"] for row in source["reasons"]}
+        used, unused = [], []
+        for edge in record["members"]:
+            spelling = archive + "(" + edge["archive_member"]["member"] + ")"
+            (used if spelling in selected else unused).append(edge["unit"])
+        require(len(used) == len(selected) == len(source["reasons"])
+                and used == source["selected_units"] and unused == source["unselected_units"],
+                "selected and unselected archive members disagree with extraction evidence")
+        edges.extend(record["members"])
+        linked.extend(used)
+        cold.extend(unused)
+    role.update(format="elf_pie", linker=event["id"], archive_trace=native["archive_trace"],
+                linked_units=linked, unselected_units=cold, **elf)
+    return role, edges, trace, data_map, style
+
+
+def observed_external_archives(capture, program, trace, read_pin, observed):
+    """Reconstruct every external member occurrence for this admitted link."""
+    archives, spellings, raw = {}, {}, {}
+    providers = trace["providers"]
+    generated = Path(capture["build"]).parent
+    indices = program["external_provider_indices"]
+    for i in indices:
+        provider = providers[i]
+        header = check_provider(provider, generated, False)
+        require(not header.startswith(b"!<thin>"), "thin external archive unsupported")
+        if not header.startswith(b"!<arch>\n"):
+            continue
+        name = provider["spelling"]
+        original = provider["original"]
+        require(Path(name).is_absolute() and str(Path(name).resolve()) == original["path"],
+                "crossed external archive spelling")
+        identity = exact(original)
+        if identity not in archives:
+            _, data = read_pin(provider["snapshot"])
+            members = external_archive_members(data)
+            archives[identity] = dict(original=original, snapshot=provider["snapshot"], members=members,
+                                      provider_indices=[])
+            raw[identity] = data
+        # A map uses the linker's spelling. Resolve aliases together so a
+        # repeated original cannot be mistaken for two unique selections.
+        entry = spellings.setdefault(name, archives[identity])
+        require(entry is archives[identity], "external archive identity changed")
+        entry["provider_indices"].append(i)
+        observed.setdefault(identity, []).extend(
+            dict(member=m["member"], index=m["member_ordinal"], bytes=m["bytes"], sha256=m["sha256"])
+            for m in entry["members"])
+    return archives.values(), spellings, raw
+
+
+def check_external_membership(capture, observed):
+    # Membership lacks an invocation key. Count all occurrences across
+    # programs, including repetitions of the same original under aliases.
+    inventory = {}
+    for record in capture["native_linkage"]["archive_member_ownership"]:
+        identity = exact(record["archive"])
+        if identity in observed:
+            inventory.setdefault(identity, []).append(record["archive_member"])
+    for name, members in observed.items():
+        require(exact(members) == exact(inventory.get(name, [])),
+                "missing or crossed external archive membership")
+
+
+def reference_archive_inputs(capture, target, links, roles, tools, *, read_pin, inspect):
+    """Check the original linker's stated reasons for extracting external objects.
+
+    This stage follows the admitted link and output roles. It uses llvm-nm only
+    on the original objects, never on reconstructed compiler output. There is
+    no provider admission or assertion that the map covers all required code.
+    """
+    build = Path(capture["build"])
+    events = index(capture["invocations"], "id")
+    members = set(capture["runtime_output_membership"]["contributing_invocation_ids"])
+    traces = index((t for t in capture["native_linkage"]["actual_tool_traces"] if t["kind"] == "linker"),
+                   "invocation_id")
+    outputs = index(links["programs"], "name")
+    specs = index(target["programs"], "name")
+    libraries = {p["output"]["path"]: dict(output=p["output"], members=p["archive_members"])
+                 for p in outputs.values() if specs[p["name"]]["kind"] == "library"}
+    observed = {}
+    programs = []
+    for role in roles["programs"]:
+        name = role["name"]
+        spec = specs.pop(name)
+        link = outputs.pop(name)
+        require(spec["kind"] == role["kind"] and exact(role["output"]) == exact(link["output"])
+                and role["output"]["path"] == str(build / spec["reference_output"]),
+                "crossed original archive program")
+        if role["kind"] == "library":
+            pin = link["output"]
+            edges = link["archive_members"]
+            require(role["format"] == "static_archive" and "linker" not in link
+                    and role["member_units"] == [edge["unit"] for edge in edges]
+                    and exact(archive_members(Path(pin["path"]), pin)) == exact([e["archive_member"] for e in edges]),
+                    "unsupported or changed source library")
+            continue
+        original, _, trace, data, style = reference_program_role(
+            capture, spec, link, libraries, target, tools, events, traces, members, read_pin)
+        require(exact(original) == exact(role), "crossed original archive program role or map")
+        if style == "gnu":
+            require(re.findall(rb"^OUTPUT\(([^ )]+) [^)\n]+\)$", data, re.MULTILINE)
+                    == [Path(role["output"]["path"]).name.encode()], "wrong GNU output identity")
+        archives, spellings, raw = observed_external_archives(capture, link, trace, read_pin, observed)
+        direct = {Path(x["object"]["path"]).name: x["object"] for x in link["inputs"]}
+        require(len(direct) == len(link["inputs"]) and all(pin["path"] == str(build / label)
+                for label, pin in direct.items()), "ambiguous direct reference object")
+        source = [row for a in link.get("source_archives", []) for row in a["reasons"]]
+        rows = external_selections(data, style, set(direct), source, spellings)
+        inputs = {}
+        for row in rows:
+            item = row["member"]
+            start = item["data_offset"]
+            identity = exact(spellings[row["archive"]]["original"])
+            payload = raw[identity][start:start + item["bytes"]]
+            require(hashlib.sha256(payload).hexdigest() == item["sha256"], "wrong external member payload")
+            inputs[row["extracted"]] = payload
+        if inputs:
+            # Mixed source and external extraction needs its own unified
+            # selection proof before source-member references can be used.
+            require(not source, "mixed source and external reasons are not independently reconstructed")
+            for label, pin in direct.items():
+                inputs[label] = read_pin(pin)[1]
+        symbols = {}
+        for label, payload in inputs.items():
+            evidence = inspect(role["linker"], label, payload)
+            require(evidence["object"]["sha256"] == hashlib.sha256(payload).hexdigest()
+                    and evidence["object"]["bytes"] == len(payload), "wrong inspected archive input")
+            symbols[label] = evidence
+        for row in rows:
+            symbol = row["symbol"]
+            require(symbol in symbols[row["reference"]]["undefined"]
+                    and [s for s, facts in symbols.items() if symbol in facts["defined"]] == [row["extracted"]],
+                    "external archive trigger differs from the original symbol tables")
+        programs.append(dict(name=name, linker=role["linker"], output=role["output"],
+                             archive_trace=role["archive_trace"], style=style, verified_source_rows=len(source),
+                             archives=[dict(original=a["original"], snapshot=a["snapshot"],
+                                            provider_indices=a["provider_indices"], member_count=len(a["members"]))
+                                       for a in archives],
+                             selections=rows, inspected=symbols))
+    require(programs and not traces and not specs and not outputs, "missing or extra original archive program")
+    check_external_membership(capture, observed)
+    return dict(programs=programs, source_provider_ownership_complete=False, dependency_closure_complete=False,
+                native_execution_qualified=False,
+                scope="Original recorded extraction reasons only. Static membership and symbol names do not "
+                      "establish complete provider selection, ABI compatibility or O-core source ownership.")
 
 
 def archive_selection(data, style, archive, direct, symbols):
@@ -791,58 +1123,8 @@ def reference_output_roles(capture, target, outputs, links, archives, tools, dec
             role.update(format="static_archive", archiver=record["archiver"], indexer=record["indexer"],
                         member_units=[edge["unit"] for edge in edges])
         else:
-            require(spec["kind"] == "program" and "linker" in program and "archive_members" not in program,
-                    "expected one original executable link")
-            trace = link_trace(program, events, traces, members)
-            event = events[program["linker"]]
-            driver = events[event["parent_invocation_id"]]
-            native = event["native_linkage"]
-            require(exact(driver["selected_linker"]) == exact(event["tool"])
-                    == exact(capture["native_tools"][event["driver_kind"]])
-                    and exact(program["dependency_trace"]) == exact(native["dependency_trace"]),
-                    "original program driver, selected linker or dependency trace differs")
-            pinned(Path(program["dependency_trace"]["path"]), program["dependency_trace"])
-            extraction_trace(event, build, tools)
-            _, data = read_pin(output)
-            elf = reference_pie(data, target, event["argv"])
-            edges = list(program["inputs"])
-            linked = [edge["unit"] for edge in edges]
-            cold = []
-            for edge in edges:
-                producer = events[edge["producer"]]
-                check_action(producer, members, edge["object"])
-                precedes(producer, event)
-                position = edge["provider_index"]
-                require(type(position) is int and 0 <= position < len(trace["providers"]), "invalid direct object index")
-                provider = trace["providers"][position]
-                require(exact(provider["original"]) == exact(edge["object"]), "crossed direct source object")
-                check_provider(provider, build.parent, True)
-            sources = program.get("source_archives", [])
-            observed = [i for i, provider in enumerate(trace["providers"])
-                        if provider["original"]["path"] in libraries]
-            require(exact([source["provider_index"] for source in sources]) == exact(observed),
-                    "original library occurrences differ from observed source archive links")
-            for source in sources:
-                pin = source["archive"]
-                record = libraries.get(pin["path"])
-                require(record and exact(pin) == exact(record["output"])
-                        == exact(trace["providers"][source["provider_index"]]["original"])
-                        and exact(source["archive_trace"]) == exact(native["archive_trace"]),
-                        "source archive differs from original library or link")
-                archive = Path(pin["path"]).name
-                selected = {row["extracted"] for row in source["reasons"]}
-                used, unused = [], []
-                for edge in record["members"]:
-                    spelling = archive + "(" + edge["archive_member"]["member"] + ")"
-                    (used if spelling in selected else unused).append(edge["unit"])
-                require(len(used) == len(selected) == len(source["reasons"])
-                        and used == source["selected_units"] and unused == source["unselected_units"],
-                        "selected and unselected archive members disagree with extraction evidence")
-                edges.extend(record["members"])
-                linked.extend(used)
-                cold.extend(unused)
-            role.update(format="elf_pie", linker=event["id"], archive_trace=native["archive_trace"],
-                        linked_units=linked, unselected_units=cold, **elf)
+            role, edges, _, _, _ = reference_program_role(
+                capture, spec, program, libraries, target, tools, events, traces, members, read_pin)
         require(len(edges) == len(declared[name]) and {edge["unit"] for edge in edges} == declared[name],
                 "missing, duplicate or crossed required source unit for " + name)
         for edge in edges:
