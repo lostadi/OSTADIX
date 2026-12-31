@@ -2074,6 +2074,8 @@ fn needs_object_reproduction(module: &NativeModule) -> bool {
     module.has_nonlocal_control_effects()
         || module.elf_module_symbols.is_some()
         || module.aarch64_branch_protection.is_some()
+        || module.x86_branch_protection.is_some()
+        || !module.stack_protection.is_empty()
         || module.globals.iter().any(|global| {
             global
                 .initializer
@@ -3150,10 +3152,15 @@ fn object_inventory_with_reproduction(
                 "relocation_records":matched_relocations.len(),"scope":"source_defined_globals"},
             "owned_code_blocks":block_inventory,
             "exception_tables":exception_inventory.receipt,
-            "aarch64_branch_protection":branch_protection_inventory,
+            "aarch64_branch_protection":null,
             "generated_floating_helper_requirements":floating_helpers,
             "thread_local_storage":tls_inventory,
             "code_and_cfi_relocations":"structural_only" });
+    if module.x86_branch_protection.is_some() {
+        inventory["x86_branch_protection"] = branch_protection_inventory;
+    } else {
+        inventory["aarch64_branch_protection"] = branch_protection_inventory;
+    }
     if let Some(requirement) = linux_requirement {
         inventory["required_platform_interfaces"] = json!([requirement]);
         inventory["platform_resource_closure_complete"] = json!(false);

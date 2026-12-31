@@ -689,6 +689,8 @@ class Importer:
         self.wide_volatile_profile = wide_volatile_profile
         self.atomic_sync_scope_names = None
         self.atomic_sync_scope_ids = set()
+        self.stack_protection = []
+        self.x86_module_protection = {}
         self.aarch64_module_protection = {}
         self.aarch64_function_protection = []
         self.aarch64_call_protection = []
@@ -731,7 +733,7 @@ class Importer:
                 "signext", "zeroext", "uwtable", "align", "dereferenceable", "dereferenceable_or_null",
                 "immarg", "dead_on_unwind", "dead_on_return", "allockind", "allocsize", "allocalign", "allocptr",
                 "writable", "returned", "builtin", "sret",
-                "nocreateundeforpoison", "strictfp"}:
+                "nocreateundeforpoison", "strictfp", "sspstrong"}:
             kind = api.GetEnumAttributeKindForName(name.encode(), len(name))
             if kind:
                 self.attribute_names[kind] = name
@@ -965,14 +967,76 @@ class Importer:
                 result[field] = text
         return result
 
+    def stack_protector_signature(self, value, *, call=False):
+        # An aggregate result can cause the ABI planner to pass a pointer
+        # into our frame even when the LLVM function has no alloca.
+        a = self.a
+        signature = a.GetCalledFunctionType(value) if call else a.GlobalGetValueType(value)
+        parameters = (P * a.CountParamTypes(signature))()
+        a.GetParamTypes(signature, parameters)
+        for index, ty in enumerate([a.GetReturnType(signature), *parameters]):
+            kind = a.GetTypeKind(ty)
+            if not ((index == 0 and kind == 0) or (kind == 8 and a.GetIntTypeWidth(ty) <= 64)
+                    or (kind == 12 and a.GetPointerAddressSpace(ty) == 0)):
+                self.reject("sspstrong requires scalar integer or pointer signatures")
+            if any(a.IsTypeAttribute(attr) for attr in self.attribute_records(value, index, call)):
+                self.reject("sspstrong does not support typed storage attributes")
+
+    def stack_protector(self, value, attributes):
+        """Retain the strong policy when there is no protectable source storage.
+
+        LLVM 22.1.6 SSPLayoutAnalysis::requiresStackProtector walks all
+        AllocaInsts for StackProtectStrong. Never apply this rule to a
+        mandatory protector, or infer safe storage from an optimized path.
+        """
+        a = self.a
+        if a.GetTarget(self.module) not in {b"x86_64-unknown-linux-gnu", b"aarch64-unknown-linux-gnu",
+                                            b"riscv64-unknown-linux-gnu"}:
+            self.reject("unsupported sspstrong target")
+        sizes = [a.string(a.GetStringAttributeValue, attr, U) for attr in attributes
+                 if a.IsStringAttribute(attr)
+                 and a.string(a.GetStringAttributeKind, attr, U) == "stack-protector-buffer-size"]
+        if len(sizes) != 1 or not re.fullmatch("[1-9][0-9]{0,9}", sizes[0]) or int(sizes[0]) > 0xffffffff:
+            self.reject("sspstrong requires an explicit canonical positive u32 stack-protector-buffer-size")
+        if (a.GetFunctionCallConv(value) != 0 or a.IsFunctionVarArg(a.GlobalGetValueType(value))
+                or a.GetPointerAddressSpace(a.TypeOf(value)) != 0
+                or a.HasPersonalityFn(value) or self.control_effects(value)):
+            self.reject("sspstrong requires a fixed ordinary C definition")
+        self.stack_protector_signature(value)
+        for block in a.sequence(a.GetFirstBasicBlock, a.GetNextBasicBlock, value):
+            for inst in a.sequence(a.GetFirstInstruction, a.GetNextInstruction, block):
+                if a.IsAAllocaInst(inst):
+                    self.reject("sspstrong storage requires stack guard lowering")
+                opcode = a.GetInstructionOpcode(inst)
+                if opcode in {4, 5, 67}:
+                    self.reject("unsupported sspstrong indirect or exceptional transfer")
+                if opcode == 45:
+                    callee = a.GetCalledValue(inst)
+                    if (not a.IsAFunction(callee) or a.GetIntrinsicID(callee)
+                            or a.GetPointerAddressSpace(a.TypeOf(callee)) != 0 or a.GetNumOperandBundles(inst)
+                            or a.GetCalledFunctionType(inst) != a.GlobalGetValueType(callee)
+                            or a.GetFunctionCallConv(callee) != 0
+                            or a.GetInstructionCallConv(inst) != 0 or a.IsFunctionVarArg(a.GetCalledFunctionType(inst))
+                            or self.control_effects(inst, call=True) or self.control_effects(callee)):
+                        self.reject("sspstrong requires ordinary fixed direct calls")
+                    self.stack_protector_signature(inst, call=True)
+                    self.stack_protector_signature(callee)
+        self.stack_protection.append({"function": self.symbol, "kind": "sspstrong", "buffer_size": int(sizes[0])})
+        self.refinements.add(f"{self.symbol}: retained sspstrong with stack-protector-buffer-size={sizes[0]}. "
+                             "All original blocks lack alloca storage. The verifier checks the imported body again.")
+
     def attrs(self, value, index, call=False, intrinsic=None, attribute_type=None):
         a = self.a
-        attributes = self.attribute_records(value, index, call)
+        attributes = list(self.attribute_records(value, index, call))
+        protected = any(a.IsEnumAttribute(attr) and self.attribute_names.get(a.GetEnumAttributeKind(attr))
+                        == "sspstrong" for attr in attributes)
         preserved = []
         for attribute in attributes:
             if a.IsStringAttribute(attribute):
                 key = a.string(a.GetStringAttributeKind, attribute, U)
                 text = a.string(a.GetStringAttributeValue, attribute, U)
+                if key == "stack-protector-buffer-size" and protected:
+                    continue  # Validated and retained by stack_protector.
                 if key in self.AARCH64_PROTECTION_KEYS:
                     if index != 0xffffffff:
                         self.reject("AArch64 protection requires the function attribute slot")
@@ -1014,6 +1078,12 @@ class Importer:
                 self.reject(f"unsupported string attribute {key}={text}")
             kind = a.GetEnumAttributeKind(attribute)
             name = self.attribute_names.get(kind)
+            if name == "sspstrong":
+                if (call or index != 0xffffffff or intrinsic or not a.IsEnumAttribute(attribute)
+                        or a.GetEnumAttributeValue(attribute) != 0 or not a.GetFirstBasicBlock(value)):
+                    self.reject("unsupported attribute kind sspstrong outside a definition's function slot")
+                self.stack_protector(value, attributes)
+                continue
             if name == "strictfp":
                 if (index != 0xffffffff or not a.IsEnumAttribute(attribute)
                         or a.GetEnumAttributeValue(attribute) != 0):
@@ -3792,6 +3862,15 @@ class Importer:
                     self.debug_assignment_tracking = bool(a.ConstIntGetZExtValue(parts[2]))
                 elif key in {"wchar_size", "Debug Info Version", "Dwarf Version"}:
                     self.refinements.add(f"erased descriptive module flag {key}")
+                elif key in {"cf-protection-branch", "cf-protection-return"}:
+                    field = key.replace("-", "_")
+                    if (a.GetTarget(self.module) != b"x86_64-unknown-linux-gnu"
+                            or field in self.x86_module_protection
+                            or any(not a.IsAConstantInt(parts[i]) or a.GetIntTypeWidth(a.TypeOf(parts[i])) != 32
+                                   for i in (0, 2))
+                            or self.bounded_integer(parts[0]) != 8 or self.bounded_integer(parts[2]) != 1):
+                        self.reject(f"unsupported or duplicate x86 CET flag {key}, expected i32 Min 1")
+                    self.x86_module_protection[field] = 1
                 elif key in {"branch-target-enforcement", "guarded-control-stack", "sign-return-address"}:
                     field = key.replace("-", "_")
                     if ((a.GetTarget(self.module) or b"").split(b"-")[0] != b"aarch64"
@@ -3867,6 +3946,8 @@ class Importer:
                     self.refinements.add(f"erased scalar codegen module flag {key}={number}; own emitters use frame pointers and introduce no LLVM runtime libcalls")
                 else:
                     self.reject(f"unsupported module flag {key}")
+        if self.x86_module_protection and len(self.x86_module_protection) != 2:
+            self.reject("x86 CET requires paired cf-protection-branch and cf-protection-return")
         self.metadata_checked = True
 
     def check_target_profile(self):
@@ -4032,6 +4113,10 @@ class Importer:
                 result["elf_module_symbols"] = module_symbols
                 result["provenance"]["refinements"].append(
                     "Exact parser-returned module assembly retained as a complete typed undefined-symbol program; source bytes are never forwarded to an assembler. Assignment-only RHS obligations do not invent function signatures, storage or cross-unit alias exports. Effective hidden visibility is derived separately from original declaration visibility. Owned lowering and object admission must reject generated LHS redirection and operational use of untyped RHS symbols; executable assembly, IFUNC resolvers and unsupported symbol programs remain unqualified.")
+            if self.stack_protection:
+                result["stack_protection"] = self.stack_protection
+            if self.x86_module_protection:
+                result["x86_branch_protection"] = self.x86_module_protection
             if (self.aarch64_module_protection
                     or any(row["attributes"] for row in self.aarch64_function_protection)
                     or any(row["attributes"] for row in self.aarch64_call_protection)):

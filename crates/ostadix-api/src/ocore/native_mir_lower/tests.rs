@@ -70,7 +70,9 @@ fn base_for(triple: &str) -> NativeModule {
         comdats: vec![],
         noalias_metadata: NoAliasMetadata::default(),
         atomic_sync_scopes: vec![],
+        stack_protection: vec![],
         aarch64_branch_protection: None,
+        x86_branch_protection: None,
         elf_module_symbols: None,
         provenance: Provenance {
             input_sha256: "0".repeat(64),
@@ -3472,6 +3474,31 @@ fn branch_protection_contract_is_a_refused_realization_profile() {
         Err(LowerError::Refused(lowered)) => assert_eq!(lowered, refusals),
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn x86_cet_requires_a_native_realization() {
+    let mut module = base();
+    module.types.truncate(PTR + 1);
+    add(
+        &mut module,
+        define("ok", &[], ty(32), vec![block(0, vec![], ret(k(32, 0)))]),
+    );
+    verified(&module);
+    assert!(audit(&module, TRIPLES[0].0).is_empty());
+    module.x86_branch_protection = Some(X86BranchProtection {
+        cf_protection_branch: 1,
+        cf_protection_return: 1,
+    });
+    verified(&module);
+    let refusals = audit(&module, TRIPLES[0].0);
+    assert_eq!(refusals.len(), 1);
+    assert!(refusals[0].detail.contains("x86_branch_protection"));
+    assert!(matches!(
+        lower(&module, TRIPLES[0].0),
+        Err(LowerError::Refused(_))
+    ));
+    assert!(native_interpret::evaluate(&module, "ok", &[]).is_err());
 }
 
 /// A module symbol program gives the object an alias and hides its target;

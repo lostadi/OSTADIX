@@ -78,6 +78,9 @@ class Reader:
             "GetCalledFunctionType": (P, [P]), "GetInstructionCallConv": (U, [P]),
             "GetMDKindIDInContext": (U, [P, c.c_char_p, U]),
             "GetMetadata": (P, [P, U]), "IsAMDNode": (P, [P]),
+            "GetNamedMetadataNumOperands": (U, [P, c.c_char_p]),
+            "GetNamedMetadataOperands": (None, [P, c.c_char_p, c.POINTER(P)]),
+            "IsAMDString": (P, [P]), "IsAAllocaInst": (P, [P]),
             "GetMDNodeNumOperands": (U, [P]),
             "InstructionGetAllMetadataOtherThanDebugLoc": (P, [P, c.POINTER(Z)]),
             "ValueMetadataEntriesGetKind": (U, [P, U]),
@@ -123,6 +126,10 @@ class Reader:
             function = getattr(self.dll, "LLVM" + name)
             function.restype, function.argtypes = result, arguments
             setattr(self, name, function)
+        self.protection_kinds = {self.GetEnumAttributeKindForName(k, len(k)): k
+                                 for k in (b"ssp", b"sspstrong", b"sspreq", b"nocf_check")}
+        if 0 in self.protection_kinds or len(self.protection_kinds) != 4:
+            raise InventoryMismatch("independent inventory cannot identify LLVM protection attributes")
         version = [U() for _ in range(3)]
         self.GetVersion(*(c.byref(item) for item in version))
         if tuple(item.value for item in version) != (22, 1, 6):
@@ -173,10 +180,7 @@ class Reader:
         return {"params": [at(index + 1) for index in range(count)], "result": at(0)}
 
     def control_effects(self, value, call=False):
-        index = 0xffffffff
-        count = (self.GetCallSiteAttributeCount if call else self.GetAttributeCountAtIndex)(value, index)
-        attrs = (c.c_void_p * count)()
-        (self.GetCallSiteAttributes if call else self.GetAttributesAtIndex)(value, index, attrs)
+        attrs = self.slot_attributes(value, 0xffffffff, call)
         kind = self.GetEnumAttributeKindForName(b"returns_twice", 13)
         found = False
         for attribute in attrs:
@@ -187,10 +191,7 @@ class Reader:
         return {"returns_twice": found}
 
     def strict_fp(self, value, call=False):
-        index = 0xffffffff
-        count = (self.GetCallSiteAttributeCount if call else self.GetAttributeCountAtIndex)(value, index)
-        attributes = (c.c_void_p * count)()
-        (self.GetCallSiteAttributes if call else self.GetAttributesAtIndex)(value, index, attributes)
+        attributes = self.slot_attributes(value, 0xffffffff, call)
         kind = self.GetEnumAttributeKindForName(b"strictfp", 8)
         found = False
         for attribute in attributes:
@@ -199,6 +200,103 @@ class Reader:
                     raise InventoryMismatch("original strictfp has a nonzero enum value")
                 found = True
         return found
+
+    def x86_protection(self, module):
+        """Recover both original CET requirements via LLVM metadata, without the importer."""
+        key = b"llvm.module.flags"
+        nodes = (c.c_void_p * self.GetNamedMetadataNumOperands(module, key))()
+        if not nodes:
+            return None
+        self.GetNamedMetadataOperands(module, key, nodes)
+        result = {}
+        for node in nodes:
+            if self.GetMDNodeNumOperands(node) != 3:
+                raise InventoryMismatch("malformed module flags")
+            parts = (c.c_void_p * 3)()
+            self.GetMDNodeOperands(node, parts)
+            if not self.IsAMDString(parts[1]):
+                raise InventoryMismatch("malformed module flag key")
+            n = c.c_uint()
+            data = self.GetMDString(parts[1], c.byref(n))
+            name = c.string_at(data, n.value)
+            if name not in (b"cf-protection-return", b"cf-protection-branch"):
+                continue
+            field = name.decode().replace("-", "_")
+            if (field in result or self.source_target != "x86_64-unknown-linux-gnu"
+                    or any(not self.IsAConstantInt(v) or self.GetIntTypeWidth(self.TypeOf(v)) != 32
+                           or self.ConstIntGetZExtValue(v) != expected
+                           for v, expected in ((parts[0], 8), (parts[2], 1)))):
+                raise InventoryMismatch("unexpected x86 branch protection flag")
+            result[field] = 1
+        if result and len(result) != 2:
+            raise InventoryMismatch("incomplete x86 branch protection flags")
+        return result or None
+
+    def slot_attributes(self, value, index, call):
+        count = (self.GetCallSiteAttributeCount if call else self.GetAttributeCountAtIndex)(value, index)
+        attributes = (c.c_void_p * count)()
+        (self.GetCallSiteAttributes if call else self.GetAttributesAtIndex)(value, index, attributes)
+        return attributes
+
+    def protected_signature(self, value, call=False):
+        """Check both sides of each direct call. Opaque pointers can hide storage ABI attributes."""
+        signature = (self.GetCalledFunctionType if call else self.GlobalGetValueType)(value)
+        convention = (self.GetInstructionCallConv if call else self.GetFunctionCallConv)(value)
+        if convention or self.IsFunctionVarArg(signature) or self.control_effects(value, call)["returns_twice"]:
+            raise InventoryMismatch("sspstrong requires ordinary fixed C control")
+        params = (c.c_void_p * self.CountParamTypes(signature))()
+        self.GetParamTypes(signature, params)
+        for slot, ty in enumerate((self.GetReturnType(signature), *params)):
+            kind = self.GetTypeKind(ty)
+            if not ((slot == 0 and kind == 0)
+                    or (kind == 8 and 1 <= self.GetIntTypeWidth(ty) <= 64)
+                    or (kind == 12 and self.GetPointerAddressSpace(ty) == 0)):
+                raise InventoryMismatch("sspstrong requires scalar integer or AS0 pointer signatures")
+            # Includes sret, byval, byref, inalloca and preallocated.
+            if any(self.IsTypeAttribute(attr) for attr in self.slot_attributes(value, slot, call)):
+                raise InventoryMismatch("sspstrong does not support typed ABI storage")
+        return signature
+
+    def stack_policy(self, function, instructions, call=False):
+        requirements, sizes = [], []
+        for attr in self.slot_attributes(function, 0xffffffff, call):
+            if self.IsEnumAttribute(attr):
+                key = self.protection_kinds.get(self.GetEnumAttributeKind(attr))
+                if key == b"nocf_check" or (call and key):
+                    raise InventoryMismatch("unsupported protection override on function or call")
+                if key:
+                    requirements.append((key, self.GetEnumAttributeValue(attr)))
+            if self.IsStringAttribute(attr):
+                n = c.c_uint()
+                ptr = self.GetStringAttributeKind(attr, c.byref(n))
+                key = c.string_at(ptr, n.value)
+                if key in self.protection_kinds.values():
+                    raise InventoryMismatch("unsupported string protection override")
+                if key == b"stack-protector-buffer-size":
+                    ptr = self.GetStringAttributeValue(attr, c.byref(n))
+                    sizes.append(c.string_at(ptr, n.value))
+        if not requirements:
+            return None
+        if (requirements != [(b"sspstrong", 0)] or len(sizes) != 1
+                or not re.fullmatch(rb"[1-9][0-9]{0,9}", sizes[0]) or int(sizes[0]) >= 2**32
+                or self.source_target not in {"x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu",
+                                              "riscv64-unknown-linux-gnu"}
+                or not self.GetFirstBasicBlock(function) or self.HasPersonalityFn(function)
+                or self.GetPointerAddressSpace(self.TypeOf(function))):
+            raise InventoryMismatch("unsupported original stack protection requirement")
+        self.protected_signature(function)
+        for inst in instructions:
+            opcode = self.GetInstructionOpcode(inst)
+            if self.IsAAllocaInst(inst) or opcode in (4, 5, 67):
+                raise InventoryMismatch("unsupported sspstrong storage or transfer")
+            if opcode == 45:
+                callee = self.GetCalledValue(inst)
+                if (not self.IsAFunction(callee) or self.GetIntrinsicID(callee)
+                        or self.GetPointerAddressSpace(self.TypeOf(callee))
+                        or self.GetNumOperandBundles(inst)
+                        or self.protected_signature(inst, call=True) != self.protected_signature(callee)):
+                    raise InventoryMismatch("sspstrong requires matching direct C calls")
+        return dict(function=self.name(function), kind="sspstrong", buffer_size=int(sizes[0]))
 
     def source_abi_witness(self, function):
         count = self.GetAttributeCountAtIndex(function, 0xffffffff)
@@ -961,6 +1059,9 @@ class Reader:
             output = {"source": source, "llvm_library": self.library, "data_layout": self.GetDataLayoutStr(module).decode(),
                       "target_triple": (self.GetTarget(module) or b"").decode(),
                       "functions": {}, "globals": {}, "aliases": {}, "strict_fp_required": False}
+            cet = self.x86_protection(module)
+            if cet:
+                output["x86_branch_protection"] = cet
             for function in self.sequence(self.GetFirstFunction, self.GetNextFunction, module):
                 name = self.name(function)
                 output["strict_fp_required"] |= self.strict_fp(function)
@@ -975,6 +1076,9 @@ class Reader:
                         positions[instruction] = {"block": block_id, "source_instruction": ordinal}
                         if self.GetTypeKind(self.TypeOf(instruction)) != 0:
                             values[instruction] = len(values)
+                policy = self.stack_policy(function, positions)
+                if policy:
+                    output.setdefault("stack_protection", []).append(policy)
                 sites, direct_calls, references, indirect, phis, code_sites, control_calls = [], [], set(), [], [], [], []
                 primitive_counts, gep_counts = Counter(), Counter()
                 ssa_calls, vector_sites, linux_syscalls, pointer_integer_sites, fp_register_barriers = [], [], [], [], []
@@ -1057,6 +1161,7 @@ class Reader:
                                               "value": self.operand(self.GetIncomingValue(instruction, index), values)}
                                              for index in range(self.CountIncoming(instruction))]})
                         if self.GetInstructionOpcode(instruction) in (5, 45, 67):
+                            self.stack_policy(instruction, (), call=True)
                             output["strict_fp_required"] |= self.strict_fp(instruction, call=True)
                             callee = self.GetCalledValue(instruction)
                             if self.IsAInlineAsm(callee):
@@ -1964,6 +2069,31 @@ def check_inventory(source, module):
     def require(condition, message):
         if not condition:
             raise InventoryMismatch(message)
+    for key in ("x86_branch_protection", "stack_protection"):
+        require((key in source) == (key in module)
+                and json.dumps(source.get(key), sort_keys=True) == json.dumps(module.get(key), sort_keys=True),
+                "original " + key + " changed")
+    protected = [entry["function"] for entry in source.get("stack_protection", [])]
+    if protected:
+        def no_storage(signature):
+            slots = [signature.get("result_attributes", []), *signature.get("param_attributes", [])]
+            return (signature.get("return_storage") is None
+                    and all(attr in ("signext", "zeroext") for slot in slots for attr in slot))
+
+        functions = {f["name"]: f for f in module["functions"]}
+        for name in protected:
+            require(name in functions, "missing sspstrong definition")
+            function = functions[name]
+            require(no_storage(function["signature"]), "added sspstrong ABI storage")
+            for block in function["blocks"]:
+                for instruction in block["instructions"]:
+                    op = instruction["operation"]
+                    require(op["op"] != "alloca", "added addressable stack storage under sspstrong")
+                    if op["op"] == "call":
+                        callee = functions.get(op["callee"].get("name"))
+                        require(op["callee"]["kind"] == "symbol" and callee
+                                and no_storage(op["signature"]) and no_storage(callee["signature"]),
+                                "changed sspstrong direct call or ABI storage")
     barriers = any(function.get("fp_register_barriers") for function in source["functions"].values())
     if source.get("strict_fp_required") or barriers:
         constrained_mul = any(site["name"] in {"llvm.experimental.constrained.fmul.f32", "llvm.experimental.constrained.fmul.f64"}

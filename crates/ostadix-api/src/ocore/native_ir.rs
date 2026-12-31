@@ -37,14 +37,35 @@ pub struct NativeModule {
     /// are not global capability keys and must never be compared across images.
     #[serde(default)]
     pub atomic_sync_scopes: Vec<AtomicSyncScope>,
+    /// Explicit stack-protector requirements, in source definition order.
+    /// The current realization admits only bodies without source stack objects.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack_protection: Vec<StackProtection>,
     /// Exact AArch64 source attributes and module ELF feature-AND promises.
     /// Function and call-site bindings are independent; no callee inheritance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aarch64_branch_protection: Option<Aarch64BranchProtection>,
+    /// Paired x86 CET module flags. Their presence requires native realization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x86_branch_protection: Option<X86BranchProtection>,
     /// A bounded module-scope ELF symbol program, distinct from typed aliases.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub elf_module_symbols: Option<ElfModuleSymbolProgram>,
     pub provenance: Provenance,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct StackProtection {
+    pub function: String,
+    pub kind: StackProtectionKind,
+    pub buffer_size: u32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum StackProtectionKind {
+    #[serde(rename = "sspstrong")]
+    Strong,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -77,6 +98,15 @@ pub struct ElfModuleSymbolStatement {
 pub enum ElfModuleSymbolOperation {
     Assign { alias: String, target: String },
     Hidden { symbol: String },
+}
+
+/// The two original i32 Min module flags. This profile admits only the
+/// explicit value 1 for both, independently of CPU tuning attributes.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct X86BranchProtection {
+    pub cf_protection_return: u32,
+    pub cf_protection_branch: u32,
 }
 
 /// The Min module flags describe object-wide compatibility, independently of

@@ -1,4 +1,4 @@
-//! AArch64 source branch-protection contracts, independent of target tuning.
+//! x86-64 and AArch64 source branch-protection contracts, independent of target tuning.
 //! ELF feature-AND bits state compatibility; they do not prove runtime enablement
 //! or admit external GCS/nonlocal/unwind providers.
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,14 +24,156 @@ pub fn property_bits(module: &NativeModule) -> u32 {
     })
 }
 
+/// GNU_PROPERTY_X86_FEATURE_1_AND. Compatibility of this object with IBT
+/// and SHSTK does not attest to the loader, other objects or CPU state.
+pub fn x86_property_bits(module: &NativeModule) -> u32 {
+    match module.x86_branch_protection {
+        Some(X86BranchProtection {
+            cf_protection_return: 1,
+            cf_protection_branch: 1,
+        }) => 3,
+        _ => 0,
+    }
+}
+
+// In Intel syntax a bare register, even in mixed case, can silently
+// turn CALL symbol into CALL reg. Apply the same guard to data references.
+fn x86_symbol(name: &str) -> bool {
+    if !super::native_module_symbols::ordinary_identifier(name) {
+        return false;
+    }
+    let lower = name.to_ascii_lowercase();
+    let base = lower.strip_prefix(['r', 'e']).unwrap_or(&lower);
+    !matches!(
+        base,
+        "ax" | "bx" | "cx" | "dx" | "bp" | "sp" | "di" | "si" | "ip"
+    ) && !lower
+        .strip_prefix('r')
+        .is_some_and(|s| s.trim_end_matches(['w', 'd', 'b']).parse::<u32>().is_ok())
+}
+
+fn verify_x86(module: &NativeModule) -> Result<(), Diagnostic> {
+    let reject = |message: &str| error_diagnostic(format!("x86-64 CET: {message}"));
+    if x86_property_bits(module) != 3
+        || module.target.triple != "x86_64-unknown-linux-gnu"
+        || !super::native_verify::integral_default_64_pointer_profile(module)?
+        || module.target.data_layout.split('-').any(|part| {
+            (part.starts_with("m:") && part != "m:e") || (part.starts_with('S') && part != "S128")
+        })
+        || module.target.abi.is_some()
+        || module.aarch64_branch_protection.is_some()
+    {
+        return Err(reject(
+            "expected paired IBT and SHSTK on x86-64 Linux GNU LP64",
+        ));
+    }
+    // Cross-function transfers use direct CALL and ordinary hardware RET.
+    // Nonlocal resumes, EH and indirect edges need separate landing and
+    // shadow-stack restoration evidence.
+    if module.has_nonlocal_control_effects()
+        || module.elf_module_symbols.is_some()
+        || !module.comdats.is_empty()
+        || !module.aliases.is_empty()
+        || !module.functions.iter().any(|f| f.entry.is_some())
+        || module.types.iter().any(|ty| {
+            !matches!(
+                ty,
+                Type::Void | Type::Pointer { address_space: 0 } | Type::Int { bits: 1..=64 }
+            )
+        })
+        || module.globals.iter().any(|g| {
+            g.thread_local
+                || g.initializer.is_some()
+                || g.linkage != "external"
+                || !x86_symbol(&g.name)
+        })
+    {
+        return Err(reject(
+            "expected scalar definitions and external data without nonlocal effects",
+        ));
+    }
+    let functions: BTreeMap<_, _> = module
+        .functions
+        .iter()
+        .map(|f| (f.name.as_str(), f))
+        .collect();
+    let scalar = |op: &Operand| {
+        matches!(
+            op,
+            Operand::Value { .. }
+                | Operand::Null { .. }
+                | Operand::Int { .. }
+                | Operand::Symbol { .. }
+        )
+    };
+    for f in &module.functions {
+        let sig = &f.signature;
+        if !x86_symbol(&f.name)
+            || !matches!(f.linkage.as_str(), "external" | "internal" | "private")
+            || f.comdat.is_some()
+            || f.intrinsic.is_some()
+            || f.exception_handling.is_some()
+            || f.managed_method.is_some()
+            || !f.call_target_constraints.is_empty()
+            || sig.abi != "c"
+            || sig.variadic
+            || sig.return_storage.is_some()
+        {
+            return Err(reject(
+                "expected ordinary fixed C functions and strong symbols",
+            ));
+        }
+        if f.entry.is_none() {
+            continue;
+        }
+        let [block] = f.blocks.as_slice() else {
+            return Err(reject("expected one straight-line block per definition"));
+        };
+        if !matches!(&block.terminator, Terminator::Return { value } if value.iter().all(scalar)) {
+            return Err(reject("expected an ordinary return"));
+        }
+        for instruction in &block.instructions {
+            match &instruction.operation {
+                Operation::Load {
+                    pointer,
+                    volatile: false,
+                    ..
+                } if scalar(pointer) => {}
+                Operation::Call {
+                    callee: Operand::Symbol { name, .. },
+                    signature,
+                    args,
+                    ..
+                } if args.iter().all(scalar)
+                    && functions
+                        .get(name.as_str())
+                        .is_some_and(|decl| &decl.signature == signature) => {}
+                _ => {
+                    return Err(reject(
+                        "expected nonvolatile loads and direct calls with matching signatures",
+                    ))
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn emit_property(module: &NativeModule, out: &mut String) {
-    let bits = property_bits(module);
+    let (kind, bits) = if module.x86_branch_protection.is_some() {
+        ("0xc0000002", x86_property_bits(module))
+    } else {
+        ("0xc0000000", property_bits(module))
+    };
     if bits != 0 {
-        writeln!(out, ".section .note.gnu.property,\"a\",@note\n.p2align 3\n.long 4\n.long 16\n.long 5\n.asciz \"GNU\"\n.long 0xc0000000\n.long 4\n.long {bits}\n.long 0").unwrap();
+        writeln!(out, ".section .note.gnu.property,\"a\",@note\n.p2align 3\n.long 4\n.long 16\n.long 5\n.asciz \"GNU\"\n.long {kind}\n.long 4\n.long {bits}\n.long 0").unwrap();
     }
 }
 
 pub fn verify(module: &NativeModule) -> Result<(), Diagnostic> {
+    if module.x86_branch_protection.is_some() {
+        return verify_x86(module);
+    }
     let Some(protection) = &module.aarch64_branch_protection else {
         return Ok(());
     };
@@ -223,6 +365,159 @@ mod tests {
         module
     }
 
+    fn x86_fixture() -> NativeModule {
+        let mut m = fixture();
+        m.target.triple = "x86_64-unknown-linux-gnu".into();
+        m.aarch64_branch_protection = None;
+        m.x86_branch_protection = Some(X86BranchProtection {
+            cf_protection_branch: 1,
+            cf_protection_return: 1,
+        });
+        m.functions[0].linkage = "internal".into();
+        m
+    }
+
+    #[test]
+    fn x86_cet_covers_every_definition_and_keeps_call_and_return() {
+        let target = Target::X86_64UnknownNone;
+        let mut m = x86_fixture();
+        native_verify::verify(&m).unwrap();
+        let (assembly, map) = native_codegen::emit_with_map(&m, target).unwrap();
+        map.verify(&m, target, &assembly).unwrap();
+        assert_eq!(assembly.matches("  endbr64\n").count(), 2);
+        for name in ["source_leaf", "caller"] {
+            assert!(assembly.contains(&format!("{name}:\n  .cfi_startproc\n  endbr64\n")));
+        }
+        assert!(assembly.contains("  call provider\n"));
+        assert_eq!(assembly.matches("  ret\n").count(), 2);
+        assert!(assembly.contains(".section .note.gnu.property,\"a\",@note\n.p2align 3\n.long 4\n.long 16\n.long 5\n.asciz \"GNU\"\n.long 0xc0000002\n.long 4\n.long 3\n.long 0\n"));
+        assert!(map
+            .verify(&m, target, &assembly.replacen("endbr64", "nop", 1))
+            .is_err());
+        assert!(native_codegen::emit(&m, Target::Aarch64UnknownNone).is_err());
+        m.x86_branch_protection = None;
+        let plain = native_codegen::emit(&m, target).unwrap();
+        assert!(!plain.contains("endbr64"));
+        assert!(!plain.contains(".note.gnu.property"));
+        assert!(serde_json::to_value(&m)
+            .unwrap()
+            .get("x86_branch_protection")
+            .is_none());
+    }
+
+    #[test]
+    fn x86_cet_allows_ordinary_external_load_only() {
+        let mut m = x86_fixture();
+        m.globals = serde_json::from_value(json!([{
+            "name":"saved", "ty":0, "linkage":"external", "visibility":"hidden",
+            "alignment":8, "constant":false, "thread_local":false, "initializer":null
+        }]))
+        .unwrap();
+        m.provenance.source_global_count = 1;
+        m.functions[0].blocks = serde_json::from_value(json!([{
+            "id":0, "instructions":[{"result":{"id":0,"ty":0},"operation":{
+                "op":"load","pointer":{"kind":"symbol","ty":1,"name":"saved"},
+                "alignment":8,"volatile":false
+            }}], "terminator":{"op":"return","value":{"kind":"value","id":0}}
+        }]))
+        .unwrap();
+        let asm = native_codegen::emit(&m, Target::X86_64UnknownNone).unwrap();
+        assert!(asm.contains("[rip + saved"));
+        let Operation::Load { volatile, .. } =
+            &mut m.functions[0].blocks[0].instructions[0].operation
+        else {
+            unreachable!()
+        };
+        *volatile = true;
+        assert!(verify(&m).is_err());
+    }
+
+    #[test]
+    fn x86_cet_requires_both_original_flags_and_rejects_unknown_fields() {
+        let mut doc = serde_json::to_value(x86_fixture()).unwrap();
+        assert_eq!(
+            doc["x86_branch_protection"],
+            json!({"cf_protection_return":1, "cf_protection_branch":1})
+        );
+        for invalid in [
+            json!({"cf_protection_branch":1}),
+            json!({"cf_protection_return":1}),
+            json!({"cf_protection_return":1, "cf_protection_branch":true}),
+            json!({"cf_protection_return":1, "cf_protection_branch":1, "extra":1}),
+        ] {
+            doc["x86_branch_protection"] = invalid;
+            assert!(serde_json::from_value::<NativeModule>(doc.clone()).is_err());
+        }
+    }
+
+    #[test]
+    fn x86_cet_rejects_crossed_profiles_and_unsupported_control() {
+        let reject = |change: fn(&mut NativeModule)| {
+            let mut m = x86_fixture();
+            change(&mut m);
+            assert!(verify(&m).is_err());
+            assert!(native_codegen::emit(&m, Target::X86_64UnknownNone).is_err());
+        };
+        reject(|m| {
+            m.x86_branch_protection
+                .as_mut()
+                .unwrap()
+                .cf_protection_return = 0
+        });
+        reject(|m| {
+            m.x86_branch_protection
+                .as_mut()
+                .unwrap()
+                .cf_protection_branch = 2
+        });
+        reject(|m| m.aarch64_branch_protection = fixture().aarch64_branch_protection);
+        reject(|m| m.target.triple = "x86_64-unknown-none".into());
+        reject(|m| m.target.triple = "aarch64-unknown-linux-gnu".into());
+        reject(|m| m.target.abi = Some("x32".into()));
+        reject(|m| m.target.pointer_bits = 32);
+        reject(|m| m.target.little_endian = false);
+        reject(|m| m.target.data_layout = "e-m:w-i64:64-S128".into());
+        reject(|m| m.target.data_layout = "e-m:e-i64:64-S64".into());
+        reject(|m| m.target.data_layout = "e-p:64:64:64:32-i64:64".into());
+        reject(|m| m.functions.retain(|f| f.entry.is_none()));
+        reject(|m| m.functions[1].control_effects.returns_twice = true);
+        reject(|m| m.functions[1].linkage = "extern_weak".into());
+        reject(|m| m.functions[1].signature.variadic = true);
+        reject(|m| m.functions[1].signature.result = 1);
+        reject(|m| {
+            m.functions[0].blocks[0].terminator = Terminator::IndirectBranch {
+                address: Operand::Null { ty: 1 },
+                destinations: vec![0],
+            }
+        });
+        reject(|m| {
+            if let Operation::Call {
+                control_effects, ..
+            } = &mut m.functions[2].blocks[0].instructions[0].operation
+            {
+                control_effects.returns_twice = true;
+            }
+        });
+        reject(|m| {
+            if let Operation::Call { callee, .. } =
+                &mut m.functions[2].blocks[0].instructions[0].operation
+            {
+                *callee = Operand::Null { ty: 1 };
+            }
+        });
+        reject(|m| {
+            m.functions[1].name = "RaX".into();
+            if let Operation::Call { callee, .. } =
+                &mut m.functions[2].blocks[0].instructions[0].operation
+            {
+                *callee = Operand::Symbol {
+                    ty: 1,
+                    name: "RaX".into(),
+                };
+            }
+        });
+    }
+
     #[test]
     fn aarch64_protection_signs_spilled_leaf_and_preserves_unwind_order() {
         let m = fixture();
@@ -323,7 +618,8 @@ mod tests {
         // the independent branch verifier must also reject their site attrs.
         m.functions[1].intrinsic = Some("llvm.va_start.p0".into());
         m.aarch64_branch_protection.as_mut().unwrap().calls[0]
-            .attributes.branch_target_enforcement = true;
+            .attributes
+            .branch_target_enforcement = true;
         let error = verify(&m).unwrap_err();
         assert!(error.message.contains("protected intrinsic callsite"));
     }

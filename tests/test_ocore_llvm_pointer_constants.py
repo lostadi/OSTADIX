@@ -219,7 +219,8 @@ class LlvmPointerInitializerTests(unittest.TestCase):
         nested=globals_by_name["nested"]
         self.assertEqual(nested["alignment"],1)
         self.assertEqual(nested["initializer"],{"bytes":list(packed_bytes()),"relocations":[
-            {"offset":offset,"width":64,"symbol":"anchors","addend":addend} for offset,addend in RELOCATIONS]})
+            {"offset":offset,"width":64,"symbol":"anchors","addend":addend,"relative_to":None}
+            for offset,addend in RELOCATIONS]})
         self.assertEqual(globals_by_name["anchors"]["initializer"],{"bytes":list(range(1,17)),"relocations":[]})
         # Compile-time integer widths must not become unsupported executable
         # integer types; no i2/i3/... operation is being admitted by this test.

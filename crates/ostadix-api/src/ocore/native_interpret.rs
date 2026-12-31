@@ -261,6 +261,9 @@ type SwitchDispatch = HashMap<BlockId, HashMap<BigUint, BlockId>>;
 
 impl<'a> Prepared<'a> {
     fn new(module: &'a NativeModule) -> Result<Self> {
+        if module.x86_branch_protection.is_some() {
+            return Err(fail("x86-64 CET requires native realization"));
+        }
         if module.aarch64_branch_protection.is_some() {
             return Err(fail("AArch64 branch-protection contracts require native realization, not reference evaluation"));
         }
@@ -843,7 +846,9 @@ mod tests {
     fn base(width: u16) -> NativeModule {
         NativeModule {
             elf_module_symbols: None,
+            stack_protection: vec![],
             aarch64_branch_protection: None,
+            x86_branch_protection: None,
             format: FORMAT.into(),
             name: "integer-reference-tests".into(),
             target: TargetLayout {

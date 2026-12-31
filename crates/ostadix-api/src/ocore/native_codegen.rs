@@ -2073,6 +2073,11 @@ impl<'a> Emitter<'a> {
         )
         .unwrap();
         out.push_str("  .cfi_startproc\n");
+        if self.module.x86_branch_protection.is_some() {
+            // First instruction at the ELF entry. SHSTK uses the ordinary
+            // paired CALL and RET, with no software return-address edits.
+            out.push_str("  endbr64\n");
+        }
         if let Some(eh) = &self.function.exception_handling {
             let personality = match &eh.personality {
                 Operand::Symbol { name, .. }

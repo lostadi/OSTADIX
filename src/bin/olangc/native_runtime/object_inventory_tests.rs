@@ -30,6 +30,61 @@ fn module_symbol_objects_require_owned_reproduction_without_operational_uses() {
     }
 }
 
+#[test]
+fn sspstrong_rechecks_the_protected_object_without_cet() {
+    use o_lang::ocore::native_ir::{StackProtection, StackProtectionKind};
+    for arch in ["aarch64", "riscv64", "x86_64"] {
+        let mut source = module_for(arch);
+        source.target.triple = format!("{arch}-unknown-linux-gnu");
+        assert!(!needs_object_reproduction(&source));
+        source.stack_protection.push(StackProtection {
+            function: "f".into(),
+            kind: StackProtectionKind::Strong,
+            buffer_size: 8,
+        });
+        assert!(needs_object_reproduction(&source));
+        assert!(object_inventory(&[], arch, &source)
+            .unwrap_err()
+            .to_string()
+            .contains("independent exact object reproduction"));
+    }
+}
+
+#[test]
+fn x86_branch_properties_require_the_original_contract_and_exact_reproduction() {
+    use o_lang::ocore::native_ir::X86BranchProtection;
+    let mut source = module();
+    source.target.triple = "x86_64-unknown-linux-gnu".into();
+    let mut elf = Elf::new(62, 8, 8);
+    assert!(!needs_object_reproduction(&source));
+    let legacy = object_inventory(&elf.bytes, "x86_64", &source).unwrap();
+    assert!(legacy.get("x86_branch_protection").is_none());
+    let note = [4u32, 16, 5, 0x00554e47, 0xc0000002, 4, 3, 0]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect::<Vec<_>>();
+    elf.append_section(7, 2, &note, 0, 0, 8, 0);
+    group_rejected(
+        &elf,
+        "x86_64",
+        &source,
+        "GNU property note has an unowned section name",
+    );
+    source.globals.clear();
+    source.provenance.source_global_count = 0;
+    source.x86_branch_protection = Some(X86BranchProtection {
+        cf_protection_branch: 1,
+        cf_protection_return: 1,
+    });
+    assert!(needs_object_reproduction(&source));
+    group_rejected(
+        &elf,
+        "x86_64",
+        &source,
+        "independent exact object reproduction",
+    );
+}
+
 struct TlsFixture {
     elf: Elf,
     module: NativeModule,

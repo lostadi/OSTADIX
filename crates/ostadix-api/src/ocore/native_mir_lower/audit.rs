@@ -160,12 +160,20 @@ pub(super) fn audit(module: &NativeModule, target: Target) -> Vec<Refusal> {
         comdats,
         // Scoped-alias metadata is retained source evidence; no route reads it.
         noalias_metadata: _,
+        stack_protection,
         atomic_sync_scopes,
         aarch64_branch_protection,
+        x86_branch_protection,
         elf_module_symbols,
         provenance: _,
     } = module;
     audit_target(&mut out, layout, target);
+    if !stack_protection.is_empty() {
+        out.module(
+            "realization-profile",
+            "MIR does not retain the source stack protection policy",
+        );
+    }
     if !atomic_sync_scopes.is_empty() {
         out.module(
             "atomic-sync-scopes",
@@ -178,6 +186,12 @@ pub(super) fn audit(module: &NativeModule, target: Target) -> Vec<Refusal> {
         out.module(
             "realization-profile",
             "realization profile aarch64_branch_protection is set",
+        );
+    }
+    if x86_branch_protection.is_some() {
+        out.module(
+            "realization-profile",
+            "realization profile x86_branch_protection is set",
         );
     }
     // The program gives the object symbols the MIR document cannot name:

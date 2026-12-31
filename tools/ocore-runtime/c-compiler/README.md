@@ -282,6 +282,45 @@ cover both chibicc profiles. They leave `__cxa_atexit` and `__dso_handle`
 unresolved. O-core import, source provider admission, full linkage and
 execution remain separate checks.
 
+## Import the same glibc source through O-core
+
+Keep the rebuild directory, report, sources and SDKs in place. Use the
+matching `tools.json` from the three-target run and a new output directory.
+The import uses the pinned Clang 22.1.6 frontend and the matching LLVM
+library. It also needs the current `ocorec`, `llvm-nm` and source inventory
+reader. The signed-char option for chibicc does not change glibc's flags.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/import_atexit.py \
+  --objects "$RUN/atexit/objects.json" --toolchain "$RUN/tools.json" \
+  --output "$RUN/atexit-import"
+```
+
+Read `imports.json` for each command, log, original LLVM input, O-core
+module, verification and diagnostic object. The replay checks the GCC
+build and archive selection again, then checks Clang's own ordered inputs
+and LLVM bytes. It repeats the import, compares the original inventory
+and checks that the body passes the callback, null argument and loaded
+DSO handle to `__cxa_atexit` and returns its result.
+
+The importer records the parsed `sspstrong` policy and buffer size.
+Following [LLVM 22.1.6's strong stack protector analysis](https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/CodeGen/StackProtector.cpp#L366-L489),
+the supported case has no source stack allocation in any block. The
+verifier also excludes aggregate result storage, typed storage arguments
+and calls outside the supported fixed C ABI. Functions needing a guard
+and mandatory stack protection remain unsupported.
+
+On x86-64 Linux the restricted straight-line profile requires both CET
+flags together. O-core emits `endbr64` at every function entry and records
+IBT and shadow-stack compatibility in the GNU property note. Runtime
+enforcement depends on the linked program, loader, operating system and CPU.
+
+`SELECTED_UNITS_VERIFIED` covers this source on the three Linux targets.
+The [retained results](../validation/protected-atexit-20261231.json)
+separate compiler inputs, GCC member comparisons and O-core objects.
+Both `__cxa_atexit` and `__dso_handle` remain external. Final provider
+admission, linking and execution require separate checks.
+
 ## Find the instructions blocking compiler output
 
 Start with a finished `compare_linux.py` directory from the previous section.

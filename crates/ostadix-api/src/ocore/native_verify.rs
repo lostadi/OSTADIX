@@ -2524,11 +2524,126 @@ fn opaque_declarations(module: &NativeModule) -> Result<()> {
     Ok(())
 }
 
+/// LLVM 22's strong heuristic examines source alloca instructions. Recheck
+/// the complete imported body, including cold blocks. The non-inlining
+/// emitter's private spills do not create addressable source objects.
+fn verify_stack_protection(module: &NativeModule) -> Result<()> {
+    if module.stack_protection.is_empty() {
+        return Ok(());
+    }
+    if !matches!(
+        module.target.triple.as_str(),
+        "x86_64-unknown-linux-gnu" | "aarch64-unknown-linux-gnu" | "riscv64-unknown-linux-gnu"
+    ) || module.target.pointer_bits != 64
+        || !module.target.little_endian
+    {
+        return Err(fail("sspstrong", "unsupported stack protection target"));
+    }
+    let functions: HashMap<_, _> = module
+        .functions
+        .iter()
+        .enumerate()
+        .map(|(index, function)| (function.name.as_str(), (index, function)))
+        .collect();
+    // An aggregate result may create a caller-owned frame object whose
+    // address is passed to the callee even without an explicit LLVM sret.
+    // Keep both ends of a direct call inside the scalar ABI on every target.
+    let scalar = |ty: TypeId| {
+        matches!(
+            module.types.get(ty),
+            Some(Type::Int { bits: 1..=64 } | Type::Pointer { address_space: 0 })
+        )
+    };
+    let ordinary = |sig: &Signature| {
+        sig.abi == "c"
+            && !sig.variadic
+            && sig.return_storage.is_none()
+            && (matches!(module.types.get(sig.result), Some(Type::Void)) || scalar(sig.result))
+            && sig.params.iter().copied().all(scalar)
+            && sig
+                .param_attributes
+                .iter()
+                .flatten()
+                .chain(&sig.result_attributes)
+                .all(|attr| matches!(attr.as_str(), "signext" | "zeroext"))
+    };
+    let mut last = None;
+    for policy in &module.stack_protection {
+        let name = policy.function.as_str();
+        let Some(&(index, function)) = functions.get(name) else {
+            return Err(fail(name, "missing sspstrong function"));
+        };
+        if last.is_some_and(|previous| index <= previous)
+            || policy.kind != StackProtectionKind::Strong
+            || policy.buffer_size == 0
+            || function.entry.is_none()
+            || function.intrinsic.is_some()
+            || function.managed_method.is_some()
+            || function.exception_handling.is_some()
+            || function.control_effects.returns_twice
+            || !ordinary(&function.signature)
+        {
+            return Err(fail(name, "invalid or out-of-order sspstrong definition"));
+        }
+        last = Some(index);
+        for block in &function.blocks {
+            if matches!(
+                block.terminator,
+                Terminator::IndirectBranch { .. }
+                    | Terminator::Invoke { .. }
+                    | Terminator::Resume { .. }
+            ) {
+                return Err(fail(name, "unsupported sspstrong transfer"));
+            }
+            for inst in &block.instructions {
+                match &inst.operation {
+                    Operation::Alloca { .. } => {
+                        return Err(fail(
+                            name,
+                            "sspstrong storage requires stack guard lowering",
+                        ))
+                    }
+                    Operation::LinuxSyscall { .. }
+                    | Operation::FpRegisterBarrier { .. }
+                    | Operation::LandingPad { .. }
+                    | Operation::EhTypeId { .. } => {
+                        return Err(fail(name, "unsupported operation in sspstrong definition"))
+                    }
+                    Operation::Call {
+                        callee,
+                        signature,
+                        control_effects,
+                        ..
+                    } => {
+                        let Operand::Symbol { name: target, .. } = callee else {
+                            return Err(fail(name, "sspstrong requires direct calls"));
+                        };
+                        if !ordinary(signature)
+                            || control_effects.returns_twice
+                            || !functions.get(target.as_str()).is_some_and(|(_, f)| {
+                                ordinary(&f.signature)
+                                    && !f.control_effects.returns_twice
+                                    && f.intrinsic.is_none()
+                                    && f.managed_method.is_none()
+                            })
+                        {
+                            return Err(fail(name, "sspstrong requires ordinary fixed C calls"));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Validate a complete module before target-specific support checks/emission.
 pub fn verify(module: &NativeModule) -> Result<()> {
     super::native_module_symbols::verify(module)?;
     super::native_platform::verify(module)?;
     super::native_branch_protection::verify(module)?;
+    verify_stack_protection(module)?;
     if module.format != FORMAT {
         return Err(fail("format", "unsupported native module format"));
     }
@@ -5842,6 +5957,102 @@ mod tests {
             "expected {text:?}, got {}",
             error.message
         );
+    }
+
+    #[test]
+    fn sspstrong_rechecks_all_blocks_and_rejects_crossed_policies() {
+        let mut m = module();
+        m.stack_protection.push(StackProtection {
+            function: "choose".into(),
+            kind: StackProtectionKind::Strong,
+            buffer_size: 8,
+        });
+        verify(&m).unwrap();
+        let mut bad = m.clone();
+        bad.stack_protection[0].function = "absent".into();
+        rejects(&bad, "missing sspstrong function");
+        let mut bad = m.clone();
+        bad.stack_protection[0].buffer_size = 0;
+        rejects(&bad, "invalid or out-of-order sspstrong definition");
+        let mut bad = m.clone();
+        bad.stack_protection.push(m.stack_protection[0].clone());
+        rejects(&bad, "invalid or out-of-order sspstrong definition");
+        let mut bad = m.clone();
+        bad.target.triple = "x86_64-unknown-none".into();
+        rejects(&bad, "unsupported stack protection target");
+        let mut bad = m.clone();
+        bad.functions[0].blocks[2].instructions[0].operation = Operation::Alloca {
+            size: 1,
+            alignment: 1,
+        };
+        rejects(&bad, "sspstrong storage requires stack guard lowering");
+        let mut doc = serde_json::to_value(&m).unwrap();
+        doc["stack_protection"][0]["kind"] = json!("sspreq");
+        assert!(NativeModule::from_json(&serde_json::to_vec(&doc).unwrap()).is_err());
+    }
+
+    #[test]
+    fn sspstrong_excludes_implicit_result_objects_on_every_direct_edge() {
+        let mut m = module();
+        m.stack_protection.push(StackProtection {
+            function: "choose".into(),
+            kind: StackProtectionKind::Strong,
+            buffer_size: 8,
+        });
+        let array = m.types.len();
+        m.types.push(Type::Array {
+            element: 2,
+            len: 12,
+        });
+        let mut callee = m.functions[0].clone();
+        callee.name = "produce".into();
+        callee.entry = None;
+        callee.blocks.clear();
+        callee.params.clear();
+        let signature = callee.signature.clone();
+        m.functions.push(callee);
+        m.provenance.source_function_count += 1;
+        m.functions[0].blocks.push(Block {
+            id: 50,
+            instructions: vec![Instruction {
+                result: Some(Value { id: 51, ty: 2 }),
+                operation: Operation::Call {
+                    callee: Operand::Symbol {
+                        name: "produce".into(),
+                        ty: 3,
+                    },
+                    signature,
+                    args: vec![integer(2, 1)],
+                    control_effects: Default::default(),
+                },
+            }],
+            terminator: Terminator::Unreachable,
+        });
+        // Isolate the policy check. This cold block has no predecessors.
+        verify_stack_protection(&m).unwrap();
+        for (site, declaration) in [(true, true), (false, true), (true, false)] {
+            let mut bad = m.clone();
+            if declaration {
+                bad.functions[1].signature.result = array;
+            }
+            if site {
+                let call = &mut bad.functions[0].blocks[4].instructions[0];
+                call.result = Some(Value { id: 51, ty: array });
+                let Operation::Call { signature, .. } = &mut call.operation else {
+                    unreachable!()
+                };
+                signature.result = array;
+            }
+            rejects(&bad, "sspstrong requires ordinary fixed C calls");
+        }
+        for ty in [0, array, usize::MAX] {
+            let mut bad = m.clone();
+            bad.functions[0].signature.params[0] = ty;
+            rejects(&bad, "invalid or out-of-order sspstrong definition");
+        }
+        let mut bad = m.clone();
+        bad.functions[0].signature.param_attributes = vec![vec!["byval".into()]];
+        rejects(&bad, "invalid or out-of-order sspstrong definition");
     }
 
     fn global(module: &mut NativeModule) {

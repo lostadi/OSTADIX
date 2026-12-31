@@ -555,7 +555,9 @@ exception:
                             if name == "cold_abi":
                                 self.assertIn("unsupported attribute", diagnostic)
                             else:
-                                self.assertIn("unsupported function GC, personality or prefix/prologue data", diagnostic)
+                                self.assertIn("personality requires the exact five-argument C unwinder callback ABI "
+                                              "or a metadata-only i32(...) declaration", diagnostic)
+                                self.assertIn('"symbol": "unwinder"', diagnostic)
                                 self.assertNotIn("variadic calling convention", diagnostic)
         self.assertEqual(hashlib.sha256(self.compiler.read_bytes()).hexdigest(), self.compiler_sha256)
 

@@ -1837,6 +1837,90 @@ cleanup:
                         storage = declaration["signature"]["return_storage"]
                         self.assertEqual(module["types"][storage["ty"]], {"kind":"int","bits":128})
 
+    def test_sspstrong_without_stack_objects_roundtrips_every_definition_and_original_inventory(self):
+        from tests import test_ocore_llvm_memory_import as memory
+        from tests.ocore_llvm_source_inventory import Reader, check_inventory, InventoryMismatch
+        reader = Reader(self.library, self.library_sha256)
+        body = """
+            declare i32 @finish(ptr)
+            define i32 @register(ptr %p) sspstrong "stack-protector-buffer-size"="8" {
+              %result = tail call i32 @finish(ptr %p)
+              ret i32 %result
+            }
+            define i32 @other() { ret i32 1 }
+            define i32 @second() sspstrong "stack-protector-buffer-size"="16" { ret i32 2 }
+        """
+        for triple in TRIPLES:
+            with self.subTest(triple=triple):
+                ir = self.write(body, triple)
+                for path in (ir, memory.LlvmMemoryImportTests.bitcode(self, ir)):
+                    module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+                    expected = [dict(function="register", kind="sspstrong", buffer_size=8),
+                                dict(function="second", kind="sspstrong", buffer_size=16)]
+                    self.assertEqual(module["stack_protection"], expected)
+                    original = reader.read(path)
+                    check_inventory(original, module)
+                    for bad in ([], expected[::-1], expected[:1], [dict(expected[0], buffer_size=8.0), expected[1]]):
+                        with self.assertRaises(InventoryMismatch):
+                            check_inventory(original, dict(module, stack_protection=bad))
+                    del module["stack_protection"]
+                    with self.assertRaises(InventoryMismatch):
+                        check_inventory(original, module)
+
+    def test_sspstrong_requires_original_fixed_definition_without_protectable_storage(self):
+        attrs = 'sspstrong "stack-protector-buffer-size"="8"'
+        for triple in TRIPLES:
+            for ir in (
+                    f'define i32 @f() {attrs} {{ %p = alloca i8 ret i32 0 }}',
+                    f'define i32 @f() {attrs} {{ ret i32 0\ncold: %p = alloca [1 x i8] unreachable }}',
+                    f'define i32 @f(...) {attrs} {{ ret i32 0 }}',
+                    f'declare i32 @f() {attrs}',
+                    f'define fastcc i32 @f() {attrs} {{ ret i32 0 }}',
+                    f'define void @f(ptr sret(i64) %p) {attrs} {{ ret void }}',
+                    f'define void @f(ptr byval(i64) %p) {attrs} {{ ret void }}',
+                    f'define i128 @f() {attrs} {{ ret i128 0 }}',
+                    f'declare void @g()\ndefine i32 @f() {attrs} '
+                    '{ ret i32 1\ncold: %a = call i32 @g() unreachable }',
+                    f'declare [12 x i64] @g()\ndefine i32 @f() {attrs} '
+                    '{ ret i32 1\ncold: %a = call [12 x i64] @g() unreachable }',
+                    f'declare void @g(ptr sret(i64))\ndefine void @f(ptr %p) {attrs} '
+                    '{ call void @g(ptr sret(i64) %p) ret void }',
+                    f'define i32 @f(ptr %p) {attrs} {{ %r = call i32 %p() ret i32 %r }}',
+                    f'declare i32 @save() returns_twice\ndefine i32 @f() {attrs} {{ %r = call i32 @save() ret i32 %r }}',
+                    'define i32 @f() sspreq "stack-protector-buffer-size"="8" { ret i32 0 }',
+                    'define i32 @f() sspstrong "stack-protector-buffer-size"="0" { ret i32 0 }',
+                    'define i32 @f() sspstrong "stack-protector-buffer-size"="4294967296" { ret i32 0 }'):
+                with self.subTest(triple=triple, ir=ir):
+                    self.reject(ir, triple=triple)
+
+    def test_x86_cet_requires_both_typed_min_flags_and_preserves_original_policy(self):
+        from tests import test_ocore_llvm_memory_import as memory
+        from tests.ocore_llvm_source_inventory import Reader, check_inventory, InventoryMismatch
+        reader = Reader(self.library, self.library_sha256)
+        ir = """define i32 @f() { ret i32 1 }
+            !llvm.module.flags = !{!0, !1}
+            !0 = !{i32 8, !"cf-protection-return", i32 1}
+            !1 = !{i32 8, !"cf-protection-branch", i32 1}
+        """
+        source = self.write(ir)
+        for path in (source, memory.LlvmMemoryImportTests.bitcode(self, source)):
+            module = importer.import_module(path, self.library, expected_sha256=self.library_sha256)
+            self.assertEqual(module["x86_branch_protection"], dict(cf_protection_return=1, cf_protection_branch=1))
+            original = reader.read(path)
+            check_inventory(original, module)
+            for changed in (None, {}, dict(cf_protection_return=True, cf_protection_branch=1)):
+                with self.assertRaises(InventoryMismatch):
+                    check_inventory(original, dict(module, x86_branch_protection=changed))
+            del module["x86_branch_protection"]
+            with self.assertRaises(InventoryMismatch):
+                check_inventory(original, module)
+        for triple in TRIPLES[1:]:
+            self.reject(ir, triple=triple)
+        for old, new in (("!0, !1", "!0"), ("!0, !1", "!1"), ("i32 8", "i32 1"),
+                         ("i32 1}", "i32 0}"), ("i32 1}", "i64 1}"), ("i32 1}", "i32 2}")):
+            with self.subTest(new=new):
+                self.reject(ir.replace(old, new))
+
     def test_memory_sanitizer_noundef_and_security_requirements_are_rejected(self):
         # With MemorySanitizer, noundef participates in the instrumented ABI.
         self.reject("""

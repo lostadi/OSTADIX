@@ -1,4 +1,4 @@
-//! Bind AArch64 feature notes and actual landing instructions to verified IR.
+//! Bind AArch64 and x86-64 feature notes and actual landing instructions to verified IR.
 //! Exact object reproduction remains mandatory; these independent checks expose
 //! the instruction/CFI contract without claiming external provider qualification.
 use super::*;
@@ -67,7 +67,13 @@ fn property(
     sections: &[Section],
     names: &[String],
 ) -> Result<()> {
-    let expected = [4, 16, 5, 0x00554e47, 0xc0000000, 4, bits, 0]
+    // GNU_PROPERTY_{AARCH64,X86}_FEATURE_1_AND use different property IDs.
+    let property_type = match arch {
+        "aarch64" => 0xc0000000,
+        "x86_64" if matches!(bits, 0 | 3) => 0xc0000002,
+        _ => bail!("unsupported GNU branch property profile"),
+    };
+    let expected = [4, 16, 5, 0x00554e47, property_type, 4, bits, 0]
         .into_iter()
         .flat_map(u32::to_le_bytes)
         .collect::<Vec<_>>();
@@ -121,19 +127,89 @@ fn property(
     }
     match (bits, properties.as_slice()) {
         (0, []) => {}
-        (bits, [index]) if bits != 0 && arch == "aarch64" => {
+        (bits, [index]) if bits != 0 => {
             let section = &sections[*index];
             if section.kind != 7
                 || section.flags != 2
                 || section.alignment != 8
+                || (arch == "x86_64"
+                    && (!section.offset.is_multiple_of(8)
+                        || section.link != 0
+                        || section.info != 0
+                        || section.stride != 0
+                        || sections
+                            .iter()
+                            .any(|rel| matches!(rel.kind, 4 | 9) && rel.info == *index)))
                 || data(bytes, section)? != expected
             {
-                bail!("GNU AArch64 feature-AND property differs from source contract");
+                bail!("GNU {arch} feature-AND property differs from source contract");
             }
         }
-        _ => bail!("GNU AArch64 property inventory differs from source contract"),
+        _ => bail!("GNU {arch} property inventory differs from source contract"),
     }
     Ok(())
+}
+
+fn x86_entries(
+    bytes: &[u8],
+    module: &NativeModule,
+    sections: &[Section],
+    symbols: &BTreeMap<usize, Vec<ObjectSymbol>>,
+) -> Result<Vec<Value>> {
+    let mut required: BTreeSet<_> = module
+        .functions
+        .iter()
+        .filter(|f| f.entry.is_some())
+        .map(|f| f.name.as_str())
+        .collect();
+    if required.is_empty() {
+        bail!("paired x86 CET requires defined functions");
+    }
+    let mut entries = Vec::new();
+    let mut ranges = Vec::new();
+    // The ordinary definition pass checks binding, visibility and extent. Also
+    // inspect raw symbols so anonymous or extra local entries cannot disappear.
+    for s in symbols.values().flatten().filter(|s| s.section != 0) {
+        if s.kind == 10 {
+            bail!("x86 CET does not cover GNU indirect functions");
+        }
+        if s.kind != 2 {
+            continue;
+        }
+        let section = sections
+            .get(s.section)
+            .context("missing x86 CET code section")?;
+        let end = s
+            .value
+            .checked_add(s.size)
+            .context("x86 CET function extent overflow")?;
+        if !required.remove(s.name.as_str())
+            || section.kind != 1
+            || section.flags != 6
+            || s.size < 4
+            || end > section.size
+            || word(bytes, sections, s.section, s.value)?
+                != u32::from_le_bytes([0xf3, 0x0f, 0x1e, 0xfa])
+        {
+            bail!(
+                "x86 CET requires one ENDBR64 at every defined function entry: {}",
+                s.name
+            );
+        }
+        ranges.push((s.section, s.value, end));
+        entries.push(json!({"function":s.name,"entry":"endbr64","section":s.section,"section_offset":s.value}));
+    }
+    ranges.sort_unstable();
+    if ranges
+        .windows(2)
+        .any(|w| w[0].0 == w[1].0 && w[0].2 > w[1].1)
+    {
+        bail!("overlapping x86 CET function definitions");
+    }
+    if !required.is_empty() {
+        bail!("missing x86 CET function entry");
+    }
+    Ok(entries)
 }
 
 pub(super) fn inspect(
@@ -144,17 +220,44 @@ pub(super) fn inspect(
     definitions: &BTreeMap<String, Definition>,
     symbols: &BTreeMap<usize, Vec<ObjectSymbol>>,
 ) -> Result<Value> {
+    if let Some(protection) = &module.x86_branch_protection {
+        let bits = native_branch_protection::x86_property_bits(module);
+        if module.aarch64_branch_protection.is_some()
+            || arch != "x86_64"
+            || module.target.triple != "x86_64-unknown-linux-gnu"
+            || module.target.pointer_bits != 64
+            || !module.target.little_endian
+            || module.target.abi.is_some()
+            || protection.cf_protection_return != 1
+            || protection.cf_protection_branch != 1
+            || bits != 3
+        {
+            bail!("unsupported x86 CET source or object profile");
+        }
+        let names = super::exception_inventory::section_names(bytes, sections)?;
+        property(bytes, arch, bits, sections, &names)?;
+        let entries = x86_entries(bytes, module, sections, symbols)?;
+        // Re-enter the verified lowering profile. In particular, ENDBR64 at
+        // function entries cannot qualify other indirect transfer destinations.
+        let (_, map) = o_lang::ocore::native_codegen::emit_with_map(module, object_target(arch)?)?;
+        return Ok(
+            json!({"feature_and_bits":bits,"functions":entries,"module_sha256":map.module_sha256,
+            "assembly_sha256":map.assembly_sha256,"object_reproduction_required":true,
+            "scope":"source_bound_elf_property_and_function_entries",
+            "provider_closure_complete":false,"shadow_stack_execution_qualified":false,
+            "hardware_execution_qualified":false}),
+        );
+    }
     if module.aarch64_branch_protection.is_none() {
-        // Legacy objects need not retain a section-name table. They cannot add
-        // an unowned AArch64 GNU feature note under any section name.
-        if arch == "aarch64" {
-            property(
-                bytes,
-                arch,
-                0,
-                sections,
-                &vec![String::new(); sections.len()],
-            )?;
+        // A legacy object may lack section names. Check all SHT_NOTE owners
+        // even in that case, and reject a reserved x86 property name if present.
+        if matches!(arch, "aarch64" | "x86_64") {
+            let names = if arch == "x86_64" && bytes.get(62..64).is_some_and(|v| v != [0, 0]) {
+                super::exception_inventory::section_names(bytes, sections)?
+            } else {
+                vec![String::new(); sections.len()]
+            };
+            property(bytes, arch, 0, sections, &names)?;
         }
         return Ok(Value::Null);
     }
@@ -362,6 +465,130 @@ mod tests {
                 _ => section.alignment = 4,
             };
             assert!(property(NOTE, "aarch64", 7, &[section], &names).is_err());
+        }
+    }
+
+    // Independent ABI fixture. X86_FEATURE_1_AND has type 0xc0000002,
+    // with IBT and SHSTK in the same 32-bit payload.
+    const CET: &[u8] =
+        b"\x04\0\0\0\x10\0\0\0\x05\0\0\0GNU\0\x02\0\0\xc0\x04\0\0\0\x03\0\0\0\0\0\0\0";
+
+    #[test]
+    fn x86_cet_property_is_exact_paired_and_owned() {
+        let names: Vec<String> = vec![".note.gnu.property".into()];
+        let check = |bytes: &[u8], s| property(bytes, "x86_64", 3, &[s], &names);
+        check(CET, section()).unwrap();
+        for i in 0..CET.len() {
+            let mut changed = CET.to_vec();
+            changed[i] ^= 1;
+            assert!(check(&changed, section()).is_err(), "property byte {i}");
+        }
+        for bits in [0, 1, 2, 4, 7] {
+            let mut changed = CET.to_vec();
+            changed[24] = bits;
+            assert!(property(&changed, "x86_64", u32::from(bits), &[section()], &names).is_err());
+        }
+        assert!(property(&[], "x86_64", 3, &[], &[]).is_err());
+        assert!(property(CET, "aarch64", 3, &[section()], &names).is_err());
+        assert!(property(
+            CET,
+            "x86_64",
+            3,
+            &[section(), section()],
+            &[names[0].clone(), names[0].clone()]
+        )
+        .is_err());
+        assert!(property(CET, "x86_64", 3, &[section()], &[".other".into()]).is_err());
+        assert!(property(CET, "x86_64", 0, &[section()], &[".other".into()]).is_err());
+        for s in [
+            Section {
+                flags: 3,
+                ..section()
+            },
+            Section {
+                kind: 1,
+                ..section()
+            },
+            Section {
+                alignment: 4,
+                ..section()
+            },
+            Section {
+                size: 64,
+                ..section()
+            },
+            Section {
+                stride: 8,
+                ..section()
+            },
+            Section {
+                link: 1,
+                ..section()
+            },
+            Section {
+                info: 1,
+                ..section()
+            },
+        ] {
+            assert!(check(CET, s).is_err());
+        }
+    }
+
+    #[test]
+    fn x86_cet_checks_exact_entry_of_each_defined_symbol_including_locals() {
+        let mut module = object_inventory_tests::module();
+        let mut local = module.functions[0].clone();
+        local.name = "local".into();
+        local.linkage = "internal".into();
+        module.functions.push(local);
+        let bytes = b"\xcc\xf3\x0f\x1e\xfa\xc3\xf3\x0f\x1e\xfa\xc3";
+        let sections = [
+            section(),
+            Section {
+                kind: 1,
+                flags: 6,
+                size: bytes.len() as u64,
+                ..section()
+            },
+        ];
+        let func = |name: &str, binding, value| ObjectSymbol {
+            name: name.into(),
+            kind: 2,
+            binding,
+            visibility: 0,
+            section: 1,
+            value,
+            size: 5,
+        };
+        let check = |data: &[u8], symbols| {
+            x86_entries(data, &module, &sections, &BTreeMap::from([(2, symbols)]))
+        };
+        let entries = || vec![func("f", 1, 1), func("local", 0, 6)];
+        let rows = check(bytes, entries()).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1]["section_offset"], 6);
+        for offset in [1, 6] {
+            let mut changed = *bytes;
+            changed[offset + 3] = 0xfb; // ENDBR32, correct width but wrong ISA.
+            assert!(check(&changed, entries()).is_err());
+        }
+        for mutation in 0..10 {
+            let mut symbols = entries();
+            match mutation {
+                0 => {
+                    symbols.pop();
+                }
+                1 => symbols[1].size = 3,
+                2 => symbols[1].value = u64::MAX,
+                3 => symbols[1].value = 1,
+                4 => symbols[0].value = 0,
+                5 => symbols[1].section = 0,
+                6 => symbols.push(func("local", 0, 6)),
+                7 => symbols.push(func("", 0, 1)),
+                8 => symbols.push(func("other", 0, 6)),
+                _ => symbols[0].kind = 10,
+            }
+            assert!(check(bytes, symbols).is_err(), "mutation {mutation}");
         }
     }
 }

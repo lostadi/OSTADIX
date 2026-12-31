@@ -230,6 +230,37 @@ the recorded stripping step. The <a href="../validation/atexit-objects-20261231.
 cover both chibicc profiles. They leave <code>__cxa_atexit</code> and <code>__dso_handle</code>
 unresolved. O-core import, source provider admission, full linkage and
 execution remain separate checks.</p>
+<h2>Import the same glibc source through O-core</h2>
+<p>Keep the rebuild directory, report, sources and SDKs in place. Use the
+matching <code>tools.json</code> from the three-target run and a new output directory.
+The import uses the pinned Clang 22.1.6 frontend and the matching LLVM
+library. It also needs the current <code>ocorec</code>, <code>llvm-nm</code> and source inventory
+reader. The signed-char option for chibicc does not change glibc&#39;s flags.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/import_atexit.py \
+  --objects &quot;$RUN/atexit/objects.json&quot; --toolchain &quot;$RUN/tools.json&quot; \
+  --output &quot;$RUN/atexit-import&quot;
+</code></pre>
+<p>Read <code>imports.json</code> for each command, log, original LLVM input, O-core
+module, verification and diagnostic object. The replay checks the GCC
+build and archive selection again, then checks Clang&#39;s own ordered inputs
+and LLVM bytes. It repeats the import, compares the original inventory
+and checks that the body passes the callback, null argument and loaded
+DSO handle to <code>__cxa_atexit</code> and returns its result.</p>
+<p>The importer records the parsed <code>sspstrong</code> policy and buffer size.
+Following <a href="https://github.com/llvm/llvm-project/blob/llvmorg-22.1.6/llvm/lib/CodeGen/StackProtector.cpp#L366-L489">LLVM 22.1.6&#39;s strong stack protector analysis</a>,
+the supported case has no source stack allocation in any block. The
+verifier also excludes aggregate result storage, typed storage arguments
+and calls outside the supported fixed C ABI. Functions needing a guard
+and mandatory stack protection remain unsupported.</p>
+<p>On x86-64 Linux the restricted straight-line profile requires both CET
+flags together. O-core emits <code>endbr64</code> at every function entry and records
+IBT and shadow-stack compatibility in the GNU property note. Runtime
+enforcement depends on the linked program, loader, operating system and CPU.</p>
+<p><code>SELECTED_UNITS_VERIFIED</code> covers this source on the three Linux targets.
+The <a href="../validation/protected-atexit-20261231.json">retained results</a>
+separate compiler inputs, GCC member comparisons and O-core objects.
+Both <code>__cxa_atexit</code> and <code>__dso_handle</code> remain external. Final provider
+admission, linking and execution require separate checks.</p>
 <h2>Find the instructions blocking compiler output</h2>
 <p>Start with a finished <code>compare_linux.py</code> directory from the previous section.
 Keep the trusted local source checkout, compiler report, tools and outputs at

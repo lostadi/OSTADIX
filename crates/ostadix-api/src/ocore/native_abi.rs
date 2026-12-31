@@ -1809,7 +1809,9 @@ mod tests {
     fn module(target: Target) -> NativeModule {
         NativeModule {
             elf_module_symbols: None,
+            stack_protection: vec![],
             aarch64_branch_protection: None,
+            x86_branch_protection: None,
             format: FORMAT.into(),
             name: "abi-reference".into(),
             target: TargetLayout {
