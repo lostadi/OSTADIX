@@ -9,6 +9,7 @@ from collections import Counter
 import hashlib
 import json
 from pathlib import Path
+import re
 
 
 BOUNDARY = {"dependency_closure_complete": False, "link_performed": False,
@@ -349,6 +350,190 @@ def reference_archives(capture, inventory, build):
         raise ValueError(f"incomplete archive routing evidence: {error}") from error
 
 
+def extraction_trace(event, build: Path, tools: dict) -> tuple[bytes, str]:
+    """Bind the worker-added map to a single ELF PIE link, after capture admission.
+
+    The caller checks the parent driver's selected_linker and native_tools
+    identity against event.tool, the dependency rule and provider occurrences.
+    """
+    try:
+        invocation, driver, tool = event["id"], event["driver_kind"], event["tool"]
+        native, argv = event["native_linkage"], event["argv"]
+        require(re.fullmatch("[0-9a-f]{32}", invocation) and event["kind"] == "linker"
+                and event["classification"] == "native-tool" and event["cwd"] == str(build)
+                and event["state"] == "finished" and exact(event["exit_code"]) == "0"
+                and event["capture_errors"] == event["response_files"] == []
+                and native["schema"] == "ocore-native-linkage-v1" and native["complete"] is True
+                and native["instrumentation"] == "actual-linker-dependency-and-archive-trace"
+                and "producer_map" not in native and native["issues"] == native["archive_members"] == [],
+                "unsupported original linker action or instrumentation")
+        style, version, name, flag = {
+            "ld.lld": ("lld", "LLD ", "why-extract.tsv", "--why-extract="),
+            "ld": ("gnu", "GNU ld ", "link.map", "-Map="),
+        }[driver]
+        directory = build.parent / "capture" / "units" / invocation
+        path = directory / name
+        require(isinstance(argv, list) and all(isinstance(a, str) and a.isprintable() for a in argv)
+                and argv == event["expanded_argv"] == native["ordered_argv"] == event["link_inputs"]["expanded_argv"]
+                and native["dependency_trace"]["path"] == str(directory / "link.d")
+                and event["effective_argv"] == argv + ["--dependency-file=" + str(directory / "link.d"), flag + str(path)],
+                "archive trace options differ from original linker invocation")
+
+        # Only the observed Clang ELF PIE forms. In particular no response
+        # files, scripts, groups, whole-archive, forced symbols or extra maps.
+        product, = event["outputs"]
+        output = Path(product["path"])
+        machine = {"elf_x86_64": 62, "aarch64linux": 183, "elf64lriscv": 243}
+        require(output.parent == build and re.fullmatch(r"[a-zA-Z0-9_][\w.+-]*", output.name)
+                and all(argv.count(arg) == 1 for arg in ("-o", "-m", "-dynamic-linker", "-pie"))
+                and argv[argv.index("-o") + 1] == output.name
+                and [a[2:] for a in argv if a.startswith("-l")] == event["link_inputs"]["libraries"]
+                and exact([r for r in event["link_inputs"]["ordered"] if r.get("argv", [])[:1] == ["-o"]])
+                == exact([dict(kind="option", index=argv.index("-o"), argv=["-o", output.name])])
+                and argv[argv.index("-dynamic-linker") + 1].startswith("/"),
+                "unsupported or crossed original executable output")
+        positional = []
+        i = 0
+        while i < len(argv):
+            arg = argv[i]
+            if arg in ("-o", "-m", "-dynamic-linker") or argv[i:i + 2] == ["-z", "relro"]:
+                i += 2
+                continue
+            require(arg in ("-pie", "-E", "-X", "-EL", "--hash-style=gnu", "--eh-frame-hdr",
+                            "--as-needed", "--no-as-needed")
+                    or re.fullmatch(r"(?:-L|--sysroot=)/.+|-l[\w+.-]+|(?:/[^\n]+/)?[\w+.][\w+.-]*\.(?:o|a)", arg),
+                    "unsupported archive link argument: " + arg)
+            if not arg.startswith("-"):
+                positional.append((i, arg))
+            i += 1
+        # The capture worker can also record a locally visible dynamic
+        # loader. It is an option operand, never a positional archive.
+        loader = argv.index("-dynamic-linker") + 1
+        files = [item for item in event["link_inputs"]["ordered"] if item["kind"] == "file"]
+        if any(item["index"] == loader for item in files):
+            positional.insert(0, (loader, argv[loader]))
+            positional.sort()
+        require(exact([(item["index"], item["spelling"]) for item in files]) == exact(positional)
+                and exact([item["artifact"] for item in files]) == exact(event["link_inputs"]["files"]),
+                "archive linker positional inputs differ from the original action")
+        for item in files:
+            source = (build / item["spelling"]).resolve(strict=True)
+            pinned(source, item["artifact"])
+        pinned(output, {k: product[k] for k in ("path", "bytes", "sha256")})
+        with output.open("rb") as stream:
+            header = stream.read(20)
+        require(header[:7] == b"\x7fELF\x02\x01\x01" and header[16:18] == b"\x03\x00"
+                and int.from_bytes(header[18:20], "little") == machine[argv[argv.index("-m") + 1]],
+                "original output differs from linker emulation")
+        invoked = Path(tool["invoked_path"])
+        pin = {k: tool[k] for k in ("path", "bytes", "sha256")}
+        require(invoked.is_absolute() and invoked.name == driver and tool["version"].startswith(version)
+                and (style != "lld" or exact(tools["lld"]) == exact(pin))
+                and (style != "gnu" or "ld" not in tools or exact(tools["ld"]) == exact(pin)),
+                "archive trace linker identity differs")
+        pinned(invoked.resolve(strict=True), pin)
+        regular(path)
+        data = path.read_bytes()
+        require(data and exact(native["archive_trace"]) == exact(dict(
+            path=str(path), bytes=len(data), sha256=hashlib.sha256(data).hexdigest())),
+            "archive trace identity differs")
+        return data, style
+    except (AttributeError, IndexError, KeyError, OSError, RuntimeError, TypeError) as error:
+        raise ValueError(f"incomplete original archive trace evidence: {error}") from error
+
+def original_symbols(data):
+    """Conservative strong-definition subset of llvm-nm --extern-only --format=posix."""
+    defined, undefined = set(), set()
+    for line in data.decode("ascii").splitlines():
+        fields = line.split()
+        require(len(fields) == 4 and re.fullmatch(r"[A-Za-z_.$][A-Za-z_.$0-9]*", fields[0])
+                and fields[1] in {"T", "D", "B", "R", "U"}
+                and all(re.fullmatch("[0-9a-fA-F]+", n) for n in fields[2:]),
+                "unsupported original object symbol binding or spelling")
+        name, kind = fields[:2]
+        require(name not in defined and name not in undefined, "ambiguous original object symbol")
+        (undefined if kind == "U" else defined).add(name)
+    return defined, undefined
+
+
+def extraction_rows(data, style):
+    """Read only the recognized extraction evidence, never a free-text map search."""
+    text = data.decode("utf-8")
+    require(text.endswith("\n") and "\r" not in text and "\0" not in text, "invalid archive trace framing")
+    rows = []
+    if style == "lld":
+        lines = text[:-1].split("\n")
+        require(lines[0] == "reference\textracted\tsymbol", "unexpected LLD archive trace header")
+        for line in lines[1:]:
+            fields = line.split("\t")
+            require(len(fields) == 3, "invalid LLD archive extraction row")
+            rows.append(tuple(fields))
+    else:
+        header = "Archive member included to satisfy reference by file (symbol)"
+        require(style == "gnu" and text.startswith(header + "\n\n") and text.count(header) == 1,
+                "unexpected GNU archive trace header")
+        body, separator, _ = text[len(header) + 2:].partition("\n\n")
+        require(separator, "unterminated GNU archive selection")
+        for line in body.split("\n"):
+            match = re.fullmatch(r"(\S+)[ \t]+(\S+)[ \t]+\(([^()\s]+)\)", line)
+            require(match, "invalid GNU archive extraction row")
+            extracted, reference, symbol = match.groups()
+            rows.append((reference, extracted, symbol))
+    return rows
+
+
+def archive_selection(data, style, archive, direct, symbols):
+    """Cross-check reasons and the complete reachable set independently.
+
+    Only one ordinary source archive following direct objects, with unique
+    strong definitions. This is neither provider resolution nor a link order.
+    """
+    require(direct and len(set(direct)) == len(direct) and set(direct) <= symbols.keys()
+            and all(re.fullmatch(r"[\w.+-]+", name, re.ASCII) for name in [archive, *direct]),
+            "unsupported or repeated archive or direct input")
+    members, owners = {}, {}
+    for name, (defined, undefined) in symbols.items():
+        require(not (defined & undefined), "ambiguous original definition and use")
+        if name not in direct:
+            match = re.fullmatch(re.escape(archive) + r"\(([\w.+-]+)\)", name, re.ASCII)
+            require(match, "unrecognized source archive member")
+            members[name] = match[1]
+        for symbol in defined:
+            require(symbol not in owners, "ambiguous original definition of " + symbol)
+            owners[symbol] = name
+    require(members, "missing source archive candidates")
+
+    # Traverse all undefined-to-definition edges without consulting the map.
+    # This detects a dropped leaf even when every remaining row is authentic.
+    reachable = set(direct)
+    pending = list(direct)
+    while pending:
+        for symbol in symbols[pending.pop()][1]:
+            provider = owners.get(symbol)
+            if provider is not None and provider not in reachable:
+                reachable.add(provider)
+                pending.append(provider)
+
+    rows, reasons, seen = [], {}, set()
+    for origin, member, symbol in extraction_rows(data, style):
+        require(member in members and member not in seen and origin in symbols
+                and symbol in symbols[origin][1] and owners.get(symbol) == member,
+                "unknown, duplicate or inconsistent archive extraction reason")
+        seen.add(member)
+        reasons.setdefault(origin, []).append(member)
+        rows.append(dict(reference=origin, extracted=member, symbol=symbol))
+    require(seen == reachable - set(direct), "archive extraction differs from original object references")
+    # LLD can report a nested selection before its parent. Check the actual
+    # witness graph for disconnected cycles without reordering the evidence.
+    pending = list(direct)
+    while pending:
+        origin = pending.pop()
+        pending.extend(reasons.pop(origin, []))
+    require(not reasons, "unrooted archive extraction reasons")
+    return dict(rows=rows, selected=[m for key, m in members.items() if key in seen],
+                unselected=[m for key, m in members.items() if key not in seen])
+
+
 def link_trace(program, events, traces, members):
     linker = events[program["linker"]]
     driver = events[linker["parent_invocation_id"]]
@@ -380,6 +565,8 @@ def reconstruct(generated, target, result, links, tools, commands, *, check_obje
 
 
 def _reconstruct(generated, target, result, links, tools, commands, check_object, import_snapshot):
+    require(not any(p.get("source_archives") or "archive_members" in p for p in links["programs"]),
+            "source archive extraction does not establish owned object routing")
     capture = pinned(generated / "capture/report.json", result["capture"], document=True)
     coverage = pinned(generated / "lowered/coverage.json", result["lowering"], document=True)
     source = pinned(generated / "source-recipe.json", result["source_receipt"], document=True)

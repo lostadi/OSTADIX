@@ -314,7 +314,7 @@ class ArchiveRoutingTests(unittest.TestCase):
 
     def compile(self, name, data):
         source = write(self.build / (name + ".c"), b"fixture")
-        obj = write(self.build / (name + ".o"), data)
+        obj = write(self.build / (name + ".o"), diagnostic_elf() + data)
         path = self.build / (name + ".ll")
         path.write_bytes(b'target triple = "x86_64-unknown-linux-gnu"\ntarget datalayout = "e-p:64:64"\n')
         argv = ["-c", source["path"], "-o", obj["path"]]
@@ -459,3 +459,230 @@ class ArchiveRoutingTests(unittest.TestCase):
         self.ranlib["tool"]["invoked_path"] = self.ar["tool"]["invoked_path"]
         with self.assertRaisesRegex(check.Unmet, "archive tool"):
             check.check_reference_archives(self.capture, self.inventory, target, self.build, tools, pin)
+
+    def instrument_link(self):
+        """Record an inert executable and a nested LLD reason preceding its requester."""
+        self.target, self.tools, self.pin = self.archive_check_inputs()
+        self.target.update(diagnostic_target(), frontend_tools={"--native-runtime-llvm-nm": "nm"})
+        self.tools["nm"] = write(self.generated / "llvm-nm", b"fixture reader")
+        self.tools["lld"] = check.artifact(self.tool["path"])
+        invoked = self.generated / "ld.lld"
+        invoked.symlink_to(self.tool["path"])
+        linker = dict(self.tool, version="LLD fixture", invoked_path=str(invoked))
+        self.capture["native_tools"]["ld.lld"] = linker
+        output = self.ld["outputs"][0]
+        elf = bytearray(diagnostic_elf())
+        elf[16] = 3
+        output.update(write(Path(output["path"]), bytes(elf)))
+        args = ["-m", "elf64lriscv", "-pie", "-dynamic-linker", "/fixture-loader",
+                "-o", "lua", "lua.o", "liblua.a"]
+        link = "c" * 32
+        folder = self.generated / "capture" / "units" / link
+        deps = write(folder / "link.d", b"lua: lua.o liblua.a\n")
+        trace = write(folder / "why-extract.tsv", b"reference\textracted\tsymbol\n"
+                      b"liblua.a(lapi.o)\tliblua.a(lvm.o)\tvm\nlua.o\tliblua.a(lapi.o)\tapi\n")
+        self.ld.update(id=link, classification="native-tool", response_files=[], driver_kind="ld.lld",
+                       tool=linker, parent_invocation_id="driver", argv=args, expanded_argv=args,
+                       effective_argv=args + ["--dependency-file=" + deps["path"], "--why-extract=" + trace["path"]],
+                       link_inputs=self.worker["observed_link_inputs"](args, self.build))
+        self.ld["native_linkage"].update(schema="ocore-native-linkage-v1", dependency_trace=deps,
+                                          archive_trace=trace, ordered_argv=args,
+                                          instrumentation="actual-linker-dependency-and-archive-trace")
+        membership = self.capture["runtime_output_membership"]
+        root, = [item for item in membership["roots"] if item["path"] == output["path"]]
+        root.update(output)
+        contrib = membership["contributing_invocation_ids"]
+        contrib[contrib.index("linker")] = link
+        contrib.append("driver")
+        self.events.append(dict(id="driver", state="finished", kind="clang", capture_errors=[], exit_code=0,
+                                outputs=[output], native_tool_invocation_ids=[link], selected_linker=linker))
+        linkage = self.capture["native_linkage"]
+        actual, = [row for row in linkage["actual_tool_traces"] if row["kind"] == "linker"]
+        actual.update(invocation_id=link, parent_invocation_id="driver", tool=linker,
+                      ordered_argv=args, link_inputs=self.ld["link_inputs"])
+        self.direct, = [row for row in linkage["provider_ownership"] if row.get("invocation_id") == "linker"]
+        self.direct["invocation_id"] = link
+        self.observed = []
+
+    def observe_original(self, link, unit, argv):
+        self.observed.append(unit)
+        data = {"lua:0": b"api U 0 0\n", "lapi:0": b"api T 0 1\nvm U 0 0\n",
+                "lvm:0": b"vm T 0 1\n", "cold:0": b""}
+        folder = self.generated / "logs" / link / unit
+        return dict(argv=argv, exit_code=0, stdout=write(folder / "out", data[unit]),
+                    stderr=write(folder / "err", b""))
+
+    def link_evidence(self):
+        return check.reference_link_inputs(self.capture, self.target["programs"], self.inventory, self.build,
+                                            archive_context=(self.pin, self.target, self.tools, self.observe_original))
+
+    def test_original_archive_link_retains_the_cold_unit_and_checks_every_object(self):
+        self.instrument_link()
+        evidence = self.link_evidence()
+        library, program = evidence["programs"]
+        self.assertEqual(len(library["archive_members"]), 3)
+        self.assertEqual(self.observed, ["lua:0", "lapi:0", "lvm:0", "cold:0"])
+        self.assertEqual([e["unit"] for e in program["inputs"]], ["lua:0"])
+        archive, = program["source_archives"]
+        self.assertEqual(archive["selected_units"], ["lapi:0", "lvm:0"])
+        self.assertEqual(archive["unselected_units"], ["cold:0"])
+        self.assertEqual(archive["reasons"][0]["extracted"], "liblua.a(lvm.o)")
+        self.assertFalse(evidence["dependency_closure_complete"])
+        self.assertFalse(evidence["complete_olangc_artifact"])
+
+    def test_crossed_target_ownership_position_and_trace_are_rejected(self):
+        self.instrument_link()
+        self.assertEqual(self.link_evidence()["programs"][1]["source_archives"][0]["provider_index"], 1)
+        for obj, key, wrong in [
+            (self.target, "target", "aarch64-unknown-none"),
+            (self.direct, "complete", False),
+            (self.direct, "llvm_replay_owned", False),
+            (self.ld["link_inputs"]["ordered"][-1], "index", False),
+            (self.ld, "effective_argv", self.ld["effective_argv"][:-1]),
+            (self.ld["native_linkage"]["archive_trace"], "sha256", "0" * 64),
+        ]:
+            old, obj[key] = obj[key], wrong
+            with self.subTest(key=key), self.assertRaises((check.Unmet, ValueError)):
+                self.link_evidence()
+            obj[key] = old
+        self.capture["native_linkage"]["provider_ownership"].append(self.direct)
+        with self.assertRaisesRegex(check.Unmet, "duplicate original linker"):
+            self.link_evidence()
+
+    def test_unobserved_extra_link_input_and_reordered_argv_are_rejected(self):
+        self.instrument_link()
+        args = self.ld["argv"]
+        ending = self.ld["effective_argv"][-2:]
+        for tail in (["liblua.a", "lua.o"], ["lua.o", "liblua.a", "other.a"],
+                     ["lua.o", "liblua.a", "--whole-archive"]):
+            args[7:] = tail
+            self.ld["effective_argv"] = args + ending
+            with self.subTest(tail=tail), self.assertRaises((check.Unmet, ValueError)):
+                self.link_evidence()
+
+    def test_empty_system_archive_has_no_source_units_and_must_match_exact_bytes(self):
+        self.instrument_link()
+        system = self.generated / "outside" / "libempty.a"
+        native = self.ld["native_linkage"]
+        trace, = [t for t in self.capture["native_linkage"]["actual_tool_traces"] if t["kind"] == "linker"]
+        deps = Path(native["dependency_trace"]["path"])
+        native["dependency_trace"] = write(deps, f"lua: lua.o liblua.a {system}\n".encode())
+        for data in (b"!<arch>\n", b"notempty"):
+            write(system, data)
+            item = self.worker["preserve_native_input"](system, self.generated / "capture")
+            trace["providers"] = native["providers"] = native["providers"][:2] + [item]
+            if data == b"notempty":
+                with self.assertRaisesRegex(check.Unmet, "empty external archive"):
+                    self.link_evidence()
+            else:
+                program = self.link_evidence()["programs"][1]
+                self.assertEqual(program["external_provider_indices"], [2])
+                self.assertEqual(program["empty_external_archives"], [dict(provider_index=2, original=item["original"])])
+
+
+class ArchiveSelectionTests(unittest.TestCase):
+    """Reference-link selection is distinct from the full ar/ranlib inventory."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.select = staticmethod(runpy.run_path(str(check.OBJECT_ROUTING))["archive_selection"])
+
+    def setUp(self):
+        self.direct = ["main.o"]
+        # Member order differs from both the GNU and LLD evidence row order.
+        self.symbols = {
+            "main.o": ({"main"}, {"start", "printf"}),
+            "lib.a(c.o)": ({"finish"}, set()),
+            "lib.a(a.o)": ({"start"}, {"step"}),
+            "lib.a(b.o)": ({"step"}, {"finish"}),
+            "lib.a(cold.o)": ({"unused"}, {"finish"}),
+        }
+        self.edges = [
+            ("main.o", "lib.a(a.o)", "start"),
+            ("lib.a(a.o)", "lib.a(b.o)", "step"),
+            ("lib.a(b.o)", "lib.a(c.o)", "finish"),
+        ]
+
+    @staticmethod
+    def lld(rows):
+        return ("reference\textracted\tsymbol\n" +
+                "".join("\t".join(row) + "\n" for row in rows)).encode()
+
+    @staticmethod
+    def gnu(rows):
+        return ("Archive member included to satisfy reference by file (symbol)\n\n" +
+                "".join(f"{target:<30}{source} ({symbol})\n" for source, target, symbol in rows) +
+                "\nMerging object attributes\n\n\nLinker script and memory map\n\n"
+                "LOAD main.o\nLOAD lib.a\nOUTPUT(lua elf64-x86-64)\n").encode()
+
+    def verify(self, style, data):
+        return self.select(data, style, "lib.a", self.direct, self.symbols)
+
+    def reject(self, *rows):
+        for style, encode in (("gnu", self.gnu), ("lld", self.lld)):
+            with self.subTest(style=style, rows=rows), self.assertRaises(ValueError):
+                self.verify(style, encode(rows))
+
+    def test_retains_row_order_and_separates_the_unselected_member(self):
+        # LLD can report a child's cause before the row selecting its parent.
+        for style, rows in (("lld", self.edges[::-1]), ("gnu", self.edges)):
+            with self.subTest(style=style):
+                evidence = self.verify(style, getattr(self, style)(rows))
+                self.assertEqual(evidence["rows"], [
+                    dict(reference=source, extracted=target, symbol=symbol)
+                    for source, target, symbol in rows])
+                self.assertEqual(evidence["selected"], ["c.o", "a.o", "b.o"])
+                self.assertEqual(evidence["unselected"], ["cold.o"])
+
+    def test_dropped_leaf_missing_parent_and_duplicate_member(self):
+        a, b, c = self.edges
+        self.reject(a, b)
+        self.reject(a, c)
+        self.reject(a, b, c, c)
+        self.reject(a, b, c, ("main.o", "lib.a(cold.o)", "unused"))
+
+    def test_reference_must_use_the_exact_extracted_symbol(self):
+        a, b, c = self.edges
+        self.reject(a, b, ("main.o", c[1], "finish"))
+        self.reject(a, b, (c[0], c[1], "step"))
+        self.reject(a, b, (c[0], c[1], "other"))
+        self.reject(a, b, ("lib.a(cold.o)", c[1], "finish"))
+        self.reject(("unknown.o", a[1], a[2]), b, c)
+        self.reject(a, b, (c[0], "other.a(c.o)", c[2]))
+        self.reject(a, b, (c[0], "lib.a(absent.o)", c[2]))
+
+    def test_self_consistent_cycle_without_a_root_is_rejected(self):
+        a, b, c = self.edges
+        self.symbols["lib.a(b.o)"][1].add("start")
+        # Every trace edge has valid symbols and the selected set is right.
+        # Only the recorded explanation is wrong: no row originates in main.
+        self.reject(("lib.a(b.o)", a[1], "start"), b, c)
+
+    def test_multiple_strong_definitions_make_selection_ambiguous(self):
+        self.symbols["lib.a(cold.o)"][0].add("step")
+        self.reject(*self.edges)
+
+    def test_source_symbol_reader_rejects_unsupported_or_ambiguous_bindings(self):
+        parse = runpy.run_path(str(check.OBJECT_ROUTING))["original_symbols"]
+        self.assertEqual(parse(b""), (set(), set()))
+        self.assertEqual(parse(b"main T 10 f\nputs U 0 0\n"), ({"main"}, {"puts"}))
+        for data in (b"main T 1 2\nmain U 0 0\n", b"main W 0 0\n", b"main C 0 0\n",
+                     b"main U 0\n", b"main U 0 g\n", b"bad name B 0 1\n"):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                parse(data)
+
+    def test_bad_lld_header_or_row_is_not_partial_evidence(self):
+        trace = self.lld(self.edges)
+        for data in (trace.replace(b"symbol", b"other"), trace + trace,
+                     trace.replace(b"start\n", b"start\textra\n"), trace + b"bad\n"):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.verify("lld", data)
+
+    def test_gnu_map_requires_a_single_unambiguous_extraction_section(self):
+        trace = self.gnu(self.edges)
+        for data in (trace.replace(b"(symbol)", b"(name)"),
+                     trace.replace(b" (step)", b" step"),
+                     trace.replace(b" (finish)", b" (finish) trailing"),
+                     b"Discarded input sections\n\n" + trace, trace + trace):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                self.verify("gnu", data)

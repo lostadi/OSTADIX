@@ -367,6 +367,81 @@ def control_details(directory, target, names, trace=None):
     return summary
 
 
+def archive_details(target):
+    """Cross-check reported selections only. Never open a path from a stage."""
+    by_name = {s["name"]: s for s in target["stages"]}
+    links = by_name.get("observed_reference_link_inputs", {})
+    if links.get("status") != "GREEN":
+        return []
+    programs = links.get("evidence", {}).get("programs", [])
+    if not any("source_archives" in p for p in programs):
+        return []
+
+    def check(ok):
+        if not ok:
+            raise ValueError("inconsistent reference archive selection")
+
+    stage = by_name.get("original_archive_membership", {})
+    check(stage.get("status") == "GREEN")
+    archives = stage["evidence"]["archives"]
+    check(isinstance(archives, list) and len(archives) == 1)
+    record = archives[0]
+    output = record["output"]
+    check(saved_object_pin(output))
+    path = Path(output["path"])
+    programs = rows(programs, "name")
+    libraries = [p for p in programs if "archive_members" in p]
+    check(len(libraries) == 1)
+    library = libraries[0]
+    members = rows(record["members"], "unit")
+    check(members and library["output"] == output and saved_object_pin(library["output"])
+          and all(record[key] == library[key] for key in ("archiver", "indexer"))
+          and json.dumps(library["archive_members"], sort_keys=True) == json.dumps(members, sort_keys=True))
+    candidates = {}
+    for i, edge in enumerate(members):
+        item = edge["archive_member"]
+        name = item["member"]
+        check(type(item["index"]) is int and item["index"] == i and type(item["bytes"]) is int
+              and re.fullmatch(r"[\w.+-]+", name, re.ASCII)
+              and saved_object_pin(edge["object"], str(path.parent / name))
+              and all(item[k] == edge["object"][k] for k in ("sha256", "bytes")))
+        candidates[f"{path.name}({name})"] = edge["unit"]
+    check(len(candidates) == len(members))
+    known = {u["id"] for u in target["units"]}
+    summaries = []
+    for p in programs:
+        if "source_archives" not in p:
+            continue
+        check(p is not library and isinstance(p["source_archives"], list) and len(p["source_archives"]) == 1)
+        src = p["source_archives"][0]
+        direct = rows(p["inputs"], "unit")
+        roots = {Path(edge["object"]["path"]).name: edge["unit"] for edge in direct}
+        symbols = {name: entry["unit"] for name, entry in src["original_symbols"].items()}
+        check(direct and len(roots) == len(direct) and len(set(symbols.values())) == len(direct) + len(members)
+              and symbols == roots | candidates and set(symbols.values()) <= known
+              and saved_object_pin(src["archive"]) and src["archive"] == output
+              and src["style"] in ("gnu", "lld") and saved_object_pin(src["archive_trace"]))
+        # Nested LLD reasons may precede their parent. Compare sets first, then
+        # project the partition onto archive order, never onto reason row order.
+        reasons = rows(src["reasons"], "extracted")
+        selected = {row["extracted"] for row in reasons}
+        check(selected <= candidates.keys())
+        children = {}
+        for row in reasons:
+            check(isinstance(row["symbol"], str) and row["symbol"])
+            children.setdefault(row["reference"], []).append(row["extracted"])
+        pending = list(roots)
+        while pending:
+            pending.extend(children.pop(pending.pop(), []))
+        check(not children and src["selected_units"] == [u for key, u in candidates.items() if key in selected]
+              and src["unselected_units"] == [u for key, u in candidates.items() if key not in selected])
+        unused = [edge["archive_member"]["member"] for edge, name in zip(members, candidates)
+                  if name not in selected]
+        summaries.append(dict(program=p["name"], archive=path.name, members=len(members),
+                              selected=len(selected), unselected_members=unused, trace_style=src["style"]))
+    return summaries
+
+
 def stages(items, details):
     result = []
     for row in rows(items, "name"):
@@ -499,6 +574,10 @@ def summarize(path, details=False, trace=None):
             "independently_checked_bodies": checked,
             "open_units": failures, "stages": stages(target["stages"], details),
         })
+        if details:
+            archives = archive_details(target)
+            if archives:
+                result["targets"][-1]["reference_archives"] = archives
         if inspect:
             controls = (control_details(path.parent, target, names, trace) if target.get("lowering")
                         else {"available": False, "reason": "No lowering report recorded"})
@@ -575,6 +654,11 @@ def render(report, details=False):
         elif "trace_unavailable" in target:
             print("  " + target["trace_unavailable"])
         if details:
+            for archive in target.get("reference_archives", []):
+                print(f"  Reported reference link for {display(archive['program'])}  "
+                      f"{display(archive['archive'])}  {archive['selected']} of {archive['members']} members selected")
+                if archive["unselected_members"]:
+                    print("    Unselected in archive order  " + ", ".join(map(display, archive["unselected_members"])))
             if controls and controls["available"]:
                 print(f"  Nonlocal control not admitted. {controls['modules']} modules, "
                       f"{controls['calls']} calls, {controls['unresolved_before_linking']} unresolved before linking, "
@@ -1246,7 +1330,7 @@ def main():
     parser.add_argument("--source", metavar="FILE", help="filter --assembly or --frames by exact C source name")
     parser.add_argument("--function", metavar="NAME", help="filter --frames by exact function name")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
-    parser.add_argument("--details", action="store_true", help="include stage diagnostics, nonlocal control counts or all assembly issue groups")
+    parser.add_argument("--details", action="store_true", help="include stage diagnostics, reference archives, nonlocal control counts or all assembly issue groups")
     parser.add_argument("--trace", metavar="SYMBOL",
                         help="show saved candidate call paths from an exact function name to nonlocal control")
     args = parser.parse_args()

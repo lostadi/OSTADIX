@@ -1,0 +1,1620 @@
+{
+  "schema": "ostadix.lua-archive-selection-checkpoint/v1",
+  "source_base": "c90945df5bfe0baeb0372eb33c94978bedaa638d",
+  "scope": "All three original Lua links selected 32 of 33 liblua.a members. The archive retained ltests.o. Runtime acceptance remains RED.",
+  "changes": {
+    ".github/workflows/ci.yml": {
+      "bytes": 145966,
+      "sha256": "24303b5d930781cacd757796f76671229782050b60f8e201dbd3f1b835cafe96"
+    },
+    "tests/test_ocore_object_routing.py": {
+      "bytes": 39769,
+      "sha256": "0408bd40b131a8ac8858a50c23b4a6e37cca593eede7c3aafc337f405dc44f10"
+    },
+    "tests/test_ocore_runtime_report.py": {
+      "bytes": 62603,
+      "sha256": "9a5042897aeb23bb22ec2de879bb36645184118272b365baeda33284932c5b7b"
+    },
+    "tools/ocore-runtime/acceptance/README.md": {
+      "bytes": 19066,
+      "sha256": "d4ca2d96e0c89b9c7a0b09a98a5e8f5637040b99edd96eed1f8c37867f08c7ac"
+    },
+    "tools/ocore-runtime/acceptance/check_runtime.py": {
+      "bytes": 126965,
+      "sha256": "968ba7e8d3c606106965051f7d02c109d3191fafedb136992f5791dafc376330"
+    },
+    "tools/ocore-runtime/acceptance/object_routing.py": {
+      "bytes": 39585,
+      "sha256": "010d2dae0b5b88bb55fcfa382d98462e0f6f8d589c10401075fbca8185d094dc"
+    },
+    "tools/ocore-runtime/acceptance/runtime_report.py": {
+      "bytes": 81359,
+      "sha256": "46c4268efddaca1aa0a9cf9b4c1ee2604d6dc006614db53cdac053a17e544b1d"
+    },
+    "tools/ocore-runtime/lua/README.html": {
+      "bytes": 27839,
+      "sha256": "fac3361b078e24f2b7e84ea1bdb9547d2bd6f47db52745f4d6049c447f1f4e60"
+    },
+    "tools/ocore-runtime/lua/README.md": {
+      "bytes": 24418,
+      "sha256": "9989e0f800e68d344e3ce5884557b302e94d73bfa8d2747b35e02021c6021cf6"
+    }
+  },
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot"
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "execution": "Linux user space on native x86-64 and QEMU user mode for AArch64 and RV64GC. No system boot was tested.",
+  "runtime_accepted": false,
+  "semantic_equivalence_qualified": false,
+  "all_isa_identity_qualified": false,
+  "provider_closure_complete": false,
+  "owned_archive_routing": false,
+  "compiler_output_routed_through_ocore": false,
+  "native_execution_qualified": false,
+  "limits": [
+    "Reference link verification covers one ordinary source archive following direct inputs in the supported ELF PIE profile. The recorded trace and independent original symbol closure must agree.",
+    "The archive membership stage verifies construction only. All 34 units remain required. External providers and transitive program roles remain open.",
+    "Hosted comparisons use separate diagnostic objects and external system providers. The Lua diagnostic links all 34 objects directly. It does not exercise owned archive selection.",
+    "None of the three profiles establishes complete runtime or compiler delivery. i686 and ARMv7 remain unmet."
+  ],
+  "inventories": {
+    "lua": {
+      "upstream": "https://github.com/lua/lua.git",
+      "revision": "0b29f408433e92953cc72b1d3e06c7ac8139e439",
+      "profile": {
+        "bytes": 11543,
+        "sha256": "17ff0194621bf2cbe1a2365095eee03891a2b6d9a2b8538c7d7d69178b7e5864"
+      },
+      "recipe_sha256": "fbf4bcf2e54481117b57f853688241005927d54f6a5ee42dfc6233503347bfd9",
+      "tools": {
+        "bytes": 5297,
+        "sha256": "6851d96d80cd107f98c661c980e5d94a0ddecafb595b90ad6d7f365282d5fc11"
+      },
+      "report": {
+        "bytes": 2483872,
+        "sha256": "5e0a4495c5042ab316ac1f7aafefa2f9f9df817e192bc9c6fc014f649e883b5d"
+      },
+      "status": "RED",
+      "report_stage": "complete",
+      "mcp_job": {
+        "stdout": {
+          "bytes": 258,
+          "sha256": "06d69cda43e09a7fc7060128a1e1849caa3c6d39ba02136060553d97c05f534f"
+        },
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "status.json": {
+          "bytes": 1319,
+          "sha256": "a7522d11dbe66238b2544e35ab470394c6744a91a7812522e868e861356c9fca"
+        }
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "bytes": 6653820,
+            "sha256": "8e26d703b09dc5cefbbebdd7425db2cda79a2d230d1b6b827787df3953ce6b98"
+          },
+          "source_receipt": {
+            "bytes": 13965,
+            "sha256": "60d716a952a5f0213712f2f60c736a626817d800b3d038516e1df4d40c7553ab"
+          },
+          "required_units": 34,
+          "bodies_checked": 34,
+          "green_units": 33,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 1,
+          "original_executable": {
+            "bytes": 284128,
+            "sha256": "db05fc3acfb9574374d2a4d58baad323bfc6be9f09cbac752f27380786fa3348"
+          },
+          "link_dependencies": {
+            "bytes": 3331,
+            "sha256": "afda24936a028adc20ec74474733f153b58155cbd8851bce2ecdcbd48f505c76"
+          },
+          "open_unit": {
+            "id": "13f3ec71ced7409f8e1e4169dda89869:0",
+            "source": "ldo.c",
+            "diagnostic": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted"
+          },
+          "execution": "qemu-user",
+          "diagnostic": {
+            "bytes": 1512576,
+            "sha256": "19fe6a33a2be0faff66d716f833df307e73565af9ef69998d3cc370be5057b35"
+          },
+          "hosted_inputs": 34,
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exit_statuses": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          },
+          "reference_archive": {
+            "archive_order": [
+              "lapi.o",
+              "lcode.o",
+              "lctype.o",
+              "ldebug.o",
+              "ldo.o",
+              "ldump.o",
+              "lfunc.o",
+              "lgc.o",
+              "llex.o",
+              "lmem.o",
+              "lobject.o",
+              "lopcodes.o",
+              "lparser.o",
+              "lstate.o",
+              "lstring.o",
+              "ltable.o",
+              "ltm.o",
+              "lundump.o",
+              "lvm.o",
+              "lzio.o",
+              "ltests.o",
+              "lauxlib.o",
+              "lbaselib.o",
+              "ldblib.o",
+              "liolib.o",
+              "lmathlib.o",
+              "loslib.o",
+              "ltablib.o",
+              "lstrlib.o",
+              "lutf8lib.o",
+              "loadlib.o",
+              "lcorolib.o",
+              "linit.o"
+            ],
+            "selected": [
+              "lapi.o",
+              "lcode.o",
+              "lctype.o",
+              "ldebug.o",
+              "ldo.o",
+              "ldump.o",
+              "lfunc.o",
+              "lgc.o",
+              "llex.o",
+              "lmem.o",
+              "lobject.o",
+              "lopcodes.o",
+              "lparser.o",
+              "lstate.o",
+              "lstring.o",
+              "ltable.o",
+              "ltm.o",
+              "lundump.o",
+              "lvm.o",
+              "lzio.o",
+              "lauxlib.o",
+              "lbaselib.o",
+              "ldblib.o",
+              "liolib.o",
+              "lmathlib.o",
+              "loslib.o",
+              "ltablib.o",
+              "lstrlib.o",
+              "lutf8lib.o",
+              "loadlib.o",
+              "lcorolib.o",
+              "linit.o"
+            ],
+            "unselected": [
+              "ltests.o"
+            ],
+            "trace": {
+              "bytes": 1577,
+              "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5"
+            },
+            "trace_style": "lld",
+            "direct_index": 3,
+            "archive_index": 4,
+            "external_empty_libdl_index": 6,
+            "original_symbol_tables": 34,
+            "extraction_reasons_in_trace_order": [
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(lapi.o)",
+                "symbol": "lua_gettop"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(ldebug.o)",
+                "symbol": "lua_sethook"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ldo.o)",
+                "symbol": "luaD_throw"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ldump.o)",
+                "symbol": "luaU_dump"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lfunc.o)",
+                "symbol": "luaF_newCclosure"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lgc.o)",
+                "symbol": "luaC_barrier_"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lmem.o)",
+                "symbol": "luaM_saferealloc_"
+              },
+              {
+                "reference": "liblua.a(lobject.o)",
+                "extracted": "liblua.a(lctype.o)",
+                "symbol": "luai_ctype_"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lobject.o)",
+                "symbol": "luaO_codeparam"
+              },
+              {
+                "reference": "liblua.a(ldebug.o)",
+                "extracted": "liblua.a(lopcodes.o)",
+                "symbol": "luaP_isIT"
+              },
+              {
+                "reference": "liblua.a(lparser.o)",
+                "extracted": "liblua.a(llex.o)",
+                "symbol": "luaX_syntaxerror"
+              },
+              {
+                "reference": "liblua.a(lparser.o)",
+                "extracted": "liblua.a(lcode.o)",
+                "symbol": "luaK_codeABCk"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lparser.o)",
+                "symbol": "luaY_parser"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lstate.o)",
+                "symbol": "luaE_setdebt"
+              },
+              {
+                "reference": "liblua.a(lgc.o)",
+                "extracted": "liblua.a(lstring.o)",
+                "symbol": "luaS_resize"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ltable.o)",
+                "symbol": "luaH_next"
+              },
+              {
+                "reference": "liblua.a(lstate.o)",
+                "extracted": "liblua.a(ltm.o)",
+                "symbol": "luaT_init"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lundump.o)",
+                "symbol": "luaU_undump"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lvm.o)",
+                "symbol": "luaV_tonumber_"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lzio.o)",
+                "symbol": "luaZ_fill"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(lauxlib.o)",
+                "symbol": "luaL_traceback"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lbaselib.o)",
+                "symbol": "luaopen_base"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(loadlib.o)",
+                "symbol": "luaopen_package"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lcorolib.o)",
+                "symbol": "luaopen_coroutine"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(ldblib.o)",
+                "symbol": "luaopen_debug"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(liolib.o)",
+                "symbol": "luaopen_io"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lmathlib.o)",
+                "symbol": "luaopen_math"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(loslib.o)",
+                "symbol": "luaopen_os"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lstrlib.o)",
+                "symbol": "luaopen_string"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(ltablib.o)",
+                "symbol": "luaopen_table"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lutf8lib.o)",
+                "symbol": "luaopen_utf8"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(linit.o)",
+                "symbol": "luaL_openselectedlibs"
+              }
+            ]
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "bytes": 9475812,
+            "sha256": "1410f79e783150972912453e999e0fed970da6e7834879d9c228af8c11bd9e1e"
+          },
+          "source_receipt": {
+            "bytes": 13963,
+            "sha256": "eba56e32ac324597e82311f6e2c559ea7b007e976746fbba9693de45c66e3507"
+          },
+          "required_units": 34,
+          "bodies_checked": 34,
+          "green_units": 33,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 1,
+          "original_executable": {
+            "bytes": 335456,
+            "sha256": "013a9d89fe2a9aa576a261cdce29398e7fc3e8e68e3d6cf19349423398567475"
+          },
+          "link_dependencies": {
+            "bytes": 2439,
+            "sha256": "4137386afc6a9694bbc109b284064a21dcd0df3715eb17ad0d1030c79a47256e"
+          },
+          "open_unit": {
+            "id": "478d4091fb7947f395d4fb853998fe1f:0",
+            "source": "ldo.c",
+            "diagnostic": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted"
+          },
+          "execution": "native",
+          "diagnostic": {
+            "bytes": 1680632,
+            "sha256": "1c05581436a7a0f9491baf07f10ec399826894848f562f239d302e364156e64d"
+          },
+          "hosted_inputs": 34,
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exit_statuses": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          },
+          "reference_archive": {
+            "archive_order": [
+              "lapi.o",
+              "lcode.o",
+              "lctype.o",
+              "ldebug.o",
+              "ldo.o",
+              "ldump.o",
+              "lfunc.o",
+              "lgc.o",
+              "llex.o",
+              "lmem.o",
+              "lobject.o",
+              "lopcodes.o",
+              "lparser.o",
+              "lstate.o",
+              "lstring.o",
+              "ltable.o",
+              "ltm.o",
+              "lundump.o",
+              "lvm.o",
+              "lzio.o",
+              "ltests.o",
+              "lauxlib.o",
+              "lbaselib.o",
+              "ldblib.o",
+              "liolib.o",
+              "lmathlib.o",
+              "loslib.o",
+              "ltablib.o",
+              "lstrlib.o",
+              "lutf8lib.o",
+              "loadlib.o",
+              "lcorolib.o",
+              "linit.o"
+            ],
+            "selected": [
+              "lapi.o",
+              "lcode.o",
+              "lctype.o",
+              "ldebug.o",
+              "ldo.o",
+              "ldump.o",
+              "lfunc.o",
+              "lgc.o",
+              "llex.o",
+              "lmem.o",
+              "lobject.o",
+              "lopcodes.o",
+              "lparser.o",
+              "lstate.o",
+              "lstring.o",
+              "ltable.o",
+              "ltm.o",
+              "lundump.o",
+              "lvm.o",
+              "lzio.o",
+              "lauxlib.o",
+              "lbaselib.o",
+              "ldblib.o",
+              "liolib.o",
+              "lmathlib.o",
+              "loslib.o",
+              "ltablib.o",
+              "lstrlib.o",
+              "lutf8lib.o",
+              "loadlib.o",
+              "lcorolib.o",
+              "linit.o"
+            ],
+            "unselected": [
+              "ltests.o"
+            ],
+            "trace": {
+              "bytes": 77426,
+              "sha256": "15180b461de3255f07c1ad5d8ec0d735f97e13417f5d5837ba91bafd7089e9be"
+            },
+            "trace_style": "gnu",
+            "direct_index": 3,
+            "archive_index": 4,
+            "external_empty_libdl_index": 10,
+            "original_symbol_tables": 34,
+            "extraction_reasons_in_trace_order": [
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(lapi.o)",
+                "symbol": "lua_gettop"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(ldebug.o)",
+                "symbol": "lua_sethook"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ldo.o)",
+                "symbol": "luaD_throw"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ldump.o)",
+                "symbol": "luaU_dump"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lfunc.o)",
+                "symbol": "luaF_newCclosure"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lgc.o)",
+                "symbol": "luaC_barrier_"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lmem.o)",
+                "symbol": "luaM_saferealloc_"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lobject.o)",
+                "symbol": "luaO_codeparam"
+              },
+              {
+                "reference": "liblua.a(ldebug.o)",
+                "extracted": "liblua.a(lopcodes.o)",
+                "symbol": "luaP_isIT"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lparser.o)",
+                "symbol": "luaY_parser"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lstate.o)",
+                "symbol": "luaE_setdebt"
+              },
+              {
+                "reference": "liblua.a(lgc.o)",
+                "extracted": "liblua.a(lstring.o)",
+                "symbol": "luaS_resize"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ltable.o)",
+                "symbol": "luaH_next"
+              },
+              {
+                "reference": "liblua.a(lstate.o)",
+                "extracted": "liblua.a(ltm.o)",
+                "symbol": "luaT_init"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lundump.o)",
+                "symbol": "luaU_undump"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lvm.o)",
+                "symbol": "luaV_tonumber_"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lzio.o)",
+                "symbol": "luaZ_fill"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(lauxlib.o)",
+                "symbol": "luaL_traceback"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(linit.o)",
+                "symbol": "luaL_openselectedlibs"
+              },
+              {
+                "reference": "liblua.a(lparser.o)",
+                "extracted": "liblua.a(lcode.o)",
+                "symbol": "luaK_semerror"
+              },
+              {
+                "reference": "liblua.a(lobject.o)",
+                "extracted": "liblua.a(lctype.o)",
+                "symbol": "luai_ctype_"
+              },
+              {
+                "reference": "liblua.a(lstate.o)",
+                "extracted": "liblua.a(llex.o)",
+                "symbol": "luaX_init"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lbaselib.o)",
+                "symbol": "luaopen_base"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(ldblib.o)",
+                "symbol": "luaopen_debug"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(liolib.o)",
+                "symbol": "luaopen_io"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lmathlib.o)",
+                "symbol": "luaopen_math"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(loslib.o)",
+                "symbol": "luaopen_os"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(ltablib.o)",
+                "symbol": "luaopen_table"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lstrlib.o)",
+                "symbol": "luaopen_string"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lutf8lib.o)",
+                "symbol": "luaopen_utf8"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(loadlib.o)",
+                "symbol": "luaopen_package"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lcorolib.o)",
+                "symbol": "luaopen_coroutine"
+              }
+            ]
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "bytes": 7584897,
+            "sha256": "69e76eb8bb06a55c32749be37aae102030ed285e58ffadb93c193f674c0a32fc"
+          },
+          "source_receipt": {
+            "bytes": 13965,
+            "sha256": "782346a8aec1b7c94b35e0a8943f32ca64991397feb567ba8c2ee25ec6e980d4"
+          },
+          "required_units": 34,
+          "bodies_checked": 34,
+          "green_units": 33,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 1,
+          "original_executable": {
+            "bytes": 337272,
+            "sha256": "fe8ce1cdb6820ef472273ce8a6b7c35ef790882cf9f01db1ee1b9a6323cb697d"
+          },
+          "link_dependencies": {
+            "bytes": 3715,
+            "sha256": "b9aa92e3ea70ad1e9e0c3f535fe3eecf444fd8ecefc5de5da9dff4470eabff54"
+          },
+          "open_unit": {
+            "id": "7b2f7a50e03340b099305aa93720e4e6:0",
+            "source": "ldo.c",
+            "diagnostic": "returns_twice symbol closure requires verified cross-module control effects and original jump-provider compatibility; closure is not admitted"
+          },
+          "execution": "qemu-user",
+          "diagnostic": {
+            "bytes": 2177216,
+            "sha256": "c3fc15e6ff5474b7e611e28c22beba4966a14000443469bd667c5dc3d72b1e0e"
+          },
+          "hosted_inputs": 34,
+          "hosted_cases": [
+            "compile",
+            "collect",
+            "pack",
+            "coroutine",
+            "protected",
+            "nested",
+            "close",
+            "exit"
+          ],
+          "broken_provider_exit_statuses": {
+            "compile": 0,
+            "collect": 0,
+            "pack": 0,
+            "coroutine": 76,
+            "protected": 76,
+            "nested": 76,
+            "close": 76,
+            "exit": 37
+          },
+          "reference_archive": {
+            "archive_order": [
+              "lapi.o",
+              "lcode.o",
+              "lctype.o",
+              "ldebug.o",
+              "ldo.o",
+              "ldump.o",
+              "lfunc.o",
+              "lgc.o",
+              "llex.o",
+              "lmem.o",
+              "lobject.o",
+              "lopcodes.o",
+              "lparser.o",
+              "lstate.o",
+              "lstring.o",
+              "ltable.o",
+              "ltm.o",
+              "lundump.o",
+              "lvm.o",
+              "lzio.o",
+              "ltests.o",
+              "lauxlib.o",
+              "lbaselib.o",
+              "ldblib.o",
+              "liolib.o",
+              "lmathlib.o",
+              "loslib.o",
+              "ltablib.o",
+              "lstrlib.o",
+              "lutf8lib.o",
+              "loadlib.o",
+              "lcorolib.o",
+              "linit.o"
+            ],
+            "selected": [
+              "lapi.o",
+              "lcode.o",
+              "lctype.o",
+              "ldebug.o",
+              "ldo.o",
+              "ldump.o",
+              "lfunc.o",
+              "lgc.o",
+              "llex.o",
+              "lmem.o",
+              "lobject.o",
+              "lopcodes.o",
+              "lparser.o",
+              "lstate.o",
+              "lstring.o",
+              "ltable.o",
+              "ltm.o",
+              "lundump.o",
+              "lvm.o",
+              "lzio.o",
+              "lauxlib.o",
+              "lbaselib.o",
+              "ldblib.o",
+              "liolib.o",
+              "lmathlib.o",
+              "loslib.o",
+              "ltablib.o",
+              "lstrlib.o",
+              "lutf8lib.o",
+              "loadlib.o",
+              "lcorolib.o",
+              "linit.o"
+            ],
+            "unselected": [
+              "ltests.o"
+            ],
+            "trace": {
+              "bytes": 1577,
+              "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5"
+            },
+            "trace_style": "lld",
+            "direct_index": 3,
+            "archive_index": 4,
+            "external_empty_libdl_index": 8,
+            "original_symbol_tables": 34,
+            "extraction_reasons_in_trace_order": [
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(lapi.o)",
+                "symbol": "lua_gettop"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(ldebug.o)",
+                "symbol": "lua_sethook"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ldo.o)",
+                "symbol": "luaD_throw"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ldump.o)",
+                "symbol": "luaU_dump"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lfunc.o)",
+                "symbol": "luaF_newCclosure"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lgc.o)",
+                "symbol": "luaC_barrier_"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lmem.o)",
+                "symbol": "luaM_saferealloc_"
+              },
+              {
+                "reference": "liblua.a(lobject.o)",
+                "extracted": "liblua.a(lctype.o)",
+                "symbol": "luai_ctype_"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lobject.o)",
+                "symbol": "luaO_codeparam"
+              },
+              {
+                "reference": "liblua.a(ldebug.o)",
+                "extracted": "liblua.a(lopcodes.o)",
+                "symbol": "luaP_isIT"
+              },
+              {
+                "reference": "liblua.a(lparser.o)",
+                "extracted": "liblua.a(llex.o)",
+                "symbol": "luaX_syntaxerror"
+              },
+              {
+                "reference": "liblua.a(lparser.o)",
+                "extracted": "liblua.a(lcode.o)",
+                "symbol": "luaK_codeABCk"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lparser.o)",
+                "symbol": "luaY_parser"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lstate.o)",
+                "symbol": "luaE_setdebt"
+              },
+              {
+                "reference": "liblua.a(lgc.o)",
+                "extracted": "liblua.a(lstring.o)",
+                "symbol": "luaS_resize"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(ltable.o)",
+                "symbol": "luaH_next"
+              },
+              {
+                "reference": "liblua.a(lstate.o)",
+                "extracted": "liblua.a(ltm.o)",
+                "symbol": "luaT_init"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lundump.o)",
+                "symbol": "luaU_undump"
+              },
+              {
+                "reference": "liblua.a(lapi.o)",
+                "extracted": "liblua.a(lvm.o)",
+                "symbol": "luaV_tonumber_"
+              },
+              {
+                "reference": "liblua.a(ldo.o)",
+                "extracted": "liblua.a(lzio.o)",
+                "symbol": "luaZ_fill"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(lauxlib.o)",
+                "symbol": "luaL_traceback"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lbaselib.o)",
+                "symbol": "luaopen_base"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(loadlib.o)",
+                "symbol": "luaopen_package"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lcorolib.o)",
+                "symbol": "luaopen_coroutine"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(ldblib.o)",
+                "symbol": "luaopen_debug"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(liolib.o)",
+                "symbol": "luaopen_io"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lmathlib.o)",
+                "symbol": "luaopen_math"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(loslib.o)",
+                "symbol": "luaopen_os"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lstrlib.o)",
+                "symbol": "luaopen_string"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(ltablib.o)",
+                "symbol": "luaopen_table"
+              },
+              {
+                "reference": "liblua.a(linit.o)",
+                "extracted": "liblua.a(lutf8lib.o)",
+                "symbol": "luaopen_utf8"
+              },
+              {
+                "reference": "lua.o",
+                "extracted": "liblua.a(linit.o)",
+                "symbol": "luaL_openselectedlibs"
+              }
+            ]
+          }
+        }
+      },
+      "hosted": {
+        "comparison": {
+          "bytes": 244057,
+          "sha256": "8cb10800f903785bedf5ce515b2ad6183e9b629cd563f288eef15a5061210761"
+        },
+        "status": "HOSTED_MATCH",
+        "failures": [],
+        "pairs": [
+          {
+            "left": "riscv64-lp64d",
+            "right": "x86_64-sysv",
+            "match": true
+          },
+          {
+            "left": "riscv64-lp64d",
+            "right": "aarch64-aapcs64",
+            "match": true
+          },
+          {
+            "left": "x86_64-sysv",
+            "right": "aarch64-aapcs64",
+            "match": true
+          }
+        ]
+      }
+    },
+    "chibicc": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "profile": {
+        "bytes": 4454,
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849"
+      },
+      "recipe_sha256": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "tools": {
+        "bytes": 4833,
+        "sha256": "e3914adc9452569e73a448a6db4f96d401ba7f8f95ba4f5f4f1bad4b595c5510"
+      },
+      "report": {
+        "bytes": 855037,
+        "sha256": "28b2d1983c9bbd1fd4a03ac560b35a2e842ab0c96a796bcb07cb9206369f1211"
+      },
+      "status": "RED",
+      "report_stage": "complete",
+      "mcp_job": {
+        "stdout": {
+          "bytes": 261,
+          "sha256": "c03cb742f76bf4f5eb070d8b49cb957b242a6e67a83f9da505629dc4f8fc3658"
+        },
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "status.json": {
+          "bytes": 1318,
+          "sha256": "ce0cdcf20e8c6ee9b043fb4aa2c0fa4d0ff194aa0873d77899e54012d74f924a"
+        }
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "bytes": 1524724,
+            "sha256": "bf4dbcd481056fb92e9575854bbf8f58fc719dee4cfaabf9eb11d10c7544aa07"
+          },
+          "source_receipt": {
+            "bytes": 14148,
+            "sha256": "31710a427113654efd378bcec4a742a55620fdb799995d00a7811b266af33afd"
+          },
+          "required_units": 9,
+          "bodies_checked": 9,
+          "green_units": 9,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 9,
+          "original_executable": {
+            "bytes": 340464,
+            "sha256": "d4edb04213f44349328eb3ea141bc8bc8f6aacc95a9428b5b8da0782030bd9b0"
+          },
+          "link_dependencies": {
+            "bytes": 3078,
+            "sha256": "2526e72b7c4b34ecf15dc7542b8ac52ac986b84c8c550c79414c1753666a2f23"
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "bytes": 4941041,
+            "sha256": "3c10da059a58bc05265f70b696d9b0c692f4509c8d18e937f4feed061dc402fd"
+          },
+          "source_receipt": {
+            "bytes": 14146,
+            "sha256": "9694de001810cec7abd0708de22f880fc396cc815eb8954bab64a96cbf061d1d"
+          },
+          "required_units": 9,
+          "bodies_checked": 9,
+          "green_units": 9,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 9,
+          "original_executable": {
+            "bytes": 313936,
+            "sha256": "a4dfc274e8bf71441d499e147b35d810b37ab41cf5edbc43407ce2843bc27496"
+          },
+          "link_dependencies": {
+            "bytes": 2201,
+            "sha256": "47edcdde240d1084bb60e72a28307a8cb0fa799b21e65628d16454d4331db2b6"
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "bytes": 2520650,
+            "sha256": "818cbdb7b59f4bd3b45c8d07192e2f014ca8441a8498a2929ad4f247432fde2d"
+          },
+          "source_receipt": {
+            "bytes": 14148,
+            "sha256": "1e4810beef4eaf782881ba1053d135e8c997337b9a8066b4fb7a7ee6ff830e34"
+          },
+          "required_units": 9,
+          "bodies_checked": 9,
+          "green_units": 9,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 9,
+          "original_executable": {
+            "bytes": 334224,
+            "sha256": "df7a171bf139d07b2905a179fcd3bdaa0ac2a7881877793088a3956c35258d0f"
+          },
+          "link_dependencies": {
+            "bytes": 3014,
+            "sha256": "a78cbe363332fa6880826e8157f278b27a52f4a61d6b09660b7e64b331a139ad"
+          }
+        }
+      },
+      "hosted": {
+        "comparison": {
+          "bytes": 1402372,
+          "sha256": "2c13e6b913e304ed83ec3d01cf21f94b8ae750aa1b95e5d9ce7a6ca0f0acff7b"
+        },
+        "status": "FAILED",
+        "failures": [
+          "raw output differences retained in comparisons"
+        ],
+        "comparisons": 450,
+        "differences": 24,
+        "differing_inputs": [
+          "test/constexpr.c",
+          "test/literal.c",
+          "test/string.c",
+          "test/unicode.c",
+          "tokenize.c",
+          "unicode.c"
+        ]
+      }
+    },
+    "chibicc-signed": {
+      "upstream": "https://github.com/rui314/chibicc.git",
+      "revision": "90d1f7f199cc55b13c7fdb5839d1409806633fdb",
+      "profile": {
+        "bytes": 4454,
+        "sha256": "94b003db968dec5385c944152ccb9cd1ee34d991f8c8c9903355ae6b0ca78849"
+      },
+      "recipe_sha256": "956f3c67e9d1616613f4f31a11e53d932ed986102a743c72661fe17e5ce21894",
+      "tools": {
+        "bytes": 4900,
+        "sha256": "25ab9d655882b8047075949ca764a48c8d5ed58b6339923168d06d1970a68c4c"
+      },
+      "report": {
+        "bytes": 866852,
+        "sha256": "6738f92a93cd40c0d950acdc84eeb9f88424511bc4508735ca56c3a41ca93eb7"
+      },
+      "status": "RED",
+      "report_stage": "complete",
+      "mcp_job": {
+        "stdout": {
+          "bytes": 268,
+          "sha256": "6922810e4b3cce77cd2db6c45194ea30dd7cbb9ad9cb8e2f14f9f08d4aa1749e"
+        },
+        "stderr": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "status.json": {
+          "bytes": 1318,
+          "sha256": "ef73cc4bd8e7e3b55429c2e4b5f9e9f248958dc3e57c7956ac3f681b9559b7cc"
+        }
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "capture": {
+            "bytes": 1533438,
+            "sha256": "4c54fa169860d5c4cf4c4dcb36279cf803a0d9b4535216a5cc7fbc833ad372eb"
+          },
+          "source_receipt": {
+            "bytes": 14337,
+            "sha256": "f01aedecabc7d23eac4d095e511bfdcf7322e309acadf279cfd9816670933458"
+          },
+          "required_units": 9,
+          "bodies_checked": 9,
+          "green_units": 9,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 9,
+          "original_executable": {
+            "bytes": 340496,
+            "sha256": "1bad317c6638f8e2615151a11171023a3cf104363b0759a62749a05c33a28895"
+          },
+          "link_dependencies": {
+            "bytes": 3078,
+            "sha256": "2526e72b7c4b34ecf15dc7542b8ac52ac986b84c8c550c79414c1753666a2f23"
+          }
+        },
+        "x86_64-sysv": {
+          "capture": {
+            "bytes": 4961222,
+            "sha256": "ef1890b3104ee10911136e9fad18723b38e0d4312d42a42be4e12ee6ef4411b9"
+          },
+          "source_receipt": {
+            "bytes": 14335,
+            "sha256": "a7085803eec609cae205a8b400bdffe24ff291f5384325c2286a7ed66a600332"
+          },
+          "required_units": 9,
+          "bodies_checked": 9,
+          "green_units": 9,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 9,
+          "original_executable": {
+            "bytes": 313952,
+            "sha256": "5b314fd21be3d55291360bdc7d1c7692499e5bdc81d307476342951abfd4ec73"
+          },
+          "link_dependencies": {
+            "bytes": 2201,
+            "sha256": "47edcdde240d1084bb60e72a28307a8cb0fa799b21e65628d16454d4331db2b6"
+          }
+        },
+        "aarch64-aapcs64": {
+          "capture": {
+            "bytes": 2536581,
+            "sha256": "3fcc81e78bfb7fde1d30d82708ae0c8cb19487222547d0701c1da30c3e5baa23"
+          },
+          "source_receipt": {
+            "bytes": 14337,
+            "sha256": "3628302fbefa67a106c1c1cc3debb66e2a368be14f991f2c4d024ed773941e54"
+          },
+          "required_units": 9,
+          "bodies_checked": 9,
+          "green_units": 9,
+          "observed_reference_link_inputs": "GREEN",
+          "original_program_graph": "UNVERIFIED",
+          "direct_objects": 9,
+          "original_executable": {
+            "bytes": 334240,
+            "sha256": "56466a65fde96277aa2f33d0c4718dd59b14c574842da6c0e4827d89911a26dc"
+          },
+          "link_dependencies": {
+            "bytes": 3014,
+            "sha256": "a78cbe363332fa6880826e8157f278b27a52f4a61d6b09660b7e64b331a139ad"
+          }
+        }
+      },
+      "hosted": {
+        "comparison": {
+          "bytes": 1433172,
+          "sha256": "f2b78a9a73086bd69eda9a232d4c1c4253d013913d438d5ae6c8b7dab428efbd"
+        },
+        "status": "HOSTED_MATCH",
+        "failures": [],
+        "comparisons": 450,
+        "differences": 0,
+        "differing_inputs": []
+      }
+    }
+  },
+  "independent_reference_replay": {
+    "schema": "ostadix.lua-reference-archive-replay/v1",
+    "scope": "Independent replay of original reference ELF link inputs using the captured linker, unchanged ordered arguments and additional trace flags in separate working directories. Each copied lua.o and liblua.a matched the original input. Pinned llvm-ar t and p verified all 33 members against their original objects per target. Trace order identifies the observed input order. GNU map and LLD extraction reasons agreed on membership and the triggering symbols were checked against captured undefined and defined symbols. LLD reason rows differ in order from the trace. The replay ELFs reproduced the original bytes. This evidence covers reference archive selection only. It does not qualify provider closure, O-core runtime linking or execution.",
+    "baseline_report": {
+      "bytes": 2483872,
+      "sha256": "5e0a4495c5042ab316ac1f7aafefa2f9f9df817e192bc9c6fc014f649e883b5d"
+    },
+    "llvm_ar": {
+      "bytes": 52390304,
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629"
+    },
+    "targets": [
+      {
+        "target": "riscv64-lp64d",
+        "linker": "ld.lld",
+        "linker_version": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "linker_identity": {
+          "bytes": 200250304,
+          "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+        },
+        "additional_flags": [
+          "--trace",
+          "--why-extract=why.tsv",
+          "--print-archive-stats=stats.tsv",
+          "-Map=link.map"
+        ],
+        "exit_status": 0,
+        "original_elf": {
+          "bytes": 284128,
+          "sha256": "db05fc3acfb9574374d2a4d58baad323bfc6be9f09cbac752f27380786fa3348"
+        },
+        "replay_elf": {
+          "bytes": 284128,
+          "sha256": "db05fc3acfb9574374d2a4d58baad323bfc6be9f09cbac752f27380786fa3348"
+        },
+        "direct_lua_object": {
+          "bytes": 43888,
+          "sha256": "83d6e2ae5503b3c2e115fa04726dd06da4c909ebc7e4ffc6a37d30dc3355fc6f"
+        },
+        "archive": {
+          "bytes": 1240038,
+          "sha256": "dd3211b59a054788da05386e3f9e7fe395d66c0255cf478147ae63b7f2dd6cb0"
+        },
+        "archive_members": 33,
+        "selected_trace_order": [
+          "lapi.o",
+          "ldebug.o",
+          "ldo.o",
+          "ldump.o",
+          "lfunc.o",
+          "lgc.o",
+          "lmem.o",
+          "lobject.o",
+          "lctype.o",
+          "lopcodes.o",
+          "lparser.o",
+          "llex.o",
+          "lcode.o",
+          "lstate.o",
+          "lstring.o",
+          "ltable.o",
+          "ltm.o",
+          "lundump.o",
+          "lvm.o",
+          "lzio.o",
+          "lauxlib.o",
+          "linit.o",
+          "lbaselib.o",
+          "loadlib.o",
+          "lcorolib.o",
+          "ldblib.o",
+          "liolib.o",
+          "lmathlib.o",
+          "loslib.o",
+          "lstrlib.o",
+          "ltablib.o",
+          "lutf8lib.o"
+        ],
+        "unselected_archive_order": [
+          "ltests.o"
+        ],
+        "reasons_checked": 32,
+        "reason_row_order_matches_trace": false,
+        "evidence": {
+          "trace.stdout": {
+            "bytes": 1946,
+            "sha256": "345eeaa0932a0074987cfdbbf011391ef988de68cb8b2b38cb1c7bd89645d08d"
+          },
+          "trace.stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "link.map": {
+            "bytes": 760220,
+            "sha256": "4a569ed7bfef9fc02fecc362f609dc7351e9b221ab85b25deb2c15b2418473a9"
+          },
+          "why.tsv": {
+            "bytes": 1577,
+            "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5"
+          },
+          "stats.tsv": {
+            "bytes": 821,
+            "sha256": "01e604d0c004f2a3a0e38a3b9a6446bacf4e61ee73ea03c68d9e0ba6ecee0cc8"
+          }
+        }
+      },
+      {
+        "target": "x86_64-sysv",
+        "linker": "ld",
+        "linker_version": "GNU ld (GNU Binutils for Ubuntu) 2.46",
+        "linker_identity": {
+          "bytes": 1890472,
+          "sha256": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad"
+        },
+        "additional_flags": [
+          "-t",
+          "-t",
+          "-Map=link.map"
+        ],
+        "exit_status": 0,
+        "original_elf": {
+          "bytes": 335456,
+          "sha256": "013a9d89fe2a9aa576a261cdce29398e7fc3e8e68e3d6cf19349423398567475"
+        },
+        "replay_elf": {
+          "bytes": 335456,
+          "sha256": "013a9d89fe2a9aa576a261cdce29398e7fc3e8e68e3d6cf19349423398567475"
+        },
+        "direct_lua_object": {
+          "bytes": 19800,
+          "sha256": "f9618f74b0440f2c8b9eb3a3f7acf89a595011aefd9889d8b47d3148d1d2a20b"
+        },
+        "archive": {
+          "bytes": 563814,
+          "sha256": "8c6655587fa32ddb1155dad0e39f55e8edaab203103ce20ab79412d1d6bb5a85"
+        },
+        "archive_members": 33,
+        "selected_trace_order": [
+          "lapi.o",
+          "ldebug.o",
+          "ldo.o",
+          "ldump.o",
+          "lfunc.o",
+          "lgc.o",
+          "lmem.o",
+          "lobject.o",
+          "lopcodes.o",
+          "lparser.o",
+          "lstate.o",
+          "lstring.o",
+          "ltable.o",
+          "ltm.o",
+          "lundump.o",
+          "lvm.o",
+          "lzio.o",
+          "lauxlib.o",
+          "linit.o",
+          "lcode.o",
+          "lctype.o",
+          "llex.o",
+          "lbaselib.o",
+          "ldblib.o",
+          "liolib.o",
+          "lmathlib.o",
+          "loslib.o",
+          "ltablib.o",
+          "lstrlib.o",
+          "lutf8lib.o",
+          "loadlib.o",
+          "lcorolib.o"
+        ],
+        "unselected_archive_order": [
+          "ltests.o"
+        ],
+        "reasons_checked": 32,
+        "reason_row_order_matches_trace": true,
+        "evidence": {
+          "trace.stdout": {
+            "bytes": 1505,
+            "sha256": "9f9bc2290369dc1a9e47f0c79b84db49aed6c44df27607a7c5eae363b258a39d"
+          },
+          "trace.stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "link.map": {
+            "bytes": 77426,
+            "sha256": "15180b461de3255f07c1ad5d8ec0d735f97e13417f5d5837ba91bafd7089e9be"
+          }
+        }
+      },
+      {
+        "target": "aarch64-aapcs64",
+        "linker": "ld.lld",
+        "linker_version": "LLD 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881) (compatible with GNU linkers)",
+        "linker_identity": {
+          "bytes": 200250304,
+          "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc"
+        },
+        "additional_flags": [
+          "--trace",
+          "--why-extract=why.tsv",
+          "--print-archive-stats=stats.tsv",
+          "-Map=link.map"
+        ],
+        "exit_status": 0,
+        "original_elf": {
+          "bytes": 337272,
+          "sha256": "fe8ce1cdb6820ef472273ce8a6b7c35ef790882cf9f01db1ee1b9a6323cb697d"
+        },
+        "replay_elf": {
+          "bytes": 337272,
+          "sha256": "fe8ce1cdb6820ef472273ce8a6b7c35ef790882cf9f01db1ee1b9a6323cb697d"
+        },
+        "direct_lua_object": {
+          "bytes": 19312,
+          "sha256": "c9314e8c40829e2722ee11582c3cadd765d9363b83eb0dc4c30793eb801caa7b"
+        },
+        "archive": {
+          "bytes": 525910,
+          "sha256": "cc0e3234dc4f2d48aec9410ca2e7641a572aea6cc1b6238ad695b9e51380a752"
+        },
+        "archive_members": 33,
+        "selected_trace_order": [
+          "lapi.o",
+          "ldebug.o",
+          "ldo.o",
+          "ldump.o",
+          "lfunc.o",
+          "lgc.o",
+          "lmem.o",
+          "lobject.o",
+          "lctype.o",
+          "lopcodes.o",
+          "lparser.o",
+          "llex.o",
+          "lcode.o",
+          "lstate.o",
+          "lstring.o",
+          "ltable.o",
+          "ltm.o",
+          "lundump.o",
+          "lvm.o",
+          "lzio.o",
+          "lauxlib.o",
+          "linit.o",
+          "lbaselib.o",
+          "loadlib.o",
+          "lcorolib.o",
+          "ldblib.o",
+          "liolib.o",
+          "lmathlib.o",
+          "loslib.o",
+          "lstrlib.o",
+          "ltablib.o",
+          "lutf8lib.o"
+        ],
+        "unselected_archive_order": [
+          "ltests.o"
+        ],
+        "reasons_checked": 32,
+        "reason_row_order_matches_trace": false,
+        "evidence": {
+          "trace.stdout": {
+            "bytes": 2074,
+            "sha256": "433a435fe72d560cde78c84ba2c275489bf9b06ece1cd57c78ea357ee2a02cc3"
+          },
+          "trace.stderr": {
+            "bytes": 0,
+            "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          "link.map": {
+            "bytes": 83120,
+            "sha256": "4ea708caf80df32bf2d8b4a2545e6b73faf6661393915d0f59fcfcb226f9e428"
+          },
+          "why.tsv": {
+            "bytes": 1577,
+            "sha256": "6f80dfa9938a453ccabbc2452de94e7ef6444461b0f167ac331ed6740e6300e5"
+          },
+          "stats.tsv": {
+            "bytes": 821,
+            "sha256": "482a78b9524bb90f6cf76b0c066470387f8b026650cacb5c372b1071d228c0be"
+          }
+        }
+      }
+    ]
+  },
+  "review": [
+    "An independent reviewer reproduced six incorrectly accepted mutations involving the ELF machine, direct input order, boolean input indices, missing and duplicate direct inputs, and unobserved extra inputs. All six were rejected after the fixes.",
+    "Independent linker replay compared original archive and member bytes, trace order, triggering symbols, and final ELF bytes. The same procedure was repeated against this fresh inventory.",
+    "The viewer was tested separately for old reports, malformed stage evidence and all three archive targets."
+  ],
+  "checks": {
+    "acceptance_and_isa_tests": 156,
+    "compiler_and_linker_tests": 115,
+    "lua_tests": 62,
+    "policy_tests": 257,
+    "html_exports": 117,
+    "language_sources_classified": 548,
+    "language_sources_parsed_in_this_check": 0,
+    "hosted_input_mutations_rejected_per_lua_target": 10
+  },
+  "report_view": {
+    "command": "o runtime-report RUN --details --json",
+    "mcp": "o_cli runtime-report RUN --details --json",
+    "identical_stdout": {
+      "bytes": 12918,
+      "sha256": "a8cee548b84cd78705f8d262dd3d108a365604c43c88789e4625999491d56b42"
+    },
+    "reported_status": "RED"
+  },
+  "installed_tools": {
+    "olangc": {
+      "bytes": 22741656,
+      "sha256": "7f9301c475ac5976e852cd975d3a11043964f204e2be3d686629034d693d0870"
+    },
+    "ocorec": {
+      "bytes": 6926744,
+      "sha256": "7c0de6963e958e8c442df95c332bc02ce521a1f02d2d4d84ffc07f82a1c48040"
+    },
+    "ar": {
+      "bytes": 52390304,
+      "sha256": "88268fa52f4431274d49ac1a5cd2b325b671bd28fccf87ce2e7297e3578e0629"
+    },
+    "nm": {
+      "bytes": 54115048,
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80"
+    },
+    "llvm_library": {
+      "bytes": 199494192,
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09"
+    },
+    "sysroot_manifest": {
+      "bytes": 548307,
+      "sha256": "a42a9e16570536143756c68eef0115b5e4f63bc35f9331fa6ba7a0708c007431"
+    },
+    "qemu_aarch64": {
+      "bytes": 7108312,
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20"
+    },
+    "qemu_riscv64": {
+      "bytes": 4669656,
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    }
+  }
+}

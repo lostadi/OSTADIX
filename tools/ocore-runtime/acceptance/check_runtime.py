@@ -819,11 +819,99 @@ def check_link_dependencies(event, output, build):
     return pin
 
 
-def reference_link_inputs(capture, programs, inventory, build):
+def extract_source_archive(capture, build, event, trace, edges, position, record, context):
+    """Bind the observed cause of every extraction to original, pre-lowering ELF objects."""
+    checker_pin, target, tools, observe = context
+    route = routing_checker(checker_pin)
+    actions = {row["id"]: row for row in capture["invocations"]}
+    contributors = set(capture["runtime_output_membership"]["contributing_invocation_ids"])
+    driver = actions[event["parent_invocation_id"]]
+    archive = record["output"]
+    name = Path(archive["path"]).name
+    direct = [Path(edge["object"]["path"]).name for edge in edges]
+    candidates = [edge["object"] for edge in edges] + [archive]
+    paths = {item["path"] for item in candidates}
+    spellings = {*direct, name}
+    ordered = [arg for arg in event["link_inputs"]["ordered"]
+               if arg["kind"] == "file" and arg["artifact"]["path"] in paths]
+    require(edges and len(paths) == len(candidates)
+            and all(edge["provider_index"] < position for edge in edges)
+            and [arg["spelling"] for arg in ordered] == [*direct, name]
+            and [arg for arg in event["argv"] if arg in spellings] == [*direct, name]
+            and exact_json([arg["index"] for arg in ordered])
+            == exact_json([i for i, arg in enumerate(event["argv"]) if arg in spellings])
+            and exact_json([arg["artifact"] for arg in ordered]) == exact_json(candidates)
+            and all(item["path"] == str(build / Path(item["path"]).name) for item in candidates),
+            "expected distinct direct objects followed by one original source archive")
+    require(exact_json(event["tool"]) == exact_json(driver["selected_linker"])
+            == exact_json(capture["native_tools"][event["driver_kind"]])
+            and exact_json(trace["tool"]) == exact_json(event["tool"])
+            and exact_json(trace["link_inputs"]) == exact_json(event["link_inputs"])
+            and trace["parent_invocation_id"] == driver["id"]
+            and trace["ordered_argv"] == event["expanded_argv"]
+            and exact_json(trace["providers"]) == exact_json(event["native_linkage"]["providers"]),
+            "original linker and archive argument trace disagree")
+    output, = event["outputs"]
+    for action in (event, driver):
+        route.check_action(action, contributors, {k: output[k] for k in ("path", "bytes", "sha256")})
+    route.precedes(actions[record["indexer"]], event)
+    for edge in edges:
+        producer = actions[edge["producer"]]
+        route.check_action(producer, contributors, edge["object"])
+        route.precedes(producer, event)
+    for i in [*(edge["provider_index"] for edge in edges), position]:
+        provider = trace["providers"][i]
+        require(provider["spelling"] == provider["original"]["path"], "crossed original input spelling")
+        route.check_provider(provider, build.parent, True)
+    data, style = route.extraction_trace(event, build, tools)
+    _, binary = pinned_isa_buffer({k: output[k] for k in ("path", "bytes", "sha256")})
+    if style == "gnu":
+        require(re.findall(rb"^OUTPUT\(([^ )]+) [^)\n]+\)$", data, re.MULTILINE)
+                == [os.fsencode(Path(output["path"]).name)], "GNU map output identity differs")
+    role = target["frontend_tools"].get("--native-runtime-llvm-nm")
+    require(role in tools, "original archive selection needs pinned llvm-nm")
+    nm = checked(tools[role])
+    symbols, evidence = {}, {}
+    sources = [*zip(direct, edges, strict=True),
+               *((name + "(" + m["archive_member"]["member"] + ")", m) for m in record["members"])]
+    require(len({edge["unit"] for _, edge in sources}) == len(sources),
+            "ambiguous archive and direct input units")
+    for spelling, edge in sources:
+        item = edge["object"]
+        require(spelling not in symbols, "duplicate archive input spelling")
+        header = check_diagnostic_object(item["path"], target)
+        require(exact_json({k: header[k] for k in ("path", "bytes", "sha256")}) == exact_json(item)
+                and header["elf_machine"] == int.from_bytes(binary[18:20], "little"),
+                "original object identity or machine differs from archive target")
+        argv = [nm["path"], "--extern-only", "--no-demangle", "--format=posix", item["path"]]
+        row = observe(event["id"], edge["unit"], argv)
+        require(row["argv"] == argv and type(row["exit_code"]) is int and row["exit_code"] == 0
+                and not row.get("timed_out") and checked(row["stderr"])["bytes"] == 0,
+                "original symbol inspection failed for " + spelling)
+        _, raw = pinned_isa_buffer(row["stdout"])
+        symbols[spelling] = route.original_symbols(raw)
+        evidence[spelling] = dict(unit=edge["unit"], stdout=row["stdout"], stderr=row["stderr"])
+        route.pinned(Path(item["path"]), item)
+    selection = route.archive_selection(data, style, name, direct, symbols)
+    checked(nm)
+    checked(checker_pin)
+    checked(archive)
+    pin = checked(event["native_linkage"]["archive_trace"])
+    require(pin["sha256"] == hashlib.sha256(data).hexdigest(), "archive trace changed")
+    by_name = {edge["archive_member"]["member"]: edge["unit"] for edge in record["members"]}
+    return dict(provider_index=position, archive=archive, archive_trace=pin, style=style,
+                llvm_nm=nm, original_symbols=evidence, reasons=selection["rows"],
+                selected_units=[by_name[m] for m in selection["selected"]],
+                unselected_units=[by_name[m] for m in selection["unselected"]],
+                scope="Source archive members in archive order. Reason rows preserve trace order. "
+                      "Neither list establishes link order or admission of external providers.")
+
+
+def reference_link_inputs(capture, programs, inventory, build, *, archive_context=None):
     """Join independently replayed source/object edges to individual reference links.
 
-    Only direct source objects have an unambiguous per-link unit mapping here.
-    A library being opened by the linker does not identify extracted members.
+    The build inventory includes unopened members. Selection needs a separate
+    original linker trace and a rooted check of the original symbol references.
     """
     declared = declared_program_units(capture, programs)
     build = build.resolve(strict=True)
@@ -865,6 +953,12 @@ def reference_link_inputs(capture, programs, inventory, build):
         if member["candidate_outputs"] or member["observed_input_edges"]:
             archive_inputs.add(exact_json(member["archive"]))
 
+    libraries = {}
+    if archive_context is not None:
+        pin, target, tools, _ = archive_context
+        require(target["programs"] == programs, "crossed original archive profile")
+        construction = check_reference_archives(capture, inventory, target, build, tools, pin)
+        libraries = {exact_json(a["output"]): a for a in construction["archives"]}
     observed = []
     for program in programs:
         name = program["name"]
@@ -874,7 +968,13 @@ def reference_link_inputs(capture, programs, inventory, build):
         root = checked(roots.pop(str(path)))
         require(root in membership["roots"], "reference output missing from reconstructed roots: " + name)
         if program.get("kind") == "library" and pinned_isa_buffer(root)[1].startswith(b"!<arch>\n"):
-            raise Unverified("archive construction does not establish linker extraction: " + name)
+            if not libraries:
+                raise Unverified("archive construction does not establish linker extraction: " + name)
+            record = libraries[exact_json(root)]
+            require(str(path) not in links, "source archive also claimed by an executable link")
+            observed.append(dict(name=name, output=root, archive_members=record["members"],
+                                 archiver=record["archiver"], indexer=record["indexer"]))
+            continue
         matches = links.get(str(path), [])
         require(len(matches) == 1, "expected exactly one actual reference linker for " + name)
         trace, event, output = matches[0]
@@ -888,14 +988,30 @@ def reference_link_inputs(capture, programs, inventory, build):
             require(event["id"] in events[parent]["native_tool_invocation_ids"],
                     "reference linker is disconnected from its driver: " + name)
         dependency_trace = check_link_dependencies(event, path, build)
-        edges, external = [], []
+        edges, external, source_archives, empty_archives = [], [], [], []
         for index, provider in enumerate(trace["providers"]):
             original = provider["original"]
             key = (event["id"], exact_json(original))
             if key[1] in archive_inputs:
-                raise Unverified("archive member selection needs independent reconstruction: " + name)
+                if key[1] not in libraries:
+                    raise Unverified("archive member selection needs independent reconstruction: " + name)
+                source_archives.append((index, libraries[key[1]]))
+                continue
             proofs = providers.get(key, [])
             if not proofs:
+                # A genuinely empty system archive (e.g. glibc libdl.a) has
+                # neither ordinary provider records nor member occurrences.
+                if archive_context and original.get("bytes") == 8 and key[1] not in archives:
+                    route = routing_checker(archive_context[0])
+                    route.check_provider(provider, build.parent, True)
+                    require(build not in Path(original["path"]).parents
+                            and not any(item["path"] == original["path"] for e in events.values()
+                                        for item in e.get("outputs", []))
+                            and pinned_isa_buffer(provider["snapshot"])[1] == b"!<arch>\n",
+                            "missing proof is not an empty external archive")
+                    empty_archives.append(dict(provider_index=index, original=original))
+                    external.append(index)
+                    continue
                 # Replayed external archives have member records in place of
                 # ordinary provider records. They establish no source edges.
                 require(key[1] in archives,
@@ -913,6 +1029,11 @@ def reference_link_inputs(capture, programs, inventory, build):
             matched = [row for row in candidates if row["observed_input_match"] is True]
             require(len(matched) == 1, "missing or ambiguous reference source producer: " + original["path"])
             owner = matched[0]
+            if archive_context:
+                require(all(proof[key] is True for key in ("complete", "native_source_owned", "llvm_replay_owned"))
+                        and exact_json({k: proof[k] for k in provider}) == exact_json(provider)
+                        and proof["producer_invocation_ids"] == [owner["invocation_id"]],
+                        "original archive consumer has incomplete or crossed direct object ownership")
             ids = owner["llvm_replay_unit_ids"]
             require(owner["output"] == original and owner["native_source_owned"] is True
                     and owner["llvm_replay_owned"] is True and len(ids) == 1
@@ -921,13 +1042,26 @@ def reference_link_inputs(capture, programs, inventory, build):
             edges.append({"provider_index": index, "producer": owner["invocation_id"],
                           "unit": ids[0], "object": original})
         actual = {edge["unit"] for edge in edges}
+        extra = {}
+        if empty_archives:
+            extra["empty_external_archives"] = empty_archives
+        if source_archives:
+            require(not any(rows for (consumer, _), rows in providers.items() if consumer == event["id"]),
+                    "unconsumed or duplicate original linker ownership proof")
+            require(len(source_archives) == 1, "repeated or multiple source archive selection unsupported")
+            position, record = source_archives[0]
+            extra["source_archives"] = [extract_source_archive(
+                capture, build, event, trace, edges, position, record, archive_context)]
+            actual.update(member["unit"] for member in record["members"])
         require(actual == declared[name], "reference unit membership differs for " + name
                 + ": missing=" + repr(sorted(declared[name] - actual))
                 + ", extra=" + repr(sorted(actual - declared[name])))
         observed.append({"name": name, "output": root, "linker": event["id"],
                          "dependency_trace": dependency_trace, "inputs": edges,
-                         "external_provider_indices": external})
-    return {"scope": "direct original implementation objects observed on each reference link",
+                         "external_provider_indices": external, **extra})
+    scope = ("Original direct objects, source archive membership and verified per-link selection"
+             if libraries else "direct original implementation objects observed on each reference link")
+    return {"scope": scope,
             "programs": observed, "dependency_closure_complete": False,
             "complete_olangc_artifact": False, "native_execution_qualified": False}
 
@@ -1568,6 +1702,7 @@ class Runner:
         for rule in recipe.get("coverage", {}).get("required_units", []):
             if rule.get("id") not in observed_rules:
                 result["units"].append({"id": "missing-original-rule:" + str(rule.get("id")), "status": "RED", "diagnostic": "original recipe requires this implementation even though capture omitted it"})
+        archive_stage = None
         if any(event.get("kind") in ("archive", "archive-index") for event in capture.get("invocations", [])):
             def archive_evidence():
                 require(build["status"] == "GREEN" and admission["status"] == "GREEN",
@@ -1578,19 +1713,28 @@ class Runner:
                 checked(result["capture"])
                 return check_reference_archives(capture, finalized_inventory, target,
                                                 generated / "build", self.tools, pin)
-            self.stage(result, "original_archive_membership", archive_evidence)
+            archive_stage = self.stage(result, "original_archive_membership", archive_evidence)
         def original_program_graph():
             check_recipe_partition(recipe, capture, finalized_inventory)
             declared = check_program_graph(capture, target["programs"])
             result["declared_program_graph_coverage"] = declared
             if admission["status"] != "GREEN":
                 raise Unverified("declared graph coverage is not independent reconstruction of actual original native build/link journal")
-            return reference_link_inputs(capture, target["programs"], finalized_inventory, generated / "build")
+            context = None
+            if archive_stage is not None:
+                if archive_stage["status"] != "GREEN":
+                    raise Unverified("source archive construction has not been verified")
+                def observe_original(link, unit, argv):
+                    folder = path / "independent" / hashlib.sha256(unit.encode()).hexdigest()
+                    return self.command(argv, folder, "original-symbols-" + link)
+                context = (self.record["isa_inputs_before"][str(OBJECT_ROUTING)], target, self.tools, observe_original)
+            return reference_link_inputs(capture, target["programs"], finalized_inventory,
+                                         generated / "build", archive_context=context)
         links = self.stage(result, "observed_reference_link_inputs", original_program_graph)
         def complete_program_graph():
             if links["status"] != "GREEN":
                 raise Unverified("missing independently reconstructed reference link inputs")
-            raise Unverified("direct source inputs do not establish final program/library roles or transitive link closure")
+            raise Unverified("observed inputs do not establish final program/library roles or transitive link closure")
         self.stage(result, "original_program_graph", complete_program_graph)
         def original_bodies():
             require(selection["status"] == "GREEN", "missing admitted original unit selection")

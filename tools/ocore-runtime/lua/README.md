@@ -57,8 +57,18 @@ python3 -B -I "$D/acceptance/check_runtime.py" "$D/acceptance/lua.profile.json" 
 The final command exits nonzero while required stages remain open. Read
 `$RUN/acceptance/report.json` after it exits. `original_archive_membership`
 checks all 33 original members including the empty configured `ltests.o`.
-Its evidence covers construction and indexing. The linker may extract a
-different subset. `independently_verified_original_bodies` checks all 34
+Its evidence covers construction and indexing. The separate
+`observed_reference_link_inputs` stage checks extraction against the
+original object symbols and linker evidence. In the
+[three-target Linux run](../validation/lua-archive-selection-20261231.json),
+the executable used `lua.o` and 32 archive members. The library also
+retained `ltests.o`. Inspect the reported selection with
+`o runtime-report "$RUN/acceptance" --details` or use `o_cli` with
+`runtime-report`, the run directory, `--details` and `--json`. The JSON
+field `targets[].reference_archives` lists counts and unselected names for
+each reported selection. The viewer reads saved evidence only.
+
+`independently_verified_original_bodies` checks all 34
 translation units again from the original inputs. It retains late failures,
 including the cross-module control effects and jump-provider obligations
 of `ldo.c`. That unit remains RED even when object emission succeeds.

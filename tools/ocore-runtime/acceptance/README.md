@@ -248,6 +248,26 @@ linker input list. Nested links and ambiguous archive membership remain
 unverified. The broader `original_program_graph` gate still needs program and
 library role validation and transitive link evidence.
 
+For a source archive, `original_archive_membership` first checks all member
+bytes and their original producer actions, including unused members. The
+reference link check can then reconstruct selection for one ordinary archive
+following direct objects in a supported Clang ELF PIE link. It reads the
+invocation-bound GNU ld map or LLD `--why-extract` table, checks the output
+and input files, and runs the pinned LLVM symbol reader on each original
+object. Starting at the direct inputs, it follows undefined references to
+unique strong definitions. The resulting member set must agree exactly
+with the recorded extraction reasons. Each reason must be reachable from a
+direct input and name a symbol the requester needs and the member defines.
+
+In the observed link evidence, `inputs` contains the direct objects.
+`source_archives` separates selected and unselected units in archive order.
+The `reasons` array preserves the original trace order. With LLD a reason
+can precede its requester. Neither ordering describes the final layout.
+Every unit remains required for the complete library and source checks.
+Unsupported bindings, repeated source archives and conflicting traces
+leave verification open. System archives stay external, including empty
+archives whose entire contents are the eight-byte archive signature.
+
 For native delivery the runner requests `--native-runtime-output obj` from
 `olangc`. Verified IR and OIR profiles still request IR from this source
 pipeline. The original invocation, capture request and lowering receipt must

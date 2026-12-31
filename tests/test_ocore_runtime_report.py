@@ -97,6 +97,70 @@ class ReportViewer(unittest.TestCase):
         self.capture.symlink_to(saved)
         assert_id_only()
 
+    def archive_report(self):
+        def pin(name):
+            return {"path": "/unavailable/" + name, "sha256": "d" * 64, "bytes": 32}
+
+        target = self.data["targets"][0]
+        members = []
+        symbols = {"main.o": {"unit": "original"}}
+        for i, name in enumerate(("a.o", "b.o", "unused.o")):
+            unit = f"member-{i}"
+            target["units"].append({"id": unit, "status": "GREEN"})
+            symbols[f"lib.a({name})"] = {"unit": unit}
+            members.append(dict(unit=unit, provider_index=i, object=pin(name),
+                                archive_member=dict(index=i, member=name, bytes=32, sha256="d" * 64)))
+        target["stages"][0]["evidence"]["required_units"] = 4
+        record = dict(archiver="ar", indexer="index", output=pin("lib.a"))
+        library = dict(record, name="lib.a", archive_members=members)
+        # The first trace row depends on a later one. Selection is in archive order.
+        src = dict(archive=pin("lib.a"), archive_trace=pin("why.tsv"), style="lld", original_symbols=symbols,
+                   reasons=[dict(reference="lib.a(a.o)", extracted="lib.a(b.o)", symbol="second"),
+                            dict(reference="main.o", extracted="lib.a(a.o)", symbol="first")],
+                   selected_units=["member-0", "member-1"], unselected_units=["member-2"])
+        link = dict(name="app", inputs=[dict(unit="original", object=pin("main.o"))], source_archives=[src])
+        target["stages"].extend([
+            dict(name="original_archive_membership", status="GREEN",
+                 evidence=dict(archives=[dict(record, members=deepcopy(members))])),
+            dict(name="observed_reference_link_inputs", status="GREEN", evidence=dict(programs=[library, link]))])
+        return target
+
+    def test_reference_selection_is_reported_separately_from_acceptance(self):
+        target = self.archive_report()
+        self.write()
+        self.assertNotIn("reference_archives", viewer.summarize(self.root)["targets"][0])
+        details = json.loads(self.invoke(self.root, "--details", "--json").stdout)
+        self.assertEqual(details["reported_status"], "RED")
+        self.assertEqual(details["targets"][0]["reference_archives"], [
+            dict(program="app", archive="lib.a", members=3, selected=2,
+                 unselected_members=["unused.o"], trace_style="lld")])
+        text = self.invoke(self.root, "--details").stdout
+        self.assertIn("lib.a  2 of 3 members selected", text)
+        self.assertIn("Unselected in archive order  unused.o", text)
+        target["stages"][-1]["status"] = "UNVERIFIED"
+        self.data.pop("finished_epoch")
+        self.write()
+        self.assertNotIn("reference_archives", viewer.summarize(self.root, True)["targets"][0])
+
+    def test_contradictory_archive_counts_or_sources_are_rejected(self):
+        self.archive_report()
+        for mutate in (
+            lambda lib, app, src: lib["archive_members"].pop(),
+            lambda lib, app, src: app["inputs"][0].update(unit="member-0"),
+            lambda lib, app, src: src["archive"].update(sha256="e" * 64),
+            lambda lib, app, src: src["selected_units"].reverse(),
+            lambda lib, app, src: src["unselected_units"].clear(),
+            lambda lib, app, src: src["reasons"].pop(),
+            lambda lib, app, src: src["reasons"][1].update(reference="lib.a(b.o)"),
+            lambda lib, app, src: src["original_symbols"].pop("lib.a(unused.o)"),
+        ):
+            data = deepcopy(self.data)
+            lib, app = data["targets"][0]["stages"][-1]["evidence"]["programs"]
+            mutate(lib, app, app["source_archives"][0])
+            self.write(data)
+            with self.subTest(mutate=mutate), self.assertRaisesRegex(ValueError, "archive selection"):
+                viewer.summarize(self.root, True)
+
     def save_lowering(self, modify=lambda inventory: None):
         target = self.data["targets"][0]
         target["requested_target"] = "x86_64-unknown-none"
