@@ -653,6 +653,22 @@ reject. The native result crosses back as an O integer. Traps and malformed
 protocol responses fail the operation. There is no hosted evaluation fallback.
 The wrapper disables core dumping before entering module code.
 
+On x86-64 Linux, a module that requests both CET protections uses
+`linux-elf-i64-acyclic-x86_64-cet-v1`. The adapter adds `endbr64` to
+`_start` and checks the final static ELF before admission. The linked
+image must retain the IBT and shadow-stack GNU properties and executable
+entry bytes for every source definition and the wrapper. The manifest's
+`x86_cet` record lists those entries in emission order, including unused
+definitions. The manifest digest binds this list during each sealed image check.
+The executable digest covers the entire linked file. Entry checks alone
+cannot establish complete function-body equivalence or hardware enforcement.
+`hardware_execution_qualified` remains false.
+
+To exercise the protected and unprotected leaf profiles locally, use
+`cargo test --locked --package ostadix-api --lib native_leaf`. On
+x86-64 Linux the `linked_cet_leaf_` cases also check a signed seventh
+argument and reject altered headers, properties, symbols and entry bytes.
+
 Before fresh graph admission, the adapter resolves `clang` and `ld`. A tool
 is taken from `O_NATIVE_CLANG` or `O_NATIVE_LD` when that is set, and the value
 must be an absolute path to an executable file. Otherwise the tool is looked up

@@ -47,6 +47,7 @@ pub const NATIVE_LD_SHA256_ENV: &str = "O_NATIVE_LD_SHA256";
 /// one. the caller's own LD_LIBRARY_PATH never reaches them.
 pub const NATIVE_TOOL_LIBRARY_PATH_ENV: &str = "O_NATIVE_TOOL_LIBRARY_PATH";
 pub const PROFILE: &str = "linux-elf-i64-acyclic-v1";
+pub const X86_CET_PROFILE: &str = "linux-elf-i64-acyclic-x86_64-cet-v1";
 #[cfg(any(target_os = "linux", test))]
 const MAGIC: u64 = u64::from_le_bytes(*b"OCI64v1\0");
 
@@ -78,6 +79,17 @@ pub struct NativeLeafManifest {
     pub linker_flags: Vec<String>,
     pub executable_sha256: String,
     pub executable_bytes: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x86_cet: Option<LinkedX86Cet>,
+}
+
+/// Linked image evidence only. Neither CPU nor kernel enforcement is inferred.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkedX86Cet {
+    pub feature_and_bits: u32,
+    pub endbr64_entries: Vec<String>,
+    pub hardware_execution_qualified: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -315,7 +327,7 @@ pub(crate) fn validate_descriptor(text: &str, arity: usize) -> Result<()> {
 /// exact response and exits. All integer argument counts use the platform ABI,
 /// including stack arguments; checked arithmetic detects measured size failure.
 #[cfg(any(target_os = "linux", test))]
-fn wrapper(target: Target, entry: &str, arity: usize) -> Result<String> {
+fn wrapper(target: Target, entry: &str, arity: usize, cet: bool) -> Result<String> {
     let registers = if target == Target::X86_64UnknownNone {
         6
     } else {
@@ -341,7 +353,15 @@ fn wrapper(target: Target, entry: &str, arity: usize) -> Result<String> {
         .and_then(|n| n.checked_add(15))
         .context("native leaf frame overflow")?
         & !15;
-    let mut out = String::from("\n.text\n.globl _start\n_start:\n");
+    let mut out = String::from("\n.text\n.globl _start\n");
+    if cet {
+        if target != Target::X86_64UnknownNone {
+            bail!("CET wrapper requires x86-64");
+        }
+        out.push_str(".type _start,@function\n_start:\nendbr64\n");
+    } else {
+        out.push_str("_start:\n");
+    }
     // A deliberate trap is a value failure, not authority to publish a core
     // file or invoke a host core-dump collector. Set non-dumpable after exec
     // (exec would reset a pre-exec PR_SET_DUMPABLE setting).
@@ -376,7 +396,11 @@ fn wrapper(target: Target, entry: &str, arity: usize) -> Result<String> {
                     8 + index * 8
                 ));
             }
-            out.push_str(&format!("call {entry}\nmov r13,rsp\nmovabs rdx,{stack}\nadd r13,rdx\nmov [r13+8],rax\nmovabs rax,{MAGIC}\nmov [r13],rax\nmov r14d,16\n.Lostadix_leaf_write:\nmov eax,1\nmov edi,1\nmov rsi,r13\nmov rdx,r14\nsyscall\ncmp rax,-4\nje .Lostadix_leaf_write\ntest rax,rax\njle .Lostadix_leaf_fail\nadd r13,rax\nsub r14,rax\njne .Lostadix_leaf_write\nxor edi,edi\njmp .Lostadix_leaf_exit\n.Lostadix_leaf_fail:\nmov edi,74\n.Lostadix_leaf_exit:\nmov eax,60\nsyscall\nud2\n.section .note.GNU-stack,\"\",@progbits\n"));
+            out.push_str(&format!("call {entry}\nmov r13,rsp\nmovabs rdx,{stack}\nadd r13,rdx\nmov [r13+8],rax\nmovabs rax,{MAGIC}\nmov [r13],rax\nmov r14d,16\n.Lostadix_leaf_write:\nmov eax,1\nmov edi,1\nmov rsi,r13\nmov rdx,r14\nsyscall\ncmp rax,-4\nje .Lostadix_leaf_write\ntest rax,rax\njle .Lostadix_leaf_fail\nadd r13,rax\nsub r14,rax\njne .Lostadix_leaf_write\nxor edi,edi\njmp .Lostadix_leaf_exit\n.Lostadix_leaf_fail:\nmov edi,74\n.Lostadix_leaf_exit:\nmov eax,60\nsyscall\nud2\n"));
+            if cet {
+                out.push_str(".size _start,.-_start\n");
+            }
+            out.push_str(".section .note.GNU-stack,\"\",@progbits\n");
         }
         Target::Aarch64UnknownNone => {
             fn imm(out: &mut String, reg: &str, value: u64) {
@@ -450,6 +474,277 @@ fn check_linked_abi(bytes: &[u8], abi: MachineAbi) -> Result<()> {
         bail!("native linker output ELF flags differ from the selected ABI");
     }
     Ok(())
+}
+
+/// This adapter links exactly one static ELF64 object. Check the final
+/// file-backed mappings and the entry points of every source definition.
+/// Function sizes bound the entries and their order. The final linked ELF
+/// alone does not establish exact body extents within alignment padding.
+#[cfg(target_os = "linux")]
+fn check_linked_cet(bytes: &[u8], module: &NativeModule) -> Result<LinkedX86Cet> {
+    use crate::ocore::native_branch_protection::x86_property_bits;
+    use crate::ocore::native_ir::Visibility;
+    use anyhow::ensure;
+    // All field offsets below refer to fixed-size ELF64 records. File offsets,
+    // table counts, string offsets and virtual addresses are untrusted.
+    let half = |row: &[u8], i: usize| u16::from_le_bytes(row[i..i + 2].try_into().unwrap());
+    let word = |row: &[u8], i: usize| u32::from_le_bytes(row[i..i + 4].try_into().unwrap());
+    let wide = |row: &[u8], i: usize| u64::from_le_bytes(row[i..i + 8].try_into().unwrap());
+    let data = |start: u64, size: u64| -> Result<&[u8]> {
+        let end = start.checked_add(size).context("CET file range overflow")?;
+        bytes
+            .get(usize::try_from(start)?..usize::try_from(end)?)
+            .context("truncated CET file range")
+    };
+    fn name(strings: &[u8], offset: u32) -> Result<&str> {
+        let s = strings
+            .get(offset as usize..)
+            .context("CET string offset")?;
+        let end = s
+            .iter()
+            .position(|&b| b == 0)
+            .context("CET string terminator")?;
+        Ok(std::str::from_utf8(&s[..end])?)
+    }
+    check_linked_abi(bytes, MachineAbi::SysvAmd64)?;
+    let h = &bytes[..64];
+    ensure!(
+        x86_property_bits(module) == 3
+            && module.target.triple == "x86_64-unknown-linux-gnu"
+            && h[7..16] == [0; 9]
+            && half(h, 16) == 2
+            && word(h, 20) == 1
+            && half(h, 52) == 64
+            && half(h, 54) == 56
+            && half(h, 58) == 64,
+        "expected static x86-64 CET ELF profile"
+    );
+    let phoff = wide(h, 32);
+    let phsize = u64::from(half(h, 56)) * 56;
+    let programs = data(phoff, phsize)?;
+    let sections = data(wide(h, 40), u64::from(half(h, 60)) * 64)?
+        .as_chunks::<64>()
+        .0;
+    let strings = |idx: usize| -> Result<&[u8]> {
+        let section = sections.get(idx).context("missing CET string table")?;
+        ensure!(word(section, 4) == 3, "invalid CET string table");
+        data(wide(section, 24), wide(section, 32))
+    };
+    let names = strings(half(h, 62) as usize)?;
+    let mut note = None;
+    let mut symbols = None;
+    let mut code = None;
+    let expected = [4, 16, 5, 0x00554e47, 0xc0000002, 4, 3, 0]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect::<Vec<_>>();
+    for (index, section) in sections.iter().enumerate() {
+        let kind = word(section, 4);
+        let flags = wide(section, 8);
+        let label = name(names, word(section, 0))?;
+        let addr = wide(section, 16);
+        let offset = wide(section, 24);
+        let size = wide(section, 32);
+        if kind == 7 || label == ".note.gnu.property" {
+            ensure!(
+                kind == 7
+                    && flags == 2
+                    && label == ".note.gnu.property"
+                    && wide(section, 40) == 0
+                    && wide(section, 56) == 0
+                    && wide(section, 48) == 8
+                    && (offset | addr).is_multiple_of(8)
+                    && data(offset, size)? == expected
+                    && note.is_none(),
+                "missing, duplicate or wrong GNU IBT and SHSTK note"
+            );
+            note = Some((offset, addr, size));
+        } else if flags & 4 != 0 || label == ".text" {
+            ensure!(
+                kind == 1 && flags == 6 && label == ".text" && code.is_none(),
+                "expected one CET text section"
+            );
+            code = Some((index, offset, addr, size));
+        } else if kind == 2 || label == ".symtab" {
+            ensure!(
+                kind == 2
+                    && label == ".symtab"
+                    && flags == 0
+                    && wide(section, 56) == 24
+                    && size.is_multiple_of(24)
+                    && symbols.is_none(),
+                "invalid CET symbol table"
+            );
+            symbols = Some((data(offset, size)?, strings(word(section, 40) as usize)?));
+        }
+    }
+    let (offset, addr, size) = note.context("missing GNU CET property")?;
+    let (text_index, text_offset, text_addr, text_size) = code.context("missing CET text")?;
+    let text = data(text_offset, text_size)?;
+    let mut property = false;
+    let mut note_header = false;
+    let mut stack = false;
+    let mut phdr = None;
+    let mut mapped_note = false;
+    let mut mapped_text = false;
+    let mut last_page = None;
+    for ph in programs.chunks_exact(56) {
+        let kind = word(ph, 0);
+        let flags = word(ph, 4);
+        let file = wide(ph, 8);
+        let va = wide(ph, 16);
+        let len = wide(ph, 32);
+        let alignment = wide(ph, 48);
+        match kind {
+            1 => {
+                // PT_LOAD: only R and RX mappings with disjoint Linux pages.
+                let end = va.checked_add(len).context("CET load overflow")?;
+                ensure!(
+                    len > 0
+                        && len == wide(ph, 40)
+                        && matches!(flags, 4 | 5)
+                        && alignment >= 4096
+                        && alignment.is_power_of_two()
+                        && va % alignment == file % alignment
+                        && last_page.is_none_or(|page| va / 4096 > page),
+                    "invalid CET load mapping"
+                );
+                last_page = Some((end - 1) / 4096);
+                data(file, len)?;
+                if let Some(address) = phdr.take() {
+                    // LLD emits PT_PHDR before the first read-only PT_LOAD.
+                    // GNU ld may omit it. Bind it to the table just parsed.
+                    let delta = phoff.checked_sub(file).context("CET PHDR before load")?;
+                    ensure!(
+                        flags == 4
+                            && va.checked_add(delta) == Some(address)
+                            && delta.checked_add(phsize).is_some_and(|n| n <= len),
+                        "unmapped CET program header table"
+                    );
+                }
+                if flags == 5 {
+                    ensure!(
+                        !mapped_text && (file, va, len) == (text_offset, text_addr, text_size),
+                        "CET executable mapping differs from text"
+                    );
+                    mapped_text = true;
+                } else if let Some(delta) = addr.checked_sub(va) {
+                    if file.checked_add(delta) == Some(offset)
+                        && delta.checked_add(size).is_some_and(|n| n <= len)
+                    {
+                        mapped_note = true;
+                    }
+                }
+            }
+            4 | 0x6474e553 => {
+                // PT_NOTE and PT_GNU_PROPERTY
+                let seen = if kind == 4 {
+                    &mut note_header
+                } else {
+                    &mut property
+                };
+                ensure!(
+                    !*seen
+                        && flags == 4
+                        && (file, va, len) == (offset, addr, size)
+                        && wide(ph, 40) == size
+                        && alignment == 8,
+                    "invalid CET property mapping"
+                );
+                *seen = true;
+            }
+            6 => {
+                ensure!(
+                    flags == 4
+                        && last_page.is_none()
+                        && phdr.is_none()
+                        && file == phoff
+                        && len == phsize
+                        && wide(ph, 40) == phsize
+                        && alignment == 8
+                        && (file | va).is_multiple_of(8),
+                    "invalid CET PT_PHDR"
+                );
+                phdr = Some(va);
+            }
+            0x6474e551 if !stack && flags == 6 => stack = true, // non-executable PT_GNU_STACK
+            _ => bail!("unexpected program header in static CET leaf"),
+        }
+    }
+    ensure!(
+        mapped_note && mapped_text && property && note_header && stack,
+        "missing linked CET mapping"
+    );
+    // The one input .text contains every source definition in emission
+    // order followed by the only trusted adapter symbol, _start.
+    let (symtab, strtab) = symbols.context("missing CET symbols")?;
+    ensure!(
+        symtab.starts_with(&[0; 24]),
+        "missing or invalid CET STN_UNDEF"
+    );
+    let mut entries = BTreeMap::new();
+    for symbol in symtab.chunks_exact(24).skip(1) {
+        let kind = symbol[4] & 15;
+        ensure!(kind != 10, "unexpected CET indirect function");
+        if kind != 2 {
+            continue;
+        }
+        let label = name(strtab, word(symbol, 0))?;
+        let value = wide(symbol, 8);
+        let extent = wide(symbol, 16);
+        let start = value
+            .checked_sub(text_addr)
+            .context("CET entry outside text")?;
+        let end = start.checked_add(extent).context("CET symbol overflow")?;
+        ensure!(
+            half(symbol, 6) as usize == text_index
+                && extent >= 4
+                && end <= text_size
+                && text[usize::try_from(start)?..].starts_with(&[0xf3, 0x0f, 0x1e, 0xfa])
+                && entries
+                    .insert(start, (label, end, symbol[4], symbol[5]))
+                    .is_none(),
+            "invalid CET function entry"
+        );
+        if label == "_start" {
+            ensure!(
+                value == wide(h, 24) && end == text_size,
+                "CET ELF entry is not the adapter"
+            );
+        }
+    }
+    let mut end = 0_u64;
+    let mut endbr64_entries = Vec::new();
+    let mut expected = module
+        .functions
+        .iter()
+        .filter(|f| f.entry.is_some())
+        .map(|f| (f.name.as_str(), f.alignment.max(4), f.visibility))
+        .chain(std::iter::once(("_start", 1, Visibility::Default)));
+    for (start, (label, next, info, other)) in entries {
+        let (wanted, alignment, visibility) = expected.next().context("extra CET definition")?;
+        // LLD localizes hidden definitions. GNU ld keeps their global binding.
+        let binding = match visibility {
+            Visibility::Default => (info, other) == (0x12, 0),
+            Visibility::Hidden => matches!(info, 0x02 | 0x12) && other == 2,
+            Visibility::Protected => (info, other) == (0x12, 3),
+        };
+        ensure!(
+            binding
+                && label == wanted
+                && text_addr.is_multiple_of(alignment)
+                && end.checked_next_multiple_of(alignment) == Some(start),
+            "unexpected CET function identity, location or visibility"
+        );
+        endbr64_entries.push(label.to_owned());
+        end = next;
+    }
+    ensure!(expected.next().is_none(), "missing CET definition");
+    Ok(LinkedX86Cet {
+        feature_and_bits: 3,
+        endbr64_entries,
+        hardware_execution_qualified: false,
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -618,7 +913,9 @@ impl PreparedLeaf {
                 "native_leaf.executed",
                 format!(
                     "descriptor={} executable={} profile={}",
-                    self.manifest.descriptor_sha256, self.manifest.executable_sha256, PROFILE
+                    self.manifest.descriptor_sha256,
+                    self.manifest.executable_sha256,
+                    self.manifest.profile
                 ),
             );
             Ok(OValue::big_int(value))
@@ -776,10 +1073,12 @@ pub(crate) fn prepare(text: &str) -> Result<Arc<PreparedLeaf>> {
             audited.assembler_abi.target(),
         )
         .map_err(|e| anyhow::anyhow!("{}", e.message))?;
+        let cet = audited.descriptor.module.x86_branch_protection.is_some();
         assembly.push_str(&wrapper(
             audited.assembler_abi.target(),
             &audited.descriptor.entry,
             audited.parameter_count,
+            cet,
         )?);
         let directory = BuildDirectory::new()?;
         let source = directory.0.join("leaf.s");
@@ -839,11 +1138,17 @@ pub(crate) fn prepare(text: &str) -> Result<Arc<PreparedLeaf>> {
             &linker.invocation,
         )?;
         let bytes = fs::read(&executable)?;
-        check_linked_abi(&bytes, audited.assembler_abi)?;
+        let x86_cet = if cet {
+            Some(check_linked_cet(&bytes, &audited.descriptor.module)?)
+        } else {
+            check_linked_abi(&bytes, audited.assembler_abi)?;
+            None
+        };
         let image = SealedImage::new(&bytes)?;
         let environment_sha256 = tool_environment_sha256(tool_library_path.as_deref());
         let manifest = NativeLeafManifest {
-            profile: PROFILE.into(),
+            profile: if cet { X86_CET_PROFILE } else { PROFILE }.into(),
+            x86_cet,
             descriptor_sha256: digest(text.as_bytes()),
             module_sha256: audited.module_sha256,
             entry: audited.descriptor.entry,
@@ -1043,8 +1348,27 @@ mod independent_tests;
 pub(crate) fn validate_manifests(manifests: &[NativeLeafManifest]) -> Result<()> {
     let mut previous = None;
     for manifest in manifests {
-        if manifest.profile != PROFILE
-            || manifest.executable_bytes == 0
+        if let Some(cet) = &manifest.x86_cet {
+            let Some((wrapper, source)) = cet.endbr64_entries.split_last() else {
+                bail!("empty CET entry inventory");
+            };
+            let mut names = std::collections::BTreeSet::new();
+            if manifest.profile != X86_CET_PROFILE
+                || manifest.target != "x86_64-unknown-linux-gnu"
+                || cet.feature_and_bits != 3
+                || cet.hardware_execution_qualified
+                || wrapper != "_start"
+                || !source.contains(&manifest.entry)
+                || source
+                    .iter()
+                    .any(|name| !symbol(name) || !names.insert(name))
+            {
+                bail!("invalid linked x86-64 CET leaf evidence");
+            }
+        } else if manifest.profile != PROFILE {
+            bail!("invalid native leaf manifest profile");
+        }
+        if manifest.executable_bytes == 0
             || !symbol(&manifest.entry)
             || !manifest.tool_working_directory.is_absolute()
             || !manifest.assembler.invocation.is_absolute()
@@ -1364,7 +1688,7 @@ mod tests {
             let audited = audit(&descriptor).unwrap();
             assert_eq!(audited.assembler_abi.target(), target);
             crate::ocore::native_codegen::emit(&audited.descriptor.module, target).unwrap();
-            let wrapper = wrapper(target, "native_add", 12).unwrap();
+            let wrapper = wrapper(target, "native_add", 12, false).unwrap();
             assert!(wrapper.contains("native_add"));
             assert!(wrapper.contains(".Lostadix_leaf_eof"));
             assert!(wrapper.contains(".Lostadix_leaf_write"));

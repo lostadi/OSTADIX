@@ -1273,6 +1273,19 @@ jobs:
           PY
       - name: Build the O-core compiler for native equivalence
         run: cargo build --locked --bin ocorec --bin olangc
+      - name: Check linked x86-64 graph entry points with GNU ld and LLD
+        shell: bash
+        run: |
+          set -euo pipefail
+          export O_NATIVE_CLANG="$(command -v clang)"
+          for linker in ld.bfd ld.lld; do
+            export O_NATIVE_LD="$(command -v "$linker")"
+            test -x "$O_NATIVE_CLANG" && test -x "$O_NATIVE_LD" || exit 1
+            log="target/linked-cet-$linker.log"
+            cargo test --locked --package ostadix-api --lib linked_cet_leaf_ -- --format pretty | tee "$log"
+            grep -F 'linked_cet_leaf_preserves_source_and_wrapper_entries_without_an_enforcement_claim ... ok' "$log"
+            grep -F 'linked_cet_leaf_refuses_changed_note_mappings_symbols_and_entry_bytes ... ok' "$log"
+          done
       - name: Run the pox link on a board without an operating system
         run: |
           OCORE_TEST_QEMU_SYSTEM_AARCH64="$(command -v qemu-system-aarch64)" \

@@ -1,6 +1,6 @@
 """Real ordinary-.O AOT binaries using the shared owned native computation core.
 
-One product compile retains its exact runtime project. Plain/trap product mains
+One product compile retains its exact runtime project. Additional product mains
 come from genuine materialize-only invocations and become metadata-only extra
 binary targets in that same project/cache. A separate observer projects public
 Evaluator records; its evidence is never attributed to a product executable.
@@ -20,6 +20,7 @@ import unittest
 
 from scripts import ocore_llvm_import as importer
 from tests import test_ocore_llvm_import as baseline
+from tests import test_ocore_native_hgraph_cli as cli
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -192,6 +193,7 @@ class NativeHgraphAotTests(unittest.TestCase):
         if sha(library) != library_sha:
             raise RuntimeError("actual LLVM parser differs from selected digest")
         cls.proof["llvm_parser_sha256"] = library_sha
+        cls.additional = ("plain", "trap", "cet") if cli.CET_HOST else ("plain", "trap")
         resume = os.environ.get("OCORE_TEST_AOT_RESUME_PROOF")
         if resume:
             cls.reuse_build(Path(resume))
@@ -200,17 +202,23 @@ class NativeHgraphAotTests(unittest.TestCase):
         cls.descriptors = {}
         cls.proof["fixtures"] = []
         arch = {"arm64":"aarch64"}.get(platform.machine(),platform.machine())
-        for name,entry,body in (
+        units = [
             ("native","native_add","long long native_add(long long x) { return x+1; }\n"),
-            ("trap","native_trap","long long native_trap(long long x) { __builtin_trap(); }\n")):
+            ("trap","native_trap","long long native_trap(long long x) { __builtin_trap(); }\n")]
+        if cli.CET_HOST:
+            units.append(("cet", cli.CET_ENTRY, cli.CET_BODY))
+        for name,entry,body in units:
             source = cls.directory/(name+".c")
             llvm = cls.directory/(name+".ll")
             source.write_text(body)
+            flags = cli.CET_FLAGS if name == "cet" else FLAGS
             cls.command(name+"-frontend",[cls.sdk/"clang","--target="+arch+"-unknown-linux-gnu",
-                                        *FLAGS,source,"-o",llvm],timeout=120)
+                                        *flags,source,"-o",llvm],timeout=120)
             module = importer.import_module(llvm,library_path=library,expected_sha256=library_sha)
             if len(module["functions"]) != module["provenance"]["source_function_count"]:
                 raise RuntimeError("whole original fixture function inventory changed")
+            if name == "cet":
+                cli.check_cet_source(module)
             descriptor = {"schema":"ocore-native-i64-leaf-v1","entry":entry,"module":module}
             cls.descriptors[name] = json.dumps(descriptor,separators=(",",":"))
             cls.proof["fixtures"].append({"name":name,"source_sha256":sha(source),"llvm_sha256":sha(llvm),
@@ -219,7 +227,11 @@ class NativeHgraphAotTests(unittest.TestCase):
         native = "let x = text^(41)_text;\nlet x = ocore_i64(text^("+cls.descriptors["native"]+")_text, $x);\ntext^($x)_text"
         trap = "let x = text^(41)_text;\nlet x = ocore_i64(text^("+cls.descriptors["trap"]+")_text, $x);\nlet x = ocore_i64(text^("+cls.descriptors["native"]+")_text, $x);\ntext^($x)_text"
         cls.sources = {}
-        for name,body in (("native",native),("plain","text^(ordinary-aot-ok)_text"),("trap",trap)):
+        programs = {"native":native, "plain":"text^(ordinary-aot-ok)_text", "trap":trap}
+        if cli.CET_HOST:
+            programs["cet"] = ("let x = text^(41)_text;\nlet x = ocore_i64(text^("+cls.descriptors["cet"]
+                               +")_text, "+", ".join(cli.CET_ARGS)+");\ntext^($x)_text")
+        for name,body in programs.items():
             case = cls.directory/name
             case.mkdir()
             source = case/"program.O"
@@ -243,6 +255,8 @@ class NativeHgraphAotTests(unittest.TestCase):
         for name in ("common","native_ir","native_verify","native_abi","native_codegen","native_map",
                      "native_eh","native_exception_codegen","native_atomic_codegen","native_float_layout"):
             core["ocore/"+name+".rs"] = ROOT/"crates/ostadix-api/src/ocore"/(name+".rs")
+        if cli.CET_HOST:
+            core["ocore/native_branch_protection.rs"] = ROOT/"crates/ostadix-api/src/ocore/native_branch_protection.rs"
         for relative,source in core.items():
             if (cls.project/"src"/relative).read_bytes() != source.read_bytes():
                 raise RuntimeError(f"generated native computation core differs from engine: {relative}")
@@ -250,7 +264,7 @@ class NativeHgraphAotTests(unittest.TestCase):
                           "shared_cargo_target":str(cls.target),"engine_source_sha256":cls.engine,
                           "owned_native_source_sha256":{name:sha(path) for name,path in core.items()}})
         materialized = {}
-        for name in ("plain","trap"):
+        for name in cls.additional:
             destination = cls.directory/(name+"-generated")
             cls.command(name+"-materialize",[cls.olangc,cls.sources[name],"--target","binary",
                                             "-o",cls.directory/name/"program","--materialize-only",destination],timeout=120)
@@ -269,8 +283,8 @@ class NativeHgraphAotTests(unittest.TestCase):
                             .replace("__NATIVE_SOURCE__",json.dumps(str(cls.sources["native"])))
                             .replace("__TRAP_SOURCE__",json.dumps(str(cls.sources["trap"]))))
         extra = ""
-        targets = {"plain_aot":materialized["plain"]/"src/main.rs",
-                   "trap_aot":materialized["trap"]/"src/main.rs","graph_observer":observer}
+        targets = {name+"_aot":directory/"src/main.rs" for name,directory in materialized.items()}
+        targets["graph_observer"] = observer
         for name,path in targets.items():
             extra += "\n[[bin]]\nname = "+json.dumps(name)+"\npath = "+json.dumps(str(path))+"\n"
         manifest_path.write_text(original_manifest+extra)
@@ -280,13 +294,13 @@ class NativeHgraphAotTests(unittest.TestCase):
         cls.proof["cargo_manifest_extra_bins_sha256"] = sha(manifest_path)
         cls.command("extra-generated-mains-build",[cls.cargo,"+1.97.1","build","--offline","--locked",
                     "--release","--jobs","1","--manifest-path",manifest_path,"--target-dir",cls.target,
-                    "--bin","plain_aot","--bin","trap_aot","--bin","graph_observer"],cwd=cls.project)
+                    *(arg for name in targets for arg in ("--bin",name))],cwd=cls.project)
         if sha(cls.project/"Cargo.lock") != lock_sha or engine_sources(cls.project/"src") != cls.engine:
             raise RuntimeError("extra metadata-only targets changed the generated engine or dependency lock")
         cls.proof["cargo_lock_sha256"] = lock_sha
         cls.proof["product_main_sha256"] = sha(cls.project/"src/main.rs")
-        cls.products = {"native":cls.product,"plain":cls.target/"release/plain_aot",
-                        "trap":cls.target/"release/trap_aot","observer":cls.target/"release/graph_observer"}
+        cls.products = {"native":cls.product, "observer":cls.target/"release/graph_observer"}
+        cls.products.update({name:cls.target/"release"/(name+"_aot") for name in cls.additional})
         cls.proof["executable_sha256"] = {name:sha(path) for name,path in cls.products.items()}
         cls.observe_products()
 
@@ -335,7 +349,10 @@ class NativeHgraphAotTests(unittest.TestCase):
                 source = source.with_name("native_core.rs")
             if sha(source) != digest or sha(cls.project/"src"/relative) != digest:
                 raise RuntimeError("retained native core differs from current source: "+relative)
-        cls.sources = {name:old/name/"program.O" for name in ("native","plain","trap")}
+        if cli.CET_HOST and ("cet_aot" not in previous["extra_targets"]
+                            or "ocore/native_branch_protection.rs" not in previous["owned_native_source_sha256"]):
+            raise RuntimeError("retained build lacks protected x86 leaf evidence")
+        cls.sources = {name:old/name/"program.O" for name in ("native", *cls.additional)}
         for name,source in cls.sources.items():
             generated = cls.project if name == "native" else old/(name+"-generated")
             if sha(source) != previous["product_runs"][name]["source_sha256"]:
@@ -358,14 +375,16 @@ class NativeHgraphAotTests(unittest.TestCase):
             if text_sha(raw) != fixture["descriptor_sha256"]:
                 raise RuntimeError("retained original descriptor changed")
             module = descriptor["module"]
+            if name == "cet":
+                cli.check_cet_source(module)
             if (module["provenance"]["input_sha256"] != fixture["llvm_sha256"]
                 or len(module["functions"]) != fixture["function_count"]
                 or len(module["globals"]) != fixture["global_count"]):
                 raise RuntimeError("retained whole-unit descriptor inventory changed")
             cls.descriptors[name] = raw
         cls.product = old/"program"
-        cls.products = {"native":cls.product,"plain":cls.target/"release/plain_aot",
-                        "trap":cls.target/"release/trap_aot","observer":cls.target/"release/graph_observer"}
+        cls.products = {"native":cls.product, "observer":cls.target/"release/graph_observer"}
+        cls.products.update({name:cls.target/"release"/(name+"_aot") for name in cls.additional})
         if sha(cls.product) != previous["product_sha256"]:
             raise RuntimeError("retained actual product executable changed")
         for name,path in cls.products.items():
@@ -390,7 +409,7 @@ class NativeHgraphAotTests(unittest.TestCase):
     @classmethod
     def observe_products(cls):
         cls.runs = {}
-        for name in ("native","plain","trap"):
+        for name in ("native", *cls.additional):
             working = cls.directory/(name+"-run")
             working.mkdir()
             env = cls.env.copy()
@@ -473,6 +492,16 @@ class NativeHgraphAotTests(unittest.TestCase):
         self.assertFalse(any(publication["plan_node"] in blocked for publication in failed["publications"]))
         self.proof["gates"]["trap_product_and_separately_observed_graph"] = True
         self.save()
+
+
+    if cli.CET_HOST:
+        def test_04_protected_x86_generated_main_binds_its_own_linked_receipt(self):
+            result, prepared, executed = self.runs["cet"]
+            self.assertEqual(result.stdout, "-47")
+            self.assertEqual(len(prepared), 1)
+            cli.check_cet_receipt(self, prepared[0], self.descriptors["cet"], self.products["cet"], executed)
+            self.proof["gates"]["generated_cet_product_main"] = True
+            self.save()
 
 
 if __name__ == "__main__":

@@ -501,3 +501,170 @@ fn division_matches_the_interpreter_at_i1_and_i64_through_owned_native_code() {
     assert_eq!(at("s_div", 64, Runtime(i64::MIN), Runtime(-1)), i64::MIN);
     assert_eq!(at("s_rem", 64, Runtime(i64::MIN), Constant(-1)), 0);
 }
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn cet_descriptor() -> String {
+    // Seventh argument crosses the adapter on the stack. Check the unused
+    // second definition as well as the one called by the adapter.
+    let mut value = descriptor(7);
+    let module = &mut value["module"];
+    module["x86_branch_protection"] = json!({"cf_protection_return":1,"cf_protection_branch":1});
+    module["stack_protection"] =
+        json!([{"function":"native_add","kind":"sspstrong","buffer_size":8}]);
+    let f = &mut module["functions"][0];
+    f["blocks"][0]["instructions"] = json!([]);
+    f["blocks"][0]["terminator"] = json!({"op":"return","value":{"kind":"value","id":6}});
+    let mut cold = f.clone();
+    cold["name"] = json!("unused_identity");
+    cold["visibility"] = json!("hidden");
+    cold["alignment"] = json!(16);
+    module["functions"].as_array_mut().unwrap().push(cold);
+    module["provenance"]["source_function_count"] = json!(2);
+    verified(&value);
+    value.to_string()
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn linked_cet_leaf_preserves_source_and_wrapper_entries_without_an_enforcement_claim() {
+    let mut leaf = prepare(&cet_descriptor()).unwrap();
+    assert_eq!(
+        argument(&leaf.execute(&[1, 2, 3, 4, 5, 6, -47]).unwrap()).unwrap(),
+        -47
+    );
+    let manifest = &leaf.manifest;
+    assert_eq!(manifest.profile, X86_CET_PROFILE);
+    assert_eq!(
+        json!(manifest)["x86_cet"],
+        json!({
+            "feature_and_bits":3,"endbr64_entries":["native_add","unused_identity","_start"],
+            "hardware_execution_qualified":false
+        })
+    );
+    validate_manifests(std::slice::from_ref(manifest)).unwrap();
+    for (pointer, replacement) in [
+        ("/profile", json!(PROFILE)),
+        ("/x86_cet", Json::Null),
+        ("/target", json!("aarch64-unknown-linux-gnu")),
+        ("/x86_cet/feature_and_bits", json!(1)),
+        ("/x86_cet/endbr64_entries/0", json!("other")),
+        ("/x86_cet/endbr64_entries/1", json!("native_add")),
+        ("/x86_cet/endbr64_entries/2", json!("not_start")),
+        ("/x86_cet/hardware_execution_qualified", json!(true)),
+    ] {
+        let mut changed = json!(manifest);
+        *changed.pointer_mut(pointer).unwrap() = replacement;
+        let changed: NativeLeafManifest = serde_json::from_value(changed).unwrap();
+        assert!(validate_manifests(&[changed]).is_err(), "{pointer}");
+    }
+    Arc::get_mut(&mut leaf)
+        .unwrap()
+        .manifest
+        .x86_cet
+        .as_mut()
+        .unwrap()
+        .endbr64_entries
+        .remove(1);
+    assert!(leaf.verify().is_err());
+    let legacy = prepare(&test_descriptor(0, false)).unwrap();
+    assert_eq!(legacy.manifest.profile, PROFILE);
+    assert!(json!(&legacy.manifest).get("x86_cet").is_none());
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn linked_cet_leaf_refuses_changed_note_mappings_symbols_and_entry_bytes() {
+    use std::os::unix::fs::FileExt;
+    let descriptor = cet_descriptor();
+    let module = audit(&descriptor).unwrap().descriptor.module;
+    let leaf = prepare(&descriptor).unwrap();
+    let mut image = vec![0; leaf.manifest.executable_bytes];
+    leaf.image.file.read_exact_at(&mut image, 0).unwrap();
+    assert_eq!(
+        Some(check_linked_cet(&image, &module).unwrap()),
+        leaf.manifest.x86_cet
+    );
+    let refuse = |offset: usize, replacement: &[u8]| {
+        let mut data = image.clone();
+        data[offset..offset + replacement.len()].copy_from_slice(replacement);
+        assert!(
+            check_linked_cet(&data, &module).is_err(),
+            "accepted mutation at {offset}"
+        );
+    };
+    let landings: Vec<_> = image
+        .windows(4)
+        .enumerate()
+        .filter_map(|(i, b)| (b == [0xf3, 0x0f, 0x1e, 0xfa]).then_some(i))
+        .collect();
+    assert_eq!(landings.len(), 3);
+    for i in landings {
+        refuse(i, &[0x90]);
+    }
+    let find = |s: &[u8]| image.windows(s.len()).position(|w| w == s).unwrap();
+    refuse(find(b"unused_identity\0"), b"x");
+    let property = find(b"GNU\0\x02\0\0\xc0\x04\0\0\0\x03\0\0\0");
+    for (relative, value) in [(0, 0), (4, 0), (8, 8), (12, 1), (12, 2), (12, 7), (16, 1)] {
+        refuse(property + relative, &[value]);
+    }
+    let long = |i: usize| u64::from_le_bytes(image[i..i + 8].try_into().unwrap());
+    let ph = long(32) as usize;
+    let count = u16::from_le_bytes(image[56..58].try_into().unwrap()) as usize;
+    let rows = || (0..count).map(|i| ph + 56 * i);
+    let note = rows()
+        .find(|&i| image[i..i + 4] == 0x6474e553u32.to_le_bytes())
+        .unwrap();
+    let rx = rows()
+        .find(|&i| image[i..i + 8] == [1, 0, 0, 0, 5, 0, 0, 0])
+        .unwrap();
+    if let Some(i) = rows().find(|&i| image[i..i + 4] == 6u32.to_le_bytes()) {
+        // LLD. Neither a displaced table nor an altered size is permitted.
+        for field in [8, 16, 32, 40, 48] {
+            refuse(i + field, &(long(i + field) + 8).to_le_bytes());
+        }
+    } else {
+        // GNU ld. Replacing the first R load by an unmapped PT_PHDR
+        // must not grant evidence just because the note has its own load.
+        let first = rows()
+            .find(|&i| image[i..i + 8] == [1, 0, 0, 0, 4, 0, 0, 0])
+            .unwrap();
+        let mut table = image[first..first + 56].to_vec();
+        table[0..4].copy_from_slice(&6u32.to_le_bytes());
+        table[8..16].copy_from_slice(&(ph as u64).to_le_bytes());
+        for field in [32, 40] {
+            table[field..field + 8].copy_from_slice(&(count as u64 * 56).to_le_bytes());
+        }
+        table[48..56].copy_from_slice(&8u64.to_le_bytes());
+        refuse(first, &table);
+    }
+    refuse(24, &long(rx + 16).to_le_bytes()); // ENDBR64 in the wrong function
+    refuse(note, &6u32.to_le_bytes()); // note still exists without PT_GNU_PROPERTY
+    refuse(note + 8, &u64::MAX.to_le_bytes());
+    refuse(note + 48, &4u64.to_le_bytes());
+    refuse(rx + 4, &4u32.to_le_bytes());
+    refuse(rx + 8, &(long(rx + 8) + 4096).to_le_bytes());
+    let sh = long(40) as usize;
+    let count = u16::from_le_bytes(image[60..62].try_into().unwrap()) as usize;
+    let section = |kind: u32| {
+        (0..count)
+            .map(|i| sh + 64 * i)
+            .find(|&i| image[i + 4..i + 8] == kind.to_le_bytes())
+            .unwrap()
+    };
+    let sym = section(2);
+    let first = long(sym + 24) as usize;
+    let limit = first + long(sym + 32) as usize;
+    for field in [0, 4, 5, 6, 8, 16] {
+        refuse(first + field, &[1]); // STN_UNDEF must be entirely zero
+    }
+    let function = (first..limit)
+        .step_by(24)
+        .find(|&i| image[i + 4] & 15 == 2)
+        .unwrap();
+    refuse(function + 4, &[0x22]); // weak
+    refuse(function + 5, &[1]); // internal
+    refuse(function + 16, &u64::MAX.to_le_bytes());
+    refuse(sh, &image[section(7)..section(7) + 64]); // duplicate note
+    refuse(40, &u64::MAX.to_le_bytes());
+    assert!(check_linked_cet(&image[..image.len() - 1], &module).is_err());
+}

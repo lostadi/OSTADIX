@@ -1,0 +1,206 @@
+{
+  "schema": "ostadix.linked-cet-graph-validation/v1",
+  "source_base": "b14c0a06f2ef8d7403f65a62d6fe39ff736d7b70",
+  "built_tree": "b24cb98ed459f9078db919b7a73be343dd412b59",
+  "integration_tree_excluding_this_record": "8f83c2283d1cafc95a8f56fa1202d3c634a5cb46",
+  "scope": "On native x86-64 Linux the protected graph leaf returned -47 through the CLI, the generated program and a repeat of that retained program. Each checked the same linked leaf image. CET enforcement and whole-runtime execution remain unverified.",
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "build": {
+    "CARGO_PROFILE_DEV_OPT_LEVEL": "0",
+    "CARGO_PROFILE_DEV_DEBUG": "0",
+    "CARGO_PROFILE_TEST_OPT_LEVEL": "0",
+    "CARGO_PROFILE_TEST_DEBUG": "0",
+    "CARGO_PROFILE_RELEASE_OPT_LEVEL": "0",
+    "CARGO_PROFILE_RELEASE_DEBUG": "0",
+    "CARGO_PROFILE_RELEASE_LTO": "false",
+    "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "16"
+  },
+  "compiler": {
+    "sha256": "929b659f1593a9c7f2fb3c9293b5a9715b1cc46df2fa816a170f507e1559ddfb",
+    "bytes": 83185120
+  },
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)\nbinary: rustc\ncommit-hash: 8bab26f4f68e0e26f0bb7960be334d5b520ea452\ncommit-date: 2026-07-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.97.1\nLLVM version: 22.1.6\n",
+  "frontend": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+  "llvm_parser": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+  "assembler": {
+    "invocation": "clang",
+    "executable_sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932"
+  },
+  "linker": {
+    "invocation": "ld",
+    "executable_sha256": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad"
+  },
+  "input": {
+    "sha256": "4e2130792747339e4ad669f79a50252844cb96e955926975c94a98296c5c8a5b",
+    "bytes": 208
+  },
+  "original_cli": {
+    "name": "cet",
+    "source_sha256": "4e2130792747339e4ad669f79a50252844cb96e955926975c94a98296c5c8a5b",
+    "llvm_sha256": "9fc34fe169fb474d80494ef93add45e967b45927f2d4e888c5a6aefd0ac995f9",
+    "function_count": 2,
+    "global_count": 0,
+    "frontend_flags": [
+      "--target=x86_64-unknown-linux-gnu",
+      "-O1",
+      "-S",
+      "-emit-llvm",
+      "-ffreestanding",
+      "-fno-builtin",
+      "-fno-pic",
+      "-fno-pie",
+      "-fno-vectorize",
+      "-fno-slp-vectorize",
+      "-fno-unwind-tables",
+      "-fno-asynchronous-unwind-tables",
+      "-fstack-protector-strong",
+      "-fcf-protection=full"
+    ]
+  },
+  "original_generated": {
+    "name": "cet",
+    "source_sha256": "4e2130792747339e4ad669f79a50252844cb96e955926975c94a98296c5c8a5b",
+    "llvm_sha256": "ace63a8a547c2af5309e4cdbd36c230dcf07d4415abc074c90cba3d5526fe2f6",
+    "descriptor_sha256": "dfde124ded6577641a3c8ad456d2b087c9691d350b5ca5fbca947b7c4903be48",
+    "function_count": 2,
+    "global_count": 0
+  },
+  "expected": {
+    "arguments": [
+      41,
+      2,
+      3,
+      4,
+      5,
+      6,
+      -47
+    ],
+    "result": "-47"
+  },
+  "cli": {
+    "receipt": {
+      "target": "x86_64-unknown-linux-gnu",
+      "profile": "linux-elf-i64-acyclic-x86_64-cet-v1",
+      "entry": "native_seventh",
+      "parameter_count": 7,
+      "module_sha256": "d750a642690347af45fb77602b3e2eedc686403880be153f88f7340911705d6d",
+      "descriptor_sha256": "2cb9afe1083b1123f68e5aafd7e6d8f317e6619ccc4c179ff9aafcf012aa893b",
+      "adapter_executable_sha256": "94ed1ba38571829643cbd30cb6382b29d02720ebc346e9c7e48075109ee39765",
+      "assembly_sha256": "d898772ae6a56a38bea52e1591a73fee93814aadaf206d7890496884e8e7fc53",
+      "executable_sha256": "7e7eff99d0ae472ce7b6d4e10761b996e046e6f599b38c34acb5851606503b0a",
+      "executable_bytes": 9080,
+      "x86_cet": {
+        "feature_and_bits": 3,
+        "endbr64_entries": [
+          "native_seventh",
+          "unused_identity",
+          "_start"
+        ],
+        "hardware_execution_qualified": false
+      }
+    },
+    "raw": {
+      "sha256": "e345869054ec5d6be8a24779981f07b08edcee5031b00e9906fa28d8e9c52093",
+      "bytes": 8289
+    }
+  },
+  "generated": {
+    "assembler": {
+      "invocation": "/usr/bin/clang",
+      "executable_sha256": "412bbe8c60571a1eb06f48fde89635033621caeb01a9b4ee76d46711bae8e932"
+    },
+    "linker": {
+      "invocation": "/usr/bin/ld",
+      "executable_sha256": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad"
+    },
+    "receipt": {
+      "target": "x86_64-unknown-linux-gnu",
+      "profile": "linux-elf-i64-acyclic-x86_64-cet-v1",
+      "entry": "native_seventh",
+      "parameter_count": 7,
+      "module_sha256": "2093b7636e7cd7f0b75fb0eb0c56b330bbffaf05e7d712e497ab55765bb47501",
+      "descriptor_sha256": "dfde124ded6577641a3c8ad456d2b087c9691d350b5ca5fbca947b7c4903be48",
+      "adapter_executable_sha256": "fcd77afbb7a2699e86ddc1a5c3e8c82945695ace1d611dc8685d67ba706311d9",
+      "assembly_sha256": "d898772ae6a56a38bea52e1591a73fee93814aadaf206d7890496884e8e7fc53",
+      "executable_sha256": "7e7eff99d0ae472ce7b6d4e10761b996e046e6f599b38c34acb5851606503b0a",
+      "executable_bytes": 9080,
+      "x86_cet": {
+        "feature_and_bits": 3,
+        "endbr64_entries": [
+          "native_seventh",
+          "unused_identity",
+          "_start"
+        ],
+        "hardware_execution_qualified": false
+      }
+    },
+    "source_sha256": "10914aa0c0dcadd68587b5ea9f0adf538a308dec543f63fa68e878b06e89a047",
+    "generated_project_lock": "b39c3749d2175db97825f324f41a0efb4f9ec055955eac98bc2794feaebcffe5",
+    "owned_native_source": {
+      "native_leaf.rs": "a911eca22e7af0c0390bd75999f8a9ab826845f8a8e278474ba7139dfacba7ff",
+      "native_leaf_identity.rs": "8b1cd581c6e6130cfd8a231b96ac98fb049ecf0da0b98639945785e13167afad",
+      "lifecycle_trace.rs": "986765871a6e347289094c3a7f0f5c075a80ddb6541d8c90bd8bc0ceb756e0d4",
+      "ocore/mod.rs": "15ffe96cd82eef96d9b4a8887e8fb23a197a465815d3adb3e34fc18c7a726ea1",
+      "ocore/common.rs": "2ce16b2f6855d3f84fe976bc1d57ff54bfb4fb31ce8ed3987145fd754405684b",
+      "ocore/native_ir.rs": "82f2397b27bc3468675010e66f54b04441b79e6dfe02a951b774925d2ef0a5cb",
+      "ocore/native_verify.rs": "b1bba37a8ad84cd2d2d67818557c83b790e58a48db8f27c68887009a10a9f435",
+      "ocore/native_abi.rs": "fa9a7e878df242d5e2ec1cc51aa776cf576289c11207dc08238bd14e11d44f8f",
+      "ocore/native_codegen.rs": "01135514500afe489d7152fe106bcd61f36c552a17c2a44d1f2c1c0fd7d8e6ce",
+      "ocore/native_map.rs": "688d2f32a377aa3c6bd921e0e19c200c929b9b1a6343b32175318a9a0ecfac90",
+      "ocore/native_eh.rs": "3b796fd651ab9d0ad6bce6958ea3004f339e74ee2654ac0b1f99a20a8225a883",
+      "ocore/native_exception_codegen.rs": "6bdce355aeef10d4a556a49aa9b0e92f6b3740208375e9c69eb3ecfd7d4cccf2",
+      "ocore/native_atomic_codegen.rs": "2dcedb8da02f4e4debe18733368677dea590ac70ce67ceec5d998a25ceba8625",
+      "ocore/native_float_layout.rs": "1464c8b7a17035dee1965ecd5198973f84aa821f4f70371a1df81c9169770ef9",
+      "ocore/native_branch_protection.rs": "5aa5fab771ffadc0735451d7399487e231962055edc9109a865a2893c1d7341d"
+    },
+    "gates": {
+      "actual_native_product": true,
+      "ordinary_non_native_product_main": true,
+      "trap_product_and_separately_observed_graph": true,
+      "generated_cet_product_main": true
+    },
+    "compile_proof": {
+      "sha256": "bf4aa4b47798a6c3f01a3b7b334768799c85a561837ef45a685bfa2d69999e4f",
+      "bytes": 65730
+    },
+    "repeat_proof": {
+      "sha256": "f28a7b87c9ab8f0e203ea41769707ffa1751e76cf22ab123541d7ebad57e2e1c",
+      "bytes": 55811
+    }
+  },
+  "commands": [
+    "cargo +1.97.1 test --locked -p ostadix-api --lib native_leaf",
+    "python3 -B -m unittest -v tests.test_ocore_native_hgraph_cli tests.test_ocore_native_hgraph_aot",
+    "python3 -B -m unittest -v tests.test_ocore_provider_group_source_closure tests.test_ocore_aot_native_source_closure"
+  ],
+  "checks": {
+    "rust": 34,
+    "cli": 10,
+    "generated": 4,
+    "repeat": 4,
+    "source_closure": 16,
+    "linkers": {
+      "ld.bfd": {
+        "sha256": "0dcc0b9181fe2263dc83173d516728c3894eab796e32c498539dcb778ecfe6ad",
+        "bytes": 1890472
+      },
+      "ld.lld": {
+        "sha256": "6a65863a9eba1af6b6e8969f8e96a5ad4df0e8b705f98491a28b1790ce35718c",
+        "bytes": 5873872
+      }
+    }
+  },
+  "review": "Independent review found missing validation of the optional program-header mapping and the reserved first symbol. Both are covered by rejection tests with GNU ld and LLD. Review also compared all 52 registered sources emitted for both binary and WASM projects. The architecture scanner required moving a qualified path outside a macro. The source boundary check and execution were repeated.",
+  "limits": [
+    "The additional CET main was materialized by olangc and built in the retained generated project with its existing runtime. Its own lifecycle and signed output were observed. The separate graph observer does not stand in for that product.",
+    "The sealed executable hash binds all bytes. The ELF checker verifies mapped entries and advertised features. It cannot determine precise function ends inside alignment padding or prove hardware enforcement.",
+    "This fixture tests x86-64 only. No foreign runtime, cross-ISA parity, system boot or single-file WebAssembly runtime is qualified."
+  ],
+  "runtime_accepted": false,
+  "hardware_execution_qualified": false,
+  "all_isa_identity_qualified": false
+}

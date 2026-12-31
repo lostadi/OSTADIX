@@ -28,6 +28,47 @@ FLAGS = ["-O1", "-S", "-emit-llvm", "-ffreestanding", "-fno-builtin",
          "-fno-pic", "-fno-pie", "-fno-stack-protector", "-fno-vectorize",
          "-fno-slp-vectorize", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables"]
 
+# This is a separate x86-only profile. The portable integer corpus reads the
+# ordinary fixture dictionary and FLAGS directly from this file.
+CET_HOST = platform.system() == "Linux" and platform.machine() in {"x86_64", "AMD64"}
+CET_ENTRY = "native_seventh"
+CET_FLAGS = [flag for flag in FLAGS if flag != "-fno-stack-protector"] + [
+    "-fstack-protector-strong", "-fcf-protection=full"]
+CET_BODY = """long long native_seventh(long long a, long long b, long long c, long long d,
+                         long long e, long long f, long long g) { return g; }
+long long unused_identity(long long x) { return x; }
+"""
+CET_ARGS = ["$x", *(f"text^({n})_text" for n in (2, 3, 4, 5, 6, -47))]
+CET_PROFILE = "linux-elf-i64-acyclic-x86_64-cet-v1"
+
+
+def check_cet_source(module):
+    names = [CET_ENTRY, "unused_identity"]
+    if (module["target"]["triple"] != "x86_64-unknown-linux-gnu"
+            or [f["name"] for f in module["functions"]] != names
+            or module.get("x86_branch_protection") != {"cf_protection_return":1, "cf_protection_branch":1}
+            or module.get("stack_protection") != [
+                {"function":name, "kind":"sspstrong", "buffer_size":8} for name in names]):
+        raise RuntimeError("expected both protected definitions from the original Clang unit")
+
+
+def check_cet_receipt(test, leaf, descriptor, adapter, executed):
+    test.assertEqual(leaf["profile"], CET_PROFILE)
+    test.assertEqual(leaf["entry"], CET_ENTRY)
+    test.assertEqual(leaf["target"], "x86_64-unknown-linux-gnu")
+    test.assertEqual(leaf["parameter_count"], 7)
+    test.assertEqual(leaf["descriptor_sha256"], hashlib.sha256(descriptor.encode()).hexdigest())
+    test.assertEqual(leaf["adapter_executable_sha256"], hashlib.sha256(adapter.read_bytes()).hexdigest())
+    test.assertEqual(leaf["x86_cet"], {
+        "feature_and_bits":3, "endbr64_entries":[CET_ENTRY, "unused_identity", "_start"],
+        "hardware_execution_qualified":False,
+    })
+    test.assertIs(leaf["x86_cet"]["hardware_execution_qualified"], False)
+    test.assertEqual(len(executed), 1)
+    test.assertIn("profile="+CET_PROFILE, executed[0])
+    test.assertIn("descriptor="+leaf["descriptor_sha256"], executed[0])
+    test.assertIn("executable="+leaf["executable_sha256"], executed[0])
+
 
 def run(argv, **kwargs):
     return subprocess.run([str(value) for value in argv], capture_output=True,
@@ -38,7 +79,7 @@ class NativeHgraphCliTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.evaluator = Path(os.environ.get("OCORE_TEST_NATIVE_HGRAPH_EVALUATOR", str(ROOT/"target/debug/O")))
-        cls.olangc = ROOT/"target/debug/olangc"
+        cls.olangc = Path(os.environ.get("OCORE_TEST_OLANGC", str(ROOT/"target/debug/olangc")))
         cls.sdk = Path(os.environ.get("OCORE_TEST_LLVM22_BIN", str(SDK_DEFAULT)))
         for executable in (cls.evaluator, cls.olangc, cls.sdk/"clang"):
             if not executable.is_file() or not os.access(executable,os.X_OK):
@@ -67,24 +108,31 @@ class NativeHgraphCliTests(unittest.TestCase):
             "impure":("native_add", "long long native_add(long long x) { return x+1; }\nlong long counter; long long unused_original_memory(long long x) { counter=x; return counter; }\n"),
             "external":("native_add", "extern long long foreign_provider(long long); long long native_add(long long x) { return foreign_provider(x); }\n"),
         }
+        if CET_HOST:
+            fixtures["cet"] = (CET_ENTRY, CET_BODY)
         cls.descriptors = {}
         records = []
         for name,(entry,body) in fixtures.items():
             source = cls.directory/(name+".c")
             llvm = cls.directory/(name+".ll")
             source.write_text(body)
-            result = run([cls.sdk/"clang",*FLAGS,source,"-o",llvm])
+            flags = ["--target=x86_64-unknown-linux-gnu", *CET_FLAGS] if name == "cet" else FLAGS
+            result = run([cls.sdk/"clang",*flags,source,"-o",llvm])
             if result.returncode:
                 raise RuntimeError(f"original complete C fixture failed frontend: {result.stderr}")
             module = importer.import_module(llvm,library_path=cls.library,
                                             expected_sha256=cls.library_sha256)
             if len(module["functions"]) != module["provenance"]["source_function_count"]:
                 raise RuntimeError("the complete source function inventory must be retained")
+            if name == "cet":
+                check_cet_source(module)
             descriptor = {"schema":"ocore-native-i64-leaf-v1","entry":entry,"module":module}
             cls.descriptors[name] = descriptor
             records.append({"name":name,"source_sha256":hashlib.sha256(source.read_bytes()).hexdigest(),
                             "llvm_sha256":hashlib.sha256(llvm.read_bytes()).hexdigest(),
                             "function_count":len(module["functions"]),"global_count":len(module["globals"])})
+            if name == "cet":
+                records[-1]["frontend_flags"] = flags
         (cls.directory/"original-fixtures.json").write_text(json.dumps({
             "fixtures":records,"frontend_sha256":hashlib.sha256((cls.sdk/"clang").read_bytes()).hexdigest(),
             "llvm_parser_sha256":cls.library_sha256,"runtime_complete":False},indent=2)+"\n")
@@ -155,10 +203,12 @@ class NativeHgraphCliTests(unittest.TestCase):
                 for publication in trace["publications"] for output in publication["outputs"]
                 if output.get("kind")=="resource_state" and output.get("resource")=="scope:x"]
 
-    def leaf(self,evidence,parameter_count):
+    def leaf(self,evidence,parameter_count,profile="linux-elf-i64-acyclic-v1"):
         self.assertEqual(len(evidence["native_leaves"]),1)
         leaf = evidence["native_leaves"][0]
-        self.assertEqual(leaf["profile"],"linux-elf-i64-acyclic-v1")
+        self.assertEqual(leaf["profile"],profile)
+        if profile != CET_PROFILE:
+            self.assertNotIn("x86_cet",leaf)
         self.assertEqual(leaf["descriptor_sha256"],hashlib.sha256(self.current_descriptor.encode()).hexdigest())
         self.assertEqual(leaf["parameter_count"],parameter_count)
         for key in ("module_sha256","assembly_sha256","executable_sha256","adapter_executable_sha256"):
@@ -189,6 +239,31 @@ class NativeHgraphCliTests(unittest.TestCase):
         self.assertIn("event=native_leaf.executed",lifecycle)
         self.assertIn("executable="+leaf["executable_sha256"],lifecycle)
         self.assertIn("descriptor="+leaf["descriptor_sha256"],lifecycle)
+
+    if CET_HOST:
+        def test_protected_x86_leaf_returns_signed_stack_argument_and_binds_receipt(self):
+            source = self.source("cet", CET_ARGS)
+            stores, _ = self.inspect(source)
+            envelope = self.execute(source)
+            self.assert_value(envelope, -47)
+            evidence, trace = self.evidence(envelope)
+            leaf = self.leaf(evidence, 7, CET_PROFILE)
+            self.assertEqual(self.versions(trace), [(stores[0], 1), (stores[1], 2)])
+            finished = [e["plan_node"] for e in trace["events"] if e["event"] == "finished"]
+            self.assertLess(finished.index(stores[0]), finished.index(leaf["plan_node"]))
+            self.assertLess(finished.index(leaf["plan_node"]), finished.index(stores[1]))
+            records = (self.case/"lifecycle.log").read_text().splitlines()
+            executed = [line for line in records if "event=native_leaf.executed " in line]
+            check_cet_receipt(self, leaf, self.current_descriptor, self.evaluator, executed)
+
+        def test_unpaired_x86_protection_cannot_publish_or_start_a_leaf(self):
+            bad = copy.deepcopy(self.descriptors["cet"])
+            bad["module"]["x86_branch_protection"]["cf_protection_branch"] = 0
+            envelope = self.execute(self.source(arguments=CET_ARGS, descriptor=bad), success=False)
+            self.assert_no_admitted_execution(envelope)
+            log = self.case/"lifecycle.log"
+            if log.exists():
+                self.assertNotIn("event=native_leaf.", log.read_text())
 
     def test_zero_argument_and_stack_arguments_execute_original_entry(self):
         for name,values,expected in (("zero",[],42),("ten",list(range(1,11)),55)):
