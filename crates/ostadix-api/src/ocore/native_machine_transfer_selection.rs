@@ -1,11 +1,12 @@
-//! Leaf candidates for the selected register-only jump profiles.
-//! No original instruction syntax, bytes, host callback or opaque operation
-//! reaches instruction selection. The only retained names are typed aliases.
-//! The resulting plan must still pass an independent semantic and object check.
-use super::{identity, lower, reader, Effect, Mechanism, Step, Syntax, Target};
+// Leaf candidates for the selected register-only jump profiles.
+// No original instruction syntax, bytes, host callback or opaque operation
+// reaches instruction selection. The only retained names are typed aliases.
+// The resulting plan must still pass an independent semantic and object check.
+use super::super::native_machine_ir::*;
+use super::{
+    identity, lower, reader, Binding as Input, Effect, Mechanism, Step, Syntax, TransferPlan,
+};
 use anyhow::{bail, ensure, Context, Result};
-use ostadix_api::ocore::native_machine_ir::*;
-use serde_json::{json, Value};
 
 // Derive candidates from ordered effects. Each candidate must re-lift to
 // the entire typed sequence before any assembly leaves the private selector.
@@ -129,9 +130,8 @@ fn candidate(arch: Architecture, steps: &[Step]) -> Result<String> {
     )
 }
 
-fn declarations(records: &[reader::ParsedRecord]) -> Result<(String, Vec<&str>)> {
+pub(super) fn declarations(records: &[reader::ParsedRecord]) -> Result<Vec<String>> {
     use reader::{Binding, Directive, Label, SymbolType};
-    let mut output = String::new();
     let (mut globals, mut typed, mut labels) = (Vec::new(), Vec::new(), Vec::new());
     for row in records {
         let (name, kind) = match &row.syntax {
@@ -150,14 +150,13 @@ fn declarations(records: &[reader::ParsedRecord]) -> Result<(String, Vec<&str>)>
             !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
             "invalid alias"
         );
-        output += &match kind {
+        match kind {
             0 => {
                 ensure!(
                     typed.is_empty() && !globals.contains(&name),
                     "out of order or duplicate global"
                 );
                 globals.push(name);
-                format!(".global {name}\n")
             }
             1 => {
                 ensure!(
@@ -165,7 +164,6 @@ fn declarations(records: &[reader::ParsedRecord]) -> Result<(String, Vec<&str>)>
                     "out of order function type"
                 );
                 typed.push(name);
-                format!(".type {name}, %function\n")
             }
             _ => {
                 ensure!(
@@ -173,7 +171,6 @@ fn declarations(records: &[reader::ParsedRecord]) -> Result<(String, Vec<&str>)>
                     "out of order alias label"
                 );
                 labels.push(name);
-                format!("{name}:\n")
             }
         };
     }
@@ -181,16 +178,12 @@ fn declarations(records: &[reader::ParsedRecord]) -> Result<(String, Vec<&str>)>
         !globals.is_empty() && globals == typed && typed == labels,
         "alias membership"
     );
-    Ok((output, globals.into_iter().map(String::as_str).collect()))
+    Ok(globals.into_iter().cloned().collect())
 }
 
-fn same_lift(
-    candidate_text: &str,
-    profile: &MachineProfile,
-    target: Target,
-    restore: bool,
-    ops: &[Step],
-) -> Result<()> {
+fn same_lift(candidate_text: &str, input: &Input, ops: &[Step]) -> Result<()> {
+    let profile = &input.selection.profile;
+    let target = input.target;
     let data = candidate_text.as_bytes();
     let witness = SourceWitness {
         format: SOURCE_FORMAT.into(),
@@ -207,147 +200,51 @@ fn same_lift(
     };
     let floor =
         reader::inventory::select_identity_mapped_source(data, data, 1, &witness, profile, target)?;
-    let lifted = lower(&floor.read(target)?, restore)?;
+    let lifted = lower(
+        data,
+        floor.selection(),
+        floor.inventory_json(),
+        target,
+        input.role,
+    )?;
     ensure!(
-        serde_json::to_vec(&lifted)? == serde_json::to_vec(ops)?,
+        lifted.steps() == ops && lifted.aliases() == input.aliases,
         "candidate does not re-lift exactly"
     );
     Ok(())
 }
 
-pub(super) fn plan(
-    target: Target,
-    lane: &str,
-    stem: &str,
-    profile: &MachineProfile,
-    metadata: &[reader::ParsedRecord],
-    ops: &[Step],
-) -> Result<Value> {
-    let (mut text, aliases) = declarations(metadata)?;
+pub(super) fn plan(input: &Input, ops: &[Step]) -> Result<TransferPlan> {
+    use std::fmt::Write;
+    let mut text = String::new();
+    for name in &input.aliases {
+        writeln!(text, ".global {name}")?;
+    }
+    for name in &input.aliases {
+        writeln!(text, ".type {name}, %function")?;
+    }
+    for name in &input.aliases {
+        writeln!(text, "{name}:")?;
+    }
+    let first = input.aliases.len() * 3;
     let mut count = 0;
     for group in ops.chunk_by(|x, y| site(x) == site(y)) {
         ensure!(
-            site(&group[0]) == u64::try_from(metadata.len() + count)?,
+            site(&group[0]) == u64::try_from(first + count)?,
             "missing source operation"
         );
-        text.push_str("  ");
-        text.push_str(&candidate(profile.architecture, group)?);
-        text.push('\n');
+        writeln!(
+            text,
+            "  {}",
+            candidate(input.selection.profile.architecture, group)?
+        )?;
         count += 1;
     }
-    same_lift(&text, profile, target, stem == "longjmp", ops)?;
-    Ok(
-        json!({"lane":lane,"stem":stem,"target":target.id(),"aliases":aliases,"instructions":count,
-        "assembly":text,"identity":identity(text.as_bytes()),"relifted":true}),
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample() -> Result<(reader::ParsedAssembly, Vec<Step>)> {
-        let target = Target::Riscv64UnknownNone;
-        let profile = MachineProfile {
-            architecture: Architecture::Rv64,
-            abi: MachineAbi::RiscvLp64d,
-            address_bits: 64,
-            byte_order: ByteOrder::Little,
-            entry_stack_alignment: 16,
-            entry_stack_remainder: 0,
-            features: vec![StateFeature::UserRegisterBits],
-            cfi: CfiPolicy::NoCfiDeclared,
-        };
-        let source = b".global leaf\n.type leaf, %function\nleaf:\nadd x10,x10,x11\nret\n";
-        let claim = SourceWitness {
-            format: SOURCE_FORMAT.into(),
-            input_form: MachineInputForm::ConfiguredAssemblyText,
-            unit_id: "leaf".into(),
-            files: vec![SourceFile {
-                id: 1,
-                logical_path: "leaf.s".into(),
-                identity: identity(source),
-            }],
-            decoded_assembly: identity(source),
-            build_configuration: identity(b"test"),
-            frontend_event: identity(b"test"),
-        };
-        let parsed = reader::inventory::select_identity_mapped_source(
-            source, source, 1, &claim, &profile, target,
-        )?
-        .read(target)?;
-        let ops = lower(&parsed, false)?;
-        Ok((parsed, ops))
-    }
-
-    #[test]
-    fn candidate_shape_is_insufficient() -> Result<()> {
-        let (parsed, mut ops) = sample()?;
-        let select = |ops: &[Step]| {
-            plan(
-                Target::Riscv64UnknownNone,
-                "fixture",
-                "leaf",
-                &parsed.profile,
-                &parsed.records[..3],
-                ops,
-            )
-        };
-        select(&ops)?;
-        let primitive = |steps: &mut [Step], dependency: bool| -> Result<()> {
-            let Some(Step::Primitive(add)) = steps.get_mut(2) else {
-                bail!("missing arithmetic")
-            };
-            let MachineOperation::Binary { kind, .. } = &mut add.operation else {
-                bail!("expected binary")
-            };
-            if dependency {
-                *kind = BinaryKind::WrappingAdd;
-                add.state_in = 0;
-            } else {
-                *kind = BinaryKind::WrappingSub;
-            }
-            Ok(())
-        };
-        for dependency in [false, true] {
-            primitive(&mut ops, dependency)?;
-            ensure!(
-                select(&ops)
-                    .unwrap_err()
-                    .to_string()
-                    .contains("re-lift exactly"),
-                "unchecked candidate shape"
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn gaps_and_reordered_declarations_are_refused() -> Result<()> {
-        let (parsed, mut ops) = sample()?;
-        let mut decls = parsed.records[..3].to_vec();
-        decls.swap(0, 1);
-        ensure!(
-            declarations(&decls).is_err(),
-            "reordered declarations accepted"
-        );
-        let Step::Primitive(first) = &mut ops[0] else {
-            bail!("missing first instruction")
-        };
-        first.source_item += 1;
-        let error = plan(
-            Target::Riscv64UnknownNone,
-            "fixture",
-            "leaf",
-            &parsed.profile,
-            &parsed.records[..3],
-            &ops,
-        )
-        .unwrap_err();
-        ensure!(
-            error.to_string().contains("missing source operation"),
-            "gap was not recognized"
-        );
-        Ok(())
-    }
+    same_lift(&text, input, ops)?;
+    Ok(TransferPlan {
+        binding: input.clone(),
+        instructions: count,
+        identity: identity(text.as_bytes()),
+        assembly: text,
+    })
 }

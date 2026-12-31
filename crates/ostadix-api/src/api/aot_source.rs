@@ -112,6 +112,26 @@ pub const RUNTIME_OCORE_NATIVE_SOURCES: &[(&str, &str)] = &[
         include_str!("../ocore/native_machine_lift_dispatch.rs"),
     ),
     (
+        "native_machine_transfer.rs",
+        include_str!("../ocore/native_machine_transfer.rs"),
+    ),
+    (
+        "native_machine_transfer_layout.rs",
+        include_str!("../ocore/native_machine_transfer_layout.rs"),
+    ),
+    (
+        "native_machine_transfer_result.rs",
+        include_str!("../ocore/native_machine_transfer_result.rs"),
+    ),
+    (
+        "native_machine_transfer_selection.rs",
+        include_str!("../ocore/native_machine_transfer_selection.rs"),
+    ),
+    (
+        "native_machine_transfer_tests.rs",
+        include_str!("../ocore/native_machine_transfer_tests.rs"),
+    ),
+    (
         "native_machine_lift_x86_64.rs",
         include_str!("../ocore/native_machine_lift_x86_64.rs"),
     ),

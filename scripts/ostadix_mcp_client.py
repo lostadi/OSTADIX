@@ -4,8 +4,10 @@
 Each binary/root/backends tuple owns one private Unix socket and one stdio MCP
 session. Run ``TOOL JSON`` or pipe a JSON object into ``TOOL -``. To send a
 complete O document directly, use ``--check``, ``--plan`` or ``--execute`` with
-a path or ``-`` for UTF-8 source on standard input. The
-``call_tool`` function remains compatible with existing aichat wrappers.
+a path or ``-`` for UTF-8 source on standard input.
+Use ``--cli COMMAND [ARGS...]`` for o_cli in the caller's working directory.
+Place client flags first. Every argument after COMMAND goes to that command.
+The ``call_tool`` function remains compatible with existing aichat wrappers.
 Use ``--compact TOOL JSON`` for a JSON envelope without an exact duplicate
 of a successful tool's structuredContent. This only changes CLI output.
 Execution tools have no transport deadline by default. ``--timeout`` (or the
@@ -83,7 +85,7 @@ def _positive_timeout(value: Any) -> float:
         raise BridgeError("timeout must be a nonnegative finite number (0 means unbounded)")
     try:
         seconds = float(value)
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
         raise BridgeError("timeout must be a nonnegative finite number (0 means unbounded)") from error
     if not math.isfinite(seconds) or seconds < 0:
         raise BridgeError("timeout must be a nonnegative finite number (0 means unbounded)")
@@ -256,9 +258,29 @@ def _ensure_connection(config: Configuration) -> socket.socket:
     raise BridgeError("timed out starting local MCP bridge")
 
 
+def _validate_rpc_input(value: Any, depth: int = 2) -> None:
+    # serde_json rejects a 128th open container. Count the JSON-RPC root
+    # and params, then nested arrays/objects. A rejected frame may have no
+    # request ID for an error reply. Check before starting an unbounded call.
+    if isinstance(value, (dict, list, tuple)):
+        if depth >= 128:
+            raise BridgeError("request exceeds the MCP JSON nesting limit")
+        for child in value.values() if isinstance(value, dict) else value:
+            _validate_rpc_input(child, depth + 1)
+    elif isinstance(value, int) and not -(1 << 63) <= value < (1 << 64):
+        # The server's signed/unsigned integer parser can otherwise round
+        # the value through f64 or drop the whole request on overflow.
+        raise BridgeError("integer exceeds the exact MCP JSON range")
+    elif isinstance(value, float) and not math.isfinite(value):
+        raise BridgeError("non-finite MCP number")
+
+
 def request(method: str, params: dict[str, Any] | None = None, timeout: float | None = None, *, config: Configuration | None = None, start: bool = True) -> dict[str, Any]:
     config = config or Configuration.from_environment()
+    _validate_rpc_input(params or {})
     timeout = _request_timeout(method, params or {}, timeout)
+    if timeout + 2 > threading.TIMEOUT_MAX:
+        raise BridgeError("timeout exceeds the local transport limit")
     # Encoding can expand a short source (for example, many quotes) beyond
     # the transport limit. Fail locally before starting or opening a bridge.
     frame = _json_line({"method": method, "params": params or {}, "timeout": timeout})
@@ -591,6 +613,8 @@ def _tool_timeout(arguments: dict[str, Any], override: float | None, tool: str |
     # Treat explicit null like an omitted optional field, in both API and CLI.
     if requested is None and _is_execution_tool(tool, arguments):
         return 0.0
+    if isinstance(requested, int) and requested.bit_length() > 64:
+        raise BridgeError("timeout_secs exceeds the MCP timeout range")
     if isinstance(requested, (int, float)) and not isinstance(requested, bool) and math.isfinite(requested) and requested >= 0:
         if requested == 0:
             return 0.0
@@ -716,11 +740,19 @@ def _stdin_text() -> str:
 def _unique_fields(items: list[tuple[str, Any]]) -> dict[str, Any]:
     result = dict(items)
     if len(result) != len(items):
-        raise BridgeError("duplicate field in standard input JSON")
+        raise BridgeError("duplicate field in tool argument JSON")
     return result
 
 
 def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
+    if args.cli is not None:
+        if (args.tool is not None or not args.cli or not args.cli[0].strip()
+                or args.cli[0].startswith("-") or args.cli[0] != args.cli[0].strip()):
+            raise BridgeError("--cli requires one catalog command followed by its native arguments")
+        # Resolve relative inputs for this caller, even if the persistent
+        # stdio session was started by another process in a different cwd.
+        return "o_cli", {"command": args.cli[0], "args": args.cli[1:], "cwd": os.getcwd()}
+
     for action in ("check", "plan", "execute"):
         inputs = getattr(args, action)
         if inputs is None:
@@ -736,12 +768,10 @@ def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
         # Absolute paths let the server apply its normal file/project cwd rules.
         return "o_execute", {"action": action, "path": str(Path(origin).absolute())}
 
-    if args.arguments == "-":
-        value = json.loads(_stdin_text(), object_pairs_hook=_unique_fields)
-        # Refuse non-finite numbers, including exponent overflow, before dispatch.
-        json.dumps(value, allow_nan=False)
-    else:
-        value = json.loads(args.arguments)
+    raw = _stdin_text() if args.arguments == "-" else args.arguments
+    value = json.loads(raw, object_pairs_hook=_unique_fields)
+    # Refuse non-finite numbers, including exponent overflow, before dispatch.
+    json.dumps(value, allow_nan=False)
     if not isinstance(value, dict):
         raise BridgeError("tool arguments must be a JSON object")
     # Keep the original top-level normalization for optional tool arguments.
@@ -758,6 +788,9 @@ def main(argv: list[str] | None = None) -> int:
     action.add_argument("--check", metavar="INPUT", action="append", help="Parse a path or piped O source (-) without execution.")
     action.add_argument("--plan", metavar="INPUT", action="append", help="Plan a path or piped O source (-) without execution.")
     action.add_argument("--execute", metavar="INPUT", action="append", help="Run a trusted path or piped O source (-).")
+    action.add_argument("--cli", metavar="COMMAND",
+                        help="Run a catalog command via o_cli in this directory. Put client flags first. "
+                             "Everything after COMMAND goes to the command.")
     parser.add_argument("--compact", action="store_true",
                         help="Print tool results as JSON. Omit a sole plain text block only when it exactly repeats successful structuredContent.")
     parser.add_argument("--timeout", type=float, help="Explicit transport deadline in seconds; 0 disables it. Execution tools default to no deadline.")
@@ -766,7 +799,20 @@ def main(argv: list[str] | None = None) -> int:
     progress.add_argument("--no-progress", dest="progress", action="store_false", help="Suppress the execution request timer (normally shown on a terminal).")
     parser.add_argument("tool", nargs="?")
     parser.add_argument("arguments", nargs="?", default="{}", help="JSON object, or - to read JSON from stdin")
-    arguments = parser.parse_args(argv)
+    # argparse treats a literal "--" specially even in an optional
+    # REMAINDER. Keep the native tail outside the client option parser.
+    raw = sys.argv[1:] if argv is None else argv
+    tail = []
+    for i, token in enumerate(raw):
+        if token == "--":
+            break
+        if token == "--cli" or token.startswith("--cli="):
+            end = i + (2 if token == "--cli" else 1)
+            raw, tail = raw[:end], raw[end:]
+            break
+    arguments = parser.parse_args(raw)
+    if arguments.cli is not None:
+        arguments.cli = [arguments.cli, *tail]
     if arguments.compact and (arguments.list_tools or arguments.status or arguments.stop or arguments.serve):
         parser.error("--compact requires a tool call")
     try:
@@ -790,8 +836,8 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.list_tools:
             print(json.dumps(_result(request("tools/list", timeout=_tool_timeout({}, arguments.timeout), config=config)), ensure_ascii=False))
             return 0
-        if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute)):
-            parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --list-tools, --status, or --stop")
+        if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute, arguments.cli)):
+            parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, --list-tools, --status, or --stop")
         tool, value = _tool_call(arguments)
         timeout = _tool_timeout(value, arguments.timeout, tool)
         show_progress = _is_execution_tool(tool, value) and (
@@ -801,7 +847,7 @@ def main(argv: list[str] | None = None) -> int:
             result = _result(request("tools/call", {"name": tool, "arguments": value}, timeout, config=config))
         print(_render_tool(result, compact=arguments.compact))
         return 1 if result.get("isError") is True else 0
-    except (BridgeError, OSError, ValueError) as error:
+    except (BridgeError, OSError, ValueError, RecursionError, OverflowError) as error:
         print(json.dumps({"isError": True, "error": str(error)}, ensure_ascii=False), file=sys.stderr if arguments.serve else sys.stdout)
         return 1
 

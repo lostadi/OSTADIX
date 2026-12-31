@@ -777,7 +777,7 @@ fn field<const N: usize>(bytes: &[u8], offset: usize) -> Result<[u8; N]> {
 }
 /// Diagnostic entrypoint: preserves rejected frame records and exact raw bytes.
 /// Structural ELF/container errors return Err; the caller retains its actual object buffer.
-fn checked_elf_sections(bytes: &[u8]) -> Result<(u16, Vec<Section>)> {
+pub(in super::super) fn checked_elf_sections(bytes: &[u8]) -> Result<(u16, Vec<Section>)> {
     if !bytes.starts_with(b"\x7fELF\x02\x01\x01") || bytes.len() < 64 {
         bail!("raw CIE input must be an actual ELF64 little-endian object");
     }

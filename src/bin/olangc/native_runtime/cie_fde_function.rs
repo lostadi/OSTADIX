@@ -197,7 +197,10 @@ impl CheckedObjectFunctions {
     }
 }
 
-fn symbol_tables(bytes: &[u8], sections: &[Section]) -> Result<Vec<SymbolTable>> {
+pub(in super::super::super) fn symbol_tables(
+    bytes: &[u8],
+    sections: &[Section],
+) -> Result<Vec<SymbolTable>> {
     let headers = usize::try_from(u64::from_le_bytes(field(bytes, 40)?))?;
     let mut tables = Vec::new();
     for (index, section) in sections

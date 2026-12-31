@@ -178,6 +178,94 @@ class ReportViewer(unittest.TestCase):
         self.save_lowering(lambda info: info["calls"][0].update(site={"instruction": 1}))
         self.assertRaisesRegex(ValueError, "repeated", viewer.summarize, self.root, True)
 
+    def with_paths(self, modify=lambda graph: None):
+        def paths(info):
+            src = '["local","original"]'
+            info["modules"][0]["unit"] = src
+            for row in info["calls"]:
+                row["unit"] = src
+                if row["candidate_unit"]:
+                    row["candidate_unit"] = src
+
+            def step(fn, symbol, distance, dest):
+                return {"unit": src, "function_index": fn, "symbol": symbol,
+                        "distance": distance, "reason": "caller" if distance else "site",
+                        "site": {"caller_function_index": fn, "block": 0, "instruction": 1, "kind": "call"},
+                        "next_unit": src if distance else None, "next_function_index": dest}
+            caller, endpoint = step(7, "entry", 1, 0), step(0, "protected", 0, None)
+            info["calls"][0].update(site=deepcopy(caller["site"]), symbol="protected", candidate_function_index=0,
+                                    same_module_effective_returns_twice=False)
+            info["calls"][1].update(site=deepcopy(endpoint["site"]), same_module_effective_returns_twice=True)
+            info["calls"][2].update(site=dict(endpoint["site"], instruction=2))
+            info["exposure"] = {
+                "schema": "ocore-native-nonlocal-exposure-v1",
+                "admitted": False, "complete": False, "candidate_edge_count": 1,
+                "unbound_sites": deepcopy(info["calls"][1:]), "conflicts": [],
+                "witnesses": [caller, endpoint]}
+            modify(info["exposure"])
+        return self.save_lowering(paths)
+
+    def test_trace_preserves_sites_and_terminal_without_inferring_runtime_success(self):
+        self.with_paths()
+        self.assertIn("entry (ldo.c) -> protected (ldo.c)", self.invoke(self.root, "--trace", "entry").stdout)
+        view = json.loads(self.invoke(self.root, "--trace", "entry", "--json").stdout)
+        self.assertTrue(view["inspection_only"])
+        info = view["targets"][0]["nonlocal_control"]["exposure"]
+        self.assertFalse(info["complete"] or info["admitted"])
+        path, = info["trace"]["paths"]
+        self.assertEqual([(w["symbol"], w["site"]["caller_function_index"]) for w in path],
+                         [("entry", 7), ("protected", 0)])
+        self.assertNotIn("trace", viewer.summarize(self.root, True)["targets"][0]["nonlocal_control"]["exposure"])
+        self.assertIn("No recorded path", self.invoke(self.root, "--trace", "entr").stdout)
+        self.assertNotEqual(self.invoke(self.root, "--trace", "").returncode, 0)
+
+    def test_trace_distinguishes_unavailable_evidence_from_no_recorded_path(self):
+        self.save_lowering()
+        self.assertIn("No saved nonlocal paths", self.invoke(self.root, "--trace", "entry").stdout)
+        self.with_paths().write_bytes(b"{}")
+        target = viewer.summarize(self.root, trace="entry")["targets"][0]
+        self.assertIn("trace_unavailable", target)
+        self.assertFalse(target["nonlocal_control"]["available"])
+
+    def test_trace_rejects_broken_paths_and_invalid_counts(self):
+        for update in (lambda g: g.update(complete=True), lambda g: g.update(admitted=True),
+                       lambda g: g.update(candidate_edge_count=True), lambda g: g["unbound_sites"].pop(),
+                       lambda g: g["witnesses"].append(g["witnesses"][0]),
+                       lambda g: g["witnesses"][0].update(next_function_index=7),
+                       lambda g: g["witnesses"][0].update(next_unit="missing"),
+                       lambda g: g["witnesses"][0].update(next_function_index=False),
+                       lambda g: g["witnesses"][0]["site"].update(caller_function_index=0),
+                       lambda g: g["witnesses"][0].update(distance=2),
+                       lambda g: g["witnesses"][0].update(admitted=True),
+                       lambda g: g["witnesses"][0]["site"].update(provider_qualified=True),
+                       lambda g: g["witnesses"][1].update(symbol="unrelated"),
+                       lambda g: g["witnesses"][1]["site"].update(instruction=2),
+                       lambda g: g["witnesses"][1].update(next_unit="missing")):
+            self.with_paths(update)
+            with self.assertRaises(ValueError):
+                viewer.summarize(self.root, trace="entry")
+
+    def test_trace_refuses_redirect_to_unaffected_candidate_of_equal_depth(self):
+        # The recorded first call enters an affected unit. A changed
+        # witness could otherwise leave both ends outside that set.
+        def site(caller):
+            return dict(caller_function_index=caller, block=0, instruction=0, kind="call")
+
+        def step(unit, fn, distance, dest=None):
+            return dict(unit=unit, function_index=fn, symbol=f"f{fn}", distance=distance,
+                        reason="caller" if dest else "site", site=site(fn),
+                        next_unit=dest, next_function_index=fn + 1 if dest else None)
+        witnesses = [step("a", 1, 2, "b"), step("b", 2, 1, "b"), step("c", 2, 1, "b"), step("b", 3, 0)]
+        calls = [dict(unit=w["unit"], site=w["site"], symbol=f"f{w['function_index'] + 1}",
+                      candidate_unit=w["next_unit"], candidate_function_index=w["next_function_index"],
+                      same_module_effective_returns_twice=w["reason"] == "site") for w in witnesses]
+        graph = dict(schema="ocore-native-nonlocal-exposure-v1", admitted=False, complete=False,
+                     candidate_edge_count=3, unbound_sites=[calls[-1]], conflicts=[], witnesses=witnesses)
+        args = dict(exposure=graph, calls=calls, call_site_count=4), {"a", "b", "c"}, {}, {"b"}, "f1"
+        self.assertEqual(viewer.exposure_details(*args)["trace"]["paths"][0][1]["unit"], "b")
+        witnesses[0]["next_unit"] = "c"
+        self.assertRaisesRegex(ValueError, "binding", viewer.exposure_details, *args)
+
     def test_nonlocal_counts_cannot_grant_admission_or_cross_targets(self):
         for field, value in (("provider_qualified", True), ("admitted", True), ("control_closure_complete", True),
                              ("module_count", True), ("call_site_count", 4), ("unresolved_call_site_count", -1)):

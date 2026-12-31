@@ -598,6 +598,30 @@ The bridge has a 16 MiB JSON
 frame bound; use job-log pagination for large output. Its socket is local to
 the user account, with no network listener or cross-machine protocol.
 
+### Run a catalog command from a shell
+
+Use `--cli` to call `o_cli` with the current directory and literal arguments.
+Put bridge options before `--cli`. Everything after the command name belongs
+to that command, including flags and a literal `--`. The bridge never builds
+a shell command. The selected command keeps its usual permissions and effects.
+
+```sh
+ostadix-mcp-client --compact --cli o guide compiler
+ostadix-mcp-client --compact --cli runtime-report RUN --trace lua_pcallk --json
+```
+
+Replace `RUN` with a saved Lua acceptance run. Read the JSON in
+`structuredContent.stdout.text` after checking the exit status and
+`stdout.complete`. For a background job, PTY, custom environment or standard
+input, use the regular `o_cli` JSON form.
+
+The client rejects repeated JSON keys, nonfinite numbers, integer literals
+outside the server's signed 64-bit or unsigned 64-bit range, and requests
+that would reach the server decoder's nesting limit. The JSON-RPC envelope
+leaves up to 125 nested containers including the tool arguments object.
+These checks happen before sending the call. Program source is a string.
+Brackets in that string do not contribute to JSON nesting.
+
 ## Build / install
 
 Development builds on Lee's machine belong in a native path inside the

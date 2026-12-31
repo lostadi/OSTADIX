@@ -590,6 +590,24 @@ or is cancelled.</p>
 <p>The bridge has a 16 MiB JSON
 frame bound; use job-log pagination for large output. Its socket is local to
 the user account, with no network listener or cross-machine protocol.</p>
+<h3>Run a catalog command from a shell</h3>
+<p>Use <code>--cli</code> to call <code>o_cli</code> with the current directory and literal arguments.
+Put bridge options before <code>--cli</code>. Everything after the command name belongs
+to that command, including flags and a literal <code>--</code>. The bridge never builds
+a shell command. The selected command keeps its usual permissions and effects.</p>
+<pre><code class="language-sh">ostadix-mcp-client --compact --cli o guide compiler
+ostadix-mcp-client --compact --cli runtime-report RUN --trace lua_pcallk --json
+</code></pre>
+<p>Replace <code>RUN</code> with a saved Lua acceptance run. Read the JSON in
+<code>structuredContent.stdout.text</code> after checking the exit status and
+<code>stdout.complete</code>. For a background job, PTY, custom environment or standard
+input, use the regular <code>o_cli</code> JSON form.</p>
+<p>The client rejects repeated JSON keys, nonfinite numbers, integer literals
+outside the server&#39;s signed 64-bit or unsigned 64-bit range, and requests
+that would reach the server decoder&#39;s nesting limit. The JSON-RPC envelope
+leaves up to 125 nested containers including the tool arguments object.
+These checks happen before sending the call. Program source is a string.
+Brackets in that string do not contribute to JSON nesting.</p>
 <h2>Build / install</h2>
 <p>Development builds on Lee&#39;s machine belong in a native path inside the
 <code>moral-gaur</code> Multipass VM, not in the mounted macOS checkout. With an exact

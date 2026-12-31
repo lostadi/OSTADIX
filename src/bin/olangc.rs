@@ -321,8 +321,9 @@ struct Cli {
     #[arg(long, requires = "native_runtime")]
     native_isa: Option<String>,
 
-    /// Native runtime output: ir/obj artifact attempt or mixed-diagnostic dispositions (default: ir).
-    #[arg(long, requires = "native_runtime", value_parser = ["ir", "obj", "mixed-diagnostic"])]
+    /// Output kind (default ir). transfer-objects builds paired register transfer leaves
+    /// from a pinned assembly recipe. It cannot admit a runtime or execute code.
+    #[arg(long, requires = "native_runtime", value_parser = ["ir", "obj", "mixed-diagnostic", "transfer-objects"])]
     native_runtime_output: Option<String>,
 
     /// Include a self-contained verified native module-set for a declared
@@ -340,7 +341,7 @@ struct Cli {
     #[arg(long, requires = "native_runtime")]
     native_runtime_provider_plan: Option<PathBuf>,
 
-    /// C frontend used by the source capture (default: clang on PATH).
+    /// C frontend for source capture (default clang on PATH). Pass an explicit Clang path for transfer-objects.
     #[arg(long, requires = "native_runtime_source")]
     native_runtime_cc: Option<PathBuf>,
 

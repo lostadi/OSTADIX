@@ -5,270 +5,19 @@
 //! --with-origins --select-assembly adds a separate candidate assembly plan.
 //! Only the comparison driver checks objects and runs guarded executables.
 //!
-//! The two event types below are local to this example. They are neither
-//! MachineBody operations nor a native realization. The register-only profile
-//! excludes signals, faults, CET, PAC/GCS, CFI and managed frames. No lifetime,
-//! buffer ownership, source authentication or provider admission follows.
+//! The API's transfer steps are distinct from ordinary MachineBody operations.
+//! The profile excludes signals, faults, CET, PAC/GCS, CFI and managed frames.
+//! No lifetime, source authentication or provider admission follows.
 use anyhow::{bail, ensure, Context, Result};
 use ostadix_api::ocore::{
-    native_machine_asm_reader::{
-        self as reader, Aarch64Opcode, Address, ExprAtom, Expression, Opcode, Operand,
-        ParsedAssembly, RiscvOpcode, Syntax, SyntaxKind, X86Opcode,
-    },
+    native_machine_asm_reader as reader,
     native_machine_ir::*,
-    native_machine_lift::{BlockLifter, LiftFlow, LiftIds},
-    native_machine_lift_dispatch::lift_instruction,
+    native_machine_transfer::{lower, TransferRole},
     Target,
 };
-use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{fs, path::Path};
-
-#[path = "ocore_jump_transfers/selection.rs"]
-mod selection;
-
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-enum Mechanism {
-    X86RetAfterPop,
-    X86JmpMemory,
-    A64Br,
-    A64Ret,
-    RvJalr,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
-enum Effect {
-    SetStackPointer { view: RegisterView, value: usize },
-    TransferPc { mechanism: Mechanism, value: usize },
-}
-
-#[derive(Serialize)]
-#[serde(untagged)]
-enum Step {
-    Primitive(MachineInstruction),
-    Control {
-        source_item: SourceItemId,
-        state_in: StateId,
-        state_out: StateId,
-        result: Option<Scalar>,
-        operation: Effect,
-    },
-}
-
-fn word(register: PhysicalRegister) -> RegisterView {
-    RegisterView {
-        register,
-        low_bit: 0,
-        bits: 64,
-    }
-}
-
-fn load_slot(
-    b: &mut BlockLifter<'_>,
-    base: RegisterView,
-    offset: &Expression,
-    slot: i128,
-) -> Result<Scalar> {
-    ensure!(
-        offset.first == ExprAtom::Integer(slot) && offset.rest.is_empty(),
-        "wrong jump-buffer offset"
-    );
-    let address = b.read_register(base)?;
-    let displacement = b.constant(64, slot as u128)?;
-    let ptr = b.binary(BinaryKind::WrappingAdd, address, displacement)?;
-    Ok(b.load(ptr, 64, 1)?)
-}
-
-#[derive(Default)]
-struct Transfer {
-    stack: Option<(RegisterView, Scalar)>,
-    terminal: Option<(Mechanism, Scalar)>,
-}
-
-// Special cases implement exactly the selected SP/PC instruction forms. Other
-// instructions go through the production lifters, including RV JALR masking.
-fn instruction(
-    parsed: &ParsedAssembly,
-    index: usize,
-    restore: bool,
-    b: &mut BlockLifter<'_>,
-) -> Result<Transfer> {
-    use PhysicalRegister::{Aarch64Gpr, Aarch64Sp, RiscvGpr};
-    let Syntax::Instruction { opcode, operands } = &parsed.records[index].syntax else {
-        bail!("instruction syntax unavailable")
-    };
-    let rdi = word(PhysicalRegister::X86Gpr { name: X86Gpr::Rdi });
-    let rsp = word(PhysicalRegister::X86Gpr { name: X86Gpr::Rsp });
-    let mut effect = Transfer::default();
-    match (opcode, operands.as_slice()) {
-        (
-            Opcode::X86 {
-                operation: X86Opcode::Move,
-                width: None,
-            },
-            [Operand::Address(Address::X86 {
-                segment: None,
-                base: Some(base),
-                displacement,
-                index: None,
-                scale: 1,
-            }), Operand::Register(dst)],
-        ) if restore && *dst == rsp && *base == rdi => {
-            effect.stack = Some((rsp, load_slot(b, rdi, displacement, 48)?));
-        }
-        (
-            Opcode::Riscv(RiscvOpcode::LoadDouble),
-            [Operand::Register(dst), Operand::Address(Address::Riscv { base, displacement })],
-        ) if restore
-            && *dst == word(RiscvGpr { index: 2 })
-            && *base == word(RiscvGpr { index: 10 }) =>
-        {
-            effect.stack = Some((*dst, load_slot(b, *base, displacement, 96)?));
-        }
-        (
-            Opcode::Aarch64(Aarch64Opcode::Move),
-            [Operand::Register(dst), Operand::Register(src)],
-        ) if restore && *dst == word(Aarch64Sp) && *src == word(Aarch64Gpr { index: 2 }) => {
-            effect.stack = Some((*dst, b.read_register(*src)?));
-        }
-        (
-            Opcode::X86 {
-                operation: X86Opcode::Return,
-                width: None,
-            },
-            [],
-        ) if !restore => {
-            let sp = b.read_register(rsp)?;
-            let pc = b.load(sp, 64, 1)?;
-            let eight = b.constant(64, 8)?;
-            effect.stack = Some((rsp, b.binary(BinaryKind::WrappingAdd, sp, eight)?));
-            effect.terminal = Some((Mechanism::X86RetAfterPop, pc));
-        }
-        (
-            Opcode::X86 {
-                operation: X86Opcode::Jump,
-                width: None,
-            },
-            [Operand::Indirect(at)],
-        ) if restore => {
-            let Operand::Address(Address::X86 {
-                segment: None,
-                base: Some(base),
-                displacement,
-                index: None,
-                scale: 1,
-            }) = &**at
-            else {
-                bail!("wrong indirect jump address")
-            };
-            ensure!(*base == rdi, "wrong buffer register");
-            effect.terminal = Some((
-                Mechanism::X86JmpMemory,
-                load_slot(b, rdi, displacement, 56)?,
-            ));
-        }
-        (Opcode::Aarch64(Aarch64Opcode::BranchRegister), [Operand::Register(dst)])
-            if restore && *dst == word(Aarch64Gpr { index: 30 }) =>
-        {
-            effect.terminal = Some((Mechanism::A64Br, b.read_register(*dst)?));
-        }
-        _ => match lift_instruction(parsed, index, b)? {
-            LiftFlow::Continue => {}
-            LiftFlow::ReturnTo { target, mechanism } => {
-                let kind = match mechanism {
-                    ReturnMechanism::Rv64Jalr => Mechanism::RvJalr,
-                    ReturnMechanism::Aarch64Ret if !restore => Mechanism::A64Ret,
-                    _ => bail!("unexpected return mechanism"),
-                };
-                effect.terminal = Some((kind, target));
-            }
-            _ => bail!("unexpected control transfer"),
-        },
-    }
-    Ok(effect)
-}
-
-fn lower(parsed: &ParsedAssembly, restore: bool) -> Result<Vec<Step>> {
-    ensure!(
-        parsed.syntax_supported && parsed.problems.is_empty(),
-        "syntax errors: {:?}",
-        parsed.problems
-    );
-    let mut ops = Vec::new();
-    let mut primitives = Vec::new();
-    let mut values = 0;
-    let (mut wrote_sp, mut ended) = (false, false);
-    for (index, record) in parsed.records.iter().enumerate() {
-        let id = record.required.id;
-        ensure!(
-            !ended && id == index as u64,
-            "trailing or out of order record {id}"
-        );
-        match record.required.kind {
-            SyntaxKind::Instruction => {}
-            SyntaxKind::Label | SyntaxKind::Symbol if ops.is_empty() => continue,
-            _ => bail!("unexpected assembly record {id}"),
-        }
-        // Allocate states in the unified stream. Later loads consume the
-        // state *after* any SP write, even when they do not dereference SP.
-        let start = primitives.len();
-        let mut ids = LiftIds::new(values, ops.len() + 1);
-        let mut builder =
-            BlockLifter::new(&parsed.profile, id, ops.len(), &mut ids, &mut primitives);
-        let transfer = instruction(parsed, index, restore, &mut builder)
-            .with_context(|| format!("assembly item {id}"))?;
-        let emitted = &primitives[start..];
-        ensure!(!emitted.is_empty(), "empty instruction {id}");
-        for op in emitted {
-            ensure!(
-                op.source_item == id && op.state_in == ops.len() && op.state_out == ops.len() + 1,
-                "broken state chain at {id}"
-            );
-            if let Some(scalar) = op.result {
-                ensure!(scalar.id == values, "broken value chain");
-                values += 1;
-            }
-            ops.push(Step::Primitive(op.clone()));
-        }
-        let mut append = |operand: Scalar, operation| -> Result<()> {
-            ensure!(
-                operand.bits == 64 && emitted.iter().any(|op| op.result == Some(operand)),
-                "control operand unavailable at {id}"
-            );
-            ops.push(Step::Control {
-                source_item: id,
-                state_in: ops.len(),
-                state_out: ops.len() + 1,
-                result: None,
-                operation,
-            });
-            Ok(())
-        };
-        if let Some((view, sp)) = transfer.stack {
-            ensure!(!wrote_sp, "duplicate SP write");
-            append(sp, Effect::SetStackPointer { view, value: sp.id })?;
-            wrote_sp = true;
-        }
-        if let Some((mechanism, pc)) = transfer.terminal {
-            append(
-                pc,
-                Effect::TransferPc {
-                    mechanism,
-                    value: pc.id,
-                },
-            )?;
-            ended = true;
-        }
-    }
-    ensure!(
-        ended && wrote_sp == (restore || parsed.profile.architecture == Architecture::X86_64),
-        "wrong SP/PC terminal protocol"
-    );
-    Ok(ops)
-}
 
 // Exact scope of this ABI experiment. Never let a report assert its own
 // altered assembly as the selected musl implementation.
@@ -652,7 +401,12 @@ impl Capture<'_> {
             features: vec![StateFeature::UserRegisterBits],
             cfi: CfiPolicy::NoCfiDeclared,
         };
-        let (inventory, parsed) = if let Some(records) = mapped {
+        let role = match stem {
+            "setjmp" => TransferRole::Save,
+            "longjmp" => TransferRole::Restore,
+            _ => bail!("unexpected transfer role"),
+        };
+        let (inventory, body) = if let Some(records) = mapped {
             let inventory = reader::SyntaxInventory {
                 format: reader::SYNTAX_INVENTORY_FORMAT.into(),
                 source: witness.clone(),
@@ -665,8 +419,8 @@ impl Capture<'_> {
                 profile,
                 inventory: identity(&bytes),
             };
-            let parsed = reader::read_configured_assembly(&configured, &selection, &bytes, target)?;
-            (serde_json::to_value(inventory)?, parsed)
+            let body = lower(&configured, &selection, &bytes, target, role)?;
+            (serde_json::to_value(inventory)?, body)
         } else {
             let floor = reader::inventory::select_identity_mapped_source(
                 &configured,
@@ -682,24 +436,23 @@ impl Capture<'_> {
             )?;
             (
                 serde_json::from_slice::<Value>(floor.inventory_json())?,
-                floor.read(target)?,
+                lower(
+                    &configured,
+                    floor.selection(),
+                    floor.inventory_json(),
+                    target,
+                    role,
+                )?,
             )
         };
-        let ops = lower(&parsed, stem == "longjmp")?;
+        let ops = body.steps();
         let plan = if select {
-            let first = parsed
-                .records
-                .iter()
-                .position(|r| r.required.kind == SyntaxKind::Instruction)
-                .context("empty instruction inventory")?;
-            Some(selection::plan(
-                target,
-                lane,
-                stem,
-                &parsed.profile,
-                &parsed.records[..first],
-                &ops,
-            )?)
+            let selected = body.plan()?;
+            Some(
+                json!({"lane":lane,"stem":stem,"target":selected.target().id(),
+                "aliases":selected.aliases(),"instructions":selected.instructions(),
+                "assembly":selected.assembly(),"identity":selected.identity(),"relifted":true}),
+            )
         } else {
             None
         };
@@ -711,8 +464,7 @@ impl Capture<'_> {
     }
 }
 
-fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
+fn options(args: &[std::ffi::OsString]) -> Result<(bool, bool)> {
     let with_origins = args.len() >= 3 && args[2] == "--with-origins";
     let select = args.len() == 4 && with_origins && args[3] == "--select-assembly";
     ensure!(
@@ -720,6 +472,12 @@ fn main() -> Result<()> {
             && args[0] == "--comparison",
         "usage: ocore_jump_transfers --comparison FILE [--with-origins [--select-assembly]]"
     );
+    Ok((with_origins, select))
+}
+
+fn main() -> Result<()> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let (with_origins, select) = options(&args)?;
     let file = Path::new(&args[1]).canonicalize()?;
     let root = file.parent().context("missing comparison directory")?;
     let raw = fs::read(&file)?;
@@ -837,4 +595,47 @@ fn main() -> Result<()> {
         println!("{transfers}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assembly_selection_requires_original_mapping() {
+        let parse = |flags: &[&str]| {
+            let args = ["--comparison", "input.json"]
+                .into_iter()
+                .chain(flags.iter().copied())
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>();
+            options(&args)
+        };
+        assert_eq!(parse(&[]).unwrap(), (false, false));
+        assert_eq!(parse(&["--with-origins"]).unwrap(), (true, false));
+        assert_eq!(
+            parse(&["--with-origins", "--select-assembly"]).unwrap(),
+            (true, true)
+        );
+        assert!(parse(&["--select-assembly"]).is_err());
+        assert!(parse(&["--select-assembly", "--with-origins"]).is_err());
+        assert!(parse(&["--with-origins", "--select-assembly", "--execute"]).is_err());
+    }
+
+    #[test]
+    fn every_target_needs_distinct_selected_streams() -> Result<()> {
+        let mut pins = std::collections::BTreeSet::new();
+        for target in Target::ALL {
+            let arch = target.architecture();
+            for stem in ["setjmp", "longjmp"] {
+                assert!(pins.insert(selected_sha(arch, &format!("{stem}.s"))?));
+                if arch == "riscv64" {
+                    assert!(pins.insert(selected_sha(arch, &format!("{stem}.S"))?));
+                }
+            }
+        }
+        assert!(!pins.is_empty());
+        assert!(selected_sha("added_backend", "setjmp.s").is_err());
+        Ok(())
+    }
 }

@@ -188,7 +188,8 @@ The executable caller tests still link Clang-assembled musl.</p>
 <p>For a bounded native comparison, use the mapped run&#39;s inputs on x86-64
 Linux with the same trusted Clang, LLD and QEMU binaries. Keep all files
 from the original run, including its rejected-control objects and logs.</p>
-<pre><code class="language-sh">cargo test --locked -p ostadix-api --example ocore_jump_transfers
+<pre><code class="language-sh">cargo test --locked -p ostadix-api --lib native_machine_transfer
+cargo test --locked -p ostadix-api --example ocore_jump_transfers
 python3 -IB -O tools/ocore-runtime/libc/compare_jump_selection.py \
   --comparison &quot;$REPORT&quot; --example &quot;$EXAMPLE&quot; --output &quot;$RUN/selection&quot;
 </code></pre>
@@ -208,6 +209,50 @@ pairwise comparisons and rejected controls. Only x86-64 ran natively.
 This checks six leaf routines for one toolchain and register profile.
 Protected returns, signal state, safe frame lifetimes, general instruction
 selection and production jump-provider admission remain open.</p>
+<h2>Build the original transfer objects with olangc</h2>
+<p>Use the same trusted x86-64 Linux checkout, toolchain and caller run as
+above. Set <code>OLANGC</code> and <code>CLANG</code> to the absolute paths pinned in <code>TOOLS</code>.
+The first command builds one pair. The comparison builds all three pairs
+in fresh directories and checks them before linking.</p>
+<pre><code class="language-sh">D=tools/ocore-runtime/libc
+&quot;$OLANGC&quot; &quot;$D/musl-transfers.recipe.json&quot; --native-runtime \
+  --native-runtime-output transfer-objects --native-isa x86_64 \
+  --native-runtime-source &quot;$RUN/musl&quot; --native-runtime-cc &quot;$CLANG&quot; \
+  -o &quot;$RUN/leaves&quot;
+python3 -IBO &quot;$D/compare_jump_selection.py&quot; --comparison &quot;$REPORT&quot; \
+  --example &quot;$EXAMPLE&quot; --olangc &quot;$OLANGC&quot; --output &quot;$RUN/compiled&quot;
+python3 -IBO &quot;$D/test_transfer_objects.py&quot; --tools &quot;$TOOLS&quot; \
+  --source-checkout &quot;$RUN/musl&quot; --output &quot;$RUN/controls&quot;
+</code></pre>
+<p>The other ISA arguments are <code>aarch64</code> and <code>riscv64</code>. The recipe binds
+the Git revision, target triples, both assembly inputs, configured hashes
+and ordered exports. The compiler reads each original Git blob and checks
+the checkout bytes. For preprocessed assembly it runs the target frontend
+and requires a single declared input. Source spans refer to the configured
+buffer. The independent comparison also checks the original RV64 token maps.</p>
+<p>O-core lifts every instruction, tracks the origins of saved registers,
+the stack and continuation address, and checks the ABI result for zero
+and symbolic nonzero arguments. It selects instructions from typed effects
+and requires an exact second lift. Clang assembles the original and selected
+instructions separately. The compiler checks the complete objects, ELF
+target, flags, sections and exports. Both attempted units, commands,
+diagnostics and file identities are recorded in <code>transfers.json</code>.
+<code>objects_matched</code> covers this construction only. A failure in either leaf
+makes the command fail. No code runs as part of the compiler command.</p>
+<p>The comparison separately replays the source, commands, operation streams
+and the ABI oracle. The linked objects come from the compiler&#39;s selections.
+Read <code>compiled/selection.json</code> for all guarded runs and
+<code>controls/validation.json</code> for the negative cases. These tests require
+trusted compilers and a private workspace. They cannot establish that an
+arbitrary tool honestly assembled its input. This register-only profile
+excludes signals, unwind, protected returns and managed frames. It neither
+admits a live jump buffer nor closes Lua&#39;s separate glibc dependencies.</p>
+<p>The <a href="../validation/musl-objects-20261231.json">compiler-owned run</a> selected
+109 instructions from 888 ordered operations. Six objects and twelve
+linked binaries matched their original counterparts byte for byte.
+The independent checker covered 378 ABI effects. The source and object
+runner matched four positive cases, rejected 58 negative cases and
+separately rejected an omitted backend.</p>
 <h2>Observed-copy foundation</h2>
 <p><code>scripts/ocore_native_copy.py</code> is an experimental host observer for the original
 regular-file <code>cp</code> operation. It records the exact argv, original exit or signal,

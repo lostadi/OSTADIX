@@ -78,7 +78,8 @@ printf '%s\n' 'python^(1 + 1)_python' | ostadix-mcp-client --compact --plan -
 ```
 
 Use `--execute` to run trusted input. The [local MCP client](mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell)
-also accepts tool arguments as JSON on standard input.
+also accepts JSON on standard input. Use `ostadix-mcp-client --compact --cli o guide compiler`
+to pass a command and its arguments directly to `o_cli`.
 
 Ask your agent to run the [benchmark version](benchmarks/fidelity/integer_precision.O), which also checks whether the number stays odd.
 

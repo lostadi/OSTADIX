@@ -33,6 +33,8 @@ pub mod native_machine_lift_dispatch;
 pub mod native_machine_lift_rv64;
 #[path = "native_machine_lift_x86_64.rs"]
 pub mod native_machine_lift_x86_64;
+#[path = "native_machine_transfer.rs"]
+pub mod native_machine_transfer;
 #[path = "native_machine_unit.rs"]
 pub mod native_machine_unit;
 #[path = "native_machine_verify.rs"]

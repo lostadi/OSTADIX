@@ -24,6 +24,8 @@ mod artifact;
 mod source_recipe;
 #[path = "native_runtime/source_selector.rs"]
 mod source_selector;
+#[path = "native_runtime/transfer_objects.rs"]
+mod transfer_objects;
 
 #[path = "native_runtime/provider_membership.rs"]
 mod provider_membership;
@@ -3202,6 +3204,16 @@ pub(super) fn compile_runtime(
         .with_context(|| format!("read native runtime input {}", input.display()))?;
     let document: InputSchema = serde_json::from_reader(std::io::BufReader::new(file))
         .context("decode native runtime input schema")?;
+    if output_kind == "transfer-objects"
+        || document.schema.as_deref() == Some(transfer_objects::FORMAT)
+    {
+        if output_kind != "transfer-objects"
+            || document.schema.as_deref() != Some(transfer_objects::FORMAT)
+        {
+            bail!("paired transfer recipes require --native-runtime-output transfer-objects and vice versa");
+        }
+        return transfer_objects::compile(input, target, output, import_options, source_options);
+    }
     if document.schema.as_deref() == Some(source_recipe::RECIPE_FORMAT) {
         let bytes =
             fs::read(input).with_context(|| format!("read source recipe {}", input.display()))?;

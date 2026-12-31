@@ -120,6 +120,11 @@ def write_minimal_tree(root: Path) -> None:
         "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs": (
             'pub mod inventory { include!("native_machine_asm_reader_inventory.rs"); }\n'
         ),
+        "crates/ostadix-api/src/ocore/native_machine_transfer.rs": (
+            'mod layout { include!("native_machine_transfer_layout.rs"); }\n'
+            'mod result { include!("native_machine_transfer_result.rs"); }\n'
+            'mod selection { include!("native_machine_transfer_selection.rs"); }\n'
+        ),
         "crates/ostadix-api/src/world/mod.rs": "pub use crate::resource_identity as identity;\n",
     }
     for relative, source in facade_sources.items():
@@ -322,7 +327,7 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                     "owner": "ocore",
                     "included_from": "crates/ostadix-api/src/ocore/mod.rs",
                     "module_path": ["ocore"],
-                    "child_modules": ["common", "native_abi", "native_branch_protection", "native_codegen", "native_eh", "native_exception_codegen", "native_floating_helpers", "native_ir", "native_machine_asm_reader", "native_machine_asm_unit", "native_machine_asm_unit_artifact", "native_machine_emit", "native_machine_emit_rv64", "native_machine_ir", "native_machine_lift", "native_machine_lift_aarch64", "native_machine_lift_dispatch", "native_machine_lift_rv64", "native_machine_lift_x86_64", "native_machine_unit", "native_machine_verify", "native_map", "native_module_symbols", "native_nonlocal", "native_platform", "native_verify"],
+                    "child_modules": ["common", "native_abi", "native_branch_protection", "native_codegen", "native_eh", "native_exception_codegen", "native_floating_helpers", "native_ir", "native_machine_asm_reader", "native_machine_asm_unit", "native_machine_asm_unit_artifact", "native_machine_emit", "native_machine_emit_rv64", "native_machine_ir", "native_machine_lift", "native_machine_lift_aarch64", "native_machine_lift_dispatch", "native_machine_lift_rv64", "native_machine_lift_x86_64", "native_machine_transfer", "native_machine_unit", "native_machine_verify", "native_map", "native_module_symbols", "native_nonlocal", "native_platform", "native_verify"],
                 },
                 {
                     "path": "crates/ostadix-api/src/ocore/native_float_layout.rs",
@@ -335,6 +340,24 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                     "owner": "ocore",
                     "included_from": "crates/ostadix-api/src/ocore/native_machine_asm_reader.rs",
                     "module_path": ["ocore", "native_machine_asm_reader", "inventory"],
+                },
+                {
+                    "path": "crates/ostadix-api/src/ocore/native_machine_transfer_layout.rs",
+                    "owner": "ocore",
+                    "included_from": "crates/ostadix-api/src/ocore/native_machine_transfer.rs",
+                    "module_path": ["ocore", "native_machine_transfer", "layout"],
+                },
+                {
+                    "path": "crates/ostadix-api/src/ocore/native_machine_transfer_result.rs",
+                    "owner": "ocore",
+                    "included_from": "crates/ostadix-api/src/ocore/native_machine_transfer.rs",
+                    "module_path": ["ocore", "native_machine_transfer", "result"],
+                },
+                {
+                    "path": "crates/ostadix-api/src/ocore/native_machine_transfer_selection.rs",
+                    "owner": "ocore",
+                    "included_from": "crates/ostadix-api/src/ocore/native_machine_transfer.rs",
+                    "module_path": ["ocore", "native_machine_transfer", "selection"],
                 },
                 {
                     "path": "crates/ostadix-api/src/ocore/native_variadic_codegen.rs",

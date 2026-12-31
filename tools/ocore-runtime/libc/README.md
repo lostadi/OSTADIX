@@ -204,6 +204,7 @@ Linux with the same trusted Clang, LLD and QEMU binaries. Keep all files
 from the original run, including its rejected-control objects and logs.
 
 ```sh
+cargo test --locked -p ostadix-api --lib native_machine_transfer
 cargo test --locked -p ostadix-api --example ocore_jump_transfers
 python3 -IB -O tools/ocore-runtime/libc/compare_jump_selection.py \
   --comparison "$REPORT" --example "$EXAMPLE" --output "$RUN/selection"
@@ -226,6 +227,58 @@ pairwise comparisons and rejected controls. Only x86-64 ran natively.
 This checks six leaf routines for one toolchain and register profile.
 Protected returns, signal state, safe frame lifetimes, general instruction
 selection and production jump-provider admission remain open.
+
+## Build the original transfer objects with olangc
+
+Use the same trusted x86-64 Linux checkout, toolchain and caller run as
+above. Set `OLANGC` and `CLANG` to the absolute paths pinned in `TOOLS`.
+The first command builds one pair. The comparison builds all three pairs
+in fresh directories and checks them before linking.
+
+```sh
+D=tools/ocore-runtime/libc
+"$OLANGC" "$D/musl-transfers.recipe.json" --native-runtime \
+  --native-runtime-output transfer-objects --native-isa x86_64 \
+  --native-runtime-source "$RUN/musl" --native-runtime-cc "$CLANG" \
+  -o "$RUN/leaves"
+python3 -IBO "$D/compare_jump_selection.py" --comparison "$REPORT" \
+  --example "$EXAMPLE" --olangc "$OLANGC" --output "$RUN/compiled"
+python3 -IBO "$D/test_transfer_objects.py" --tools "$TOOLS" \
+  --source-checkout "$RUN/musl" --output "$RUN/controls"
+```
+
+The other ISA arguments are `aarch64` and `riscv64`. The recipe binds
+the Git revision, target triples, both assembly inputs, configured hashes
+and ordered exports. The compiler reads each original Git blob and checks
+the checkout bytes. For preprocessed assembly it runs the target frontend
+and requires a single declared input. Source spans refer to the configured
+buffer. The independent comparison also checks the original RV64 token maps.
+
+O-core lifts every instruction, tracks the origins of saved registers,
+the stack and continuation address, and checks the ABI result for zero
+and symbolic nonzero arguments. It selects instructions from typed effects
+and requires an exact second lift. Clang assembles the original and selected
+instructions separately. The compiler checks the complete objects, ELF
+target, flags, sections and exports. Both attempted units, commands,
+diagnostics and file identities are recorded in `transfers.json`.
+`objects_matched` covers this construction only. A failure in either leaf
+makes the command fail. No code runs as part of the compiler command.
+
+The comparison separately replays the source, commands, operation streams
+and the ABI oracle. The linked objects come from the compiler's selections.
+Read `compiled/selection.json` for all guarded runs and
+`controls/validation.json` for the negative cases. These tests require
+trusted compilers and a private workspace. They cannot establish that an
+arbitrary tool honestly assembled its input. This register-only profile
+excludes signals, unwind, protected returns and managed frames. It neither
+admits a live jump buffer nor closes Lua's separate glibc dependencies.
+
+The [compiler-owned run](../validation/musl-objects-20261231.json) selected
+109 instructions from 888 ordered operations. Six objects and twelve
+linked binaries matched their original counterparts byte for byte.
+The independent checker covered 378 ABI effects. The source and object
+runner matched four positive cases, rejected 58 negative cases and
+separately rejected an omitted backend.
 
 ## Observed-copy foundation
 

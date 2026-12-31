@@ -99,6 +99,86 @@ def original(report, source, lane, name):
     return checked(report["lanes"][lane]["files"][name], source / lane / name)
 
 
+def compile_pair(result, folder, report, tools, env, lane, selections):
+    """Build from source first. Never execute a compiler chosen by report data."""
+    route = result["compiler_route"]
+    _, arch, _ = caller.linux.ROUTES[lane]
+    target = selections[lane, "setjmp"][0]["target"]
+    source = Path(report["source"]["path"])
+    destination = folder / "transfer-objects"
+    command(result, folder, "compile", [
+        route["olangc"]["path"], route["recipe"]["path"], "--native-runtime",
+        "--native-runtime-source", source, "--native-runtime-cc", tools["cc"]["path"],
+        "--native-isa", arch, "--native-runtime-output", "transfer-objects", "-o", destination], env)
+    files = result["lanes"][lane]["files"]
+
+    def take(name):
+        path = destination / name
+        files["transfer-objects/" + name] = item = pin(path)
+        return checked(item, path)
+
+    def decode(raw):
+        return json.loads(raw, object_pairs_hook=oracle.unique)
+
+    receipt = decode(take("transfers.json"))
+    recipe = take("recipe.json")
+    identical(recipe, checked(route["recipe"]))
+    profile = report["lanes"][lane]["profile"]
+    config = dict(recipe=oracle.identity(recipe), revision=oracle.REVISION, target=target,
+                  triple=profile["triple"], profile=selections[lane, "setjmp"][0]["inventory"]["profile"])
+    for name, item in (("cc", tools["cc"]), ("git", report["git"]), ("olangc", route["olangc"])):
+        config[name] = {key: item[key] for key in ("bytes", "sha256")}
+    rows = receipt["units"]
+    exact(receipt, dict(schema="ocore-native-transfer-objects-v1", configuration=config, units=rows,
+                        failures=[], objects_matched=True, provider_qualified=False, runtime_accepted=False,
+                        runtime_complete=False, native_execution_qualified=False, executable=False,
+                        all_isa_identity_qualified=False), "wrong compiler transfer envelope")
+    require(type(rows) is list and len(rows) == 2, "incomplete compiler transfer build")
+    objects = {}
+    for row, stem, role in zip(rows, STEMS, ("save", "restore"), strict=True):
+        unit, plan = selections[lane, stem]
+        cpp = arch == "riscv64"
+        path = f"src/setjmp/{arch}/{stem}." + ("S" if cpp else "s")
+        raw = checked(report["lanes"][lane]["original_sources"][stem], source / path)
+        configured = take(f"{role}/configured.s")
+        exact(oracle.identity(configured), unit["configured"], "wrong configured source")
+        actions = [("source", report["git"]["path"], ["--no-replace-objects", "-C", str(source),
+                    "cat-file", "blob", oracle.REVISION + ":" + path], raw)]
+        cc = tools["cc"]["path"]
+        prefix = ["--no-default-config", "--target=" + profile["triple"], *profile["flags"]]
+        if cpp:
+            identical(take(f"{role}/original.S"), raw)
+            identical(take(f"{role}/inputs"), b"configured: original.S\n")
+            actions.append(("preprocess", cc, [*prefix, "-E", "-P", "-nostdinc", "-MD", "-MF", "inputs",
+                                               "-MT", "configured", "original.S", "-o", "configured.s"], b""))
+        else:
+            identical(configured, raw)
+        actions.extend((name, cc, [*prefix, "-c", inp, "-o", obj], b"") for name, inp, obj in
+                       [("reference", "configured.s", "reference.o"), ("assemble", "selected.s", "selected.o")])
+        events = []
+        for label, program, args, stdout in actions:
+            identical(take(f"{role}/{label}.stdout"), stdout)
+            identical(take(f"{role}/{label}.stderr"), b"")
+            events.append(dict(action=label, program=program, args=args, exit=0,
+                               stdout=oracle.identity(stdout), stderr=oracle.identity(b""),
+                               **{key: env[key] for key in ("PATH", "LD_LIBRARY_PATH") if key in env}))
+        inv, ops = (take(f"{role}/{name}.json") for name in ("inventory", "operations"))
+        witness = dict(unit["inventory"]["source"], files=[dict(id=1, logical_path="configured.s" if cpp else path,
+                       identity=unit["configured"])], build_configuration=oracle.identity(oracle.encode(receipt["configuration"])),
+                       frontend_event=oracle.identity(oracle.encode(row["events"][:-2])))
+        exact(decode(inv), dict(unit["inventory"], records=oracle.records(configured), source=witness),
+              "compiler source inventory differs")
+        exact(decode(ops), unit["ops"], "compiler operations differ from independently checked transfer")
+        identical(take(f"{role}/selected.s"), plan_text(plan, unit, configured))
+        objects[stem] = obj = take(f"{role}/selected.o")
+        identical(take(f"{role}/reference.o"), obj)
+        product = dict(original=unit["original"], configured=unit["configured"], inventory=oracle.identity(inv),
+                       operations=oracle.identity(ops), operation_count=len(unit["ops"]), aliases=plan["aliases"],
+                       assembly=plan["identity"], instructions=plan["instructions"], object=oracle.identity(obj))
+        exact(row, dict(role=role, path=path, product=product, events=events), "wrong compiler transfer record")
+    return objects
+
+
 def build(result, out, report, source, tools, env, selections, lane, phase):
     _, arch, machine = caller.linux.ROUTES[lane]
     profile = caller.musl.PROFILES[arch]
@@ -119,6 +199,8 @@ def build(result, out, report, source, tools, env, selections, lane, phase):
 
     if phase == "objects":
         folder.mkdir()
+        objects = (compile_pair(result, folder, report, tools, env, lane, selections)
+                   if "compiler_route" in result else None)
         matched = set()
         for stem in STEMS:
             try:
@@ -129,8 +211,11 @@ def build(result, out, report, source, tools, env, selections, lane, phase):
                 reject(result, f"{lane}/{stem}/missing-alias", plan_text, dict(plan, aliases=[]), unit, configured)
                 reject(result, f"{lane}/{stem}/unverified", plan_text, dict(plan, relifted=False), unit, configured)
                 retain(asm, candidate)
-                command(result, folder, "assemble-" + stem, [*cc, "-c", asm, "-o", obj], env)
-                files[obj] = pin(folder / obj)
+                if objects is not None:
+                    retain(obj, objects[stem])
+                else:
+                    command(result, folder, "assemble-" + stem, [*cc, "-c", asm, "-o", obj], env)
+                    files[obj] = pin(folder / obj)
                 identical(checked(files[obj]), baseline(obj))
                 matched.add(stem)
             except Exception as error:
@@ -179,7 +264,7 @@ def execute(result, out, report, source, tools, lane):
             exact(row["runs"][name], report["lanes"][lane]["runs"][name], "different original observation")
 
 
-def compare(result, out, example, comparison):
+def compare(result, out, example, comparison, olangc=None):
     require((platform.system(), platform.machine(), sys.maxsize) == ("Linux", "x86_64", 2**63 - 1),
             "requires x86-64 Linux and guarded user-mode QEMU")
     result["host"] = dict(isa=platform.machine(), kernel=platform.release(), cpu=next(
@@ -200,6 +285,11 @@ def compare(result, out, example, comparison):
     inputs.extend(tools[k] for k in ("cc", "lld", "qemu_aarch64", "qemu_riscv64"))
     for item in inputs:
         caller.check.checked(item)
+    if olangc:
+        route = result["compiler_route"] = dict(olangc=pin(olangc), recipe=pin(HERE / "musl-transfers.recipe.json"))
+        exact(route["olangc"], tools["olangc"], "use the pinned olangc from the caller comparison")
+        exact(pin(shutil.which("git", path=env["PATH"])), report["git"], "Git selection differs")
+        inputs.extend([route["olangc"], route["recipe"], report["git"]])
     selected = select(result, out, example, comparison)
     for lane in caller.linux.ROUTES:
         result["lanes"][lane] = dict(files={}, runs={})
@@ -233,6 +323,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("--comparison", "--example", "--output"):
         parser.add_argument(name, type=Path, required=True)
+    parser.add_argument("--olangc", type=Path,
+                        help="build and use paired transfer objects with this trusted pinned compiler")
     args = parser.parse_args()
     comparison, out = args.comparison.resolve(strict=True), args.output.resolve()
     require(not out.is_relative_to(comparison.parent), "keep output separate from original comparison")
@@ -241,7 +333,7 @@ def main():
                   pairs=[], commands=[], rejections={}, runtime_accepted=False, provider_qualified=False,
                   native_execution_qualified=False, unwind_qualified=False, all_isa_identity_qualified=False)
     try:
-        compare(result, out, args.example.resolve(strict=True), comparison)
+        compare(result, out, args.example.resolve(strict=True), comparison, args.olangc)
         if not result["failures"]:
             result["status"] = "SELECTION_MATCH"
     except Exception as error:

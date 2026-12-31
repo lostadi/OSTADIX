@@ -69,7 +69,94 @@ def source_names(directory, target):
         return {}
 
 
-def control_details(directory, target, names):
+def exposure_details(info, modules, names, affected, trace):
+    """Follow the saved next hops. Never infer the absence of a control effect."""
+    def index(value):
+        return type(value) is int and value >= 0
+
+    graph = info["exposure"]
+    edges = graph["candidate_edge_count"]
+    unbound, conflicts, witnesses = graph["unbound_sites"], graph["conflicts"], graph["witnesses"]
+    if (graph["schema"] != "ocore-native-nonlocal-exposure-v1"
+            or graph["complete"] is not False or graph["admitted"] is not False
+            or not all(isinstance(x, list) for x in (unbound, conflicts, witnesses))
+            or not index(edges) or edges + len(unbound) != info["call_site_count"]):
+        raise ValueError("invalid nonlocal exposure counts or admission claim")
+
+    def key(row):
+        site = row["site"]
+        if site is not None and set(site) != {"caller_function_index", "block", "instruction", "kind"}:
+            raise ValueError("invalid exposure site fields")
+        return row["unit"], json.dumps(site, sort_keys=True, allow_nan=False)
+
+    relevant = {key(c): c for c in info["calls"]}
+    missing = {key(c) for c in unbound}
+    if len(missing) != len(unbound) or any(u not in modules for u, _ in missing):
+        raise ValueError("invalid unbound exposure sites")
+    by_id = {}
+    for w in witnesses:
+        if set(w) != {"unit", "function_index", "symbol", "distance", "reason", "site",
+                      "next_unit", "next_function_index"}:
+            raise ValueError("unexpected exposure witness fields")
+        unit, function = w["unit"], w["function_index"]
+        if (unit not in modules or not index(function) or (unit, function) in by_id
+                or not isinstance(w["symbol"], str) or not w["symbol"] or not index(w["distance"])):
+            raise ValueError("invalid or repeated exposure witness")
+        by_id[unit, function] = w
+
+    def successor(w):
+        return w["next_unit"], w["next_function_index"]
+
+    for w in witnesses:
+        site, reason = w["site"], w["reason"]
+        node = successor(w)
+        if reason == "definition":
+            if site is not None:
+                raise ValueError("unexpected exposure site for definition")
+        elif (reason not in ("caller", "site") or not isinstance(site, dict)
+              or not index(site["caller_function_index"]) or site["caller_function_index"] != w["function_index"]
+              or not index(site["block"])
+              or not ((site["kind"] == "call" and index(site["instruction"]))
+                      or (site["kind"] == "invoke" and site["instruction"] is None))):
+            raise ValueError("invalid exposure site")
+        site_id = key(w)
+        call = relevant.get(site_id)
+        if reason == "caller":
+            if (site_id in missing or not index(node[1]) or node not in by_id or by_id[node]["distance"] + 1 != w["distance"]):
+                raise ValueError("missing or inconsistent exposure path")
+            # The retained direct-call table covers both directions at
+            # affected modules. Other edges require the full replay oracle.
+            if call is not None or w["unit"] in affected or node[0] in affected:
+                if (not call or not index(call["candidate_function_index"])
+                        or (call["candidate_unit"], call["candidate_function_index"]) != node
+                        or call["symbol"] != by_id[node]["symbol"]
+                        or call.get("same_module_effective_returns_twice") is not False):
+                    raise ValueError("inconsistent exposure call binding")
+        elif (node != (None, None) or w["distance"] != 0 or w["unit"] not in affected
+              or (reason == "site" and (not call or call.get("same_module_effective_returns_twice") is not True))):
+            raise ValueError("invalid exposure endpoint")
+
+    summary = {"functions": len(witnesses), "modules": len({w["unit"] for w in witnesses}),
+               "max_distance": max((w["distance"] for w in witnesses), default=None),
+               "candidate_calls": edges, "unbound_calls": len(unbound), "conflicts": len(conflicts),
+               "admitted": False, "complete": False}
+    if trace is not None:
+        paths = []
+        for w in witnesses:
+            if w["symbol"] != trace:
+                continue
+            path = []
+            while True:
+                path.append({**w, "source": names.get(w["unit"])})
+                if w["distance"] == 0:
+                    break
+                w = by_id[successor(w)]
+            paths.append(path)
+        summary["trace"] = {"symbol": trace, "paths": paths}
+    return summary
+
+
+def control_details(directory, target, names, trace=None):
     """Extract reported counts, never approval, from a matching lowering receipt."""
     coverage = local_product(directory, target, "lowering", "lowered/coverage.json")
     if coverage is None:
@@ -135,14 +222,18 @@ def control_details(directory, target, names):
     if isinstance(coverage.get("name"), str):
         for unit, name in names.items():
             identity = json.dumps([coverage["name"], unit], separators=(",", ":"), ensure_ascii=False)
-            if identity in affected:
+            if identity in counts_by_unit:
                 sources[identity] = name
-    return {"available": True, "admitted": False, "modules": len(modules), "calls": calls,
-            "affected_sources": sources,
-            "unresolved_before_linking": unresolved, "inventory_failures": len(info["failures"]),
-            "affected_units": [u for u in counts_by_unit if u in affected],
-            "relevant_calls": len(relevant), "incoming_candidates": inbound,
-            "calls_without_candidate": missing, "symbols_without_candidate": sorted(symbols)}
+    summary = {"available": True, "admitted": False, "modules": len(modules), "calls": calls,
+               "affected_sources": {u: name for u, name in sources.items() if u in affected},
+               "unresolved_before_linking": unresolved, "inventory_failures": len(info["failures"]),
+               "affected_units": [u for u in counts_by_unit if u in affected],
+               "relevant_calls": len(relevant), "incoming_candidates": inbound,
+               "calls_without_candidate": missing, "symbols_without_candidate": sorted(symbols)}
+
+    if "exposure" in info:
+        summary["exposure"] = exposure_details(info, counts_by_unit, sources, affected, trace)
+    return summary
 
 
 def stages(items, details):
@@ -182,7 +273,8 @@ def check_reported_success(report, summary, coverage):
         raise ValueError("inconsistent reported acceptance")
 
 
-def summarize(path, details=False):
+def summarize(path, details=False, trace=None):
+    inspect = details or trace is not None
     if path.is_dir():
         path = path / "report.json"
     path = path.resolve(strict=True)
@@ -225,7 +317,7 @@ def summarize(path, details=False):
                 and all(s["status"] == "GREEN" for s in target["stages"])):
             raise ValueError("reported acceptance conflicts with target inventory")
         failures = []
-        names = source_names(path.parent, target) if details or passed != len(units) else {}
+        names = source_names(path.parent, target) if inspect or passed != len(units) else {}
         for unit in units:
             if unit["status"] != "GREEN":
                 failures.append({"id": unit["id"], "source": names.get(unit["id"]),
@@ -236,10 +328,14 @@ def summarize(path, details=False):
             "independently_checked_bodies": checked,
             "open_units": failures, "stages": stages(target["stages"], details),
         })
-        if details and target.get("lowering"):
-            controls = control_details(path.parent, target, names)
+        if inspect and target.get("lowering"):
+            controls = control_details(path.parent, target, names, trace)
             if controls is not None:
                 result["targets"][-1]["nonlocal_control"] = controls
+        if trace is not None and "exposure" not in result["targets"][-1].get("nonlocal_control", {}):
+            result["targets"][-1]["trace_unavailable"] = "No saved nonlocal paths available for this target"
+    if trace is not None:
+        result["trace_symbol"] = trace
     return result
 
 
@@ -279,8 +375,22 @@ def render(report, details=False):
         for unit in target["open_units"]:
             name = unit["source"] or unit["id"]
             print(f"  {display(name)}  {display(unit['diagnostic'] or 'No diagnostic recorded yet')}")
+        controls = target.get("nonlocal_control")
+        exposure = (controls or {}).get("exposure")
+        if exposure:
+            print(f"  Candidate paths to nonlocal control from {exposure['functions']} functions in "
+                  f"{exposure['modules']} modules. {exposure['unbound_calls']} unbound calls, "
+                  f"{exposure['conflicts']} declaration conflicts.")
+            if "trace" in exposure:
+                paths = exposure["trace"]["paths"]
+                if not paths:
+                    print(f"    No recorded path for {display(report['trace_symbol'])}. Coverage is incomplete.")
+                for path in paths:
+                    labels = (f"{display(w['symbol'])} ({display(w['source'] or w['unit'])})" for w in path)
+                    print("    " + " -> ".join(labels))
+        elif "trace_unavailable" in target:
+            print("  " + target["trace_unavailable"])
         if details:
-            controls = target.get("nonlocal_control")
             if controls and controls["available"]:
                 print(f"  Nonlocal control not admitted. {controls['modules']} modules, "
                       f"{controls['calls']} calls, {controls['unresolved_before_linking']} unresolved before linking, "
@@ -313,9 +423,13 @@ def main():
     parser.add_argument("run", type=Path, help="runtime-check directory or report.json")
     parser.add_argument("--json", action="store_true", help="emit a structured summary for agents")
     parser.add_argument("--details", action="store_true", help="include individual stage diagnostics and available nonlocal control counts")
+    parser.add_argument("--trace", metavar="SYMBOL",
+                        help="show saved candidate call paths from an exact function name to nonlocal control")
     args = parser.parse_args()
+    if args.trace == "":
+        parser.error("--trace needs a nonempty function name")
     try:
-        result = summarize(args.run, args.details)
+        result = summarize(args.run, args.details, args.trace)
         if args.json:
             print(json.dumps(result, allow_nan=False))
         else:

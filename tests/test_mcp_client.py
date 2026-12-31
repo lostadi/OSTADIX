@@ -296,6 +296,24 @@ class PersistentBridgeTests(unittest.TestCase):
                         self.assertEqual(call["pid"], previous)
                     previous = call["pid"]
 
+    def test_catalog_shortcut_preserves_native_tail_and_per_caller_cwd(self):
+        previous = None
+        for folder, command, args in [
+            ("report directory", "runtime-report", ["saved copy", "--trace", "λ", "--json"]),
+            ("second directory", "o", ["--check", "--timeout", "0", "", "$x", "a | b", "--", "--stop"]),
+            ("third directory", "olangc", []),
+        ]:
+            origin = self.root / folder
+            origin.mkdir()
+            result = self.invoke_client("--compact", "--cli", command, *args, cwd=origin)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            call = json.loads(result.stdout)["structuredContent"]
+            self.assertEqual(call["name"], "o_cli")
+            self.assertEqual(call["args"], {"command": command, "args": args, "cwd": str(origin)})
+            if previous is not None:
+                self.assertEqual(call["pid"], previous)
+            previous = call["pid"]
+
     def test_piped_json_keeps_tool_contract_for_large_arguments(self):
         data = {"payload": "O" * (256 * 1024), "optional": None, "nested": {"value": None}}
         result = self.invoke_client("echo", "-", data=json.dumps(data).encode())
@@ -306,6 +324,18 @@ class PersistentBridgeTests(unittest.TestCase):
     def test_ambiguous_or_malformed_shortcuts_never_start_the_bridge(self):
         for args, data in [
             (["--check", "-", "--execute", "-"], b"irrelevant"),
+            (["--cli"], b""),
+            (["--cli", ""], b""),
+            (["--cli", "--stop"], b""),
+            (["--execute", "a.O", "--cli", "o"], b""),
+            (["o_cli", "--cli", "o"], b""),
+            (["o_execute", '{"action":"check","action":"execute"}'], b""),
+            (["o_cli", '{"timeout_secs":1e309}'], b""),
+            (["o_cli", '{"timeout_secs":' + "9" * 401 + "}"], b""),
+            (["o_cli", "-"], b'{"timeout_secs":' + b"9" * 401 + b"}"),
+            (["o_cli", '{"x":' + "[" * 125 + "0" + "]" * 125 + "}"], b""),
+            (["o_cli", "-"], b'{"x":' + b"[" * 1100 + b"0" + b"]" * 1100 + b"}"),
+            (["o_cli", '{"x":' + "9" * 401 + "}"], b""),
             (["--exe", "-"], b"irrelevant"),
             (["--check=a.O", "--check=b.O"], b""),
             (["--plan", "a.O", "--plan", "b.O"], b""),
@@ -326,6 +356,12 @@ class PersistentBridgeTests(unittest.TestCase):
                 self.assertNotEqual(process.returncode, 0)
                 self.assertNotIn(b"Traceback", process.stderr)
                 self.assertFalse((self.root / "launches").exists())
+
+    def test_nested_inputs_count_the_rpc_envelope_not_brackets_in_strings(self):
+        arg = '{"lo":-9223372036854775808,"hi":18446744073709551615,"x":' + "[" * 124 + '"{}[]"' + "]" * 124 + "}"
+        process = self.invoke_client("--compact", "echo", arg)
+        self.assertEqual(process.returncode, 0, process.stdout)
+        self.assertEqual(json.loads(process.stdout)["structuredContent"]["args"], json.loads(arg))
 
     def test_encoded_request_limit_precedes_session_start(self):
         with patch.object(client, "MAX_FRAME_BYTES", 256), patch.object(client, "_ensure_connection") as connect:

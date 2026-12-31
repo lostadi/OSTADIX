@@ -412,6 +412,48 @@ fn removing_each_configured_artifact_sibling_reaches_its_missing_path() {
 }
 
 #[test]
+fn generated_transfer_registry_binds_the_planner_and_private_siblings() {
+    let rows = RUNTIME_OCORE_NATIVE_SOURCES;
+    check(ROOT, rows).unwrap();
+    let sources: BTreeMap<_, _> = rows.iter().copied().collect();
+    let transfer = sources["native_machine_transfer.rs"];
+    assert_eq!(
+        transfer,
+        include_str!("../ocore/native_machine_transfer.rs")
+    );
+    for (path, name, expected) in [
+        (
+            "native_machine_transfer_layout.rs",
+            "layout",
+            include_str!("../ocore/native_machine_transfer_layout.rs"),
+        ),
+        (
+            "native_machine_transfer_result.rs",
+            "result",
+            include_str!("../ocore/native_machine_transfer_result.rs"),
+        ),
+        (
+            "native_machine_transfer_selection.rs",
+            "selection",
+            include_str!("../ocore/native_machine_transfer_selection.rs"),
+        ),
+        (
+            "native_machine_transfer_tests.rs",
+            "tests",
+            include_str!("../ocore/native_machine_transfer_tests.rs"),
+        ),
+    ] {
+        let declaration = if name == "tests" {
+            format!("#[cfg(test)]\n#[path = \"{path}\"]\nmod {name};")
+        } else {
+            format!("mod {name} {{\n    include!(\"{path}\");\n}}")
+        };
+        assert!(transfer.contains(&declaration), "{path}");
+        assert_eq!(sources.get(path).copied(), Some(expected), "{path}");
+    }
+}
+
+#[test]
 fn ordinary_root_declarations_require_their_conventional_source_rows() {
     let root = "mod private_root;\npub mod public_root;\n";
     let rows = [

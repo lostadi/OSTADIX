@@ -81,6 +81,21 @@ establish control compatibility. In particular, an external <code>_longjmp</code
 name alone says nothing about restore semantics. The hosted Lua comparison
 uses external glibc. The separate <a href="../libc/README.md#assemble-and-run-the-selected-jump-instructions">musl test</a>
 does not supply these providers. Runtime acceptance remains RED.</p>
+<h3>Trace a path to protected execution</h3>
+<pre><code class="language-sh">o runtime-report &quot;$REPORT&quot; --trace lua_pcallk
+ostadix-mcp-client --compact --cli runtime-report &quot;$REPORT&quot; --trace lua_pcallk --json
+</code></pre>
+<p>All three <a href="../validation/nonlocal-exposure-20261231.json">saved inventories</a>
+show <code>lua_pcallk</code> calling <code>luaD_pcall</code>, then <code>luaD_rawrunprotected</code>.
+The shortest paths reach 522 definitions on x86-64 and 523 on each cross
+target. They span 30 modules and reach eight calls in the longest chain.
+Each target has 432 sites without a usable edge across the whole graph.
+These include 87 indirect and 345 unresolved calls. The counts include
+intrinsics and do not count distinct missing libraries. The independent
+replay rejected 158 mutations and retained all 102 original unit checks.
+<code>ldo.c</code> still fails symbol admission on all three targets. Read the
+<a href="../acceptance/README.md#find-a-caller-in-a-saved-report">report guide</a>
+for path selection and limits.</p>
 <h3>Hosted diagnostics</h3>
 <p>Run these only with trusted reports and binaries. They execute local code
 with the privileges of the caller. The Lua comparison links all 34 original

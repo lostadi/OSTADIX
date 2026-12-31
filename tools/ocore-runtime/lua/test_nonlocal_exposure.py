@@ -1,0 +1,69 @@
+"""Small graph controls for the independent Lua nonlocal inventory checker."""
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+spec = importlib.util.spec_from_file_location("inventory", Path(__file__).with_name("test_nonlocal_inventory.py"))
+inventory = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(inventory)
+
+
+def call(fn, instruction, target=None, symbol=None, effect=False):
+    unit, index = target if target else (None, None)
+    return dict(unit="m", site=dict(caller_function_index=fn, block=0, instruction=instruction,
+                                     kind="call"), symbol=symbol,
+                same_module_effective_returns_twice=effect,
+                candidate_unit=unit, candidate_function_index=index)
+
+
+class DirectExposure(unittest.TestCase):
+    def test_unused_declaration_and_definition_precedence(self):
+        provider = ("m", 0, True, {"abi": "c"}, "external")
+        declarations = [("unused", 7, "body", False, {"abi": "c"})]
+        args = ({("m", "body"): provider}, declarations, {"body": provider},
+                [call(0, 1, symbol="missing", effect=True)])
+        paths, _ = inventory.exposure(*args)
+        self.assertEqual(paths["conflicts"], [
+            dict(unit="unused", function_index=7, symbol="body", declaration_returns_twice=False,
+                 candidate_unit="m", candidate_function_index=0, candidate_returns_twice=True)])
+        self.assertEqual(paths["witnesses"], [
+            dict(unit="m", function_index=0, symbol="body", reason="definition",
+                 distance=0, site=None, next_unit=None, next_function_index=None)])
+        declarations[0][-1]["abi"] = "fast"
+        with self.assertRaisesRegex(ValueError, "external declaration ABI"):
+            inventory.exposure(*args)
+
+    def test_first_effective_site_and_unbound_order(self):
+        functions = {("m", "entry"): ("m", 0, False, {}, "internal")}
+        calls = [call(0, 1), call(0, 3, symbol="save", effect=True),
+                 call(0, 4, symbol="save", effect=True), call(0, 9)]
+        paths, _ = inventory.exposure(functions, [], {}, calls)
+        seed, = paths["witnesses"]
+        self.assertEqual((seed["reason"], seed["site"]), ("site", calls[1]["site"]))
+        self.assertEqual([row["site"] for row in paths["unbound_sites"]], [c["site"] for c in calls])
+        self.assertEqual([row["reason"] for row in paths["unbound_sites"]],
+                         ["indirect", "unresolved", "unresolved", "indirect"])
+        self.assertEqual(paths["candidate_edge_count"], 0)
+        self.assertFalse(paths["complete"])
+        self.assertFalse(paths["admitted"])
+
+    def test_cycles_and_source_order_among_shortest_paths(self):
+        names = ["entry", "a", "b", "via", "x", "y"]
+        functions = {("m", name): ("m", i, False, {}, "internal") for i, name in enumerate(names)}
+        functions["n", "seed"] = ("n", 0, True, {}, "external")
+        # The entry's first edge is longer. Its next two tie, with b first
+        # in source order even though a has the smaller function index.
+        calls = [call(0, 1, ("m", 3), "via"), call(0, 2, ("m", 2), "b"),
+                 call(0, 3, ("m", 1), "a"), call(1, 0, ("m", 0), "entry"),
+                 call(1, 1, ("n", 0), "seed"), call(2, 0, ("n", 0), "seed"),
+                 call(3, 0, ("m", 1), "a"), call(4, 0, ("m", 5), "y"),
+                 call(5, 0, ("m", 4), "x")]
+        paths, alternatives = inventory.exposure(functions, [], {"seed": functions["n", "seed"]}, calls)
+        self.assertEqual(paths["candidate_edge_count"], len(calls))
+        self.assertEqual([(w["symbol"], w["distance"]) for w in paths["witnesses"]],
+                         [("entry", 2), ("a", 1), ("b", 1), ("via", 2), ("seed", 0)])
+        entry = paths["witnesses"][0]
+        self.assertEqual((entry["site"], entry["next_function_index"]), (calls[1]["site"], 2))
+        self.assertEqual(alternatives["later shortest path"]["site"], calls[2]["site"])
+        self.assertEqual(alternatives["longer path"]["site"], calls[0]["site"])

@@ -1,0 +1,73 @@
+{
+  "schema": "ocore-native-transfer-recipe-v1",
+  "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "targets": [
+    {
+      "triple": "x86_64-unknown-linux-musl",
+      "save": {
+        "path": "src/setjmp/x86_64/setjmp.s",
+        "sha256": "7b74b13ad4bdacf019ff72dc55486119b6d8caa5ba1417f88d73d2b583223425",
+        "configured_sha256": "7b74b13ad4bdacf019ff72dc55486119b6d8caa5ba1417f88d73d2b583223425",
+        "aliases": [
+          "__setjmp",
+          "_setjmp",
+          "setjmp"
+        ]
+      },
+      "restore": {
+        "path": "src/setjmp/x86_64/longjmp.s",
+        "sha256": "c505c42f1a48b1150f9b8ef5f8f13b224c65ee1a7c0765354dbdf66d9eb177e6",
+        "configured_sha256": "c505c42f1a48b1150f9b8ef5f8f13b224c65ee1a7c0765354dbdf66d9eb177e6",
+        "aliases": [
+          "_longjmp",
+          "longjmp"
+        ]
+      }
+    },
+    {
+      "triple": "aarch64-unknown-linux-musl",
+      "save": {
+        "path": "src/setjmp/aarch64/setjmp.s",
+        "sha256": "0c06b1b8653aa93217c00b6cd13f987b3eb8630fad1a72bd1554c2641c799389",
+        "configured_sha256": "0c06b1b8653aa93217c00b6cd13f987b3eb8630fad1a72bd1554c2641c799389",
+        "aliases": [
+          "__setjmp",
+          "_setjmp",
+          "setjmp"
+        ]
+      },
+      "restore": {
+        "path": "src/setjmp/aarch64/longjmp.s",
+        "sha256": "2333947c6aae6df011b6f1d6d92e29c0a38c5f4982cd67cfc929c160dcdda63f",
+        "configured_sha256": "2333947c6aae6df011b6f1d6d92e29c0a38c5f4982cd67cfc929c160dcdda63f",
+        "aliases": [
+          "_longjmp",
+          "longjmp"
+        ]
+      }
+    },
+    {
+      "triple": "riscv64-unknown-linux-musl",
+      "save": {
+        "path": "src/setjmp/riscv64/setjmp.S",
+        "sha256": "0d6afb1040742c02e01c5c122f0c20d083faf447ee0c75be939c93e6c96d5a66",
+        "configured_sha256": "3773c9e6bef8f0bd9dd0a67a3bdf16969a5137a301bc1f4c6190e3eb60ab836b",
+        "aliases": [
+          "__setjmp",
+          "_setjmp",
+          "setjmp"
+        ]
+      },
+      "restore": {
+        "path": "src/setjmp/riscv64/longjmp.S",
+        "sha256": "6a1caa8ac715acf78677ac7ffcb9869198f2f0ebe8317fc0b9b22b07ff58b195",
+        "configured_sha256": "128ed30eaa85edc81087e7dba2a11f2a1e5d9bc5aa64c38eca693a9630299e53",
+        "aliases": [
+          "__longjmp",
+          "_longjmp",
+          "longjmp"
+        ]
+      }
+    }
+  ]
+}

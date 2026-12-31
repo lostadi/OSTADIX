@@ -123,6 +123,34 @@ stage. Read `comparison.json` for hashes and failures. A hosted match leaves
 host provider dependencies, complete artifact construction, compiler-output
 routing through O-core and cross-ISA qualification open.
 
+### Inspect the native TLS test separately
+
+The [later exact comparison](../validation/nonlocal-exposure-20261231.json)
+failed. The two `make test-all` commands exited 0, stderr matched, and all
+83 ELF files matched. In the first `test/tls.exe` run the diagnostic output
+printed six worker assertions before the parent's `pthread_create` assertion.
+The reference printed the parent's assertion first. Keep both raw streams
+and the failure.
+
+For a separate diagnostic, use a trusted `compare_hosted.py` run on Linux
+x86-64. The following command executes the retained TLS binaries.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/tls_traces.py \
+  --comparison "$RUN/native/comparison.json" --output "$RUN/tls"
+```
+
+The sampler requires identical executable bytes across the reference,
+diagnostic and both stage-two tests. It checks the source fixture and samples
+each file 128 times. The worker prints six lines in order. The parent can
+print its creation result between worker lines or on either side of them.
+Its join result follows the worker. The sampler records exact output bytes
+and exit status for each run in `samples.json`. The first batch observed 510
+parent-first and two worker-first outputs. The second observed 512
+parent-first outputs. These observations describe this hosted binary only. The upstream worker returns `int`, while the pthread
+entry interface expects a pointer return. This sample model neither proves
+portable source behavior nor establishes all-trace equivalence.
+
 ## Compare three Linux compiler builds
 
 Use a trusted Linux x86-64 builder with the source checkout and compiler

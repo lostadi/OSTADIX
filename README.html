@@ -46,7 +46,8 @@ These two commands parse a file and plan a piped program without executing eithe
 printf &#39;%s\n&#39; &#39;python^(1 + 1)_python&#39; | ostadix-mcp-client --compact --plan -
 </code></pre>
 <p>Use <code>--execute</code> to run trusted input. The <a href="mcp/ostadix_lang_mcp_server/README.md#check-plan-and-run-from-a-shell">local MCP client</a>
-also accepts tool arguments as JSON on standard input.</p>
+also accepts JSON on standard input. Use <code>ostadix-mcp-client --compact --cli o guide compiler</code>
+to pass a command and its arguments directly to <code>o_cli</code>.</p>
 <p>Ask your agent to run the <a href="benchmarks/fidelity/integer_precision.O">benchmark version</a>, which also checks whether the number stays odd.</p>
 <blockquote>
 <p>Use <code>o_execute</code> with <code>{&quot;path&quot;:&quot;benchmarks/fidelity/integer_precision.O&quot;}</code>. Did the number stay odd? Show me the result and any warnings.</p>

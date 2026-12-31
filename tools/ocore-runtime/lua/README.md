@@ -98,6 +98,25 @@ name alone says nothing about restore semantics. The hosted Lua comparison
 uses external glibc. The separate [musl test](../libc/README.md#assemble-and-run-the-selected-jump-instructions)
 does not supply these providers. Runtime acceptance remains RED.
 
+### Trace a path to protected execution
+
+```sh
+o runtime-report "$REPORT" --trace lua_pcallk
+ostadix-mcp-client --compact --cli runtime-report "$REPORT" --trace lua_pcallk --json
+```
+
+All three [saved inventories](../validation/nonlocal-exposure-20261231.json)
+show `lua_pcallk` calling `luaD_pcall`, then `luaD_rawrunprotected`.
+The shortest paths reach 522 definitions on x86-64 and 523 on each cross
+target. They span 30 modules and reach eight calls in the longest chain.
+Each target has 432 sites without a usable edge across the whole graph.
+These include 87 indirect and 345 unresolved calls. The counts include
+intrinsics and do not count distinct missing libraries. The independent
+replay rejected 158 mutations and retained all 102 original unit checks.
+`ldo.c` still fails symbol admission on all three targets. Read the
+[report guide](../acceptance/README.md#find-a-caller-in-a-saved-report)
+for path selection and limits.
+
 ### Hosted diagnostics
 
 Run these only with trusted reports and binaries. They execute local code

@@ -99,6 +99,28 @@ status, stdout, stderr, the stage-two compiler and 41 test executables in each
 stage. Read <code>comparison.json</code> for hashes and failures. A hosted match leaves
 host provider dependencies, complete artifact construction, compiler-output
 routing through O-core and cross-ISA qualification open.</p>
+<h3>Inspect the native TLS test separately</h3>
+<p>The <a href="../validation/nonlocal-exposure-20261231.json">later exact comparison</a>
+failed. The two <code>make test-all</code> commands exited 0, stderr matched, and all
+83 ELF files matched. In the first <code>test/tls.exe</code> run the diagnostic output
+printed six worker assertions before the parent&#39;s <code>pthread_create</code> assertion.
+The reference printed the parent&#39;s assertion first. Keep both raw streams
+and the failure.</p>
+<p>For a separate diagnostic, use a trusted <code>compare_hosted.py</code> run on Linux
+x86-64. The following command executes the retained TLS binaries.</p>
+<pre><code class="language-sh">python3 -IBO tools/ocore-runtime/c-compiler/tls_traces.py \
+  --comparison &quot;$RUN/native/comparison.json&quot; --output &quot;$RUN/tls&quot;
+</code></pre>
+<p>The sampler requires identical executable bytes across the reference,
+diagnostic and both stage-two tests. It checks the source fixture and samples
+each file 128 times. The worker prints six lines in order. The parent can
+print its creation result between worker lines or on either side of them.
+Its join result follows the worker. The sampler records exact output bytes
+and exit status for each run in <code>samples.json</code>. The first batch observed 510
+parent-first and two worker-first outputs. The second observed 512
+parent-first outputs. These observations describe this hosted binary only. The upstream worker returns <code>int</code>, while the pthread
+entry interface expects a pointer return. This sample model neither proves
+portable source behavior nor establishes all-trace equivalence.</p>
 <h2>Compare three Linux compiler builds</h2>
 <p>Use a trusted Linux x86-64 builder with the source checkout and compiler
 tools from the <a href="../acceptance/README.md">acceptance instructions</a>, GNU tar,

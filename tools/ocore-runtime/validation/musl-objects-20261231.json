@@ -1,0 +1,280 @@
+{
+  "schema": "ostadix.transfer-objects-observations/v1",
+  "date": "2026-12-31",
+  "source_base": "770e864770480f6f7cd1382c882ee0ccd531c329",
+  "source_sha256": {
+    "crates/ostadix-api/examples/ocore_jump_transfers.rs": "e4a8ec1f59ea81277de78f5e664e33022d66ab9b783933917303d4850cc14de6",
+    "crates/ostadix-api/src/api/aot_source.rs": "e24820275be8b5b96e4d5def127514a3b53f5cc69d253866d9448cb4f6936374",
+    "crates/ostadix-api/src/ocore/native_core.rs": "ab5d3e0cb4c6acb43af5900e1f8b7131c8e31ead26dcbeb21dac9805f56825d7",
+    "crates/ostadix-api/src/ocore/native_machine_transfer.rs": "c17644811cd5e4a31093d63d37ed55745ec6a0facc3c99fcbaf43dd0ae67a98c",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_layout.rs": "b828ac9f6dfb61616b08600e265e2e53c5e17220fe48d152c6101f5a7addde92",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_result.rs": "f2e3181bee2100550b5e54766ab6459a3c1b6d1fabe4f38c5be71127bc5c8923",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_selection.rs": "22e855f2ce9bef695d369c22c2917f47fe90ac1670a51f28fbecab82f22e59b0",
+    "crates/ostadix-api/src/ocore/native_machine_transfer_tests.rs": "63f89d37ddea94144c168f87bae88304d96b8d0fe06654ab5a3afabce2b114fc",
+    "src/bin/olangc/native_runtime/cie_fde_function.rs": "4895d77f025cc925383a88c6ab25d793ddd2bd8d68cf34c3ee413934602e24a3",
+    "src/bin/olangc/native_runtime/cie_raw_decoder.rs": "88fbe5cb78666abbab92485ba066e565796ca726695062a6a951535eda5a90c5",
+    "src/bin/olangc/native_runtime/transfer_objects.rs": "4b9d33f609a87b739fac30552bd008ff6e5c69fe6fa371c0f357c77edfda3891",
+    "src/bin/olangc/native_runtime.rs": "ae3f70736d1ab4f105df9d406b941bcaf7d035fce0110e537364ad2a18ad0f4b",
+    "src/bin/olangc.rs": "658d80bf37817ef3da2ee2549b758ce3fc8b9931f19fc24690e8e461a556e682",
+    "tools/ocore-runtime/libc/compare_jump_selection.py": "b172eed379d5318f4aaeb240309dc27a4d2b93e072f4b5a46dbb54d1721c67fa",
+    "tools/ocore-runtime/libc/musl-transfers.recipe.json": "3b67055967baa75f80e3f3029abb4602562e27277f7bf812ac9ea54606476c5f",
+    "tools/ocore-runtime/libc/test_transfer_objects.py": "3408ff8394b05ebca69f703937ce54a0ed7f5a6a7c2d4a9899649c00e6b91ed6"
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "runtime_accepted": false,
+  "provider_qualified": false,
+  "native_execution_qualified": false,
+  "all_isa_identity_qualified": false,
+  "unwind_qualified": false,
+  "tools": {
+    "rust": "1.97.1",
+    "frontend": "Clang and LLD 22.1.6",
+    "emulation": "Linux QEMU user mode 10.2.1, AArch64 default and RV64GC -cpu rv64",
+    "sha256": {
+      "cc": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "lld": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "olangc": "2d98500e4cb0ac3414720452fb923132ecfec5c3ab716e9ad7cc03ca5d68f151",
+      "ocorec": "ef9a586265f598e7608739006bc8101a5cb56d0493c7fcb852794bfbb8bfc1bc",
+      "qemu_aarch64": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "qemu_riscv64": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef"
+    },
+    "example_sha256": "c90441369f1d4e697be8005711637a09087c9f1b649f2152fa3dc13de6c17cba"
+  },
+  "runs": {
+    "x86_64-sysv": {
+      "profile": {
+        "triple": "x86_64-unknown-linux-musl",
+        "flags": []
+      },
+      "execution": "native",
+      "transfer_receipt_sha256": "184e95541d6b925bf73bb299d1537e70e5c805d51078c8ada5e9e83b88cd1271",
+      "objects": {
+        "setjmp": {
+          "role": "save",
+          "sha256": "78c1659cec29f13d342c9cca86d1f0f180143bb114bf2f50111ba29e9c387cec",
+          "operations_sha256": "d927bbf725dd278e98822e65e4b4aa831692f1800187bb1224d9d27544b9da98",
+          "instructions": 12,
+          "aliases": [
+            "__setjmp",
+            "_setjmp",
+            "setjmp"
+          ]
+        },
+        "longjmp": {
+          "role": "restore",
+          "sha256": "da20e7c9b4eb96a33f54ad56adf5e0025288166ed6a3e6884b3f1f08ad88805e",
+          "operations_sha256": "7347219fe69e136bd7a332d56a684fc20d73d30532cebd1679cb261646a1b550",
+          "instructions": 11,
+          "aliases": [
+            "_longjmp",
+            "longjmp"
+          ]
+        }
+      },
+      "linked": {
+        "reference-original": {
+          "sha256": "424ef4ff0bc25c01af576438734716c8193ba4532f0f4afda0f0dcc9d162277a",
+          "exit": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "owned-original": {
+          "sha256": "db604dd7b70127f07eda6502d1e47478cf25d2a5457549e40f36c805d7b17397",
+          "exit": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "reference-wrong-value": {
+          "sha256": "5f9b2ef635b055a13b5f14c1508c6d19eb4f43056d2cc8a76311577f0c7da144",
+          "exit": 24,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "owned-wrong-value": {
+          "sha256": "1c395863d12c7fddd072e8082cddf3035bc9349083aaf3544576a19e0fa0a199",
+          "exit": 24,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        }
+      }
+    },
+    "aarch64-aapcs64": {
+      "profile": {
+        "triple": "aarch64-unknown-linux-musl",
+        "flags": []
+      },
+      "execution": "qemu-user",
+      "transfer_receipt_sha256": "c1eb7fdf475cab0f869e1c10f116138f326fba7c278668039f93dc5a8cc3c81d",
+      "objects": {
+        "setjmp": {
+          "role": "save",
+          "sha256": "f6fb2694ec201c413dd0c2aa4e8bc2aac75e640c01a057e6f778d345dbf722a7",
+          "operations_sha256": "ee95fc677a5a7c53293ebefd22c6656b705288d7cad9a725e7d5839887da868b",
+          "instructions": 14,
+          "aliases": [
+            "__setjmp",
+            "_setjmp",
+            "setjmp"
+          ]
+        },
+        "longjmp": {
+          "role": "restore",
+          "sha256": "a9d1c9fb600b49d68fc96a093d295f713c0ded67abfa5628b5cbaf5293e89685",
+          "operations_sha256": "4126e56d2648b8edd49aaf0a878d60189dad0f33e5d975fd824a0c36030860e3",
+          "instructions": 15,
+          "aliases": [
+            "_longjmp",
+            "longjmp"
+          ]
+        }
+      },
+      "linked": {
+        "reference-original": {
+          "sha256": "c41e37d93163c60b3ced55e79c4dd0d664662b6842683b600ef2d421f4f794c7",
+          "exit": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "owned-original": {
+          "sha256": "9d84dd7db4623c13827e557691a6cb527c32e906be3b3a2cff6ed2c544f09fa1",
+          "exit": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "reference-wrong-value": {
+          "sha256": "b3a97e2f6af1796d23aad0af59add18f1364e1f053acfa74fb305f8acafe2baa",
+          "exit": 24,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "owned-wrong-value": {
+          "sha256": "91aa7e2e1b24f6b2c00992201d33c65a5e77566ab65aecd97c75869ecf2a18e1",
+          "exit": 24,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        }
+      }
+    },
+    "riscv64-lp64d": {
+      "profile": {
+        "triple": "riscv64-unknown-linux-musl",
+        "flags": [
+          "-march=rv64gc",
+          "-mabi=lp64d"
+        ]
+      },
+      "execution": "qemu-user",
+      "transfer_receipt_sha256": "84bcdfa34013cd5c12b9e90f354f1ae88ce7cc7c73f5f6ff920c063aa137f2ab",
+      "objects": {
+        "setjmp": {
+          "role": "save",
+          "sha256": "e9cfab74379d70d50a938c881b47a5dee4a99cfc8d38e1dcf74debe59958c809",
+          "operations_sha256": "75e16a0679e651d54492468b946fb447aaf24bd2ce020bb09b983b1ca042a3bd",
+          "instructions": 28,
+          "aliases": [
+            "__setjmp",
+            "_setjmp",
+            "setjmp"
+          ]
+        },
+        "longjmp": {
+          "role": "restore",
+          "sha256": "f77ec14c1296e382728cd496fad9b4b3f039ab830ab3e9b29f31673fa23e10bf",
+          "operations_sha256": "c7d59ae563863ff6d719cbbd7e49160cbaf1b2055dcccb922f7f698d6a7b6a7c",
+          "instructions": 29,
+          "aliases": [
+            "__longjmp",
+            "_longjmp",
+            "longjmp"
+          ]
+        }
+      },
+      "linked": {
+        "reference-original": {
+          "sha256": "ad01c0725a4d558e8b81c405b0512916ccead2e4494fc2139507a5a852bb5043",
+          "exit": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "owned-original": {
+          "sha256": "60934b667a0195d052fe53dc65625e9819ef76fd370060f68c0f0d6283bc9602",
+          "exit": 0,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "reference-wrong-value": {
+          "sha256": "245fd165dab85302a0a8b24314bad4f761b337c30f81bfc1f1b3a7fc1284d788",
+          "exit": 24,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        },
+        "owned-wrong-value": {
+          "sha256": "7d67ab6fa74d9c1ad7122f9018d558aecc6454e936d498cc0a635c0c5f486d51",
+          "exit": 24,
+          "stdout_bytes": 0,
+          "stderr_bytes": 0
+        }
+      }
+    }
+  },
+  "observations": {
+    "jumps/comparison.json": {
+      "status": "CALLER_MATCH",
+      "sha256": "ad4a20c85084f7091f8d5cf89cf914237fde78f530e088bda0ca73918dad1660"
+    },
+    "selection/selection.json": {
+      "status": "SELECTION_MATCH",
+      "sha256": "b795ad744dc9d26688bfd40f7166306ce25dc29b784eabb40684a3c5171fa8fb"
+    },
+    "control-symbols/validation.json": {
+      "status": "CONTROLS_MATCH",
+      "sha256": "4b0fc0bce1a92900cf779a7c9ec28ca0351d7683d1d7326d3e59c4ef4df50d50"
+    },
+    "selection/checked/validation.json": {
+      "status": "ABI_DATAFLOW_MATCH",
+      "sha256": "97fc71a00c427dafbf5125ba69ed8bc7fd9ccb2a8cb1ebd80dfa134da2e1a99b"
+    }
+  },
+  "objects": {
+    "instructions": 109,
+    "operations": 888,
+    "abi_effects": 378,
+    "mapped_rv64_records": 75,
+    "mapped_tokens": 446
+  },
+  "pairs": [
+    {
+      "left": "x86_64-sysv",
+      "right": "aarch64-aapcs64",
+      "match": true
+    },
+    {
+      "left": "x86_64-sysv",
+      "right": "riscv64-lp64d",
+      "match": true
+    },
+    {
+      "left": "aarch64-aapcs64",
+      "right": "riscv64-lp64d",
+      "match": true
+    }
+  ],
+  "controls": {
+    "compiler_positive": 4,
+    "compiler_negative": 58,
+    "added_backend_omission": "REJECTED",
+    "selection_rejections": 33,
+    "abi_rejections": 119
+  },
+  "review": {
+    "scope": "Independent review of typed plans, configured records, source membership, exact objects, ABI effects, caller oracles and generated source inclusion.",
+    "findings": "Changing zero-result arithmetic could initially preserve the register layout. AArch64 W-register reads also needed to drop high X-register bits. A separate QEMU user-mode probe reproduced a return of 1 instead of 0. ELF structure and late changes to the first leaf needed additional checks.",
+    "resolution": "Static return-value and flag dataflow checks, including narrow views, are covered by regression tests. A separate generated-source probe rejected 418 mutations. The compiler checks both leaf products, symbols and input pins again before reporting a match. The retained controls include late file changes, relocations, null symbol and local boundary corruption. The native and wasm materializations retained all five new source files byte for byte.",
+    "limits": "Two register-only assembly leaves per target. The ABI comparison and guarded callers do not establish lifetime, signals, unwind, control protection, glibc compatibility, all-trace equivalence, or whole-runtime execution. The materialized Cargo projects were checked for source inclusion only."
+  }
+}

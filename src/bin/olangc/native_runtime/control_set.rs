@@ -3,13 +3,23 @@
 //! that calls a returns_twice declaration need not itself return twice.
 use super::*;
 
+#[path = "control_set/exposure.rs"]
+mod exposure;
+
+struct FunctionInfo {
+    name: String,
+    effects: ControlEffects,
+    defined: bool,
+    local: bool,
+}
+
 // Retain only identities and raw effects while streaming modules. Full MIR,
 // operands and ABI plans remain in the exact per-unit files and requirements.
 struct Unit {
     id: String,
     sha256: String,
     affected: bool,
-    functions: Vec<(String, ControlEffects)>,
+    functions: Vec<FunctionInfo>,
     calls: Vec<Call>,
     unresolved: usize,
 }
@@ -76,7 +86,12 @@ fn observe(
     let mut functions = Vec::with_capacity(local.function_count);
     let mut calls = Vec::with_capacity(local.call_site_count);
     for function in local.functions {
-        functions.push((function.symbol, function.raw_declaration_effects));
+        functions.push(FunctionInfo {
+            name: function.symbol,
+            effects: function.raw_declaration_effects,
+            defined: function.definition_present,
+            local: matches!(function.linkage.as_str(), "internal" | "private"),
+        });
         calls.extend(function.call_sites.into_iter().map(|call| Call {
             site: call.site,
             callee: call.callee,
@@ -96,19 +111,26 @@ fn observe(
     })
 }
 
-fn bindings(units: &[Unit], symbols: &[Symbol]) -> Vec<Value> {
+fn bindings(units: &[Unit], symbols: &[Symbol]) -> (Vec<Value>, Value) {
     // The same resolver handles local linkage, COMDAT, strong/weak selection
     // and ABI checks. Do not use its closed bit or feed this inventory back
     // into the admitting path. A reference alone is not declaration agreement.
     let (inventory, _) = resolve_symbols(symbols);
-    let declarations: BTreeSet<_> = inventory["declarations"]
+    let declarations: BTreeMap<_, _> = inventory["declarations"]
         .as_array()
         .expect("resolver emits declarations")
         .iter()
+        // A generated helper can share a name with a source declaration
+        // whose own ABI was incompatible with that same definition.
+        .filter(|r| {
+            !matches!(
+                r["abi_adaptation"]["kind"].as_str(),
+                Some("compiler_generated_interface" | "compiler_generated_floating_helper")
+            )
+        })
         .filter_map(|r| {
             Some((
-                r["unit"].as_str()?,
-                r["symbol"].as_str()?,
+                (r["unit"].as_str()?, r["symbol"].as_str()?),
                 r["resolved_unit"].as_str()?,
             ))
         })
@@ -128,24 +150,33 @@ fn bindings(units: &[Unit], symbols: &[Symbol]) -> Vec<Value> {
             ))
         })
         .collect();
-    let functions: BTreeMap<_, _> = units
-        .iter()
-        .flat_map(|unit| {
-            unit.functions
-                .iter()
-                .enumerate()
-                .map(move |(i, (name, effects))| {
-                    (
-                        (unit.id.as_str(), name.as_str()),
-                        (unit, i, effects.returns_twice),
-                    )
-                })
-        })
-        .collect();
+    let mut definitions = BTreeMap::new();
+    for (u, unit) in units.iter().enumerate() {
+        for (f, function) in unit.functions.iter().enumerate().filter(|(_, f)| f.defined) {
+            definitions.insert((unit.id.as_str(), function.name.as_str()), (u, f));
+        }
+    }
+    let mut graph = exposure::Graph::new(units, &inventory);
     let mut calls = Vec::new();
-    for unit in units {
-        for call in &unit.calls {
-            let caller = unit.functions[call.site.caller_function_index].0.as_str();
+    for (u, unit) in units.iter().enumerate() {
+        for (f, function) in unit
+            .functions
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| !f.defined)
+        {
+            let name = function.name.as_str();
+            if let Some(&provider) = declarations
+                .get(&(unit.id.as_str(), name))
+                .and_then(|&id| definitions.get(&(id, name)))
+            {
+                graph.declaration((u, f), provider);
+            }
+        }
+        for (index, call) in unit.calls.iter().enumerate() {
+            let caller = unit.functions[call.site.caller_function_index]
+                .name
+                .as_str();
             let candidate = match &call.callee {
                 Callee::DirectFunction {
                     symbol,
@@ -157,19 +188,20 @@ fn bindings(units: &[Unit], symbols: &[Symbol]) -> Vec<Value> {
                         .get(&(unit.id.as_str(), caller, name))
                         .filter(|&&provider| {
                             *definition_present
-                                || declarations.contains(&(unit.id.as_str(), name, provider))
+                                || declarations.get(&(unit.id.as_str(), name)) == Some(&provider)
                         })
-                        .and_then(|&provider| functions.get(&(provider, name)))
+                        .and_then(|&provider| definitions.get(&(provider, name)))
                         .copied()
                 }
                 _ => None,
             };
-            if unit.affected || candidate.is_some_and(|(provider, ..)| provider.affected) {
+            graph.call(u, index, candidate);
+            if unit.affected || candidate.is_some_and(|(provider, _)| units[provider].affected) {
                 calls.push(json!({
                     "unit":unit.id, "site":call.site, "symbol":call.callee.direct_symbol(),
-                    "candidate_unit":candidate.map(|(provider,..)| &provider.id),
-                    "candidate_function_index":candidate.map(|(_,i,_)| i),
-                    "candidate_returns_twice":candidate.map(|(_,_,effect)| effect),
+                    "candidate_unit":candidate.map(|(provider,_)| &units[provider].id),
+                    "candidate_function_index":candidate.map(|(_,i)| i),
+                    "candidate_returns_twice":candidate.map(|(provider,i)| units[provider].functions[i].effects.returns_twice),
                     "raw_site_returns_twice":call.raw.map(|c|c.returns_twice),
                     "raw_declaration_returns_twice":call.declaration.map(|c|c.returns_twice),
                     "same_module_effective_returns_twice":call.effective
@@ -177,7 +209,7 @@ fn bindings(units: &[Unit], symbols: &[Symbol]) -> Vec<Value> {
             }
         }
     }
-    calls
+    (calls, graph.finish())
 }
 
 pub(in super::super) fn record(
@@ -235,10 +267,10 @@ pub(in super::super) fn record(
             Err(error) => failures.push(format!("{id}: {error}")),
         }
     }
-    let calls = bindings(&units, &symbols);
+    let (calls, exposure) = bindings(&units, &symbols);
     json!({
         "schema":"ocore-native-nonlocal-control-inventory-v1",
-        "scope":"All verified modules in supplied order. Calls from or into affected modules only. Candidates describe ordinary symbol and ABI selection only. Unresolved site counts retain the per-module callee classification.",
+        "scope":"All verified modules in supplied order. Direct call details cover affected modules. Exposure records possible paths over unambiguous ABI candidates across all modules. Unresolved site counts retain the per-module callee classification.",
         "source_inventory_complete":complete,"provider_admission_complete":providers,
         "module_count":units.len(),
         "call_site_count":units.iter().map(|u|u.calls.len()).sum::<usize>(),
@@ -246,7 +278,7 @@ pub(in super::super) fn record(
         "modules":units.iter().map(|u|json!({"unit":u.id,"module_file_sha256":u.sha256,
             "has_nonlocal_effects":u.affected,"call_site_count":u.calls.len(),
             "unresolved_call_site_count":u.unresolved})).collect::<Vec<_>>(),
-        "calls":calls, "failures":failures,
+        "calls":calls, "exposure":exposure, "failures":failures,
         "provider_qualified":false,"control_closure_complete":false,"admitted":false
     })
 }
@@ -325,6 +357,21 @@ mod tests {
                 site || declaration
             );
             assert_eq!(call["candidate_returns_twice"], definition);
+            let graph = &report["exposure"];
+            let conflicts = graph["conflicts"].as_array().unwrap();
+            assert_eq!(conflicts.len(), usize::from(declaration != definition));
+            if let Some(conflict) = conflicts.first() {
+                assert_eq!(conflict["declaration_returns_twice"], declaration);
+                assert_eq!(conflict["candidate_returns_twice"], definition);
+                assert_eq!(conflict["function_index"], 1);
+            }
+            let witness = &graph["witnesses"][0];
+            assert_eq!(witness["unit"], call["unit"]);
+            assert_eq!(witness["distance"], usize::from(definition));
+            assert_eq!(
+                witness["reason"],
+                if definition { "caller" } else { "site" }
+            );
             for gate in [
                 "control_closure_complete",
                 "provider_qualified",
@@ -414,5 +461,170 @@ mod tests {
         assert_eq!(changed["module_count"], 1);
         assert!(changed["calls"][0]["candidate_unit"].is_null());
         assert_eq!(changed["control_closure_complete"], false);
+    }
+
+    // All modules below use the actual verified fixture schema and resolver.
+    // The names only identify edges. No source symbol carries special semantics.
+    fn caller(name: &str, edges: &[(&str, bool)]) -> Vec<u8> {
+        let mut m: Value = serde_json::from_slice(&fixture(false, false, false, false)).unwrap();
+        let mut function = m["functions"][0].take();
+        let prototype = m["functions"][1].take();
+        let instructions = &mut function["blocks"][0]["instructions"];
+        let template = instructions[0].take();
+        *instructions = json!([]);
+        let mut functions = vec![Value::Null];
+        for (index, &(callee, effect)) in edges.iter().enumerate() {
+            let mut declaration = prototype.clone();
+            declaration["name"] = json!(callee);
+            declaration["control_effects"]["returns_twice"] = json!(effect);
+            functions.push(declaration);
+            let mut call = template.clone();
+            call["operation"]["callee"]["name"] = json!(callee);
+            call["result"]["id"] = json!(index + 1);
+            instructions.as_array_mut().unwrap().push(call);
+        }
+        function["name"] = json!(name);
+        functions[0] = function;
+        m["provenance"]["source_function_count"] = json!(functions.len());
+        m["functions"] = json!(functions);
+        serde_json::to_vec(&m).unwrap()
+    }
+
+    #[test]
+    fn reverse_paths_terminate_on_cycles_and_break_shortest_ties_in_caller_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        // left is visited before right, but the caller names right first.
+        // The first outgoing site via slow is a longer path to left.
+        let bodies = [
+            caller(
+                "root",
+                &[("slow", false), ("right", false), ("left", false)],
+            ),
+            caller("left", &[("checkpoint", true), ("root", false)]),
+            caller("right", &[("checkpoint", true)]),
+            caller("slow", &[("left", false)]),
+            caller("outer", &[("root", false)]),
+            caller("island_a", &[("island_b", false)]),
+            caller("island_b", &[("island_a", false)]),
+        ];
+        let rows = bodies
+            .iter()
+            .enumerate()
+            .map(|(i, b)| row(&root, i, b))
+            .collect::<Vec<_>>();
+        let report = run(&root, &rows);
+        assert_eq!(report["failures"], json!([]));
+        let graph = &report["exposure"];
+        assert_eq!(graph["candidate_edge_count"], 8);
+        assert_eq!(graph["unbound_sites"].as_array().unwrap().len(), 2);
+        let paths = graph["witnesses"].as_array().unwrap();
+        assert_eq!(
+            paths
+                .iter()
+                .map(|w| w["symbol"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["root", "left", "right", "slow", "outer"]
+        );
+        assert_eq!(paths[0]["distance"], 1);
+        assert_eq!(paths[0]["site"]["instruction"], 1);
+        assert_eq!(
+            paths[0]["next_unit"],
+            artifact::module_identity("engine", "src-2")
+        );
+        assert_eq!(paths[1]["reason"], "site");
+        assert_eq!(paths[1]["distance"], 0);
+        assert_eq!(paths[4]["distance"], 2);
+        assert_eq!(paths[4]["next_unit"], paths[0]["unit"]);
+        assert_eq!(report["modules"][4]["has_nonlocal_effects"], false);
+        assert_eq!(graph["complete"], false);
+        assert_eq!(graph["admitted"], false);
+    }
+
+    #[test]
+    fn ambiguous_exports_and_indirect_calls_never_invent_paths() {
+        for linkage in ["weak", "external"] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().canonicalize().unwrap();
+            let mut indirect: Value =
+                serde_json::from_slice(&fixture(false, false, true, true)).unwrap();
+            indirect["functions"][0]["name"] = json!("indirect");
+            let rows = [
+                row(&root, 0, &fixture(false, false, false, false)),
+                row(&root, 1, &provider(true, linkage, 64)),
+                row(&root, 2, &provider(false, linkage, 64)),
+                row(&root, 3, &serde_json::to_vec(&indirect).unwrap()),
+            ];
+            let report = run(&root, &rows);
+            let graph = &report["exposure"];
+            assert_eq!(graph["candidate_edge_count"], 0);
+            assert_eq!(graph["unbound_sites"][0]["reason"], "ambiguous");
+            assert_eq!(graph["unbound_sites"][1]["reason"], "indirect");
+            assert_eq!(graph["conflicts"], json!([]));
+            assert_eq!(graph["witnesses"].as_array().unwrap().len(), 1);
+            assert_eq!(graph["witnesses"][0]["reason"], "definition");
+            assert_eq!(
+                graph["witnesses"][0]["unit"],
+                artifact::module_identity("engine", "src-1")
+            );
+        }
+    }
+
+    #[test]
+    fn unused_external_declaration_conflicts_do_not_imply_a_call() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let mut body: Value = serde_json::from_slice(&provider(false, "external", 64)).unwrap();
+        body["functions"][0]["name"] = json!("cold_checkpoint");
+        let rows = [
+            row(&root, 0, &fixture(false, false, false, true)),
+            row(&root, 1, &serde_json::to_vec(&body).unwrap()),
+        ];
+        let report = run(&root, &rows);
+        let graph = &report["exposure"];
+        assert_eq!(graph["conflicts"][0]["symbol"], "cold_checkpoint");
+        assert_eq!(graph["conflicts"][0]["function_index"], 2);
+        assert_eq!(graph["witnesses"], json!([]));
+    }
+
+    #[test]
+    fn generated_requirement_cannot_supply_the_declared_abi() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let source = row(&root, 0, &fixture(true, false, false, false));
+        let definition = row(&root, 1, &provider(false, "external", 32));
+        let target = &source["nonlocal_control_requirements"]["source_target"];
+        let mut symbols = Vec::new();
+        let units = [&source, &definition]
+            .into_iter()
+            .enumerate()
+            .map(|(i, r)| {
+                observe(
+                    format!("unit-{i}"),
+                    &root.join(format!("unit-{i:06}")),
+                    r,
+                    target,
+                    true,
+                    &mut symbols,
+                )
+                .unwrap()
+            })
+            .collect::<Vec<_>>();
+        // Simulate a separately required compiler helper with the provider's
+        // i32 contract. The source declaration itself still requires i64.
+        let mut generated = symbols
+            .iter()
+            .find(|s| s.name == "original_checkpoint" && s.definition)
+            .unwrap()
+            .clone();
+        generated.unit = units[0].id.clone();
+        generated.definition = false;
+        generated.blocks.clear();
+        generated.abi_adaptation = Some(json!({"kind":"compiler_generated_floating_helper"}));
+        symbols.push(generated);
+        let (calls, graph) = bindings(&units, &symbols);
+        assert!(calls[0]["candidate_unit"].is_null());
+        assert_eq!(graph["candidate_edge_count"], 0);
+        assert_eq!(graph["conflicts"], json!([]));
     }
 }

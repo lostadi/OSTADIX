@@ -236,11 +236,85 @@ def membership(lane, captured, lowering):
             "required unit membership")
 
 
+def exposure(definitions, declarations, exports, calls):
+    """Replay the Lua profile's direct-call paths in source order.
+
+    A witness identifies a path to a raw effect. It never propagates the
+    returns_twice attribute onto a caller. Include unused declarations in
+    the compatibility check, independently of the call graph.
+    """
+    conflicts = []
+    for unit, index, symbol, raw, abi in declarations:
+        target = exports.get(symbol)
+        if target:
+            same(abi, target[3], "external declaration ABI")
+            if raw != target[2]:
+                conflicts.append(dict(unit=unit, function_index=index, symbol=symbol,
+                                      declaration_returns_twice=raw, candidate_unit=target[0],
+                                      candidate_function_index=target[1], candidate_returns_twice=target[2]))
+
+    names = {(unit, row[1]): symbol for (unit, symbol), row in definitions.items()}
+
+    def witness(node, distance, reason, site=None, target=(None, None)):
+        return dict(unit=node[0], function_index=node[1], symbol=names[node],
+                    distance=distance, reason=reason, site=site,
+                    next_unit=target[0], next_function_index=target[1])
+
+    found = {}
+    for unit, index, raw, _, _ in definitions.values():
+        if raw:
+            found[unit, index] = witness((unit, index), 0, "definition")
+    unbound, edges = [], []
+    for call in calls:
+        unit, site, symbol = call["unit"], call["site"], call["symbol"]
+        caller = unit, site["caller_function_index"]
+        if call["same_module_effective_returns_twice"] and caller not in found:
+            found[caller] = witness(caller, 0, "site", site)
+        if call["candidate_unit"] is None:
+            unbound.append(dict(unit=unit, site=site, symbol=symbol,
+                                reason="indirect" if symbol is None else "unresolved"))
+        else:
+            edges.append((caller, site, (call["candidate_unit"], call["candidate_function_index"])))
+
+    # Scan forward edges against the previous layer only. Adding the next
+    # layer in one batch preserves shortest paths through cycles and ties.
+    frontier = set(found)
+    depth = 0
+    while frontier:
+        depth += 1
+        pending = {}
+        for caller, site, target in edges:
+            if caller not in found and caller not in pending and target in frontier:
+                pending[caller] = witness(caller, depth, "caller", site, target)
+        found.update(pending)
+        frontier = set(pending)
+
+    # Keep real alternate choices for the mutation controls. Both alternatives
+    # follow a selected call site and a complete suffix of the verified path.
+    alternatives = {}
+    for caller, site, target in edges:
+        if caller not in found or target not in found or caller == target:
+            continue
+        best = found[caller]
+        if best["distance"] and best["site"] != site and found[target]["distance"] <= best["distance"]:
+            length = 1 + found[target]["distance"]
+            require(length >= best["distance"], "shorter exposure path missed")
+            label = "later shortest path" if length == best["distance"] else "longer path"
+            alternatives.setdefault(label, witness(caller, length, "caller", site, target))
+
+    expected = dict(schema="ocore-native-nonlocal-exposure-v1",
+                    candidate_edge_count=len(edges), unbound_sites=unbound, conflicts=conflicts,
+                    witnesses=[found[node] for node in names if node in found],
+                    admitted=False, complete=False)
+    return expected, alternatives
+
+
 def reconstruct(lane, captured, lowering, bad):
     membership(lane, captured, lowering)
     mutate(bad, "missing independent verification", lane, "units", lane["units"][:-1],
            lambda: membership(lane, captured, lowering), "ordered unit membership")
     modules, calls, definitions, exports = [], [], {}, {}
+    declarations = []
     for original, row, checked in zip(captured["units"], lowering["units"], lane["units"]):
         unit = packed([captured["name"], row["id"]])
         try:
@@ -251,6 +325,11 @@ def reconstruct(lane, captured, lowering, bad):
             raise ValueError(f"{unit} {type(exc).__name__} {exc}") from exc
         modules.append(info)
         calls.extend(sites)
+        for index, fn in enumerate(module["functions"]):
+            if fn["entry"] is None:
+                require(fn["linkage"] == "external", "unresolved local declaration")
+                declarations.append((unit, index, fn["name"], effect(fn),
+                                     signature(module["types"], fn["signature"])))
         for name, entry in defined.items():
             definitions[unit, name] = entry
             if entry[-1] == "external":
@@ -275,21 +354,25 @@ def reconstruct(lane, captured, lowering, bad):
                    "returns_twice", False, inspect, "original control sites")
             mutate(bad, "unmodeled aliases", module, "aliases", [{}], inspect, "aliases")
     affected, = [m["unit"] for m in modules if m["has_nonlocal_effects"]]
-    selected = []
+    selected, all_calls = [], []
     for call, abi in calls:
         unit, symbol = call["unit"], call["symbol"]
         candidate = definitions.get((unit, symbol), exports.get(symbol))
         if candidate:
             same(candidate[3], abi, "declared versus defined ABI")
-        if unit == affected or (candidate and candidate[0] == affected):
-            target, index, flag = candidate[:3] if candidate else (None, None, None)
-            selected.append(dict(call, candidate_unit=target, candidate_function_index=index,
-                                 candidate_returns_twice=flag))
-    return dict(schema="ocore-native-nonlocal-control-inventory-v1", modules=modules, calls=selected,
+        target, index, flag = candidate[:3] if candidate else (None, None, None)
+        bound = dict(call, candidate_unit=target, candidate_function_index=index,
+                     candidate_returns_twice=flag)
+        all_calls.append(bound)
+        if unit == affected or target == affected:
+            selected.append(bound)
+    paths, alternatives = exposure(definitions, declarations, exports, all_calls)
+    return dict(schema="ocore-native-nonlocal-control-inventory-v1", modules=modules,
+                calls=selected, exposure=paths,
                 module_count=len(modules), call_site_count=len(calls),
                 unresolved_call_site_count=sum(c["symbol"] is None for c, _ in calls), failures=[],
                 source_inventory_complete=True, provider_admission_complete=False,
-                admitted=False, provider_qualified=False, control_closure_complete=False)
+                admitted=False, provider_qualified=False, control_closure_complete=False), alternatives
 
 
 def check_lane(lane):
@@ -313,20 +396,70 @@ def check_lane(lane):
         fields(lowering[k], verified=True, admitted_report=lane["capture"],
                lowering_unit_ids=captured["lowering_unit_ids"])
     rejected = []
-    expected = reconstruct(lane, captured, lowering, rejected)
+    expected, alternatives = reconstruct(lane, captured, lowering, rejected)
     observed = lowering.get("nonlocal_control_inventory")
     require(isinstance(observed, dict), "missing nonlocal control inventory")
     require(isinstance(observed.get("scope"), str) and observed["scope"], "missing inventory scope")
     expected["scope"] = observed["scope"]
     match(observed, expected)
-    return summarize(lane, observed, expected, rejected)
+    return summarize(lane, observed, expected, rejected, alternatives)
 
 
 def match(observed, expected):
     same(observed, expected, "diagnostic differs from verified MIR")
 
 
-def summarize(lane, observed, expected, bad):
+def check_exposure(observed, alternatives, save, reject):
+    paths = observed["exposure"]
+    witnesses = paths["witnesses"]
+    seed, = [row for row in witnesses if row["distance"] == 0]
+    fields(seed, unit=save["unit"], function_index=save["site"]["caller_function_index"],
+           reason="site", site=save["site"])
+    deepest = max(witnesses, key=lambda row: row["distance"])
+    cross = next(w for w in witnesses if w["distance"] > 1 and w["unit"] != w["next_unit"])
+    unbound = paths["unbound_sites"]
+    indirect = [s for s in unbound if s["reason"] == "indirect"]
+    unresolved = [s for s in unbound if s["reason"] == "unresolved"]
+    same(paths["candidate_edge_count"] + len(unbound), observed["call_site_count"],
+         "candidate and unbound site membership")
+    require(indirect and unresolved and not paths["conflicts"], "unexpected Lua exposure classes")
+
+    reject("missing exposure", observed, "exposure", None)
+    reject("exposure admission", paths, "admitted", True)
+    reject("exposure completeness", paths, "complete", True)
+    reject("candidate edge count", paths, "candidate_edge_count", observed["call_site_count"])
+    reject("missing unbound sites", paths, "unbound_sites", unresolved)
+    reject("misclassified unbound site", indirect[0], "reason", "unresolved")
+    reject("lost unbound symbol", unresolved[0], "symbol", None)
+    reject("unbound site order", paths, "unbound_sites", list(reversed(unbound)))
+    reject("invented declaration conflict", paths, "conflicts", [
+        dict(unit=cross["unit"], function_index=cross["function_index"], symbol=cross["symbol"],
+             declaration_returns_twice=True, candidate_unit=cross["next_unit"],
+             candidate_function_index=cross["next_function_index"], candidate_returns_twice=False)])
+    reject("missing seed", paths, "witnesses", [w for w in witnesses if w != seed])
+    reject("seed mistaken for definition", seed, "reason", "definition")
+    reject("boolean distance", seed, "distance", False)
+    reject("seed with successor", seed, "next_unit", seed["unit"])
+    reject("lost seed site", seed, "site", None)
+    reject("omitted distant caller", paths, "witnesses", [w for w in witnesses if w != deepest])
+    reject("witness order", paths, "witnesses", list(reversed(witnesses)))
+    reject("wrong caller symbol", cross, "symbol", seed["symbol"])
+    reject("missing cross-module edge", cross, "next_unit", None)
+    reject("cyclic witness", witnesses, witnesses.index(cross),
+           dict(cross, next_unit=cross["unit"], next_function_index=cross["function_index"]))
+    for label in ("later shortest path", "longer path"):
+        row = alternatives[label]
+        index = next(i for i, w in enumerate(witnesses) if w["unit"] == row["unit"]
+                     and w["function_index"] == row["function_index"])
+        reject(label, witnesses, index, row)
+
+    return dict(candidate_edges=paths["candidate_edge_count"], unbound_sites=len(unbound),
+                indirect=len(indirect), unresolved=len(unresolved), conflicts=len(paths["conflicts"]),
+                witnesses=len(witnesses), modules=len({row["unit"] for row in witnesses}),
+                max_distance=deepest["distance"], complete=False, admitted=False)
+
+
+def summarize(lane, observed, expected, bad, alternatives):
     modules, calls = observed["modules"], observed["calls"]
     affected, = [m for m in modules if m["has_nonlocal_effects"]]
     inbound = [c for c in calls if c["unit"] != affected["unit"]]
@@ -379,7 +512,7 @@ def summarize(lane, observed, expected, bad):
                 selected_calls=len(calls), outgoing=len(calls) - len(inbound), incoming=len(inbound),
                 indirect=len(indirect), candidates=len(candidates),
                 missing_direct_candidates=len(calls) - len(indirect) - len(candidates),
-                controls=bad)
+                exposure=check_exposure(observed, alternatives, save, reject), controls=bad)
 
 
 def check_matrix(report):

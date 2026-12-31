@@ -67,6 +67,33 @@ verified body evidence. Only an independently rechecked, complete ordered
 inventory can pass the body stage. Runtime acceptance still requires the
 separate link, provider, artifact, execution and semantic gates.
 
+### Find a caller in a saved report
+
+Use an exact function name. This example looks up Lua's protected call.
+
+```sh
+o runtime-report NEW_DIRECTORY --trace lua_pcallk
+ostadix-mcp-client --compact --cli runtime-report NEW_DIRECTORY --trace lua_pcallk --json
+```
+
+An agent can send `o_cli` the arguments
+`{"command":"runtime-report","args":["NEW_DIRECTORY","--trace","lua_pcallk","--json"]}`.
+Each matching definition has a separate path under
+`targets[].nonlocal_control.exposure.trace.paths`. Each step retains the
+module, function index, symbol, source name when known and site coordinates.
+An empty list means the inventory has no saved path from that name.
+`trace_unavailable` reports missing path evidence, including older runs.
+Neither result rules out a control transfer.
+
+The compiler follows compatible direct calls backwards from definitions
+and sites with local `returns_twice` effects. It retains the shortest chain
+to an observation and breaks equal-length ties in caller site order. A
+chain does not propagate that attribute to wrappers. Ambiguous bindings,
+unresolved providers, aliases and indirect calls remain explicit. The
+inspector checks decreasing distances, endpoints and bindings available
+in the affected-module call table. The independent Lua checker rebuilds
+the full graph from the original inventories and verified bodies.
+
 ## Running the original chibicc profile
 
 Use a clean checkout of revision `90d1f7f199cc55b13c7fdb5839d1409806633fdb`
