@@ -99,6 +99,21 @@ Each action gives fixed guidance and the recorded evidence behind it.
 Use `--details` separately for full diagnostics. An incomplete checkpoint
 does not show whether a job is running. Check the original job before any retry.
 
+To find the compiler error log for a target, look under
+`olangc_owned_source_pipeline`. The viewer shows the index in the saved
+`commands` array, the exit code and the stderr path relative to the run
+directory. It reads these fields from the report without opening the log
+or running the command. For the same view from the local MCP client, run
+`ostadix-mcp-client --compact --cli runtime-report RUN --next --json`.
+
+In the JSON summary, read `targets[].source_command`. With `--next`, use
+`evidence.source_commands` keyed by target ID on the source pipeline
+action. Each available record includes the stderr byte count and SHA-256.
+`clang_plain_char_override` is `signed` for a recorded `-fsigned-char`,
+`none` for a recognized flag list without that override and `null` when
+no list was recorded. This field does not determine the compiler default.
+Missing or ambiguous command evidence leaves the command unavailable.
+
 Inspect the run without starting any tools named in the report.
 
 ```sh

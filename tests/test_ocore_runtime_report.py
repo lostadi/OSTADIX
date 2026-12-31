@@ -8,6 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 
 VIEWER = Path(__file__).resolve().parents[1] / "tools/ocore-runtime/acceptance/runtime_report.py"
@@ -129,6 +130,110 @@ class ReportViewer(unittest.TestCase):
         self.assertIn("before any retry", text)
         self.assertNotIn("other\nphase", text)
         self.assertIn("No target results", text)
+
+    def source_pipeline(self):
+        target = self.data["targets"][0]
+        cwd = "/private/moved run/" + hashlib.sha256(b"native").hexdigest()
+        source, recipe, compiler = "/private/input", "/private/recipe.json", "/private/olangc"
+        target["requested_target"] = "riscv64-unknown-none"
+        target["capture"]["path"] = cwd + "/source-product/capture/report.json"
+        target["stages"] += [
+            dict(name="pinned_source_and_recipe_identity", status="GREEN",
+                 evidence=dict(recipe=dict(path=recipe), source=source)),
+            dict(name="olangc_owned_source_pipeline", status="RED")]
+        argv = [compiler, recipe, "--native-runtime", "--native-runtime-source", source,
+                "--native-runtime-output", "obj", "--native-isa", target["requested_target"],
+                "--native-runtime-unit-inventory", "all.json", "--native-runtime-jobs", "1",
+                "--llvm-library", "/private/library", "--llvm-sha256", "a" * 64, "-o", cwd + "/source-product"]
+        flags = ["--target=riscv64-unknown-linux-gnu", "--sysroot=/private/root",
+                 "--gcc-install-dir=/private/gcc", "-march=rv64gc", "-mabi=lp64d", "-fsigned-char", "-fuse-ld=lld"]
+        command = dict(argv=argv, clang_target_flags=flags, cwd=cwd, exit_code=1,
+                       stderr=dict(path=cwd + "/source-pipeline.stderr", bytes=23, sha256="b" * 64))
+        self.data.update(commands=[dict(argv=["other"], cwd=cwd), command],
+                         tools_before=dict(olangc=dict(path=compiler),
+                                           llvm_library=dict(path=argv[14], sha256=argv[16])),
+                         selected_source_checkout=source)
+        return command
+
+    def test_saved_source_command_and_next_actions_agree_without_opening_commands_or_logs(self):
+        self.source_pipeline()
+        other = deepcopy(self.data["targets"][0])
+        other["id"] = "other"
+        other["stages"][-1]["status"] = "UNVERIFIED"
+        self.data["targets"].append(other)
+        self.write()
+        relative = hashlib.sha256(b"native").hexdigest() + "/source-pipeline.stderr"
+        expected = dict(command_index=1, exit_code=1, clang_plain_char_override="signed",
+                        stderr=dict(relative_path=relative, bytes=23, sha256="b" * 64))
+        with patch.object(Path, "open", side_effect=AssertionError("opened saved path")):
+            self.assertEqual(viewer.source_command(self.data, self.data["targets"][0],
+                                                   viewer.source_commands(self.data)), expected)
+        for mode in ((), ("--next",), ("--details",)):
+            output = self.invoke(self.root, *mode, "--json")
+            self.assertEqual(output.returncode, 0, output.stderr)
+            self.assertNotIn("/private", output.stdout)
+            summary = json.loads(output.stdout)
+            self.assertTrue(summary["inspection_only"])
+            self.assertEqual(summary["reported_status"], "RED")
+            if mode == ("--next",):
+                groups = [a["evidence"]["source_commands"] for a in summary["actions"]
+                          if a["evidence"].get("stage") == "olangc_owned_source_pipeline"]
+                self.assertEqual(groups, [{"native": expected}, {"other": None}])
+            else:
+                self.assertEqual([t["source_command"] for t in summary["targets"]], [expected, None])
+            text = self.invoke(self.report, *mode).stdout
+            self.assertNotIn("/private", text)
+            for field in ("commands[1]", "exit 1", "-fsigned-char", relative, "23 bytes"):
+                self.assertIn(field, text)
+
+    def test_source_command_does_not_guess_native_char_or_upgrade_a_zero_exit(self):
+        row = self.source_pipeline()
+        row.update(exit_code=0)
+        row["stderr"].update(bytes=0, sha256=hashlib.sha256(b"").hexdigest())
+        row["clang_target_flags"].remove("-fsigned-char")
+        for override in ("none", None):
+            self.write()
+            summary = viewer.summarize(self.root)
+            self.assertEqual(summary["reported_status"], "RED")
+            command = summary["targets"][0]["source_command"]
+            self.assertEqual(command["exit_code"], 0)
+            self.assertEqual(command["clang_plain_char_override"], override)
+            row.pop("clang_target_flags", None)
+
+    def test_source_command_is_unavailable_for_legacy_pending_ambiguous_or_crossed_rows(self):
+        row = self.source_pipeline()
+        argv, flags, log = row["argv"], row["clang_target_flags"], row["stderr"]
+        for bad in [dict(exit_code=True), dict(exit_code=2**100), dict(cwd="/private/other"),
+                    dict(timed_out=True),
+                    *(dict(argv=[*argv[:i], arg, *argv[i+1:]]) for i, arg in [
+                        (10, "--native-isa"), (12, "0"), (12, "--native-isa"), (14, "/other/lib"),
+                        (16, "z" * 64), (16, "b" * 64)]),
+                    dict(argv=[*argv, "--atomic-profile", "-funsigned-char"]),
+                    dict(argv=[*argv, "--native-runtime-cc", "--native-isa=other"]),
+                    dict(clang_target_flags=[flags[0], "--sysroot=/tmp/a/../b", *flags[2:]]),
+                    dict(argv=["other", *argv[1:]]), dict(argv=[*argv, "--native-isa", argv[8]]),
+                    dict(argv=[*argv, "--native-isa=other", "bad"]), dict(argv=[*argv, "--other", "bad"]),
+                    dict(argv=[*argv[:8], "aarch64-unknown-none", *argv[9:]]),
+                    dict(argv=[*argv[:-1], "/other/source-product"]), dict(argv=[*argv, "-o", argv[-1]]),
+                    dict(clang_target_flags=["--target=aarch64-unknown-linux-gnu", *flags[1:]]),
+                    dict(clang_target_flags=[*flags[:-1], "-funsigned-char", flags[-1]]),
+                    dict(clang_target_flags=[*flags[:-2], "-fsigned-char\n", flags[-1]]),
+                    dict(stderr=dict(log, sha256="z" * 64)), dict(stderr=dict(log, bytes=False)),
+                    dict(stderr=dict(log, path=row["cwd"] + "/../source-pipeline.stderr")),
+                    dict(stderr=dict(log, path=log["path"] + "\x1b"))]:
+            with self.subTest(fields=bad.keys()):
+                self.write(dict(self.data, commands=[dict(row, **bad)]))
+                self.assertIsNone(viewer.summarize(self.root)["targets"][0]["source_command"])
+        for commands in ([], [row, row], [dict(cwd=row["cwd"], argv=argv)]):
+            self.write(dict(self.data, commands=commands))
+            self.assertIsNone(viewer.summarize(self.root)["targets"][0]["source_command"])
+        self.data["targets"][0]["stages"][-1]["status"] = "UNVERIFIED"
+        self.write()
+        self.assertIsNone(viewer.summarize(self.root)["targets"][0]["source_command"])
+        self.data["targets"][0]["stages"][-1]["status"] = "RED"
+        self.data.pop("commands")
+        self.write()
+        self.assertIn("command unavailable", self.invoke(self.root, "--next").stdout)
 
     def test_next_distinguishes_jit_paths_and_does_not_mask_invalid_reports(self):
         gates = ("compiler_output_routing", "jit_generation", "jit_publication", "jit_invalidation")

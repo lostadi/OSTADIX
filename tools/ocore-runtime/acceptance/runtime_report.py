@@ -736,6 +736,98 @@ def saved_input(path, requested, *, leaves=False):
     return path, raw, report
 
 
+SOURCE_STAGE = "olangc_owned_source_pipeline"
+
+
+def source_commands(report):
+    """Index the runner's saved source invocations once. Ambiguous targets stay unknown."""
+    commands = report.get("commands")
+    found = {}
+    if isinstance(commands, list):
+        for index, row in enumerate(commands):
+            if not isinstance(row, dict) or not isinstance(row.get("cwd"), str):
+                continue
+            if isinstance(row.get("argv"), list) and "--native-runtime" in row["argv"]:
+                folder = row["cwd"].rsplit("/", 1)[-1]
+                found[folder] = (index, row) if folder not in found else None
+    return found
+
+
+def source_command(report, target, commands):
+    """Project saved metadata only. Never open logs or expose recorded paths or argv."""
+    try:
+        folder = hashlib.sha256(target["id"].encode()).hexdigest()
+        match = commands.get(folder)
+        if not match:
+            return None
+        index, row = match
+        cwd, argv, code, log = row["cwd"], row["argv"], row["exit_code"], row["stderr"]
+        isa = target["requested_target"]
+        identity, = (s["evidence"] for s in target["stages"]
+                     if s["name"] == "pinned_source_and_recipe_identity" and s["status"] == "GREEN")
+        stage, = (s["status"] for s in target["stages"] if s["name"] == SOURCE_STAGE)
+        llvm = report["tools_before"]["llvm_library"]
+        output = cwd + "/source-product"
+        # Match the source_argv layout without resolving paths, including on a
+        # copy of a report moved away from the machine that produced it.
+        if not (cwd.startswith("/") and not cwd.startswith("//") and cwd.isprintable() and str(Path(cwd)) == cwd
+                and all(isinstance(a, str) and a and a.isprintable() for a in argv)
+                and argv[:6] == [report["tools_before"]["olangc"]["path"], identity["recipe"]["path"],
+                                "--native-runtime", "--native-runtime-source", identity["source"],
+                                "--native-runtime-output"]
+                and identity["source"] == report["selected_source_checkout"]
+                and argv[6] in ("obj", "ir") and argv[7:9] == ["--native-isa", isa]
+                and argv[9:17:2] == ["--native-runtime-unit-inventory", "--native-runtime-jobs",
+                                     "--llvm-library", "--llvm-sha256"]
+                and re.fullmatch(r"[1-9][0-9]*", argv[12])
+                and re.fullmatch(r"[a-f0-9]{64}", argv[16])
+                and argv[14:17:2] == [llvm["path"], llvm["sha256"]]
+                and not any(value.startswith("-") for value in argv[4::2])
+                and argv[17:19] == ["-o", output] and len(argv) % 2 == 1
+                and len(set(argv[3::2])) == len(argv[3::2])
+                and all(re.fullmatch(r"--(?:native-runtime-(?:cc|cxx|rustc|cargo|llvm-nm|llvm-dis)|"
+                                     r"(?:atomic|tls|wide-volatile|linux-syscall)-profile)", flag)
+                        for flag in argv[19::2])
+                and type(code) is int and -(2**31) <= code < 2**31
+                and row.get("timed_out", False) is False
+                and (stage == "RED" or (code == 0 and stage in ("UNVERIFIED", "GREEN")))
+                and saved_object_pin(log, cwd + "/source-pipeline.stderr", empty=log["bytes"] == 0)
+                and log["bytes"] < 2**64):
+            return None
+        for key, suffix in (("source_receipt", "/source-recipe.json"), ("capture", "/capture/report.json"),
+                            ("lowering", "/lowered/coverage.json")):
+            if key in target and target[key]["path"] != output + suffix:
+                return None
+
+        # Recognize the runner's Clang flag list. An absent list says nothing
+        # about plain char on the native compiler or in the resulting program.
+        override = None
+        if "clang_target_flags" in row:
+            flags = row["clang_target_flags"]
+            patterns = [r"--target=[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+){2,3}", r"--sysroot=/[A-Za-z0-9_./+-]+",
+                        r"--gcc-install-dir=/[A-Za-z0-9_./+-]+"]
+            if (not isinstance(flags, list) or not 4 <= len(flags) <= 7
+                    or not flags[0].startswith("--target=" + isa.split("-", 1)[0] + "-")):
+                return None
+            if len(flags) >= 6:
+                patterns.extend([r"-march=[A-Za-z0-9][A-Za-z0-9_.+-]*", r"-mabi=[A-Za-z0-9][A-Za-z0-9_.+-]*"])
+            override = "signed" if "-fsigned-char" in flags else "none"
+            if override == "signed":
+                patterns.append("-fsigned-char")
+            patterns.append("-fuse-ld=lld")
+            if len(flags) != len(patterns) or not all(re.fullmatch(p, f) for p, f in zip(patterns, flags)):
+                return None
+            for flag in flags[1:3]:
+                path = flag.split("=", 1)[1]
+                if path.startswith("//") or ".." in Path(path).parts or str(Path(path)) != path:
+                    return None
+        return dict(command_index=index, exit_code=code, clang_plain_char_override=override,
+                    stderr=dict(relative_path=folder + "/source-pipeline.stderr", bytes=log["bytes"],
+                                sha256=log["sha256"]))
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError):
+        return None  # Older and unfinished checkpoints can lack command evidence.
+
+
 def summarize(path, details=False, trace=None):
     inspect = details or trace is not None
     path, data, report = saved_input(path, "report.json")
@@ -760,6 +852,7 @@ def summarize(path, details=False, trace=None):
         raise ValueError("unknown acceptance status")
     if report["status"] == "GREEN":
         check_reported_success(report, result, coverage)
+    commands = source_commands(report)
     for target in rows(report["targets"], "id"):
         units = rows(target["units"], "id")
         selected = next((s for s in target["stages"] if s["name"] == "complete_original_unit_selection"
@@ -785,6 +878,8 @@ def summarize(path, details=False, trace=None):
             "independently_checked_bodies": checked,
             "open_units": failures, "stages": stages(target["stages"], details),
         })
+        if any(s["name"] == SOURCE_STAGE for s in target["stages"]):
+            result["targets"][-1]["source_command"] = source_command(report, target, commands)
         if details:
             archives = archive_details(target)
             if archives:
@@ -879,14 +974,29 @@ def next_actions(report):
         elif target["reported_status"] != "GREEN" and not units and all(s["status"] == "GREEN" for s in target["stages"]):
             add("target", "Check the target log for missing stages or an interrupted inventory.",
                 target=target["id"], status=target["reported_status"])
+    commands = {t["id"]: t.get("source_command") for t in report["targets"]}
     for (scope, name, status), ids in groups.items():
         hint = STAGE_GUIDANCE.get(name) if status in ("RED", "UNVERIFIED") else None
+        evidence = dict(scope=scope, stage=name, status=status, targets=ids)
+        if scope == "target" and name == SOURCE_STAGE:
+            evidence["source_commands"] = {key: commands[key] for key in ids}
         add("stage", hint or "Unrecognized stage or status. Inspect the saved diagnostic and runner version.",
-            scope=scope, stage=name, status=status, targets=ids)
+            **evidence)
     if not actions and report["reported_status"] != "GREEN":
         add("report", "No recorded open stage explains this result. Inspect the original report and runner log.",
             status=report["reported_status"])
     return result
+
+
+def render_source_command(command, prefix="  "):
+    if command is None:
+        print(prefix + "Saved olangc command unavailable or ambiguous")
+        return
+    override = {"signed": "-fsigned-char", "none": "none", None: "unknown"}[command["clang_plain_char_override"]]
+    print(f"{prefix}Reported olangc  commands[{command['command_index']}]  exit {command['exit_code']}  "
+          f"Clang plain char override  {override}")
+    stderr = command["stderr"]
+    print(f"      stderr  {stderr['bytes']} bytes  {stderr['relative_path']}")
 
 
 def render_actions(report):
@@ -909,6 +1019,8 @@ def render_actions(report):
                 previous_scope = scope
             print(f"  {display(data['status']):<10}  {display(data['stage'])}")
             print(f"    {item['guidance']}")
+            for target, command in data.get("source_commands", {}).items():
+                render_source_command(command, f"    {display(target)}  ")
             continue
         elif item["kind"] == "units":
             label = f"{data['target']}  {data['count']} open  {data['first_source'] or data['first_id']}"
@@ -958,6 +1070,8 @@ def render(report, details=False):
               f"{display(total) if total is not None else 'unknown'} required, "
               f"{target['recorded_units']} recorded, {target['independently_checked_bodies']} bodies checked, "
               f"{target['green_units']} units green")
+        if "source_command" in target:
+            render_source_command(target["source_command"])
         for unit in target["open_units"]:
             name = unit["source"] or unit["id"]
             print(f"  {display(name)}  {display(unit['diagnostic'] or 'No diagnostic recorded yet')}")
