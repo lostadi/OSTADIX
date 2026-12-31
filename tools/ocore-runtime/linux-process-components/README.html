@@ -7,6 +7,64 @@ readmission. The pinned helper evaluates the original complete <code>LIBC_OBJS</
 list and requires both selected targets exactly once. It does not rewrite the
 implementations, headers or inline assembly. Original compiler objects are
 reference products; they are not O-core-lowered implementations.</p>
+<h2>Compare the original components on Linux</h2>
+<p>Start with <code>o musl-process --help</code> or
+<code>ostadix-mcp-client --find &quot;musl getuid&quot;</code>. The command builds both
+selected units with their original Makefile, checks the captured LLVM
+against the reopened source group, then compares the reference and
+O-core products in child processes. Only run trusted checkouts and tools.
+The children use the host Linux kernel. Foreign binaries run through
+QEMU user mode.</p>
+<p>Use a full OSTADIX Git checkout for the historical compiler, Python 3.11
+or later with assertions enabled, GNU Make, Rust 1.97.1, the LLVM 22.1.6
+SDK with Clang and LLD, and QEMU user binaries for the two foreign targets.
+The tested host was x86-64 Linux. Set <code>MUSL</code> to the clean Git checkout at
+the revision above, <code>LLVM_BIN</code> to the SDK&#39;s bin directory and <code>QEMU_BIN</code>
+to the directory containing <code>qemu-aarch64</code> and <code>qemu-riscv64</code>. Make sure
+the SDK shared libraries are on the loader path.</p>
+<p>Build the two compiler versions in separate directories. Keep <code>RUN</code>
+outside both source trees. The old compiler is the negative control for
+the typed range attribute.</p>
+<pre><code class="language-bash">RUN=$(mktemp -d)
+OLD=51a3602ce2fad38f64661174d45293d89446fa99
+git worktree add --detach &quot;$RUN/previous&quot; &quot;$OLD&quot;
+cargo +1.97.1 build --locked --manifest-path &quot;$RUN/previous/Cargo.toml&quot; \
+  --target-dir &quot;$RUN/before&quot; --bin ocorec
+cargo +1.97.1 build --locked --target-dir &quot;$RUN/current&quot; \
+  --bin ocorec --bin olangc --bin o-cli
+PREVIOUS=&quot;$RUN/before/debug/ocorec&quot;
+RUST=$(rustc +1.97.1 --print sysroot)
+export O_LANG_ROOT=&quot;$PWD&quot;
+ARGS=(--source &quot;$MUSL&quot; --bin-dir &quot;$RUN/current/debug&quot;
+      --llvm-bin &quot;$LLVM_BIN&quot; --rust-bin &quot;$RUST/bin&quot; --qemu-bin &quot;$QEMU_BIN&quot;
+      --llvm-library &quot;$RUST/lib/libLLVM.so.22.1-rust-1.97.1-stable&quot;
+      --previous-ocorec &quot;$PREVIOUS&quot;
+      --previous-sha256 &quot;$(sha256sum &quot;$PREVIOUS&quot; | cut -d&#39; &#39; -f1)&quot;)
+&quot;$RUN/current/debug/o-cli&quot; musl-process &quot;${ARGS[@]}&quot; --output &quot;$RUN/local&quot; --json
+</code></pre>
+<p>For an installed CLI and server from the same revision, pass the same
+arguments in a background MCP job. Keep the returned job ID. Look at the
+job status before exporting to a new log directory.</p>
+<pre><code class="language-bash">ostadix-mcp-client --compact --background --cli musl-process \
+  &quot;${ARGS[@]}&quot; --output &quot;$RUN/agent&quot; --json
+ostadix-mcp-client --compact --job-status &quot;$JOB_ID&quot; --wait-ms 10000
+ostadix-mcp-client --compact --job-export &quot;$JOB_ID&quot; &quot;$RUN/logs&quot;
+</code></pre>
+<p>Open <code>process.json</code> under the chosen output directory. It lists each
+target, compiler output, readmission, required Linux calls and test log.
+An unsuccessful check leaves <code>FAILED</code> and any available diagnostics.
+A missing tool, changed input, skipped test or new target without
+comparison coverage keeps the check incomplete.</p>
+<p><code>COMPONENT_MATCH</code> in the <a href="../validation/musl-process-20261231.json">recorded comparison</a>
+covers the two functions. Each independent single-unit build of
+<code>getuid</code> must reproduce both objects from the two-unit build. The check
+also runs the original <code>_Exit</code> at ten status values per target and uses
+a deliberately returning substitute to test the observation. Separate
+authored fixtures cover the syscall register forms and floating-point
+environment. The old compiler must reject the original <code>_Exit</code> range
+attribute. The historical <code>getuid</code> record differs by one pinned debug
+provenance line from commit <code>74e7322d</code>. Every other byte must match.</p>
+<h2>Scope and earlier results</h2>
 <p>The declared component has two source units and its original generated-header
 and build dependencies. It is not a whole-musl, CRT, startup, dynamic-loader,
 complete Linux provider or arbitrary-application closure. Static Linux syscall

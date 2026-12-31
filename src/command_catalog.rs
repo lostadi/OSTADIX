@@ -72,6 +72,7 @@ static COMMANDS: &[Capability] = &[
     script!("runtime-report", "compiler", "Read saved original runtime or compiler acceptance progress. Use --next for next actions by open stage. Trace Lua calls and frame argument origins with --trace, inspect chibicc assembly with --assembly or find unresolved x86 divide faults and repeat stores (REP STOSB) by function with --frames. Inspect selected integer leaves with --leaves and selector refusals with --selection. Add --details to group selection reasons.", "tools/ocore-runtime/acceptance/runtime_report.py", "python3", "reports", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("runtime-check", "compiler", "List source profiles with --list-profiles or check original runtime and compiler lowering from pinned sources such as Lua and chibicc. Use readmit-unit for one LLVM unit and its claimed native module.", "tools/ocore-runtime/acceptance/check_runtime.py", "python3", "compiler", "tools/ocore-runtime/acceptance/README.md", "tools/ocore-runtime/lua/README.md", "tools/ocore-runtime/c-compiler/README.md"),
     script!("cxa-providers", "compiler", "Inspect glibc __cxa_atexit provider requirements, unresolved ELF symbols and relocations from a trusted LLVM unit comparison.", "tools/ocore-runtime/c-compiler/inventory_cxa_providers.py", "python3", "compiler", "tools/ocore-runtime/c-compiler/README.md"),
+    script!("musl-process", "compiler", "Build and compare original musl getuid and _Exit on x86-64, AArch64 and RV64GC Linux with native and QEMU user child processes.", "tools/ocore-runtime/linux-process-components/check.py", "python3", "compiler", "tools/ocore-runtime/linux-process-components/README.md"),
     script!("cpython-token", "compiler", "Build and compare CPython Parser/token.c on x86-64 Linux. This hosted source-unit check invokes upstream configure and make. Full runtime acceptance stays open.", "tools/ocore-runtime/cpython/check_token.py", "python3", "compiler", "tools/ocore-runtime/cpython/README.md"),
     script!("runtime-rootfs", "compiler", "Collect an explicitly supplied Linux executable/runtime rootfs closure for supported runtime packaging.", "scripts/collect_runtime_rootfs.py", "python3", "compiler", "docs/LINUX_RUNTIME_ROOTFS.md"),
     script!("release-evidence", "evidence", "Inspect and validate manifest-backed release artifacts and qualification evidence.", "scripts/release_evidence.py", "python3", "live", "scripts/release_evidence.py"),
@@ -395,6 +396,12 @@ fn recipes(query: &str) -> Vec<Value> {
             "effect":"shows the inputs and how to prepare a pinned unit comparison without running it"
         }),
         json!({
+            "id":"musl-process", "summary":"Inspect requirements to compare original musl getuid and _Exit on three Linux targets.",
+            "guide_topic":"compiler", "human":"o musl-process --help",
+            "mcp":{"tool":"o_cli","arguments":{"command":"musl-process","args":["--help"]}},
+            "effect":"lists source, compiler and QEMU requirements without building or executing the components"
+        }),
+        json!({
             "id":"cpython-token", "summary":"Inspect prerequisites to compare CPython Parser/token.c on x86-64 Linux.",
             "guide_topic":"compiler", "human":"o cpython-token --help",
             "mcp":{"tool":"o_cli","arguments":{"command":"cpython-token","args":["--help"]}},
@@ -707,6 +714,11 @@ Find unresolved glibc providers after a successful __cxa_atexit unit comparison
   o_cli {"command":"cxa-providers","args":["--readmission","UNIT","--source","GLIBC","--output","NEW_DIR","--json"],"background":true}
 Use the trusted local readmit-unit directory and its original glibc source tree. Read requirements.json for relocations and candidate source locations. INVENTORIED leaves the providers unresolved.
 
+Compare the original musl getuid and _Exit functions on three Linux targets
+  o musl-process --help
+  o_cli {"command":"musl-process","args":["--help"]}
+Use trusted sources, a separate pre-ConstantRange compiler and matching LLVM tools. Supply the same arguments through o_cli with --json and background=true. Keep the job ID and read process.json in the new output directory. COMPONENT_MATCH covers these two functions only. Foreign runs use QEMU user processes.
+
 For the original CPython Parser/token.c comparison on x86-64 Linux, inspect the prerequisites first.
   o cpython-token --help
   o_cli {"command":"cpython-token","args":["--help"]}
@@ -925,6 +937,28 @@ mod tests {
         let guide = guide("compiler").unwrap();
         assert!(guide.contains("o cxa-providers --readmission"));
         assert!(guide.contains("INVENTORIED leaves the providers unresolved"));
+    }
+
+    #[test]
+    fn musl_process_discovery_opens_help_before_execution() {
+        let found = catalog(Path::new("."), Some("musl getuid"));
+        for kind in ["commands", "recipes"] {
+            let entry = found[kind]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == "musl-process")
+                .unwrap();
+            assert_eq!(entry["guide_topic"], "compiler");
+            if kind == "recipes" {
+                assert_eq!(entry["human"], "o musl-process --help");
+                assert_eq!(
+                    entry["mcp"]["arguments"],
+                    json!({"command":"musl-process","args":["--help"]})
+                );
+            }
+        }
+        assert!(guide("compiler").unwrap().contains("o musl-process --help"));
     }
 
     #[test]

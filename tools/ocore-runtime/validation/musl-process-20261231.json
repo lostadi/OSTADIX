@@ -1,0 +1,855 @@
+{
+  "schema": "ostadix.musl-process-evidence/v1",
+  "scope": "The CLI and background MCP runs rebuilt both unchanged musl process units on three Linux targets. The original LLVM, reference and O-core object identities and observed exit results matched across entry points. The comparisons cover two components and separate authored tests. Full runtime, platform and ISA qualification remain open.",
+  "base": "268d991d6968f55c57034be9d67bf8a7bac70b27",
+  "integration_tree_excluding_this_record": "311c98f0183ab9bd62b21000101df515155a87ec",
+  "revision": "0784374d561435f7c787a555aeab8ede699ed298",
+  "previous_compiler_source": "51a3602ce2fad38f64661174d45293d89446fa99",
+  "host": {
+    "system": "Linux",
+    "architecture": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "commands": [
+    "o musl-process --help",
+    "ostadix-mcp-client --compact --find \"musl getuid\"",
+    "ostadix-mcp-client --compact --background --cli musl-process ARGS --json",
+    "ostadix-mcp-client --compact --job-export JOB_ID NEW_DIRECTORY"
+  ],
+  "instructions": "tools/ocore-runtime/linux-process-components/README.md",
+  "tools": [
+    {
+      "name": "python3.14",
+      "sha256": "52e0a13e60a981d8c4b6478be2ba5176f69da07948a056bf49cf6f077e30cb41",
+      "bytes": 7477160
+    },
+    {
+      "name": "ocorec",
+      "sha256": "e6f518b5953b6dddf48da1aa24287f2f9d11d128c1d407a7b7c8bca4d5656560",
+      "bytes": 21784872
+    },
+    {
+      "name": "libLLVM.so.22.1-rust-1.97.1-stable",
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    {
+      "name": "check.py",
+      "sha256": "5e631f9a11362acc07de37145b0c051e755bfd453749014d4b7028de0bbe5559",
+      "bytes": 21986
+    },
+    {
+      "name": "common.rs",
+      "sha256": "2ce16b2f6855d3f84fe976bc1d57ff54bfb4fb31ce8ed3987145fd754405684b",
+      "bytes": 4726
+    },
+    {
+      "name": "isa_coverage.py",
+      "sha256": "c725661d46a53c77891b0910c84772d7f0be09d61fcb4cadae1ddfe5863cfd63",
+      "bytes": 11025
+    },
+    {
+      "name": "ocorec",
+      "sha256": "3e25d74bb5d3b75bf2ddc41d34c584d752a9308cfdec9d2a630868a75647b5ec",
+      "bytes": 42869104
+    },
+    {
+      "name": "olangc",
+      "sha256": "d0231c167b6ff2adbfaf4bafc13a6f2565a42a92e96e6b9e5e968796f58c93ee",
+      "bytes": 84760448
+    },
+    {
+      "name": "rustc",
+      "sha256": "d3a664c970a9fd8361b64194861bebc1ae37b9054e5ee3400dc1c9e691797eea",
+      "bytes": 645000
+    },
+    {
+      "name": "cargo",
+      "sha256": "828980723df339d62434390e9fb8ef8831036583343ae2316b7ab5646b5c1953",
+      "bytes": 42839824
+    },
+    {
+      "name": "clang-22",
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    {
+      "name": "clang-22",
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    {
+      "name": "lld",
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    },
+    {
+      "name": "llvm-as",
+      "sha256": "320392690e320788ea6a47e3fef57ddc87204000f88a54be72ea5070e55e8496",
+      "bytes": 7290912
+    },
+    {
+      "name": "llvm-dis",
+      "sha256": "eaf5c8bff4fc4315345204392166ebf43e81013b82b3e00a5e6f17ffaa4a2e87",
+      "bytes": 4875816
+    },
+    {
+      "name": "llvm-nm",
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    {
+      "name": "llvm-readobj",
+      "sha256": "bda81a3a19843085a196a87ccab98a9beca60c0e2e57f91b2952e298d1c9001a",
+      "bytes": 12996320
+    },
+    {
+      "name": "qemu-aarch64",
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "bytes": 7108312
+    },
+    {
+      "name": "qemu-riscv64",
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "bytes": 4669656
+    },
+    {
+      "name": "test_ocore_linux_syscall.py",
+      "sha256": "2f703f5ba9688cd41e3f56cafe54eff0f73af60f439b64373d7e103bd2b16886",
+      "bytes": 39857
+    },
+    {
+      "name": "test_ocore_linux_constant_range.py",
+      "sha256": "d5e1faab426ced69f1acc38170d7a6347e5e5746e84609f4994e05b7d4ebce32",
+      "bytes": 30821
+    },
+    {
+      "name": "x86_64.getuid.recipe.json",
+      "sha256": "5b6536c74384fcbae48a68f71ac3cf6c4f114d4a6dae64a1df01bc66376978b2",
+      "bytes": 2813
+    },
+    {
+      "name": "aarch64.getuid.recipe.json",
+      "sha256": "6634897b702e5940aacd38bcbfd36ed8ce2b31388e04a07191393d41faa78672",
+      "bytes": 2817
+    },
+    {
+      "name": "riscv64.getuid.recipe.json",
+      "sha256": "c83f7e2ad0b12751caaf9d22c84c867db8688d6fa327d7a38d4c399e7811c957",
+      "bytes": 2817
+    },
+    {
+      "name": "build_getuid.py",
+      "sha256": "b9707ebf1e191390356c45cb7d1899ca71eda2524009a209ef0c87402f56bdf3",
+      "bytes": 5744
+    },
+    {
+      "name": "source_inventory.py",
+      "sha256": "fb7b22d74a4c758ba48edfe320c17789d766ae750ec15c19afbdc4691449f65d",
+      "bytes": 196680
+    },
+    {
+      "name": "ocore_llvm_import.py",
+      "sha256": "05f4a75f17df2f38a6f514fd13744282d08109461769722c88261bb1c3b904b9",
+      "bytes": 339202
+    }
+  ],
+  "clients": {
+    "o-cli": {
+      "sha256": "8fadecb455f8e5281949b38d3a86291cd93b9a8fc182d0df89e1d60089bffcd5",
+      "bytes": 78299984
+    },
+    "ostadix-mcp": {
+      "sha256": "b985c037773803c1390a627f39518f393d43126c0b391c2500ed3b90fd1e7e01",
+      "bytes": 38344624
+    }
+  },
+  "summary": {
+    "status": "COMPONENT_MATCH",
+    "runtime_accepted": false,
+    "all_isa_identity_qualified": false,
+    "platform_resource_closure_complete": false,
+    "tests_run": 14
+  },
+  "runs": {
+    "local": {
+      "report": {
+        "sha256": "aab3599fcbdcb66a12d271c1273fddfab73a76b2cc5a17809fb42570b697a3be",
+        "bytes": 55036
+      },
+      "targets": {
+        "x86_64": {
+          "environment": "native Linux user process",
+          "llvm": {
+            "_Exit": {
+              "sha256": "879175bc9a9e4a73d3655212413e0a14cca545ba904410c490b2f90b1d1ca707",
+              "bytes": 1518
+            },
+            "getuid": {
+              "sha256": "42a2fb61f154b2fc5b8f73167d4fb8fb2ebfa2de32a610ff0e408d53c65d0461",
+              "bytes": 1179
+            }
+          },
+          "objects": {
+            "_Exit": {
+              "owned": {
+                "sha256": "8175cafbe038bf559d2c2694ed35c95e807ce0d1361f60104e42d21b503b4b7e",
+                "bytes": 1328
+              },
+              "reference": {
+                "sha256": "9490091138e0c9028ccf167042dcaad64ce6d1fc194d72425b6df4c7ed1c44a5",
+                "bytes": 792
+              }
+            },
+            "getuid": {
+              "owned": {
+                "sha256": "82999797e73209c48b98b6a892d21d80fee2b96e12e07c27c547da6d11d67bc9",
+                "bytes": 1232
+              },
+              "reference": {
+                "sha256": "5be0a40faa3c3b075089340e4a474e0b9f1a111b3954a14001d592288077f6f6",
+                "bytes": 776
+              }
+            }
+          },
+          "receipt": {
+            "capture": {
+              "sha256": "2c48582dec36d364ff86a37c5dffe12364280e27c2f6859999a4a4c60444f41d",
+              "bytes": 97244
+            },
+            "readmission": {
+              "sha256": "f8d0ace446966e8c489cf4ef0bf4e71915fbb3f75a4556992ba24ff2267ad2af",
+              "bytes": 18000
+            },
+            "coverage": {
+              "sha256": "cf50c79f8b473a0c6e1b65dd2f389bfb2e04a7cca958156947e0a68075d02f32",
+              "bytes": 13480
+            },
+            "packet": {
+              "sha256": "004b28ce6152be9efc94c28879910cf56ab2b3f2631a7f9a7f9d871206bf1953",
+              "bytes": 154079
+            },
+            "plan": {
+              "sha256": "c108ffdbff5d9a8342c6907071c4076cefc3355848c9c66b1d2fbb09ec015588",
+              "bytes": 2268
+            }
+          },
+          "previous_packet": {
+            "sha256": "a22e20e1736e361a4b927c3ede521dd5ae9dc08542c4accc7f5507bedee3d89d",
+            "bytes": 10692
+          },
+          "current_packet": {
+            "sha256": "a8c25a313572fb9d61cd2912b99132502260eef36346af302144fcadcd5f3741",
+            "bytes": 11461
+          },
+          "exit_statuses": [
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            91
+          ],
+          "returning_sentinel": {
+            "sha256": "d6e13e0ca399966ca270bcf19c5b30b47bd9d6a542b250f5c64b8676bf4b6751",
+            "bytes": 30
+          }
+        },
+        "aarch64": {
+          "environment": "QEMU user",
+          "llvm": {
+            "_Exit": {
+              "sha256": "61145ebb3b7181c9e51482d8996808a45b9aa912945047b5ec20bcd4bbcb3211",
+              "bytes": 1396
+            },
+            "getuid": {
+              "sha256": "6139d23a0fab515a76dacdf61653144692757a527a1793783483f6d1a81d7ffc",
+              "bytes": 1096
+            }
+          },
+          "objects": {
+            "_Exit": {
+              "owned": {
+                "sha256": "e9e24766f1298053561a9d21edce3f1c31e0df8e8e6de9a19d1a07463167d2e0",
+                "bytes": 1416
+              },
+              "reference": {
+                "sha256": "4c14a992134714626755142f5d5febe07da77ac1e8cbc99a2f3fbc8b667cb77d",
+                "bytes": 856
+              }
+            },
+            "getuid": {
+              "owned": {
+                "sha256": "27b4ff0fa5aa68573f7acf8a729aa023d232c52258110e4988a0d97e38b1576d",
+                "bytes": 1320
+              },
+              "reference": {
+                "sha256": "a235171d38264d9993a57ebc6df9a54497b4b1362bf42151bdc55207a1b7c566",
+                "bytes": 840
+              }
+            }
+          },
+          "receipt": {
+            "capture": {
+              "sha256": "d3b4de2a3469fcd9bd80416294ff875aa168ad2a6606eca717cafe3f7d68e42c",
+              "bytes": 97436
+            },
+            "readmission": {
+              "sha256": "53657dfaec77393662a0021fd11ed2d2daaf6994ad011c84adf62d669a5fe103",
+              "bytes": 18001
+            },
+            "coverage": {
+              "sha256": "3c418ddeb2d745cbdf0ca83ad653af85c12c430e427bec9f5d0eb7763e651c52",
+              "bytes": 13509
+            },
+            "packet": {
+              "sha256": "a69d874579ad94b84725918412728ad6d2dbe06d6a4c55b32a8dea81df7f5422",
+              "bytes": 150508
+            },
+            "plan": {
+              "sha256": "71bf6d36f9e42de9876d9375f481cae8bd4aff62ca592de767308b9ca4d7c685",
+              "bytes": 2271
+            }
+          },
+          "previous_packet": {
+            "sha256": "d08e02d33860473b508aea1556638b1e6b7fb779caf6e9475c5ec3d2184825c6",
+            "bytes": 9521
+          },
+          "current_packet": {
+            "sha256": "b9533308345a0a4bbea51aadecd44eebcb3bc9724c8e0bf24ab3fea0a35a19b7",
+            "bytes": 10290
+          },
+          "exit_statuses": [
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            91
+          ],
+          "returning_sentinel": {
+            "sha256": "d6e13e0ca399966ca270bcf19c5b30b47bd9d6a542b250f5c64b8676bf4b6751",
+            "bytes": 30
+          }
+        },
+        "riscv64": {
+          "environment": "QEMU user",
+          "llvm": {
+            "_Exit": {
+              "sha256": "b4fff5cb7d6c6ed0b1c0503f876ddb303a5079e05c42292515d958a46da500f2",
+              "bytes": 3955
+            },
+            "getuid": {
+              "sha256": "c74056253fa5dd576112db40da3f9bd3d314e5d521939d65f2f4ce03f841a366",
+              "bytes": 3651
+            }
+          },
+          "objects": {
+            "_Exit": {
+              "owned": {
+                "sha256": "8897b687e5cc48850e5b745845b38037ba939a1bddf87714254ecf97458f3d41",
+                "bytes": 1648
+              },
+              "reference": {
+                "sha256": "d7cf7a62a551b1677b805acbdffb663e44d07d47e82bd29a9fc1ef5f06cadfa3",
+                "bytes": 1064
+              }
+            },
+            "getuid": {
+              "owned": {
+                "sha256": "61b43d4386231aa3409065bc89207029f32493d9c9d0adf30ce9e5a31224300e",
+                "bytes": 1560
+              },
+              "reference": {
+                "sha256": "5ab715f033123cd707becd45df053bd4afa680ddcc4a2fbb311695040e627035",
+                "bytes": 1056
+              }
+            }
+          },
+          "receipt": {
+            "capture": {
+              "sha256": "81261849441adade48564dca1ecd4036ff43d1c27277f2ffb66473647159bc8f",
+              "bytes": 98746
+            },
+            "readmission": {
+              "sha256": "8e0233f3c75bf37e61809b7d7bff33b3e8a1c3e3705bd832ee3620c2876b7586",
+              "bytes": 22795
+            },
+            "coverage": {
+              "sha256": "a56ba1540ba781809954742ccb0c374cdee95b9681a8019fcccf7ad0ff6c5c59",
+              "bytes": 13665
+            },
+            "packet": {
+              "sha256": "89be5dea456e0d39e5195246ffd516b7ba8436f84858c45029aa3e95a64560ab",
+              "bytes": 173809
+            },
+            "plan": {
+              "sha256": "6bdb52db645980cdfd400b51050d1a6dd2fddc31c7c31d5243fa20cec05054dd",
+              "bytes": 2271
+            }
+          },
+          "previous_packet": {
+            "sha256": "173e9ad6119bff323c3316a030e1a1cf253e0bc611712c6fe61359c9c9c4a26b",
+            "bytes": 15199
+          },
+          "current_packet": {
+            "sha256": "952f0a18a72250881cd76769c4f50236481a035212b4e310459405fdb2225ebe",
+            "bytes": 15968
+          },
+          "exit_statuses": [
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            91
+          ],
+          "returning_sentinel": {
+            "sha256": "d6e13e0ca399966ca270bcf19c5b30b47bd9d6a542b250f5c64b8676bf4b6751",
+            "bytes": 30
+          }
+        }
+      },
+      "exit_observations": {
+        "sha256": "3f56b22fddfa74ac030391cdd6a0d8730dc9ff5a95f050737a887a228cd32822",
+        "bytes": 108746
+      },
+      "historical_comparison": {
+        "sha256": "87d0b18b531a0a14a926e7f4cf5ebd009383ea752f60cedec59ef1ca27a51d55",
+        "bytes": 3340
+      },
+      "arity_reports": [
+        {
+          "sha256": "b8ef11f93361de3e1d154274d80497270eceb1a51bbf4e8d4b6be9110a3bea48",
+          "bytes": 122910
+        },
+        {
+          "sha256": "dd0d1582d13f4871df87441dd30ebc94f78caa7d67924039061721eea45c6f9b",
+          "bytes": 122683
+        }
+      ]
+    },
+    "mcp": {
+      "report": {
+        "sha256": "b6316e3c4528fc7ca98888c8bc49361834da51f27539e044b24d66e5520dfd0d",
+        "bytes": 54866
+      },
+      "targets": {
+        "x86_64": {
+          "environment": "native Linux user process",
+          "llvm": {
+            "getuid": {
+              "sha256": "42a2fb61f154b2fc5b8f73167d4fb8fb2ebfa2de32a610ff0e408d53c65d0461",
+              "bytes": 1179
+            },
+            "_Exit": {
+              "sha256": "879175bc9a9e4a73d3655212413e0a14cca545ba904410c490b2f90b1d1ca707",
+              "bytes": 1518
+            }
+          },
+          "objects": {
+            "getuid": {
+              "owned": {
+                "sha256": "82999797e73209c48b98b6a892d21d80fee2b96e12e07c27c547da6d11d67bc9",
+                "bytes": 1232
+              },
+              "reference": {
+                "sha256": "5be0a40faa3c3b075089340e4a474e0b9f1a111b3954a14001d592288077f6f6",
+                "bytes": 776
+              }
+            },
+            "_Exit": {
+              "owned": {
+                "sha256": "8175cafbe038bf559d2c2694ed35c95e807ce0d1361f60104e42d21b503b4b7e",
+                "bytes": 1328
+              },
+              "reference": {
+                "sha256": "9490091138e0c9028ccf167042dcaad64ce6d1fc194d72425b6df4c7ed1c44a5",
+                "bytes": 792
+              }
+            }
+          },
+          "receipt": {
+            "capture": {
+              "sha256": "08a5855e5f63d9e3568de5ada0b42e6b8329304ed1f52224dd99ec5351f122de",
+              "bytes": 97048
+            },
+            "readmission": {
+              "sha256": "d7b5b9fd0c8c92efba7a5d89cbd4908b2e13ea73d3a5d03711a97f1dc9a2ad9a",
+              "bytes": 17964
+            },
+            "coverage": {
+              "sha256": "17cf7d9ac41d666655a502618e5eafe021ca9d12f0846afac7f4cd2f19c1606f",
+              "bytes": 13462
+            },
+            "packet": {
+              "sha256": "c717d763c2f57f5152e652c553d0ee2c0d637e6ca854e5f67f0294730ef526fd",
+              "bytes": 153869
+            },
+            "plan": {
+              "sha256": "c108ffdbff5d9a8342c6907071c4076cefc3355848c9c66b1d2fbb09ec015588",
+              "bytes": 2268
+            }
+          },
+          "previous_packet": {
+            "sha256": "63239e8b47afc5392d075c92e3b0f48bc77c1066b704e5c5b52105bdca0e186b",
+            "bytes": 10690
+          },
+          "current_packet": {
+            "sha256": "ddc0035bf2c48665fe0ad075c811b52d169f9506344da4bed64a3d0b9964f376",
+            "bytes": 11459
+          },
+          "exit_statuses": [
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            91
+          ],
+          "returning_sentinel": {
+            "sha256": "d6e13e0ca399966ca270bcf19c5b30b47bd9d6a542b250f5c64b8676bf4b6751",
+            "bytes": 30
+          }
+        },
+        "aarch64": {
+          "environment": "QEMU user",
+          "llvm": {
+            "_Exit": {
+              "sha256": "61145ebb3b7181c9e51482d8996808a45b9aa912945047b5ec20bcd4bbcb3211",
+              "bytes": 1396
+            },
+            "getuid": {
+              "sha256": "6139d23a0fab515a76dacdf61653144692757a527a1793783483f6d1a81d7ffc",
+              "bytes": 1096
+            }
+          },
+          "objects": {
+            "_Exit": {
+              "owned": {
+                "sha256": "e9e24766f1298053561a9d21edce3f1c31e0df8e8e6de9a19d1a07463167d2e0",
+                "bytes": 1416
+              },
+              "reference": {
+                "sha256": "4c14a992134714626755142f5d5febe07da77ac1e8cbc99a2f3fbc8b667cb77d",
+                "bytes": 856
+              }
+            },
+            "getuid": {
+              "owned": {
+                "sha256": "27b4ff0fa5aa68573f7acf8a729aa023d232c52258110e4988a0d97e38b1576d",
+                "bytes": 1320
+              },
+              "reference": {
+                "sha256": "a235171d38264d9993a57ebc6df9a54497b4b1362bf42151bdc55207a1b7c566",
+                "bytes": 840
+              }
+            }
+          },
+          "receipt": {
+            "capture": {
+              "sha256": "b90e1b720c455c8344e98f1af66a426e9cdea4352bb3ad0afcf8dda7bd0baa1f",
+              "bytes": 97240
+            },
+            "readmission": {
+              "sha256": "fcfbbb82e803645bf48bd60b3eef11ec52494459f499a87bbae36e5a1fa56777",
+              "bytes": 17965
+            },
+            "coverage": {
+              "sha256": "6883c39f9f170656d977fd8ee67b144e9f49b9c2639a8661132665102c3030da",
+              "bytes": 13491
+            },
+            "packet": {
+              "sha256": "19a69284aea97c4f61f989ad461954bc2b7357c32d8114b33a726c36d06614df",
+              "bytes": 150298
+            },
+            "plan": {
+              "sha256": "71bf6d36f9e42de9876d9375f481cae8bd4aff62ca592de767308b9ca4d7c685",
+              "bytes": 2271
+            }
+          },
+          "previous_packet": {
+            "sha256": "b53294778ff081896d9151cfba3acd71f75f4fd2233a3449ed1e22588c6080dc",
+            "bytes": 9519
+          },
+          "current_packet": {
+            "sha256": "8c24230f91ff4b332effe3d06fc340317edd3045b108255ead9db905d9c969d8",
+            "bytes": 10288
+          },
+          "exit_statuses": [
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            91
+          ],
+          "returning_sentinel": {
+            "sha256": "d6e13e0ca399966ca270bcf19c5b30b47bd9d6a542b250f5c64b8676bf4b6751",
+            "bytes": 30
+          }
+        },
+        "riscv64": {
+          "environment": "QEMU user",
+          "llvm": {
+            "getuid": {
+              "sha256": "c74056253fa5dd576112db40da3f9bd3d314e5d521939d65f2f4ce03f841a366",
+              "bytes": 3651
+            },
+            "_Exit": {
+              "sha256": "b4fff5cb7d6c6ed0b1c0503f876ddb303a5079e05c42292515d958a46da500f2",
+              "bytes": 3955
+            }
+          },
+          "objects": {
+            "getuid": {
+              "owned": {
+                "sha256": "61b43d4386231aa3409065bc89207029f32493d9c9d0adf30ce9e5a31224300e",
+                "bytes": 1560
+              },
+              "reference": {
+                "sha256": "5ab715f033123cd707becd45df053bd4afa680ddcc4a2fbb311695040e627035",
+                "bytes": 1056
+              }
+            },
+            "_Exit": {
+              "owned": {
+                "sha256": "8897b687e5cc48850e5b745845b38037ba939a1bddf87714254ecf97458f3d41",
+                "bytes": 1648
+              },
+              "reference": {
+                "sha256": "d7cf7a62a551b1677b805acbdffb663e44d07d47e82bd29a9fc1ef5f06cadfa3",
+                "bytes": 1064
+              }
+            }
+          },
+          "receipt": {
+            "capture": {
+              "sha256": "fa4eec7b41885a9d66ee5d3635fecadbfa3e80afbd387fa35220e198ba787995",
+              "bytes": 98550
+            },
+            "readmission": {
+              "sha256": "18ba798fb766da9392dbcdffa481757726b49f9146b229b82e7d5d4484584a9b",
+              "bytes": 22759
+            },
+            "coverage": {
+              "sha256": "c9f28a57c9ed78cd9e1175b230306bec242888c5241d4017e4d73e46234b8115",
+              "bytes": 13647
+            },
+            "packet": {
+              "sha256": "87031335b59080ff63dd23b6c6fad6658056dcab3b5f90d0b08d408a1c0d0eac",
+              "bytes": 173599
+            },
+            "plan": {
+              "sha256": "6bdb52db645980cdfd400b51050d1a6dd2fddc31c7c31d5243fa20cec05054dd",
+              "bytes": 2271
+            }
+          },
+          "previous_packet": {
+            "sha256": "f825d542e2ab0272468312362eb76ef8c1edba351328c5215d4ad8315166f016",
+            "bytes": 15197
+          },
+          "current_packet": {
+            "sha256": "b5d2e78fb67f85df4001661535fb1a870751f978dcd8b25b06352bfb620f4378",
+            "bytes": 15966
+          },
+          "exit_statuses": [
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            0,
+            1,
+            42,
+            127,
+            128,
+            255,
+            255,
+            214,
+            0,
+            255,
+            91
+          ],
+          "returning_sentinel": {
+            "sha256": "d6e13e0ca399966ca270bcf19c5b30b47bd9d6a542b250f5c64b8676bf4b6751",
+            "bytes": 30
+          }
+        }
+      },
+      "exit_observations": {
+        "sha256": "3dabb326a7cc6c8eff1d2ffe64aad4021b21285b15f4b30a2b7d92ff9d443ff5",
+        "bytes": 108206
+      },
+      "historical_comparison": {
+        "sha256": "10d42501bdb2ab07497d2a21d0b52313be36686157921b2085a6195f5b29a4dd",
+        "bytes": 3322
+      },
+      "arity_reports": [
+        {
+          "sha256": "a33c631ca4d2b049441aef5894ceda354b442bbf62d40174b7d699ba4e35b496",
+          "bytes": 122764
+        },
+        {
+          "sha256": "5938f7a13dd31093c45b0c33153da12047fce941a9df775e974af178aa2f4616",
+          "bytes": 122537
+        }
+      ]
+    }
+  },
+  "exit_cases": {
+    "input": [
+      0,
+      1,
+      42,
+      127,
+      128,
+      255,
+      -1,
+      -42,
+      -2147483648,
+      2147483647
+    ],
+    "order": [
+      "reference",
+      "owned",
+      "returning-control (42)"
+    ],
+    "return_sentinel_status": 91
+  },
+  "interpretation": [
+    "Each arity suite checked seven forms against the Clang reference, with four rounding modes for x86-64 and AArch64 and five for RV64GC. Both single-unit getuid objects had to equal their two-unit counterparts. Separate authored carriers and deliberately wrong or returning controls exercise the comparison.",
+    "Linux provided kernel services in all cases. Native x86-64 and QEMU user AArch64 and RV64GC are separate observations. These runs supply no kernel, full libc, application closure or proof of all-ISA equivalence."
+  ],
+  "prior_failures": [
+    {
+      "log": {
+        "sha256": "54c6f3bec55bbef471c5a88efb4edd4ac1d7a478e7cbd03c11f7e8c510919464",
+        "bytes": 3061
+      },
+      "reason": "The historical entire getuid packet differs by one 769-byte debug refinement line added by 74e7322d. The updated comparison pins its position and bytes and checks all remaining bytes and the original _Exit rejection on each ISA."
+    },
+    {
+      "report": {
+        "sha256": "6fc2de0b40fb0f5d8af86c94fb73f4798f5629a96885a7a70b6a6e02acf42919",
+        "bytes": 48090
+      },
+      "reason": "The launcher and test sources changed during a trial. The final identity check rejected that run even though both suites passed."
+    },
+    {
+      "log": {
+        "sha256": "b9292dfbbdae12ceabd09b0b1f6ea8b17f7974a7056aab1e70cfe443bd24e5ec",
+        "bytes": 366
+      },
+      "reason": "The CLI initially treated musl-process as a file. Direct routing and help comparisons now cover human and agent entry points."
+    },
+    {
+      "log": {
+        "sha256": "93a8abeec54e2dd894c3d98d1bcce458b9eb75a3f08cfe59cfd243151f0370c9",
+        "bytes": 50
+      },
+      "reason": "An older CLI in the build directory disagreed with the server catalog. The clean matching pair passed all three transports."
+    }
+  ],
+  "checks": {
+    "contracts": 946,
+    "command_catalog": 20,
+    "server": 189,
+    "dispatch_and_structure": 46,
+    "transports": [
+      "stdio",
+      "HTTP",
+      "OAuth"
+    ],
+    "full_component_tests_per_run": 14,
+    "matching_clean_trial": {
+      "sha256": "e56f9172ffd707cea7b6555b9ee6d0a3e306367094439e123e5b2093e49bceaa",
+      "bytes": 54866
+    }
+  },
+  "independent_review": [
+    "Review exposed missing source group and readmission checks, reused architecture declarations, mutable final manifests and output overlap with the original checkout. The new controls check both units by source identity, exact Linux call sites, original target declarations, changed reports and skipped tests.",
+    "A separate review of the clean trial rechecked 427 unique file identities, twelve single-unit object comparisons and all 63 exit observations."
+  ]
+}

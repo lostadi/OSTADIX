@@ -12,6 +12,25 @@ from scripts import ocore_llvm_import as producer
 from tests import test_ocore_linux_syscall as base
 
 
+# 74e7322d added this parser-fidelity caveat to every import, including
+# units without debug records. Pin the entire serialized line including its
+# indentation, comma and LF. No other packet byte may change.
+DEBUG_REFINEMENT_SHA256 = "b04eb6b0c5151218ec39a177f021a12a0902d290b7d2bbe20d72cefcf25b682a"
+POISON_LINE = (b'      "LLVM poison/undef may be refined deterministically; '
+               b'dropped assumptions are never used for optimization",\n')
+
+
+def check_historical_getuid(previous, current):
+    """Compare the exact pre-ConstantRange packet to today's getuid packet."""
+    if previous.count(POISON_LINE) != 1 or b'"Debug contracts bind parser-normalized' in previous:
+        raise ValueError("unrecognized historical provenance")
+    offset = previous.index(POISON_LINE)
+    added = current[offset:offset + 769]
+    if (hashlib.sha256(added).hexdigest() != DEBUG_REFINEMENT_SHA256
+            or current != previous[:offset] + added + previous[offset:]):
+        raise ValueError("getuid packet changed beyond the pinned debug refinement")
+
+
 # Authored complete LLVM units, distinct from unchanged original musl inputs.
 # Every defined child value lies in these declared ranges; INT64_MIN is the
 # single excluded value for the near-full wrapping range, never normalized.
@@ -84,6 +103,8 @@ class ConstantRangeCompilerTests(base.LinuxSyscallTests):
     test_source_witness_and_profile_negative_controls_fail_closed=None
 
     def original_exit(self,isa):
+        if os.environ.get('OCORE_TEST_PROCESS_CAPTURE'):
+            return self.capture_input(isa, '_Exit')
         report=json.loads((self.source_root/isa/'capture/report.json').read_text())
         units=[unit for unit in report['units'] if Path(unit['source']['path']).name=='_Exit.c']
         self.assertEqual(len(units),1)
@@ -115,14 +136,43 @@ class ConstantRangeCompilerTests(base.LinuxSyscallTests):
         (self.directory/'whole-original-exit.json').write_text(json.dumps(records,indent=2)+'\n')
 
     def test_legacy_enum_only_v1_packets_and_diagnostics_remain_exact(self):
-        old=Path(os.environ['OCORE_TEST_PREVIOUS_OCOREC']).resolve()
-        expected=os.environ['OCORE_TEST_PREVIOUS_OCOREC_SHA256'];self.assertEqual(base.identity(old)['sha256'],expected)
+        old = Path(os.environ['OCORE_TEST_PREVIOUS_OCOREC']).resolve()
+        expected = os.environ['OCORE_TEST_PREVIOUS_OCOREC_SHA256']
+        self.assertEqual(base.identity(old)['sha256'], expected)
+        packets = {}
         for isa in base.UNITS:
-            source=self.original(isa);new=self.directory/(isa+'-new.json');prior=self.directory/(isa+'-prior.json')
-            argv=[source,'--input-kind','llvm-ir','--target',isa+'-unknown-none','--emit','mir','--llvm-library',self.library,'--llvm-sha256',base.LIB_SHA,'--linux-syscall-profile','linux-user-raw-v1']
-            self.command([old,*argv,'-o',prior]);self.command([self.compiler,*argv,'-o',new]);self.assertEqual(prior.read_bytes(),new.read_bytes())
-            oldfail=self.command([old,self.original_exit(isa),*argv[1:],'-o',self.directory/(isa+'-old-exit-must-not-exist.json')],success=False)
-            self.assertIn(b'raw-syscall source attributes require supported enum-zero witnesses',oldfail.stderr)
+            source = self.original(isa)
+            new = self.directory / (isa + '-new.json')
+            prior = self.directory / (isa + '-prior.json')
+            argv = [source, '--input-kind', 'llvm-ir', '--target', isa + '-unknown-none', '--emit', 'mir',
+                    '--llvm-library', self.library, '--llvm-sha256', base.LIB_SHA,
+                    '--linux-syscall-profile', 'linux-user-raw-v1']
+            self.command([old, *argv, '-o', prior])
+            self.command([self.compiler, *argv, '-o', new])
+            previous, current = prior.read_bytes(), new.read_bytes()
+            check_historical_getuid(previous, current)
+            offset = previous.index(POISON_LINE)
+            note = current[offset:offset + 769]
+            changes = {
+                'omitted': previous,
+                'changed': current[:offset] + note.replace(b'LLVM22', b'LLVM23') + current[offset + len(note):],
+                'duplicated': current[:offset] + note + current[offset:],
+                'moved': note + previous,
+                'before': b' ' + current,
+                'after': current + b'\n',
+                'syscall': current.replace(b'ocore.llvm-linux-syscall-source/v1', b'ocore.llvm-linux-syscall-source/v2'),
+            }
+            for label, altered in changes.items():
+                with self.subTest(isa=isa, mutation=label):
+                    self.assertNotEqual(altered, current)
+                    with self.assertRaises(ValueError):
+                        check_historical_getuid(previous, altered)
+            oldfail = self.command([old, self.original_exit(isa), *argv[1:], '-o',
+                                    self.directory / (isa + '-old-exit-must-not-exist.json')], success=False)
+            self.assertIn(b'raw-syscall source attributes require supported enum-zero witnesses', oldfail.stderr)
+            packets[isa] = dict(input=base.identity(source), historical=base.identity(prior), current=base.identity(new),
+                                exact_debug_refinement_sha256=DEBUG_REFINEMENT_SHA256)
+        (self.directory / 'historical-packets.json').write_text(json.dumps(packets, indent=2) + '\n')
 
     def test_welltyped_range_forgers_fail_independent_source_and_geometry_is_closed(self):
         isa='x86_64';source=self.original_exit(isa);valid=self.directory/'valid.json';self.import_(source,isa,valid);original=json.loads(valid.read_text())
@@ -196,9 +246,9 @@ class ConstantRangeCompilerTests(base.LinuxSyscallTests):
             carrier=directory/'carrier.c';carrier.write_text(base.CARRIER)
             if isa==os.uname().machine:prefix=[]
             else:
-                runner=Path.home()/'.local/share/ostadix/bm-dev/host/usr/bin'/{'x86_64':'qemu-x86_64','aarch64':'qemu-aarch64','riscv64':'qemu-riscv64'}[isa]
+                runner=self.qemu(isa)
                 self.assertTrue(runner.is_file(),'guarded foreign ISA runner is mandatory')
-                prefix=[str(runner)]
+                prefix=self.runner_args(isa, runner)
                 version=self.command([runner,'--version']);(directory/'runner.json').write_text(json.dumps({'base.identity':base.identity(runner),'version':version.stdout.decode(errors='replace'),'scope':'test-only external emulator, not lowered implementation'},indent=2)+'\n')
             observations=[]
             for mode in range(5 if isa=='riscv64' else 4):
@@ -283,7 +333,7 @@ int conformance_main(void){
             native=json.loads(embedded['native_ir']);triple=native['target']['triple'];flags=['-march=rv64gc','-mabi=lp64d'] if isa=='riscv64' else []
             prefix=[]
             if isa!=os.uname().machine:
-                runner=Path.home()/'.local/share/ostadix/bm-dev/host/usr/bin'/('qemu-'+isa);self.assertTrue(runner.is_file());prefix=[runner]
+                runner=self.qemu(isa);self.assertTrue(runner.is_file());prefix=self.runner_args(isa, runner)
                 self.command([runner,'--version'])
             observations=[]
             for implementation,obj in [('reference',pair['reference']),('owned',pair['owned']),('returning-control',stub)]:

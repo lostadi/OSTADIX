@@ -281,7 +281,26 @@ class LinuxSyscallTests(unittest.TestCase):
         else:self.assertNotEqual(p.returncode,0,'required fail-closed control unexpectedly succeeded')
         return p
 
+    def capture_input(self, isa, name):
+        # Fresh runs select the original unit by source, never a retained
+        # action ID. Keep the historical fixtures available for comparisons.
+        manifest = Path(os.environ['OCORE_TEST_PROCESS_CAPTURE'])
+        entry = json.loads(manifest.read_text())[isa][name]
+        self.assertEqual(identity(entry['path']), entry)
+        return Path(entry['path'])
+
+    def qemu(self, isa):
+        override = os.environ.get('OCORE_TEST_QEMU_' + isa.upper())
+        if override:
+            return Path(override).resolve(strict=True)
+        return Path.home()/'.local/share/ostadix/bm-dev/host/usr/bin'/('qemu-'+isa)
+
+    def runner_args(self, isa, runner):
+        return [str(runner), '-cpu', 'rv64'] if isa == 'riscv64' else [str(runner)]
+
     def original(self,isa):
+        if os.environ.get('OCORE_TEST_PROCESS_CAPTURE'):
+            return self.capture_input(isa, 'getuid')
         p=self.source_root/isa/'capture/units'/UNITS[isa]/'unit-0.ll'
         self.assertTrue(p.is_file(),'retained whole original input is required; no substitute')
         return p
@@ -293,13 +312,13 @@ class LinuxSyscallTests(unittest.TestCase):
         cached=self.__class__.recipe_products.get(isa)
         if cached is not None:return cached
         self.assertIsNotNone(self.olangc,'OLANGC_BIN is mandatory for this component route')
-        rust=Path.home()/'.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin'
+        rust=Path(os.environ.get('OCORE_TEST_RUST_BIN', Path.home()/'.rustup/toolchains/1.97.1-x86_64-unknown-linux-gnu/bin'))
         def pin(path):
             record=identity(path);return {'path':str(Path(path).absolute()),'sha256':record['sha256']}
         tools={'python':pin(Path(sys.executable).resolve()),'llvm_library':pin(self.library),
                **{key:pin(self.sdk/name) for key,name in [('cc','clang'),('cxx','clang++'),('llvm_nm','llvm-nm'),('llvm_dis','llvm-dis')]},
                'rustc':pin(rust/'rustc'),'cargo':pin(rust/'cargo'),'compiler_sha256':identity(self.compiler)['sha256']}
-        musl=Path.home()/'.cache/okernel-u9fs-native-recipe/sources/musl'
+        musl=Path(os.environ.get('OCORE_MUSL_SOURCE', Path.home()/'.cache/okernel-u9fs-native-recipe/sources/musl'))
         case=self.root/'source-products'/isa;case.mkdir(parents=True)
         recipe=ROOT/'tools/ocore-runtime/linux-syscall'/(isa+'.getuid.recipe.json')
         name=json.loads(recipe.read_text())['name']
@@ -325,6 +344,13 @@ class LinuxSyscallTests(unittest.TestCase):
         self.assertTrue(owned.is_file() and reference.is_file())
         result={'owned':owned,'reference':reference,'source_group':identity(packet_path),'packet_path':packet_path,'plan_path':plan,
                 'owned_identity':identity(owned),'reference_identity':identity(reference)}
+        if os.environ.get('OCORE_TEST_PROCESS_CAPTURE'):
+            manifest = Path(os.environ['OCORE_TEST_RANGE_PROCESS_PRODUCTS'])
+            receipt = json.loads(manifest.read_text())[isa]['receipt']
+            self.assertEqual(identity(receipt['path']), receipt)
+            group = json.loads(Path(receipt['path']).read_text())['products']['getuid']
+            for key in ('owned', 'reference'):
+                self.assertEqual(result[key + '_identity']['sha256'], group[key]['sha256'])
         self.__class__.recipe_products[isa]=result
         return result
 
@@ -409,7 +435,7 @@ class LinuxSyscallTests(unittest.TestCase):
         for isa in UNITS:
             directory=self.directory/isa;directory.mkdir()
             original=self.original(isa);text=original.read_text();source=directory/'arity.ll'
-            header=Path.home()/'.cache/okernel-u9fs-native-recipe/sources/musl/arch'/isa/'syscall_arch.h'
+            header=Path(os.environ.get('OCORE_MUSL_SOURCE', Path.home()/'.cache/okernel-u9fs-native-recipe/sources/musl'))/'arch'/isa/'syscall_arch.h'
             self.assertTrue(header.is_file())
             wrappers=directory/'arity-original-headers.c'
             wrappers.write_text('#include "syscall_arch.h"\n'+'\n'.join(
@@ -439,9 +465,9 @@ class LinuxSyscallTests(unittest.TestCase):
             carrier=directory/'carrier.c';carrier.write_text(CARRIER)
             if isa==os.uname().machine:prefix=[]
             else:
-                runner=Path.home()/'.local/share/ostadix/bm-dev/host/usr/bin'/{'x86_64':'qemu-x86_64','aarch64':'qemu-aarch64','riscv64':'qemu-riscv64'}[isa]
+                runner=self.qemu(isa)
                 self.assertTrue(runner.is_file(),'guarded foreign ISA runner is mandatory')
-                prefix=[str(runner)]
+                prefix=self.runner_args(isa, runner)
                 version=self.command([runner,'--version']);(directory/'runner.json').write_text(json.dumps({'identity':identity(runner),'version':version.stdout.decode(errors='replace'),'scope':'test-only external emulator, not lowered implementation'},indent=2)+'\n')
             observations=[]
             for mode in range(5 if isa=='riscv64' else 4):
