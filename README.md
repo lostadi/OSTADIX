@@ -92,6 +92,9 @@ also accepts JSON on standard input. Use `ostadix-mcp-client --compact --cli o g
 to pass a command and its arguments directly to `o_cli`.
 For background work, use `o guide jobs`. Find existing jobs with
 `ostadix-mcp-client --compact --jobs` or call `o_job_list` in the original MCP session.
+Once a local job finishes, `ostadix-mcp-client --job-export JOB_ID ./result`
+saves both output streams and `status.json` in a new private directory. Check
+`state` and `exit_code` to see how the command finished.
 
 Ask your agent to run the [benchmark version](benchmarks/fidelity/integer_precision.O), which also checks whether the number stays odd.
 

@@ -9,7 +9,8 @@ Use ``--cli COMMAND [ARGS...]`` for o_cli in the caller's working directory.
 Place client flags first. Every argument after COMMAND goes to that command.
 For longer runs, use ``--background --cli COMMAND [ARGS...]``. Keep the
 returned job_id and use ``--job-status ID`` or ``--job-read ID`` in the
-same session. Read both streams before deciding whether to retry.
+same session. Use ``--job-export ID DIRECTORY`` to save a finished job's
+status and both byte streams without resubmitting the command.
 The ``call_tool`` function remains compatible with existing aichat wrappers.
 Use ``--compact TOOL JSON`` for a JSON envelope without an exact duplicate
 of a successful tool's structuredContent. This only changes CLI output.
@@ -23,6 +24,8 @@ to also display it when redirected, or ``--no-progress`` to suppress it.
 from __future__ import annotations
 
 import argparse
+import base64
+from contextlib import ExitStack
 from dataclasses import dataclass
 import errno
 import fcntl
@@ -810,6 +813,75 @@ def _tool_call(args: argparse.Namespace) -> tuple[str, dict[str, Any]]:
     return args.tool, {key: item for key, item in value.items() if item is not None}
 
 
+def _job_receipt(config: Configuration, timeout: float | None, tool: str, job_id: str,
+                 **fields: Any) -> dict[str, Any]:
+    params = {"name": tool, "arguments": {"job_id": job_id, **fields}}
+    result = _result(request("tools/call", params, timeout, config=config, start=False))
+    data = result.get("structuredContent")
+    if not isinstance(data, dict):
+        raise BridgeError(f"{tool} requires the original local bridge and a structured response")
+    if result.get("isError", False) is not False:
+        raise BridgeError(f"{tool}: {data.get('error', 'request failed')}")
+    if data.get("job_id") != job_id:
+        raise BridgeError(f"{tool} returned a different job ID")
+    return data
+
+
+def _export_stream(config: Configuration, timeout: float | None, job_id: str,
+                   stream: str, size: int, output: Any) -> dict[str, Any]:
+    offset = 0
+    digest = hashlib.sha256()
+    while True:
+        page = _job_receipt(config, timeout, "o_job_read", job_id,
+                            stream=stream, offset=offset, encoding="base64")
+        if page.get("stream") != stream or page.get("encoding") != "base64" or not isinstance(page.get("data"), str):
+            raise BridgeError(f"expected a base64 {stream} page at byte {offset}")
+        block = base64.b64decode(page["data"], validate=True)
+        end = offset + len(block)
+        expected = {"offset": offset, "bytes_read": len(block), "next_offset": end, "total_bytes": size}
+        if (page.get("complete") is not True or page.get("eof") is not (end == size)
+                or end > size or (not block and end < size)
+                or any(type(page.get(k)) is not int or page[k] != v for k, v in expected.items())):
+            raise BridgeError(f"inconsistent or incomplete {stream} page at byte {offset}")
+        output.write(block)
+        digest.update(block)
+        if end == size:
+            return {"bytes": size, "sha256": digest.hexdigest()}
+        offset = end
+
+
+def _export_job(config: Configuration, timeout: float | None, job_id: str, directory: Path) -> dict[str, Any]:
+    status = _job_receipt(config, timeout, "o_job_status", job_id)
+    state = status.get("state")
+    if state not in ("completed", "failed", "cancelled", "timed_out"):
+        raise BridgeError("job is not terminal; inspect --job-status ID before exporting")
+    cleanup = status.get("cleanup")
+    if not isinstance(cleanup, dict) or cleanup.get("logs_drained") is not True:
+        raise BridgeError("cannot export incomplete job logs; inspect --job-status ID")
+    summary = {"job_id": job_id, "state": state, "exit_code": status.get("exit_code"),
+               "directory": str(directory.absolute())}
+    # Reserve a new private directory. Write the receipt last so readers can
+    # distinguish interrupted transfers. Only remove files this export created.
+    with ExitStack() as rollback:
+        directory.mkdir(mode=0o700)
+        rollback.callback(directory.rmdir)
+        for stream in ("stdout", "stderr"):
+            info = status.get(stream)
+            size = info.get("bytes") if isinstance(info, dict) else None
+            if type(size) is not int or not 0 <= size < (1 << 64) or info.get("error") is not None:
+                raise BridgeError(f"missing or invalid {stream} length in job status")
+            path = directory / stream
+            with path.open("xb") as output:
+                rollback.callback(path.unlink)
+                summary[stream] = _export_stream(config, timeout, job_id, stream, size, output)
+        receipt = directory / "status.json"
+        with receipt.open("xb") as output:
+            rollback.callback(receipt.unlink)
+            output.write(_json_line(status))
+        rollback.pop_all()
+    return {"isError": False, "structuredContent": summary}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     action = parser.add_mutually_exclusive_group()
@@ -828,6 +900,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="Inspect an existing job in this session without resubmitting it.")
     action.add_argument("--job-read", metavar="ID", action="append",
                         help="Read one output page. Follow next_offset until both complete and eof are true.")
+    action.add_argument("--job-export", metavar=("ID", "DIRECTORY"), nargs=2, action="append",
+                        help="Save a finished job's stdout, stderr and status.json in a new directory. "
+                             "Check state and exit_code separately from export success.")
     parser.add_argument("--background", action="store_true",
                         help="Place before --cli to start a job and return its ID.")
     parser.add_argument("--stream", action="append", choices=("stdout", "stderr"),
@@ -883,10 +958,18 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.list_tools:
             print(json.dumps(_result(request("tools/list", timeout=_tool_timeout({}, arguments.timeout), config=config)), ensure_ascii=False))
             return 0
+        if arguments.job_export is not None:
+            job_id, directory = arguments.job_export[0]
+            if (len(arguments.job_export) != 1 or arguments.tool is not None
+                    or not job_id.strip() or job_id != job_id.strip() or not directory):
+                raise BridgeError("provide --job-export ID DIRECTORY once without extra arguments")
+            result = _export_job(config, arguments.timeout, job_id, Path(directory))
+            print(_render_tool(result, compact=arguments.compact))
+            return 0
         if not arguments.tool and all(v is None for v in (arguments.check, arguments.plan, arguments.execute,
                                                           arguments.cli, arguments.jobs, arguments.job_read, arguments.job_status)):
             parser.error("provide TOOL JSON, --check INPUT, --plan INPUT, --execute INPUT, --cli COMMAND, "
-                         "--jobs, --job-status ID, --job-read ID, --list-tools, --status, or --stop")
+                         "--jobs, --job-status ID, --job-read ID, --job-export ID DIRECTORY, --list-tools, --status, or --stop")
         tool, value = _tool_call(arguments)
         timeout = _tool_timeout(value, arguments.timeout, tool)
         show_progress = _is_execution_tool(tool, value) and (

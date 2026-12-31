@@ -636,6 +636,22 @@ ostadix-mcp-client --compact --background --cli o guide compiler
 JOB='replace-with-returned-job-id'
 ostadix-mcp-client --compact --jobs
 ostadix-mcp-client --compact --job-status "$JOB"
+ostadix-mcp-client --job-export "$JOB" ./result
+```
+
+After the job finishes, `--job-export` saves `stdout`, `stderr` and the
+original status in `status.json`. It reads both streams in lossless pages
+from the existing local session. It creates a private directory and refuses
+existing paths, running jobs and incomplete logs. The JSON response includes
+byte counts and SHA-256 digests for both files. Export can succeed even if
+the command failed. Check `structuredContent.state` and
+`structuredContent.exit_code` before using the result. In a PTY, look for
+both streams in `stdout`. Treat the files as private, since the receipt
+includes local log paths.
+
+For a running job or a single page, use the read commands directly.
+
+```sh
 ostadix-mcp-client --compact --job-read "$JOB"
 ostadix-mcp-client --compact --job-read "$JOB" --stream stderr
 ```

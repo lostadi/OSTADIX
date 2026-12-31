@@ -1249,6 +1249,9 @@ fn capabilities_command(args: &CapabilitiesArgs) -> Result<i32> {
                 println!("  {command}");
             }
         }
+        if let Some(command) = recipe["local_export"].as_str() {
+            println!("  Save both streams after completion in a new directory\n  {command}");
+        }
     }
     println!("\nGuides: {}", command_catalog::GUIDE_TOPICS.join(", "));
     println!("Located executables are not runtime-readiness or installed-version proof. Discovery does not execute commands. Use --json for the same catalog and MCP recipes exposed by o_capabilities.");

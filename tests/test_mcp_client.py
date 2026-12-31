@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import base64
 import fcntl
+import hashlib
 import importlib.util
 import io
 import json
@@ -358,6 +360,11 @@ class PersistentBridgeTests(unittest.TestCase):
             (["--jobs", "--offset", "1"], b""),
             (["--job-status", " ", "--offset", "0"], b""),
             (["--job-status", "job-a", "unexpected"], b""),
+            (["--job-export", "job-a"], b""),
+            (["--job-export", "job-a", "out", "--stream", "stdout"], b""),
+            (["--job-export", " ", "out"], b""),
+            (["--job-export", "job-a", "out", "extra"], b""),
+            (["--job-export", "job-a", "out", "--job-export", "job-b", "out"], b""),
             (["--job-read", ""], b""),
             (["--job-read", "job-a", "--job-read", "job-b"], b""),
             (["--job-read", "job-a", "--offset", "-1"], b""),
@@ -617,6 +624,92 @@ class PersistentBridgeTests(unittest.TestCase):
                 client._ensure_connection(self.config)
         daemon.terminate.assert_called_once()
         daemon.wait.assert_called_once_with(timeout=2)
+
+
+class JobExportTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "job output"
+        self.status = dict(job_id="job-a", state="failed", exit_code=2, cleanup=dict(logs_drained=True),
+                           stdout=dict(bytes=4), stderr=dict(bytes=0))
+        self.pages = [
+            dict(job_id="job-a", stream=stream, encoding="base64", data=base64.b64encode(chunk).decode(),
+                 bytes_read=len(chunk), offset=start, next_offset=start+len(chunk),
+                 total_bytes=self.status[stream]["bytes"], complete=True, eof=last)
+            for stream, start, chunk, last in (
+                ("stdout", 0, b"\x00\xc3", False), ("stdout", 2, b"\xa9\xff", True), ("stderr", 0, b"", True)
+            )
+        ]
+
+    def export(self, status, *pages):
+        responses = [{"result": {"structuredContent": entry}} for entry in (status, *pages)]
+        with patch.object(client, "request", side_effect=responses) as rpc:
+            result = client._export_job(None, 5, "job-a", self.path)
+        for call in rpc.call_args_list:
+            self.assertFalse(call.kwargs["start"])
+            self.assertEqual(call.args[0], "tools/call")
+            self.assertEqual(call.args[2], 5)
+        self.assertEqual([call.args[1] for call in rpc.call_args_list], [
+            dict(name="o_job_status", arguments=dict(job_id="job-a")),
+            *[dict(name="o_job_read", arguments=dict(job_id="job-a", stream=p["stream"],
+                   offset=p["offset"], encoding="base64")) for p in pages],
+        ])
+        return result
+
+    def test_export_preserves_exact_bytes_empty_stream_and_failed_command_status(self):
+        result = self.export(self.status, *self.pages)
+        self.assertFalse(result["isError"])
+        summary = result["structuredContent"]
+        self.assertEqual((summary["state"], summary["exit_code"]), ("failed", 2))
+        self.assertEqual(self.path.stat().st_mode & 0o077, 0)
+        self.assertEqual(json.loads((self.path / "status.json").read_bytes()), self.status)
+        for stream, data in (("stdout", b"\x00\xc3\xa9\xff"), ("stderr", b"")):
+            self.assertEqual((self.path / stream).read_bytes(), data)
+            self.assertEqual(summary[stream], {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+
+    def test_refuses_running_incomplete_or_misidentified_status(self):
+        for change in (dict(state="running"), dict(state="unknown"), dict(job_id="other"),
+                       dict(cleanup=None), dict(cleanup=dict(logs_drained=False)),
+                       dict(stdout=None), dict(stdout=dict(bytes=False)), dict(stdout=dict(bytes=-1)),
+                       dict(stdout=dict(bytes=None, error="unavailable"))):
+            with self.subTest(change=change), self.assertRaises(client.BridgeError):
+                self.export({**self.status, **change})
+            self.assertFalse(self.path.exists())
+
+    def test_no_partial_export_from_broken_second_stream(self):
+        for change in (dict(job_id="other"), dict(stream="stdout"), dict(encoding="utf8_lossy"),
+                       dict(complete=False), dict(eof=False), dict(offset=1), dict(total_bytes=1),
+                       dict(next_offset=1), dict(bytes_read=False), dict(data=None), dict(data="!")):
+            with self.subTest(change=change), self.assertRaises((client.BridgeError, ValueError)):
+                self.export(self.status, *self.pages[:2], {**self.pages[2], **change})
+            self.assertFalse(self.path.exists())
+        for change in (dict(data="", bytes_read=0, next_offset=0), dict(eof=True)):
+            with self.subTest(change=change), self.assertRaises(client.BridgeError):
+                self.export(self.status, {**self.pages[0], **change})
+            self.assertFalse(self.path.exists())
+
+    def test_missing_session_and_tool_errors_never_start_or_replay_work(self):
+        for result in ({"running": False}, {"isError": True, "structuredContent": {"error": "unknown job"}}):
+            with patch.object(client, "request", return_value={"result": result}) as rpc:
+                with self.assertRaises(client.BridgeError):
+                    client._export_job(None, None, "job-a", self.path)
+                rpc.assert_called_once()
+                self.assertFalse(rpc.call_args.kwargs["start"])
+            self.assertFalse(self.path.exists())
+
+    def test_never_overwrites_existing_directory_or_symlink(self):
+        self.path.mkdir()
+        saved = self.path / "stdout"
+        saved.write_bytes(b"original")
+        with self.assertRaises(FileExistsError):
+            self.export(self.status)
+        self.assertEqual(saved.read_bytes(), b"original")
+        self.path = self.path.parent / "link"
+        self.path.symlink_to(saved.parent, target_is_directory=True)
+        with self.assertRaises(FileExistsError):
+            self.export(self.status)
+        self.assertEqual(saved.read_bytes(), b"original")
 
 
 class BridgeFormattingTests(unittest.TestCase):

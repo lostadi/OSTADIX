@@ -354,6 +354,7 @@ fn recipes(query: &str) -> Vec<Value> {
         "ostadix-mcp-client --compact --job-read JOB_ID",
         "ostadix-mcp-client --compact --job-read JOB_ID --stream stderr",
     ];
+    let local_export = "ostadix-mcp-client --job-export JOB_ID DIRECTORY";
     let entries = [
         json!({
             "id":"start", "summary":"Check a first hello program without executing it.",
@@ -440,7 +441,7 @@ fn recipes(query: &str) -> Vec<Value> {
         json!({
             "id":"background", "summary":"Run a long computation independently and inspect its retained job output.",
             "guide_topic":"jobs", "human":r#"ostadix-mcp-client --compact o_execute '{"path":"/absolute/path/program.O","background":true}'"#,
-            "human_follow_up":job_reads,
+            "human_follow_up":job_reads, "local_export":local_export,
             "mcp":{"tool":"o_execute","arguments":{"path":"/absolute/path/program.O","background":true}},
             "follow_up":["o_job_status(job_id)","o_job_read(job_id)"],
             "effect":"executes supplied code with output retained by the current server"
@@ -448,7 +449,7 @@ fn recipes(query: &str) -> Vec<Value> {
         json!({
             "id":"job-list", "summary":"Find an existing background job and read its output without resubmitting it.",
             "guide_topic":"jobs", "human":"ostadix-mcp-client --compact --jobs",
-            "human_follow_up":job_reads,
+            "human_follow_up":job_reads, "local_export":local_export,
             "mcp":{"tool":"o_job_list","arguments":{}},
             "follow_up":["o_job_status(job_id)","o_job_read(job_id)"],
             "effect":"lists jobs visible to this session or authenticated owner"
@@ -537,6 +538,11 @@ Replace JOB_ID with the exact ID from this session.
   ostadix-mcp-client --compact --job-status JOB_ID
   ostadix-mcp-client --compact --job-read JOB_ID
   ostadix-mcp-client --compact --job-read JOB_ID --stream stderr
+
+To save both streams after a local job finishes, choose a new directory.
+  ostadix-mcp-client --job-export JOB_ID DIRECTORY
+This writes stdout, stderr and status.json and reports byte counts and SHA-256 digests.
+Export can succeed for a failed job. Check state and exit_code before using the files.
 
 In MCP, use the same server and call
   o_job_list   {}
@@ -768,6 +774,7 @@ mod tests {
         for id in ["job-list", "background"] {
             let entry = entries.iter().find(|r| r["id"] == id).unwrap();
             assert_eq!(entry["guide_topic"], "jobs");
+            assert!(jobs.contains(entry["local_export"].as_str().unwrap()));
             for command in entry["human_follow_up"].as_array().unwrap() {
                 assert!(jobs.contains(command.as_str().unwrap()));
             }
@@ -783,6 +790,9 @@ mod tests {
             "complete",
             "eof",
             "next_offset",
+            "--job-export JOB_ID DIRECTORY",
+            "status.json",
+            "exit_code",
         ] {
             assert!(jobs.contains(word));
         }
