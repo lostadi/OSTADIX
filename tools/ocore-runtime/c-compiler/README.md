@@ -321,6 +321,37 @@ separate compiler inputs, GCC member comparisons and O-core objects.
 Both `__cxa_atexit` and `__dso_handle` remain external. Final provider
 admission, linking and execution require separate checks.
 
+## Compare callback registration
+
+Use the completed `imports.json` with its original input files, build
+directories, tool manifest and object files still in place. On an x86-64
+Linux host, the comparison needs the same pinned toolchain, LLD, static
+QEMU user emulators for AArch64 and RV64GC, and permission to run
+bubblewrap with private namespaces.
+
+```sh
+python3 -IBO tools/ocore-runtime/c-compiler/compare_atexit.py \
+  --imports "$RUN/atexit-import/imports.json" \
+  --output "$RUN/atexit-registration"
+```
+
+The comparison repeats verification and links three separate static test
+programs for each target. One uses the selected GCC archive member, one
+uses Clang's compilation of the unchanged LLVM input and one uses the
+O-core object. Each calls the same [test provider](atexit_probe.c), which
+records the callback identity, null argument and DSO handle. It returns
+eight signed values, including both 32-bit limits. A second run changes
+the provider's replies so a hard-coded response fails the comparison.
+
+Inspect `registration.json` and the raw output files. A
+`REGISTRATION_TRACES_MATCHED` result requires all traces to match the
+independent expected bytes, with zero exit status and empty diagnostics.
+The [recorded comparisons](../validation/atexit-registration-20261231.json)
+used native x86-64 and QEMU user mode for the two cross targets.
+The mock records calls without storing callbacks for later invocation.
+Actual process exit, the original registration provider, startup code,
+loader behavior and hardware enforcement of CET remain unverified.
+
 ## Find the instructions blocking compiler output
 
 Start with a finished `compare_linux.py` directory from the previous section.

@@ -1,0 +1,698 @@
+{
+  "schema": "ostadix.atexit-registration-validation/v1",
+  "source_base": "8f1e40611f0fef171a5586e0df7c625610f47d81",
+  "tested_tree_excluding_this_record": "70cfbc895b83f39fc5f2f2867b5c428f8c776b37",
+  "scope": "Both chibicc profiles matched the expected callback registration records from the selected GCC member, unchanged Clang IR compiled by Clang, and O-core diagnostic object. These 36 executions used a test provider. Real process exit and the original provider remain unqualified.",
+  "prior_inputs": {
+    "sha256": "45174099415466b040221f0ca01692dcb1e71ddad62b697a5ba6c9d091037f50",
+    "bytes": 71280
+  },
+  "sources": {
+    "tools/ocore-runtime/c-compiler/compare_atexit.py": {
+      "sha256": "07a7260893302f3938f38bd2f1fa5136c7f5fea477a4c6628e55a5f658c8d074",
+      "bytes": 21789
+    },
+    "tools/ocore-runtime/c-compiler/test_compare_atexit.py": {
+      "sha256": "b269d8ce36730bfa602c0184d15dea90ade70154ee9eac0f279d25306343db74",
+      "bytes": 10238
+    },
+    "tools/ocore-runtime/c-compiler/atexit_probe.c": {
+      "sha256": "a73a9ba671249dcac4423d65e4c22486e9dbebc11745d3ef7086877b0bd2e458",
+      "bytes": 2513
+    },
+    "tools/ocore-runtime/c-compiler/import_atexit.py": {
+      "sha256": "af3e66ca292cf7c3484e6ac2621279264cc7028f747b9c52e9e08eb22acc2e5e",
+      "bytes": 21677
+    }
+  },
+  "host": {
+    "isa": "x86_64",
+    "kernel": "7.0.14-38-ostadix-native",
+    "cpu": "Intel(R) Core(TM) Ultra 5 226V"
+  },
+  "toolchain": {
+    "python": "3.14.4",
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "frontend": "Clang/LLVM 22.1.6",
+    "emulation": "QEMU user 10.2.1 for AArch64 and RV64GC (-cpu rv64) with Noble sysroot",
+    "compiler_build": "Cargo debug, locked, offline, incremental disabled, dev debug info disabled"
+  },
+  "tools": {
+    "ocorec": {
+      "sha256": "267e243d630b34d1c287919c73a083936ceed5fe439e85ff425f31865179c2d9",
+      "bytes": 42080816
+    },
+    "llvm_library": {
+      "sha256": "ed4f320c4e1ed6de7d2db6fd89faccf764d63186c2f877057ddf31065b1fac09",
+      "bytes": 199494192
+    },
+    "nm": {
+      "sha256": "02b8e74de2c475a109f739656fc8f27004a0c416ec9b8f4a0ba912361a2faf80",
+      "bytes": 54115048
+    },
+    "lld": {
+      "sha256": "538ddc45b85b312508a167184c2965e8e7af70e14caf31d258469b35986878cc",
+      "bytes": 200250304
+    },
+    "qemu_aarch64": {
+      "sha256": "e1dc1eb07f2c205a22ac489240578d14d396d767a35bb3734a5ef12f1848ed20",
+      "bytes": 7108312
+    },
+    "qemu_riscv64": {
+      "sha256": "7a61faa44933bd2d3830f32cd93b98663267ea4b8fe669daea871c398273b7ef",
+      "bytes": 4669656
+    },
+    "cc": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_aarch64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    },
+    "cc_x86_64": {
+      "sha256": "b0b69815c3e6eec4a6b8eddbb4dfd4294a3a74472fee0b9f3258d0376f2069ad",
+      "bytes": 271541664
+    }
+  },
+  "test_environment": "Linux user mode. The x86-64 harness ran natively. AArch64 used QEMU cortex-a72 and RV64GC used QEMU rv64. Static probes used the original objects and a freestanding test provider only. No system boot was tested.",
+  "observations": {
+    "executions": 36,
+    "registration_calls": 288,
+    "fields": [
+      "registrations",
+      "callback_id",
+      "nonnull_argument",
+      "handle_id",
+      "signed_reply",
+      "invoked"
+    ],
+    "records": {
+      "original": [
+        [
+          1,
+          1,
+          0,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          2,
+          1,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          2,
+          -1,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          0,
+          -2147483648,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          2147483647,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          1,
+          -91,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          1,
+          305419896,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          2,
+          -70001,
+          0
+        ]
+      ],
+      "changed": [
+        [
+          1,
+          1,
+          0,
+          1,
+          1,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          2,
+          0,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          2,
+          -2,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          0,
+          -2147483647,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          0,
+          2147483646,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          1,
+          -92,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          1,
+          305419897,
+          0
+        ],
+        [
+          1,
+          2,
+          0,
+          2,
+          -70002,
+          0
+        ]
+      ]
+    },
+    "raw_outputs": {
+      "original": {
+        "sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23",
+        "bytes": 192
+      },
+      "changed": {
+        "sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538",
+        "bytes": 192
+      }
+    }
+  },
+  "reports": {
+    "chibicc": {
+      "raw_report": {
+        "sha256": "e6f9e7cebf9b24d2deffecda4eb62b026f722b892ac3e2eacfb89aad3f610eb2",
+        "bytes": 179920
+      },
+      "imports": {
+        "sha256": "6f5d17a1a4ec74dbbd7991362518d6575f56a67c7daa5344900f7fbd94926230",
+        "bytes": 343222
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "backend": "qemu-user",
+          "qemu_cpu": "rv64",
+          "harness": {
+            "sha256": "823a6d70176f899cbcb4ad38d532ba3729883dee776c6aeb0b39b8b128563755",
+            "bytes": 2848
+          },
+          "commands": 13,
+          "objects": {
+            "gcc_member": {
+              "object": {
+                "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f",
+                "bytes": 2096
+              },
+              "executable": {
+                "sha256": "46c03a3ff94cdb8ef3d8af8d2de782499a3722a5a73e93c4fb6dd8f397705b39",
+                "bytes": 3352
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "clang_ir": {
+              "object": {
+                "sha256": "c183dfe58cd6b0276d5ea7039553a42d51d57b49fafca5b5eb6d95215145f3b1",
+                "bytes": 4568
+              },
+              "executable": {
+                "sha256": "cd2e13ee52422c01523cfa6f23c507f23b5d847ba194df8f8a848d077684efaa",
+                "bytes": 4608
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "ocore": {
+              "object": {
+                "sha256": "e71b2b172cc75f7b603915e4afb98aa1390ac61cb42a9c7801052079ea15ea5a",
+                "bytes": 1416
+              },
+              "executable": {
+                "sha256": "bc4e98801a1ebe48c01d1e381b833511fe6b80761e3d443e0aeb15ec50aaef98",
+                "bytes": 3192
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            }
+          }
+        },
+        "x86_64-sysv": {
+          "backend": "native",
+          "qemu_cpu": null,
+          "harness": {
+            "sha256": "5192014b645d1f8334792c55f717408b7c62115f15082ee5cbe8d88e2fb1ef9d",
+            "bytes": 4456
+          },
+          "commands": 13,
+          "objects": {
+            "gcc_member": {
+              "object": {
+                "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19",
+                "bytes": 1264
+              },
+              "executable": {
+                "sha256": "c7cc5847bfee83c2795057b2d0d21b40cee42197796858881fe090e4610245fd",
+                "bytes": 2736
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "clang_ir": {
+              "object": {
+                "sha256": "48d58700127e93ec2334735863bc09d8aa68bd6d863248794e601afc9805e33a",
+                "bytes": 3368
+              },
+              "executable": {
+                "sha256": "8175223c7fbf01ff48b9c5780c88b0cd8c61efb55a0e494eb20f70c0c5ac0f7d",
+                "bytes": 3904
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "ocore": {
+              "object": {
+                "sha256": "0b8eb157f2a1be2207bc52d5aee523675d724d27b99a8d08a80e2050b8beb12c",
+                "bytes": 1176
+              },
+              "executable": {
+                "sha256": "0128182037a185daf32fc877cf0efc61cd9a96b69f07d5bb82c8a723c48459cb",
+                "bytes": 3088
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            }
+          }
+        },
+        "aarch64-aapcs64": {
+          "backend": "qemu-user",
+          "qemu_cpu": "cortex-a72",
+          "harness": {
+            "sha256": "a8fa8b7f58ddf59de25ed752c582f0b5c7e68cea8b31e0880d1a2f32f1696a64",
+            "bytes": 4088
+          },
+          "commands": 13,
+          "objects": {
+            "gcc_member": {
+              "object": {
+                "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f",
+                "bytes": 1240
+              },
+              "executable": {
+                "sha256": "1d35dbf571750f9254bdf9395911a12d4d9ec00e8c20f333fa34dd361516ad49",
+                "bytes": 2656
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "clang_ir": {
+              "object": {
+                "sha256": "ad0ac9c25cf92def8cacde1ea3b065a38b91407eaa27c7ae47811fd06fe7b00d",
+                "bytes": 3536
+              },
+              "executable": {
+                "sha256": "128f3ad97e6c91f6afad0b75fe8419a443113e7d77ddcebc1b2b460f268c84d2",
+                "bytes": 3992
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "ocore": {
+              "object": {
+                "sha256": "56bd416b8a918be9f8c13936f3f326b7d7897f4505f04cd81b74da2ba498963c",
+                "bytes": 1152
+              },
+              "executable": {
+                "sha256": "b053ab14cb300dd1da6a3006062b4460f318e314d05b85e52ac510f53266d8e1",
+                "bytes": 2960
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            }
+          }
+        }
+      }
+    },
+    "chibicc-signed": {
+      "raw_report": {
+        "sha256": "769d71c97a8b415ad48cced256497e4ae11653a56576a787ab836d9e9b91b183",
+        "bytes": 183630
+      },
+      "imports": {
+        "sha256": "bcb41ae97e3f60aed67c142f0e5345d8b19aa561a479ea706d11b99683acc049",
+        "bytes": 345663
+      },
+      "targets": {
+        "riscv64-lp64d": {
+          "backend": "qemu-user",
+          "qemu_cpu": "rv64",
+          "harness": {
+            "sha256": "823a6d70176f899cbcb4ad38d532ba3729883dee776c6aeb0b39b8b128563755",
+            "bytes": 2848
+          },
+          "commands": 13,
+          "objects": {
+            "gcc_member": {
+              "object": {
+                "sha256": "193b8808174a0be6dc6a0238aad70782f39918d62399d4d8d0957cb40c8f619f",
+                "bytes": 2096
+              },
+              "executable": {
+                "sha256": "46c03a3ff94cdb8ef3d8af8d2de782499a3722a5a73e93c4fb6dd8f397705b39",
+                "bytes": 3352
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "clang_ir": {
+              "object": {
+                "sha256": "c183dfe58cd6b0276d5ea7039553a42d51d57b49fafca5b5eb6d95215145f3b1",
+                "bytes": 4568
+              },
+              "executable": {
+                "sha256": "cd2e13ee52422c01523cfa6f23c507f23b5d847ba194df8f8a848d077684efaa",
+                "bytes": 4608
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "ocore": {
+              "object": {
+                "sha256": "e71b2b172cc75f7b603915e4afb98aa1390ac61cb42a9c7801052079ea15ea5a",
+                "bytes": 1416
+              },
+              "executable": {
+                "sha256": "bc4e98801a1ebe48c01d1e381b833511fe6b80761e3d443e0aeb15ec50aaef98",
+                "bytes": 3192
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            }
+          }
+        },
+        "x86_64-sysv": {
+          "backend": "native",
+          "qemu_cpu": null,
+          "harness": {
+            "sha256": "5192014b645d1f8334792c55f717408b7c62115f15082ee5cbe8d88e2fb1ef9d",
+            "bytes": 4456
+          },
+          "commands": 13,
+          "objects": {
+            "gcc_member": {
+              "object": {
+                "sha256": "b9c2d744fc508b6ddc9a60365c9e71722ed9a202d35b4e96e8669d30df41da19",
+                "bytes": 1264
+              },
+              "executable": {
+                "sha256": "c7cc5847bfee83c2795057b2d0d21b40cee42197796858881fe090e4610245fd",
+                "bytes": 2736
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "clang_ir": {
+              "object": {
+                "sha256": "48d58700127e93ec2334735863bc09d8aa68bd6d863248794e601afc9805e33a",
+                "bytes": 3368
+              },
+              "executable": {
+                "sha256": "8175223c7fbf01ff48b9c5780c88b0cd8c61efb55a0e494eb20f70c0c5ac0f7d",
+                "bytes": 3904
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "ocore": {
+              "object": {
+                "sha256": "0b8eb157f2a1be2207bc52d5aee523675d724d27b99a8d08a80e2050b8beb12c",
+                "bytes": 1176
+              },
+              "executable": {
+                "sha256": "0128182037a185daf32fc877cf0efc61cd9a96b69f07d5bb82c8a723c48459cb",
+                "bytes": 3088
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            }
+          }
+        },
+        "aarch64-aapcs64": {
+          "backend": "qemu-user",
+          "qemu_cpu": "cortex-a72",
+          "harness": {
+            "sha256": "a8fa8b7f58ddf59de25ed752c582f0b5c7e68cea8b31e0880d1a2f32f1696a64",
+            "bytes": 4088
+          },
+          "commands": 13,
+          "objects": {
+            "gcc_member": {
+              "object": {
+                "sha256": "2b64483b6e1890a47a5fd84f7307cc3d654ac195bba59d301e4202d3e35d174f",
+                "bytes": 1240
+              },
+              "executable": {
+                "sha256": "1d35dbf571750f9254bdf9395911a12d4d9ec00e8c20f333fa34dd361516ad49",
+                "bytes": 2656
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "clang_ir": {
+              "object": {
+                "sha256": "ad0ac9c25cf92def8cacde1ea3b065a38b91407eaa27c7ae47811fd06fe7b00d",
+                "bytes": 3536
+              },
+              "executable": {
+                "sha256": "128f3ad97e6c91f6afad0b75fe8419a443113e7d77ddcebc1b2b460f268c84d2",
+                "bytes": 3992
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            },
+            "ocore": {
+              "object": {
+                "sha256": "56bd416b8a918be9f8c13936f3f326b7d7897f4505f04cd81b74da2ba498963c",
+                "bytes": 1152
+              },
+              "executable": {
+                "sha256": "b053ab14cb300dd1da6a3006062b4460f318e314d05b85e52ac510f53266d8e1",
+                "bytes": 2960
+              },
+              "original": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "6e27c5f08dcf1943b103470796ad776fe683af760871fc79d382ce89209d3b23"
+              },
+              "changed": {
+                "exit_code": 0,
+                "stderr_bytes": 0,
+                "trace_sha256": "b48436c17908434c4b1c21cba6be77396f2b336637da830b76c67f2a7f13b538"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "review": "Independent review identified unchecked saved helper, command and secondary readmission fields. The comparison now verifies those records before linking. Review reran the comparison, rejected 426 changed command and readmission records and checked the output bytes and routes independently.",
+  "limits": [
+    "The replacement provider only records the registration and returns a chosen value. It never runs registered callbacks. The comparison does not establish loader, shutdown, concurrency or real __dso_handle behavior.",
+    "CET compatibility of the input objects does not establish enforcement in the harness. Hardware execution on AArch64 and RV64GC remains unqualified.",
+    "No complete provider closure or original compiler output routing was tested. Unresolved whole-program acceptance results remain RED."
+  ],
+  "runtime_accepted": false,
+  "native_execution_qualified": false,
+  "dependency_closure_complete": false,
+  "source_provider_ownership_complete": false,
+  "compiler_semantics_qualified": false
+}
