@@ -55,6 +55,7 @@
 /c_cpp/tests/test_fresh_env
 /c_cpp/tests/test_parser
 /c_cpp/tests/test_content_identity
+/c_cpp/tests/test_deferred_blocks
 
 # Generated linker and extraction output
 /combined.O

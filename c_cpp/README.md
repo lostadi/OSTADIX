@@ -47,6 +47,7 @@ The active implementation is built from the C17 `.c` files in `src/` plus `.h` h
 ## What works
 
 - Full typed-paren grammar (`LANG^( ... )_LANG`, `[n]` envs, `{lazy}/{defer}`, `let`, `$var`, calls)
+- `{lazy}` and `{defer}` blocks, including the values nested in them: `now()` runs one, and splicing runs a `{lazy}` block but refuses a `{defer}` one
 - `html^`, `markdown^`/`latex^`/`text^` structural rendering
 - `python^` via the real `python_shim.py` (persistent envs, `__oval_result__`, trailing expressions, stdout capture)
 - Basic builtins: `now()`, `lazy()`, `instantiate()`, `realise()`, `activate()`, `current_system()`, `autonomous()`

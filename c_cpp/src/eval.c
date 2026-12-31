@@ -550,6 +550,7 @@ static bool scope_bind(OEvaluator *ev, const char *name, OValue *val) {
 /* ── core eval ─────────────────────────────────────────────────────────── */
 
 static OValue *eval_node(OEvaluator *ev, ONode *node, bool *err);
+static OValue *force_block(OEvaluator *ev, const OValue *req, bool *err);
 
 static OValue *eval_call(OEvaluator *ev, const char *fn, ONode **args, size_t nargs, bool *err) {
     if (!fn) { *err = true; return NULL; }
@@ -562,9 +563,13 @@ static OValue *eval_call(OEvaluator *ev, const char *fn, ONode **args, size_t na
     if (strcmp(fn, "now") == 0) {
         if (nargs != 1) { *err=true; return NULL; }
         OValue *r = eval_node(ev, args[0], err);
-        if (*err || !oval_is_request(r)) { oval_release(r); *err=true; return NULL; }
-        /* force via scheduler or direct */
-        OValue *out = olang_scheduler_execute(ev->scheduler, r);
+        if (!*err && !oval_is_request(r)) {
+            fprintf(stderr, "now(req) expected a Request, got %s\n", r ? oval_type_name(r) : "an undefined variable");
+            *err = true;
+        }
+        if (*err) { oval_release(r); return NULL; }
+        OValue *out = r->data.request.kind.tag == REQ_EVAL ? force_block(ev, r, err)
+                                                           : olang_scheduler_execute(ev->scheduler, r);
         oval_release(r);
         return out;
     }
@@ -638,140 +643,23 @@ static OValue *eval_call(OEvaluator *ev, const char *fn, ONode **args, size_t na
 }
 
 static OValue *eval_typed_expr(OEvaluator *ev, const char *lang, uint32_t env_id,
-                               const char *attr, ONode **body, size_t body_len, bool *err) {
-    uint32_t runtime_env_id = olang_env_is_fresh(env_id) ? OLANG_ENV_EPHEMERAL : env_id;
-    if (strcmp(lang, "quote") == 0) {
-        char *src = reconstruct_source(body, body_len);
-        OValue *v = oval_expr(src ? src : "");
-        free(src);
-        return v;
-    }
+                               const char *attr, ONode **body, size_t body_len, bool *err);
 
-    BlockOptions options;
-    if (!parse_block_options(attr, lang, &options)) {
-        *err = true;
-        return NULL;
-    }
-
-    if (options.lazy || options.defer) {
-            /* build thunk + request */
-            SB buf; sb_init(&buf);
-            for (size_t i=0; i<body_len; ++i) {
-                ONode *ch = body[i];
-                if (ch->tag == ONODE_RAW_TEXT) sb_append(&buf, ch->data.text ? ch->data.text : "");
-                /* (simplified: ignore nested for attr thunks in MVP) */
-            }
-            char *b = sb_take(&buf);
-            OValue *th = oval_thunk(b, NULL, 0);
-            free(b);
-            bool cache = options.lazy && is_pure_backend(lang);
-            RequestKind k = {REQ_EVAL, dup_cstr(lang), env_id, cache, NULL, false};
-            OValue *req = oval_request(k, th);
-            oval_release(th);
-            return req;
-    }
-
-    if (strcmp(lang, "O") == 0) {
-        ScopeEntry *enclosing = ev->scope_head;
-        OValue *last = oval_null();
-        for (size_t i = 0; i < body_len; ++i) {
-            ONode *ch = body[i];
-            if (!ch || (ch->tag == ONODE_RAW_TEXT && whitespace_only(ch->data.text))) continue;
-            /* Bindings and expressions execute once, in their authored order. */
-            OValue *v = eval_node(ev, ch, err);
-            if (ch->tag != ONODE_LET_BINDING && v && !oval_is_null(v)) {
-                oval_release(last);
-                last = oval_retain(v);
-            }
-            oval_release(v);
-            if (*err) break;
-        }
-        /* Keep the retained result alive after local bindings are released. */
-        scope_restore(ev, enclosing);
-        return last;
-    }
-
-    /* default splice */
-    SB buf; sb_init(&buf);
-    for (size_t i=0; !*err && i<body_len; ++i) {
-        ONode *ch = body[i];
-        if (ch->tag == ONODE_RAW_TEXT) {
-            sb_append(&buf, ch->data.text ? ch->data.text : "");
-            continue;
-        }
-        if (ch->tag == ONODE_VAR_REF) {
-            OValue *val = scope_lookup(ev, ch->data.var_name ? ch->data.var_name : "");
-            if (val) {
-                char *r = olang_render_child(lang, val);
-                if(!r) *err=true;
-                sb_append(&buf, r); free(r);
-                oval_release(val);
-            } else {
-                if(!strcmp(lang,"text") || !strcmp(lang,"plain") || !strcmp(lang,"html") ||
-                   !strcmp(lang,"markdown") || !strcmp(lang,"md") || !strcmp(lang,"latex") || !strcmp(lang,"tex")) {
-                    sb_append(&buf,"$");sb_append(&buf,ch->data.var_name ? ch->data.var_name : "");
-                } else {fprintf(stderr,"undefined O variable $%s\n",ch->data.var_name ? ch->data.var_name : "");*err=true;}
-            }
-            continue;
-        }
-        if (ch->tag == ONODE_TYPED_EXPR) {
-            OValue *cv = eval_typed_expr(ev, ch->data.typed_expr.lang, ch->data.typed_expr.env_id,
-                                         ch->data.typed_expr.attr, ch->data.typed_expr.body,
-                                         ch->data.typed_expr.body_len, err);
-            if (cv) {
-                char *r = olang_render_child(lang, cv);
-                if(!r) *err=true;
-                sb_append(&buf, r); free(r);
-                oval_release(cv);
-            }
-            continue;
-        }
-        if (ch->tag == ONODE_CALL) {
-            OValue *cv = eval_call(ev, ch->data.call.fn_name, ch->data.call.args, ch->data.call.args_len, err);
-            if (cv) {
-                char *r=NULL;
-                if(olang_node_is_code_splice(ch)) {
-                    if(cv->tag==OVAL_STR || cv->tag==OVAL_EXPR) r=strdup(cv->data.str_val ? cv->data.str_val : "");
-                    else if(cv->tag==OVAL_NIX_EXPR) r=strdup(cv->data.nix_expr.body ? cv->data.nix_expr.body : "");
-                    else fprintf(stderr,"explicit code requires Text, Expr or NixExpr source\n");
-                } else r=olang_render_child(lang, cv);
-                if(!r) *err=true;
-                sb_append(&buf, r); free(r);
-                oval_release(cv);
-            }
-            continue;
-        }
-    }
-
-    if(*err) {free(buf.buf);return NULL;}
-    char *bodystr = sb_take(&buf);
-
-    if (strcmp(lang, "html") == 0) {
-        OValue *h = oval_html(bodystr);
-        free(bodystr);
-        return h;
-    }
+/* html, markdown, latex and text are their own result. NULL for the rest. */
+static OValue *inline_result(const char *lang, const char *source) {
+    if (strcmp(lang, "html") == 0) return oval_html(source);
     if (strcmp(lang, "markdown") == 0 || strcmp(lang, "md") == 0 ||
         strcmp(lang, "text") == 0 || strcmp(lang, "plain") == 0 ||
-        strcmp(lang, "latex") == 0 || strcmp(lang, "tex") == 0) {
-        OValue *s = oval_str(bodystr);
-        free(bodystr);
-        return s;
-    }
-    if (strcmp(lang, "nix_expr") == 0) {
-        OValue *nx = oval_nix_expr(bodystr, NULL, 0);
-        free(bodystr);
-        return nx;
-    }
+        strcmp(lang, "latex") == 0 || strcmp(lang, "tex") == 0) return oval_str(source);
+    return NULL;
+}
 
-    /* dispatch to shim via registry using full loop (supports O.eval reentrancy for python) */
-    OValue *bmapv = oval_map();
-    for(ScopeEntry *entry=ev->scope_head;entry;entry=entry->next) {
-        if(!oval_map_get(bmapv,entry->name)) oval_map_set(bmapv,entry->name,entry->val);
-    }
-    OValueMap *bindings = bmapv ? bmapv->data.map : NULL;
+/* Run source in a language's shim, using the full loop (supports O.eval reentrancy for python). */
+static OValue *run_shim(OEvaluator *ev, const char *lang, uint32_t env_id,
+                        const char *source, OValueMap *bindings, bool *err) {
+    uint32_t runtime_env_id = olang_env_is_fresh(env_id) ? OLANG_ENV_EPHEMERAL : env_id;
     char *shim = olang_find_shim(ev, lang);
-    olang_process_registry_send_exec(ev->registry, lang, runtime_env_id, bodystr, bindings, shim ? shim : "backends/python_shim.py");
+    olang_process_registry_send_exec(ev->registry, lang, runtime_env_id, source, bindings, shim ? shim : "backends/python_shim.py");
     OValue *result = NULL;
     while (1) {
         OExecStep step = olang_process_registry_recv_exec_step(ev->registry, lang, runtime_env_id);
@@ -794,13 +682,195 @@ static OValue *eval_typed_expr(OEvaluator *ev, const char *lang, uint32_t env_id
         oval_release(inner);
         oexec_step_free(&step);
     }
-    free(bodystr);
     free(shim);
-    oval_release(bmapv);
     if (olang_env_is_fresh(env_id)) {
         olang_process_registry_cleanup_env(ev->registry, lang, runtime_env_id);
     }
     return result ? result : oval_null();
+}
+
+/* Run a block that {lazy} or {defer} captured. The values it uses are already
+ * written into its source, so it gets no bindings. */
+static OValue *force_block(OEvaluator *ev, const OValue *req, bool *err) {
+    const RequestKind *kind = &req->data.request.kind;
+    const OValue *thunk = req->data.request.source;
+    if (!kind->lang || !oval_is_thunk(thunk)) {
+        fprintf(stderr, "a deferred block must carry its language and captured source\n");
+        *err = true;
+        return NULL;
+    }
+    /* A request can also come back from a shim, which could have marked it lazy. */
+    if (kind->cacheable && !is_pure_backend(kind->lang)) {
+        fprintf(stderr, "refusing a {lazy} request for `%s`, which can have effects\n", kind->lang);
+        *err = true;
+        return NULL;
+    }
+    const char *source = thunk->data.nix_expr.body ? thunk->data.nix_expr.body : "";
+    OValue *result = inline_result(kind->lang, source);
+    if (!result) {
+        OValue *no_bindings = oval_map();
+        result = run_shim(ev, kind->lang, kind->env_id, source, no_bindings ? no_bindings->data.map : NULL, err);
+        oval_release(no_bindings);
+    }
+    return result;
+}
+
+/* A value about to become source text has to be settled first. Running a {lazy}
+ * block here is harmless. Running a {defer} block could repeat an effect that
+ * nobody asked for, so that takes an explicit now(). Consumes `value`. */
+static OValue *resolve_for_splice(OEvaluator *ev, OValue *value, bool *err) {
+    if (!oval_is_request(value) || value->data.request.kind.tag != REQ_EVAL) return value;
+    OValue *result = NULL;
+    if (value->data.request.kind.cacheable) {
+        result = force_block(ev, value, err);
+    } else {
+        fprintf(stderr, "cannot splice a {defer} block (`%s{defer}^`) into source text: "
+                        "running it here could repeat its effects. Force it with now(...) first.\n",
+                value->data.request.kind.lang ? value->data.request.kind.lang : "?");
+        *err = true;
+    }
+    oval_release(value);
+    return result;
+}
+
+/* Write a block's body as source text, with each nested block, call and $var
+ * replaced by its value. If `deps` is given, the values are kept there too; it
+ * needs room for `body_len` of them. */
+static char *splice_body(OEvaluator *ev, const char *lang, ONode **body, size_t body_len,
+                         OValue **deps, size_t *deps_len, bool *err) {
+    SB buf; sb_init(&buf);
+    for (size_t i=0; !*err && i<body_len; ++i) {
+        ONode *ch = body[i];
+        OValue *val = NULL;
+        if (ch->tag == ONODE_RAW_TEXT) {
+            sb_append(&buf, ch->data.text ? ch->data.text : "");
+            continue;
+        }
+        if (ch->tag == ONODE_VAR_REF) {
+            val = scope_lookup(ev, ch->data.var_name ? ch->data.var_name : "");
+            if (!val) {
+                if(!strcmp(lang,"text") || !strcmp(lang,"plain") || !strcmp(lang,"html") ||
+                   !strcmp(lang,"markdown") || !strcmp(lang,"md") || !strcmp(lang,"latex") || !strcmp(lang,"tex")) {
+                    sb_append(&buf,"$");sb_append(&buf,ch->data.var_name ? ch->data.var_name : "");
+                } else {fprintf(stderr,"undefined O variable $%s\n",ch->data.var_name ? ch->data.var_name : "");*err=true;}
+            }
+        } else if (ch->tag == ONODE_TYPED_EXPR) {
+            val = eval_typed_expr(ev, ch->data.typed_expr.lang, ch->data.typed_expr.env_id,
+                                  ch->data.typed_expr.attr, ch->data.typed_expr.body,
+                                  ch->data.typed_expr.body_len, err);
+        } else if (ch->tag == ONODE_CALL) {
+            val = eval_call(ev, ch->data.call.fn_name, ch->data.call.args, ch->data.call.args_len, err);
+        }
+        if (val && !*err) val = resolve_for_splice(ev, val, err);
+        if (val && !*err) {
+            char *r=NULL;
+            if(ch->tag == ONODE_CALL && olang_node_is_code_splice(ch)) {
+                if(val->tag==OVAL_STR || val->tag==OVAL_EXPR) r=strdup(val->data.str_val ? val->data.str_val : "");
+                else if(val->tag==OVAL_NIX_EXPR) r=strdup(val->data.nix_expr.body ? val->data.nix_expr.body : "");
+                else fprintf(stderr,"explicit code requires Text, Expr or NixExpr source\n");
+            } else r=olang_render_child(lang, val);
+            if(!r) *err=true;
+            sb_append(&buf, r); free(r);
+            if (deps && !*err) deps[(*deps_len)++] = oval_retain(val);
+        }
+        oval_release(val);
+    }
+    return sb_take(&buf);
+}
+
+/* {lazy} and {defer} capture a block instead of running it. Its nested blocks
+ * and $vars are evaluated now, and their values become part of the request. */
+static OValue *capture_block(OEvaluator *ev, const char *lang, uint32_t env_id, bool lazy,
+                             ONode **body, size_t body_len, bool *err) {
+    if (strcmp(lang, "O") == 0) {
+        fprintf(stderr, "attributes are not valid on the structural `O` backend\n");
+        *err = true;
+    } else if (strcmp(lang, "nix_expr") == 0) {
+        fprintf(stderr, "`nix_expr{%s}^` is redundant: nix_expr^ is already lazy\n", lazy ? "lazy" : "defer");
+        *err = true;
+    } else if (lazy && !is_pure_backend(lang)) {
+        fprintf(stderr, "`%s{lazy}^` is invalid because %s can have effects. Use `%s{defer}^` instead.\n", lang, lang, lang);
+        *err = true;
+    }
+    if (*err) return NULL;
+
+    size_t deps_len = 0;
+    OValue **deps = (OValue **)calloc(body_len + 1, sizeof(*deps));
+    if (!deps) { *err = true; return NULL; }
+    char *source = splice_body(ev, lang, body, body_len, deps, &deps_len, err);
+    OValue *req = NULL;
+    if (!*err) {
+        RequestKind kind = {REQ_EVAL, (char *)lang, env_id, lazy, NULL, false};
+        OValue *thunk = oval_thunk(source, deps, deps_len);
+        req = oval_request(kind, thunk);
+        oval_release(thunk);
+        if (!req) *err = true;
+    }
+    for (size_t i=0; i<deps_len; ++i) oval_release(deps[i]);
+    free(deps);
+    free(source);
+    return req;
+}
+
+static OValue *eval_typed_expr(OEvaluator *ev, const char *lang, uint32_t env_id,
+                               const char *attr, ONode **body, size_t body_len, bool *err) {
+    if (strcmp(lang, "quote") == 0) {
+        char *src = reconstruct_source(body, body_len);
+        OValue *v = oval_expr(src ? src : "");
+        free(src);
+        return v;
+    }
+
+    BlockOptions options;
+    if (!parse_block_options(attr, lang, &options)) {
+        *err = true;
+        return NULL;
+    }
+
+    if (options.lazy || options.defer) return capture_block(ev, lang, env_id, options.lazy, body, body_len, err);
+
+    if (strcmp(lang, "O") == 0) {
+        ScopeEntry *enclosing = ev->scope_head;
+        OValue *last = oval_null();
+        for (size_t i = 0; i < body_len; ++i) {
+            ONode *ch = body[i];
+            if (!ch || (ch->tag == ONODE_RAW_TEXT && whitespace_only(ch->data.text))) continue;
+            /* Bindings and expressions execute once, in their authored order. */
+            OValue *v = eval_node(ev, ch, err);
+            if (ch->tag != ONODE_LET_BINDING && v && !oval_is_null(v)) {
+                oval_release(last);
+                last = oval_retain(v);
+            }
+            oval_release(v);
+            if (*err) break;
+        }
+        /* Keep the retained result alive after local bindings are released. */
+        scope_restore(ev, enclosing);
+        return last;
+    }
+
+    char *bodystr = splice_body(ev, lang, body, body_len, NULL, NULL, err);
+    if(*err) {free(bodystr);return NULL;}
+
+    OValue *own_result = inline_result(lang, bodystr);
+    if (own_result) {
+        free(bodystr);
+        return own_result;
+    }
+    if (strcmp(lang, "nix_expr") == 0) {
+        OValue *nx = oval_nix_expr(bodystr, NULL, 0);
+        free(bodystr);
+        return nx;
+    }
+
+    OValue *bmapv = oval_map();
+    for(ScopeEntry *entry=ev->scope_head;entry;entry=entry->next) {
+        if(!oval_map_get(bmapv,entry->name)) oval_map_set(bmapv,entry->name,entry->val);
+    }
+    OValue *result = run_shim(ev, lang, env_id, bodystr, bmapv ? bmapv->data.map : NULL, err);
+    free(bodystr);
+    oval_release(bmapv);
+    return result;
 }
 
 static OValue *eval_node(OEvaluator *ev, ONode *node, bool *err) {

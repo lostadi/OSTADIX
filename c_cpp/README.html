@@ -41,6 +41,7 @@ mkdir -p /tmp/hello-c17
 <h2>What works</h2>
 <ul>
 <li>Full typed-paren grammar (<code>LANG^( ... )_LANG</code>, <code>[n]</code> envs, <code>{lazy}/{defer}</code>, <code>let</code>, <code>$var</code>, calls)</li>
+<li><code>{lazy}</code> and <code>{defer}</code> blocks, including the values nested in them: <code>now()</code> runs one, and splicing runs a <code>{lazy}</code> block but refuses a <code>{defer}</code> one</li>
 <li><code>html^</code>, <code>markdown^</code>/<code>latex^</code>/<code>text^</code> structural rendering</li>
 <li><code>python^</code> via the real <code>python_shim.py</code> (persistent envs, <code>__oval_result__</code>, trailing expressions, stdout capture)</li>
 <li>Basic builtins: <code>now()</code>, <code>lazy()</code>, <code>instantiate()</code>, <code>realise()</code>, <code>activate()</code>, <code>current_system()</code>, <code>autonomous()</code></li>

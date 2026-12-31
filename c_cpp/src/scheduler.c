@@ -194,8 +194,10 @@ OValue *olang_scheduler_execute(OAutonomousScheduler *sch, OValue *req) {
         if (rk && rk->profile) profile = rk->profile;
         result = olang_activate_nix(req->data.request.source, profile, rk ? rk->dry_run : true);
     } else {
-        /* EVAL or unknown: return as-is (caller handles via exec) */
-        result = oval_retain(req);
+        /* EVAL or unknown: not performed here (the evaluator runs captured
+           blocks), so don't cache the request as if it were its own result. */
+        free(fp);
+        return oval_retain(req);
     }
 
     if (result && fp) {

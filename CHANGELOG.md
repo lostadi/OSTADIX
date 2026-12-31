@@ -9,6 +9,15 @@ Package SemVer is only one of the independent coordinates documented in
 
 ### Fixed
 
+- C17 `{lazy}` and `{defer}` blocks now run. A captured block kept only its own
+  text: nested blocks and `$values` were dropped, `now()` handed the unrun
+  request back and saved it in the disk cache as its own result, and the
+  program still exited 0. With `x = 41`, forcing
+  `python{defer}^($x + 1)_python{defer}` printed the request instead of 42. The
+  nested values are now evaluated at capture and count toward the fingerprint,
+  `now()` runs the block every time, and splicing runs a `{lazy}` block but
+  refuses a `{defer}` one. As in the Rust runtime, `{lazy}` is now an error on
+  a language that can have effects, where C17 used to accept it.
 - C17 content identities now cover a value's type. They hashed the text the
   value renders to, so `1` and `"1"`, `true` and `"true"`, or HTML and plain
   text with the same characters shared one identity. They now hash the

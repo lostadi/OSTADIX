@@ -66,6 +66,12 @@ add_executable(content_identity_test
 )
 olang_configure_target(content_identity_test)
 
+add_executable(deferred_blocks_test
+    ${OLANG_CORE_SRCS}
+    tests/test_deferred_blocks.c
+)
+olang_configure_target(deferred_blocks_test)
+
 add_executable(parser_test src/parser.c tests/test_parser.c)
 olang_configure_target(parser_test)
 
@@ -125,6 +131,10 @@ add_test(NAME o_bindings_and_lexical_scopes
 )
 
 add_test(NAME content_identities_match_rust COMMAND $<TARGET_FILE:content_identity_test>)
+
+add_test(NAME lazy_and_deferred_blocks
+    COMMAND $<TARGET_FILE:deferred_blocks_test> ${OLANG_BACKENDS_DIR}
+)
 
 add_test(NAME installed_native_paths
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_installed_paths.py
