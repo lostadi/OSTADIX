@@ -639,7 +639,7 @@ pub(super) fn statements(
     bytes: &[u8],
     architecture: Architecture,
 ) -> Result<Vec<(SourceSpan, String)>, ReadError> {
-    std::str::from_utf8(bytes).map_err(|e| ReadError::Lexical {
+    let original = std::str::from_utf8(bytes).map_err(|e| ReadError::Lexical {
         span: span(e.valid_up_to(), bytes.len()),
         reason: "configured text is not UTF-8".into(),
     })?;
@@ -745,6 +745,23 @@ pub(super) fn statements(
         if b == b'"' {
             quote = true;
             continue;
+        }
+        // Check separators before any trim or token split. GNU as can
+        // treat Unicode whitespace as part of a distinct symbol. Comments
+        // have already been masked and quoted bytes bypass this check.
+        // Keep other UTF-8 tokens for normal unsupported-record reporting.
+        let hidden = if b.is_ascii() {
+            !(b.is_ascii_graphic()
+                || matches!(b, b' ' | b'\t' | b'\n')
+                || (b == b'\r' && bytes.get(i + 1) == Some(&b'\n')))
+        } else {
+            original.get(i..).and_then(|s| s.chars().next()).is_some_and(char::is_whitespace)
+        };
+        if hidden {
+            return Err(ReadError::Lexical {
+                span: span(i, original.ceil_char_boundary(i + 1)),
+                reason: "invalid separator outside assembler string or comment".into(),
+            });
         }
         match b {
             b'(' => depths.0 += 1,
@@ -2161,8 +2178,8 @@ fn instruction_operands(
 }
 
 pub(super) fn matches_x86_instruction(text: &str, expected: &Syntax) -> bool {
-    // The generic syntax reader accepts Unicode whitespace. Keep the
-    // symbolic relocation profile within GAS ASCII token separators.
+    // This direct parser bypasses statement scanning. Keep the same
+    // single-line ASCII token separators on rechecked instructions.
     text.bytes().all(|b| b == b' ' || b == b'\t' || b.is_ascii_graphic())
         && parse(text, SyntaxKind::Instruction, Architecture::X86_64)
             .is_ok_and(|actual| &actual == expected)

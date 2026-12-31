@@ -1544,6 +1544,89 @@ fn private_label<'a>(
         .then_some(name)
 }
 
+// A jump after a definite direct jump can have no fallthrough predecessor.
+// Retain the selected target label as well as the edge: the block number
+// alone cannot distinguish two different spellings at an aliased entry.
+// Restrict this proof to one function with only body-private local labels.
+// The stack verifier must still prove isolation and reachable neighbors.
+fn mark_isolated_jumps(
+    parsed: &asm::ParsedAssembly,
+    declarations: &unit::UnitDeclarations,
+    required: &unit::RequiredBody,
+    labels: &BTreeMap<SourceItemId, usize>,
+    parsed_by_id: &BTreeMap<SourceItemId, usize>,
+    blocks: &mut [MachineBlock],
+) {
+    let [symbol] = declarations.symbols.as_slice() else {
+        return;
+    };
+    if symbol.id != required.symbol || symbol.kind != unit::SymbolKind::Function
+        || !matches!(symbol.definition, unit::SymbolDefinition::Body { body, .. } if body == required.id)
+        || !declarations.relocations.is_empty()
+        || !declarations.initializers.is_empty()
+        || declarations.records.iter().flat_map(|r| &r.effects)
+            .any(|e| matches!(e, unit::RecordEffect::InstructionReference { .. }))
+    {
+        return;
+    }
+    let mut locals = BTreeMap::new();
+    for (&id, &block) in labels {
+        if block == 0 {
+            continue;
+        }
+        let Some(name) = parsed_by_id.get(&id)
+            .and_then(|&at| private_label(parsed, declarations, at, required.id))
+        else {
+            return;
+        };
+        if locals.insert(name, (id, block)).is_some() {
+            return;
+        }
+    }
+    let direct = |b: &MachineBlock| -> Option<SourceItemId> {
+        let MachineControl::Jump { edge } = &b.terminator.control else {
+            return None;
+        };
+        let record = parsed.records.get(*parsed_by_id.get(&b.terminator.source_item)?)?;
+        let asm::Syntax::Instruction {
+            opcode: asm::Opcode::X86 { operation: asm::X86Opcode::Jump, width: None },
+            operands,
+        } = &record.syntax else {
+            return None;
+        };
+        let [asm::Operand::Expression(expr)] = operands.as_slice() else {
+            return None;
+        };
+        let asm::ExprAtom::Symbol(name) = &expr.first else {
+            return None;
+        };
+        let &(label, target) = locals.get(name.as_str())?;
+        let span = record.required.span;
+        let text = std::str::from_utf8(parsed.original.get(
+            usize::try_from(span.start).ok()?..usize::try_from(span.end).ok()?
+        )?).ok()?;
+        let mut words = text.split_ascii_whitespace();
+        (target == edge.target && expr.rest.is_empty() && edge.arguments.is_empty()
+            && asm::matches_x86_instruction(text, &record.syntax)
+            && words.next()?.eq_ignore_ascii_case("jmp") && words.next()? == name.as_str()
+            && words.next().is_none()).then_some(label)
+    };
+    for i in 1..blocks.len().saturating_sub(1) {
+        if blocks[i].source_label.is_some() || !blocks[i].instructions.is_empty()
+            || blocks[i + 1].source_label.is_none() || direct(&blocks[i - 1]).is_none()
+        {
+            continue;
+        }
+        let Some(target_label) = direct(&blocks[i]) else {
+            continue;
+        };
+        let control = &mut blocks[i].terminator.control;
+        if let MachineControl::Jump { edge } = control {
+            *control = MachineControl::X86IsolatedJump { edge: edge.clone(), target_label };
+        }
+    }
+}
+
 fn build_body(
     parsed: &asm::ParsedAssembly,
     declarations: &unit::UnitDeclarations,
@@ -1861,6 +1944,9 @@ fn build_body(
             }) {
                 return Err(vec![error(Some(record.required.id), "explicit jump width with local aliases".into())]);
             }
+        }
+        if !divides && !repeats {
+            mark_isolated_jumps(parsed, declarations, required, &labels, parsed_by_id, &mut blocks);
         }
     }
     if repeats && !framed {

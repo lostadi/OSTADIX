@@ -348,6 +348,23 @@ fn probe(
     );
     let mut result = json!({"stage":"constructed","format":format,"records":parsed.records.len(),"locations":locations,
               "unresolved":report.unresolved_x86_rip_references.len(),"digest":digest(&serde_json::to_vec(&built.unit)?)});
+    // Preserve the actual target record, even when several labels denote
+    // one PC. Reading the source spelling again here would hide a bad lift.
+    let isolated: Vec<_> = built.unit.bodies[0]
+        .contract
+        .blocks
+        .iter()
+        .filter_map(|block| match &block.terminator.control {
+            MachineControl::X86IsolatedJump { target_label, .. } => Some(json!({
+                "record": block.terminator.source_item, "target_record": target_label
+            })),
+            _ => None,
+        })
+        .collect();
+    if !isolated.is_empty() {
+        ensure!(format == FRAME_CONTROL_FORMAT, "unexpected isolated jump");
+        result["isolated_x86_jumps"] = json!(isolated);
+    }
     if !repeats.is_empty() {
         result["entry_policy"] = json!(built.unit.bodies[0].contract.interface.entry.policy);
         result["unresolved_x86_repeat_stores"] = json!(report.unresolved_x86_repeat_stores);
@@ -357,8 +374,9 @@ fn probe(
     }
     if select_leaves {
         ensure!(!broad, "leaf selection requires the integer profile");
-        result["leaf"] = if format != FRAME_CONTROL_FORMAT
-            || !report.unresolved_x86_rip_references.is_empty()
+        result["leaf"] = if !isolated.is_empty() {
+            json!({"state":"refused","reason":"isolated jumps are reconstruction only"})
+        } else if format != FRAME_CONTROL_FORMAT || !report.unresolved_x86_rip_references.is_empty()
         {
             json!({"state":"refused","reason":"unresolved frame obligations"})
         } else {
@@ -503,6 +521,29 @@ mod tests {
             assert!(ranges(broken.as_bytes()).is_err());
         }
     }
+    #[test]
+    fn isolated_jumps_report_the_selected_label_without_producing_a_leaf() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().canonicalize().unwrap().join("input.s");
+        for (target, record) in [(".L.first", 12), (".L.second", 13)] {
+            let bytes = FUNCTION.replace(
+                "mov $1, %rax",
+                &format!("mov $1, %rax\n  jmp .L.first\n  .loc 1 7\n  jmp {target}\n.L.first:\n.L.second:"),
+            );
+            fs::write(&path, &bytes).unwrap();
+            let pin = digest(bytes.as_bytes());
+            let input = json!({"unit":"input.s","assembly":{"path":path,"bytes":pin.bytes,"sha256":pin.sha256},"event":pin,"configuration":pin});
+            let row = inspect(&input, true).unwrap();
+            let function = &row["functions"][0];
+            assert_eq!(
+                function["integer"]["isolated_x86_jumps"],
+                json!([{"record":11,"target_record":record}]),
+                "{row}"
+            );
+            assert_eq!(function["leaf"]["state"], "refused");
+        }
+    }
+
     #[test]
     fn divide_sites_are_range_relative_ordered_and_unresolved() {
         let temp = tempfile::tempdir().unwrap();

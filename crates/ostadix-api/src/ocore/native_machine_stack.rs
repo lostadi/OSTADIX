@@ -412,6 +412,44 @@ fn frame_address(
     }
 }
 
+// No state/depth is invented for unreachable code. The only permitted
+// unreachable block is one source-bound local jump with no state effects.
+// Each such edge ends at a reachable aliased entry. Consequently neither
+// reachable nor other isolated blocks can enter any isolated block.
+fn check_isolated_jumps(body: &MachineBodyContract, blocks: &BTreeMap<usize, &MachineBlock>, reached: &BTreeMap<usize, i64>) -> Result<()> {
+    use super::super::native_machine_ir::MachineDirective;
+    let mut groups = BTreeMap::<usize, BTreeSet<_>>::new();
+    for directive in &body.directives {
+        if let MachineDirective::X86LocalLabelAlias { block, .. } = &directive.directive {
+            groups.entry(*block).or_default().insert(directive.source_item);
+        }
+    }
+    for (position, block) in body.blocks.iter().enumerate() {
+        if reached.contains_key(&block.id) {
+            continue;
+        }
+        let MachineControl::X86IsolatedJump { edge, target_label } = &block.terminator.control else {
+            return Err(fail("unreachable V5 stack effects"));
+        };
+        let prior = position.checked_sub(1).and_then(|i| body.blocks.get(i));
+        let following = body.blocks.get(position + 1);
+        require(
+            body.format == FRAME_CONTROL_FORMAT && block.source_label.is_none()
+                && block.parameters.is_empty() && block.instructions.is_empty()
+                && block.state_parameter == block.terminator.state
+                && edge.arguments.is_empty() && reached.contains_key(&edge.target)
+                && prior.is_some_and(|b| reached.contains_key(&b.id)
+                    && matches!(&b.terminator.control, MachineControl::Jump { .. }))
+                && following.is_some_and(|b| reached.contains_key(&b.id) && b.source_label.is_some())
+                && groups.get(&edge.target).is_some_and(|aliases| {
+                    aliases.contains(target_label) || blocks[&edge.target].source_label == Some(*target_label)
+                }),
+            "invalid isolated x86 jump or aliased target",
+        )?;
+    }
+    Ok(())
+}
+
 pub(super) fn verify(
     body: &MachineBodyContract,
     blocks: &BTreeMap<usize, &MachineBlock>,
@@ -455,6 +493,7 @@ pub(super) fn verify(
                 &block.instructions[..block.instructions.len() - 1]
             }
             MachineControl::Branch { .. } | MachineControl::Jump { .. } => &block.instructions[..],
+            MachineControl::X86IsolatedJump { .. } => return Err(fail("reachable isolated x86 jump")),
             _ => return Err(fail("unsupported V5 terminal")),
         };
         if let Some(fixed) = &fixed {
@@ -489,10 +528,9 @@ pub(super) fn verify(
             _ => require(offset == 0, "unbalanced stack before x86 return")?,
         }
     }
-    require(
-        offsets.len() == blocks.len(),
-        "unreachable V5 stack effects",
-    )?;
+    if offsets.len() != blocks.len() {
+        check_isolated_jumps(body, blocks, &offsets)?;
+    }
     require(!returns.is_empty(), "missing reachable V5 return")?;
     for block in blocks.values() {
         let site = block.terminator.source_item;

@@ -358,6 +358,26 @@ Each additional private <code>.L</code> label keeps its source record and refers
 that block. A branch can use either spelling. Entry aliases, changes in
 layout and unsupported control transfers still prevent reconstruction.
 The leaf selector refuses frames with label aliases.</p>
+<p>Some generated functions contain a second unconditional jump immediately
+after the first. In a V7 frame, the reader can retain that second jump when
+it has no label, no incoming edge and no other instructions in its block.
+The preceding jump, following labeled block and target must be reachable.
+The target must have a group of private labels. The check requires a
+single function symbol without address references. An extra entry or an
+unreachable register write still prevents reconstruction.</p>
+<pre><code class="language-sh">o runtime-report &quot;$RUN/function-frames&quot; --frames --function from_hex --details
+ostadix-mcp-client --compact --cli runtime-report &quot;$RUN/function-frames&quot; --frames --function from_hex --json
+</code></pre>
+<p>Compare <code>isolated_x86_jumps</code> in this view with <code>units[].isolated_jumps</code> in
+<code>labels.json</code> from the same inventory. Match the unit, function, <code>record</code>
+and <code>target_record</code>. Record numbers start at zero in each function and
+include source locations. To require a nonempty match across all saved
+units, add <code>--frames &quot;$RUN/function-frames&quot;</code> to <code>check_local_labels.py</code>
+and use a fresh output directory. The frame probe checks the target spelling in
+the original assembly. The object checker independently follows local
+direct branches and checks instruction lengths, offsets and ELF symbols
+for a restricted set of integer operations. The viewer reads saved records
+only. Neither check establishes whole-program control flow or execution.</p>
 <h3>Compare selected integer leaves with the original x86-64 objects</h3>
 <p>Use the same v2 inventory and frame example. Supply the exact GNU assembler
 used for the inventory. Each command writes a new directory.</p>

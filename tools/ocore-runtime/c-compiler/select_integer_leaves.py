@@ -129,9 +129,12 @@ class Selections:
             elif leaf["state"] == "refused":
                 require(set(leaf) == {"state", "reason"} and isinstance(leaf["reason"], str)
                         and leaf["reason"].strip(), "missing selector refusal")
+                require((leaf["reason"] == frames.ISOLATED_REFUSAL) == (frames.ISOLATED in frame),
+                        "inconsistent isolated jump refusal")
             else:
                 require(set(leaf) == {"state", "assembly", "records"} and leaf["state"] == "selected"
-                        and frame["format"] == "ocore-machine-body-contract-v7" and frame["unresolved"] == 0,
+                        and frame["format"] == "ocore-machine-body-contract-v7" and frame["unresolved"] == 0
+                        and frames.ISOLATED not in frame,
                         "unexpected or unresolved selection")
                 validate_map(raw, leaf["records"], leaf["assembly"])
                 self.proposals.append(dict(input=event, source_sha256=row["sha256"], start=row["start"],

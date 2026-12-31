@@ -166,12 +166,13 @@ fn preserves_local_and_global_bindings_on_replay() {
 
 #[test]
 fn does_not_promote_other_constructed_frames() {
+    assert!(select(&source("mov\u{a0}$1, %rax")).is_err());
     assert!(select(&source("mov $1, %rax\npush %rax")).is_err());
     for raw in [
+        source("mov $1, %rax\njmp .L.alias").replace(".L.done:", ".L.done:\n.L.alias:"),
         source("mov $1, %rax").replace(".L.done:", ".L.done:\n.L.alias:"),
         source("mov $1, %rax").replace("jmp ", "jmpw "),
         source("mov $1, %rax\nneg %rax"),
-        source("mov\u{a0}$1, %rax"),
         source("mov $1, %rax\npush %rbp\npop %rdi"),
         source("sub $16, %rsp\nadd $16, %rsp\nmov $1, %rax"),
         source("movsxd (%rdi), %rax"),

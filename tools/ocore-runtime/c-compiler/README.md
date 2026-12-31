@@ -445,6 +445,30 @@ that block. A branch can use either spelling. Entry aliases, changes in
 layout and unsupported control transfers still prevent reconstruction.
 The leaf selector refuses frames with label aliases.
 
+Some generated functions contain a second unconditional jump immediately
+after the first. In a V7 frame, the reader can retain that second jump when
+it has no label, no incoming edge and no other instructions in its block.
+The preceding jump, following labeled block and target must be reachable.
+The target must have a group of private labels. The check requires a
+single function symbol without address references. An extra entry or an
+unreachable register write still prevents reconstruction.
+
+```sh
+o runtime-report "$RUN/function-frames" --frames --function from_hex --details
+ostadix-mcp-client --compact --cli runtime-report "$RUN/function-frames" --frames --function from_hex --json
+```
+
+Compare `isolated_x86_jumps` in this view with `units[].isolated_jumps` in
+`labels.json` from the same inventory. Match the unit, function, `record`
+and `target_record`. Record numbers start at zero in each function and
+include source locations. To require a nonempty match across all saved
+units, add `--frames "$RUN/function-frames"` to `check_local_labels.py`
+and use a fresh output directory. The frame probe checks the target spelling in
+the original assembly. The object checker independently follows local
+direct branches and checks instruction lengths, offsets and ELF symbols
+for a restricted set of integer operations. The viewer reads saved records
+only. Neither check establishes whole-program control flow or execution.
+
 ### Compare selected integer leaves with the original x86-64 objects
 
 Use the same v2 inventory and frame example. Supply the exact GNU assembler

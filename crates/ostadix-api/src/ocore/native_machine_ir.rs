@@ -302,6 +302,10 @@ pub enum ReturnMechanism { Rv64Jalr, Aarch64Ret, X86NearRet }
 #[serde(tag = "control", rename_all = "snake_case", deny_unknown_fields)]
 pub enum MachineControl {
     Jump { edge: Edge },
+    /// Reconstructed V7 only. A separate, unreachable, unlabeled direct
+    /// jump after another unconditional jump. Retain the exact original
+    /// target selector even for co-located labels. Never executable.
+    X86IsolatedJump { edge: Edge, target_label: SourceItemId },
     Branch { condition: ValueId, on_true: Edge, on_false: Edge },
     /// Legacy v2 structural marker: contains no computed continuation.
     Return { exit: u32 },

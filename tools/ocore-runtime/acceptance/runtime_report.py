@@ -1230,6 +1230,7 @@ DIVIDE_FAULTS = "unresolved_x86_divide_faults"
 
 REPEAT_STORES = "unresolved_x86_repeat_stores"
 FRAME_SITES = (DIVIDE_FAULTS, REPEAT_STORES)
+ISOLATED_JUMPS = "isolated_x86_jumps"
 
 
 def frame_sites(result, size, kinds):
@@ -1292,6 +1293,8 @@ def frame_stage(profile, result, size, version=1):
             kinds.append(DIVIDE_FAULTS)
     elif version >= 2 and result["format"] == "ocore-machine-body-contract-v8":
         kinds.append(DIVIDE_FAULTS)
+    elif version >= 3 and ISOLATED_JUMPS in result:
+        fields.add(ISOLATED_JUMPS)
     fields.update(kinds)
     frame_require(profile == "integer" and result["stage"] == "constructed" and set(result) == fields
                   and (kinds or result["format"] == "ocore-machine-body-contract-v7")
@@ -1301,6 +1304,25 @@ def frame_stage(profile, result, size, version=1):
                   and frame_hash(result["digest"]["sha256"]), "invalid frame construction")
     if kinds:
         frame_sites(result, size, kinds)
+    if ISOLATED_JUMPS in fields:
+        # Saved ledgers alone cannot bind a label to the original assembly.
+        jumps = result[ISOLATED_JUMPS]
+        frame_require(isinstance(jumps, list) and jumps and not result["unresolved"],
+                      "invalid isolated jump list")
+        records, targets = set(), set()
+        previous = 5
+        for jump in jumps:
+            frame_require(isinstance(jump, dict) and set(jump) == {"record", "target_record"},
+                          "invalid isolated jump site")
+            site, target = frame_number(jump["record"]), frame_number(jump["target_record"])
+            frame_require(previous + 3 <= site <= result["records"] - 5 and 7 <= target <= result["records"] - 4,
+                          "unordered or out-of-range isolated jump")
+            previous = site
+            records.add(site)
+            targets.add(target)
+        frame_require(records.isdisjoint(targets) and all(site - 1 not in targets for site in records)
+                      and len(records | targets) + result["locations"] + 4 < result["records"],
+                      "invalid isolated jump target")
     return "constructed"
 
 
@@ -1341,6 +1363,7 @@ def frame_inventory(path, raw, report, source, function, *, proposals=None, diag
                   and sum(len(pair["differences"]) for pair in report["comparisons"]) == differences,
                   "inconsistent frame comparison roster")
     total, selected, stages = Counter(), Counter(), Counter()
+    isolated = []
     files = 0
     digests = {}
     seen = {}
@@ -1403,6 +1426,9 @@ def frame_inventory(path, raw, report, source, function, *, proposals=None, diag
                 for profile in ("broad", "integer"):
                     value = item[profile]
                     outcome = frame_stage(profile, value, end - start, version)
+                    if include:
+                        isolated.extend(dict(unit=unit, function=name, **site)
+                                        for site in value.get(ISOLATED_JUMPS, ()))
                     for group in FRAME_SITES:
                         if group not in value:
                             continue
@@ -1454,7 +1480,8 @@ def frame_inventory(path, raw, report, source, function, *, proposals=None, diag
                 comparison_differences=differences, plain_char_profile=report["plain_char_profile"],
                 source=source, function=function, all_files=files, all_functions=total["functions"],
                 counts={k: selected[k] for k in fields}, stages=stages, first=samples,
-                available_sources=available, **dict.fromkeys(FRAME_GATES, False))
+                available_sources=available, **({ISOLATED_JUMPS: isolated} if isolated else {}),
+                **dict.fromkeys(FRAME_GATES, False))
 
 
 def render_frames(report, details):
@@ -1468,8 +1495,14 @@ def render_frames(report, details):
         print(f"  {counts[DIVIDE_FAULTS]} unresolved integer divide fault sites. No native fault delivery verified.")
     if REPEAT_STORES in counts:
         print(f"  {counts[REPEAT_STORES]} unresolved repeat stores. Assumes private stack storage and a clear direction flag.")
+    jumps = report.get(ISOLATED_JUMPS, ())
+    if jumps:
+        print(f"  {len(jumps)} isolated direct jumps retained in reconstructed frames. No leaf emission.")
     print("Structural observations only. Whole-file lowering and native execution remain unverified.")
     if details:
+        for jump in jumps:
+            print(f"  {display(jump['unit'])}   {display(jump['function'])}   "
+                  f"jump record {jump['record']} to label record {jump['target_record']}")
         for stage, sample in sorted(report["first"].items()):
             count = counts[stage] if stage in FRAME_SITES else report["stages"][stage]
             print(f"  {stage} ({count})   {display(sample['unit'])}   "
@@ -1529,9 +1562,12 @@ def selected_leaf(event, item, proposals):
     elif state == "refused":
         frame_require(set(leaf) == {"state", "reason"} and isinstance(leaf["reason"], str)
                       and leaf["reason"].strip(), "missing leaf refusal reason")
+        frame_require((leaf["reason"] == "isolated jumps are reconstruction only") == (ISOLATED_JUMPS in body),
+                      "inconsistent isolated jump refusal")
     else:
         frame_require(state == "selected" and set(leaf) == {"state", "assembly", "records"}
                       and body["format"] == "ocore-machine-body-contract-v7" and body["unresolved"] == 0
+                      and ISOLATED_JUMPS not in body
                       and isinstance(leaf["records"], list) and 0 < len(leaf["records"]) == body["records"],
                       "invalid selected integer leaf")
         assembly = leaf["assembly"].encode("ascii")

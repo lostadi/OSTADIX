@@ -1061,6 +1061,40 @@ class FrameViewer(unittest.TestCase):
                 self.assertRaises(ValueError, viewer.inspect_frames, self.root, "a.c")
                 obj[key] = old
 
+    def test_isolated_jumps_keep_order_and_never_become_selected_leaves(self):
+        self.data["schema"] = "ostadix.chibicc-cc1-frames/v3"
+        field = "isolated_x86_jumps"
+        for counts in (self.data["counts"], self.data["lanes"]["native"]["counts"]):
+            counts.update(unresolved_x86_repeat_stores=0, unresolved_x86_divide_faults=0)
+        body = self.rows[-1]["result"]["functions"][0]["integer"]
+        forward = dict(record=12, target_record=14)
+        backward = dict(record=20, target_record=14)
+        body.update(records=25, isolated_x86_jumps=[forward, backward])
+        self.write()
+        report = viewer.inspect_frames(self.root)
+        self.assertEqual(report[field], [dict(unit="native/diagnostic/b.c.s", function="b", **site)
+                                         for site in (forward, backward)])
+        self.assertNotIn(field, viewer.inspect_frames(self.root, "a.c"))
+        leaf = dict(state="selected", assembly="", records=[{}] * body["records"])
+        with self.assertRaisesRegex(ValueError, "invalid selected integer leaf"):
+            viewer.selected_leaf({}, dict(integer=body, leaf=leaf), {})
+        refusal = dict(state="refused", reason="isolated jumps are reconstruction only")
+        self.assertEqual(viewer.selected_leaf({}, dict(integer=body, leaf=refusal), {}), "refused")
+        with self.assertRaises(ValueError):
+            viewer.selected_leaf({}, dict(integer=body, leaf=dict(refusal, reason="unknown")), {})
+        with self.assertRaises(ValueError):
+            viewer.selected_leaf({}, dict(integer={k: v for k, v in body.items() if k != field}, leaf=refusal), {})
+        for invalid in ([], [backward, forward], [forward] * 2, [dict(forward, record=True)],
+                        [dict(forward, record=5)], [dict(forward, target_record=4)],
+                        [dict(forward, target_record=11)], [dict(forward, target_record=23)],
+                        [dict(forward, target_record=19), backward],
+                        [dict(forward, target_record=12)], [dict(forward, target_record=24)],
+                        [dict(forward, unexpected=True)], [forward, dict(backward, target_record=12)]):
+            body[field] = invalid
+            self.write()
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                viewer.inspect_frames(self.root, "a.c")
+
     def test_v3_private_frame_retains_repeat_and_divide_sites(self):
         self.data["schema"] = "ostadix.chibicc-cc1-frames/v3"
         setup = dict(count=12, rbp_offset=-12, byte=0)

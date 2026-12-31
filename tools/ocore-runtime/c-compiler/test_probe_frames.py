@@ -103,6 +103,66 @@ class FrameProbes(unittest.TestCase):
                 self.functions[0]["broad"] = dict(self.reject, reason=reason, detail=[issue])
                 probe.reconcile(self.event, self.response)
 
+    def test_v7_binds_isolated_jumps_to_exact_source_label_records(self):
+        # Reduced CC1 control flows. Keep the three original record numbers
+        # and both alias spellings, with .loc in place of unrelated records.
+        def body(name, count, instructions):
+            lines = [f"  .loc 1 {i + 1}" for i in range(count)]
+            lines[:7] = [f"  .local {name}", "  .text", f"  .type {name}, @function", name + ":",
+                         "  push %rbp", "  mov %rsp, %rbp", "  sub $16, %rsp"]
+            for i, text in instructions.items():
+                lines[i] = text
+            lines[-3:] = ["  mov %rbp, %rsp", "  pop %rbp", "  ret"]
+            return ("\n".join(lines) + "\n").encode()
+
+        switch = body("struct_test14", 66, {
+            20: "cmp $0, %eax", 21: "je .L..61", 22: "jmp .L..64", 23: "jmp .L..60",
+            26: ".L..61:", 30: "mov $1, %rax", 33: "jmp .L.return.struct_test14",
+            53: ".L..64:", 57: "mov $2, %rax", 60: "jmp .L.return.struct_test14",
+            61: ".L..60:", 62: ".L.return.struct_test14:"})
+        double = body("from_hex", 156, {
+            47: "cmp $0, %eax", 48: "je .L.else.102", 54: "mov $1, %rax", 62: "jmp .L.return.from_hex",
+            63: "jmp .L.end.102", 64: ".L.else.102:", 65: ".L.end.102:", 71: "mov $2, %rax",
+            103: "cmp $0, %eax", 104: "je .L.else.104", 110: "mov $3, %rax", 126: "jmp .L.return.from_hex",
+            127: "jmp .L.end.104", 128: ".L.else.104:", 129: ".L.end.104:", 135: "mov $4, %rax",
+            151: "jmp .L.return.from_hex", 152: ".L.return.from_hex:"})
+
+        def check(data, fields):
+            records = list(probe.inventory.generated_records(data))
+            row = dict(self.good, records=len(records), locations=data.count(b".loc "), unresolved=0)
+            return probe.observation("integer", {**row, **fields}, data, records)
+
+        pair = [dict(record=63, target_record=65), dict(record=127, target_record=129)]
+        for data, sites, alias in (
+                (switch, [dict(record=23, target_record=61)], 62),
+                (double, pair, 64)):
+            self.assertEqual(check(data, {probe.ISOLATED: sites}), "constructed")
+            with self.assertRaises(UNMET):
+                check(data, {})
+            for wrong in (None, [], sites[:-1], sites * 2, [dict(sites[0], target_record=alias), *sites[1:]],
+                          [dict(sites[0], record=float(sites[0]["record"])), *sites[1:]],
+                          [dict(sites[0], target_record=True), *sites[1:]],
+                          [dict(sites[0], qualified=True), *sites[1:]]):
+                with self.subTest(wrong=wrong), self.assertRaises(UNMET):
+                    check(data, {probe.ISOLATED: wrong})
+        with self.assertRaises(UNMET):
+            check(double, {probe.ISOLATED: pair[::-1]})
+        for other in (b"ret", b"retq", b"int3", b"ud2", b"iretq", b"cs jmp .L.else.102"):
+            with self.subTest(other=other), self.assertRaises(UNMET):
+                check(double.replace(b"mov $1, %rax", other), {probe.ISOLATED: pair})
+        with self.assertRaises(UNMET):
+            check(double.replace(b"  ret\n", b"  pop %rbp\n"), {probe.ISOLATED: pair})
+        for before, after in ((b"jmp .L.end.102", b"jmp .L.else.102"), (b"jmp .L.end.104", b"jmp .L.else.104"),
+                              (b"jmp .L.return.from_hex", b"jne .L.return.from_hex"),
+                              (b"jmp .L.end.102", b"mov $5, %rax; jmp .L.end.102"),
+                              (b"  .loc 1 11", b"  idiv %edi"), (b".L.end.104:", b".L.end.102:")):
+            with self.subTest(after=after), self.assertRaises(UNMET):
+                check(double.replace(before, after, 1), {probe.ISOLATED: pair})
+        for bad in ([], pair):
+            with self.assertRaises(UNMET):
+                probe.observation("integer", dict(self.good, isolated_x86_jumps=bad),
+                                  ONE, list(probe.inventory.generated_records(ONE)))
+
     def test_private_frame_repeat_requires_ordered_bounds_and_explicit_policy(self):
         first = b"  mov $12, %rcx\n  lea -12(%rbp), %rdi\n  mov $0, %al\n  rep stosb\n"
         second = b"  mov $1, %rcx\n  lea -16(%rbp), %rdi\n  mov $165, %al\n  rep\tstosb\n"

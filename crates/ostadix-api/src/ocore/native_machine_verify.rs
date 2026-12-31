@@ -500,7 +500,7 @@ fn register_entry_facts(body:&MachineBodyContract,seed:&BTreeMap<PhysicalRegiste
     }
     for block in &body.blocks {
         let next=match &block.terminator.control {
-            MachineControl::Jump {edge}=>vec![edge.target],
+            MachineControl::Jump {edge} | MachineControl::X86IsolatedJump {edge,..}=>vec![edge.target],
             MachineControl::Branch {on_true,on_false,..}=>vec![on_true.target,on_false.target],
             MachineControl::Return {..}|MachineControl::ReturnTo {..}|MachineControl::RestoreContext {..}|MachineControl::DirectTailTransfer {..}=>vec![],
         };
@@ -753,6 +753,11 @@ fn verify_structure(body: &MachineBodyContract, inventory: &SelectedInstructionI
         let edge=|e:&Edge|->Result<()> { let next=blocks.get(&e.target).ok_or_else(||fail("control edge target is missing"))?; require(e.arguments.len()==next.parameters.len(),"edge/block-parameter membership differs")?; for (argument,param) in e.arguments.iter().zip(&next.parameters) { require(available(&values,*argument)?==param.bits,"edge/block-parameter width differs")?; } Ok(()) };
         match &b.terminator.control {
             MachineControl::Jump {edge:e} => edge(e)?,
+            MachineControl::X86IsolatedJump {edge:e,..} => {
+                require(frame_control && body.format == FRAME_CONTROL_FORMAT,
+                    "isolated jumps require a reconstructed V7 frame")?;
+                edge(e)?;
+            }
             MachineControl::Branch {condition,on_true,on_false} => { require(available(&values,*condition)?==1,"branch condition must be exactly one bit")?; edge(on_true)?; edge(on_false)?; }
             MachineControl::Return {exit} => {
                 require(!computed_control,"legacy return marker is only a v2 structural contract")?;

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check adjacent .L labels and direct branches in a trusted GNU-enabled CC1 inventory.
 
-Read pinned original x86-64 source, listings and relocatable objects only.
+Read pinned original x86-64 source, listings and relocatable objects.
+Optionally compare the isolated jump records in a saved frame probe.
 No compiler, assembler, linker or generated program runs.
 """
 import argparse
@@ -39,8 +40,152 @@ def destination(op, pc, code):
     return pc + len(code) + int.from_bytes(code[len(prefix):], "little", signed=True)
 
 
+# Narrow integer subset for the independent, original-object CFG check.
+# Decode one whole instruction per listing row. Check operation families
+# and boundaries only, without claiming operand values or data-flow parity.
+FALLTHROUGH = {
+    b"push": range(0x50, 0x58), b"pop": range(0x58, 0x60),
+    b"mov": (0x88, 0x89, 0x8A, 0x8B, *range(0xB8, 0xC0), 0xC7),
+    b"lea": (0x8D,), b"movsxd": (0x63,), b"movsbl": (0x0FBE,),
+    b"movswl": (0x0FBF,), b"movzb": (0x0FB6,), b"setle": (0x0F9E,),
+    b"sub": (0x29, 0x2B, 0x81, 0x83), b"add": (0x01, 0x03, 0x81, 0x83),
+    b"cmp": (0x39, 0x3B, 0x81, 0x83),
+}
+GROUPS = {b"mov": 0, b"setle": 0, b"add": 0, b"sub": 5, b"cmp": 7}
+
+
+def fallthrough(op, code):
+    """One bare long-mode integer instruction, at most one REX, no address override."""
+    require(0 < len(code) <= 15, "invalid instruction size")
+    pos = 0
+
+    def byte():
+        nonlocal pos
+        require(pos < len(code), "truncated integer instruction")
+        pos += 1
+        return code[pos - 1]
+
+    rex = byte() if 0x40 <= code[0] <= 0x4F else 0
+    opcode = byte()
+    if opcode == 0x0F:
+        opcode = 0x0F00 | byte()
+    require(opcode in FALLTHROUGH.get(op, ()), "unexpected fallthrough opcode")
+    if op == b"movsxd":
+        require(rex & 8, "expected 64-bit MOVSXD")
+    if op in (b"movsbl", b"movswl"):
+        require(not rex & 8, "expected 32-bit sign extension")
+    if 0x50 <= opcode <= 0x5F:
+        size = pos
+    elif 0xB8 <= opcode <= 0xBF:
+        size = pos + (8 if rex & 8 else 4)
+    else:
+        modrm = byte()
+        mod, reg, rm = modrm >> 6, (modrm >> 3) & 7, modrm & 7
+        if opcode in (0xC7, 0x81, 0x83, 0x0F9E):
+            require(not rex & 4 and reg == GROUPS[op], "unexpected opcode extension")
+        require(op != b"lea" or mod != 3, "LEA requires a memory operand")
+        disp = (0, 1, 4, 0)[mod]
+        if mod != 3 and rm == 4:
+            base = byte() & 7  # SIB, base 5 with mod 0 always takes disp32.
+            if mod == 0 and base == 5:
+                disp = 4
+        require(mod != 0 or rm != 5, "unexpected RIP-relative operand")
+        immediate = 4 if opcode in (0xC7, 0x81) else 1 if opcode == 0x83 else 0
+        size = pos + disp + immediate
+    require(size == len(code), "truncated instruction or extra bytes in listing row")
+
+
+def isolated_jumps(raw, fn, branches, listed, lo, hi, tables):
+    """Recover the entire local direct CFG before describing any unreachable jump."""
+    _, section, symbols, names, relocs = tables[:5]
+    labels, ops, edges, targets = {}, [], {}, {}
+    rows = []
+    for record, (a, b, _) in enumerate(inventory.generated_records(raw)):
+        if record < 4:
+            continue
+        stmt = raw[a:b]
+        op = stmt.split()[0]
+        if re.fullmatch(LOCAL + rb":|\.loc\s+\d+\s+\d+(?:\s+\d+)?", stmt):
+            pass
+        elif op in FALLTHROUGH:
+            if not re.fullmatch(rb"(?:%[a-z0-9]+|[-0-9$(), \t])+", stmt[len(op):]) or b"%rip" in stmt:
+                return []
+        elif stmt != b"ret" and not re.fullmatch(rb"j[a-z]+[ \t]+" + LOCAL, stmt):
+            return []
+        rows.append((record, fn["start"] + a, stmt, op))
+
+    visible = [(record, op) for record, _, _, op in rows if op != b".loc"]
+    if not any(prev == op == b"jmp" and record in branches
+               for (_, prev), (record, op) in zip(visible, visible[1:])):
+        return []
+    if any(lo - 3 <= off < hi for off in relocs):
+        return []
+    pc = lo
+    kind = 2 if raw.startswith(b"  .local ") else 18
+    require(symbols[names[fn["name"].encode()]][1:] == (kind, 0, section, lo, 0), "function binding differs")
+    for record, at, stmt, op in rows:
+        if stmt.endswith(b":"):
+            listed(at, stmt, False)
+            name = stmt[:-1]
+            require(name not in labels and name in names and symbols[names[name]][1:] == (0, 0, section, pc, 0),
+                    "unexpected direct CFG label")
+            labels[name] = (pc, record)
+            continue
+        if op == b".loc":
+            listed(at, stmt, False)
+            continue
+        address, code = listed(at, stmt, True)
+        require(address == pc, "gap in direct CFG instruction coverage")
+        ops.append((pc, op, record))
+        pc += len(code)
+        if op == b"ret":
+            require(code == b"\xc3" and pc == hi, "unexpected return")
+            edges[address] = []
+        elif op.startswith(b"j"):
+            targets[address] = stmt.split()[1]
+            dest = destination(op.decode(), address, code)
+            edges[address] = [dest] if op == b"jmp" else [dest, pc]
+        else:
+            fallthrough(op, code)
+            edges[address] = [pc]
+    # Iterate the entire ELF table, including unnamed symbols. Only
+    # the validated STT_SECTION marker can lack a source-level name.
+    expected = {names[name] for name in (*labels, fn["name"].encode())}
+    require(pc == hi and {idx for idx, symbol in enumerate(symbols)
+                          if symbol[3] == section and lo <= symbol[4] < hi and symbol[1] != 3}
+            == expected, "unaccounted text or symbol")
+    for pc, target in targets.items():
+        require(target in labels and labels[target][0] == edges[pc][0] and edges[pc][0] in edges,
+                "direct CFG target differs")
+
+    pending, reached = [lo], set()
+    while pending:
+        pc = pending.pop()
+        if pc not in reached:
+            reached.add(pc)
+            pending.extend(edges[pc])
+    if hi - 1 not in reached:
+        return []
+    named = {pc for pc, _ in labels.values()}
+    result = []
+    for i, (pc, op, record) in enumerate(ops):
+        if pc in reached:
+            continue
+        if not (0 < i < len(ops) - 1 and op == b"jmp" and record in branches and pc not in named
+                and ops[i - 1][0] in reached and ops[i - 1][1] == b"jmp"
+                and ops[i + 1][0] in (reached & named) and edges[pc][0] in reached):
+            return []
+        branch = branches[record]
+        target = targets[pc]
+        require(branch["offset"] == pc and branch["target"].encode() == target, "crossed alias target")
+        result.append(dict(function=fn["name"], record=record, target_record=labels[target][1],
+                           prior_jump_record=ops[i - 1][2], next_instruction_record=ops[i + 1][2]))
+    return result
+
+
 def observe(source, listing, obj):
-    text, section, symbols, names, relocs, _, _ = objects.tables(obj)
+    tables = objects.tables(obj)
+    text, section, symbols, names, relocs, _, _ = tables
     offsets = [m.start() for m in re.finditer(b"\n", source)]
     lines = listing.split(b"\n")
     functions = list(frames.envelopes(source))
@@ -121,7 +266,17 @@ def observe(source, listing, obj):
         branches.append(dict(function=functions[i]["name"], record=record, line=bisect_right(offsets, at)+1,
                              start=at, end=at + len(statement), offset=pc, code=code.hex(),
                              target=args.decode(), destination=expected, secondary=secondary))
-    return dict(functions=len(functions), groups=groups, branches=branches)
+    grouped = defaultdict(dict)
+    for branch in branches:
+        if branch["code"].startswith(("eb", "e9")):
+            grouped[branch["function"]][branch["record"]] = branch
+    isolated = []
+    for i, fn in enumerate(functions):
+        if fn["name"] in grouped:
+            lo, hi = limits[i:i+2]
+            isolated.extend(isolated_jumps(source[fn["start"]:fn["end"]], fn, grouped[fn["name"]],
+                                           listed, lo, hi, tables))
+    return dict(functions=len(functions), groups=groups, branches=branches, isolated_jumps=isolated)
 
 
 def read(pin):
@@ -162,6 +317,8 @@ def inspect(root, result):
                                   labels=sum(len(g["labels"]) for g in facts["groups"]),
                                   grouped_functions=len({g["function"] for g in facts["groups"]}),
                                   branches=len(facts["branches"]),
+                                  isolated_jumps=len(facts["isolated_jumps"]),
+                                  isolated_functions=len({b["function"] for b in facts["isolated_jumps"]}),
                                   secondary_branches=sum(b["secondary"] for b in facts["branches"]))
                 except Exception as error:
                     inventory.failure(result, event["unit"], error)
@@ -176,9 +333,45 @@ def inspect(root, result):
             "incomplete inventory or empty alias/branch observations")
 
 
+def compare_frame_sites(result, events, report, summary):
+    for key in ("inventory", "comparison", "plain_char_profile", "comparison_status",
+                "comparison_differences", "expected"):
+        same(report[key], result[key], f"crossed frame {key}")
+    expected = []
+    for row in result["units"]:
+        unit = row["input"]["unit"]
+        same(events.pop(unit, None), row["input"], "missing or changed frame input")
+        for jump in row["isolated_jumps"]:
+            expected.append(dict(unit=unit, function=jump["function"], record=jump["record"],
+                                 target_record=jump["target_record"]))
+    require(not events and expected and len(expected) == result["counts"]["isolated_jumps"],
+            "unexpected input or empty isolated jump comparison")
+    # Ordering between compiler hosts is immaterial. Retain both the
+    # function and its two source IDs, even for labels with identical PCs.
+    require(Counter(map(frames.encode, expected)) == Counter(map(frames.encode, summary.get(frames.ISOLATED, []))),
+            "frame and original object disagree on isolated jumps")
+    return len(expected)
+
+
+def compare_frames(result, directory):
+    path, raw, report = viewer.saved_input(directory, "frames.json")
+    summary = viewer.frame_inventory(path, raw, report, None, None)
+    events = {}
+    for lane, info in report["lanes"].items():
+        for line in viewer.frame_rows(path.parent / lane, "requests.jsonl", info["command"]["stdin"]):
+            event = viewer.load(line)
+            require(event["unit"] not in events, "duplicate frame input")
+            events[event["unit"]] = event
+    count = compare_frame_sites(result, events, report, summary)
+    identity = pin(path)
+    require(identity["sha256"] == summary["report_sha256"], "frame report changed")
+    return dict(report=identity, matched=count)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inventory", type=Path, required=True)
+    parser.add_argument("--frames", type=Path, help="require a complete, nonempty match with saved isolated jumps")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     root, output = args.inventory.resolve(strict=True), args.output.resolve()
@@ -186,7 +379,8 @@ def main():
         parser.error("use a new output directory outside the inventory")
     output.mkdir(mode=0o700)
     result = dict(schema="ostadix.chibicc-local-labels/v1", status="FAILED", units=[], counts=Counter(), failures=[],
-                  scope="Saved GNU x86-64 objects, local label offsets and bare direct JMP/Jcc branches only. "
+                  scope="Saved GNU x86-64 objects, local label offsets and bare direct JMP/Jcc branches. "
+                        "Isolated jumps cover restricted integer functions under local direct control only. "
                         "Record indices are function-relative. Byte spans are absolute in the supplied assembly.",
                   generated_program_lowered=False, native_execution_qualified=False,
                   all_isa_identity_qualified=False, **frames.GATES)
@@ -194,6 +388,8 @@ def main():
         result["helpers"] = [pin(Path(p).resolve()) for p in (__file__, frames.__file__, inventory.__file__,
                                                               objects.__file__, viewer.__file__, check.__file__)]
         inspect(root, result)
+        if args.frames and not result["failures"]:
+            result["frame_comparison"] = compare_frames(result, args.frames)
         if not result["failures"]:
             result["status"] = "LABELS_RECORDED"
     except Exception as error:

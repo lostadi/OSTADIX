@@ -407,6 +407,7 @@ impl<'a> Graph<'a> {
                 control.extend(&on_true.arguments);
                 control.extend(&on_false.arguments);
             }
+            MachineControl::X86IsolatedJump { .. } => return Err("isolated x86 jump is not RV64".into()),
             MachineControl::ReturnTo { target, .. } => control.push(*target),
             MachineControl::RestoreContext {
                 stack_pointer,
@@ -1182,6 +1183,7 @@ fn select_body_impl(
                 return_target(&g, *target, &physical)?;
                 append(&mut code, source, "jalr x0, x1, 0".into());
             }
+            MachineControl::X86IsolatedJump { .. } => return Err("isolated x86 jump is not RV64".into()),
             MachineControl::Return { .. } => {
                 return Err("legacy return marker has no native target".into())
             }

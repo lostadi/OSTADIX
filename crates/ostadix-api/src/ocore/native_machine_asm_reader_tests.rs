@@ -15,6 +15,60 @@
     fn read(text:&str,a:Architecture,d:&[(&str,SyntaxKind)])->ParsedAssembly{let(s,r,t)=fixture(text,a,d);read_configured_assembly(text.as_bytes(),&s,&r,t).unwrap()}
     fn refloor(s:&mut ReadSelection,raw:&mut Vec<u8>,f:impl FnOnce(&mut SyntaxInventory)){let mut v:SyntaxInventory=serde_json::from_slice(raw).unwrap();f(&mut v);*raw=serde_json::to_vec(&v).unwrap();s.inventory=identity(raw);}
     #[test]
+    fn assembler_rejects_hidden_separators_before_trimming() {
+        for arch in [Architecture::X86_64, Architecture::Aarch64, Architecture::Rv64] {
+            for bad in [
+                "\u{a0}f:", ".L.end\u{a0}:", "jmp .L.end\u{a0}",
+                "jne \u{2003}.L.a", "\tret\n\u{a0}", "ret\u{202f}",
+                "\x0bret", "ret\x0c", "ret\r", "ret\x7f",
+            ] {
+                let start = bad.find(|c: char| !c.is_ascii_graphic()
+                    && !matches!(c, ' ' | '\t' | '\n')).unwrap();
+                let end = start + bad[start..].chars().next().unwrap().len_utf8();
+                assert!(matches!(statements(bad.as_bytes(), arch),
+                    Err(ReadError::Lexical { span: actual, .. }) if actual == span(start, end)),
+                    "{arch:?} {bad:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn assembler_preserves_unsupported_unicode_symbol_records() {
+        // The original chibicc test/unicode.c emits this identifier.
+        let text = ".globl π\n.type π, @object\n.size π, 4\nπ:\nlea π(%rip), %rax\n";
+        let parsed = read(text, Architecture::X86_64, &[
+            (".globl π", SyntaxKind::Symbol),
+            (".type π, @object", SyntaxKind::Symbol),
+            (".size π, 4", SyntaxKind::Symbol),
+            ("π:", SyntaxKind::Label),
+            ("lea π(%rip), %rax", SyntaxKind::Instruction),
+        ]);
+        assert!(!parsed.syntax_supported);
+        assert_eq!(parsed.records.len(), 5);
+        assert_eq!(parsed.original, text.as_bytes());
+        assert!(matches!(parsed.records[4].syntax, Syntax::Unsupported));
+    }
+
+    #[test]
+    fn assembler_retains_quoted_utf8_and_masks_unicode_comments() {
+        for arch in [Architecture::X86_64, Architecture::Aarch64, Architecture::Rv64] {
+            let comment = if arch == Architecture::Aarch64 { "//" } else { "#" };
+            let data = ".ascii \"π\\\"β\u{a0}\"";
+            let file = ".file 1 \"a\u{a0}β.s\"";
+            let text = format!("/* λ\u{a0} */\t{data} {comment} 文字\r\n{file}\r\n");
+            let parsed = read(&text, arch, &[(data, SyntaxKind::Data), (file, SyntaxKind::Debug)]);
+            assert!(parsed.syntax_supported, "{:?}", parsed.problems);
+            assert_eq!(parsed.original, text.as_bytes());
+            assert_eq!(parsed.records[0].syntax, Syntax::Directive(Directive::Strings {
+                values: vec!["π\"β\u{a0}".as_bytes().to_vec()], nul_terminated: false,
+            }));
+            assert_eq!(parsed.records[1].syntax, Syntax::Directive(Directive::File {
+                number: Some(1), path: "a\u{a0}β.s".as_bytes().to_vec(),
+            }));
+        }
+    }
+
+    #[test]
     fn assembler_location_preserves_omitted_and_explicit_columns() {
         for arch in [
             Architecture::X86_64,

@@ -121,13 +121,78 @@ def repeat_stores(raw, records):
                    setup=dict(count=n, rbp_offset=displacement, byte=value & 255))
 
 
+ISOLATED = "isolated_x86_jumps"
+ISOLATED_REFUSAL = "isolated jumps are reconstruction only"
+ISOLATED_FALLTHROUGH = frozenset(
+    b"push pop mov lea movsxd movsbl movswl movzb setle sub add cmp".split())
+
+
+def isolated_jumps(raw, records):
+    """Bind consecutive JMPs to the exact private label, even at a shared address."""
+    # Keep original function-relative IDs across every .loc. Only a bare
+    # second JMP can be isolated. A label between the two is an entry.
+    visible = [(i, raw[a:b]) for i, (a, b, _) in enumerate(records)
+               if i >= 4 and not re.fullmatch(rb"\.loc[ \t]+\d+[ \t]+\d+(?:[ \t]+\d+)?", raw[a:b])]
+    sites = [record for (_, prev), (record, text) in zip(visible, visible[1:])
+             if prev.lower().startswith(b"jmp") and text.lower().startswith(b"jmp")]
+    if not sites:
+        return []
+
+    labels, ops = {}, []
+    for record, text in visible:
+        if text.endswith(b":"):
+            name = text[:-1]
+            require(re.fullmatch(rb"\.L[.$A-Za-z0-9_]+", name) and name not in labels,
+                    "ambiguous isolated jump label")
+            labels[name] = (record, len(ops))
+        else:
+            require(records[record][2], "unexpected directive in isolated jump frame")
+            ops.append((record, text))
+    groups = Counter(index for _, index in labels.values())
+    require(ops and ops[-1][1] == b"ret", "expected terminal return in isolated frame")
+    edges, targets = {}, {}
+    for i, (_, text) in enumerate(ops):
+        op = text.split()[0].lower()
+        if op.startswith(b"j"):
+            branch = re.fullmatch(rb"(?i:jmp|j(?:n?[ozsp]|[abgl]e?|e|ne))[ \t]+(\.L[.$A-Za-z0-9_]+)", text)
+            require(branch and branch[1] in labels, "expected direct private jump")
+            targets[i], dest = labels[branch[1]]
+            edges[i] = [dest] if op == b"jmp" else [dest, i + 1]
+        elif text == b"ret" and i == len(ops) - 1:
+            edges[i] = []
+        else:
+            require(op in ISOLATED_FALLTHROUGH, "unexpected instruction in isolated frame")
+            edges[i] = [i + 1]
+    reached, pending = set(), [0]
+    while pending:
+        i = pending.pop()
+        if i not in reached:
+            require(i in edges, "jump leaves the original function")
+            reached.add(i)
+            pending.extend(edges[i])
+    require([record for i, (record, _) in enumerate(ops) if i not in reached] == sites,
+            "unexpected reachable jump or additional unreachable instructions")
+    result = []
+    for i, (record, _) in enumerate(ops):
+        if i not in reached:
+            require(i + 1 in groups and groups[edges[i][0]] > 1 and edges[i][0] in reached,
+                    "isolated jump requires a following label and a reachable aliased target")
+            result.append(dict(record=record, target_record=targets[i]))
+    return result
+
+
 def observation(profile, row, raw, records):
     if row["stage"] == "rejected":
         viewer.check_frame_rejection(row, len(records))
         return "rejected"
     faults = list(divide_faults(raw, records))
     stores = list(repeat_stores(raw, records))
+    jumps = isolated_jumps(raw, records)
     fields = {"stage", "format", "records", "locations", "unresolved", "digest"}
+    if jumps:
+        require(not (faults or stores) and row.get("unresolved") == 0,
+                "isolated jumps require a V7 frame without references")
+        fields.add(ISOLATED)
     if faults:
         fields.add(FAULTS)
     if stores:
@@ -136,6 +201,8 @@ def observation(profile, row, raw, records):
     require(profile == "integer" and row["stage"] == "constructed" and set(row) == fields
             and row["format"] == "ocore-machine-body-contract-" + version,
             "unexpected frame construction")
+    if jumps:
+        same(row[ISOLATED], jumps, "missing, changed or misordered isolated jump sites")
     if faults:
         same(row[FAULTS], faults, "missing, changed or misordered divide fault sites")
     if stores:

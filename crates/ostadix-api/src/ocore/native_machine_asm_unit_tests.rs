@@ -1042,22 +1042,218 @@ fn x86_fixed_frame_retains_rip_binding_obligations() {
     assert!(!built.report.target_relocation_realization_verified);
 }
 
-fn with_debug_record(mut f: Fixture, index: usize, effect: unit::RecordEffect) -> Fixture {
+fn with_debug_record(f: Fixture, index: usize, effect: unit::RecordEffect) -> Fixture {
+    with_unit_record(f, index, asm::SyntaxKind::Debug, effect)
+}
+
+fn with_unit_record(
+    mut f: Fixture, index: usize, kind: asm::SyntaxKind, effect: unit::RecordEffect,
+) -> Fixture {
     let mut syntax: asm::SyntaxInventory = serde_json::from_slice(&f.syntax_raw).unwrap();
-    syntax.records[index].kind = asm::SyntaxKind::Debug;
+    syntax.records[index].kind = kind;
     f.syntax_raw = serde_json::to_vec(&syntax).unwrap();
     f.syntax.inventory = artifact(&f.syntax_raw);
     let mut inv: SelectedInstructionInventory = serde_json::from_slice(&f.body_raw).unwrap();
     inv.items.retain(|i| i.id != index as u64);
     f.body_raw = serde_json::to_vec(&inv).unwrap();
     let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
-    floor.required.records[index].kind = unit::UnitRecordKind::Debug;
+    floor.required.records[index].kind = unit_kind(kind).unwrap();
     floor.required.records[index].effects = vec![effect];
     floor.bodies[0].inventory = artifact(&f.body_raw);
     floor.bodies[0].record_ids.retain(|&id| id != index as u64);
     f.unit_raw = serde_json::to_vec(&floor).unwrap();
     f.whole.inventory = artifact(&f.unit_raw);
     f
+}
+
+#[test]
+fn x86_isolated_jump_keeps_the_exact_label_and_no_state() {
+    let f = fixed_frame(&[
+        "test %rdi,%rdi",
+        "je .L.else",
+        "jmp .L.ret",
+        "jmp .L.end",
+        ".L.else:",
+        ".L.end:",
+        "mov %rdi,%rax",
+        ".L.ret:",
+    ]);
+    let built = f.construct().unwrap();
+    let body = &built.unit.bodies[0].contract;
+    assert_eq!(body.format, FRAME_CONTROL_FORMAT);
+    assert_eq!(body.blocks.len(), 5);
+    let isolated = &body.blocks[2];
+    assert_eq!(isolated.source_label, None);
+    assert!(isolated.instructions.is_empty() && isolated.parameters.is_empty());
+    assert_eq!(isolated.terminator.state, isolated.state_parameter);
+    assert_eq!(isolated.terminator.source_item, 11);
+    assert!(matches!(&isolated.terminator.control,
+        MachineControl::X86IsolatedJump { edge, target_label: 13 }
+        if edge.target == 3 && edge.arguments.is_empty()));
+    assert_eq!(body.blocks[3].source_label, Some(12));
+    for id in [10, 11, 12, 13] {
+        let row = &built.records[id];
+        assert!(row.represented && row.body == Some(0));
+        assert_eq!(row.origins, [OriginalSpan { file: 0, span: row.span }]);
+    }
+    assert!(!built.report.ordinary_native_admission && !built.report.native_realization_verified);
+    let encoded = serde_json::to_vec(body).unwrap();
+    assert_eq!(&serde_json::from_slice::<MachineBodyContract>(&encoded).unwrap(), body);
+    let target = Target::X86_64UnknownNone;
+    let inv = serde_json::from_slice(&f.body_raw).unwrap();
+    use super::super::native_machine_verify as verify;
+    assert!(verify::verify(body, &inv, target).is_err());
+
+    // The primary label would lead to the same block, so only the exact
+    // configured re-lift can distinguish mutation 0. The other changes
+    // must also fail the structural guard without the source bytes.
+    for mutation in 0..9 {
+        let mut changed = built.unit.clone();
+        let body = &mut changed.bodies[0].contract;
+        let jump = |target| MachineControl::Jump {
+            edge: Edge { target, arguments: vec![] },
+        };
+        match mutation {
+            0 | 1 => {
+                let MachineControl::X86IsolatedJump { target_label, .. } =
+                    &mut body.blocks[2].terminator.control else { unreachable!() };
+                *target_label = if mutation == 0 { 12 } else { 15 };
+            }
+            2 => body.blocks[2].terminator.control = jump(3),
+            3 => body.blocks[1].terminator.control = jump(2),
+            4 => body.blocks[2].terminator.source_item = 10,
+            5 => body.blocks[2].source_label = Some(13),
+            6 => body.format = STACK_CONTROL_FORMAT.into(),
+            7 => body.blocks[2].terminator.state = 0,
+            _ => body.blocks[0].terminator.control = jump(1),
+        }
+        if mutation != 0 {
+            assert!(verify::check_fresh_lift(body, &inv, target, &[]).is_err(), "{mutation}");
+        }
+        assert!(unit::verify_unit(&changed, &f.whole, &f.unit_raw, &f.raw, target).is_err(), "{mutation}");
+    }
+}
+
+#[test]
+fn x86_isolated_jumps_accept_separate_alias_groups_and_retain_loc_gaps() {
+    let f = fixed_frame(&[
+        "test %rdi,%rdi", "je .L.case", "jmp .L.ret", "jmp .L.end",
+        ".loc 1 13", ".L.case:", "test %rax,%rax", "jne .L.next",
+        "jmp .L.ret", "jmp .L.more", ".L.next:", ".L.more:",
+        "mov %rdi,%rax", ".L.end:", ".L.ret:",
+    ]);
+    let loc = unit::RecordEffect::Location { file: 1, line: 13, column: None };
+    let built = with_debug_record(f, 12, loc.clone()).construct().unwrap();
+    assert_eq!(built.unit.declarations.records[12].effects, [loc]);
+    let sites: Vec<_> = built.unit.bodies[0].contract.blocks.iter().filter_map(|b| {
+        match b.terminator.control {
+            MachineControl::X86IsolatedJump { target_label, .. } =>
+                Some((b.terminator.source_item, target_label)),
+            _ => None,
+        }
+    }).collect();
+    assert_eq!(sites, [(11, 21), (17, 19)]);
+}
+
+#[test]
+fn x86_isolated_jump_rejects_dead_effects_other_boundaries_and_ambiguous_targets() {
+    for extra in [
+        &["jmp .L.a", "mov $5,%rax", "jmp .L.b", ".L.a:", ".L.b:"][..],
+        &["jmp .L.a", "push %rdi", "jmp .L.b", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "mov %rax,-8(%rbp)", "jmp .L.b", ".L.a:", ".L.b:"],
+        &["jmp .L.a", ".L.dead:", "jmp .L.b", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp .L.b", "jmp .L.a", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp .L.b", ".L.dead:", "mov %rdi,%rax", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp .L.b", ".L.a:", ".L.b:", ".L.b:"],
+        &["jmp .L.a", "jmp f", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp .L.b+1", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmpw .L.b", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp\u{a0}.L.b", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp *.L.b", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp .L.missing", ".L.a:", ".L.b:"],
+        &["jmp .L.a", "jmp .L.b", ".L.a:", ".L.c:", "mov %rdi,%rax", ".L.b:"],
+        &["jmp .L.a", "jmp 1f", ".L.a:", ".L.b:", "mov %rdi,%rax", "1:"],
+        &["jmp .L.a", "jmp .L.b", ".L.a:", ".L.b:", "cqto", "idivq %rdi"],
+    ] {
+        assert!(fixed_frame(extra).construct().is_err(), "{extra:?}");
+    }
+}
+
+#[test]
+fn x86_isolated_jump_rejects_a_second_entry_even_without_instruction_references() {
+    for isolated in [false, true] {
+        let mut lines = vec!["push %rbp", "mov %rsp,%rbp", "sub $16,%rsp", "mov %rdi,%rax", "jmp .L.a"];
+        if isolated {
+            lines.push("jmp .L.b");
+        }
+        // An offset alias can expose a byte inside the function even when
+        // the jumps have only private .L targets. No layout is assumed.
+        lines.extend([".L.a:", ".L.b:", "mov %rbp,%rsp", "pop %rbp", "ret", ".globl alternate", ".set alternate,f+13"]);
+        let binding = with_unit_record(
+            frame_fixture(&lines), 2 + lines.len(), asm::SyntaxKind::Symbol,
+            unit::RecordEffect::Binding { symbol: 1, binding: unit::SymbolBinding::Global },
+        );
+        let mut f = with_unit_record(
+            binding, 3 + lines.len(), asm::SyntaxKind::Symbol,
+            unit::RecordEffect::Alias { symbol: 1, target: 0, addend: 13, equ: false },
+        );
+        let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+        floor.required.symbols.push(unit::UnitSymbol {
+            id: 1,
+            name: unit::SymbolName::Named { value: "alternate".into() },
+            binding: unit::SymbolBinding::Global,
+            visibility: unit::SymbolVisibility::Default,
+            kind: unit::SymbolKind::NoType,
+            size: unit::SymbolSize::Unspecified,
+            definition: unit::SymbolDefinition::Alias { target: 0, addend: 13 },
+        });
+        f.unit_raw = serde_json::to_vec(&floor).unwrap();
+        f.whole.inventory = artifact(&f.unit_raw);
+        if isolated {
+            let Err(error) = f.construct() else { panic!("isolated jump with an alternate entry") };
+            assert!(error.issues.iter().any(|i| i.reason.contains("unreachable V5 stack effects")));
+        } else {
+            f.construct().unwrap();
+        }
+    }
+}
+
+#[test]
+fn x86_isolated_jump_requires_a_single_symbol_without_address_exposure() {
+    for external in [false, true] {
+        let address = if external { "leaq obj(%rip),%rax" } else { "leaq f(%rip),%rax" };
+        for isolated in [false, true] {
+            let mut lines = vec![address, "jmp .L.a"];
+            if isolated {
+                lines.push("jmp .L.b");
+            }
+            lines.extend([".L.a:", ".L.b:"]);
+            let mut f = fixed_frame(&lines);
+            let mut floor: unit::SelectedUnitInventory = serde_json::from_slice(&f.unit_raw).unwrap();
+            floor.format = unit::UNIT_INVENTORY_FORMAT_V2.into();
+            let symbol = if external { 17 } else { 0 };
+            if external {
+                let source: unit::SelectedUnitInventory = serde_json::from_slice(&rip_fixture().unit_raw).unwrap();
+                floor.required.symbols.push(source.required.symbols.into_iter().find(|s| s.id == symbol).unwrap());
+                floor.required.external_obligations.push(unit::ExternalObligation {
+                    symbol,
+                    uses: vec![unit::ExternalUse::Declaration,
+                        unit::ExternalUse::Instruction { record: 8, operand: 0, atom: 0 }],
+                });
+            }
+            floor.required.records[8].effects.insert(0,
+                unit::RecordEffect::InstructionReference { symbol, operand: 0, atom: 0 });
+            f.unit_raw = serde_json::to_vec(&floor).unwrap();
+            f.whole.inventory = artifact(&f.unit_raw);
+            let result = f.construct();
+            if isolated {
+                let Err(error) = result else { panic!("isolated jump with address exposure") };
+                assert!(error.issues.iter().any(|i| i.reason.contains("unreachable V5 stack effects")));
+            } else {
+                result.unwrap();
+            }
+        }
+    }
 }
 
 #[test]
@@ -1180,6 +1376,14 @@ fn x86_local_frame_aliases_reject_gaps_bad_boundaries_and_unreachable_code() {
         &["other:", ".L.a:"],
         &["1:", ".L.b:"],
         &[".L.a:", "1:"],
+        &["jmp .L.a\u{a0}", ".L.a:"],
+        &["jmp .L.a", ".L.a\u{a0}:"],
+        &["jmp .L.a", "jmp .L.b", ".L.a:", ".L.b\u{a0}:"],
+        &[".L.a\u{a0}:", ".L.b:"],
+        &[".L.a:", "\u{a0}.L.b:"],
+        &[".L.a:", ".L.b\u{a0}:"],
+        &["test %rdi,%rdi", "je .L.a\u{a0}", ".L.a:", ".L.b:"],
+        &["test %rdi,%rdi", "je \u{a0}.L.b", ".L.a:", ".L.b:"],
         &["jmpw .L.b", ".L.a:", ".L.b:"],
         &["jmp .L.b+1", ".L.a:", ".L.b:"],
         &["jmp .L.missing", ".L.a:", ".L.b:"],
